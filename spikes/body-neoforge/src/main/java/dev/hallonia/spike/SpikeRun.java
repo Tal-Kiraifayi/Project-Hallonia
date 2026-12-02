@@ -1,0 +1,112 @@
+package dev.hallonia.spike;
+
+import com.mojang.logging.LogUtils;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.Difficulty;
+import org.slf4j.Logger;
+
+/** Runs every check at once, each in its own arena, then writes the results and stops the server. */
+final class SpikeRun {
+    private static final Logger LOGGER = LogUtils.getLogger();
+    private static final int SETTLE_TICKS = 60;
+    private static final Path RESULTS = Path.of("spike-results.tsv");
+
+    private final MinecraftServer server;
+    private final List<Slot> slots = new ArrayList<>();
+    private int serverTick;
+    private boolean finished;
+
+    SpikeRun(MinecraftServer server, List<Check> checks) {
+        this.server = server;
+        for (int i = 0; i < checks.size(); i++) {
+            slots.add(new Slot(checks.get(i), new Arena(server.overworld(), i)));
+        }
+    }
+
+    void tick() {
+        if (finished) {
+            return;
+        }
+        serverTick++;
+        if (serverTick == 1) {
+            server.setDifficulty(Difficulty.NORMAL, true);
+            slots.forEach(slot -> slot.arena.forceChunks(true));
+        }
+        if (serverTick < SETTLE_TICKS) {
+            return;
+        }
+        if (serverTick == SETTLE_TICKS) {
+            slots.forEach(Slot::start);
+            return;
+        }
+        int checkTick = serverTick - SETTLE_TICKS;
+        slots.forEach(slot -> slot.tick(checkTick));
+        if (slots.stream().allMatch(Slot::isDone)) {
+            finish();
+        }
+    }
+
+    private void finish() {
+        finished = true;
+        List<String> lines = new ArrayList<>();
+        lines.add("id\tresult\tclaim\tdetail");
+        for (Slot slot : slots) {
+            String result = slot.outcome.pass() ? "PASS" : "FAIL";
+            LOGGER.info("SPIKE|{}|{}|{}", slot.check.id(), result, slot.outcome.detail());
+            lines.add(String.join("\t", slot.check.id(), result, slot.check.claim(), slot.outcome.detail()));
+            slot.arena.cleanup();
+            slot.arena.forceChunks(false);
+        }
+        try {
+            Files.write(RESULTS, lines);
+        } catch (IOException e) {
+            LOGGER.error("could not write {}", RESULTS, e);
+        }
+        long passed = slots.stream().filter(slot -> slot.outcome.pass()).count();
+        LOGGER.info("SPIKE|done|{} of {} passed", passed, slots.size());
+        server.halt(false);
+    }
+
+    private static final class Slot {
+        final Check check;
+        final Arena arena;
+        Check.Outcome outcome;
+
+        Slot(Check check, Arena arena) {
+            this.check = check;
+            this.arena = arena;
+        }
+
+        boolean isDone() {
+            return outcome != null;
+        }
+
+        void start() {
+            try {
+                arena.build();
+                check.start(arena);
+            } catch (RuntimeException e) {
+                outcome = Check.Outcome.fail("start threw " + e);
+            }
+        }
+
+        void tick(int checkTick) {
+            if (isDone()) {
+                return;
+            }
+            try {
+                outcome = check.tick(arena, checkTick);
+                if (outcome == null && checkTick >= check.timeoutTicks()) {
+                    outcome = check.onTimeout(arena);
+                }
+            } catch (RuntimeException e) {
+                outcome = Check.Outcome.fail("tick " + checkTick + " threw " + e);
+            }
+        }
+    }
+}

@@ -1,0 +1,5 @@
+name: HalloniaBodySpike
+version: 0.0.1
+main: dev.hallonia.spike.paper.SpikePlugin
+api-version: '26.3'
+description: Throwaway spike. Uses the public Paper API only.
