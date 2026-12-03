@@ -11,6 +11,7 @@ import org.bukkit.entity.Mannequin;
 final class FollowSteering {
     static final double STOP_DISTANCE = 3.0;
     private static final double RESUME_DISTANCE = 4.0;
+    private static final double CLOSE_IN_SLACK = 0.5;
     private static final double SPRINT_DISTANCE = 8.0;
     private static final double OUT_OF_REACH_DISTANCE = 24.0;
     private static final double NO_PROGRESS = 0.003;
@@ -28,13 +29,22 @@ final class FollowSteering {
 
     /** Returns false when the leader is in another world or too far to walk to. */
     boolean tick(Location leader) {
+        return steer(leader, STOP_DISTANCE, RESUME_DISTANCE);
+    }
+
+    /** Walks up to a target and faces it, stopping at the given distance. Used to close with an attacker. */
+    boolean closeIn(Location target, double stopDistance) {
+        return steer(target, stopDistance, stopDistance + CLOSE_IN_SLACK);
+    }
+
+    private boolean steer(Location leader, double stopDistance, double resumeDistance) {
         Location here = mannequin.getLocation();
         if (leader.getWorld() != here.getWorld() || horizontalDistance(here, leader) > OUT_OF_REACH_DISTANCE) {
             stop();
             return false;
         }
         double distance = horizontalDistance(here, leader);
-        walking = walking ? distance > STOP_DISTANCE : distance > RESUME_DISTANCE;
+        walking = walking ? distance > stopDistance : distance > resumeDistance;
         float yaw = yawTowards(here, leader);
         mannequin.setRotation(yaw, pitchTowards(here, leader));
         if (walking) {
@@ -48,6 +58,10 @@ final class FollowSteering {
         }
         lastPosition = here;
         return true;
+    }
+
+    boolean isWalking() {
+        return walking;
     }
 
     /** Stands still; friction does the braking. */

@@ -2,7 +2,7 @@
 
 Throwaway code. It repeats the [NeoForge body spike](../body-neoforge/README.md) through the real Paper API, to answer one question: can a vanilla mannequin do what a Hallonia companion needs using only Paper's public API?
 
-- **Run on:** Paper 26.3 build 273 (stable), headless, 2026-12-02. Five runs; every check gave the same result on each run it was in.
+- **Run on:** Paper 26.3 build 273 (stable), headless, 2026-12-02. Seven runs, the last two on 2026-12-03. Every check gave the same result on each run it was in, except the blaze and the vex, which each failed to land a hit in one of the last two runs.
 - **Public API only:** `build.sh` compiles against the API libraries and not the server jar, so any use of server internals fails the build. It built clean.
 - **Not covered by the headless checks:** anything a person has to see (leg animation, arm swing, skin, inventory screen). The [visual demo](#visual-demo) is for that. The owner has looked (2026-12-03): 11 of the 16 items have a result, none a failure. Still open: smoothness of movement, jumping, catch-up, fighting back and being punched.
 - **Version note:** the NeoForge spike ran on 26.1.2. The numbers still match to two decimal places.
@@ -28,7 +28,7 @@ Settings files (the `server/` folder is not in git):
 
 ## Results
 
-34 checks, 31 pass. The first 32 ran five times with the same results every time. Of the two demo checks, `follow_over_wall` ran twice and `demo_body` once.
+35 checks; 32 pass in a clean run. The first 32 ran seven times, `follow_over_wall` four times and `demo_body` three, each with the same result every time except two: the blaze failed once and the vex failed once in the last two runs (targeted at tick 1, but no hit landed in time). `pack_worn_row` ran twice: it failed the first run on a bug in the pack code, and passed once that was fixed.
 
 ### Mob targeting
 
@@ -37,7 +37,7 @@ Hunting mobs were given one goal through the public `MobGoals` API ([HuntCompani
 | Check | Result | Detail from run 1 |
 |---|---|---|
 | `baseline_zombie_ignores` | PASS | Unaided, a zombie 5 blocks away never targets a mannequin |
-| Zombie, skeleton, creeper, spider, witch, pillager, vindicator, evoker, ravager, drowned, blaze, vex, endermite, silverfish (`*_hunt_goal`) | PASS, all 14 | Targeted at tick 1 every time. First damage between tick 19 (vex) and tick 252 (blaze). The drowned needed the mannequin in water, as it would a player by day. |
+| Zombie, skeleton, creeper, spider, witch, pillager, vindicator, evoker, ravager, drowned, blaze, vex, endermite, silverfish (`*_hunt_goal`) | PASS: 12 every run, blaze and vex 6 runs of 7 | Targeted at tick 1 every time. The blaze and the vex each missed once: they shoot or fly, and did not always land a hit inside the arena in time, as on NeoForge. First damage between tick 19 (vex) and tick 252 (blaze). The drowned needed the mannequin in water, as it would a player by day. |
 | `zombie_set_target_only` | PASS | First damage at tick 54, target still set |
 | `enderman_set_target_only` | PASS | First damage at tick 32 |
 | `piglin_angry_at_memory` | PASS | `setMemory(MemoryKey.ANGRY_AT, uuid)`, first damage at tick 19 |
@@ -77,6 +77,7 @@ The visual demo's own code, proven headless so that a join does not fail on firs
 |---|---|---|
 | `follow_over_wall` | PASS | Followed a leader 18 blocks away over a full-block wall, arrived at tick 73 and stood 2.62 blocks from it 40 ticks later |
 | `demo_body` | PASS | Spawned named, with a built-in skin and not saved with the world. The pack's iron kit showed on the body, and attack damage read 7.0. |
+| `pack_worn_row` | PASS | A helmet put in the boots slot ended up worn as a helmet, a block put in the helmet slot went to the pack, boots were refused in the chestplate slot, a shield went straight to the off hand, and no slot marker was worn |
 
 ## Findings
 
@@ -109,12 +110,20 @@ The demo world starts on peaceful difficulty every time the server starts, so no
 | `/companion follow`, `/companion hold` | Follow you, or stand still |
 | `/companion come` | Brings it to you |
 | `/companion swing` | One arm swing |
-| `/companion pose <pose>` | `standing`, `sneaking`, `sleeping`, `swimming` and the other poses a mannequin accepts |
+| `/companion pose <pose>` | `standing`, `sneaking`, `sleeping`, `swimming` and the other poses a mannequin accepts. For looking only: it lasts while the companion stands idle and is dropped when it walks or fights. |
 | `/companion skin <choice>` | `own` copies your skin; `alex`, `ari`, `efe`, `kai`, `makena`, `noor`, `steve`, `sunny`, `zuri` are built in; anything else is looked up as a player name |
-| `/companion kit` | Iron armour, sword and shield |
+| `/companion kit` | Iron armour, sword and shield. It starts with this kit; the command gives it again. |
 | `/companion pack`, or right-click it | Opens its pack |
 | `/companion trade`, or sneak and right-click it | Opens a trade screen |
 | `/companion mob <type>` | Spawns `zombie`, `skeleton`, `spider`, `creeper`, `witch`, `pillager` or `vindicator` 8 blocks in front of you. Switches a peaceful world to easy first. |
+
+### Pose and fighting rules
+
+Nobody sets the companion's pose in play. The demo derives it every tick from what the companion is doing: upright in a fight, crouched while its owner sneaks, upright otherwise. This is the shape proposed for the real thing: the AI picks an order, and the game side works out pose and movement from it.
+
+When a mob is after the companion or its owner within 10 blocks, the mob has its attention: it closes in, keeps facing the mob and strikes in reach. On `hold` it stands its ground. It drops the fight when its owner is more than 16 blocks away.
+
+The server log records what it does (`SPIKE|demo|Ranger|...`: opponent, strikes, damage taken, pose changes, deaths), so a fight can be checked without a screenshot.
 
 ### What to look at
 
@@ -135,13 +144,13 @@ Fill in the result column. "As a player would" is the bar.
 | 7 | Catch-up | Sprint away: it sprints past 8 blocks and is brought to you past 24 | |
 | 8 | Arm swing | `swing` | Not captured, 2026-12-03: the command was sent and the owner reported no problem. No screenshot caught the swing. |
 | 9 | Gear | `kit`: armour, sword and shield show on the body | Pass, 2026-12-03: an in-game screenshot shows the iron helmet, chestplate, leggings and boots on the body, the sword in the right hand and the shield on the left arm. |
-| 10 | Pack | Right-click. Move an item into the bottom row and the body should change within a tick. | Pass, 2026-12-03: right-click opens a chest-style screen titled "Ranger's pack", with the owner's inventory below. After `kit` the bottom row shows the six items in order. The owner took the helmet out and the body lost it; the helmet then worked as a normal item on the owner. Design notes: the pack starts empty, the three grey panes are hard to tell from empty slots, and nothing marks the bottom row as the worn one. |
+| 10 | Pack | Right-click. Move an item into the bottom row and the body should change within a tick. | Pass, 2026-12-03: right-click opens a chest-style screen titled "Ranger's pack", with the owner's inventory below. After `kit` the bottom row shows the six items in order. The owner took the helmet out and the body lost it; the helmet then worked as a normal item on the owner. Owner's feedback: gear only showed on the body from one exact slot each, with nothing saying which, and the pack started empty. Changed since: each empty worn slot shows a named marker, a piece put in the wrong worn slot moves to its own, shift-clicking something wearable puts it straight on, and the companion starts in the iron kit. The rules pass a headless check; the screen is not yet seen in a client. |
 | 11 | Trade screen | Sneak and right-click | Pass, 2026-12-03: the vanilla trade screen opens, titled "Ranger", listing 1 emerald for 3 bread. No trade was made. |
-| 12 | Being attacked | `/gamemode creative`, then `mob zombie`. The zombie should go for it, and it should flash red when hit. `/difficulty peaceful` afterwards. | Partly, 2026-12-03: baby zombies killed it. Whether they went for it while the owner was alive, and the red flash, were not noted. Second join, on peaceful: `mob zombie` switched the world to easy with the message shown, and a zombie appeared and burned in daylight. No screenshot shows it attacking the companion. |
-| 13 | Fighting back | It turns to the zombie and swings as it strikes | |
+| 12 | Being attacked | `/gamemode creative`, then `mob zombie`. The zombie should go for it, and it should flash red when hit. `/difficulty peaceful` afterwards. | Partly, 2026-12-03: baby zombies killed it. Whether they went for it while the owner was alive, and the red flash, were not noted. Second join, on peaceful: `mob zombie` switched the world to easy with the message shown, and a zombie appeared and burned in daylight. No screenshot shows it attacking the companion. Slimes on easy: the owner reports they kept going for the companion. They cannot hurt it, though: in 26.3 a slime's contact damage applies only to players and iron golems (read from the game jar), so cube mobs need the plugin to deal that damage. |
+| 13 | Fighting back | It turns to the zombie and swings as it strikes | Partly, 2026-12-03 (owner's report, slimes): it stopped and tried to fight, but kept turning back to face the owner instead of the mob. Cause: it only reacted to an attacker within 3 blocks and otherwise followed. Changed since: it notices attackers within 10 blocks, closes in, and keeps facing the attacker until the fight is over or the owner is more than 16 blocks away. The change compiles and is not yet seen in a client. |
 | 14 | Death | Let a few mobs kill it: death animation, then back in 5 seconds | Partly, 2026-12-03: it died, the return message showed, and it came back (into the same mobs, which killed it again). The death animation was not noted. |
 | 15 | Being hit by you | Punch it: knockback and a red flash | |
-| 16 | Poses | `pose sleeping`, `pose sneaking`, `pose swimming` | Partly, 2026-12-03: `sleeping` lays the body flat on the ground and `sneaking` crouches it, both with gear still shown. It keeps a set pose while following, so it walked crouched. `swimming` is not yet tried. |
+| 16 | Poses | `pose sleeping`, `pose sneaking`, `pose swimming` | Partly, 2026-12-03: `sleeping` lays the body flat on the ground and `sneaking` crouches it, both with gear still shown. It keeps a set pose while following, so it walked crouched. `swimming` is not yet tried. Owner's feedback: a pose set by command stuck, so it walked crouched, and poses should not be driven by hand at all. Changed since: pose now follows context (see the rules above). Not yet seen in a client. |
 
 ### How the demo is built
 
@@ -162,4 +171,5 @@ The body is spawned as "not persistent", so it is never saved with the world, an
 |---|---|
 | Look at it: legs, arm swing, skin, inventory screen, on an unmodded client | 11 of 16 items have a result. Left: smoothness of movement, jumping, catch-up, fighting back and being punched. Smoothness needs a person's eyes or a recording, not a screenshot. |
 | Server cost of the extra goal on a few hundred mobs | A load check |
-| Phantom, slime, magma cube, ghast, ender dragon | More checks; phantom needs open sky |
+| Phantom, magma cube, ghast, ender dragon | More checks; phantom needs open sky |
+| Slime and the other cube mobs | They target the companion but cannot damage it (see row 12). Needs a contact-damage rule in the plugin, then a check. |

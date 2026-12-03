@@ -1,37 +1,73 @@
 package dev.hallonia.spike.paper;
 
+import java.util.ArrayList;
 import java.util.List;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.inventory.EntityEquipment;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.persistence.PersistentDataType;
 
 /**
  * A companion's inventory, laid out like a player's: four rows of pack, then a row of worn and held items.
  * What sits in the worn and held slots is what the body shows.
+ *
+ * <p>A chest screen cannot draw a player's empty-slot icons, so every empty worn slot holds a named marker
+ * pane that says what goes there. Markers are not items: they never leave the screen and the body never
+ * wears one.
  */
 final class CompanionPack implements InventoryHolder {
+    /** The worn and held slots, in the order they sit in the bottom row. */
+    private enum Worn {
+        HELMET(36, EquipmentSlot.HEAD, "Helmet"),
+        CHESTPLATE(37, EquipmentSlot.CHEST, "Chestplate"),
+        LEGGINGS(38, EquipmentSlot.LEGS, "Leggings"),
+        BOOTS(39, EquipmentSlot.FEET, "Boots"),
+        MAIN_HAND(40, EquipmentSlot.HAND, "Main hand"),
+        OFF_HAND(41, EquipmentSlot.OFF_HAND, "Off hand");
+
+        private final int index;
+        private final EquipmentSlot slot;
+        private final String label;
+
+        Worn(int index, EquipmentSlot slot, String label) {
+            this.index = index;
+            this.slot = slot;
+            this.label = label;
+        }
+
+        /** Either hand holds anything; an armour slot takes only what a player could wear there. */
+        boolean accepts(ItemStack item) {
+            return this == MAIN_HAND || this == OFF_HAND || item.getType().getEquipmentSlot() == slot;
+        }
+
+        static Worn at(int index) {
+            for (Worn worn : values()) {
+                if (worn.index == index) {
+                    return worn;
+                }
+            }
+            return null;
+        }
+    }
+
     private static final int SIZE = 45;
-    private static final int HELMET = 36;
-    private static final int CHESTPLATE = 37;
-    private static final int LEGGINGS = 38;
-    private static final int BOOTS = 39;
-    private static final int MAIN_HAND = 40;
-    private static final int OFF_HAND = 41;
-    private static final List<Integer> LABEL_SLOTS = List.of(42, 43, 44);
+    private static final List<Integer> FILLER_SLOTS = List.of(42, 43, 44);
+    private static final NamespacedKey MARKER = new NamespacedKey("hallonia_spike", "marker");
 
     private final Inventory inventory;
 
     CompanionPack(String companionName) {
         inventory = Bukkit.createInventory(this, SIZE, Component.text(companionName + "'s pack"));
-        ItemStack label = new ItemStack(Material.GRAY_STAINED_GLASS_PANE);
-        label.editMeta(meta -> meta.displayName(
-                Component.text("This row: helmet, chestplate, leggings, boots, main hand, off hand")));
-        LABEL_SLOTS.forEach(slot -> inventory.setItem(slot, label));
+        ItemStack filler = marker(Material.GRAY_STAINED_GLASS_PANE, "Worn and held items are in this row");
+        FILLER_SLOTS.forEach(slot -> inventory.setItem(slot, filler));
+        markEmptySlots();
     }
 
     @Override
@@ -39,27 +75,98 @@ final class CompanionPack implements InventoryHolder {
         return inventory;
     }
 
-    boolean isLabel(int slot) {
-        return LABEL_SLOTS.contains(slot);
+    static boolean isMarker(ItemStack item) {
+        return item != null && item.hasItemMeta()
+                && item.getItemMeta().getPersistentDataContainer().has(MARKER, PersistentDataType.BYTE);
+    }
+
+    /** Puts an item into the worn slot at this index if it belongs there. Returns false if it does not. */
+    boolean wear(int index, ItemStack item) {
+        Worn worn = Worn.at(index);
+        if (worn == null || !worn.accepts(item)) {
+            return false;
+        }
+        inventory.setItem(index, item);
+        return true;
+    }
+
+    /** Puts a wearable item straight into its own slot, as a shift-click does for a player. */
+    boolean wearIfFree(ItemStack item) {
+        Worn home = freeArmourSlotFor(item);
+        if (home == null) {
+            return false;
+        }
+        inventory.setItem(home.index, item);
+        return true;
+    }
+
+    /**
+     * Puts the worn row right after a click: a piece in the wrong worn slot moves to its own slot, or into the
+     * pack, and empty worn slots get their marker back. Returns what did not fit anywhere.
+     */
+    List<ItemStack> tidy() {
+        List<ItemStack> homeless = new ArrayList<>();
+        for (Worn worn : Worn.values()) {
+            ItemStack item = inventory.getItem(worn.index);
+            if (item == null || isMarker(item) || worn.accepts(item)) {
+                continue;
+            }
+            inventory.setItem(worn.index, null);
+            if (!wearIfFree(item)) {
+                homeless.addAll(inventory.addItem(item).values());
+            }
+        }
+        markEmptySlots();
+        return homeless;
     }
 
     void giveIronKit() {
-        inventory.setItem(HELMET, new ItemStack(Material.IRON_HELMET));
-        inventory.setItem(CHESTPLATE, new ItemStack(Material.IRON_CHESTPLATE));
-        inventory.setItem(LEGGINGS, new ItemStack(Material.IRON_LEGGINGS));
-        inventory.setItem(BOOTS, new ItemStack(Material.IRON_BOOTS));
-        inventory.setItem(MAIN_HAND, new ItemStack(Material.IRON_SWORD));
-        inventory.setItem(OFF_HAND, new ItemStack(Material.SHIELD));
+        inventory.setItem(Worn.HELMET.index, new ItemStack(Material.IRON_HELMET));
+        inventory.setItem(Worn.CHESTPLATE.index, new ItemStack(Material.IRON_CHESTPLATE));
+        inventory.setItem(Worn.LEGGINGS.index, new ItemStack(Material.IRON_LEGGINGS));
+        inventory.setItem(Worn.BOOTS.index, new ItemStack(Material.IRON_BOOTS));
+        inventory.setItem(Worn.MAIN_HAND.index, new ItemStack(Material.IRON_SWORD));
+        inventory.setItem(Worn.OFF_HAND.index, new ItemStack(Material.SHIELD));
     }
 
     /** Puts the worn and held items on the body. */
     void dress(Mannequin body) {
         EntityEquipment equipment = body.getEquipment();
-        equipment.setHelmet(inventory.getItem(HELMET));
-        equipment.setChestplate(inventory.getItem(CHESTPLATE));
-        equipment.setLeggings(inventory.getItem(LEGGINGS));
-        equipment.setBoots(inventory.getItem(BOOTS));
-        equipment.setItemInMainHand(inventory.getItem(MAIN_HAND));
-        equipment.setItemInOffHand(inventory.getItem(OFF_HAND));
+        for (Worn worn : Worn.values()) {
+            ItemStack item = inventory.getItem(worn.index);
+            equipment.setItem(worn.slot, isMarker(item) ? null : item);
+        }
+    }
+
+    private Worn freeArmourSlotFor(ItemStack item) {
+        for (Worn worn : Worn.values()) {
+            boolean ownSlot = worn != Worn.MAIN_HAND && item.getType().getEquipmentSlot() == worn.slot;
+            if (ownSlot && isFree(worn)) {
+                return worn;
+            }
+        }
+        return null;
+    }
+
+    private boolean isFree(Worn worn) {
+        ItemStack item = inventory.getItem(worn.index);
+        return item == null || isMarker(item);
+    }
+
+    private void markEmptySlots() {
+        for (Worn worn : Worn.values()) {
+            if (inventory.getItem(worn.index) == null) {
+                inventory.setItem(worn.index, marker(Material.LIGHT_GRAY_STAINED_GLASS_PANE, worn.label + " (empty)"));
+            }
+        }
+    }
+
+    private static ItemStack marker(Material material, String name) {
+        ItemStack item = new ItemStack(material);
+        item.editMeta(meta -> {
+            meta.displayName(Component.text(name));
+            meta.getPersistentDataContainer().set(MARKER, PersistentDataType.BYTE, (byte) 1);
+        });
+        return item;
     }
 }

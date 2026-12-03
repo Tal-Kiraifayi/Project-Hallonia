@@ -21,6 +21,7 @@ import org.bukkit.entity.Creaking;
 import org.bukkit.entity.Creeper;
 import org.bukkit.entity.Enemy;
 import org.bukkit.entity.Hoglin;
+import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Mob;
 import org.bukkit.entity.PiglinAbstract;
@@ -43,7 +44,6 @@ import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.EquipmentSlot;
-import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.Merchant;
 import org.bukkit.inventory.MerchantRecipe;
@@ -94,7 +94,7 @@ final class DemoMode implements Listener, TabExecutor {
         Player player = event.getPlayer();
         // A throwaway server bound to this machine only: operator rights let the tester use /time, /gamemode and /summon.
         player.setOp(true);
-        companions.put(player.getUniqueId(), new DemoCompanion(player));
+        companions.put(player.getUniqueId(), new DemoCompanion(player, plugin.getLogger()));
         player.sendMessage(Component.text(DemoCompanion.NAME + " is your companion. " + HELP));
     }
 
@@ -131,31 +131,50 @@ final class DemoMode implements Listener, TabExecutor {
             return;
         }
         boolean inPack = event.getClickedInventory() == event.getInventory();
-        if (inPack && pack.isLabel(event.getSlot())) {
+        ItemStack clicked = event.getCurrentItem();
+        if (inPack && CompanionPack.isMarker(clicked)) {
+            // A marker never moves. Clicking one with an item in hand puts that item there, if it belongs there.
             event.setCancelled(true);
-            return;
+            ItemStack held = event.getCursor();
+            if (held != null && !held.getType().isAir() && pack.wear(event.getSlot(), held.clone())) {
+                event.getWhoClicked().setItemOnCursor(null);
+            }
+        } else if (!inPack && event.isShiftClick() && clicked != null && pack.wearIfFree(clicked.clone())) {
+            // As for a player: shift-clicking something wearable puts it straight on.
+            event.setCancelled(true);
+            event.setCurrentItem(null);
         }
-        dressNextTick(event.getInventory());
+        tidyNextTick(pack, event.getWhoClicked());
     }
 
     @EventHandler
     public void onPackDrag(InventoryDragEvent event) {
-        dressNextTick(event.getInventory());
+        if (event.getInventory().getHolder() instanceof CompanionPack pack) {
+            tidyNextTick(pack, event.getWhoClicked());
+        }
     }
 
     @EventHandler
     public void onPackClose(InventoryCloseEvent event) {
-        dressNextTick(event.getInventory());
+        if (event.getInventory().getHolder() instanceof CompanionPack pack) {
+            tidyNextTick(pack, event.getPlayer());
+        }
     }
 
-    /** Clicks are reported before the items move, so the body is dressed one tick later. */
-    private void dressNextTick(Inventory inventory) {
-        if (!(inventory.getHolder() instanceof CompanionPack pack)) {
-            return;
-        }
-        Bukkit.getScheduler().runTask(plugin, () -> companions.values().stream()
-                .filter(companion -> companion.pack() == pack)
-                .forEach(DemoCompanion::dress));
+    /**
+     * Clicks are reported before the items move, so one tick later the worn row is put right and the body
+     * dressed from it. Anything that fits nowhere in the pack goes back to the person who put it there.
+     */
+    private void tidyNextTick(CompanionPack pack, HumanEntity viewer) {
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            for (ItemStack homeless : pack.tidy()) {
+                viewer.getInventory().addItem(homeless).values()
+                        .forEach(dropped -> viewer.getWorld().dropItem(viewer.getLocation(), dropped));
+            }
+            companions.values().stream()
+                    .filter(companion -> companion.pack() == pack)
+                    .forEach(DemoCompanion::dress);
+        });
     }
 
     private static void openTrade(Player player) {

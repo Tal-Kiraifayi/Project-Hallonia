@@ -2,6 +2,9 @@ package dev.hallonia.spike.paper;
 
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
 import java.util.Comparator;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.logging.Logger;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Location;
 import org.bukkit.attribute.Attribute;
@@ -14,28 +17,38 @@ import org.bukkit.entity.Pose;
 
 /**
  * One companion for the visual demo: a mannequin that follows its owner, fights back and carries a pack.
- * The body is never saved with the world; it exists only while this object does.
+ * The body is never saved with the world; it exists only while this object does. What it does is written
+ * to the server log, so a fight can be checked without a screenshot.
  */
 final class DemoCompanion {
     enum Order { FOLLOW, HOLD }
 
     static final String NAME = "Ranger";
-    private static final double REACH = 3.0;
+    private static final double STRIKE_REACH = 3.0;
+    private static final double NOTICE_RANGE = 10.0;
+    private static final double MELEE_DISTANCE = 1.5;
+    private static final double LEASH = 16.0;
     private static final int TICKS_BETWEEN_STRIKES = 12;
     private static final int RESPAWN_TICKS = 100;
     private static final double SPAWN_DISTANCE = 2.0;
 
     private final Player owner;
+    private final Logger log;
     private final CompanionPack pack = new CompanionPack(NAME);
     private ResolvableProfile skin = Skins.builtIn(Skins.DEFAULT_BUILT_IN);
     private Order order = Order.FOLLOW;
     private Mannequin body;
     private FollowSteering steering;
+    private Mob opponent;
+    private Pose askedPose;
+    private double lastHealth;
     private int strikeCooldown;
     private int respawnCountdown;
 
-    DemoCompanion(Player owner) {
+    DemoCompanion(Player owner, Logger log) {
         this.owner = owner;
+        this.log = log;
+        pack.giveIronKit();
         spawnBody();
     }
 
@@ -56,8 +69,9 @@ final class DemoCompanion {
         body.setProfile(newSkin);
     }
 
+    /** A pose asked for by command lasts only while the companion stands idle; see {@link #updatePose}. */
     void pose(Pose pose) {
-        body.setPose(pose);
+        askedPose = pose;
     }
 
     void swing() {
@@ -82,24 +96,65 @@ final class DemoCompanion {
             return;
         }
         strikeCooldown = Math.max(0, strikeCooldown - 1);
-        Mob attacker = nearestAttacker();
+        noteDamageTaken();
+        Mob attacker = ownerWithinLeash() ? nearestAttacker() : null;
+        noteOpponent(attacker);
         if (attacker != null) {
-            fight(attacker);
+            engage(attacker);
         } else if (order == Order.HOLD) {
             steering.stop();
         } else if (!steering.tick(owner.getLocation())) {
             comeToOwner();
         }
+        updatePose(attacker != null);
     }
 
-    private void fight(Mob attacker) {
+    /**
+     * The pose follows from what the companion is doing, so nobody has to set it: upright in a fight,
+     * crouched while its owner sneaks, upright otherwise. A pose asked for by command is dropped as soon
+     * as the companion has to walk or fight.
+     */
+    private void updatePose(boolean fighting) {
+        if (fighting || steering.isWalking()) {
+            askedPose = null;
+        }
+        Pose wanted = poseFor(fighting);
+        if (body.getPose() != wanted) {
+            body.setPose(wanted);
+            say("pose " + wanted.name().toLowerCase(Locale.ROOT));
+        }
+    }
+
+    private Pose poseFor(boolean fighting) {
+        if (fighting) {
+            return Pose.STANDING;
+        }
+        if (askedPose != null) {
+            return askedPose;
+        }
+        return owner.isSneaking() ? Pose.SNEAKING : Pose.STANDING;
+    }
+
+    /**
+     * While something is after the companion or its owner, the attacker has its attention, not the owner:
+     * it closes in (unless told to hold), keeps facing the attacker, and strikes when in reach.
+     */
+    private void engage(Mob attacker) {
+        boolean inReach = body.getBoundingBox().expand(STRIKE_REACH).overlaps(attacker.getBoundingBox());
+        if (!inReach && order == Order.FOLLOW) {
+            steering.closeIn(attacker.getLocation(), MELEE_DISTANCE);
+            return;
+        }
         steering.stop();
         float yaw = FollowSteering.yawTowards(body.getLocation(), attacker.getLocation());
         body.setRotation(yaw, 0.0F);
         body.setBodyYaw(yaw);
-        if (strikeCooldown > 0) {
-            return;
+        if (inReach && strikeCooldown == 0) {
+            strike(attacker);
         }
+    }
+
+    private void strike(Mob attacker) {
         strikeCooldown = TICKS_BETWEEN_STRIKES;
         body.swingMainHand();
         // The vanilla attack call deals nothing from a mannequin, so damage goes through a damage source.
@@ -108,12 +163,41 @@ final class DemoCompanion {
                 .withCausingEntity(body)
                 .withDirectEntity(body)
                 .build());
+        say(String.format(Locale.ROOT, "struck %s for %.1f, it has %.1f left", attacker.getType(), damage, attacker.getHealth()));
     }
 
-    /** The nearest mob within reach that is after the companion or its owner. */
+    private void noteOpponent(Mob attacker) {
+        if (Objects.equals(attacker, opponent)) {
+            return;
+        }
+        opponent = attacker;
+        say(attacker == null ? "no opponent" : String.format(Locale.ROOT, "opponent %s at %.1f blocks",
+                attacker.getType(), attacker.getLocation().distance(body.getLocation())));
+    }
+
+    private void noteDamageTaken() {
+        double health = body.getHealth();
+        if (health < lastHealth) {
+            say(String.format(Locale.ROOT, "took %.1f damage, %.1f left", lastHealth - health, health));
+        }
+        lastHealth = health;
+    }
+
+    private void say(String event) {
+        log.info("SPIKE|demo|" + NAME + "|" + event);
+    }
+
+    /** A fight never pulls the companion further from its owner than this; past it, following wins. */
+    private boolean ownerWithinLeash() {
+        Location at = owner.getLocation();
+        return at.getWorld() == body.getWorld()
+                && FollowSteering.horizontalDistance(body.getLocation(), at) <= LEASH;
+    }
+
+    /** The nearest mob in sight range that is after the companion or its owner. */
     private Mob nearestAttacker() {
         Location here = body.getLocation();
-        return body.getNearbyEntities(REACH, REACH, REACH).stream()
+        return body.getNearbyEntities(NOTICE_RANGE, NOTICE_RANGE, NOTICE_RANGE).stream()
                 .filter(Mob.class::isInstance)
                 .map(Mob.class::cast)
                 .filter(mob -> !mob.isDead() && (body.equals(mob.getTarget()) || owner.equals(mob.getTarget())))
@@ -124,6 +208,7 @@ final class DemoCompanion {
     private void waitThenRespawn() {
         if (respawnCountdown == 0) {
             respawnCountdown = RESPAWN_TICKS;
+            say("killed");
             owner.sendMessage(Component.text(NAME + " was killed and will be back in 5 seconds."));
             return;
         }
@@ -137,6 +222,9 @@ final class DemoCompanion {
         body = spawnBody(besideOwner(), skin);
         pack.dress(body);
         steering = new FollowSteering(body);
+        opponent = null;
+        lastHealth = body.getHealth();
+        say("body spawned");
     }
 
     /** A named, skinned body that can deal weapon damage and is never saved with the world. */

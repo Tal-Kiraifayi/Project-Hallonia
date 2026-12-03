@@ -31,7 +31,7 @@ Terms used here:
 - **Look and operation (Confirmed direction):** a companion has the inventory and functions of a player, operates like a villager, and reuses existing game systems where possible (section 6.9).
 - **Body (Proposed, mechanics Tested):** an unmodified vanilla mannequin. The core steers it and the game's own physics move it.
 - **Behaviour (Confirmed direction, 2026-12-02):** the companion is modelled on the vanilla villager's behaviour design, not built on a villager entity. Minion and Cohort share one base, and Cohort adds extensions.
-- **Who decides what (Proposed):** the game runs the companion every tick. The AI app only changes which order is active.
+- **Who decides what (Confirmed for pose and movement, 2026-12-03; the rest Proposed):** the game runs the companion every tick, and works out its pose and movement from what it is doing. The AI app only changes which order is active.
 - **Mobs (Confirmed requirement, mechanism Proposed):** mobs must target and attack companions as they would a player or villager. Vanilla mobs ignore a mannequin, so Hallonia gives each hunting mob one extra target rule (section 6.4).
 - **Main risks (Open):**
   - Whether a companion moves smoothly in a client is unjudged, and that decides the Paper walking route. Looks passed: skin, name, gear, the pack and trade screens, two poses and walking legs look right in screenshots from the owner's client (Paper, 2026-12-03).
@@ -52,6 +52,7 @@ Terms used here:
 | 4 | Companions in all tiers are targeted and attacked the same as if mobs saw a player or villager. | Confirmed. This makes B-03 specific. | Owner, 2026-12-02 |
 | 5 | The staging in section 4. | Proposed | Not yet answered |
 | 6 | The AI app calls the game (AI-05, AI-06), not the game calling the AI. | Proposed | See section 5.2 |
+| 7 | A companion's pose and moment-to-moment movement are worked out by the game from context (in a fight, owner sneaking, resting). Neither a person nor the AI sets them. | Confirmed | Owner, 2026-12-03, after seeing a hand-set pose stick in the visual demo: "agree, let game guide them" |
 
 ## 3. Vision against research
 
@@ -202,7 +203,7 @@ Each activity is one small class with a `tick()` that the game calls 20 times a 
 
 | Mob group | Examples | NeoForge | Paper | Status |
 |---|---|---|---|---|
-| Goal-based hunters, about 17 hostile classes plus their subclasses | Zombie, skeleton, creeper, spider, witch, pillager, vindicator, evoker, ravager, drowned, blaze, ghast, slime, vex | Add vanilla's own `NearestAttackableTargetGoal` to the mob's `targetSelector`. NeoForge makes that field public. | Add a Hallonia goal through the public `MobGoals` API, which calls `setTarget`. | Tested for 14 types. All 14 passed on Paper. On NeoForge 12 passed every run; the blaze and the vex targeted every run but did not always land a hit inside the arena. Ghast and slime are unchecked. |
+| Goal-based hunters, about 17 hostile classes plus their subclasses | Zombie, skeleton, creeper, spider, witch, pillager, vindicator, evoker, ravager, drowned, blaze, ghast, slime, vex | Add vanilla's own `NearestAttackableTargetGoal` to the mob's `targetSelector`. NeoForge makes that field public. | Add a Hallonia goal through the public `MobGoals` API, which calls `setTarget`. | Tested for 14 types. On both platforms 12 passed every run; the blaze and the vex targeted every run but did not always land a hit inside the arena (on Paper each missed 1 run in 7). Slimes target a companion but cannot damage it: their contact damage applies only to players and iron golems, so the plugin has to deal it. Ghast is unchecked. |
 | Brain-based hunters that accept a set target | Piglin, piglin brute, hoglin | Set the mob's anger or attack-target memory, which is public vanilla code. Passed in the spike for piglin and hoglin. | The public anger memory works for the piglin (passed in the spike). The hoglin has no public route: `setTarget` is cleared (failed in the spike). | Hoglin is a gap on Paper |
 | Brain-based hunters hard-coded to players | Breeze, creaking | Not possible without changing game classes (spike result). | Same | Gap |
 | Warden | | Raise its anger and set its target with its own public methods. Passed in the spike. | `Warden#setAnger`. Passed in the spike. | Passed on both |
