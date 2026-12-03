@@ -266,7 +266,7 @@ The owner's direction is that a companion looks like a player, operates like a v
 | Armour reducing damage | Yes (Tested on both: a 10-damage hit took 6.0 in full iron). A mannequin has the armour attributes. | Free | Free |
 | Backpack inventory | Yes | Vanilla `SimpleContainer`, the class villagers use | `Bukkit.createInventory` |
 | Inventory screen for the owner | Yes, as a vanilla chest screen laid out like a player's 41 slots (36, 4 armour, off hand). The real player inventory screen belongs to players only. (Proposed) | Vanilla chest menu | Same inventory object |
-| Using items: eat, raise a shield, draw a bow | Yes. `startUsingItem` is on every living entity. | Vanilla method | Active-item API |
+| Using items: eat, raise a shield, draw a bow | Partly. `startUsingItem` is on every living entity and starts both (Tested on Paper, 2026-12-03). Eating: the game runs the meal and uses the food up but feeds only players, so Hallonia restores the health. Shield: the game blocks for any living entity, but wears a shield down and lets an axe knock it aside for players only. Bow: unchecked. | Vanilla method. Untested. | Active-item API. Paper's damage event drops a shield block for anything that is not a player, so the Paper adapter applies the block itself from the shield's own data ([finding 7](../spikes/body-paper/README.md#findings)). |
 | Weapon damage from the held item | Yes, once the attribute is added. A mannequin has no attack-damage attribute by default. Tested on both: 2.0 bare-handed, 7.0 with an iron sword. | Add the attribute with `EntityAttributeModificationEvent` | `registerAttribute` |
 | Trade or exchange screen | Yes. `Merchant` is separate from the villager entity. | Implement vanilla `Merchant` | `Bukkit.createMerchant` |
 | Mobs targeting | Yes | Section 6.4 | Section 6.4 |
@@ -352,7 +352,7 @@ Where each spike stands:
 | 3, 7 | Seen in the owner's client on Paper, in screenshots: skin, name, gear, the pack and trade screens, two poses and walking legs. Open: smoothness of movement, jumping, catch-up, fighting back and being punched. The demo is Paper only. |
 | 4 | Passed for 14 goal-based mob types. Tick time with 200 mobs is not recorded. |
 | 5 | Recorded. Gaps: breeze and creaking on both platforms, hoglin on Paper. Phantom is unchecked. |
-| 11 | Armour and the attack-damage attribute passed. The server accepted the inventory and trade screens. Eating and raising a shield are unchecked, and nothing has been seen in a client. |
+| 11 | Armour and the attack-damage attribute passed on both platforms. On Paper, eating and a raised shield passed headless (2026-12-03); the shield needs a plugin-side rule there (section 6.9). The pack and trade screens were seen in the owner's client. Eating and the shield are not yet seen in a client, and are unchecked on NeoForge. |
 | 12 | Recorded: a vanilla brain works only if it replaces the entity's own protected brain field. |
 | 8, 9, 10, 13 | Not started. |
 
@@ -385,6 +385,7 @@ If spike 4 fails, the mannequin body cannot meet the mob requirement and option 
 5. **AI app closed mid-play:** the companion keeps its last order until logout (recommended, and consistent with X-04), or leaves?
 6. **Mob coverage for V1:** must every mob type in section 6.4 be covered before V1, or can the brain-based and special mobs follow in a later version if spike 5 finds gaps on Paper?
 7. **Epic 0:** does it gate the other epics (decision 1 in the requirements)?
+8. **Healing:** a companion has no hunger, and the game restores nothing when it eats. Is eating from its pack how a companion heals, and at what rate? The demo's placeholder is one health point per point of the food's nutrition.
 
 The 12 decisions in section 12 of the requirements are still open.
 

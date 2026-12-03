@@ -16,6 +16,7 @@ public final class SpikePlugin extends JavaPlugin {
         if ("demo".equals(System.getProperty(MODE_PROPERTY))) {
             startDemo();
         } else {
+            Bukkit.getPluginManager().registerEvents(new ShieldRule((body, damage) -> { }), this);
             SpikeRun run = new SpikeRun(getLogger(), Bukkit.getWorlds().getFirst(), Checks.all());
             Bukkit.getScheduler().runTaskTimer(this, run::tick, 1L, 1L);
         }
@@ -31,6 +32,7 @@ public final class SpikePlugin extends JavaPlugin {
     private void startDemo() {
         demo = new DemoMode(this);
         Bukkit.getPluginManager().registerEvents(demo, this);
+        Bukkit.getPluginManager().registerEvents(new ShieldRule(demo::noteBlocked), this);
         getCommand("companion").setExecutor(demo);
         Bukkit.getScheduler().runTaskTimer(this, demo::tick, 1L, 1L);
         getLogger().info("SPIKE|demo|ready: join and a companion appears beside you");

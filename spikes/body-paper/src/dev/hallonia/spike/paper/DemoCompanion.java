@@ -35,6 +35,7 @@ final class DemoCompanion {
     private final Player owner;
     private final Logger log;
     private final CompanionPack pack = new CompanionPack(NAME);
+    private final Meal meal = new Meal(pack, this::say);
     private ResolvableProfile skin = Skins.builtIn(Skins.DEFAULT_BUILT_IN);
     private Order order = Order.FOLLOW;
     private Mannequin body;
@@ -49,6 +50,7 @@ final class DemoCompanion {
         this.owner = owner;
         this.log = log;
         pack.giveIronKit();
+        pack.giveRations();
         spawnBody();
     }
 
@@ -100,13 +102,22 @@ final class DemoCompanion {
         Mob attacker = ownerWithinLeash() ? nearestAttacker() : null;
         noteOpponent(attacker);
         if (attacker != null) {
+            meal.interrupt(body);
             engage(attacker);
-        } else if (order == Order.HOLD) {
+        } else {
+            ShieldArm.lower(body);
+            followOrHold();
+            meal.tick(body);
+        }
+        updatePose(attacker != null);
+    }
+
+    private void followOrHold() {
+        if (order == Order.HOLD) {
             steering.stop();
         } else if (!steering.tick(owner.getLocation())) {
             comeToOwner();
         }
-        updatePose(attacker != null);
     }
 
     /**
@@ -137,11 +148,13 @@ final class DemoCompanion {
 
     /**
      * While something is after the companion or its owner, the attacker has its attention, not the owner:
-     * it closes in (unless told to hold), keeps facing the attacker, and strikes when in reach.
+     * it closes in (unless told to hold), keeps facing the attacker, and strikes when in reach. Its shield
+     * is up the whole time except for the swing itself, as a player has to lower theirs to attack.
      */
     private void engage(Mob attacker) {
         boolean inReach = body.getBoundingBox().expand(STRIKE_REACH).overlaps(attacker.getBoundingBox());
         if (!inReach && order == Order.FOLLOW) {
+            ShieldArm.raise(body);
             steering.closeIn(attacker.getLocation(), MELEE_DISTANCE);
             return;
         }
@@ -150,7 +163,10 @@ final class DemoCompanion {
         body.setRotation(yaw, 0.0F);
         body.setBodyYaw(yaw);
         if (inReach && strikeCooldown == 0) {
+            ShieldArm.lower(body);
             strike(attacker);
+        } else {
+            ShieldArm.raise(body);
         }
     }
 
@@ -173,6 +189,11 @@ final class DemoCompanion {
         opponent = attacker;
         say(attacker == null ? "no opponent" : String.format(Locale.ROOT, "opponent %s at %.1f blocks",
                 attacker.getType(), attacker.getLocation().distance(body.getLocation())));
+    }
+
+    /** A blocked hit takes no health, so the shield rule reports it. */
+    void noteBlocked(double damage) {
+        say(String.format(Locale.ROOT, "blocked %.1f damage with its shield", damage));
     }
 
     private void noteDamageTaken() {

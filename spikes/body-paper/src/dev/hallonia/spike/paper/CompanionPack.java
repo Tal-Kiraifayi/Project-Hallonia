@@ -1,5 +1,7 @@
 package dev.hallonia.spike.paper;
 
+import io.papermc.paper.datacomponent.DataComponentTypes;
+import io.papermc.paper.datacomponent.item.FoodProperties;
 import java.util.ArrayList;
 import java.util.List;
 import net.kyori.adventure.text.Component;
@@ -58,6 +60,8 @@ final class CompanionPack implements InventoryHolder {
     }
 
     private static final int SIZE = 45;
+    private static final int STORAGE_SLOTS = 36;
+    private static final int RATION_PIECES = 8;
     private static final List<Integer> FILLER_SLOTS = List.of(42, 43, 44);
     private static final NamespacedKey MARKER = new NamespacedKey("hallonia_spike", "marker");
 
@@ -127,6 +131,32 @@ final class CompanionPack implements InventoryHolder {
         inventory.setItem(Worn.BOOTS.index, new ItemStack(Material.IRON_BOOTS));
         inventory.setItem(Worn.MAIN_HAND.index, new ItemStack(Material.IRON_SWORD));
         inventory.setItem(Worn.OFF_HAND.index, new ItemStack(Material.SHIELD));
+    }
+
+    /** Bread to eat when hurt, unless the pack already has some. */
+    void giveRations() {
+        if (!inventory.contains(Material.BREAD)) {
+            inventory.addItem(new ItemStack(Material.BREAD, RATION_PIECES));
+        }
+    }
+
+    /**
+     * One piece of the first food in the pack that would not be wasted on this much missing health,
+     * or null if there is none. The piece stays in the pack until it has been eaten.
+     */
+    ItemStack foodFor(double missingHealth) {
+        for (int slot = 0; slot < STORAGE_SLOTS; slot++) {
+            ItemStack item = inventory.getItem(slot);
+            if (item != null && nutrition(item) > 0 && nutrition(item) <= missingHealth) {
+                return item.asOne();
+            }
+        }
+        return null;
+    }
+
+    static int nutrition(ItemStack item) {
+        FoodProperties food = item.getData(DataComponentTypes.FOOD);
+        return food == null ? 0 : food.nutrition();
     }
 
     /** Puts the worn and held items on the body. */

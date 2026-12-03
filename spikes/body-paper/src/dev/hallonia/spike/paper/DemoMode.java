@@ -82,6 +82,13 @@ final class DemoMode implements Listener, TabExecutor {
         companions.values().forEach(DemoCompanion::tick);
     }
 
+    /** Called by the shield rule: a blocked hit takes no health, so the companion's own log would miss it. */
+    void noteBlocked(Mannequin body, double damage) {
+        companions.values().stream()
+                .filter(companion -> companion.hasBody(body))
+                .forEach(companion -> companion.noteBlocked(damage));
+    }
+
     void removeAll() {
         companions.values().forEach(DemoCompanion::remove);
         companions.clear();
@@ -224,6 +231,7 @@ final class DemoMode implements Listener, TabExecutor {
             case "skin" -> skin(player, companion, argument);
             case "kit" -> {
                 companion.pack().giveIronKit();
+                companion.pack().giveRations();
                 companion.dress();
             }
             case "pack" -> player.openInventory(companion.pack().getInventory());
