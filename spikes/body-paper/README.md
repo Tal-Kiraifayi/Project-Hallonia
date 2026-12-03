@@ -4,7 +4,7 @@ Throwaway code. It repeats the [NeoForge body spike](../body-neoforge/README.md)
 
 - **Run on:** Paper 26.3 build 273 (stable), headless, 2026-12-02. Five runs; every check gave the same result on each run it was in.
 - **Public API only:** `build.sh` compiles against the API libraries and not the server jar, so any use of server internals fails the build. It built clean.
-- **Not covered by the headless checks:** anything a person has to see (leg animation, arm swing, skin, inventory screen). The [visual demo](#visual-demo) is for that. Nobody has looked yet.
+- **Not covered by the headless checks:** anything a person has to see (leg animation, arm swing, skin, inventory screen). The [visual demo](#visual-demo) is for that. One short join so far (2026-12-03): the companion appeared and mobs killed it, and the rest is still unseen.
 - **Version note:** the NeoForge spike ran on 26.1.2. The numbers still match to two decimal places.
 
 ## How to run
@@ -120,6 +120,8 @@ The demo world starts on peaceful difficulty every time the server starts, so no
 
 Fill in the result column. "As a player would" is the bar.
 
+**First join, 2026-12-03.** The owner joined from a Minecraft client. The world was flat grass and Ranger stood in front of them. Three baby zombies (natural spawns: the demo still started on normal difficulty then) killed the owner within moments, then killed Ranger, and the "back in 5 seconds" message showed. Nothing else in the table was looked at. The demo has started on peaceful since.
+
 | # | Look at | How | Result |
 |---|---|---|---|
 | 1 | Skin | On join it wears the built-in "sunny" skin. Try `skin own` and `skin alex`. | |
@@ -133,9 +135,9 @@ Fill in the result column. "As a player would" is the bar.
 | 9 | Gear | `kit`: armour, sword and shield show on the body | |
 | 10 | Pack | Right-click. Move an item into the bottom row and the body should change within a tick. | |
 | 11 | Trade screen | Sneak and right-click | |
-| 12 | Being attacked | `/gamemode creative`, then `mob zombie`. The zombie should go for it, and it should flash red when hit. `/difficulty peaceful` afterwards. | |
+| 12 | Being attacked | `/gamemode creative`, then `mob zombie`. The zombie should go for it, and it should flash red when hit. `/difficulty peaceful` afterwards. | Partly, 2026-12-03: baby zombies killed it. Whether they went for it while the owner was alive, and the red flash, were not noted. |
 | 13 | Fighting back | It turns to the zombie and swings as it strikes | |
-| 14 | Death | Let a few mobs kill it: death animation, then back in 5 seconds | |
+| 14 | Death | Let a few mobs kill it: death animation, then back in 5 seconds | Partly, 2026-12-03: it died and the return message showed. The death animation and the return itself were not noted. |
 | 15 | Being hit by you | Punch it: knockback and a red flash | |
 | 16 | Poses | `pose sleeping`, `pose sneaking`, `pose swimming` | |
 
@@ -156,6 +158,6 @@ The body is spawned as "not persistent", so it is never saved with the world, an
 
 | Step | Needs |
 |---|---|
-| Look at it: legs, arm swing, skin, inventory screen, on an unmodded client | A person joining the visual demo and filling in the table above |
+| Look at it: legs, arm swing, skin, inventory screen, on an unmodded client | A longer look at the visual demo, filling in the table above. The first join lasted moments. |
 | Server cost of the extra goal on a few hundred mobs | A load check |
 | Phantom, slime, magma cube, ghast, ender dragon | More checks; phantom needs open sky |
