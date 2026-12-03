@@ -2,14 +2,14 @@
 
 What a person has to check by joining a server with an unmodded Minecraft client. The automated checks cannot see what a client draws or how a screen behaves under real clicks, so this plan covers that part.
 
-- **Covers:** one companion's body on Paper: how it looks, moves, holds a pose, wears and carries gear, trades, fights, dies and returns.
+- **Covers:** one companion's body on Paper: how it looks, moves, holds a pose, wears and carries gear, trades, fights, blocks with a shield, eats, dies and returns.
 - **Test rig today:** the visual demo in the Paper body spike ([how to run it](../spikes/body-paper/README.md#visual-demo)). The companion is called "Ranger".
 - **Does not cover:** NeoForge (no demo there yet), the AI side, more than one companion, or anything the [headless checks](../spikes/body-paper/README.md#results) already prove.
 - **Naming:** manual test plans are `docs/manualTest_<testname>.md`, one per area. This one is `companionBody`.
 
 ## Where it stands
 
-Latest build with results from a person: `b2de009`. Current build: `360227a`, not yet run by a person.
+Latest build with results from a person: `b2de009`. Current build: `9a361f8`, not yet run by a person. It adds the shield and food cases to the fixes in `360227a`.
 
 | Result | Cases |
 |---|---|
@@ -17,9 +17,9 @@ Latest build with results from a person: `b2de009`. Current build: `360227a`, no
 | Partial | 6 |
 | Fail, open | 1 |
 | Fixed, needs retest | 3 |
-| Known gap | 1 |
-| Not run | 25 |
-| **Total** | **53** |
+| Known gap | 2 |
+| Not run | 39 |
+| **Total** | **68** |
 
 ## How to keep this file
 
@@ -44,14 +44,14 @@ Result words:
 ## Setup
 
 1. [Build the plugin](../spikes/body-paper/README.md#how-to-run) and [start the demo server](../spikes/body-paper/README.md#visual-demo). Note the commit you built from.
-2. Join `localhost:25598` from an unmodded Minecraft 26.3 client. Ranger appears in front of you, wearing an iron kit.
+2. Join `localhost:25598` from an unmodded Minecraft 26.3 client. Ranger appears in front of you, wearing an iron kit and carrying 8 bread.
 3. The world starts on peaceful. You are an operator, so `/gamemode`, `/time` and `/give` work.
 
 Ways to record evidence, least effort first:
 
 | Evidence | How | Good for |
 |---|---|---|
-| Server log | Lines starting `SPIKE\|demo\|Ranger\|` record opponent, strikes, damage taken, pose changes and deaths. Player commands are logged too. | Fights, poses, commands |
+| Server log | Lines starting `SPIKE\|demo\|Ranger\|` record opponent, strikes, blocked hits, damage taken, meals, pose changes and deaths. Player commands are logged too. | Fights, poses, commands |
 | Screenshot | `F2` in game. `F5` switches to third person, `F1` hides the hotbar. | Looks, screens, a pose |
 | Recording | `Win`+`Alt`+`R` (Xbox Game Bar) | Smoothness and anything about motion |
 | Tester's word | Say what you saw | Anything, when nothing else caught it |
@@ -149,6 +149,28 @@ For these, first `/gamemode creative` so mobs ignore you, and `/time set night` 
 | CMB-12 | Slimes | On easy, let a large slime reach it | The slime damages it | D-4 | Known gap | b2de009 | Issue 2. Slimes chase it but can never hurt it. |
 | CMB-13 | Arm swing by command | `/companion swing` | One arm swing | | Partial | b2de009 | The command was sent and the tester saw no problem. Not captured. |
 
+### Shield and food
+
+Nobody tells Ranger to block or eat; it decides from what is happening (D-7). For these, `/gamemode creative` and `/time set night` as for Fighting. To hurt Ranger without a mob, switch to survival and punch it.
+
+| ID | Case | Steps | Expected | Req | Result | Build | Note |
+|---|---|---|---|---|---|---|---|
+| SHD-01 | Shield up in a fight | `/companion mob zombie`, watch from the side | While the zombie is after it, Ranger holds its shield up in front of it, turned to the zombie | B-04 | Not run | | New in 9a361f8. |
+| SHD-02 | Shield drops to swing | Keep watching the fight | The shield comes down for each sword swing and goes straight back up | B-04 | Not run | | New in 9a361f8. Say whether the up-and-down looks right or twitchy. |
+| SHD-03 | Blocked hits | Let the zombie hit it; read the log | Some hits make the shield sound with no red flash and no health lost; the log shows "blocked ... damage with its shield" | D-4 | Not run | | New in 9a361f8. The headless checks `shield_rule_blocks` and `shield_against_zombie` pass. In melee about half the hits should be blocked. |
+| SHD-04 | Hits from behind land | Spawn two zombies and let them get on opposite sides of it | It faces one; hits from the other take health (log: "took ... damage") | D-4 | Not run | | New in 9a361f8. |
+| SHD-05 | Shield down after the fight | Kill the mob, or `/difficulty peaceful` | The shield comes down and it follows you normally | | Not run | | New in 9a361f8. |
+| SHD-06 | No shield, no block | Take the shield out of the off-hand slot, start a fight | It fights with no block pose; the log has no "blocked" lines | | Not run | | New in 9a361f8. |
+| SHD-07 | Arrows | `/companion mob skeleton` | Arrows from the front stop on the shield (log: "blocked"); it closes in and fights | D-4 | Not run | | New in 9a361f8. |
+| SHD-08 | Axe against the shield | `/companion mob vindicator` | For a player an axe hit knocks the shield aside for a few seconds | D-4 | Known gap | | Issue 3. The game does this for players only, so Ranger's shield stays usable. Its shield never wears down either. |
+| EAT-01 | Starts with food | Open the pack | 8 bread in the storage rows | B-04 | Not run | | New in 9a361f8. `/companion kit` gives bread again only if it has none. |
+| EAT-02 | Eats when hurt | Get it hurt by 5 health or more, then leave it with no mob near | The sword goes away, it holds bread and eats for about a second and a half, then holds the sword again. Log: "eating bread", then "ate bread, 5.0 health back" | B-04 | Not run | | New in 9a361f8. The headless checks `eat_bread` and `demo_meal` pass. Say what you see and hear while it eats: that part is unverified. |
+| EAT-03 | Stops when food would be wasted | Keep watching; open the pack afterwards | It eats again until less than 5 health is missing, then stops. One bread is gone per meal. | | Not run | | New in 9a361f8. |
+| EAT-04 | A fight interrupts a meal | Spawn a mob while it is eating | It stops eating, takes its sword and fights. Log: "stopped eating". That piece of bread is still in the pack. | | Not run | | New in 9a361f8. |
+| EAT-05 | No food | Take all the bread out, get it hurt | It does not eat, and nothing else goes wrong | | Not run | | New in 9a361f8. |
+| EAT-06 | Other food | `/give @s cooked_beef 4`, put it in the pack in place of the bread, get it hurt by 8 or more | It eats the beef and gets 8.0 health back | B-04 | Not run | | New in 9a361f8. |
+| EAT-07 | Eats on the move | Walk away while it is eating | It follows you and finishes the meal | | Not run | | New in 9a361f8. |
+
 ### Difficulty
 
 | ID | Case | Steps | Expected | Req | Result | Build | Note |
@@ -163,6 +185,7 @@ For these, first `/gamemode creative` so mobs ignore you, and `/time set night` 
 |---|---|---|---|---|
 | 1 | After dying, the companion returns beside its owner after 5 seconds whatever is standing there, so it can die again at once | CMB-10 | 8dbe890 | Open. Also a product decision: where and when a companion returns after death. |
 | 2 | Slimes, and by the same game code the other cube mobs, chase a companion but cannot damage it. Their contact damage applies only to players and iron golems (read from the 26.3 game jar). | CMB-12 | b2de009 | Open. On Paper the plugin would have to deal that damage itself. |
+| 3 | A companion's shield never wears down, and an axe does not knock it aside. The game does both for players only (read from the game code, not seen by a person). | SHD-08 | 9a361f8 | Open. Hallonia would have to add both. A product decision: should a companion's gear wear out? |
 
 Fixed and waiting for a retest:
 
@@ -172,6 +195,10 @@ Fixed and waiting for a retest:
 | A pose set by command stuck, so it walked crouched | POS-03 | b2de009 | 360227a |
 | Gear only showed from one exact unmarked slot each | PCK-06, PCK-03 | b2de009 | 360227a |
 | On normal difficulty, night spawns killed the tester before anything could be looked at | DIF-01, DIF-02 | 8dbe890 | b2de009, retested and passing |
+
+Found by the headless checks, and worked around:
+
+- On Paper a raised shield stops nothing for a companion unless the plugin applies the block, because Paper's damage event keeps a block only for players. The plugin applies it ([finding 7](../spikes/body-paper/README.md#findings)), so SHD-03 should pass. Not yet reported to the Paper project.
 
 Seen, and not a fault in this code:
 
@@ -183,4 +210,4 @@ Seen, and not a fault in this code:
 |---|---|---|---|---|---|
 | 1 | 2026-12-03 | 8dbe890 | Owner | First join, normal difficulty | Killed within moments by baby zombies, twice. SES-01 and CMB-09 seen; issue 1 found. |
 | 2 | 2026-12-03 | b2de009 | Owner | About 20 minutes on peaceful, then easy. 49 screenshots and the server log. | Looks, pack, trade, two poses and walking passed. Three faults found (fight facing, stuck pose, worn row), all changed in 360227a. Issue 2 found. |
-| 3 | | 360227a | | Not run yet | Start with the three "Fixed, needs retest" cases, then MOV-03. |
+| 3 | | 9a361f8 | | Not run yet | Start with the three "Fixed, needs retest" cases (CMB-03, POS-03, PCK-06), then MOV-03, then the shield and food cases. The fixes from `360227a` are in this build. |
