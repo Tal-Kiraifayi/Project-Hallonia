@@ -120,7 +120,7 @@ The demo world starts on peaceful difficulty every time the server starts, so no
 
 Fill in the result column. "As a player would" is the bar.
 
-**First join, 2026-12-03.** The owner joined from a Minecraft client. The world was flat grass and Ranger stood in front of them. Three baby zombies (natural spawns: the demo still started on normal difficulty then) killed the owner within moments, then killed Ranger, and the "back in 5 seconds" message showed. Nothing else in the table was looked at. The demo has started on peaceful since.
+**First join, 2026-12-03.** The owner joined from a Minecraft client. The world was flat grass and Ranger stood in front of them. Three baby zombies (natural spawns: the demo still started on normal difficulty then) killed the owner within moments, then killed Ranger, and the "back in 5 seconds" message showed. Both came back and were killed again, because the mobs were still there: the demo returns the companion beside its owner after 5 seconds whatever is standing there. Nothing else in the table was looked at. The demo has started on peaceful since.
 
 | # | Look at | How | Result |
 |---|---|---|---|
@@ -137,7 +137,7 @@ Fill in the result column. "As a player would" is the bar.
 | 11 | Trade screen | Sneak and right-click | |
 | 12 | Being attacked | `/gamemode creative`, then `mob zombie`. The zombie should go for it, and it should flash red when hit. `/difficulty peaceful` afterwards. | Partly, 2026-12-03: baby zombies killed it. Whether they went for it while the owner was alive, and the red flash, were not noted. |
 | 13 | Fighting back | It turns to the zombie and swings as it strikes | |
-| 14 | Death | Let a few mobs kill it: death animation, then back in 5 seconds | Partly, 2026-12-03: it died and the return message showed. The death animation and the return itself were not noted. |
+| 14 | Death | Let a few mobs kill it: death animation, then back in 5 seconds | Partly, 2026-12-03: it died, the return message showed, and it came back (into the same mobs, which killed it again). The death animation was not noted. |
 | 15 | Being hit by you | Punch it: knockback and a red flash | |
 | 16 | Poses | `pose sleeping`, `pose sneaking`, `pose swimming` | |
 
