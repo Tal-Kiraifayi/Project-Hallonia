@@ -1,6 +1,6 @@
 # Hallonia V1 Companion: Proposed Solution
 
-Date: 2026-12-02, test statuses updated 2026-12-03. Status: draft for the owner's review. The server-side mechanics have been run on headless servers on both platforms (section 9). The owner has joined the visual demo once, for a few moments (section 9); how a companion looks and moves in a client is still unjudged.
+Date: 2026-12-02, test statuses updated 2026-12-03. Status: draft for the owner's review. The server-side mechanics have been run on headless servers on both platforms (section 9). The owner has looked at a companion in a client on Paper (section 9): how it looks passed, how smoothly it moves is still unjudged.
 
 This file proposes how companions work in V1, from the AI app plugin to the character in the world, starting from a single companion and growing to the confirmed limits. It builds on [the refined requirements](hallonia-refined-requirements.md) and uses the same requirement IDs (for example B-03, AI-05).
 
@@ -34,7 +34,7 @@ Terms used here:
 - **Who decides what (Proposed):** the game runs the companion every tick. The AI app only changes which order is active.
 - **Mobs (Confirmed requirement, mechanism Proposed):** mobs must target and attack companions as they would a player or villager. Vanilla mobs ignore a mannequin, so Hallonia gives each hunting mob one extra target rule (section 6.4).
 - **Main risks (Open):**
-  - A companion has been seen in a client only for a few moments, so legs, arm swing, skin and the inventory screen are unjudged.
+  - Whether a companion moves smoothly in a client is unjudged, and that decides the Paper walking route. Looks passed: skin, name, gear, the pack and trade screens, two poses and walking legs look right in screenshots from the owner's client (Paper, 2026-12-03).
   - The extra target rule cannot make the breeze or the creaking attack on either platform, or the hoglin on Paper. Phantom, slime, magma cube, ghast and ender dragon are unchecked.
   - The NeoForge run was on 26.1.2, not 26.3.
   - The server cost of the extra target rule on a few hundred mobs is unmeasured.
@@ -63,7 +63,7 @@ Terms used here:
 | Minion: one session, 1 to 5 bots | One sub-agent per squad, whatever its size. | Holds. Extra bots cost the game, not the AI (estimate). |
 | Cohort: up to 5 heroes at once | Claude Code allows about 20 sub-agents, Codex 4 to 6, Copilot Pro 4. Five heroes use about five times the allowance. | Uncertain. A guess is 1 or 2 on an ordinary plan. Unmeasured. |
 | Auto: an independent player on its own account | Needs a different body: a network client that logs in. It uses a whole allowance. | Possible as an experiment. Least certain. |
-| Player-shaped bots, default skins | The mannequin runs the game's normal movement code. Walking, knockback, damage and armour passed on both platforms (Tested, section 9). The client code animates it (Verified from source, section 6.1). | Works server side. What a client draws has had one short look and is unjudged. |
+| Player-shaped bots, default skins | The mannequin runs the game's normal movement code. Walking, knockback, damage and armour passed on both platforms (Tested, section 9). The client code animates it (Verified from source, section 6.1). | Works server side, and looks right in a client on Paper. Smoothness of movement is unjudged. |
 | Paper and NeoForge, unmodded clients | No blocker found. | Holds, with a standing cost of several Minecraft releases a year. |
 | Memory across sessions | The AI apps already keep memory files. (Verified for Claude Code) | Holds, and cheaper than planned. |
 
@@ -341,14 +341,14 @@ Each is a Task marked "Spike:" under the project rules.
 
 **Update, 2026-12-02:** two automated runs covered the server-side parts of spikes 1, 2, 4, 5, 6, 11 and 12: NeoForge 26.1.2 ([results](../spikes/body-neoforge/README.md)) and Paper 26.3 through the public API only ([results](../spikes/body-paper/README.md)). In short: movement, damage, armour and targeting by 14 goal-based mob types passed on both; Paper's velocity route matched NeoForge's input route exactly; the breeze and the creaking cannot be made to attack a mannequin on either platform; the hoglin cannot on Paper; and a real vanilla brain only works if it replaces the entity's own protected brain field. Nothing visual has been tested yet.
 
-**Update, 2026-12-03:** the Paper spike now has a [visual demo](../spikes/body-paper/README.md#visual-demo) for the parts a person has to see. Its code passed two more headless checks (following over a wall, and spawning with a skin, a kit and no save). The owner joined it once from a client: the companion appeared in front of them, and three baby zombies killed the owner and then the companion before anything else could be looked at. The demo now starts on peaceful difficulty.
+**Update, 2026-12-03:** the Paper spike now has a [visual demo](../spikes/body-paper/README.md#visual-demo) for the parts a person has to see. Its code passed two more headless checks (following over a wall, and spawning with a skin, a kit and no save). The owner joined it once from a client: the companion appeared in front of them, and three baby zombies killed the owner and then the companion before anything else could be looked at. The demo now starts on peaceful difficulty. On a second join the owner worked through the look-at table: 11 of its 16 items have a result and none failed ([table](../spikes/body-paper/README.md#what-to-look-at)).
 
 Where each spike stands:
 
 | Spikes | Status |
 |---|---|
 | 1, 2, 6 | Passed server side on both platforms. Walking speed, ice, water and knockback were identical between the two movement routes. Not seen in a client. |
-| 3, 7 | Waiting on a longer look at the visual demo; the first join lasted moments. The demo is Paper only. |
+| 3, 7 | Seen in the owner's client on Paper, in screenshots: skin, name, gear, the pack and trade screens, two poses and walking legs. Open: smoothness of movement, jumping, catch-up, fighting back and being punched. The demo is Paper only. |
 | 4 | Passed for 14 goal-based mob types. Tick time with 200 mobs is not recorded. |
 | 5 | Recorded. Gaps: breeze and creaking on both platforms, hoglin on Paper. Phantom is unchecked. |
 | 11 | Armour and the attack-damage attribute passed. The server accepted the inventory and trade screens. Eating and raising a shield are unchecked, and nothing has been seen in a client. |
