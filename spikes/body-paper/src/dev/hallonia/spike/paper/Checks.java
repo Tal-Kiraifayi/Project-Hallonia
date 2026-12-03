@@ -7,7 +7,6 @@ import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
-import org.bukkit.block.Block;
 import org.bukkit.damage.DamageSource;
 import org.bukkit.damage.DamageType;
 import org.bukkit.entity.Blaze;
@@ -36,12 +35,9 @@ import org.bukkit.entity.Witch;
 import org.bukkit.entity.Zombie;
 import org.bukkit.entity.memory.MemoryKey;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.util.Vector;
 
 /** The claims from docs/v1-companion-proposal.md, one check each, through the public Paper API only. */
 final class Checks {
-    private static final float WALK_SPEED = 0.1F;
-
     private Checks() {
     }
 
@@ -78,7 +74,9 @@ final class Checks {
                 new DamageAndRetaliation(),
                 new AttackAttribute(),
                 new ArmorReduces(),
-                new SwingPoseAndScreens());
+                new SwingPoseAndScreens(),
+                new FollowOverWall(),
+                new DemoBody());
     }
 
     private static String fmt(String pattern, Object... args) {
@@ -97,24 +95,10 @@ final class Checks {
                 .build();
     }
 
-    /**
-     * The only public way to walk a mannequin on Paper: turn it, then add to its velocity each tick by what
-     * vanilla's travel() would add for a full forward input (water, ground friction or air).
-     */
+    /** Full forward input along +X, through the same walking rule the demo companion uses. */
     private static void pushForward(Mannequin mannequin) {
         mannequin.setRotation(Arena.FACING_PLUS_X, 0.0F);
-        mannequin.setBodyYaw(Arena.FACING_PLUS_X);
-        double acceleration = vanillaAcceleration(mannequin) * 0.98;
-        mannequin.setVelocity(mannequin.getVelocity().add(new Vector(acceleration, 0.0, 0.0)));
-    }
-
-    private static double vanillaAcceleration(Mannequin mannequin) {
-        if (mannequin.isInWater() || !mannequin.isOnGround()) {
-            return 0.02;
-        }
-        Block below = mannequin.getLocation().subtract(0.0, 0.500001, 0.0).getBlock();
-        float friction = below.getType().getSlipperiness();
-        return WALK_SPEED * (0.21600002F / (friction * friction * friction));
+        Walker.step(mannequin, Arena.FACING_PLUS_X, Walker.WALK_SPEED);
     }
 
     // ---- mob targeting ----
@@ -200,7 +184,7 @@ final class Checks {
             if (weapon != null) {
                 mob.getEquipment().setItemInMainHand(new ItemStack(weapon));
             }
-            Bukkit.getMobGoals().addGoal(mob, 2, new HuntCompanionGoal(mob));
+            HuntCompanionGoal.attachTo(mob);
         }
 
         @Override
@@ -661,7 +645,7 @@ final class Checks {
 
         @Override
         public String claim() {
-            return "The server accepts an arm swing, a sleeping pose, a name, a hidden label, and can create an inventory and a trade screen";
+            return "The server accepts an arm swing, a sleeping pose, a name, a hidden label and a built-in skin, and can create an inventory and a trade screen";
         }
 
         @Override
@@ -681,6 +665,8 @@ final class Checks {
                 mannequin.setPose(Pose.SLEEPING);
                 mannequin.customName(Component.text("Ranger"));
                 mannequin.setDescription(null);
+                mannequin.setProfile(Skins.builtIn(Skins.DEFAULT_BUILT_IN));
+                new CompanionPack("Ranger").dress(mannequin);
                 Bukkit.createInventory(null, 45, Component.text("Ranger's pack"));
                 Bukkit.createMerchant(Component.text("Ranger"));
                 return null;
@@ -689,9 +675,113 @@ final class Checks {
                 return null;
             }
             boolean sleeping = mannequin.getPose() == Pose.SLEEPING;
+            boolean skinned = mannequin.getProfile().skinPatch().body() != null;
             String detail = "no call threw; pose still sleeping after 4 ticks: " + sleeping
-                    + "; label hidden: " + (mannequin.getDescription() == null);
-            return sleeping ? Outcome.pass(detail) : Outcome.fail(detail);
+                    + "; label hidden: " + (mannequin.getDescription() == null)
+                    + "; built-in skin kept: " + skinned;
+            return sleeping && skinned ? Outcome.pass(detail) : Outcome.fail(detail);
+        }
+    }
+
+    // ---- demo steering ----
+
+    /** The steering the visual demo uses, proven without a client: follow a leader over a wall and stop short of it. */
+    private static final class FollowOverWall implements Check {
+        private static final int WALL_DX = -3;
+        private FollowSteering steering;
+        private Mannequin follower;
+        private Mannequin leader;
+        private int arrivedAtTick = -1;
+
+        @Override
+        public String id() {
+            return "follow_over_wall";
+        }
+
+        @Override
+        public String claim() {
+            return "The demo steering follows a leader 18 blocks away over a full-block wall and stops about 3 blocks short";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 240;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            for (int dz = -6; dz <= 6; dz++) {
+                arena.block(WALL_DX, 1, dz, Material.STONE);
+            }
+            follower = arena.mannequin(-10, 0);
+            leader = arena.mannequin(8, 0);
+            steering = new FollowSteering(follower);
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            steering.tick(leader.getLocation());
+            double distance = FollowSteering.horizontalDistance(follower.getLocation(), leader.getLocation());
+            if (arrivedAtTick < 0 && distance <= FollowSteering.STOP_DISTANCE) {
+                arrivedAtTick = tick;
+            }
+            if (arrivedAtTick < 0 || tick < arrivedAtTick + 40) {
+                return null;
+            }
+            boolean overWall = follower.getLocation().getX() > arena.x(WALL_DX) + 1.0;
+            boolean stoppedShort = distance > 1.5 && distance <= FollowSteering.STOP_DISTANCE;
+            String detail = fmt("arrived at tick %d, standing %.2f blocks from the leader 40 ticks later, over the wall: %b",
+                    arrivedAtTick, distance, overWall);
+            return overWall && stoppedShort ? Outcome.pass(detail) : Outcome.fail(detail);
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return Outcome.fail(fmt("never arrived; %.2f blocks from the leader",
+                    FollowSteering.horizontalDistance(follower.getLocation(), leader.getLocation())));
+        }
+    }
+
+    /** The body the visual demo spawns on join, proven without a client so a join does not fail on first use. */
+    private static final class DemoBody implements Check {
+        private Mannequin body;
+
+        @Override
+        public String id() {
+            return "demo_body";
+        }
+
+        @Override
+        public String claim() {
+            return "The demo's body spawns named, skinned and unsaved, and its pack's iron kit shows on the body and in its attack damage";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 20;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            body = arena.track(DemoCompanion.spawnBody(arena.at(0, 0, Arena.FACING_PLUS_X), Skins.builtIn(Skins.DEFAULT_BUILT_IN)));
+            CompanionPack pack = new CompanionPack(DemoCompanion.NAME);
+            pack.giveIronKit();
+            pack.dress(body);
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            if (tick < 3) {
+                return null;
+            }
+            double attack = body.getAttribute(Attribute.ATTACK_DAMAGE).getValue();
+            Material helmet = body.getEquipment().getHelmet().getType();
+            Material held = body.getEquipment().getItemInMainHand().getType();
+            boolean ok = !body.isPersistent() && body.isCustomNameVisible() && attack == 7.0
+                    && helmet == Material.IRON_HELMET && held == Material.IRON_SWORD;
+            String detail = fmt("saved with world: %b, name shown: %b, helmet %s, holding %s, attack damage %.1f",
+                    body.isPersistent(), body.isCustomNameVisible(), helmet, held, attack);
+            return ok ? Outcome.pass(detail) : Outcome.fail(detail);
         }
     }
 }

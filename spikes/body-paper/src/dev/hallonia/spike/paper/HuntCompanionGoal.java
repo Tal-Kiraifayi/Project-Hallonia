@@ -5,6 +5,7 @@ import com.destroystokyo.paper.entity.ai.GoalKey;
 import com.destroystokyo.paper.entity.ai.GoalType;
 import java.util.Comparator;
 import java.util.EnumSet;
+import org.bukkit.Bukkit;
 import org.bukkit.NamespacedKey;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
@@ -18,12 +19,20 @@ import org.bukkit.entity.Mob;
 final class HuntCompanionGoal implements Goal<Mob> {
     private static final GoalKey<Mob> KEY = GoalKey.of(Mob.class, new NamespacedKey("hallonia_spike", "hunt_companion"));
     private static final double DEFAULT_RANGE = 16.0;
+    private static final int PRIORITY = 2;
 
     private final Mob mob;
     private Mannequin found;
 
-    HuntCompanionGoal(Mob mob) {
+    private HuntCompanionGoal(Mob mob) {
         this.mob = mob;
+    }
+
+    /** Goals are not saved with the mob, so this is safe to call every time a mob enters the world. */
+    static void attachTo(Mob mob) {
+        if (!Bukkit.getMobGoals().hasGoal(mob, KEY)) {
+            Bukkit.getMobGoals().addGoal(mob, PRIORITY, new HuntCompanionGoal(mob));
+        }
     }
 
     @Override

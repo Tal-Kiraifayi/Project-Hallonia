@@ -4,7 +4,7 @@ Throwaway code. It answers one question: can a vanilla mannequin do what a Hallo
 
 - **Run on:** Minecraft 26.1.2, NeoForge 26.1.2.126, headless dedicated server, 2026-12-02.
 - **Why 26.1.2 and not 26.3:** its NeoForge build was already in the local Gradle cache. Repeat on the pinned version before relying on the results.
-- **Not covered:** anything a person has to see (leg animation, arm swing, skin, inventory screen), and the real Paper API. The "velocity" checks emulate Paper's only public movement route on NeoForge.
+- **Not covered:** anything a person has to see (leg animation, arm swing, skin, inventory screen). The "velocity" checks emulate Paper's only public movement route on NeoForge; the [Paper spike](../body-paper/README.md) repeats them through the real Paper API.
 
 ## How to run
 
@@ -85,7 +85,6 @@ Hunting mobs were given vanilla's own `NearestAttackableTargetGoal` for the mann
 
 | Step | Needs |
 |---|---|
-| Look at it: legs, arm swing, skin, inventory screen, on an unmodded client | A demo mode in this mod and a person joining `localhost:25599` |
-| The same checks through the real Paper API | `paper-26.3-273.jar` from papermc.io and a small test plugin |
+| Look at it: legs, arm swing, skin, inventory screen, on an unmodded client | The Paper spike has a [visual demo](../body-paper/README.md#visual-demo). This mod has none yet; it would show the input route instead of the velocity route. |
 | Repeat on the pinned Minecraft version | NeoForge and Minecraft downloads for that version |
 | Server cost of the extra target goal on a few hundred mobs | A load check |

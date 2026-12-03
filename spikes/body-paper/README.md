@@ -2,9 +2,9 @@
 
 Throwaway code. It repeats the [NeoForge body spike](../body-neoforge/README.md) through the real Paper API, to answer one question: can a vanilla mannequin do what a Hallonia companion needs using only Paper's public API?
 
-- **Run on:** Paper 26.3 build 273 (stable), headless, 2026-12-02. Three runs, identical results.
+- **Run on:** Paper 26.3 build 273 (stable), headless, 2026-12-02. Five runs; every check gave the same result on each run it was in.
 - **Public API only:** `build.sh` compiles against the API libraries and not the server jar, so any use of server internals fails the build. It built clean.
-- **Not covered:** anything a person has to see (leg animation, arm swing, skin, inventory screen).
+- **Not covered by the headless checks:** anything a person has to see (leg animation, arm swing, skin, inventory screen). The [visual demo](#visual-demo) is for that. Nobody has looked yet.
 - **Version note:** the NeoForge spike ran on 26.1.2. The numbers still match to two decimal places.
 
 ## How to run
@@ -28,7 +28,7 @@ Settings files (the `server/` folder is not in git):
 
 ## Results
 
-32 checks, 29 pass on all three runs.
+34 checks, 31 pass. The first 32 ran five times with the same results every time. Of the two demo checks, `follow_over_wall` ran twice and `demo_body` once.
 
 ### Mob targeting
 
@@ -69,6 +69,15 @@ The mannequin is walked by adding to its velocity each tick (`setVelocity`), the
 | `armour_reduces_damage` | PASS | 10 damage: bare lost 10.0, in full iron lost 6.0 |
 | `swing_pose_and_screens` | PASS | Arm swing, sleeping pose, name, hidden "NPC" label, a 45-slot inventory and a trade screen were all accepted. Whether a client shows them is not tested here. |
 
+### Demo code
+
+The visual demo's own code, proven headless so that a join does not fail on first use.
+
+| Check | Result | Detail |
+|---|---|---|
+| `follow_over_wall` | PASS | Followed a leader 18 blocks away over a full-block wall, arrived at tick 73 and stood 2.62 blocks from it 40 ticks later |
+| `demo_body` | PASS | Spawned named, with a built-in skin and not saved with the world. The pack's iron kit showed on the body, and attack damage read 7.0. |
+
 ## Findings
 
 1. **Paper needs no internals for the body.** Movement, jumping, damage, armour, the attack attribute and targeting by 16 mob types all work through the public API.
@@ -78,10 +87,73 @@ The mannequin is walked by adding to its velocity each tick (`setVelocity`), the
 5. **Breeze and creaking fail on both platforms**, because the game code only lets them attack players.
 6. **With nobody online, Paper freezes entities.** This affects headless tests only, and is switched off in `spigot.yml` here.
 
+## Visual demo
+
+A second mode of the same plugin. Everyone who joins gets one companion, "Ranger", that follows them, fights back and carries a pack. It is there to answer what the headless checks cannot: what an unmodded client draws.
+
+### How to run
+
+1. Build as above, and set `white-list=false` in `server/server.properties`. The server only listens on this machine.
+2. In `server/`, from PowerShell: `java -Xmx2G '-Dhallonia.spike.mode=demo' -jar paper-26.3-273.jar --nogui --world demo`. The quotes matter in PowerShell. `--world demo` keeps the demo out of the world the checks build their arenas in.
+3. In an unmodded Minecraft 26.3 client: Multiplayer, Direct Connection, `localhost:25598`.
+4. Type `stop` in the server window when done.
+
+In demo mode the plugin makes everyone who joins an operator, so `/time set night` and `/gamemode creative` work. Do not copy that outside a throwaway local server.
+
+### Commands
+
+| Command | What it does |
+|---|---|
+| `/companion follow`, `/companion hold` | Follow you, or stand still |
+| `/companion come` | Brings it to you |
+| `/companion swing` | One arm swing |
+| `/companion pose <pose>` | `standing`, `sneaking`, `sleeping`, `swimming` and the other poses a mannequin accepts |
+| `/companion skin <choice>` | `own` copies your skin; `alex`, `ari`, `efe`, `kai`, `makena`, `noor`, `steve`, `sunny`, `zuri` are built in; anything else is looked up as a player name |
+| `/companion kit` | Iron armour, sword and shield |
+| `/companion pack`, or right-click it | Opens its pack |
+| `/companion trade`, or sneak and right-click it | Opens a trade screen |
+| `/companion mob <type>` | Spawns `zombie`, `skeleton`, `spider`, `creeper`, `witch`, `pillager` or `vindicator` 8 blocks in front of you |
+
+### What to look at
+
+Fill in the result column. "As a player would" is the bar.
+
+| # | Look at | How | Result |
+|---|---|---|---|
+| 1 | Skin | On join it wears the built-in "sunny" skin. Try `skin own` and `skin alex`. | |
+| 2 | Name | "Ranger" above its head, and no "NPC" line under it | |
+| 3 | Legs and arms while walking | Walk away. Its legs and arms should swing while it moves and stop when it stops. | |
+| 4 | Smoothness | No stutter, sliding or rubber-banding while it follows. This is the one most at risk: the server sets its velocity every tick. | |
+| 5 | Turning | Body and head face you as you circle it | |
+| 6 | Jump | Lead it over a one-block step | |
+| 7 | Catch-up | Sprint away: it sprints past 8 blocks and is brought to you past 24 | |
+| 8 | Arm swing | `swing` | |
+| 9 | Gear | `kit`: armour, sword and shield show on the body | |
+| 10 | Pack | Right-click. Move an item into the bottom row and the body should change within a tick. | |
+| 11 | Trade screen | Sneak and right-click | |
+| 12 | Being attacked | `/gamemode creative`, then `mob zombie`. The zombie should go for it, and it should flash red when hit. | |
+| 13 | Fighting back | It turns to the zombie and swings as it strikes | |
+| 14 | Death | Let a few mobs kill it: death animation, then back in 5 seconds | |
+| 15 | Being hit by you | Punch it: knockback and a red flash | |
+| 16 | Poses | `pose sleeping`, `pose sneaking`, `pose swimming` | |
+
+### How the demo is built
+
+| File | Job |
+|---|---|
+| [Walker.java](src/dev/hallonia/spike/paper/Walker.java) | One tick of walking in a direction. The same code the walking checks measure. |
+| [FollowSteering.java](src/dev/hallonia/spike/paper/FollowSteering.java) | Follow a leader: stop at 3 blocks, sprint past 8, jump when blocked, float in water |
+| [CompanionPack.java](src/dev/hallonia/spike/paper/CompanionPack.java) | A player-style inventory: four rows of pack, one row of worn and held items that the body shows |
+| [Skins.java](src/dev/hallonia/spike/paper/Skins.java) | Built-in skin, copy of a player's skin, or lookup by name |
+| [DemoCompanion.java](src/dev/hallonia/spike/paper/DemoCompanion.java) | One companion: body, order, fighting back, respawn |
+| [DemoMode.java](src/dev/hallonia/spike/paper/DemoMode.java) | Events and the `/companion` command |
+
+The body is spawned as "not persistent", so it is never saved with the world, and it is removed when its owner leaves or the plugin stops.
+
 ## Still to do
 
 | Step | Needs |
 |---|---|
-| Look at it: legs, arm swing, skin, inventory screen, on an unmodded client | A demo mode and a person joining |
+| Look at it: legs, arm swing, skin, inventory screen, on an unmodded client | A person joining the visual demo and filling in the table above |
 | Server cost of the extra goal on a few hundred mobs | A load check |
 | Phantom, slime, magma cube, ghast, ender dragon | More checks; phantom needs open sky |

@@ -107,7 +107,13 @@ final class Arena {
         spawned.clear();
     }
 
-    private Location at(double dx, double dz, float yaw) {
+    /** Tracks an entity a check spawned itself, so cleanup removes it. */
+    <T extends Entity> T track(T entity) {
+        spawned.add(entity);
+        return entity;
+    }
+
+    Location at(double dx, double dz, float yaw) {
         return new Location(world, x(dx), FLOOR_Y + 1, z(dz), yaw, 0.0F);
     }
 }
