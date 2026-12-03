@@ -4,7 +4,7 @@ Throwaway code. It repeats the [NeoForge body spike](../body-neoforge/README.md)
 
 - **Run on:** Paper 26.3 build 273 (stable), headless, 2026-12-02. Seven runs, the last two on 2026-12-03. Every check gave the same result on each run it was in, except the blaze and the vex, which each failed to land a hit in one of the last two runs.
 - **Public API only:** `build.sh` compiles against the API libraries and not the server jar, so any use of server internals fails the build. It built clean.
-- **Not covered by the headless checks:** anything a person has to see (leg animation, arm swing, skin, inventory screen). The [visual demo](#visual-demo) is for that. The owner has looked (2026-12-03): 11 of the 16 items have a result, none a failure. Still open: smoothness of movement, jumping, catch-up, fighting back and being punched.
+- **Not covered by the headless checks:** anything a person has to see (leg animation, arm swing, skin, inventory screen). The [visual demo](#visual-demo) is for that. The owner has looked (2026-12-03), and the results are kept in the [manual test plan](../../docs/manualTest_companionBody.md). Still open there: smoothness of movement, jumping, catch-up, fighting back and being punched.
 - **Version note:** the NeoForge spike ran on 26.1.2. The numbers still match to two decimal places.
 
 ## How to run
@@ -127,30 +127,11 @@ The server log records what it does (`SPIKE|demo|Ranger|...`: opponent, strikes,
 
 ### What to look at
 
-Fill in the result column. "As a player would" is the bar.
+The cases to check by hand, with steps, expected results and the result from each build, are in the manual test plan: [docs/manualTest_companionBody.md](../../docs/manualTest_companionBody.md). Results are recorded there, not here.
 
 **First join, 2026-12-03.** The owner joined from a Minecraft client. The world was flat grass and Ranger stood in front of them. Three baby zombies (natural spawns: the demo still started on normal difficulty then) killed the owner within moments, then killed Ranger, and the "back in 5 seconds" message showed. Both came back and were killed again, because the mobs were still there: the demo returns the companion beside its owner after 5 seconds whatever is standing there. Nothing else in the table was looked at. The demo has started on peaceful since.
 
 **Second join, 2026-12-03, on peaceful.** Nothing attacked: the server discarded the saved monsters as the area loaded. Results from this join are in the table. The owner slept in a village bed with the companion standing beside it. At sunrise a dozen or so horse-shaped mobs burned in the open; the saved world difficulty still read peaceful, so these were not the plugin's doing (most likely zombie horses, which peaceful does not remove; not confirmed).
-
-| # | Look at | How | Result |
-|---|---|---|---|
-| 1 | Skin | On join it wears the built-in "sunny" skin. Try `skin own` and `skin alex`. | Pass for the default, 2026-12-03: an in-game screenshot shows the full "sunny" skin, correctly drawn. `skin own` and `skin alex` are not yet tried. |
-| 2 | Name | "Ranger" above its head, and no "NPC" line under it | Pass, 2026-12-03: an in-game screenshot in daylight shows "Ranger" above its head and no second line. |
-| 3 | Legs and arms while walking | Walk away. Its legs and arms should swing while it moves and stop when it stops. | Pass on stills, 2026-12-03: it kept up across open ground to a village, through a door into a house and back out. Screenshots show the arms at different angles and, in three consecutive shots, a leg forward mid-stride; standing shots show the legs together. Motion itself has not been judged (row 4). |
-| 4 | Smoothness | No stutter, sliding or rubber-banding while it follows. This is the one most at risk: the server sets its velocity every tick. | |
-| 5 | Turning | Body and head face you as you circle it | Partly, 2026-12-03: it faces the owner in all 5 screenshots it appears in, taken from different places. Circling it is not yet tried. |
-| 6 | Jump | Lead it over a one-block step | |
-| 7 | Catch-up | Sprint away: it sprints past 8 blocks and is brought to you past 24 | |
-| 8 | Arm swing | `swing` | Not captured, 2026-12-03: the command was sent and the owner reported no problem. No screenshot caught the swing. |
-| 9 | Gear | `kit`: armour, sword and shield show on the body | Pass, 2026-12-03: an in-game screenshot shows the iron helmet, chestplate, leggings and boots on the body, the sword in the right hand and the shield on the left arm. |
-| 10 | Pack | Right-click. Move an item into the bottom row and the body should change within a tick. | Pass, 2026-12-03: right-click opens a chest-style screen titled "Ranger's pack", with the owner's inventory below. After `kit` the bottom row shows the six items in order. The owner took the helmet out and the body lost it; the helmet then worked as a normal item on the owner. Owner's feedback: gear only showed on the body from one exact slot each, with nothing saying which, and the pack started empty. Changed since: each empty worn slot shows a named marker, a piece put in the wrong worn slot moves to its own, shift-clicking something wearable puts it straight on, and the companion starts in the iron kit. The rules pass a headless check; the screen is not yet seen in a client. |
-| 11 | Trade screen | Sneak and right-click | Pass, 2026-12-03: the vanilla trade screen opens, titled "Ranger", listing 1 emerald for 3 bread. No trade was made. |
-| 12 | Being attacked | `/gamemode creative`, then `mob zombie`. The zombie should go for it, and it should flash red when hit. `/difficulty peaceful` afterwards. | Partly, 2026-12-03: baby zombies killed it. Whether they went for it while the owner was alive, and the red flash, were not noted. Second join, on peaceful: `mob zombie` switched the world to easy with the message shown, and a zombie appeared and burned in daylight. No screenshot shows it attacking the companion. Slimes on easy: the owner reports they kept going for the companion. They cannot hurt it, though: in 26.3 a slime's contact damage applies only to players and iron golems (read from the game jar), so cube mobs need the plugin to deal that damage. |
-| 13 | Fighting back | It turns to the zombie and swings as it strikes | Partly, 2026-12-03 (owner's report, slimes): it stopped and tried to fight, but kept turning back to face the owner instead of the mob. Cause: it only reacted to an attacker within 3 blocks and otherwise followed. Changed since: it notices attackers within 10 blocks, closes in, and keeps facing the attacker until the fight is over or the owner is more than 16 blocks away. The change compiles and is not yet seen in a client. |
-| 14 | Death | Let a few mobs kill it: death animation, then back in 5 seconds | Partly, 2026-12-03: it died, the return message showed, and it came back (into the same mobs, which killed it again). The death animation was not noted. |
-| 15 | Being hit by you | Punch it: knockback and a red flash | |
-| 16 | Poses | `pose sleeping`, `pose sneaking`, `pose swimming` | Partly, 2026-12-03: `sleeping` lays the body flat on the ground and `sneaking` crouches it, both with gear still shown. It keeps a set pose while following, so it walked crouched. `swimming` is not yet tried. Owner's feedback: a pose set by command stuck, so it walked crouched, and poses should not be driven by hand at all. Changed since: pose now follows context (see the rules above). Not yet seen in a client. |
 
 ### How the demo is built
 
@@ -169,7 +150,7 @@ The body is spawned as "not persistent", so it is never saved with the world, an
 
 | Step | Needs |
 |---|---|
-| Look at it: legs, arm swing, skin, inventory screen, on an unmodded client | 11 of 16 items have a result. Left: smoothness of movement, jumping, catch-up, fighting back and being punched. Smoothness needs a person's eyes or a recording, not a screenshot. |
+| The cases not yet run in the [manual test plan](../../docs/manualTest_companionBody.md), and a retest of the three fixes | A person on the visual demo. Smoothness needs eyes or a recording, not a screenshot. |
 | Server cost of the extra goal on a few hundred mobs | A load check |
 | Phantom, magma cube, ghast, ender dragon | More checks; phantom needs open sky |
-| Slime and the other cube mobs | They target the companion but cannot damage it (see row 12). Needs a contact-damage rule in the plugin, then a check. |
+| Slime and the other cube mobs | They target the companion but cannot damage it (case CMB-12 in the [manual test plan](../../docs/manualTest_companionBody.md)). Needs a contact-damage rule in the plugin, then a check. |
