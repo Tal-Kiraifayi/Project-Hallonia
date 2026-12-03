@@ -34,5 +34,7 @@ public final class SpikePlugin extends JavaPlugin {
         getCommand("companion").setExecutor(demo);
         Bukkit.getScheduler().runTaskTimer(this, demo::tick, 1L, 1L);
         getLogger().info("SPIKE|demo|ready: join and a companion appears beside you");
+        Bukkit.getWorlds().forEach(world ->
+                getLogger().info("SPIKE|demo|difficulty|" + world.getName() + "|" + world.getDifficulty()));
     }
 }

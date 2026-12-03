@@ -66,14 +66,16 @@ final class DemoMode implements Listener, TabExecutor {
             "vindicator", Vindicator.class);
     private static final double MOB_SPAWN_DISTANCE = 8.0;
     private static final String HELP = "/companion follow | hold | come | swing | pose <pose> | skin <own, built-in or player name>"
-            + " | kit | pack | trade | mob <type>. Right-click the companion for its pack, sneak and right-click to trade.";
+            + " | kit | pack | trade | mob <type>. Right-click the companion for its pack, sneak and right-click to trade."
+            + " The world starts peaceful; mob <type> switches it to easy.";
 
     private final Plugin plugin;
     private final Map<UUID, DemoCompanion> companions = new HashMap<>();
 
     DemoMode(Plugin plugin) {
         this.plugin = plugin;
-        Bukkit.getWorlds().forEach(world -> world.setDifficulty(Difficulty.NORMAL));
+        // Looking needs no monsters. The mob command raises the difficulty when a fight is wanted.
+        Bukkit.getWorlds().forEach(world -> world.setDifficulty(Difficulty.PEACEFUL));
     }
 
     void tick() {
@@ -240,10 +242,20 @@ final class DemoMode implements Listener, TabExecutor {
             player.sendMessage(Component.text("Mobs: " + String.join(", ", MOBS.keySet().stream().sorted().toList())));
             return;
         }
+        allowMonsters(player);
         Location at = player.getLocation();
         double radians = Math.toRadians(at.getYaw());
         at.add(-Math.sin(radians) * MOB_SPAWN_DISTANCE, 0.0, Math.cos(radians) * MOB_SPAWN_DISTANCE);
         player.getWorld().spawn(at, mobClass, false, fresh -> { });
+    }
+
+    /** Peaceful removes monsters as soon as they spawn, so a fight needs at least easy. */
+    private static void allowMonsters(Player player) {
+        if (player.getWorld().getDifficulty() != Difficulty.PEACEFUL) {
+            return;
+        }
+        player.getWorld().setDifficulty(Difficulty.EASY);
+        player.sendMessage(Component.text("Difficulty is now easy so the mob can exist. /difficulty peaceful clears monsters again."));
     }
 
     @Override

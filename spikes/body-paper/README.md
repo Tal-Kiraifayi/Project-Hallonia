@@ -100,6 +100,8 @@ A second mode of the same plugin. Everyone who joins gets one companion, "Ranger
 
 In demo mode the plugin makes everyone who joins an operator, so `/time set night` and `/gamemode creative` work. Do not copy that outside a throwaway local server.
 
+The demo world starts on peaceful difficulty every time the server starts, so nothing attacks while you look. `/companion mob <type>` switches it to easy, because peaceful removes monsters as they spawn. `/difficulty peaceful` clears them again, and `/difficulty normal` or `hard` are there for a harder fight.
+
 ### Commands
 
 | Command | What it does |
@@ -112,7 +114,7 @@ In demo mode the plugin makes everyone who joins an operator, so `/time set nigh
 | `/companion kit` | Iron armour, sword and shield |
 | `/companion pack`, or right-click it | Opens its pack |
 | `/companion trade`, or sneak and right-click it | Opens a trade screen |
-| `/companion mob <type>` | Spawns `zombie`, `skeleton`, `spider`, `creeper`, `witch`, `pillager` or `vindicator` 8 blocks in front of you |
+| `/companion mob <type>` | Spawns `zombie`, `skeleton`, `spider`, `creeper`, `witch`, `pillager` or `vindicator` 8 blocks in front of you. Switches a peaceful world to easy first. |
 
 ### What to look at
 
@@ -131,7 +133,7 @@ Fill in the result column. "As a player would" is the bar.
 | 9 | Gear | `kit`: armour, sword and shield show on the body | |
 | 10 | Pack | Right-click. Move an item into the bottom row and the body should change within a tick. | |
 | 11 | Trade screen | Sneak and right-click | |
-| 12 | Being attacked | `/gamemode creative`, then `mob zombie`. The zombie should go for it, and it should flash red when hit. | |
+| 12 | Being attacked | `/gamemode creative`, then `mob zombie`. The zombie should go for it, and it should flash red when hit. `/difficulty peaceful` afterwards. | |
 | 13 | Fighting back | It turns to the zombie and swings as it strikes | |
 | 14 | Death | Let a few mobs kill it: death animation, then back in 5 seconds | |
 | 15 | Being hit by you | Punch it: knockback and a red flash | |
