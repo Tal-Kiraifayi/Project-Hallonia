@@ -1,6 +1,6 @@
 # Hallonia V1 Companion: Proposed Solution
 
-Date: 2026-12-02. Status: draft for the owner's review. Nothing in this file has been run in a game.
+Date: 2026-12-02, test statuses updated 2026-12-03. Status: draft for the owner's review. The server-side mechanics have been run on headless servers on both platforms (section 9). Nobody has looked at a companion in a game client yet.
 
 This file proposes how companions work in V1, from the AI app plugin to the character in the world, starting from a single companion and growing to the confirmed limits. It builds on [the refined requirements](hallonia-refined-requirements.md) and uses the same requirement IDs (for example B-03, AI-05).
 
@@ -13,6 +13,7 @@ Each claim carries one of these labels:
 | Confirmed | The owner said it. |
 | Verified | Read directly from source code or vendor documentation on 2026-12-02. |
 | Proposed | A recommendation the owner has not confirmed. |
+| Tested | Passed in an automated run on a headless server (section 9): Paper 26.3, NeoForge 26.1.2. Not yet seen in a client. |
 | Hypothesis | Expected from reading the code, but not yet seen working in a game. |
 | Open | Needs a decision or a spike. |
 
@@ -28,11 +29,16 @@ Terms used here:
 
 - **What it delivers:** companions in Minion or Cohort mode, driven from the owner's own AI app on the owner's own subscription. The build starts with one companion and grows to the confirmed limits: up to 5 minions per session and 5 sessions at once, or 5 Cohort sessions of one companion each.
 - **Look and operation (Confirmed direction):** a companion has the inventory and functions of a player, operates like a villager, and reuses existing game systems where possible (section 6.9).
-- **Body (Proposed, mechanics Verified):** an unmodified vanilla mannequin. The core steers it and the game's own physics move it.
+- **Body (Proposed, mechanics Tested):** an unmodified vanilla mannequin. The core steers it and the game's own physics move it.
 - **Behaviour (Confirmed direction, 2026-12-02):** the companion is modelled on the vanilla villager's behaviour design, not built on a villager entity. Minion and Cohort share one base, and Cohort adds extensions.
 - **Who decides what (Proposed):** the game runs the companion every tick. The AI app only changes which order is active.
 - **Mobs (Confirmed requirement, mechanism Proposed):** mobs must target and attack companions as they would a player or villager. Vanilla mobs ignore a mannequin, so Hallonia gives each hunting mob one extra target rule (section 6.4).
-- **Main risks (Open):** the extra target rule is untested and does not yet cover every mob type, the Paper and NeoForge adapters move the body by different means, and AI usage per hour of play is unmeasured.
+- **Main risks (Open):**
+  - Nobody has looked at a companion in a client, so legs, arm swing, skin and the inventory screen are unseen.
+  - The extra target rule cannot make the breeze or the creaking attack on either platform, or the hoglin on Paper. Phantom, slime, magma cube, ghast and ender dragon are unchecked.
+  - The NeoForge run was on 26.1.2, not 26.3.
+  - The server cost of the extra target rule on a few hundred mobs is unmeasured.
+  - AI usage per hour of play is unmeasured.
 
 ## 2. Decisions so far
 
@@ -57,7 +63,7 @@ Terms used here:
 | Minion: one session, 1 to 5 bots | One sub-agent per squad, whatever its size. | Holds. Extra bots cost the game, not the AI (estimate). |
 | Cohort: up to 5 heroes at once | Claude Code allows about 20 sub-agents, Codex 4 to 6, Copilot Pro 4. Five heroes use about five times the allowance. | Uncertain. A guess is 1 or 2 on an ordinary plan. Unmeasured. |
 | Auto: an independent player on its own account | Needs a different body: a network client that logs in. It uses a whole allowance. | Possible as an experiment. Least certain. |
-| Player-shaped bots, default skins | The mannequin runs the game's normal movement code and animates on the client. (Verified from source, section 6.1) | Likely workable. Needs an in-game test. |
+| Player-shaped bots, default skins | The mannequin runs the game's normal movement code. Walking, knockback, damage and armour passed on both platforms (Tested, section 9). The client code animates it (Verified from source, section 6.1). | Works server side. What a client draws has not been looked at. |
 | Paper and NeoForge, unmodded clients | No blocker found. | Holds, with a standing cost of several Minecraft releases a year. |
 | Memory across sessions | The AI apps already keep memory files. (Verified for Claude Code) | Holds, and cheaper than planned. |
 
@@ -196,7 +202,7 @@ Each activity is one small class with a `tick()` that the game calls 20 times a 
 
 | Mob group | Examples | NeoForge | Paper | Status |
 |---|---|---|---|---|
-| Goal-based hunters, about 17 hostile classes plus their subclasses | Zombie, skeleton, creeper, spider, witch, pillager, vindicator, evoker, ravager, drowned, blaze, ghast, slime, vex | Add vanilla's own `NearestAttackableTargetGoal` to the mob's `targetSelector`. NeoForge makes that field public. | Add a Hallonia goal through the public `MobGoals` API, which calls `setTarget`. | Hypothesis. Public surface on both platforms. |
+| Goal-based hunters, about 17 hostile classes plus their subclasses | Zombie, skeleton, creeper, spider, witch, pillager, vindicator, evoker, ravager, drowned, blaze, ghast, slime, vex | Add vanilla's own `NearestAttackableTargetGoal` to the mob's `targetSelector`. NeoForge makes that field public. | Add a Hallonia goal through the public `MobGoals` API, which calls `setTarget`. | Tested for 14 types. All 14 passed on Paper. On NeoForge 12 passed every run; the blaze and the vex targeted every run but did not always land a hit inside the arena. Ghast and slime are unchecked. |
 | Brain-based hunters that accept a set target | Piglin, piglin brute, hoglin | Set the mob's anger or attack-target memory, which is public vanilla code. Passed in the spike for piglin and hoglin. | The public anger memory works for the piglin (passed in the spike). The hoglin has no public route: `setTarget` is cleared (failed in the spike). | Hoglin is a gap on Paper |
 | Brain-based hunters hard-coded to players | Breeze, creaking | Not possible without changing game classes (spike result). | Same | Gap |
 | Warden | | Raise its anger and set its target with its own public methods. Passed in the spike. | `Warden#setAnger`. Passed in the spike. | Passed on both |
@@ -256,11 +262,11 @@ The owner's direction is that a companion looks like a player, operates like a v
 |---|---|---|---|
 | Movement physics and animation | Yes | Section 6.1 | Section 6.1 |
 | Armour and hand slots, shown on the body | Yes. Every living entity has them. | Vanilla equipment | `getEquipment()` |
-| Armour reducing damage | Yes (Hypothesis). A mannequin has the armour attributes. | Free | Free |
+| Armour reducing damage | Yes (Tested on both: a 10-damage hit took 6.0 in full iron). A mannequin has the armour attributes. | Free | Free |
 | Backpack inventory | Yes | Vanilla `SimpleContainer`, the class villagers use | `Bukkit.createInventory` |
 | Inventory screen for the owner | Yes, as a vanilla chest screen laid out like a player's 41 slots (36, 4 armour, off hand). The real player inventory screen belongs to players only. (Proposed) | Vanilla chest menu | Same inventory object |
 | Using items: eat, raise a shield, draw a bow | Yes. `startUsingItem` is on every living entity. | Vanilla method | Active-item API |
-| Weapon damage from the held item | Partly. A mannequin has no attack-damage attribute. | Add the attribute with `EntityAttributeModificationEvent` (Hypothesis) | `registerAttribute` (Hypothesis) |
+| Weapon damage from the held item | Yes, once the attribute is added. A mannequin has no attack-damage attribute by default. Tested on both: 2.0 bare-handed, 7.0 with an iron sword. | Add the attribute with `EntityAttributeModificationEvent` | `registerAttribute` |
 | Trade or exchange screen | Yes. `Merchant` is separate from the villager entity. | Implement vanilla `Merchant` | `Bukkit.createMerchant` |
 | Mobs targeting | Yes | Section 6.4 | Section 6.4 |
 | Sleeping in a bed | Yes (Hypothesis). The sleeping pose is valid for a mannequin and `startSleeping` is on every living entity. | Vanilla method | `setPose` |
@@ -334,6 +340,22 @@ All from a server-side log of event and order timestamps. Thresholds are set fro
 Each is a Task marked "Spike:" under the project rules.
 
 **Update, 2026-12-02:** two automated runs covered the server-side parts of spikes 1, 2, 4, 5, 6, 11 and 12: NeoForge 26.1.2 ([results](../spikes/body-neoforge/README.md)) and Paper 26.3 through the public API only ([results](../spikes/body-paper/README.md)). In short: movement, damage, armour and targeting by 14 goal-based mob types passed on both; Paper's velocity route matched NeoForge's input route exactly; the breeze and the creaking cannot be made to attack a mannequin on either platform; the hoglin cannot on Paper; and a real vanilla brain only works if it replaces the entity's own protected brain field. Nothing visual has been tested yet.
+
+**Update, 2026-12-03:** the Paper spike now has a [visual demo](../spikes/body-paper/README.md#visual-demo) for the parts a person has to see. Its code passed two more headless checks (following over a wall, and spawning with a skin, a kit and no save). Nobody has joined it with a client yet.
+
+Where each spike stands:
+
+| Spikes | Status |
+|---|---|
+| 1, 2, 6 | Passed server side on both platforms. Walking speed, ice, water and knockback were identical between the two movement routes. Not seen in a client. |
+| 3, 7 | Waiting on a person joining the visual demo. The demo is Paper only. |
+| 4 | Passed for 14 goal-based mob types. Tick time with 200 mobs is not recorded. |
+| 5 | Recorded. Gaps: breeze and creaking on both platforms, hoglin on Paper. Phantom is unchecked. |
+| 11 | Armour and the attack-damage attribute passed. The server accepted the inventory and trade screens. Eating and raising a shield are unchecked, and nothing has been seen in a client. |
+| 12 | Recorded: a vanilla brain works only if it replaces the entity's own protected brain field. |
+| 8, 9, 10, 13 | Not started. |
+
+The NeoForge run used Minecraft 26.1.2, because that build was already on the machine. It has to be repeated on 26.3.
 
 | # | Spike | Passes when |
 |---|---|---|
