@@ -9,3 +9,7 @@ AI-directed companion bots for Minecraft: Java Edition (Paper plugin and NeoForg
 ## Work tracking
 
 Hierarchy: Version > Epic > Feature > User Story > Work item (Task, Test, Bug). Work is managed in the linked GitHub Project.
+
+## Licence
+
+[MIT](LICENSE). Hallonia is not an official Minecraft product and is not approved by or associated with Mojang or Microsoft.
