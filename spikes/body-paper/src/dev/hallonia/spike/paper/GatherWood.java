@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -24,7 +25,11 @@ import org.bukkit.inventory.ItemStack;
  * range, or when its owner has walked away. Logs above its reach stay where they are.
  *
  * <p>A short oak's lowest leaves hang at head height. When leaves the game grew stop it on its way to the
- * trunk or to a drop, it breaks the leaf in front of it, as a player does, and walks on.
+ * trunk or to a drop, it breaks the leaf in front of it, as a player does, and walks on. A drop that came to
+ * rest on a leaf is brought down the same way: it breaks the leaf under it.
+ *
+ * <p>It goes for the logs before anything else that fell. A drop it has made no headway towards for 4
+ * seconds is left, that one drop only, and when it stops it says how many of the logs it cut it had to leave.
  *
  * <p>Known limits: it walks in a straight line (there is no route-finding yet) and gives up on a tree it
  * cannot walk to; it does not check that it can see a block before breaking it.
@@ -67,6 +72,7 @@ final class GatherWood implements Errand {
     private static final double NO_PROGRESS = 0.01;
     private static final int STUCK_TICKS = 8;
     private static final double ONE_STEP = 0.9;
+    private static final double RESTING_ON = 0.1;
 
     private final int wanted;
     private final BlockBreaker breaker = new BlockBreaker();
@@ -77,6 +83,8 @@ final class GatherWood implements Errand {
     private int stepTicks;
     private Tree tree;
     private int cutFromTree;
+    private int cutInAll;
+    private UUID collecting;
     private boolean breakingLog;
     private int waitedForDrops;
     private Location lastSpot;
@@ -194,8 +202,8 @@ final class GatherWood implements Errand {
     }
 
     /**
-     * Logs first, then what lies on the ground once the last drop has landed, then a leaf if a sapling is
-     * still needed, then the tree is done.
+     * Logs first, then what lies on the ground or rests on a leaf once the last drop has landed, then a leaf
+     * if a sapling is still needed, then the tree is done.
      */
     private boolean chooseWork(Worker worker) {
         Location eye = worker.body().getEyeLocation();
@@ -207,7 +215,7 @@ final class GatherWood implements Errand {
         if (dropsAreFalling(worker) && waitedForDrops++ < FALL_BUDGET) {
             return true;
         }
-        if (!lying.isEmpty()) {
+        if (!lying.isEmpty() || perchInReach(worker) != null) {
             go(Step.COLLECT);
             return true;
         }
@@ -233,39 +241,99 @@ final class GatherWood implements Errand {
     private void note(Worker worker, BlockBreaker.Result result) {
         if (result == BlockBreaker.Result.BROKE && breakingLog) {
             cutFromTree++;
+            cutInAll++;
+        } else if (result == BlockBreaker.Result.BROKE) {
+            // A leaf out of the way is headway: the time allowed for the walk or the drop starts again.
+            stepTicks = 0;
         } else if (result == BlockBreaker.Result.REFUSED) {
             refused = true;
             worker.say().accept("not allowed to cut the " + tree.describe());
         }
     }
 
-    /** Walks to what lies near the trunk, nearest first. Passing over an item picks it up. */
+    /**
+     * Fetches what lies near the trunk: logs first, then the nearest. It walks over a drop to pick it up, and
+     * breaks the leaf under a drop that rests on one. It keeps at one drop until it has it or gives it up.
+     */
     private boolean collect(Worker worker) {
         if (breaker.isBusy()) {
             hit(worker);
             return true;
         }
         List<Item> lying = lyingAround(worker);
-        if (!lying.isEmpty() && stepTicks > COLLECT_BUDGET) {
-            lying.forEach(item -> ignoredItems.add(item.getUniqueId()));
-            worker.say().accept("left " + Plural.of(lying.size(), "item") + " it could not get to");
-            lying = List.of();
+        Item drop = lying.stream()
+                .filter(item -> item.getUniqueId().equals(collecting))
+                .findFirst()
+                .orElse(lying.isEmpty() ? null : lying.getFirst());
+        if (drop == null) {
+            return bringDownOrGoBack(worker);
         }
-        if (lying.isEmpty()) {
-            go(Step.APPROACH);
-            return true;
+        if (!drop.getUniqueId().equals(collecting)) {
+            collecting = drop.getUniqueId();
+            stepTicks = 0;
         }
-        walkTo(worker, lying.getFirst().getLocation(), PICKUP_DISTANCE);
+        Block perch = perchOf(drop);
+        if (stepTicks > COLLECT_BUDGET || (perch != null && !canBreak(worker, perch))) {
+            giveUpOn(worker, drop);
+        } else if (perch != null) {
+            startOn(worker, perch, false);
+        } else {
+            walkTo(worker, drop.getLocation(), PICKUP_DISTANCE);
+        }
         return true;
     }
 
+    /** With nothing left at walking height: a drop resting on a leaf higher up comes down, or it is back to the trunk. */
+    private boolean bringDownOrGoBack(Worker worker) {
+        Block perch = perchInReach(worker);
+        if (perch != null) {
+            startOn(worker, perch, false);
+        } else if (!dropsAreFalling(worker) || waitedForDrops++ >= FALL_BUDGET) {
+            go(Step.APPROACH);
+        }
+        return true;
+    }
+
+    private void giveUpOn(Worker worker, Item drop) {
+        ignoredItems.add(drop.getUniqueId());
+        collecting = null;
+        ItemStack left = drop.getItemStack();
+        worker.say().accept("left " + left.getAmount() + " " + Toolbelt.name(left) + " it could not get to");
+    }
+
+    /** What lies near the trunk at about the height of its foot: the logs first, then the nearest. */
     private List<Item> lyingAround(Worker worker) {
-        return Pickup.lyingNear(worker, tree.standPoint(), COLLECT_RADIUS, ignoredItems);
+        return Pickup.lyingNear(worker, tree.standPoint(), COLLECT_RADIUS, ignoredItems).stream()
+                .sorted(Comparator.comparing(item -> !Tree.isTrunk(item.getItemStack().getType())))
+                .toList();
+    }
+
+    /** The grown leaf block a drop has come to rest on, or null if it rests on anything else. */
+    private static Block perchOf(Item drop) {
+        Block under = drop.getLocation().subtract(0.0, RESTING_ON, 0.0).getBlock();
+        return drop.isOnGround() && Tree.isGrownLeaf(under) ? under : null;
+    }
+
+    /** The leaf under the nearest drop that rests on a leaf it can break from here, at any height. Null if none. */
+    private Block perchInReach(Worker worker) {
+        Location here = worker.body().getLocation();
+        return worker.body().getWorld().getNearbyEntitiesByType(Item.class, tree.standPoint(), COLLECT_RADIUS, FALL_HEIGHT,
+                        item -> Pickup.isFree(item) && !ignoredItems.contains(item.getUniqueId())
+                                && perchOf(item) != null && canBreak(worker, perchOf(item)))
+                .stream()
+                .min(Comparator.comparingDouble(item -> item.getLocation().distanceSquared(here)))
+                .map(GatherWood::perchOf)
+                .orElse(null);
+    }
+
+    private boolean canBreak(Worker worker, Block block) {
+        Location eye = worker.body().getEyeLocation();
+        return !refused && Reach.covers(eye.getX(), eye.getY(), eye.getZ(), block.getX(), block.getY(), block.getZ());
     }
 
     /** True while something that dropped near the trunk is still on its way down. */
     private boolean dropsAreFalling(Worker worker) {
-        double floor = worker.body().getLocation().getY() - Pickup.LYING_BELOW;
+        double floor = tree.standPoint().getY() - Pickup.LYING_BELOW;
         return !worker.body().getWorld().getNearbyEntitiesByType(Item.class, tree.standPoint(), COLLECT_RADIUS, FALL_HEIGHT,
                 item -> Pickup.isFree(item) && !item.isOnGround() && item.getLocation().getY() >= floor).isEmpty();
     }
@@ -331,9 +399,12 @@ final class GatherWood implements Errand {
         breaker.pause(worker);
         worker.steering().stop();
         int logs = gathered();
-        worker.say().accept("gather stopped: " + why.forLog + "; " + Plural.of(logs, "log") + " gathered");
+        int left = Math.max(0, cutInAll - logs);
+        worker.say().accept("gather stopped: " + why.forLog + "; " + Plural.of(logs, "log") + " gathered"
+                + (left > 0 ? ", " + left + " left lying" : ""));
         worker.owner().tell(DemoCompanion.NAME + " has stopped gathering wood: " + why.forOwner
-                + ". It picked up " + Plural.of(logs, "log") + ".");
+                + ". It picked up " + Plural.of(logs, "log") + "."
+                + (left > 0 ? " It cut " + left + " more that it had to leave lying." : ""));
         return false;
     }
 
