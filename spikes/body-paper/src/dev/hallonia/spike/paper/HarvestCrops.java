@@ -153,7 +153,7 @@ final class HarvestCrops implements Errand {
         List<Item> lying = Pickup.lyingNear(worker, middleOf(plot), COLLECT_RADIUS, ignoredItems);
         if (!lying.isEmpty() && stepTicks > COLLECT_BUDGET) {
             lying.forEach(item -> ignoredItems.add(item.getUniqueId()));
-            worker.say().accept("left " + lying.size() + " item(s) it could not get to");
+            worker.say().accept("left " + Plural.of(lying.size(), "item") + " it could not get to");
             lying = List.of();
         }
         if (!lying.isEmpty()) {
@@ -193,9 +193,9 @@ final class HarvestCrops implements Errand {
     private boolean stop(Worker worker, Stop why) {
         breaker.pause(worker);
         worker.steering().stop();
-        worker.say().accept("harvest stopped: " + why.forLog + "; " + harvested + " plants harvested");
+        worker.say().accept("harvest stopped: " + why.forLog + "; " + Plural.of(harvested, "plant") + " harvested");
         worker.owner().tell(DemoCompanion.NAME + " has stopped gathering crops: " + why.forOwner
-                + ". It harvested " + harvested + " plants.");
+                + ". It harvested " + Plural.of(harvested, "plant") + ".");
         return false;
     }
 

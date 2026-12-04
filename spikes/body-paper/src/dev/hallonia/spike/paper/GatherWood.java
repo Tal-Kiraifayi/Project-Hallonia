@@ -248,7 +248,7 @@ final class GatherWood implements Errand {
         List<Item> lying = lyingAround(worker);
         if (!lying.isEmpty() && stepTicks > COLLECT_BUDGET) {
             lying.forEach(item -> ignoredItems.add(item.getUniqueId()));
-            worker.say().accept("left " + lying.size() + " item(s) it could not get to");
+            worker.say().accept("left " + Plural.of(lying.size(), "item") + " it could not get to");
             lying = List.of();
         }
         if (lying.isEmpty()) {
@@ -288,8 +288,8 @@ final class GatherWood implements Errand {
         if (!tree.footStands()) {
             replant(worker);
         }
-        worker.say().accept(Checks.fmt("finished the %s: cut %d logs, left %d out of reach",
-                tree.describe(), cutFromTree, tree.logsStanding()));
+        worker.say().accept(Checks.fmt("finished the %s: cut %s, left %d out of reach",
+                tree.describe(), Plural.of(cutFromTree, "log"), tree.logsStanding()));
         return leaveTree(worker);
     }
 
@@ -331,9 +331,9 @@ final class GatherWood implements Errand {
         breaker.pause(worker);
         worker.steering().stop();
         int logs = gathered();
-        worker.say().accept("gather stopped: " + why.forLog + "; " + logs + " logs gathered");
+        worker.say().accept("gather stopped: " + why.forLog + "; " + Plural.of(logs, "log") + " gathered");
         worker.owner().tell(DemoCompanion.NAME + " has stopped gathering wood: " + why.forOwner
-                + ". It picked up " + logs + " logs.");
+                + ". It picked up " + Plural.of(logs, "log") + ".");
         return false;
     }
 

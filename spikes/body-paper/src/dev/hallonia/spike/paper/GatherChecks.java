@@ -151,7 +151,7 @@ final class GatherChecks {
         /** True if it reported stopping once, for this reason and with this many logs, and told its owner once. */
         boolean stoppedFor(GatherWood.Stop why, int logs) {
             List<String> stops = said.stream().filter(line -> line.startsWith("gather stopped")).toList();
-            return stops.equals(List.of("gather stopped: " + why.forLog() + "; " + logs + " logs gathered"))
+            return stops.equals(List.of("gather stopped: " + why.forLog() + "; " + Plural.of(logs, "log") + " gathered"))
                     && owner.told().size() == 1;
         }
 
@@ -799,8 +799,8 @@ final class GatherChecks {
             int left = logsStanding(foot, LOGS);
             int cut = LOGS - left;
             boolean onlyTheTopIsLeft = logsStanding(foot, cut) == 0;
-            boolean reported = timesSaid(Checks.fmt("finished the oak tree at %d %d %d: cut %d logs, left %d out of reach",
-                    foot.getX(), foot.getY(), foot.getZ(), cut, left)) == 1;
+            boolean reported = timesSaid(Checks.fmt("finished the oak tree at %d %d %d: cut %s, left %d out of reach",
+                    foot.getX(), foot.getY(), foot.getZ(), Plural.of(cut, "log"), left)) == 1;
             String detail = Checks.fmt("cut the lowest %d logs and left the top %d; only the top is left: %b; reported it: %b; "
                             + "%d logs in the pack; foot of the trunk is now %s; owner told: %s; log: %s",
                     cut, left, onlyTheTopIsLeft, reported, inPack(Material.OAK_LOG), foot.getType(), owner.told(), log());
@@ -1042,7 +1042,7 @@ final class GatherChecks {
 
         boolean harvestStoppedFor(HarvestCrops.Stop why, int plants) {
             List<String> stops = said.stream().filter(line -> line.startsWith("harvest stopped")).toList();
-            return stops.equals(List.of("harvest stopped: " + why.forLog() + "; " + plants + " plants harvested"))
+            return stops.equals(List.of("harvest stopped: " + why.forLog() + "; " + Plural.of(plants, "plant") + " harvested"))
                     && owner.told().size() == 1;
         }
 
