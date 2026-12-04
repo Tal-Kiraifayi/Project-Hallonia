@@ -58,6 +58,7 @@ Terms used here:
 | 10 | Sleep: a companion sleeps in a nearby empty bed, or on the floor next to its owner's bed while that bed is in use. | Confirmed | Owner, 2026-12-03: "Sleep should be in nearby empty bed or on floor next to player bed in use." |
 | 11 | Eating: in V1 the item is shown being used and is then consumed from the inventory. In V2 companions have hunger that runs down with movement and actions as a player's does, and can consume items that give benefits. | Confirmed | Owner, 2026-12-03 (section 4.1) |
 | 12 | Crafting (V2): a companion uses a crafting table to make requested or needed items, asked for through a repurposed trade screen. Smelting uses the furnace screen. It always uses the cheapest fuel first. | Confirmed direction. How the screens can do it is Open (section 4.1). | Owner, 2026-12-03 (section 4.1) |
+| 13 | Version names: V1 and V2 are internal and face nobody outside the project. Versions the public can test are called long-term support (LTS), with alpha, beta, delta and gamma until the proper release. | Confirmed. How the internal versions map onto the public ones is Open. | Owner, 2026-12-03: "anything is not going to be any front-end facing to somebody, and we will refer to test-facing public versions as long-term support, or LTS, and then either alpha, beta, delta, gamma, until we actually get to proper release." |
 
 ## 3. Vision against research
 
@@ -97,7 +98,7 @@ What limits scale is usage, not the rules. Sub-agents draw on the same plan allo
 
 ### 4.1 Behaviours by version (Confirmed, 2026-12-03)
 
-What a companion can do, as the owner set it out on 2026-12-03. "V2" is the owner's name for the version after V1. In the table above, goal orders such as gathering sit under the long-term stable release; which name stands is the owner's to settle.
+What a companion can do, as the owner set it out on 2026-12-03. V1 and V2 are internal versions that nobody outside the project sees (decision 13). The table above was written before that decision and still calls a later stage the "long-term stable release"; how its stages map onto the public LTS versions is Open.
 
 | Behaviour | V1 | V2 | State today |
 |---|---|---|---|
@@ -439,7 +440,7 @@ If spike 4 fails, the mannequin body cannot meet the mob requirement and option 
 5. **AI app closed mid-play:** the companion keeps its last order until logout (recommended, and consistent with X-04), or leaves?
 6. **Mob coverage for V1:** must every mob type in section 6.4 be covered before V1, or can the brain-based and special mobs follow in a later version if spike 5 finds gaps on Paper?
 7. **Epic 0:** does it gate the other epics (decision 1 in the requirements)?
-8. **Healing in V1:** decision 11 says V1 eating shows the item and consumes it, and hunger comes in V2. The game restores nothing when a companion eats. Does eating restore health in V1? The demo's placeholder is one health point per point of the food's nutrition. Recommended: keep it for V1, because without it a V1 companion has no way to recover, and replace it with hunger-driven healing in V2.
+8. **Healing in V1:** decision 11 says V1 eating shows the item and consumes it, and hunger comes in V2. The game restores nothing when a companion eats. Does eating restore health in V1? The demo's placeholder is one health point per point of the food's nutrition. Recommended: keep it for V1 as it is, because without it a V1 companion has no way to recover, and replace it with hunger-driven healing in V2. The swap is about 5 lines of the eating code (estimate), and since V1 is internal (decision 13) nobody outside sees the healing pace change.
 9. **Guard:** B-05 lists guard beside follow and hold, and it is not in the owner's V1 list (section 4.1). V1 or later?
 
 The 12 decisions in section 12 of the requirements are still open.
