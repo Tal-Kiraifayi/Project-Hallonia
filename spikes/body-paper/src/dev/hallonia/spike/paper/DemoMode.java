@@ -69,9 +69,15 @@ final class DemoMode implements Listener, TabExecutor {
     private static final double MOB_SPAWN_DISTANCE = 8.0;
     /** The smallest slime is harmless, so the demo spawns the next size up. */
     private static final int DEMO_SLIME_SIZE = 2;
+    /** Commands that live in a file of their own, one per behaviour. */
+    private static final Map<String, Subcommand> BEHAVIOUR_COMMANDS = Map.of(
+            "hunger", new HungerCommand(),
+            "craft", new CraftCommand(),
+            "gather", new GatherCommand());
     private static final String HELP = "/companion follow | hold | come | swing | pose <pose> | skin <own, built-in or player name>"
             + " | kit | pack | trade | mob <type>. Right-click the companion for its pack, sneak and right-click to trade."
-            + " The world starts peaceful; mob <type> switches it to easy.";
+            + " The world starts peaceful; mob <type> switches it to easy. Also: "
+            + String.join(" | ", BEHAVIOUR_COMMANDS.values().stream().map(Subcommand::usage).sorted().toList()) + ".";
 
     private final Plugin plugin;
     private final Map<UUID, DemoCompanion> companions = new HashMap<>();
@@ -261,9 +267,18 @@ final class DemoMode implements Listener, TabExecutor {
             case "pack" -> player.openInventory(companion.pack().getInventory());
             case "trade" -> openTrade(player);
             case "mob" -> spawnMob(player, argument);
-            default -> player.sendMessage(Component.text(HELP));
+            default -> runBehaviourCommand(player, companion, args);
         }
         return true;
+    }
+
+    private static void runBehaviourCommand(Player player, DemoCompanion companion, String[] args) {
+        Subcommand subcommand = BEHAVIOUR_COMMANDS.get(args[0].toLowerCase(Locale.ROOT));
+        if (subcommand == null) {
+            player.sendMessage(Component.text(HELP));
+            return;
+        }
+        subcommand.run(player, companion, List.of(args).subList(1, args.length));
     }
 
     private static void pose(Player player, DemoCompanion companion, String name) {
@@ -316,17 +331,22 @@ final class DemoMode implements Listener, TabExecutor {
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         Stream<String> options = switch (args.length) {
-            case 1 -> SUBCOMMANDS.stream();
+            case 1 -> Stream.concat(SUBCOMMANDS.stream(), BEHAVIOUR_COMMANDS.keySet().stream().sorted());
             case 2 -> switch (args[0].toLowerCase(Locale.ROOT)) {
                 case "pose" -> poseNames().stream();
                 case "skin" -> Stream.concat(Stream.of(Skins.OWN), Skins.BUILT_IN.stream());
                 case "mob" -> MOBS.keySet().stream().sorted();
-                default -> Stream.empty();
+                default -> behaviourOptions(args[0]);
             };
             default -> Stream.empty();
         };
         String typed = args.length == 0 ? "" : args[args.length - 1].toLowerCase(Locale.ROOT);
         return options.filter(option -> option.startsWith(typed)).toList();
+    }
+
+    private static Stream<String> behaviourOptions(String name) {
+        Subcommand subcommand = BEHAVIOUR_COMMANDS.get(name.toLowerCase(Locale.ROOT));
+        return subcommand == null ? Stream.empty() : subcommand.options().stream();
     }
 
     private static List<String> poseNames() {

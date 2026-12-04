@@ -100,6 +100,9 @@ final class Checks {
                 new SleepSpot(false),
                 new SlimeTouch()));
         checks.addAll(DemoChecks.all());
+        checks.addAll(HungerChecks.all());
+        checks.addAll(CraftChecks.all());
+        checks.addAll(GatherChecks.all());
         return checks;
     }
 

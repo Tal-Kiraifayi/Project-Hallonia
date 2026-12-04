@@ -1,11 +1,8 @@
 package dev.hallonia.spike.paper;
 
-import java.util.ArrayList;
 import java.util.List;
 import org.bukkit.Location;
 import org.bukkit.block.Block;
-import org.bukkit.entity.Mannequin;
-import org.bukkit.entity.Mob;
 import org.bukkit.entity.Pose;
 import org.bukkit.entity.Zombie;
 import org.bukkit.event.EventHandler;
@@ -17,7 +14,8 @@ import org.bukkit.event.entity.EntityDamageEvent;
 /**
  * The demo companion run whole, with a stand-in for its owner. These cover the rules that otherwise run
  * only when a player has joined: what it does in a fight, when its owner sleeps, sneaks or walks off, and
- * when it comes back after dying. They prove what the server does, not what a client draws.
+ * when it comes back after dying, and how it runs an errand. They prove what the server does, not what a
+ * client draws.
  */
 final class DemoChecks {
     private DemoChecks() {
@@ -30,116 +28,12 @@ final class DemoChecks {
                 new HoldStaysAwake(),
                 new MobWakesIt(),
                 new SafeReturn(),
-                new PoseFollowsOwner());
-    }
-
-    /** An owner with no player behind it. A check changes its fields to script what a player would do. */
-    private static final class StandInOwner implements Owner {
-        private final List<String> told = new ArrayList<>();
-        private Location at;
-        private boolean sleeping;
-        private boolean sneaking;
-        private boolean dead;
-
-        StandInOwner(Location at) {
-            this.at = at;
-        }
-
-        void moveTo(Location where) {
-            at = where;
-            sleeping = false;
-        }
-
-        /** Where the game puts a sleeping player: in the bed's head block. */
-        void lieIn(Block bedHead) {
-            at = bedHead.getLocation().add(0.5, 0.6875, 0.5);
-            sleeping = true;
-        }
-
-        @Override
-        public Location location() {
-            return at.clone();
-        }
-
-        @Override
-        public boolean isSleeping() {
-            return sleeping;
-        }
-
-        @Override
-        public boolean isSneaking() {
-            return sneaking;
-        }
-
-        @Override
-        public boolean isDead() {
-            return dead;
-        }
-
-        /** No mob can be after an owner that has no body. The mobs in these checks go for the companion. */
-        @Override
-        public boolean isTargetOf(Mob mob) {
-            return false;
-        }
-
-        @Override
-        public void tell(String message) {
-            told.add(message);
-        }
-    }
-
-    /** Ticks one demo companion beside a stand-in owner, and hands each check what the companion reported. */
-    private abstract static class Scripted implements Check {
-        static final double OWNER_DX = -6.0;
-        final List<String> said = new ArrayList<>();
-        StandInOwner owner;
-        DemoCompanion companion;
-        private Mannequin tracked;
-        private int heard;
-
-        /** The owner stands at the given offset facing +X, so the companion appears 2 blocks further along +X. */
-        void startCompanion(Arena arena, double ownerDx, double ownerDz) {
-            owner = new StandInOwner(arena.at(ownerDx, ownerDz, Arena.FACING_PLUS_X));
-            companion = new DemoCompanion(owner, said::add);
-        }
-
-        @Override
-        public final Outcome tick(Arena arena, int tick) {
-            companion.tick();
-            if (companion.body() != tracked) {
-                tracked = arena.track(companion.body());
-            }
-            List<String> fresh = List.copyOf(said.subList(heard, said.size()));
-            heard = said.size();
-            return observe(arena, tick, fresh);
-        }
-
-        /** Called every tick after the companion's own tick. {@code fresh} is what it reported this tick. */
-        abstract Outcome observe(Arena arena, int tick, List<String> fresh);
-
-        Mannequin body() {
-            return companion.body();
-        }
-
-        boolean has(Pose pose) {
-            return body().getPose() == pose;
-        }
-
-        int timesSaid(String start) {
-            return (int) said.stream().filter(line -> line.startsWith(start)).count();
-        }
-
-        String log() {
-            return String.join(" / ", said);
-        }
-
-        static Outcome verdict(boolean pass, String detail) {
-            return pass ? Outcome.pass(detail) : Outcome.fail(detail);
-        }
+                new PoseFollowsOwner(),
+                new ErrandRuns());
     }
 
     /** A whole fight: it stands up, closes in facing the mob, keeps its shield up except to swing, and kills it. */
-    private static final class Fight extends Scripted implements Listener {
+    private static final class Fight extends ScriptedCompanionCheck implements Listener {
         private static final int MOB_ARRIVES_AT = 10;
         private Zombie zombie;
         private Location startedAt;
@@ -173,7 +67,7 @@ final class DemoChecks {
         @Override
         public void start(Arena arena) {
             startCompanion(arena, OWNER_DX, 0);
-            owner.sneaking = true;
+            owner.sneak(true);
             Checks.listen(this);
         }
 
@@ -243,7 +137,7 @@ final class DemoChecks {
     }
 
     /** It lies down when its owner goes to bed and gets up when its owner does. */
-    private static final class SleepsWithOwner extends Scripted {
+    private static final class SleepsWithOwner extends ScriptedCompanionCheck {
         private static final int OWNER_TO_BED_AT = 20;
         private static final int ASLEEP_FOR = 20;
         private Block ownerBed;
@@ -311,7 +205,7 @@ final class DemoChecks {
     }
 
     /** Told to hold, it stays at its post and awake while its owner sleeps. */
-    private static final class HoldStaysAwake extends Scripted {
+    private static final class HoldStaysAwake extends ScriptedCompanionCheck {
         private static final int HOLD_AT = 5;
         private static final int OWNER_TO_BED_AT = 10;
         private static final int VERDICT_AT = 90;
@@ -361,7 +255,7 @@ final class DemoChecks {
     }
 
     /** Asleep, it gets up to fight a mob that comes for it, and lies down again once the mob is dead. */
-    private static final class MobWakesIt extends Scripted {
+    private static final class MobWakesIt extends ScriptedCompanionCheck {
         private static final int OWNER_TO_BED_AT = 5;
         private static final int MOB_AFTER = 10;
         private Block ownerBed;
@@ -429,7 +323,7 @@ final class DemoChecks {
     }
 
     /** After dying it stays away while a monster is near its owner or its owner is dead, then comes back. */
-    private static final class SafeReturn extends Scripted {
+    private static final class SafeReturn extends ScriptedCompanionCheck {
         private static final int KILLED_AT = 5;
         private static final int MONSTER_LEAVES_AT = 150;
         private static final int OWNER_ALIVE_AT = 170;
@@ -472,11 +366,11 @@ final class DemoChecks {
                 awayWhileMonsterNear = body().isDead();
                 saidDelayed = timesSaid("return delayed") == 1;
                 monster.remove();
-                owner.dead = true;
+                owner.die();
             }
             if (tick == OWNER_ALIVE_AT) {
                 awayWhileOwnerDead = body().isDead();
-                owner.dead = false;
+                owner.revive();
             }
             if (tick < VERDICT_AT) {
                 return null;
@@ -487,14 +381,14 @@ final class DemoChecks {
                             + "still away at tick %d with its owner dead: %b; back at tick %d: %b, %.1f blocks from its owner; "
                             + "owner was told %d time(s); log: %s",
                     KILLED_AT, MONSTER_LEAVES_AT, awayWhileMonsterNear, saidDelayed, OWNER_ALIVE_AT, awayWhileOwnerDead,
-                    VERDICT_AT, back, fromOwner, owner.told.size(), log());
+                    VERDICT_AT, back, fromOwner, owner.told().size(), log());
             return verdict(awayWhileMonsterNear && saidDelayed && awayWhileOwnerDead && back && fromOwner <= 2.5
-                    && timesSaid("body spawned") == 2 && owner.told.size() == 1, detail);
+                    && timesSaid("body spawned") == 2 && owner.told().size() == 1, detail);
         }
     }
 
     /** Its pose follows its owner, and a pose asked for by command lasts only until it has to walk. */
-    private static final class PoseFollowsOwner extends Scripted {
+    private static final class PoseFollowsOwner extends ScriptedCompanionCheck {
         private boolean crouchedWithOwner;
         private boolean stoodWithOwner;
         private boolean heldAskedPose;
@@ -524,10 +418,10 @@ final class DemoChecks {
         @Override
         Outcome observe(Arena arena, int tick, List<String> fresh) {
             switch (tick) {
-                case 5 -> owner.sneaking = true;
+                case 5 -> owner.sneak(true);
                 case 8 -> {
                     crouchedWithOwner = has(Pose.SNEAKING);
-                    owner.sneaking = false;
+                    owner.sneak(false);
                 }
                 case 11 -> {
                     stoodWithOwner = has(Pose.STANDING);
@@ -550,6 +444,88 @@ final class DemoChecks {
                             + "20 ticks after its owner walked off: standing %b, walked %.1f blocks; log: %s",
                     crouchedWithOwner, stoodWithOwner, heldAskedPose, stoodToWalk, walked, log());
             return verdict(crouchedWithOwner && stoodWithOwner && heldAskedPose && stoodToWalk && walked > 1.0, detail);
+        }
+    }
+
+    /** An errand runs when the companion is free, finishes by itself, and is ended by a new order. */
+    private static final class ErrandRuns extends ScriptedCompanionCheck {
+        private static final int WORK_TICKS = 10;
+        private static final int FIRST_AT = 5;
+        private static final int SECOND_AT = 30;
+        private static final int ORDER_AT = 35;
+        private static final int VERDICT_AT = 40;
+        private final Counting first = new Counting();
+        private final Counting second = new Counting();
+        private boolean busyBetween;
+
+        /** Finishes after a set number of working ticks, and counts what the companion asked of it. */
+        private static final class Counting implements Errand {
+            private int worked;
+            private int paused;
+
+            @Override
+            public String name() {
+                return "count";
+            }
+
+            @Override
+            public boolean tick(Worker worker) {
+                worked++;
+                return worked < WORK_TICKS;
+            }
+
+            @Override
+            public void pause(Worker worker) {
+                paused++;
+            }
+        }
+
+        @Override
+        public String id() {
+            return "demo_errand";
+        }
+
+        @Override
+        public String claim() {
+            return "The demo companion works on an errand until it is finished, and a new order ends one early";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return VERDICT_AT + 10;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            startCompanion(arena, OWNER_DX, 0);
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == FIRST_AT) {
+                companion.start(first);
+            }
+            if (tick == SECOND_AT - 1) {
+                busyBetween = companion.isOnErrand();
+            }
+            if (tick == SECOND_AT) {
+                companion.start(second);
+            }
+            if (tick == ORDER_AT) {
+                companion.order(DemoCompanion.Order.FOLLOW);
+            }
+            if (tick < VERDICT_AT) {
+                return null;
+            }
+            String detail = Checks.fmt("first errand: worked %d ticks, paused %d times; second: worked %d, paused %d;"
+                            + " on an errand at the end: %b; log: %s",
+                    first.worked, first.paused, second.worked, second.paused, companion.isOnErrand(), log());
+            boolean firstRanOut = first.worked == WORK_TICKS && first.paused == 0 && !busyBetween
+                    && timesSaid("errand finished: count") == 1;
+            boolean secondCutShort = second.worked == ORDER_AT - SECOND_AT && second.paused == 1
+                    && timesSaid("errand ended early: count") == 1;
+            return verdict(firstRanOut && secondCutShort && timesSaid("errand started: count") == 2
+                    && !companion.isOnErrand(), detail);
         }
     }
 }

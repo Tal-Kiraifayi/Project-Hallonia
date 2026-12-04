@@ -16,6 +16,8 @@ Throwaway code. It repeats the [NeoForge body spike](../body-neoforge/README.md)
 5. From Git Bash in this folder: `bash build.sh`.
 6. In `server/`: `java -Xmx2G -jar paper-26.3-273.jar --nogui`.
 
+**A second checkout.** In a git worktree, `bash copy-server.sh <an existing server folder> <port>` copies a working `server/` folder into it and gives it a port of its own. Builds and runs there then leave the first folder alone, so a demo server can stay up while the checks run elsewhere.
+
 The server binds to `127.0.0.1:25598`, runs every check at once, writes `server/spike-results.tsv`, logs `SPIKE|...` lines and stops itself. One run takes about 30 seconds.
 
 Settings files (the `server/` folder is not in git):
@@ -28,7 +30,7 @@ Settings files (the `server/` folder is not in git):
 
 ## Results
 
-49 checks; 45 pass in a clean run, and the other 4 are known gaps. Runs 10 to 12 were clean runs. The first 32 ran twelve times, `follow_over_wall` nine times and `demo_body` eight, each with the same result every time except two: the blaze failed in runs 7 and 9 and the vex in run 6 (targeted at tick 1, but no hit landed in time). `pack_worn_row` ran seven times: it failed the first on a bug in the pack code, and has passed since. The four item-use checks ran five times (runs 8 to 12) and `demo_meal` four times, with the same results. The two sleep checks and `slime_touch_damage` ran three times (runs 10 to 12). Run 11 was on the build from `605a194`. The six stand-in owner checks ran once (run 12).
+50 checks; 46 pass in a clean run, and the other 4 are known gaps. Runs 10 to 13 were clean runs. Run 13 (2026-12-04) added `demo_errand` and was the first run in a second checkout, on its own port, with the demo server up. The first 32 ran twelve times, `follow_over_wall` nine times and `demo_body` eight, each with the same result every time except two: the blaze failed in runs 7 and 9 and the vex in run 6 (targeted at tick 1, but no hit landed in time). `pack_worn_row` ran seven times: it failed the first on a bug in the pack code, and has passed since. The four item-use checks ran five times (runs 8 to 12) and `demo_meal` four times, with the same results. The two sleep checks and `slime_touch_damage` ran three times (runs 10 to 12). Run 11 was on the build from `605a194`. The six stand-in owner checks ran once (run 12).
 
 ### Mob targeting
 
@@ -98,6 +100,7 @@ The whole demo companion, ticked beside an owner that is not a player. The compa
 | `demo_hold_stays_awake` | PASS | On hold with its owner in bed for 80 ticks: never lay down, moved 0.00 blocks | SLP-06 |
 | `demo_mob_wakes_it` | PASS | Asleep at tick 25, zombie at tick 35: it woke before its first strike, killed the zombie in 3 strikes, and was lying down again at tick 112 | SLP-05 |
 | `demo_safe_return` | PASS | Killed at tick 5. Still away at tick 150 with a monster 10 blocks or less from its owner, and it reported the delay once. Still away at tick 170 with its owner dead. Back 2.0 blocks from its owner by tick 173. Its owner was told once. | CMB-09, CMB-10 |
+| `demo_errand` | PASS | Given an errand that takes 10 ticks, it worked 10 ticks and reported it finished. Given a second one and a follow order 5 ticks later, it worked 5 ticks, put the errand away once and reported it ended early. | None yet |
 | `demo_pose_follows_owner` | PASS | Crouched while its owner sneaked and stood when they stopped. A sneaking pose asked for by command held for 9 idle ticks and ended when it walked after its owner. | POS-01, POS-03 |
 
 Not covered by these: holding ground against a mob on hold (CMB-06), the leash (CMB-07), and a mob that is after the owner and not the companion, because the stand-in has no body for a mob to go for.
@@ -189,7 +192,10 @@ The cases to check by hand, with steps, expected results and the result from eac
 | [CubeMobTouch.java](src/dev/hallonia/spike/paper/CubeMobTouch.java) | Gives slimes and magma cubes their touch damage against a companion (finding 10) |
 | [DemoCompanion.java](src/dev/hallonia/spike/paper/DemoCompanion.java) | One companion: body, order, fighting back, respawn |
 | [Owner.java](src/dev/hallonia/spike/paper/Owner.java), [PlayerOwner.java](src/dev/hallonia/spike/paper/PlayerOwner.java) | What a companion needs to know about its owner, and a real player as one |
-| [DemoChecks.java](src/dev/hallonia/spike/paper/DemoChecks.java) | The stand-in owner and the six checks that run the whole companion with it |
+| [Errand.java](src/dev/hallonia/spike/paper/Errand.java), [Worker.java](src/dev/hallonia/spike/paper/Worker.java) | Work a companion does on its own (gathering, crafting, a task), and what such work is handed: body, steering, pack, owner, log. One errand at a time. A fight, a meal or its owner's bedtime pauses it; an order or its death ends it. |
+| [Subcommand.java](src/dev/hallonia/spike/paper/Subcommand.java) | One word after `/companion` in a file of its own. `HungerCommand`, `CraftCommand` and `GatherCommand` are placeholders. |
+| [DemoChecks.java](src/dev/hallonia/spike/paper/DemoChecks.java) | The seven checks that run the whole companion with a stand-in owner |
+| [StandInOwner.java](src/dev/hallonia/spike/paper/StandInOwner.java), [ScriptedCompanionCheck.java](src/dev/hallonia/spike/paper/ScriptedCompanionCheck.java) | The stand-in owner, and the base for any check that ticks a whole companion beside one. `HungerChecks`, `CraftChecks` and `GatherChecks` are empty lists waiting for theirs. |
 | [DemoMode.java](src/dev/hallonia/spike/paper/DemoMode.java) | Events and the `/companion` command |
 
 The body is spawned as "not persistent", so it is never saved with the world, and it is removed when its owner leaves or the plugin stops.

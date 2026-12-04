@@ -19,7 +19,7 @@ import org.bukkit.entity.Pose;
 
 /**
  * One companion for the visual demo: a mannequin that follows its owner, fights back, eats, sleeps when
- * its owner does, and carries a pack.
+ * its owner does, and carries a pack. It can be given an {@link Errand}: work it does on its own.
  * The body is never saved with the world; it exists only while this object does. What it does is reported
  * as events, which the demo writes to the server log, so a fight can be checked without a screenshot.
  * It knows its owner only as an {@link Owner}, so the headless checks can run it with a stand-in.
@@ -44,8 +44,10 @@ final class DemoCompanion {
     private final Sleep sleep = new Sleep(this::say);
     private ResolvableProfile skin = Skins.builtIn(Skins.DEFAULT_BUILT_IN);
     private Order order = Order.FOLLOW;
+    private Errand errand;
     private Mannequin body;
     private FollowSteering steering;
+    private Worker worker;
     private Mob opponent;
     private Pose askedPose;
     private double lastHealth;
@@ -74,8 +76,21 @@ final class DemoCompanion {
         return body;
     }
 
+    /** A new order ends any errand: the owner has said what they want instead. */
     void order(Order newOrder) {
+        endErrandEarly();
         order = newOrder;
+    }
+
+    /** Gives the companion work to do on its own. It replaces any errand already running. */
+    void start(Errand newErrand) {
+        endErrandEarly();
+        errand = newErrand;
+        say("errand started: " + newErrand.name());
+    }
+
+    boolean isOnErrand() {
+        return errand != null;
     }
 
     void skin(ResolvableProfile newSkin) {
@@ -120,6 +135,7 @@ final class DemoCompanion {
         Mob attacker = ownerWithinLeash() ? nearestAttacker() : null;
         noteOpponent(attacker);
         if (attacker != null) {
+            pauseErrand();
             meal.interrupt(body);
             sleep.wake(body);
             engage(attacker);
@@ -132,17 +148,49 @@ final class DemoCompanion {
 
     /**
      * With nothing to fight: while its owner is in bed and it is following, it goes to sleep too.
-     * Otherwise it follows or holds, and eats if it is hurt. On hold it stays at its post, awake.
+     * Otherwise it works on its errand if it has one, or follows or holds, and eats if it is hurt. On hold
+     * it stays at its post, awake.
      */
     private void restOrFollow() {
         Block ownerBed = owner.location().getBlock();
         if (order == Order.FOLLOW && owner.isSleeping() && ownerWithinLeash() && Tag.BEDS.isTagged(ownerBed.getType())) {
+            pauseErrand();
             sleep.tick(body, steering, ownerBed);
             return;
         }
         sleep.wake(body);
-        followOrHold();
+        if (errand == null) {
+            followOrHold();
+        } else {
+            workOrPauseToEat();
+        }
         meal.tick(body);
+    }
+
+    /** An errand waits while the companion eats: its hands are full. */
+    private void workOrPauseToEat() {
+        if (meal.isEating()) {
+            pauseErrand();
+            steering.stop();
+        } else if (!errand.tick(worker)) {
+            say("errand finished: " + errand.name());
+            errand = null;
+        }
+    }
+
+    private void pauseErrand() {
+        if (errand != null) {
+            errand.pause(worker);
+        }
+    }
+
+    private void endErrandEarly() {
+        if (errand == null) {
+            return;
+        }
+        errand.pause(worker);
+        say("errand ended early: " + errand.name());
+        errand = null;
     }
 
     private void followOrHold() {
@@ -279,6 +327,7 @@ final class DemoCompanion {
             respawnCountdown = RESPAWN_TICKS;
             returnDelayed = false;
             sleep.wake(body);
+            endErrandEarly();
             say("killed");
             owner.tell(NAME + " was killed. It comes back after 5 seconds, once no monster is within "
                     + (int) RETURN_CLEARANCE + " blocks of you.");
@@ -305,6 +354,7 @@ final class DemoCompanion {
         body = spawnBody(besideOwner(), skin);
         pack.dress(body);
         steering = new FollowSteering(body);
+        worker = new Worker(body, steering, pack, owner, this::say);
         opponent = null;
         lastHealth = body.getHealth();
         say("body spawned");

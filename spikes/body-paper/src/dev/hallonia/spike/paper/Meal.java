@@ -36,6 +36,10 @@ final class Meal {
         }
     }
 
+    boolean isEating() {
+        return food != null;
+    }
+
     /** Call when something more urgent than eating comes up. */
     void interrupt(Mannequin body) {
         if (food == null) {

@@ -1,0 +1,79 @@
+package dev.hallonia.spike.paper;
+
+import java.util.ArrayList;
+import java.util.List;
+import org.bukkit.Location;
+import org.bukkit.block.Block;
+import org.bukkit.entity.Mob;
+
+/** An owner with no player behind it. A check changes its fields to script what a player would do. */
+final class StandInOwner implements Owner {
+    private final List<String> told = new ArrayList<>();
+    private Location at;
+    private boolean sleeping;
+    private boolean sneaking;
+    private boolean dead;
+
+    StandInOwner(Location at) {
+        this.at = at;
+    }
+
+    void sneak(boolean nowSneaking) {
+        sneaking = nowSneaking;
+    }
+
+    void die() {
+        dead = true;
+    }
+
+    void revive() {
+        dead = false;
+    }
+
+    /** Every chat line the companion has sent its owner. */
+    List<String> told() {
+        return told;
+    }
+
+    void moveTo(Location where) {
+        at = where;
+        sleeping = false;
+    }
+
+    /** Where the game puts a sleeping player: in the bed's head block. */
+    void lieIn(Block bedHead) {
+        at = bedHead.getLocation().add(0.5, 0.6875, 0.5);
+        sleeping = true;
+    }
+
+    @Override
+    public Location location() {
+        return at.clone();
+    }
+
+    @Override
+    public boolean isSleeping() {
+        return sleeping;
+    }
+
+    @Override
+    public boolean isSneaking() {
+        return sneaking;
+    }
+
+    @Override
+    public boolean isDead() {
+        return dead;
+    }
+
+    /** No mob can be after an owner that has no body. The mobs in these checks go for the companion. */
+    @Override
+    public boolean isTargetOf(Mob mob) {
+        return false;
+    }
+
+    @Override
+    public void tell(String message) {
+        told.add(message);
+    }
+}
