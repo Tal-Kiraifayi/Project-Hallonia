@@ -16,10 +16,11 @@ import org.bukkit.entity.Enemy;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Mob;
 import org.bukkit.entity.Pose;
+import org.bukkit.potion.PotionEffectType;
 
 /**
- * One companion for the visual demo: a mannequin that follows its owner, fights back, eats, sleeps when
- * its owner does, and carries a pack. It can be given an {@link Errand}: work it does on its own.
+ * One companion for the visual demo: a mannequin that follows its owner, fights back, gets hungry and eats,
+ * sleeps when its owner does, and carries a pack. It can be given an {@link Errand}: work it does on its own.
  * The body is never saved with the world; it exists only while this object does. What it does is reported
  * as events, which the demo writes to the server log, so a fight can be checked without a screenshot.
  * It knows its owner only as an {@link Owner}, so the headless checks can run it with a stand-in.
@@ -40,7 +41,9 @@ final class DemoCompanion {
     private final Owner owner;
     private final Consumer<String> events;
     private final CompanionPack pack = new CompanionPack(NAME);
-    private final Meal meal = new Meal(pack, this::say);
+    private final Hunger hunger = new Hunger();
+    private final HungerUpkeep hungerUpkeep;
+    private final Meal meal = new Meal(pack, hunger, this::say);
     private final Sleep sleep = new Sleep(this::say);
     private ResolvableProfile skin = Skins.builtIn(Skins.DEFAULT_BUILT_IN);
     private Order order = Order.FOLLOW;
@@ -58,6 +61,7 @@ final class DemoCompanion {
     DemoCompanion(Owner owner, Consumer<String> events) {
         this.owner = owner;
         this.events = events;
+        this.hungerUpkeep = new HungerUpkeep(hunger, this::say, owner::tell);
         pack.giveIronKit();
         pack.giveRations();
         spawnBody();
@@ -65,6 +69,14 @@ final class DemoCompanion {
 
     CompanionPack pack() {
         return pack;
+    }
+
+    /**
+     * Its food level, saturation and exhaustion. Work that costs a player hunger charges it here, for
+     * example {@code hunger().exert(HungerExertion.MINE_BLOCK)} for each block broken.
+     */
+    Hunger hunger() {
+        return hunger;
     }
 
     boolean hasBody(Mannequin candidate) {
@@ -117,6 +129,7 @@ final class DemoCompanion {
 
     void comeToOwner() {
         body.teleport(besideOwner());
+        hungerUpkeep.forgetMovement();
     }
 
     void remove() {
@@ -131,6 +144,10 @@ final class DemoCompanion {
         }
         strikeCooldown = Math.max(0, strikeCooldown - 1);
         noteDamageTaken();
+        tickHunger();
+        if (body.isDead()) {
+            return;
+        }
         CubeMobTouch.tick(body);
         Mob attacker = ownerWithinLeash() ? nearestAttacker() : null;
         noteOpponent(attacker);
@@ -147,8 +164,19 @@ final class DemoCompanion {
     }
 
     /**
+     * Hunger runs before anything moves this tick, so that what the body did since the last tick is charged
+     * at the pace it was done. Starvation can kill on hard, which is why the caller looks at the body again.
+     */
+    private void tickHunger() {
+        hungerUpkeep.tick(body, steering);
+        // Healing is not damage: without this, a heal followed by a smaller hit would go unnoticed next tick.
+        lastHealth = Math.max(lastHealth, body.getHealth());
+        pack.showHunger(hunger.foodLevel(), hunger.saturation(), body.hasPotionEffect(PotionEffectType.HUNGER));
+    }
+
+    /**
      * With nothing to fight: while its owner is in bed and it is following, it goes to sleep too.
-     * Otherwise it works on its errand if it has one, or follows or holds, and eats if it is hurt. On hold
+     * Otherwise it works on its errand if it has one, or follows or holds, and eats if it is hungry. On hold
      * it stays at its post, awake.
      */
     private void restOrFollow() {
@@ -267,10 +295,15 @@ final class DemoCompanion {
         body.swingMainHand();
         // The vanilla attack call deals nothing from a mannequin, so damage goes through a damage source.
         double damage = body.getAttribute(Attribute.ATTACK_DAMAGE).getValue();
+        double healthBefore = attacker.getHealth();
         attacker.damage(damage, DamageSource.builder(DamageType.MOB_ATTACK)
                 .withCausingEntity(body)
                 .withDirectEntity(body)
                 .build());
+        if (attacker.getHealth() < healthBefore) {
+            // As for a player: a strike costs hunger only when it hurt its target.
+            hunger.exert(HungerExertion.STRIKE);
+        }
         say(String.format(Locale.ROOT, "struck %s for %.1f, it has %.1f left", attacker.getType(), damage, attacker.getHealth()));
     }
 
@@ -292,6 +325,7 @@ final class DemoCompanion {
         double health = body.getHealth();
         if (health < lastHealth) {
             say(String.format(Locale.ROOT, "took %.1f damage, %.1f left", lastHealth - health, health));
+            hungerUpkeep.chargeHit(body);
         }
         lastHealth = health;
     }
@@ -327,6 +361,7 @@ final class DemoCompanion {
             respawnCountdown = RESPAWN_TICKS;
             returnDelayed = false;
             sleep.wake(body);
+            meal.interrupt(body);
             endErrandEarly();
             say("killed");
             owner.tell(NAME + " was killed. It comes back after 5 seconds, once no monster is within "
@@ -338,6 +373,7 @@ final class DemoCompanion {
         } else if (safeToReturn()) {
             respawnCountdown = 0;
             spawnBody();
+            returnFed();
         } else if (!returnDelayed) {
             returnDelayed = true;
             say("return delayed: its owner is dead or a monster is near");
@@ -350,10 +386,18 @@ final class DemoCompanion {
                 .noneMatch(near -> near instanceof Enemy && !near.isDead());
     }
 
+    /** A companion that returns after dying comes back as a respawned player does: full food level, 5 saturation. */
+    private void returnFed() {
+        hunger.respawn();
+        say(String.format(Locale.ROOT, "returned fed: food %d of %d, saturation %.1f",
+                hunger.foodLevel(), HungerRules.MAX_FOOD, hunger.saturation()));
+    }
+
     private void spawnBody() {
         body = spawnBody(besideOwner(), skin);
         pack.dress(body);
-        steering = new FollowSteering(body);
+        steering = new FollowSteering(body, hunger::canSprint);
+        hungerUpkeep.forgetMovement();
         worker = new Worker(body, steering, pack, owner, this::say);
         opponent = null;
         lastHealth = body.getHealth();
