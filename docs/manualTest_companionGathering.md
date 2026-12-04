@@ -9,7 +9,7 @@ What a person has to check by joining a server with an unmodded Minecraft client
 
 ## Where it stands
 
-Current build: `9516d2d`, not yet run by a person. Every case is Not run.
+Current build: `483cbc6`, not yet run by a person. Every case is Not run.
 
 | Result | Cases |
 |---|---|
@@ -47,7 +47,7 @@ Screenshots show the tester's player name, so they stay on the tester's machine 
 
 ## Cases
 
-"Req" points at a decision in [the proposal](v1-companion-proposal.md) section 2 (`D-x`) or a requirement in [the requirements](hallonia-refined-requirements.md) (`B-xx`). "Backed by" in the note names the headless check that proves the server side of the case on build `9516d2d`; the case still needs a person for what a client shows.
+"Req" points at a decision in [the proposal](v1-companion-proposal.md) section 2 (`D-x`) or a requirement in [the requirements](hallonia-refined-requirements.md) (`B-xx`). "Backed by" in the note names the headless check that proves the server side of the case on build `483cbc6`; the case still needs a person for what a client shows.
 
 ### Wood: the work
 
@@ -117,4 +117,4 @@ None yet: nothing has been run.
 
 | # | Date | Build | Tester | What was run | Outcome |
 |---|---|---|---|---|---|
-| 1 | | 9516d2d | | Not run yet. | Suggested order: GTH-01 to GTH-05 by hand, GTH-04 and GTH-07 to GTH-09 with an axe and a sapling in the pack, GTH-15 to GTH-20, GTH-22, then HRV-01 to HRV-04 at a village farm. |
+| 1 | | 483cbc6 | | Not run yet. | Suggested order: GTH-01 to GTH-05 by hand, GTH-04 and GTH-07 to GTH-09 with an axe and a sapling in the pack, GTH-15 to GTH-20, GTH-22, then HRV-01 to HRV-04 at a village farm. |
