@@ -10,6 +10,12 @@ import org.bukkit.entity.Mannequin;
  * they chase a companion and can never damage it. This gives a companion the same touch damage: a cube
  * that deals damage, overlaps the body and can see it makes its own melee attack. The body's ordinary
  * moment of invulnerability after a hit sets the pace, as it does for a player.
+ *
+ * @platform.both slime-touch: Needed on both platforms. The game's touch damage names only players and iron
+ *     golems. Tested on Paper for a slime; magma cube unchecked.
+ * @platform.paper slime-touch: The cube attacks through LivingEntity#attack(Entity). Tested.
+ * @platform.neoforge slime-touch: Call the cube's own doHurtTarget, or hurt the body with the cube's
+ *     mob-attack damage source. Untested.
  */
 final class CubeMobTouch {
     private static final double SEARCH = 3.0;

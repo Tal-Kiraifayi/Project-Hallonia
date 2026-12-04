@@ -15,6 +15,9 @@ import org.bukkit.entity.Mob;
 /**
  * The Paper equivalent of vanilla's nearest-attackable-target goal, written against the public goals API:
  * when the mob has no target, pick the nearest visible companion within its follow range.
+ *
+ * @platform.paper mob-targeting: The game's own target goal is not in the public API, so this goal is written
+ *     against the MobGoals API and only calls setTarget. Tested for 14 mob types.
  */
 final class HuntCompanionGoal implements Goal<Mob> {
     private static final GoalKey<Mob> KEY = GoalKey.of(Mob.class, new NamespacedKey("hallonia_spike", "hunt_companion"));

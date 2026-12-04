@@ -7,6 +7,12 @@ import org.bukkit.entity.Mannequin;
  * Walks a mannequin after a leader the way a pet follows: stop when close, walk when further, sprint when
  * far, jump when blocked, float in water. It reports when the leader is out of reach instead of teleporting,
  * so the caller decides what "catch up" means.
+ *
+ * @platform.paper jump-when-blocked: The API has no collision flag, so no forward progress for 5 ticks
+ *     stands in for "blocked". Tested.
+ * @platform.paper turn: setRotation turns the yaw and the head together; the body is turned with setBodyYaw.
+ *     Seen in a client.
+ * @platform.neoforge turn: setYRot, setYHeadRot and yBodyRot are set separately. Untested beyond walking.
  */
 final class FollowSteering {
     static final double STOP_DISTANCE = 3.0;

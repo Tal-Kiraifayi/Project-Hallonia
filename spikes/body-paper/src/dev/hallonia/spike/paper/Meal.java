@@ -11,6 +11,11 @@ import org.bukkit.inventory.ItemStack;
  * Eating from the pack when hurt. The companion takes one piece in its main hand and uses it, and the game
  * runs the meal as it does for a player: the animation, the sound, and the piece used up. The game feeds
  * only players, so the health is restored here: one health point per point of the food's nutrition.
+ *
+ * @platform.both eating: The game runs a meal for any living entity and feeds only players, so what eating
+ *     gives a companion is Hallonia's rule on both platforms. Tested on Paper.
+ * @platform.paper eating: startUsingItem(EquipmentSlot.HAND) starts the meal; hasActiveItem turning false ends it. Tested.
+ * @platform.neoforge eating: The game's startUsingItem(InteractionHand.MAIN_HAND) and isUsingItem. Untested.
  */
 final class Meal {
     private final CompanionPack pack;

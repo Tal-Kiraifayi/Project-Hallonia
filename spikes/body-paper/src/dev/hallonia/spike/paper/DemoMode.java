@@ -188,6 +188,10 @@ final class DemoMode implements Listener, TabExecutor {
         });
     }
 
+    /**
+     * @platform.paper trade-screen: Bukkit.createMerchant and openMerchant; no villager is involved. Seen in a client.
+     * @platform.neoforge trade-screen: Implement the game's Merchant interface and open its menu. Not built.
+     */
     private static void openTrade(Player player) {
         Merchant merchant = Bukkit.createMerchant(Component.text(DemoCompanion.NAME));
         MerchantRecipe bread = new MerchantRecipe(new ItemStack(Material.BREAD, 3), Integer.MAX_VALUE);
@@ -198,7 +202,12 @@ final class DemoMode implements Listener, TabExecutor {
 
     // ---- mobs ----
 
-    /** Goals are not saved with a mob, so every hostile mob gets the hunting goal each time it enters the world. */
+    /**
+     * Goals are not saved with a mob, so every hostile mob gets the hunting goal each time it enters the world.
+     *
+     * @platform.paper mob-enters-world: EntityAddToWorldEvent. Seen working in the demo.
+     * @platform.neoforge mob-enters-world: EntityJoinLevelEvent. Untested: the spike adds the goal to mobs it spawns itself.
+     */
     @EventHandler
     public void onMobEntersWorld(EntityAddToWorldEvent event) {
         if (event.getEntity() instanceof Mob mob && mob instanceof Enemy && !usesBrainForTargets(mob)) {
@@ -206,7 +215,14 @@ final class DemoMode implements Listener, TabExecutor {
         }
     }
 
-    /** These pick targets through a brain, which a goal cannot steer (see the README findings). */
+    /**
+     * These pick targets through a brain, which a goal cannot steer (see the README findings).
+     *
+     * @platform.paper brain-mobs: Piglin and piglin brute through the public ANGRY_AT memory, warden through
+     *     setAnger: both Tested, neither wired into the demo yet. Hoglin has no public route: setTarget is cleared.
+     * @platform.both brain-mobs-players-only: The breeze and the creaking attack players only in the game's own
+     *     code. No route was found on either platform.
+     */
     private static boolean usesBrainForTargets(Mob mob) {
         return mob instanceof PiglinAbstract || mob instanceof Hoglin || mob instanceof Zoglin
                 || mob instanceof Warden || mob instanceof Breeze || mob instanceof Creaking;

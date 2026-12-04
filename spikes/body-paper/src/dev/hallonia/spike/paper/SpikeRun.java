@@ -11,7 +11,13 @@ import org.bukkit.Bukkit;
 import org.bukkit.Difficulty;
 import org.bukkit.World;
 
-/** Runs every check at once, each in its own arena, then writes the results and stops the server. */
+/**
+ * Runs every check at once, each in its own arena, then writes the results and stops the server.
+ *
+ * @platform.paper headless-freeze: With nobody online Paper treats every entity as inactive, so headless runs
+ *     set the entity activation ranges in spigot.yml to 0. Not needed in play: a companion is near its owner.
+ * @platform.neoforge headless-freeze: No such setting was needed for the headless run on 26.1.2.
+ */
 final class SpikeRun {
     private static final int SETTLE_TICKS = 60;
     private static final Path RESULTS = Path.of("spike-results.tsv");

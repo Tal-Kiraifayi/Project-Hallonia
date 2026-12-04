@@ -81,6 +81,10 @@ Hunting mobs were given vanilla's own `NearestAttackableTargetGoal` for the mann
 6. **The vanilla attack call is useless on a mannequin; a damage source works.** Weapon damage needs the attack-damage attribute added. Neither that attribute nor follow range is marked syncable, so neither is sent to clients.
 7. **A real vanilla brain cannot simply sit beside the mannequin.** Sensors write to `body.getBrain()`, the entity's own brain, which is a protected field. Replacing it worked here by reflection. A real mod would need an access transformer on NeoForge and internals on Paper. The nearest-entity sensor also needs the follow-range attribute added.
 
+## Platform notes in the code
+
+Places where NeoForge and Paper differ are tagged in the code comments with `@platform.neoforge`, `@platform.paper` or `@platform.both`. The format and the script that collects the tags are described in the [Paper spike README](../body-paper/README.md#platform-notes-in-the-code).
+
 ## Still to do
 
 | Step | Needs |

@@ -24,12 +24,19 @@ public final class SpikeMod {
      * A mannequin has neither attribute in vanilla; this is the supported NeoForge way to add them.
      * Attack damage lets a held weapon count. Follow range is read by vanilla's nearest-entity sensor.
      * Neither attribute is marked syncable, so neither is ever sent to a client.
+     *
+     * @platform.neoforge attack-attribute: EntityAttributeModificationEvent adds the attribute to the mannequin
+     *     type once at startup. Tested on 26.1.2.
      */
     private static void giveMannequinAttributes(EntityAttributeModificationEvent event) {
         event.add(EntityType.MANNEQUIN, Attributes.ATTACK_DAMAGE);
         event.add(EntityType.MANNEQUIN, Attributes.FOLLOW_RANGE);
     }
 
+    /**
+     * @platform.neoforge per-tick: A server tick event drives the checks here. For companions the proposal uses
+     *     the entity tick event, so the movement input is set just before the game reads it. Untested.
+     */
     private static void onServerTick(ServerTickEvent.Post event) {
         if (run == null) {
             run = new SpikeRun(event.getServer(), Checks.all());

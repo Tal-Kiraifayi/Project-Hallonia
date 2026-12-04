@@ -71,7 +71,12 @@ final class Checks {
 
     /** The two ways of making a mannequin walk toward +X. */
     enum Drive {
-        /** NeoForge adapter: feed the vanilla movement input, as a mob's move control does. */
+        /**
+         * NeoForge adapter: feed the vanilla movement input, as a mob's move control does.
+         *
+         * @platform.neoforge walk: Write the game's movement input (zza, xxa) and setSpeed; the game's own travel()
+         *     does the rest. Tested on 26.1.2.
+         */
         INPUT {
             @Override
             void push(Mannequin mannequin) {
@@ -169,6 +174,10 @@ final class Checks {
         }
     }
 
+    /**
+     * @platform.neoforge mob-targeting: Add the game's own NearestAttackableTargetGoal for Mannequin to the mob's
+     *     public targetSelector; no goal of our own is needed. Tested on 26.1.2 for 14 mob types.
+     */
     private static final class TargetGoal implements Check {
         private final String id;
         private final EntityType<? extends Mob> type;
@@ -468,6 +477,9 @@ final class Checks {
             arena.block(-3, 1, dz, Blocks.STONE.defaultBlockState());
         }
 
+        /**
+         * @platform.neoforge jump-when-blocked: Read the entity's public horizontalCollision field. Tested on 26.1.2.
+         */
         @Override
         protected void steer() {
             super.steer();
@@ -524,6 +536,10 @@ final class Checks {
 
     // ---- combat ----
 
+    /**
+     * @platform.neoforge strike: target.hurtServer(level, body.damageSources().mobAttack(body), amount).
+     *     Tested on 26.1.2.
+     */
     private static final class DamageAndRetaliation implements Check {
         private Mannequin mannequin;
         private Mob zombie;
@@ -670,6 +686,12 @@ final class Checks {
 
     // ---- villager-style brain ----
 
+    /**
+     * @platform.neoforge villager-brain: A real game Brain works on a mannequin only if it replaces the entity's
+     *     own protected brain field, which needs an access transformer. Tested on 26.1.2 with reflection standing in.
+     * @platform.paper villager-brain: The same replacement needs server internals, against the public-API rule.
+     *     Not attempted.
+     */
     private static final class BrainAttach implements Check {
         private Mannequin mannequin;
         private Mob zombie;
@@ -768,6 +790,10 @@ final class Checks {
         }
     }
 
+    /**
+     * @platform.neoforge brain-mobs: Set the mob's ATTACK_TARGET or ANGRY_AT memory directly; the warden through
+     *     increaseAngerAt and setAttackTarget. Piglin, hoglin and warden Tested on 26.1.2.
+     */
     private static final class BrainTarget implements Check {
         private final String id;
         private final EntityType<? extends Mob> type;

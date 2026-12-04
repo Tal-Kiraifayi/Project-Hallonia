@@ -23,6 +23,13 @@ import org.bukkit.persistence.PersistentDataType;
  * <p>A chest screen cannot draw a player's empty-slot icons, so every empty worn slot holds a named marker
  * pane that says what goes there. Markers are not items: they never leave the screen and the body never
  * wears one.
+ *
+ * @platform.paper pack-screen: Bukkit.createInventory with this class as the holder; clicks arrive as
+ *     inventory events (see DemoMode). Seen in a client.
+ * @platform.neoforge pack-screen: A SimpleContainer shown through one of the game's chest menus, with the
+ *     click rules in the menu. Not built.
+ * @platform.paper equipment: getEquipment().setItem(slot, item) puts worn and held items on the body. Seen in a client.
+ * @platform.neoforge equipment: setItemSlot(slot, stack). Tested for armour on 26.1.2.
  */
 final class CompanionPack implements InventoryHolder {
     /** The worn and held slots, in the order they sit in the bottom row. */

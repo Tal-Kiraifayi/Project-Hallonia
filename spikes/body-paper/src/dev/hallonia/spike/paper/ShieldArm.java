@@ -8,6 +8,11 @@ import org.bukkit.inventory.EquipmentSlot;
  * Raises and lowers whatever blocking item is in the off hand, through the item-use call a player's client
  * triggers. The game then blocks hits from the front as it does for a player. Two things it does only for
  * players: wearing the shield down, and the cooldown after an axe knocks it aside.
+ *
+ * @platform.paper shield-raise: startUsingItem(EquipmentSlot.OFF_HAND) and clearActiveItem. Tested.
+ * @platform.neoforge shield-raise: The game's startUsingItem(InteractionHand.OFF_HAND) and stopUsingItem. Untested.
+ * @platform.both shield-wear: The game wears a shield down, and lets an axe knock it aside, for players only.
+ *     A companion's shield does neither unless Hallonia adds it. Read from code.
  */
 final class ShieldArm {
     private ShieldArm() {

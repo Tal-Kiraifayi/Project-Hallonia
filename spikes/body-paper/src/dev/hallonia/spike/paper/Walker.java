@@ -7,6 +7,9 @@ import org.bukkit.util.Vector;
 /**
  * The only public way to walk a mannequin on Paper: turn it, then add to its velocity each tick by what
  * vanilla's travel() would add for a full forward input (water, ground friction or air).
+ *
+ * @platform.paper walk: The API can read the movement input but not set it, so the body is walked by adding
+ *     to its velocity each tick, using the game's own acceleration rule. Tested: same distances as NeoForge.
  */
 final class Walker {
     /** The movement speed of a walking player. */

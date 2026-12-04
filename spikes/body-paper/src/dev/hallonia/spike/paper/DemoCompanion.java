@@ -83,6 +83,10 @@ final class DemoCompanion {
         askedPose = pose;
     }
 
+    /**
+     * @platform.paper arm-swing: swingMainHand(). Seen in a client.
+     * @platform.neoforge arm-swing: swing(InteractionHand.MAIN_HAND). Tested server side on 26.1.2.
+     */
     void swing() {
         body.swingMainHand();
     }
@@ -148,6 +152,9 @@ final class DemoCompanion {
      * The pose follows from what the companion is doing, so nobody has to set it: upright in a fight,
      * lying down while asleep, crouched while its owner sneaks, upright otherwise. A pose asked for by
      * command is dropped as soon as the companion has to walk or fight.
+     *
+     * @platform.paper pose: setPose(Pose), limited to Mannequin.validPoses(). Seen in a client for two poses.
+     * @platform.neoforge pose: The game's setPose. Tested server side for the sleeping pose on 26.1.2.
      */
     private void updatePose(boolean fighting) {
         if (fighting || steering.isWalking()) {
@@ -197,6 +204,11 @@ final class DemoCompanion {
         }
     }
 
+    /**
+     * @platform.both strike: The game's attack call deals nothing from a mannequin on either platform, so the
+     *     damage goes through a mob-attack damage source that names the body. Tested on both.
+     * @platform.paper strike: target.damage(amount, DamageSource) built with the body as cause. Tested.
+     */
     private void strike(Mob attacker) {
         strikeCooldown = TICKS_BETWEEN_STRIKES;
         body.swingMainHand();
@@ -292,7 +304,14 @@ final class DemoCompanion {
         say("body spawned");
     }
 
-    /** A named, skinned body that can deal weapon damage and is never saved with the world. */
+    /**
+     * A named, skinned body that can deal weapon damage and is never saved with the world.
+     *
+     * @platform.paper attack-attribute: registerAttribute(ATTACK_DAMAGE) on each body as it spawns. Tested.
+     * @platform.paper not-saved: setPersistent(false) keeps the body out of the world save. Tested for the flag;
+     *     a restart with a body out has not been tried.
+     * @platform.neoforge not-saved: Not worked out yet.
+     */
     static Mannequin spawnBody(Location at, ResolvableProfile skin) {
         return at.getWorld().spawn(at, Mannequin.class, false, fresh -> {
             fresh.addScoreboardTag(Arena.COMPANION_TAG);

@@ -16,6 +16,14 @@ import org.bukkit.util.Vector;
  * the bed's head block, turned along the bed) and marks the bed occupied; the caller sets the lying pose.
  * A client turns a body towards the way it looks only while its arm swings, so the arm swings twice as it
  * lies down to line the body up with the bed.
+ *
+ * @platform.paper sleep: No public sleep call for a mannequin. The body is teleported onto the bed's head
+ *     block, its gravity is switched off, the bed's block data is marked occupied, and the caller sets the
+ *     lying pose. The client is not told which way the bed points, hence the arm swings. Tested headless; not seen.
+ * @platform.neoforge sleep: The game's startSleeping(BlockPos) places the body, marks the bed and tells the
+ *     client which way the bed points, so none of the above should be needed. stopSleeping undoes it. Untested.
+ * @platform.both sleep-night-skip: A sleeping companion does not count towards skipping the night; the game
+ *     counts players only. Read from code.
  */
 final class Sleep {
     private static final int BED_SEARCH_RADIUS = 8;

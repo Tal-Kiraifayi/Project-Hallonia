@@ -177,6 +177,32 @@ The cases to check by hand, with steps, expected results and the result from eac
 
 The body is spawned as "not persistent", so it is never saved with the world, and it is removed when its owner leaves or the plugin stops.
 
+## Platform notes in the code
+
+Every place where Paper and NeoForge differ carries a tag in the comment beside the code, in both spikes. The tags are written to be collected by a script, so that the per-platform build instructions can be generated from the code and not rewritten from memory.
+
+```
+@platform.paper <topic>: what the Paper adapter does or needs
+@platform.neoforge <topic>: what the NeoForge adapter does or needs
+@platform.both <topic>: a game behaviour that both adapters have to handle
+```
+
+Rules:
+
+1. **Topic:** lower-case words joined by hyphens, for example `shield-block`. The Paper note and the NeoForge note for one difference use the same topic, which is how they are paired.
+2. **Place:** a tag sits beside the code that does the thing. Where only one platform has that code so far, both tags go beside it, so the other platform's note is not lost.
+3. **Long notes:** a continuation line is indented four spaces past the tag.
+4. **Evidence:** each note ends with how far it is proven: Tested (a headless check passed on that platform), Seen in a client, Read from code, Untested, or Not built.
+5. **Upkeep:** a change that adds or alters a platform difference adds or updates its tags in the same commit.
+
+To collect them into one table, from the repository root:
+
+```
+python spikes/platform_notes.py spikes/body-paper/src spikes/body-neoforge/src > platform-notes.md
+```
+
+It also reports any topic that has a note for only one platform. On 2026-12-03: 26 topics, 52 notes, none one-sided.
+
 ## Still to do
 
 | Step | Needs |
