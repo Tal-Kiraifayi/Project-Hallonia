@@ -1,6 +1,5 @@
 package dev.hallonia.spike.paper;
 
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -10,7 +9,6 @@ import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Item;
-import org.bukkit.entity.Mannequin;
 import org.bukkit.inventory.ItemStack;
 
 /**
@@ -37,17 +35,12 @@ import org.bukkit.inventory.ItemStack;
  *     block's place sound. Not built.
  */
 final class GatherWood implements Errand {
-    /** Trees are looked for this close to the owner. */
-    static final double SEARCH_RANGE = 12.0;
-    /** It stops when its owner is further away than this. The same distance ends a fight. */
-    static final double LEASH = 16.0;
-
     /** Why it stopped: a few words for the log, and the same in a sentence for the owner. */
     enum Stop {
         COUNT_REACHED("count reached", "it has the logs you asked for"),
         PACK_FULL("pack full", "its pack is full"),
-        NO_TREE("no tree in range", "there is no tree it can cut within " + (int) SEARCH_RANGE + " blocks of you"),
-        OWNER_FAR("owner too far", "you are more than " + (int) LEASH + " blocks away");
+        NO_TREE("no tree in range", "there is no tree it can cut within " + (int) WorkArea.SEARCH_RANGE + " blocks of you"),
+        OWNER_FAR("owner too far", "you are more than " + (int) WorkArea.LEASH + " blocks away");
 
         private final String forLog;
         private final String forOwner;
@@ -67,8 +60,6 @@ final class GatherWood implements Errand {
     private static final double STAND_DISTANCE = 1.5;
     private static final double PICKUP_DISTANCE = 0.5;
     private static final double COLLECT_RADIUS = 4.0;
-    private static final double COLLECT_BELOW = 1.0;
-    private static final double COLLECT_ABOVE = 2.0;
     private static final int APPROACH_BUDGET = 200;
     private static final int COLLECT_BUDGET = 80;
     private static final double FALL_HEIGHT = 12.0;
@@ -104,7 +95,7 @@ final class GatherWood implements Errand {
     @Override
     public boolean tick(Worker worker) {
         pickup.tick(worker);
-        if (ownerIsFar(worker)) {
+        if (WorkArea.ownerIsFar(worker)) {
             return stop(worker, Stop.OWNER_FAR);
         }
         stepTicks++;
@@ -126,7 +117,7 @@ final class GatherWood implements Errand {
     }
 
     private boolean seek(Worker worker) {
-        tree = Tree.nearest(worker.body().getLocation(), worker.owner().location(), SEARCH_RANGE, skippedFeet);
+        tree = Tree.nearest(worker.body().getLocation(), worker.owner().location(), WorkArea.SEARCH_RANGE, skippedFeet);
         if (tree == null) {
             return stop(worker, Stop.NO_TREE);
         }
@@ -268,24 +259,13 @@ final class GatherWood implements Errand {
         return true;
     }
 
-    /** Items near the trunk, at about the height it stands at, that it could take; nearest first. */
     private List<Item> lyingAround(Worker worker) {
-        Mannequin body = worker.body();
-        Location here = body.getLocation();
-        return body.getWorld().getNearbyEntitiesByType(Item.class, tree.standPoint(), COLLECT_RADIUS, item ->
-                        Pickup.isFree(item)
-                                && !ignoredItems.contains(item.getUniqueId())
-                                && item.getLocation().getY() >= here.getY() - COLLECT_BELOW
-                                && item.getLocation().getY() <= here.getY() + COLLECT_ABOVE
-                                && Pickup.hasRoomFor(worker.pack(), item.getItemStack().getType(), 1))
-                .stream()
-                .sorted(Comparator.comparingDouble(item -> item.getLocation().distanceSquared(here)))
-                .toList();
+        return Pickup.lyingNear(worker, tree.standPoint(), COLLECT_RADIUS, ignoredItems);
     }
 
     /** True while something that dropped near the trunk is still on its way down. */
     private boolean dropsAreFalling(Worker worker) {
-        double floor = worker.body().getLocation().getY() - COLLECT_BELOW;
+        double floor = worker.body().getLocation().getY() - Pickup.LYING_BELOW;
         return !worker.body().getWorld().getNearbyEntitiesByType(Item.class, tree.standPoint(), COLLECT_RADIUS, FALL_HEIGHT,
                 item -> Pickup.isFree(item) && !item.isOnGround() && item.getLocation().getY() >= floor).isEmpty();
     }
@@ -359,12 +339,6 @@ final class GatherWood implements Errand {
 
     private int gathered() {
         return pickup.taken(Tree::isTrunk);
-    }
-
-    private static boolean ownerIsFar(Worker worker) {
-        Location owner = worker.owner().location();
-        Location here = worker.body().getLocation();
-        return owner.getWorld() != here.getWorld() || FollowSteering.horizontalDistance(owner, here) > LEASH;
     }
 
     private void go(Step next) {

@@ -10,6 +10,7 @@ import org.bukkit.Material;
 import org.bukkit.Tag;
 import org.bukkit.TreeType;
 import org.bukkit.block.Block;
+import org.bukkit.block.data.Ageable;
 import org.bukkit.block.data.type.Leaves;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Zombie;
@@ -24,9 +25,9 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.Damageable;
 
 /**
- * Headless checks for gathering: the whole demo companion beside a stand-in owner, sent to fell trees built
- * in the arena. They prove what the server does: which blocks go, when, what ends up in the pack and what
- * the companion reports. They do not prove what a client draws.
+ * Headless checks for gathering: the whole demo companion beside a stand-in owner, sent to fell trees and
+ * harvest crops built in the arena. They prove what the server does: which blocks go, when, what ends up in
+ * the pack and what the companion reports. They do not prove what a client draws.
  */
 final class GatherChecks {
     private GatherChecks() {
@@ -46,26 +47,33 @@ final class GatherChecks {
                 new ResumesAfterMeal(),
                 new LeavesWhatItCannotReach(),
                 new FellsGameGrownTree(),
-                new AsksBeforeItChangesABlock());
+                new AsksBeforeItChangesABlock(),
+                new HarvestsAndReplants(),
+                new HarvestStopsWithNoRipeCrop(),
+                new HarvestStopsWhenPackFull());
     }
 
     /**
-     * Sends the companion to gather wood at tick 5 and judges it once the errand has finished.
-     * A subclass builds the scene in {@code start}, may watch every tick, and gives the verdict.
+     * Sends the companion on a gathering errand at tick 5, wood unless the subclass says otherwise, and judges
+     * it once the errand has finished. A subclass builds the scene, may watch every tick, and gives the verdict.
      */
     private abstract static class GatherCheck extends ScriptedCompanionCheck {
         static final int TREE_DX = 2;
         private static final double ARENA_REACH = 24.0;
         private static final int START_AT = 5;
-        private static final String FINISHED = "errand finished: gather wood";
         private static final Pattern BREAK_TICKS = Pattern.compile("in (\\d+) ticks$");
+        private Errand errand;
         private int finishedAt = -1;
 
         /** Builds what the companion will find, and starts the companion. */
         abstract void scene(Arena arena);
 
-        /** How many logs the owner asks for. */
+        /** How many logs or plants the owner asks for. */
         abstract int wanted();
+
+        Errand errand() {
+            return new GatherWood(wanted());
+        }
 
         /** Called every tick, before the verdict is asked for. */
         void watch(Arena arena, int tick, List<String> fresh) {
@@ -92,15 +100,16 @@ final class GatherChecks {
         public final void start(Arena arena) {
             removeItems(arena);
             scene(arena);
+            errand = errand();
         }
 
         @Override
         final Outcome observe(Arena arena, int tick, List<String> fresh) {
             if (tick == START_AT) {
-                companion.start(new GatherWood(wanted()));
+                companion.start(errand);
             }
             watch(arena, tick, fresh);
-            if (finishedAt < 0 && fresh.contains(FINISHED)) {
+            if (finishedAt < 0 && fresh.contains("errand finished: " + errand.name())) {
                 finishedAt = tick;
             }
             if (finishedAt < 0 || tick < finishedAt + ticksAfterFinish()) {
@@ -596,7 +605,7 @@ final class GatherChecks {
             String detail = Checks.fmt("stopped %.1f blocks from its owner with %d of 4 logs still there; 20 ticks later %.1f blocks "
                             + "from its owner, holding %s; owner told: %s; log: %s",
                     fromOwnerAtStop, stoppedLogs, fromOwnerNow, inHand(), owner.told(), log());
-            return verdict(fromOwnerAtStop > GatherWood.LEASH && stoppedLogs == LOGS - 1 && logsStanding(foot, LOGS) == LOGS - 1
+            return verdict(fromOwnerAtStop > WorkArea.LEASH && stoppedLogs == LOGS - 1 && logsStanding(foot, LOGS) == LOGS - 1
                     && fromOwnerNow < fromOwnerAtStop - 1.0 && inHand() == Material.IRON_SWORD
                     && stoppedFor(GatherWood.Stop.OWNER_FAR, 0), detail);
         }
@@ -988,6 +997,201 @@ final class GatherChecks {
         @Override
         void tidyUp(Arena arena) {
             HandlerList.unregisterAll(this);
+        }
+    }
+
+    /** Shared by the crop checks: a row of wheat on watered farmland under open sky, and what became of it. */
+    private abstract static class HarvestCheck extends GatherCheck {
+        static final int FIRST_PLOT_DX = 1;
+        private static final int ROOF_DY = 5;
+        private static final int WATER_DZ = -1;
+
+        @Override
+        Errand errand() {
+            return new HarvestCrops(wanted());
+        }
+
+        /**
+         * Wheat of the given ages in a row along +X. Farmland with nothing growing on it turns to dirt unless
+         * water is near, and wheat needs light to be planted, so the row gets a water block and a gap in the roof.
+         */
+        static List<Block> plantWheat(Arena arena, int... ages) {
+            List<Block> plots = new ArrayList<>();
+            for (int i = 0; i < ages.length; i++) {
+                int dx = FIRST_PLOT_DX + i;
+                arena.block(dx, 0, 0, Material.FARMLAND);
+                arena.block(dx, ROOF_DY, 0, Material.AIR);
+                Block plot = blockAt(arena, dx, 1, 0);
+                Ageable wheat = (Ageable) Material.WHEAT.createBlockData();
+                wheat.setAge(ages[i]);
+                plot.setBlockData(wheat, false);
+                plots.add(plot);
+            }
+            arena.block(FIRST_PLOT_DX, -1, WATER_DZ, Material.STONE);
+            arena.block(FIRST_PLOT_DX, 0, WATER_DZ, Material.WATER);
+            return plots;
+        }
+
+        static int ageOf(Block plot) {
+            return plot.getBlockData() instanceof Ageable wheat && plot.getType() == Material.WHEAT ? wheat.getAge() : -1;
+        }
+
+        static List<Integer> agesOf(List<Block> plots) {
+            return plots.stream().map(HarvestCheck::ageOf).toList();
+        }
+
+        boolean harvestStoppedFor(HarvestCrops.Stop why, int plants) {
+            List<String> stops = said.stream().filter(line -> line.startsWith("harvest stopped")).toList();
+            return stops.equals(List.of("harvest stopped: " + why.forLog() + "; " + plants + " plants harvested"))
+                    && owner.told().size() == 1;
+        }
+
+        /** The water goes back to stone, so that it is not left to flow when the arena is next rebuilt. */
+        @Override
+        void tidyUp(Arena arena) {
+            arena.block(FIRST_PLOT_DX, 0, WATER_DZ, Material.STONE);
+        }
+    }
+
+    /** Three ripe plants and a young one: the ripe ones are harvested and planted again, the young one is left. */
+    private static final class HarvestsAndReplants extends HarvestCheck implements Listener {
+        private static final int RIPE = 7;
+        private static final int YOUNG = 3;
+        private List<Block> plots;
+        private int changeEvents;
+
+        @Override
+        public String id() {
+            return "harvest_crops";
+        }
+
+        @Override
+        public String claim() {
+            return "Sent to gather 3 crops at a row of three ripe wheat plants and a young one, the demo companion harvests the "
+                    + "three ripe ones, picks up the wheat, plants each plot again from its seeds, leaves the young plant and "
+                    + "the farmland as they were, raises one entity-change-block event per harvest and per planting, and tells its owner";
+        }
+
+        @Override
+        int wanted() {
+            return 3;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            plots = plantWheat(arena, RIPE, RIPE, RIPE, YOUNG);
+            startCompanion(arena, OWNER_DX, 0);
+            give(Material.WHEAT_SEEDS, 3);
+            Checks.listen(this);
+        }
+
+        @EventHandler
+        public void onChange(EntityChangeBlockEvent event) {
+            changeEvents += event.getEntity().equals(body()) ? 1 : 0;
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            long farmland = plots.stream().filter(plot -> plot.getRelative(0, -1, 0).getType() == Material.FARMLAND).count();
+            String detail = Checks.fmt("wheat ages along the row are now %s (were [7, 7, 7, 3]); farmland under %d of 4; "
+                            + "in the pack: %d wheat, %d seeds (3 before); entity-change-block events: %d; in hand at the end: %s; "
+                            + "owner told: %s; log: %s",
+                    agesOf(plots), farmland, inPack(Material.WHEAT), inPack(Material.WHEAT_SEEDS), changeEvents, inHand(),
+                    owner.told(), log());
+            return verdict(agesOf(plots).equals(List.of(0, 0, 0, YOUNG)) && farmland == plots.size()
+                    && inPack(Material.WHEAT) == 3 && changeEvents == 6 && timesSaid("replanted the wheat") == 3
+                    && inHand() == Material.IRON_SWORD && harvestStoppedFor(HarvestCrops.Stop.COUNT_REACHED, 3), detail);
+        }
+
+        @Override
+        void tidyUp(Arena arena) {
+            super.tidyUp(arena);
+            HandlerList.unregisterAll(this);
+        }
+    }
+
+    /** A field with nothing ripe on it is left alone. */
+    private static final class HarvestStopsWithNoRipeCrop extends HarvestCheck {
+        private static final int YOUNG = 5;
+        private List<Block> plots;
+
+        @Override
+        public String id() {
+            return "harvest_stops_no_crop";
+        }
+
+        @Override
+        public String claim() {
+            return "With only wheat that is not fully grown in range, the demo companion breaks none of it, stops at once "
+                    + "and tells its owner there is no ripe crop";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 60;
+        }
+
+        @Override
+        int wanted() {
+            return 2;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            plots = plantWheat(arena, YOUNG, YOUNG);
+            startCompanion(arena, OWNER_DX, 0);
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            String detail = Checks.fmt("wheat ages are now %s (were [5, 5]); %d wheat in the pack; owner told: %s; log: %s",
+                    agesOf(plots), inPack(Material.WHEAT), owner.told(), log());
+            return verdict(agesOf(plots).equals(List.of(YOUNG, YOUNG)) && inPack(Material.WHEAT) == 0
+                    && harvestStoppedFor(HarvestCrops.Stop.NO_CROP, 0), detail);
+        }
+    }
+
+    /** With no empty slot it does not start on a plant whose drops it could not carry. */
+    private static final class HarvestStopsWhenPackFull extends HarvestCheck {
+        private static final int RIPE = 7;
+        private List<Block> plots;
+
+        @Override
+        public String id() {
+            return "harvest_stops_pack_full";
+        }
+
+        @Override
+        public String claim() {
+            return "With no empty slot in its pack, the demo companion harvests nothing from a ripe field, stops at once "
+                    + "and tells its owner its pack is full";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 60;
+        }
+
+        @Override
+        int wanted() {
+            return 2;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            plots = plantWheat(arena, RIPE, RIPE);
+            startCompanion(arena, OWNER_DX, 0);
+            while (pack().firstEmpty() >= 0) {
+                pack().setItem(pack().firstEmpty(), new ItemStack(Material.COBBLESTONE, 64));
+            }
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            String detail = Checks.fmt("wheat ages are now %s (were [7, 7]); %d wheat in the pack; owner told: %s; log: %s",
+                    agesOf(plots), inPack(Material.WHEAT), owner.told(), log());
+            return verdict(agesOf(plots).equals(List.of(RIPE, RIPE)) && inPack(Material.WHEAT) == 0
+                    && harvestStoppedFor(HarvestCrops.Stop.PACK_FULL, 0), detail);
         }
     }
 }
