@@ -116,7 +116,7 @@ What a companion can do, as the owner set it out on 2026-12-03. V1 and V2 are in
 | Sleep | In a nearby empty bed, or on the floor next to the owner's bed while it is in use. | | Built in the Paper demo on 2026-12-03. Where it lies and the bed's state are Tested headless. How it looks is not yet seen in a client. |
 | Eat | The item is shown being used, then is consumed from the inventory. | Hunger that runs down with movement and actions, as a player's hunger bar does. Consumables give their benefits. | The V1 part is Tested headless on Paper, and not yet seen in a client. V2 hunger was built in the Paper demo on 2026-12-04 and Tested headless (20 checks); not yet seen in a client. |
 | Craft | | At a crafting table, for requested or needed items. | Built in the Paper demo on 2026-12-04, with smelting. Tested headless in a real crafting grid and a real furnace (15 checks). The request screen's clicks are not yet run in a client. |
-| Gather, farm, task | | Starts here. | Wood and crops are built in the Paper demo as errands (2026-12-04) and Tested headless (16 checks, one of them unreliable). Not yet seen in a client. "Task" is not started. The scope is Proposed (section 4.3). |
+| Gather, farm, task | | Starts here. | Wood and crops are built in the Paper demo as errands (2026-12-04) and Tested headless (18 checks). Not yet seen in a client. "Task" is not started. The scope is Proposed (section 4.3). |
 
 All four V1 behaviours are now built in the Paper demo. V1 as section 8 defines it needs more than these: the AI side has not been started, and NeoForge has no demo.
 
@@ -236,7 +236,7 @@ Everything in this section is Proposed. The three V2 behaviours were built overn
 | G6 | Lowest log first, from the ground only, at a player's reach of 4.5 blocks. Logs above that stay. |
 | G7 | Only the right kind of tool comes out of the pack (an axe for logs, a hoe for leaves). With none it uses an empty hand, never the sword. |
 | G8 | Tools wear as a player's do, 1 per log. The game wears a tool for players only, so this is Hallonia's rule. |
-| G9 | It picks up anything within a player's pickup range while working, and walks to drops near the trunk. A drop it cannot get to in 4 seconds is left. |
+| G9 | It picks up anything within a player's pickup range while working, and walks to drops near the trunk, logs first. A drop on a leaf within reach is brought down by breaking the leaf. A drop it makes no headway towards for 4 seconds is left, and the owner is told how many logs were left lying. |
 | G10 | It replants one sapling of the tree's own kind where the trunk stood. With none in the pack it breaks leaves only until one drops. Spare saplings, sticks and apples stay in the pack as fuel. |
 | G11 | Leaves in its way are broken, as a player breaks them. |
 | G12 | Other plugins are asked before a block changes, through the event the server raises for a villager's harvest, in the mannequin's name. Whether to ask in the owner's name is open. |

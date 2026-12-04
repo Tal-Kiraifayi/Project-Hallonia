@@ -5,7 +5,7 @@ Throwaway code. It repeats the [NeoForge body spike](../body-neoforge/README.md)
 - **Run on:** Paper 26.3 build 273 (stable), headless, 2026-12-02. Twelve runs, the last seven on 2026-12-03. Every check gave the same result on each run it was in, except the blaze (no hit landed in 2 runs of 12) and the vex (1 run of 12).
 - **Public API only:** `build.sh` compiles against the API libraries and not the server jar, so any use of server internals fails the build. It built clean.
 - **Not covered by the headless checks:** anything a person has to see (leg animation, arm swing, skin, inventory screen). Since run 12 the demo companion's own rules run headless with a stand-in owner (see [Demo companion with a stand-in owner](#demo-companion-with-a-stand-in-owner)), so what is left for a person is how it looks. The [visual demo](#visual-demo) is for that. The owner has looked (2026-12-03), and the results are kept in the [manual test plan](../../docs/manualTest_companionBody.md). Still open there: smoothness of movement, jumping, catch-up, fighting back, being punched, and the shield, eating, sleep, slime damage and safer return added on 2026-12-03.
-- **V2 behaviours (2026-12-04):** hunger, crafting and smelting, and gathering are built on the branch `feature/v2-behaviours` and Tested headless (51 checks, in [Hunger](#hunger), [Crafting and smelting](#crafting-and-smelting) and [Gathering](#gathering)). None of it has been seen in a client. Each has its own manual test plan: [hunger](../../docs/manualTest_companionHunger.md), [crafting](../../docs/manualTest_companionCrafting.md), [gathering](../../docs/manualTest_companionGathering.md).
+- **V2 behaviours (2026-12-04):** hunger, crafting and smelting, and gathering are built on the branch `feature/v2-behaviours` and Tested headless (53 checks, in [Hunger](#hunger), [Crafting and smelting](#crafting-and-smelting) and [Gathering](#gathering)). None of it has been seen in a client. Each has its own manual test plan: [hunger](../../docs/manualTest_companionHunger.md), [crafting](../../docs/manualTest_companionCrafting.md), [gathering](../../docs/manualTest_companionGathering.md).
 - **Version note:** the NeoForge spike ran on 26.1.2. The numbers still match to two decimal places.
 
 ## How to run
@@ -31,7 +31,7 @@ Settings files (the `server/` folder is not in git):
 
 ## Results
 
-101 checks; 97 pass in a clean run, and the other 4 are known gaps. Runs 10 to 13 and 15 were clean runs. Run 13 (2026-12-04) added `demo_errand` and was the first run in a second checkout, on its own port, with the demo server up. Runs 14 and 15 (2026-12-04) were the first with the three V2 behaviours together, which add 51 checks. Run 14 failed one of them, `gather_game_grown_tree`: two of the four logs landed where the companion could not get to them (see [Gathering](#gathering)). Before they were put together, each behaviour passed all of its own checks on its own branch: hunger on 2 runs, crafting on its runs, gathering on 4. The first 32 ran twelve times, `follow_over_wall` nine times and `demo_body` eight, each with the same result every time except two: the blaze failed in runs 7 and 9 and the vex in run 6 (targeted at tick 1, but no hit landed in time). `pack_worn_row` ran seven times: it failed the first on a bug in the pack code, and has passed since. The four item-use checks ran five times (runs 8 to 12) and `demo_meal` four times, with the same results. The two sleep checks and `slime_touch_damage` ran three times (runs 10 to 12). Run 11 was on the build from `605a194`. The six stand-in owner checks ran once (run 12).
+103 checks; 99 pass in a clean run, and the other 4 are known gaps. Runs 10 to 13, 15, 16 and 18 were clean runs. Run 13 (2026-12-04) added `demo_errand` and was the first run in a second checkout, on its own port, with the demo server up. Runs 14 and 15 (2026-12-04) were the first with the three V2 behaviours together, which added 51 checks. Run 14 failed one of them, `gather_game_grown_tree`: it gave up on two of the four logs (see [Gathering](#gathering)). That was fixed, with two more checks, and runs 16 to 18 passed every V2 check; run 17 failed only the blaze, which fails about one run in ten. Before they were put together, each behaviour passed all of its own checks on its own branch: hunger on 2 runs, crafting on its runs, gathering on 4. The first 32 ran twelve times, `follow_over_wall` nine times and `demo_body` eight, each with the same result every time except two: the blaze failed in runs 7 and 9 and the vex in run 6 (targeted at tick 1, but no hit landed in time). `pack_worn_row` ran seven times: it failed the first on a bug in the pack code, and has passed since. The four item-use checks ran five times (runs 8 to 12) and `demo_meal` four times, with the same results. The two sleep checks and `slime_touch_damage` ran three times (runs 10 to 12). Run 11 was on the build from `605a194`. The six stand-in owner checks ran once (run 12).
 
 ### Mob targeting
 
@@ -163,7 +163,7 @@ Not run at all: a click on the request screen. A trade view needs a player, and 
 
 ### Gathering
 
-16 checks. 15 passed on both runs of the merged branch; `gather_game_grown_tree` passed one of two.
+18 checks, all pass on runs 16 to 18. On run 14 `gather_game_grown_tree` failed: the companion went for the nearest drop first, spent its one 4-second allowance breaking leaves to reach a stick, and then wrote off the logs still lying at the trunk. It now fetches logs first and gives up on one drop at a time. The gathering session ran the fixed check 80 times with leaf decay 20 times faster: 80 passes.
 
 | Check | Result |
 |---|---|
@@ -174,11 +174,13 @@ Not run at all: a click on the request screen. A trade view needs a player, and 
 | `gather_stops_at_count` | Asked for 2 with two 3-log trees: felled the nearer whole (3 logs), left the other, "count reached" |
 | `gather_stops_pack_full` | Room for exactly 1 log: broke 1, 3 of 4 left standing, "pack full" |
 | `gather_stops_no_tree` | A bare log post, a log on stone, a log under a leaf a player placed: all untouched, "no tree in range" |
-| `gather_stops_owner_far` | Owner moved off after the first log: stopped 18.9 blocks away with 3 of 4 logs standing, and followed |
+| `gather_stops_owner_far` | Owner moved off after the first log: stopped 18.9 blocks away with 3 of 4 logs standing, told its owner it picked up 0 logs and left 1 lying, and followed |
 | `gather_resumes_after_fight` | Zombie after the first log: 3 strikes with the sword, zombie dead, then the other logs: 4 in the pack |
 | `gather_resumes_after_meal` | Hurt after the first log: no log cut while it ate, then 4 logs in the pack |
 | `gather_out_of_reach` | 10-log trunk: cut the lowest 7, left the top 3, reported "left 3 out of reach" |
-| `gather_game_grown_tree` | An oak grown by the game (4 logs, 56 leaves): broke the leaves in its way and felled all 4 logs. Run 15: 4 logs in the pack. Run 14: 2 logs in the pack and "left 2 items it could not get to", so the check failed. What the leaves drop and where the logs land differs from run to run. |
+| `gather_game_grown_tree` | An oak grown by the game (4 logs, 56 leaves), asked for every log: broke the leaves in its way, felled all 4, 4 logs in the pack and 0 left lying on runs 16 to 18, replanted. It passes when every log is in the pack or counted as left lying and the stop line says which. |
+| `gather_logs_before_other_drops` | A stick walled in beside the tree: all 3 logs picked up, the stick alone given up and reported once |
+| `gather_drop_on_leaf` | A stick resting on a leaf within reach: that one leaf broken, the stick picked up |
 | `gather_asks_before_block_change` | 4 entity-change-block events; 0 block-break, block-destroy or block-drop-item events; the tree whose event a listener cancelled was skipped |
 | `harvest_crops` | Wheat aged 7, 7, 7, 3: now 0, 0, 0, 3, replanted; 3 wheat in the pack |
 | `harvest_stops_no_crop` | Only unripe wheat: untouched, stopped at once |
@@ -202,7 +204,7 @@ Not run at all: a click on the request screen. A trade view needs a player, and 
 14. **Block breaking is the plugin's to time, and a player's numbers work unchanged.** The game times breaking for players only. `BreakTime` holds the rule with no Minecraft imports: a log took 10 ticks with an iron axe and 61 by hand, with the 5-tick rest between blocks. `Block#breakNaturally` drops what the tool would drop for a player.
 15. **Nothing on the server hears of a block a mannequin breaks unless the plugin says so.** `breakNaturally` raises no block-break, block-destroy or block-drop-item event. The companion raises the entity-change-block event the server raises for a villager's harvest, and leaves the block alone if a plugin cancels it. A land-protection plugin sees a mannequin, not the owner.
 16. **A tree is told from a building by its leaves.** The game marks a leaf block a player places as persistent; grown leaves are not.
-17. **A tree built by a check is not a tree.** A game-grown 4-log oak has leaves at head height, which stopped the companion until it broke its way in, and its logs can land on leaves out of reach. Gathering needs checks on what the game generates.
+17. **A tree built by a check is not a tree.** A game-grown 4-log oak has leaves at head height, which stopped the companion until it broke its way in, and what its decaying leaves drop changes what the companion does next. Gathering needs checks on what the game generates.
 18. **The trade screen works as a request menu through two public events.** A click on a line arrives as `TradeSelectEvent` before any item moves; a click on the result slot is an ordinary inventory click, which the plugin always cancels, so nothing is ever bought. Read from Paper's code and the 26.1.2 client, and checked headless behind the events. That a real click raises them has not been run.
 19. **Crafting and smelting need no bespoke rules.** `Bukkit.craftItemResult` has the game assemble a recipe from a grid, and a real furnace block cooks at the game's own speed. The companion only moves items.
 
@@ -278,7 +280,7 @@ Crafting, smelting and gathering are errands: work the companion does on its own
 
 ### Gathering rules
 
-- **Wood:** it goes to the nearest tree within 12 blocks of you, breaks the logs it can reach from the ground, lowest first, in the time a player needs, with an axe from its pack in hand if it has one and an empty hand if not. It picks up what fell, plants one sapling where the trunk stood, and keeps the other saplings and the sticks. With no sapling it breaks leaves until one drops. Logs above its reach stay.
+- **Wood:** it goes to the nearest tree within 12 blocks of you, breaks the logs it can reach from the ground, lowest first, in the time a player needs, with an axe from its pack in hand if it has one and an empty hand if not. It picks up what fell, the logs first; a drop on a leaf within reach is brought down by breaking the leaf, and a drop it cannot get to is left and reported. It plants one sapling where the trunk stood, and keeps the other saplings and the sticks. With no sapling it breaks leaves until one drops. Logs above its reach stay.
 - **Crops:** it harvests fully grown plants on farmland, the ones a farmer villager harvests, and plants each plot again from the seed it picked up.
 - **Stopping:** when it has what you asked for, when its pack is full, when nothing is left in range, or when you are more than 16 blocks away. It says why in chat.
 
@@ -323,7 +325,7 @@ The cases to check by hand, with steps, expected results and the result from eac
 | [Pickup.java](src/dev/hallonia/spike/paper/Pickup.java) | Picks up what lies within a player's pickup range |
 | [Tree.java](src/dev/hallonia/spike/paper/Tree.java), [GatherWood.java](src/dev/hallonia/spike/paper/GatherWood.java), [Crops.java](src/dev/hallonia/spike/paper/Crops.java), [HarvestCrops.java](src/dev/hallonia/spike/paper/HarvestCrops.java), [WorkArea.java](src/dev/hallonia/spike/paper/WorkArea.java) | What a tree and a ripe crop are, the two gathering errands, and how far from its owner a companion works |
 | [HungerCommand.java](src/dev/hallonia/spike/paper/HungerCommand.java), [CraftCommand.java](src/dev/hallonia/spike/paper/CraftCommand.java), [SmeltCommand.java](src/dev/hallonia/spike/paper/SmeltCommand.java), [GatherCommand.java](src/dev/hallonia/spike/paper/GatherCommand.java) | The `/companion hunger`, `craft`, `smelt` and `gather` commands |
-| [HungerChecks.java](src/dev/hallonia/spike/paper/HungerChecks.java), [CraftChecks.java](src/dev/hallonia/spike/paper/CraftChecks.java), [GatherChecks.java](src/dev/hallonia/spike/paper/GatherChecks.java) | The 51 headless checks for the three behaviours |
+| [HungerChecks.java](src/dev/hallonia/spike/paper/HungerChecks.java), [CraftChecks.java](src/dev/hallonia/spike/paper/CraftChecks.java), [GatherChecks.java](src/dev/hallonia/spike/paper/GatherChecks.java) | The 53 headless checks for the three behaviours |
 
 The body is spawned as "not persistent", so it is never saved with the world, and it is removed when its owner leaves or the plugin stops.
 
@@ -364,9 +366,9 @@ It also reports any topic that has a note for only one platform. On 2026-12-03: 
 | Sleep seen in a client | Whether the body lies straight on the bed, at the right height, and whether the two arm swings are noticeable (cases SLP-01 and SLP-02) |
 | Shield block on Paper (finding 7) | Report it to the Paper project so the block is kept for every living entity; remove `ShieldRule` when `shield_alone_blocks` passes. Not reported yet. |
 | Shield and eating on NeoForge | The same checks there. The shield should need no rule (not tested). |
-| The V2 behaviours seen in a client | 120 cases, none run: [hunger](../../docs/manualTest_companionHunger.md) (40), [crafting](../../docs/manualTest_companionCrafting.md) (45), [gathering](../../docs/manualTest_companionGathering.md) (35). The request screen under real clicks comes first (REQ-04, REQ-07). |
+| The V2 behaviours seen in a client | 122 cases, none run: [hunger](../../docs/manualTest_companionHunger.md) (40), [crafting](../../docs/manualTest_companionCrafting.md) (45), [gathering](../../docs/manualTest_companionGathering.md) (37). The request screen under real clicks comes first (REQ-04, REQ-07). |
 | The V2 choices | 43 choices made where the owner had not said: [proposal section 4.3](../../docs/v1-companion-proposal.md#43-v2-as-built-choices-for-the-owner-to-confirm) |
-| `gather_game_grown_tree` | Passed 1 of 2 runs on the merged branch: logs that land on leaves are left lying, and the stop line then says "count reached" with fewer logs gathered |
+| Drops on a ledge, a roof or a leaf out of reach | Left lying and reported. Getting them needs block placing. |
 | Logs above reach, and trees behind something | Needs block placing and route-finding (proposal 6.7) |
 | A leash for crafting and smelting | It stays at the furnace if its owner walks off. Ending a smelt early leaves the items in the furnace. |
 | Block changes in the owner's name | A product decision: protection plugins see a mannequin today (finding 15) |

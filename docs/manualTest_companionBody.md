@@ -196,14 +196,14 @@ Ranger sleeps when you do (D-10). Beds: `/give @s red_bed 2`. Night: `/time set 
 
 ## Cases that change with V2
 
-These five cases describe the V1 build and stay as they are for run 3. On `feature/v2-behaviours` (code build `e61cfbf`) the behaviour is different on purpose. When V2 is merged they are marked Retired, with these cases in their place.
+These five cases describe the V1 build and stay as they are for run 3. On `feature/v2-behaviours` (code build `5acb658`) the behaviour is different on purpose. When V2 is merged they are marked Retired, with these cases in their place.
 
 | Case | On the V1 build | On the V2 branch | Replaced by |
 |---|---|---|---|
 | TRD-01, TRD-02 | Sneak and right-click opens a trade: 1 emerald for 3 bread | It opens the request screen: what the companion can craft or smelt | REQ-01 onwards in [crafting](manualTest_companionCrafting.md) |
 | EAT-02, EAT-03, EAT-06 | It eats when hurt, and each meal gives health back | It eats when hungry, sooner when hurt. A meal gives food level and saturation; health comes from being well fed. | HUN-20, HUN-22, HUN-32 in [hunger](manualTest_companionHunger.md) |
 
-The V2 plans: [hunger](manualTest_companionHunger.md) (40 cases), [crafting and smelting](manualTest_companionCrafting.md) (45), [gathering](manualTest_companionGathering.md) (35). None has been run.
+The V2 plans: [hunger](manualTest_companionHunger.md) (40 cases), [crafting and smelting](manualTest_companionCrafting.md) (45), [gathering](manualTest_companionGathering.md) (37). None has been run.
 
 ## Open issues
 
