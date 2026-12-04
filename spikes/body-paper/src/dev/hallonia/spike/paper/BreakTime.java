@@ -10,7 +10,8 @@ package dev.hallonia.spike.paper;
  * a fifth of it with the head under water and a fifth again off the ground ({@code Player.getDestroySpeed}).
  * The block breaks on the tick the damage reaches 1, and the hand then rests 5 ticks before it starts on
  * the next block ({@code MultiPlayerGameMode.continueDestroyBlock} and its {@code destroyDelay}). A block
- * whose first tick of damage is 1 or more breaks at once, with no rest.
+ * whose first tick of damage is 1 or more breaks at once, with no rest. The 26.3 game jar has the same
+ * numbers (30, 100 and the 5-tick rest, checked with javap).
  *
  * <p>The damage is summed in single precision, as the game sums it. That is why a log by hand takes 61
  * ticks and not 60: sixty additions of 1/60 stop just short of 1.
