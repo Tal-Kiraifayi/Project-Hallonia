@@ -227,4 +227,4 @@ Seen, and not a fault in this code:
 |---|---|---|---|---|---|
 | 1 | 2026-12-03 | 8dbe890 | Owner | First join, normal difficulty | Killed within moments by baby zombies, twice. SES-01 and CMB-09 seen; issue 1 found. |
 | 2 | 2026-12-03 | b2de009 | Owner | About 20 minutes on peaceful, then easy. 49 screenshots and the server log. | Looks, pack, trade, two poses and walking passed. Three faults found (fight facing, stuck pose, worn row), all changed in 360227a. Issue 2 found. |
-| 3 | | 7e4e5b3 | | Not run yet | Start with the five "Fixed, needs retest" cases (CMB-03, POS-03, PCK-06, CMB-10, CMB-12), then MOV-03, then the sleep, shield and food cases. |
+| 3 | | 7e4e5b3 | | Not run yet. Step-by-step order: [run 3 checklist](manualTest_companionBody_run3.md). | Start with the five "Fixed, needs retest" cases (CMB-03, POS-03, PCK-06, CMB-10, CMB-12), then MOV-03, then the sleep, shield and food cases. |
