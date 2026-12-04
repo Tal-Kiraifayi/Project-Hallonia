@@ -57,7 +57,7 @@ Terms used here:
 | 9 | Following is automatic: a companion follows its owner without being told to. | Confirmed | Owner, 2026-12-03: "Following, should be automatically and poses should be driven by game ai." |
 | 10 | Sleep: a companion sleeps in a nearby empty bed, or on the floor next to its owner's bed while that bed is in use. | Confirmed | Owner, 2026-12-03: "Sleep should be in nearby empty bed or on floor next to player bed in use." |
 | 11 | Eating: in V1 the item is shown being used and is then consumed from the inventory. In V2 companions have hunger that runs down with movement and actions as a player's does, and can consume items that give benefits. | Confirmed | Owner, 2026-12-03 (section 4.1) |
-| 12 | Crafting (V2): a companion uses a crafting table to make requested or needed items, asked for through a repurposed trade screen. Smelting uses the furnace screen. It always uses the cheapest fuel first. | Confirmed direction. How the screens can do it is Open (section 4.1). | Owner, 2026-12-03 (section 4.1) |
+| 12 | Crafting (V2): a companion uses a crafting table to make requested or needed items, asked for through a repurposed trade screen. Smelting uses the furnace screen. It always uses the cheapest fuel first. | Confirmed direction. Built on Paper as a demo on 2026-12-04 (section 4.1); the choices that need the owner are in section 4.3. | Owner, 2026-12-03 (section 4.1) |
 | 13 | Version names: V1 and V2 are internal and face nobody outside the project. Versions the public can test are called long-term support (LTS), with the usual pre-release stages in their usual order (alpha, beta, gamma, delta) until the proper release. | Confirmed. How the internal versions map onto the public ones is Open. | Owner, 2026-12-03: "anything is not going to be any front-end facing to somebody, and we will refer to test-facing public versions as long-term support, or LTS, and then either alpha, beta, delta, gamma, until we actually get to proper release." On the order: "it's the convention of pre-release using that." |
 | 14 | Tiers are configuration, not kinds of companion. A tier's configuration profile says which features, capabilities and roles a companion can use on that tier. A companion is not tied to a tier: the same companion can run as a Cohort in one session and as a Minion in another, and its capabilities lock or unlock by the type of session it is in. Which abilities each tier gets is decided later. Detail in section 6.5. | Confirmed direction. The contents of each tier's profile are deferred by the owner. | Owner, 2026-12-03: "I think that I will differentiate the role abilities later on, because what we can do is create configuration profiles saying what features or capabilities or roles are able to be accessed on that tier of character. And that'll also allow a person to take a specific companion, and they may start running them as a cohort but find that they're a better minion, or vice versa. That way it locks or unlocks based on the type of session that particular companion is doing." |
 | 15 | Who sets a tier's profile: both sides, split by what the setting affects. Which tiers and abilities are enabled (Cohort against Minion) is set on the server, so the server's operator sets the standard and can limit or cap involvement. Customisation of the more advanced Cohort roles, and of Auto roles, is likely needed on the client side. Detail in section 6.5. | Confirmed for the server side. The client side is "likely". Decision 16 says what each side means. | Owner, 2026-12-03: "I suspect it'll have to be both if there are defaults that are client impacting versus server-side impacting. Now, to be specific to the prior item we were discussing, which is cohort versus minion enablement, that would be server-side set, so that way the standard is set by the server's operator. Because this will be open source, we want server operators to be able to limit or cap involvement as needed, but at the same time, we will likely need to do customization on the client side for some of the more customizable and more advanced cohort and even auto roles." |
@@ -114,21 +114,23 @@ What a companion can do, as the owner set it out on 2026-12-03. V1 and V2 are in
 | Pose | Worked out by the game (decision 7). | | Built in the Paper demo. |
 | Fight | Fights what attacks it or its owner. | | Built in the Paper demo. Three fixes and the shield await a look in a client. |
 | Sleep | In a nearby empty bed, or on the floor next to the owner's bed while it is in use. | | Built in the Paper demo on 2026-12-03. Where it lies and the bed's state are Tested headless. How it looks is not yet seen in a client. |
-| Eat | The item is shown being used, then is consumed from the inventory. | Hunger that runs down with movement and actions, as a player's hunger bar does. Consumables give their benefits. | The V1 part is Tested headless on Paper, and not yet seen in a client. |
-| Craft | | At a crafting table, for requested or needed items. | Not started. |
-| Gather, farm, task | | Starts here. | Not started. |
+| Eat | The item is shown being used, then is consumed from the inventory. | Hunger that runs down with movement and actions, as a player's hunger bar does. Consumables give their benefits. | The V1 part is Tested headless on Paper, and not yet seen in a client. V2 hunger was built in the Paper demo on 2026-12-04 and Tested headless (20 checks); not yet seen in a client. |
+| Craft | | At a crafting table, for requested or needed items. | Built in the Paper demo on 2026-12-04, with smelting. Tested headless in a real crafting grid and a real furnace (15 checks). The request screen's clicks are not yet run in a client. |
+| Gather, farm, task | | Starts here. | Wood and crops are built in the Paper demo as errands (2026-12-04) and Tested headless (16 checks, one of them unreliable). Not yet seen in a client. "Task" is not started. The scope is Proposed (section 4.3). |
 
 All four V1 behaviours are now built in the Paper demo. V1 as section 8 defines it needs more than these: the AI side has not been started, and NeoForge has no demo.
+
+The three V2 behaviours were built on 2026-12-04 on the branch `feature/v2-behaviours`, on Paper only, and are waiting for the owner's review. What was built where the owner had not said is listed in section 4.3. Results are in the [Paper spike's README](../spikes/body-paper/README.md#results).
 
 Hold and guard (B-05) are not in the list as the owner gave it. Hold is built in the demo. Whether guard belongs in V1 is Open (section 10).
 
 **V2 eating, what to test (Confirmed):** ordinary food; zombie flesh with its debuff; a golden apple for its buff and its healing.
 
-What the game code already does for a mannequin (Verified from the 26.1.2 source, not yet run):
+What the game code already does for a mannequin (Tested on Paper, 2026-12-04):
 
-- Status effects from food are applied to any living entity, so a golden apple's regeneration and absorption should work unchanged (Hypothesis). Regeneration heals any living entity.
-- The Hunger effect that zombie flesh gives only acts on players. On a companion it will show and do nothing until Hallonia's own hunger reads it.
-- Food level, saturation and exhaustion exist on players only. Companion hunger is Hallonia's to build, in the core.
+- Status effects from food are applied to any living entity, and a golden apple's regeneration and absorption work unchanged: a mannequin got Regeneration II and Absorption I with no plugin help, and rotten flesh gave it the Hunger effect.
+- The Hunger effect that zombie flesh gives only acts on players. On a companion it shows and does nothing by itself. Hallonia's hunger reads it off the body and drains at a player's 0.005 a tick.
+- Food level, saturation and exhaustion exist on players only. Companion hunger is Hallonia's, and is built with a player's numbers in classes with no Minecraft imports, ready for the core.
 
 **V2 crafting, the owner's design (Confirmed direction):**
 
@@ -147,13 +149,23 @@ Fuel values, for that rule (Verified from the 26.1.2 source):
 | Plank | 1.5 |
 | Sapling, leaf litter, stick | 0.5 |
 
-One log crafted into four planks smelts 6 items, against 1.5 burned as a log. Once a companion can craft, planks could come before logs in the rule (Proposed).
+One log crafted into four planks smelts 6 items, against 1.5 burned as a log. Once a companion can craft, planks could come before logs in the rule (Proposed). Built both ways on 2026-12-04: planks before logs is what the demo uses, and the order as the owner gave it is built and checked as well (choice C1 in section 4.3).
 
 Limits of the vanilla screens that this design has to work within (Open, for a V2 spike):
 
 - A trade offer shows at most two kinds of ingredient (Verified from the Paper API). Recipes with more would have to be listed as a menu to pick from, with the companion doing the crafting from its pack.
 - An unmodded client shows one container and the player's own inventory at a time. A furnace screen cannot also show the companion's pack. Two ways round it: a pack screen with marked fuel, input and output slots, as the worn row is done today; or two screens in turn.
 - A furnace screen opened without a furnace block does not smelt by itself. Either the companion uses a real furnace in the world, or Hallonia runs the smelting.
+
+How the Paper demo works within them (built 2026-12-04, Tested headless, not seen in a client):
+
+| Limit | What was built |
+|---|---|
+| Two kinds of ingredient in a trade offer | A line shows the two largest kinds and the result's tooltip lists all of them. The owner can hand over at most two kinds on the screen; a recipe that needs more from the owner is not offered, and those items go in through the pack screen. |
+| One container on screen at a time | Screens in turn, all vanilla: the pack screen, the request screen, and after a smelt request the furnace's own screen. No pack screen with marked slots was needed. |
+| A furnace screen without a furnace does not smelt | A real furnace block already in the world. The game cooks; the companion moves items in and out. |
+
+A choice on the trade screen is detected through two public Paper events (finding 18 in the Paper spike's README). No click on the screen has been run in a client yet.
 
 The limits are Hallonia's maximum. An AI app may allow fewer sessions at once than 5 (section 7).
 
@@ -170,6 +182,68 @@ The limits are Hallonia's maximum. An AI app may allow fewer sessions at once th
 - **Whitelist, how (Proposed):** build it on each platform's own permission system, so an operator manages it with the permission tools they already run, and add a list of Hallonia's own only if that falls short. Off by default, which keeps the open option. It should be able to name a tier, so a player can be allowed Minion and not Cohort. Not checked on NeoForge.
 - **Until V3:** an operator's controls are the server-wide tier switch (decision 15) and the cap per owner (O-10).
 - **Community-funded portion, a reading and a risk:** the owner's words are in decision 19. One reading (hypothesis): contributions pay for a share of computing on the colo so that players can run companions there. If that computing is the AI itself, the provider rules in section 3.1 apply: an operator may not offer AI to other players on a subscription, and Hallonia never handles AI credentials (O-07). Routes that could fit are a model hosted on the colo, or a provider's pay-per-use service under its commercial terms. Neither has been checked. No design work is planned until the owner takes this up.
+
+### 4.3 V2 as built: choices for the owner to confirm
+
+Everything in this section is Proposed. The three V2 behaviours were built overnight on 2026-12-04 on `feature/v2-behaviours`. Where the owner's words did not settle something, the simplest thing that works was built, and what vanilla does for a player was preferred. Each choice has a number so it can be confirmed or changed by number.
+
+**Hunger**
+
+| # | Choice |
+|---|---|
+| H1 | Unhurt, it eats when none of the food would be wasted (bread at a food level of 15). Hurt, it eats as soon as its food level is below 20, because healing needs 18. |
+| H2 | A golden apple is medicine: kept until the companion is at half health or less, then eaten before other food and even when full, and not again while its effects are running. |
+| H3 | Pack order decides between foods. It eats the first food that passes H1, harmful or not, which is how it comes to eat rotten flesh. |
+| H4 | A meal gives no health. The V1 placeholder is gone (open decision 8); healing comes only from being well fed, at a player's pace. |
+| H5 | The owner sees hunger three ways: the last slot of the pack's bottom row is a gauge, `/companion hunger`, and one chat line when it becomes too hungry to sprint. |
+| H6 | "Sprinting" means the steering walks it at a sprinting player's speed, which it does when more than 8 blocks behind. That distance costs 0.1 a block. |
+| H7 | Any movement in water costs a player's 0.01 a block. |
+| H8 | It returns after death as a respawned player: food 20, saturation 5, full health. |
+| H9 | Hunger runs while it sleeps or holds, as a sleeping player's does. It does not eat while asleep. |
+| H10 | On peaceful its food level never drops and it gets 1 health back a second, as a player does. The demo starts on peaceful. |
+
+**Crafting and smelting**
+
+| # | Choice |
+|---|---|
+| C1 | Planks before logs is on: a log is crafted into 4 planks and one plank is burnt. The owner's exact order is built too and is one word to switch to. |
+| C2 | Fuel goes in one piece at a time, so "until the first charcoal" is true to the tick. The cost: the companion stands at the furnace for the whole smelt. |
+| C3 | Only charcoal, saplings and leaf litter, planks and logs are ever burnt. With only coal it refuses. Sticks are left alone as an ingredient. |
+| C4 | Charcoal is burnt first even for a small job, as the owner's rule says, although one piece smelts 8 items. |
+| C5 | A single log with no other fuel is refused: it cannot be both fuel and charcoal. |
+| C6 | Fuel the owner puts in the furnace is used before the companion adds any. |
+| C7 | It uses a crafting table or furnace within 8 blocks, the distance of the bed search. It does not place, carry or craft its own. |
+| C8 | What it makes stays in its pack. The owner is told in chat and takes it from the pack screen. |
+| C9 | `craft` makes at least the count asked for (default 1). `smelt` with no count smelts everything. On the screen, a craft line is one craft and a smelt line is everything. |
+| C10 | The screen lists only what can be made as things stand, each item once. The commands also craft what is missing on the way. |
+| C11 | Handing items over is two steps: choose the line, then click the result. Smelt lines never ask for the owner's items; the furnace screen is for that. |
+| C12 | Every request closes the screen. |
+| C13 | After a smelt request from the screen, the furnace's own screen opens for the owner. |
+| C14 | While it works it does not follow, and there is no leash on crafting or smelting yet: it stays at the furnace if the owner walks off. |
+| C15 | Missing items are crafted first, two levels deep (logs to planks to sticks to a tool). |
+| C16 | Items are named by game id (`oak_planks`) in chat and in the log. |
+| C17 | An arm swing is the only visible sign of crafting, loading and taking. |
+
+**Gathering**
+
+| # | Choice |
+|---|---|
+| G1 | Scope: wood and crops. Both are errands of one shape, so a later task is another errand. "Task" itself is not built. |
+| G2 | The words are `/companion gather wood [count]` and `/companion gather crops [count]`. |
+| G3 | For wood the count is a minimum: it finishes the tree it started, so no half-cut trunk is left. For crops the count is exact. |
+| G4 | It works on trees and crops within 12 blocks of the owner, nearest first, and stops when the owner is more than 16 blocks away, the distance at which it also drops a fight. |
+| G5 | A tree is logs of one kind touching each other, the lowest on soil, with leaves the game grew near the top. Leaves a player placed, stripped logs, posts and walls are never a tree. |
+| G6 | Lowest log first, from the ground only, at a player's reach of 4.5 blocks. Logs above that stay. |
+| G7 | Only the right kind of tool comes out of the pack (an axe for logs, a hoe for leaves). With none it uses an empty hand, never the sword. |
+| G8 | Tools wear as a player's do, 1 per log. The game wears a tool for players only, so this is Hallonia's rule. |
+| G9 | It picks up anything within a player's pickup range while working, and walks to drops near the trunk. A drop it cannot get to in 4 seconds is left. |
+| G10 | It replants one sapling of the tree's own kind where the trunk stood. With none in the pack it breaks leaves only until one drops. Spare saplings, sticks and apples stay in the pack as fuel. |
+| G11 | Leaves in its way are broken, as a player breaks them. |
+| G12 | Other plugins are asked before a block changes, through the event the server raises for a villager's harvest, in the mannequin's name. Whether to ask in the owner's name is open. |
+| G13 | When the owner goes too far it stops at once and leaves any drop on the ground. |
+| G14 | The pack is full for wood when there is no room for the next log, and for crops when there is no empty slot. |
+| G15 | Crops are what a farmer villager harvests: a fully grown plant on farmland. Stems are left. |
+| G16 | A block it breaks drops no experience. |
 
 ## 5. How it works end to end
 
@@ -410,8 +484,9 @@ The owner's direction is that a companion looks like a player, operates like a v
 | Villager behaviours | About half. Of the 71 builder-style behaviours, 38 accept any living entity, 26 need a mob and 7 need a villager. Walking to a target and melee are among those that need a mob. | As above | Not in the public API |
 | Villager sensors | 10 of 17 accept any living entity. | As above | Not in the public API |
 | Pathfinding | No. It requires a mob. | Section 6.7 | Section 6.7 |
-| Item pickup helper | No. It requires a mob. Hallonia picks up items itself and plays the vanilla pickup animation. | | |
-| Hunger, experience, advancements, block-breaking progress | No (estimate, not read). These belong to players. | | |
+| Item pickup helper | No. It requires a mob. Hallonia picks up items itself and plays the vanilla pickup animation. | Not built | Built with `playPickupItemAnimation` (Tested headless, 2026-12-04; the animation is not seen in a client) |
+| Hunger and block-breaking progress | No (read from the game code, 2026-12-04). Both belong to players. Hallonia runs its own copy of each rule with a player's numbers, in classes with no Minecraft imports. | Not built | Tested headless |
+| Experience, advancements | No (estimate, not read). These belong to players. | | |
 
 **The one real choice is the villager brain.**
 
@@ -526,6 +601,7 @@ If spike 4 fails, the mannequin body cannot meet the mob requirement and option 
 11. **Tier abilities (deferred by the owner, decision 14):** which features, capabilities and roles each tier's configuration profile opens, and what a companion keeps when it changes tier (section 6.5). Who sets the profiles is answered by decisions 15 and 16. Not needed until the first Cohort-only capability is built.
 12. **Game-side thin client (decision 20):** the thin client is both the AI app plugin and software in the player's Minecraft game. A player who does not run companions still joins unmodded (decision 21). Still to decide: what the game-side part does, whether Minion works without it, which mod loaders, and which version it is built in (section 6.5).
 13. **Community-funded portion (decision 19):** what the contributions pay for and who may use it (section 4.2). Not needed before the whitelist in V3.
+14. **V2 as built (2026-12-04):** 43 choices were made where the owner had not said, to get the three V2 behaviours running. They are in section 4.3, numbered so each can be confirmed or changed. Decision 8's V2 half is built: a meal gives no health, and healing comes from being well fed.
 
 The 12 decisions in section 12 of the requirements are still open.
 
