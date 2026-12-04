@@ -12,7 +12,6 @@ import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Difficulty;
 import org.bukkit.Location;
-import org.bukkit.Material;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabExecutor;
@@ -46,8 +45,6 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.Merchant;
-import org.bukkit.inventory.MerchantRecipe;
 import org.bukkit.plugin.Plugin;
 
 /**
@@ -73,17 +70,22 @@ final class DemoMode implements Listener, TabExecutor {
     private static final Map<String, Subcommand> BEHAVIOUR_COMMANDS = Map.of(
             "hunger", new HungerCommand(),
             "craft", new CraftCommand(),
+            "smelt", new SmeltCommand(),
             "gather", new GatherCommand());
     private static final String HELP = "/companion follow | hold | come | swing | pose <pose> | skin <own, built-in or player name>"
-            + " | kit | pack | trade | mob <type>. Right-click the companion for its pack, sneak and right-click to trade."
+            + " | kit | pack | trade | mob <type>. Right-click the companion for its pack, sneak and right-click to ask it"
+            + " to make something."
             + " The world starts peaceful; mob <type> switches it to easy. Also: "
             + String.join(" | ", BEHAVIOUR_COMMANDS.values().stream().map(Subcommand::usage).sorted().toList()) + ".";
 
     private final Plugin plugin;
     private final Map<UUID, DemoCompanion> companions = new HashMap<>();
+    private final RequestScreens requests;
 
     DemoMode(Plugin plugin) {
         this.plugin = plugin;
+        this.requests = new RequestScreens(plugin);
+        Bukkit.getPluginManager().registerEvents(requests, plugin);
         // Looking needs no monsters. The mob command raises the difficulty when a fight is wanted.
         Bukkit.getWorlds().forEach(world -> world.setDifficulty(Difficulty.PEACEFUL));
     }
@@ -140,7 +142,7 @@ final class DemoMode implements Listener, TabExecutor {
         }
         event.setCancelled(true);
         if (event.getPlayer().isSneaking()) {
-            openTrade(event.getPlayer());
+            requests.open(event.getPlayer(), companion);
         } else {
             event.getPlayer().openInventory(companion.pack().getInventory());
         }
@@ -198,18 +200,6 @@ final class DemoMode implements Listener, TabExecutor {
         });
     }
 
-    /**
-     * @platform.paper trade-screen: Bukkit.createMerchant and openMerchant; no villager is involved. Seen in a client.
-     * @platform.neoforge trade-screen: Implement the game's Merchant interface and open its menu. Not built.
-     */
-    private static void openTrade(Player player) {
-        Merchant merchant = Bukkit.createMerchant(Component.text(DemoCompanion.NAME));
-        MerchantRecipe bread = new MerchantRecipe(new ItemStack(Material.BREAD, 3), Integer.MAX_VALUE);
-        bread.addIngredient(new ItemStack(Material.EMERALD));
-        merchant.setRecipes(List.of(bread));
-        player.openMerchant(merchant, true);
-    }
-
     // ---- mobs ----
 
     /**
@@ -265,7 +255,7 @@ final class DemoMode implements Listener, TabExecutor {
                 companion.dress();
             }
             case "pack" -> player.openInventory(companion.pack().getInventory());
-            case "trade" -> openTrade(player);
+            case "trade" -> requests.open(player, companion);
             case "mob" -> spawnMob(player, argument);
             default -> runBehaviourCommand(player, companion, args);
         }

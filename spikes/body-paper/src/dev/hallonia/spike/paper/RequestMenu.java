@@ -1,0 +1,167 @@
+package dev.hallonia.spike.paper;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
+import org.bukkit.Bukkit;
+import org.bukkit.Material;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.Merchant;
+import org.bukkit.inventory.MerchantRecipe;
+
+/**
+ * The request screen: the game's trade screen, repurposed to ask a companion to make something (proposal
+ * section 4.1). Each line of the trade list is one {@link RequestList.Offer}. Nothing is ever bought:
+ *
+ * <ul>
+ * <li>An offer the pack can fill alone is asked for by choosing its line. The two items a line shows are
+ *     what the companion will use, for information.</li>
+ * <li>An offer that needs the owner's items shows those items as the price. Choosing the line makes the
+ *     game move them from the owner's inventory into the two trade slots; clicking the result then hands
+ *     them over. They go into the companion's pack and it makes the item from there.</li>
+ * </ul>
+ *
+ * <p>A trade line shows at most two kinds of ingredient. A recipe with more shows its two largest, and the
+ * result's tooltip lists all of them.
+ *
+ * @platform.paper trade-screen: Bukkit.createMerchant and openMerchant; no villager is involved. A result
+ *     item's lore carries the full ingredient list. The screen itself has been seen in a client; this list
+ *     and its tooltips have not. Untested.
+ * @platform.neoforge trade-screen: Implement the game's Merchant interface and open its menu. Not built.
+ */
+final class RequestMenu {
+    private static final int SHOWN_INGREDIENTS = 2;
+
+    private final List<RequestList.Offer> offers;
+    private final RecipeBook book;
+
+    private RequestMenu(List<RequestList.Offer> offers, RecipeBook book) {
+        this.offers = offers;
+        this.book = book;
+    }
+
+    /** {@code ownerHolds} is what the owner carries and could hand over. */
+    static RequestMenu of(CompanionPack pack, Stock ownerHolds, RecipeBook book) {
+        PackStore store = PackStore.of(pack);
+        return new RequestMenu(RequestList.of(book.allFormulas(), book.allSmeltings(), store.stock(), ownerHolds,
+                store::hasRoomFor), book);
+    }
+
+    List<RequestList.Offer> offers() {
+        return offers;
+    }
+
+    /** The trade list to open for the owner: one trade for each offer, in the same order. */
+    Merchant merchant() {
+        Merchant merchant = Bukkit.createMerchant(Component.text(DemoCompanion.NAME + " can make"));
+        merchant.setRecipes(offers.stream().map(RequestMenu::tradeFor).toList());
+        return merchant;
+    }
+
+    /**
+     * The owner has chosen a line. Returns the errand that makes it, or null if the owner has to hand
+     * items over first.
+     */
+    Errand choose(int index) {
+        RequestList.Offer offer = offers.get(index);
+        return offer.needsOwnersItems() ? null : errandFor(offer);
+    }
+
+    /**
+     * The owner has clicked the result of an offer that needs their items. If the trade slots hold what the
+     * offer asks for, that much moves into the pack and the errand that makes the item is returned.
+     * Otherwise nothing moves and the answer is null.
+     */
+    Errand handOver(Material result, Inventory tradeSlots, CompanionPack pack) {
+        RequestList.Offer offer = offerOf(result);
+        PackStore store = PackStore.of(pack);
+        if (offer == null || !offer.needsOwnersItems() || !holds(tradeSlots, offer.fromOwner())
+                || !store.hasRoomFor(offer.fromOwner())) {
+            return null;
+        }
+        offer.fromOwner().ids().forEach(id -> move(tradeSlots, Items.material(id), offer.fromOwner().count(id), store));
+        return errandFor(offer);
+    }
+
+    /** Moves the items themselves, so a name or wear on what the owner hands over is kept. */
+    private static void move(Inventory tradeSlots, Material type, int amount, PackStore store) {
+        int left = amount;
+        for (int slot = 0; slot < RequestList.HAND_OVER_SLOTS && left > 0; slot++) {
+            ItemStack item = tradeSlots.getItem(slot);
+            if (Items.isNothing(item) || item.getType() != type) {
+                continue;
+            }
+            int moved = Math.min(left, item.getAmount());
+            store.add(item.asQuantity(moved));
+            tradeSlots.setItem(slot, moved == item.getAmount() ? null : item.asQuantity(item.getAmount() - moved));
+            left -= moved;
+        }
+    }
+
+    private RequestList.Offer offerOf(Material result) {
+        return offers.stream().filter(offer -> offer.makes().equals(Items.id(result))).findFirst().orElse(null);
+    }
+
+    private static boolean holds(Inventory tradeSlots, Stock wanted) {
+        Stock there = Items.stockOf(new ItemStack[] {tradeSlots.getItem(0), tradeSlots.getItem(1)});
+        return wanted.ids().stream().allMatch(id -> there.count(id) >= wanted.count(id));
+    }
+
+    /** A craft offer is for one craft of its recipe. A smelt offer is for everything the pack holds of it. */
+    private Errand errandFor(RequestList.Offer offer) {
+        return offer.smelted()
+                ? new SmeltErrand(offer.makes(), SmeltErrand.ALL, book, FuelRule.withPlanksBeforeLogs())
+                : new CraftErrand(offer.makes(), offer.amount(), book);
+    }
+
+    // ---- what a line shows ----
+
+    private static MerchantRecipe tradeFor(RequestList.Offer offer) {
+        Material makes = Items.material(offer.makes());
+        ItemStack result = new ItemStack(makes, Math.min(offer.amount(), makes.getMaxStackSize()));
+        result.editMeta(meta -> meta.lore(tooltip(offer).stream().map(RequestMenu::plain).toList()));
+        MerchantRecipe trade = new MerchantRecipe(result, Integer.MAX_VALUE);
+        trade.setIngredients(shown(offer.needsOwnersItems() ? offer.fromOwner() : offer.fromPack()));
+        return trade;
+    }
+
+    /** The two largest kinds of ingredient, each as one stack. */
+    private static List<ItemStack> shown(Stock ingredients) {
+        return ingredients.ids().stream()
+                .sorted(Comparator.comparingInt(ingredients::count).reversed())
+                .limit(SHOWN_INGREDIENTS)
+                .map(id -> {
+                    Material material = Items.material(id);
+                    return new ItemStack(material, Math.min(ingredients.count(id), material.getMaxStackSize()));
+                })
+                .toList();
+    }
+
+    static List<String> tooltip(RequestList.Offer offer) {
+        List<String> lines = new ArrayList<>();
+        if (offer.needsOwnersItems()) {
+            lines.add("Needs from you: " + offer.fromOwner());
+            if (!offer.fromPack().isEmpty()) {
+                lines.add("Adds from its pack: " + offer.fromPack());
+            }
+            lines.add("Choose this line, then click the result to hand them over");
+        } else {
+            lines.add((offer.smelted() ? "Smelts all it holds: " : "Uses from its pack: ") + offer.fromPack());
+            lines.add("Choose this line to ask for it");
+        }
+        if (offer.smelted()) {
+            lines.add("In a furnace within " + Workplaces.SEARCH_RADIUS + " blocks");
+        } else if (offer.needsTable()) {
+            lines.add("At a crafting table within " + Workplaces.SEARCH_RADIUS + " blocks");
+        }
+        return lines;
+    }
+
+    private static Component plain(String line) {
+        return Component.text(line, NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false);
+    }
+}
