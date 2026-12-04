@@ -9,7 +9,7 @@ What a person has to check by joining a server with an unmodded Minecraft client
 
 ## Where it stands
 
-Latest build with results from a person: `b2de009`. Current build: `605a194`, not yet run by a person. It behaves as `1a2a877` does: the commits between them changed comments and documents only, and the headless checks gave the same results on both (39 of 43, the 4 known gaps). It holds everything since `b2de009`: the three fixes in `360227a`, the shield and food in `9a361f8`, and sleep, slime damage and the safer return in `1a2a877`.
+Latest build with results from a person: `b2de009`. Current build: `7e4e5b3`, not yet run by a person. Since `1a2a877` one thing changed in the code: the companion reaches its owner through a small interface, so that six new headless checks can run the whole companion with a stand-in owner. No behaviour change is intended, and headless run 12 passed 45 of 49 (the 4 known gaps). Cases those checks back say so in their notes; a headless pass shows what the server does and does not change a case's result, which still needs a person. It holds everything since `b2de009`: the three fixes in `360227a`, the shield and food in `9a361f8`, and sleep, slime damage and the safer return in `1a2a877`.
 
 | Result | Cases |
 |---|---|
@@ -99,10 +99,10 @@ Screenshots show the tester's player name, so they stay on the tester's machine 
 
 | ID | Case | Steps | Expected | Req | Result | Build | Note |
 |---|---|---|---|---|---|---|---|
-| POS-01 | Crouches with you | Hold sneak, then let go | It crouches while you sneak and stands when you stop | D-7 | Not run | | New in 360227a. |
+| POS-01 | Crouches with you | Hold sneak, then let go | It crouches while you sneak and stands when you stop | D-7 | Not run | | New in 360227a. Server side: the headless check `demo_pose_follows_owner` passes on 7e4e5b3. |
 | POS-02 | Pose by command | Standing still: `/companion pose sleeping`, `sneaking`, `swimming` | It takes each pose and keeps its gear on | | Partial | b2de009 | Sleeping and sneaking seen. Swimming not tried. |
-| POS-03 | Commanded pose ends when it moves | `/companion pose sneaking`, then walk away | It stands up and follows normally | D-7 | Fixed, needs retest | b2de009 | Failed on b2de009: it walked crouched. Changed in 360227a. |
-| POS-04 | Upright in a fight | Start a fight while it is crouched or lying down | It stands up to fight | D-7 | Not run | | New in 360227a. |
+| POS-03 | Commanded pose ends when it moves | `/companion pose sneaking`, then walk away | It stands up and follows normally | D-7 | Fixed, needs retest | b2de009 | Failed on b2de009: it walked crouched. Changed in 360227a. Server side: the headless check `demo_pose_follows_owner` passes on 7e4e5b3. |
+| POS-04 | Upright in a fight | Start a fight while it is crouched or lying down | It stands up to fight | D-7 | Not run | | New in 360227a. Server side: the headless check `demo_fight` passes on 7e4e5b3. |
 
 ### Gear and pack
 
@@ -137,14 +137,14 @@ For these, first `/gamemode creative` so mobs ignore you, and `/time set night` 
 |---|---|---|---|---|---|---|---|
 | CMB-01 | Mob command | On peaceful: `/companion mob zombie` | A message says the difficulty is now easy; a zombie appears 8 blocks ahead | | Pass | b2de009 | |
 | CMB-02 | Mobs go for it | Spawn a zombie and watch | The zombie walks to Ranger and hits it | D-4 | Partial | b2de009 | Baby zombies killed it (8dbe890). Slimes chased it (b2de009, tester's word). Not yet watched from start to finish. |
-| CMB-03 | Faces and closes in | Spawn a mob 8 blocks away, stand to one side | Ranger walks to the mob and keeps facing it, not you | B-05 | Fixed, needs retest | b2de009 | Failed on b2de009: it stood and turned back to face the tester. Changed in 360227a. |
-| CMB-04 | Strikes | Watch a fight; read the log | Its arm swings, the mob flashes red, the log shows "struck ZOMBIE for 7.0" | B-05 | Not run | | |
+| CMB-03 | Faces and closes in | Spawn a mob 8 blocks away, stand to one side | Ranger walks to the mob and keeps facing it, not you | B-05 | Fixed, needs retest | b2de009 | Failed on b2de009: it stood and turned back to face the tester. Changed in 360227a. Server side: the headless check `demo_fight` passes on 7e4e5b3. |
+| CMB-04 | Strikes | Watch a fight; read the log | Its arm swings, the mob flashes red, the log shows "struck ZOMBIE for 7.0" | B-05 | Not run | | Server side: the headless check `demo_fight` passes on 7e4e5b3. |
 | CMB-05 | Being hit | Watch it take a hit | Red flash and a small knock back; the log shows "took ... damage" | D-4 | Not run | | |
 | CMB-06 | Holding ground | `/companion hold`, then spawn a mob | It stays where it is, faces the mob and strikes when the mob arrives | B-05 | Not run | | New in 360227a. |
 | CMB-07 | Leash | Start a fight, then go more than 16 blocks away | It leaves the fight and follows you | B-05 | Not run | | New in 360227a. |
 | CMB-08 | Death | Take its armour off and let mobs kill it | It falls over and fades like a player; a chat message says it will be back | D-4 | Partial | 8dbe890 | It died and the message showed. Nobody noted the animation. |
-| CMB-09 | Return | With no monster within 10 blocks of you, wait 5 seconds after it dies | A new Ranger appears beside you | | Pass | 8dbe890 | The rule changed in 1a2a877 (see CMB-10): rerun. |
-| CMB-10 | Return is safe | Let it die with mobs still around you | It stays away while a monster is within 10 blocks of you or you are dead, then appears beside you. The chat message says so; the log shows "return delayed". | | Fixed, needs retest | 8dbe890 | Issue 1. Failed on 8dbe890: it returned beside the tester and was killed again. Changed in 1a2a877. |
+| CMB-09 | Return | With no monster within 10 blocks of you, wait 5 seconds after it dies | A new Ranger appears beside you | | Pass | 8dbe890 | The rule changed in 1a2a877 (see CMB-10): rerun. Server side: the headless check `demo_safe_return` passes on 7e4e5b3. |
+| CMB-10 | Return is safe | Let it die with mobs still around you | It stays away while a monster is within 10 blocks of you or you are dead, then appears beside you. The chat message says so; the log shows "return delayed". | | Fixed, needs retest | 8dbe890 | Issue 1. Failed on 8dbe890: it returned beside the tester and was killed again. Changed in 1a2a877. Server side: the headless check `demo_safe_return` passes on 7e4e5b3. |
 | CMB-11 | Hit by you | In survival, punch it | Knock back and a red flash | B-03 | Not run | | |
 | CMB-12 | Slimes | `/companion mob slime` (a medium slime), let it reach Ranger | The slime's touch damages it (log: "took ... damage"), and Ranger fights it | D-4 | Fixed, needs retest | b2de009 | Issue 2. On b2de009 slimes chased it but could never hurt it. A touch rule was added in 1a2a877; the headless check `slime_touch_damage` passes. |
 | CMB-13 | Arm swing by command | `/companion swing` | One arm swing | | Partial | b2de009 | The command was sent and the tester saw no problem. Not captured. |
@@ -155,8 +155,8 @@ Nobody tells Ranger to block or eat; it decides from what is happening (D-7). Fo
 
 | ID | Case | Steps | Expected | Req | Result | Build | Note |
 |---|---|---|---|---|---|---|---|
-| SHD-01 | Shield up in a fight | `/companion mob zombie`, watch from the side | While the zombie is after it, Ranger holds its shield up in front of it, turned to the zombie | B-04 | Not run | | New in 9a361f8. |
-| SHD-02 | Shield drops to swing | Keep watching the fight | The shield comes down for each sword swing and goes straight back up | B-04 | Not run | | New in 9a361f8. Say whether the up-and-down looks right or twitchy. |
+| SHD-01 | Shield up in a fight | `/companion mob zombie`, watch from the side | While the zombie is after it, Ranger holds its shield up in front of it, turned to the zombie | B-04 | Not run | | New in 9a361f8. Server side: the headless check `demo_fight` passes on 7e4e5b3. |
+| SHD-02 | Shield drops to swing | Keep watching the fight | The shield comes down for each sword swing and goes straight back up | B-04 | Not run | | New in 9a361f8. Say whether the up-and-down looks right or twitchy. Server side: the headless check `demo_fight` passes on 7e4e5b3. |
 | SHD-03 | Blocked hits | Let the zombie hit it; read the log | Some hits make the shield sound with no red flash and no health lost; the log shows "blocked ... damage with its shield" | D-4 | Not run | | New in 9a361f8. The headless checks `shield_rule_blocks` and `shield_against_zombie` pass. In melee about half the hits should be blocked. |
 | SHD-04 | Hits from behind land | Spawn two zombies and let them get on opposite sides of it | It faces one; hits from the other take health (log: "took ... damage") | D-4 | Not run | | New in 9a361f8. |
 | SHD-05 | Shield down after the fight | Kill the mob, or `/difficulty peaceful` | The shield comes down and it follows you normally | | Not run | | New in 9a361f8. |
@@ -178,11 +178,11 @@ Ranger sleeps when you do (D-10). Beds: `/give @s red_bed 2`. Night: `/time set 
 | ID | Case | Steps | Expected | Req | Result | Build | Note |
 |---|---|---|---|---|---|---|---|
 | SLP-01 | Sleeps in an empty bed | Place two beds a few blocks apart, sleep in one at night | Ranger walks to the other bed and lies in it: head on the pillow, lined up with the bed, on top of the covers | D-10 | Not run | | New in 1a2a877. The headless check `sleep_in_empty_bed` passes for where it lies. How it looks is unverified: say if it lies crooked, floats or sinks, and whether you notice its arm move twice as it lies down. |
-| SLP-02 | Sleeps on the floor | With only your own bed in reach, sleep in it | Ranger lies on the floor right beside your bed, parallel to it, head level with your pillow | D-10 | Not run | | New in 1a2a877. The headless check `sleep_on_floor` passes for where it lies. Same things to look for as SLP-01. |
-| SLP-03 | Wakes with you | Leave the bed, or sleep until morning | It stands up and follows you. Log: "woke up" | D-10 | Not run | | New in 1a2a877. |
+| SLP-02 | Sleeps on the floor | With only your own bed in reach, sleep in it | Ranger lies on the floor right beside your bed, parallel to it, head level with your pillow | D-10 | Not run | | New in 1a2a877. The headless check `sleep_on_floor` passes for where it lies. Same things to look for as SLP-01. Server side: the headless check `demo_sleep_with_owner` passes on 7e4e5b3. |
+| SLP-03 | Wakes with you | Leave the bed, or sleep until morning | It stands up and follows you. Log: "woke up" | D-10 | Not run | | New in 1a2a877. Server side: the headless check `demo_sleep_with_owner` passes on 7e4e5b3. |
 | SLP-04 | Gives the bed back | After SLP-01 and waking, right-click the bed it used | You can sleep in it; it is not "occupied" | | Not run | | New in 1a2a877. |
-| SLP-05 | A mob wakes it | In creative, with Ranger asleep, get out of bed, `/companion mob zombie`, get back in | It gets up, or does not lie down, and fights. It lies down again once the mob is dead and you are still in bed. | D-7 | Not run | | New in 1a2a877. |
-| SLP-06 | On hold it stays up | `/companion hold`, then sleep | It stays standing where it is | | Not run | | New in 1a2a877. |
+| SLP-05 | A mob wakes it | In creative, with Ranger asleep, get out of bed, `/companion mob zombie`, get back in | It gets up, or does not lie down, and fights. It lies down again once the mob is dead and you are still in bed. | D-7 | Not run | | New in 1a2a877. Server side: the headless check `demo_mob_wakes_it` passes on 7e4e5b3. |
+| SLP-06 | On hold it stays up | `/companion hold`, then sleep | It stays standing where it is | | Not run | | New in 1a2a877. Server side: the headless check `demo_hold_stays_awake` passes on 7e4e5b3. |
 | SLP-07 | The night still passes | Sleep through to morning with Ranger asleep | Morning comes as it does without a companion | D-10 | Not run | | New in 1a2a877. The game counts players only (read from the game code). |
 | SLP-08 | No clear floor | Put your bed in a nook with a wall on both long sides, no other bed near; sleep | It lies where it stands, turned parallel to your bed | D-10 | Not run | | New in 1a2a877. |
 
@@ -227,4 +227,4 @@ Seen, and not a fault in this code:
 |---|---|---|---|---|---|
 | 1 | 2026-12-03 | 8dbe890 | Owner | First join, normal difficulty | Killed within moments by baby zombies, twice. SES-01 and CMB-09 seen; issue 1 found. |
 | 2 | 2026-12-03 | b2de009 | Owner | About 20 minutes on peaceful, then easy. 49 screenshots and the server log. | Looks, pack, trade, two poses and walking passed. Three faults found (fight facing, stuck pose, worn row), all changed in 360227a. Issue 2 found. |
-| 3 | | 605a194 | | Not run yet | Start with the five "Fixed, needs retest" cases (CMB-03, POS-03, PCK-06, CMB-10, CMB-12), then MOV-03, then the sleep, shield and food cases. |
+| 3 | | 7e4e5b3 | | Not run yet | Start with the five "Fixed, needs retest" cases (CMB-03, POS-03, PCK-06, CMB-10, CMB-12), then MOV-03, then the sleep, shield and food cases. |
