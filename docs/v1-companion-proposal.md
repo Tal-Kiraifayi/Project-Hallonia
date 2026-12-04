@@ -59,6 +59,7 @@ Terms used here:
 | 11 | Eating: in V1 the item is shown being used and is then consumed from the inventory. In V2 companions have hunger that runs down with movement and actions as a player's does, and can consume items that give benefits. | Confirmed | Owner, 2026-12-03 (section 4.1) |
 | 12 | Crafting (V2): a companion uses a crafting table to make requested or needed items, asked for through a repurposed trade screen. Smelting uses the furnace screen. It always uses the cheapest fuel first. | Confirmed direction. How the screens can do it is Open (section 4.1). | Owner, 2026-12-03 (section 4.1) |
 | 13 | Version names: V1 and V2 are internal and face nobody outside the project. Versions the public can test are called long-term support (LTS), with the usual pre-release stages in their usual order (alpha, beta, gamma, delta) until the proper release. | Confirmed. How the internal versions map onto the public ones is Open. | Owner, 2026-12-03: "anything is not going to be any front-end facing to somebody, and we will refer to test-facing public versions as long-term support, or LTS, and then either alpha, beta, delta, gamma, until we actually get to proper release." On the order: "it's the convention of pre-release using that." |
+| 14 | Tiers are configuration, not kinds of companion. A tier's configuration profile says which features, capabilities and roles a companion can use on that tier. A companion is not tied to a tier: the same companion can run as a Cohort in one session and as a Minion in another, and its capabilities lock or unlock by the type of session it is in. Which abilities each tier gets is decided later. Detail in section 6.5. | Confirmed direction. The contents of each tier's profile are deferred by the owner. | Owner, 2026-12-03: "I think that I will differentiate the role abilities later on, because what we can do is create configuration profiles saying what features or capabilities or roles are able to be accessed on that tier of character. And that'll also allow a person to take a specific companion, and they may start running them as a cohort but find that they're a better minion, or vice versa. That way it locks or unlocks based on the type of session that particular companion is doing." |
 
 ## 3. Vision against research
 
@@ -286,6 +287,15 @@ What "the same as a player" does not cover with this mechanism: anything the gam
 
 Each extension is a capability attached to the same companion object, and the mode decides which are switched on. With one companion, this capability set is what separates Cohort from Minion (C-01). Mob targeting is part of the base, so it is the same in both tiers.
 
+**Tier configuration profiles (decision 14, Confirmed direction):**
+
+- **What the owner decided:** the table above becomes data. Each tier has a configuration profile listing the features, capabilities and roles open on that tier. A companion is not a Minion or a Cohort in itself. The type of session it is running in picks the tier profile, and that locks or unlocks its capabilities. An owner can run the same companion as a Cohort, find it is a better Minion, and switch, or the other way round.
+- **What is deferred:** which abilities each tier gets. Until the owner decides, the table above is the working assumption and every body behaviour built so far (follow, fight, sleep, eat, shield) is open to both tiers.
+- **What it means for the code (Proposed):** one companion class and no subclass per tier. Each capability is a small class of its own, as `Meal`, `Sleep` and `ShieldArm` are in the spike, and the tier profile decides which are attached when a session starts. The Strategy pattern, driven by configuration.
+- **Two kinds of profile:** the bot profile (P-01, P-04) says who a companion is, and the owner writes it. The tier configuration profile says what a tier may do. Who writes the tier profile (Hallonia's defaults, the server operator, or both) is Open.
+- **Fit with the requirements:** a connection is locked to one mode in V1 (PT-06), so in V1 a companion changes tier by being started in a session of the other type, not in the middle of a session. Points follow the session type as they do now (PT-02, PT-03).
+- **Open, from this decision:** what a companion keeps when it changes tier. Its name, skin and inventory should carry over (Proposed). What happens to a Cohort's memory of earlier requests (C-04) when it runs as a Minion, and whether it is there again on return, is undecided.
+
 ### 6.6 Code shape
 
 ```
@@ -445,6 +455,7 @@ If spike 4 fails, the mannequin body cannot meet the mob requirement and option 
 8. **Healing in V1:** decision 11 says V1 eating shows the item and consumes it, and hunger comes in V2. The game restores nothing when a companion eats. Does eating restore health in V1? The demo's placeholder is one health point per point of the food's nutrition. Recommended: keep it for V1 as it is, because without it a V1 companion has no way to recover, and replace it with hunger-driven healing in V2. The swap is about 5 lines of the eating code (estimate), and since V1 is internal (decision 13) nobody outside sees the healing pace change.
 9. **Guard:** B-05 lists guard beside follow and hold, and it is not in the owner's V1 list (section 4.1). V1 or later?
 10. **Return after death:** where and when does a companion come back? The demo's placeholder: beside its owner, 5 seconds after dying or later, once its owner is alive and no monster is within 10 blocks of them.
+11. **Tier abilities (deferred by the owner, decision 14):** which features, capabilities and roles each tier's configuration profile opens, who writes those profiles, and what a companion keeps when it changes tier (section 6.5). Not needed until the first Cohort-only capability is built.
 
 The 12 decisions in section 12 of the requirements are still open.
 
