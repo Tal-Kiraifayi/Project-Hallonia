@@ -219,6 +219,8 @@ A second mode of the same plugin. Everyone who joins gets one companion, "Ranger
 3. In an unmodded Minecraft 26.3 client: Multiplayer, Direct Connection, `localhost:25598`.
 4. Type `stop` in the server window when done.
 
+**The world.** The demo runs in the [standard test world](test-world/README.md): flat ground, a yard at the spawn with a crafting table, a furnace, beds and trees, 13 trade buildings each with its villager, and a town. With the server stopped, `bash test-world/make-test-world.sh server` builds it, checks it and resets it; an older `demo` world is moved aside, not deleted.
+
 In demo mode the plugin makes everyone who joins an operator, so `/time set night` and `/gamemode creative` work. Do not copy that outside a throwaway local server.
 
 The demo world starts on peaceful difficulty every time the server starts, so nothing attacks while you look. `/companion mob <type>` switches it to easy, because peaceful removes monsters as they spawn. `/difficulty peaceful` clears them again, and `/difficulty normal` or `hard` are there for a harder fight.
