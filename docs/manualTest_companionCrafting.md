@@ -1,0 +1,144 @@
+# Manual test plan: companion crafting and smelting
+
+What a person has to check by joining a server with an unmodded Minecraft client. The headless checks prove what the server does with a pack, a crafting table and a furnace. They cannot click a trade screen, and they cannot see what a client draws, so this plan covers that part.
+
+- **Covers:** one companion on Paper asked to make things: the request screen (the game's trade screen, repurposed), crafting from its pack, crafting at a crafting table, smelting in a furnace, and the fuel it chooses.
+- **Test rig:** the visual demo in the Paper body spike ([how to run it](../spikes/body-paper/README.md#visual-demo)). The companion is called "Ranger".
+- **Does not cover:** NeoForge (no demo there), gathering the wood and saplings (a separate behaviour: put the items in its pack by hand), hunger, or anything the headless checks already prove.
+- **Format:** the same as [the companion body plan](manualTest_companionBody.md), including its rules for keeping the file and its result words.
+
+## Where it stands
+
+Current build: the commit that added this file, on branch `claude/v2-crafting-0201ee`. No case has been run by a person.
+
+| Result | Cases |
+|---|---|
+| Pass | 0 |
+| Not run | 45 |
+| **Total** | **45** |
+
+**The cases that need a person most** are REQ-04 to REQ-10: how a click on the request screen reaches the server was worked out by reading Paper's code and could not be run without a client. If REQ-04 or REQ-07 fails, every other case can still be run with the `/companion craft` and `/companion smelt` commands.
+
+**This changes two cases in the companion body plan.** TRD-01 there expects "1 emerald for 3 bread": the placeholder bread trade is gone, and sneak and right-click now opens the request screen (REQ-01 here). TRD-02, making that trade, no longer applies.
+
+## What the headless checks already prove
+
+On the build above, 61 of 65 checks pass; the other 4 are the known gaps of the body spike. The 15 below are the crafting ones. A headless pass shows what the server does. It does not change a case's result here.
+
+| Check | What it proves | Cases it backs |
+|---|---|---|
+| `craft_own_grid` | 3 oak logs, no crafting table: asked for 8 planks, made 8 from 2 logs one tick later, 1 log left | CRF-01 |
+| `craft_table_missing` | 3 planks and 2 sticks, no table: a wooden pickaxe is refused, pack unchanged, owner told once | CRF-03 |
+| `craft_at_table` | The same pack with a table 5.8 blocks away: walked there in 20 ticks, crafted 1.99 blocks from it | CRF-02, REQ-14 |
+| `craft_intermediate` | 1 oak log, asked for 4 sticks: 4 planks first, then 4 sticks, 2 planks left | CRF-05 |
+| `craft_two_levels` | 2 oak logs and a table, asked for a wooden pickaxe: planks, sticks, planks, pickaxe | CRF-05 |
+| `craft_missing_ingredient` | 5 cobblestone, asked for a stick: refused with "it needs 2 more planks of any kind" | CRF-06 |
+| `craft_full_pack` | A pack with no free slot: 4 planks refused, pack unchanged | CRF-07 |
+| `fuel_rule_order` | The order charcoal, saplings and leaf litter, planks, logs; coal, sticks and planks that do not burn are never picked | FUE-01 to FUE-03 |
+| `smelt_charcoal` | 3 oak logs in a real furnace: 1 plank lit it at tick 19, the first charcoal went in as fuel at tick 319, done at tick 419 with 1 charcoal and 3 planks in the pack | SML-01 |
+| `smelt_charcoal_owner_rule` | The same with the fuel order exactly as the owner gave it: a log lit the furnace, then the first charcoal | FUE-04 |
+| `smelt_kindling_first` | 2 logs and 2 saplings: both saplings burnt first, then the first charcoal | FUE-01 |
+| `smelt_no_furnace` | No furnace in reach: refused, pack unchanged | SML-05 |
+| `smelt_single_log` | One log cannot be both fuel and charcoal: refused, the log is still a log | SML-07 |
+| `request_menu` | Pack of 2 oak logs, owner carrying 1 coal and 1 stick: the list is planks, charcoal, torch; choosing planks makes them; coal and stick handed over become torches, and the 4 spare sticks stay in the trade slots | REQ-01, REQ-04, REQ-07, REQ-09 |
+| `request_list_rules` | A recipe with three kinds of ingredient lists all three in its tooltip; three kinds cannot be handed over; nothing is asked of the owner when the pack has no room | REQ-11, REQ-12 |
+
+`smelt_45_spruce_logs`, the owner's own example, takes seven and a half minutes and runs only when asked for (`-Dhallonia.spike.long=true`). It passed once on this build, 62 of 66 with it included; its numbers are in the note on SML-01.
+
+## Setup
+
+1. [Build the plugin](../spikes/body-paper/README.md#how-to-run) and [start the demo server](../spikes/body-paper/README.md#visual-demo). Note the commit you built from.
+2. Join from an unmodded Minecraft 26.3 client. Ranger appears in front of you with an iron kit and 8 bread.
+3. Give yourself what the cases use: `/give @s oak_log 16`, `/give @s spruce_log 45`, `/give @s crafting_table`, `/give @s furnace`, `/give @s coal 4`, `/give @s stick 5`, `/give @s oak_sapling 4`, `/give @s raw_iron 2`.
+4. Items reach Ranger through its pack: right-click it and move them into the top four rows.
+
+Commands used here:
+
+| Command | What it does |
+|---|---|
+| Sneak and right-click Ranger, or `/companion trade` | Opens the request screen |
+| Right-click Ranger, or `/companion pack` | Opens its pack |
+| `/companion craft <item> [count]` | Asks for an item by its game id, for example `/companion craft stick 4`. Count 1 if left out. |
+| `/companion smelt <item> [count]` | Asks for what comes out of the furnace, for example `/companion smelt charcoal`. Everything it holds if the count is left out. |
+| `/companion follow`, `/companion hold` | A new order. It ends whatever Ranger was making. |
+
+Evidence: the server log records every step as `SPIKE|demo|Ranger|...` lines, for example `crafted 4 oak_planks from 1 oak_log`, `fuel: 1 oak_planks`, `put 2 oak_log in the furnace`, `smelted 2 charcoal, fuel used: 1 oak_planks, then 1 charcoal`, `cannot craft stick: it needs 2 more planks of any kind`. Ranger tells you the outcome in chat as well. Screenshots show the tester's player name, so they stay on the tester's machine and out of this repository.
+
+## Cases
+
+"Req" points at a decision in [the proposal](v1-companion-proposal.md) section 2 (`D-x`) or at its section 4.1.
+
+### Request screen
+
+| ID | Case | Steps | Expected | Req | Result | Build | Note |
+|---|---|---|---|---|---|---|---|
+| REQ-01 | The list | Put 2 oak logs in Ranger's pack. Empty your own inventory. Sneak and right-click Ranger. | A trade screen titled "Ranger can make" with two lines: 1 oak log for 4 oak planks, and 2 oak logs for 2 charcoal | D-12 | Not run | | The list itself is checked headless (`request_menu`). |
+| REQ-02 | Nothing to offer | With only its kit and bread in the pack and your own inventory empty, sneak and right-click | No screen opens. Chat says Ranger can make nothing yet and what to put in its pack. | D-12 | Not run | | |
+| REQ-03 | Tooltip | As REQ-01. Hover over the planks on the right of the first line, then over the charcoal. | Planks: "Uses from its pack: 1 oak_log", "Choose this line to ask for it". Charcoal: "Smelts all it holds: 2 oak_log", "Choose this line to ask for it", "In a furnace within 8 blocks". | 4.1 | Not run | | The game draws a tooltip for the price and the result of each line (read from the 26.1.2 client code). |
+| REQ-04 | Choosing a line is the request | As REQ-01. Click the oak planks line. | The screen closes. Chat: "Ranger crafted 4 oak_planks from 1 oak_log. Look in its pack." Its pack holds 4 oak planks and 1 oak log. | D-12 | Not run | | The click reaches the plugin as a trade-select event. Read from Paper's code; never run. |
+| REQ-05 | Your items are left alone | Carry oak logs yourself. Open the screen, click the oak planks line. | As REQ-04, and you still have every log you carried. No item is left on your cursor or shown in the trade slots. | D-12 | Not run | | The client moves your logs into the trade slots before the server answers; the server then puts that right. Worth a close look. |
+| REQ-06 | A line that needs your items | Pack: 2 oak logs. Carry 1 coal and 5 sticks. Open the screen. Hover the torch line's result, then click the line. | A third line: 1 coal and 1 stick for 4 torches. Tooltip: "Needs from you: 1 coal, 1 stick", "Choose this line, then click the result to hand them over". After the click your coal and sticks sit in the two trade slots and torches show in the result slot. Nothing has been made yet. | D-12 | Not run | | |
+| REQ-07 | Handing over | Continue from REQ-06: click the torches in the result slot. | You get no torches. The screen closes. Chat: "Ranger crafted 4 torch from 1 coal, 1 stick. Look in its pack." The pack holds 4 torches. | D-12 | Not run | | Server side checked headless with a stand-in for the trade slots (`request_menu`). |
+| REQ-08 | Shift-click hands over too | As REQ-06, then shift-click the result | As REQ-07. No torch reaches your inventory. | D-12 | Not run | | |
+| REQ-09 | Spare items come back | After REQ-07, look at your inventory | 4 sticks are back with you; the coal is gone | D-12 | Not run | | The game returns what is left in the trade slots when the screen closes. |
+| REQ-10 | Changing your mind | As REQ-06, then press Esc instead of clicking the result | The coal and sticks are back in your inventory. Nothing was made. | D-12 | Not run | | |
+| REQ-11 | Three kinds of ingredient | Pack: 1 brown mushroom, 1 spider eye, 1 sugar. Open the screen, hover the result, click the line. | One line for a fermented spider eye, showing two of the three ingredients. The tooltip lists all three. Clicking it makes one. | 4.1 | Not run | | A trade line has room for two kinds. Listing checked headless (`request_list_rules`). |
+| REQ-12 | Three kinds from you | Carry the three items of REQ-11 yourself, with none in the pack. Open the screen. | No line for a fermented spider eye: the screen has two trade slots. Put the items in the pack instead. | 4.1 | Not run | | A known limit of the vanilla screen. |
+| REQ-13 | Nothing can be bought | As REQ-01. Without choosing a line, drag an oak log of your own into the left trade slot. If planks show as a result, click them. | You get no planks and keep your log | D-12 | Not run | | |
+| REQ-14 | A line that needs a table | Pack: 3 oak planks, 2 sticks. Place a crafting table within 8 blocks. Open the screen, hover the wooden pickaxe, click its line. | Tooltip ends "At a crafting table within 8 blocks". The screen closes, Ranger walks to the table, and chat reports the pickaxe. | D-12 | Not run | | |
+| REQ-15 | By command | `/companion trade` | The same screen as sneak and right-click | | Not run | | |
+
+### Crafting
+
+| ID | Case | Steps | Expected | Req | Result | Build | Note |
+|---|---|---|---|---|---|---|---|
+| CRF-01 | From the pack, no table | Pack: 3 oak logs. No crafting table near. `/companion craft oak_planks 8` | Chat: "Ranger crafted 8 oak_planks from 2 oak_log. Look in its pack." One arm swing. The pack holds 8 planks and 1 log. | D-12 | Not run | | |
+| CRF-02 | At a crafting table | Pack: 3 oak planks, 2 sticks. Place a table 5 or 6 blocks from Ranger. `/companion craft wooden_pickaxe` | It walks to the table, stops within 2 blocks facing it, swings its arm once, and chat reports the pickaxe "at the crafting table". Then it follows you again. | D-12 | Not run | | How the walk and the swing look is the part nobody has seen. |
+| CRF-03 | No table in reach | As CRF-02 with no table placed | Chat: "Ranger cannot craft wooden_pickaxe: it needs a crafting table within 8 blocks." It does not move. The pack is unchanged. | D-12 | Not run | | |
+| CRF-04 | Table too far | As CRF-02 with the table 12 blocks away | The same refusal as CRF-03 | D-12 | Not run | | The reach is 8 blocks, as for a bed. Proposed, for the owner to confirm. |
+| CRF-05 | Needed items are made first | Pack: 1 oak log. `/companion craft stick 4` | The log line `crafted 4 oak_planks from 1 oak_log on the way to stick`, then chat reports 4 sticks. The pack holds 4 sticks and 2 planks. | D-12 | Not run | | |
+| CRF-06 | Missing ingredient | Pack: no planks or logs. `/companion craft stick` | Chat: "Ranger cannot craft stick: it needs 2 more planks of any kind." | D-12 | Not run | | |
+| CRF-07 | No room | Fill every slot of the top four rows, one of them with 2 oak logs. `/companion craft oak_planks` | Chat: "Ranger cannot craft oak_planks: its pack has no room for 4 oak_planks." The pack is unchanged. | D-12 | Not run | | |
+| CRF-08 | Table broken on the way | As CRF-02, and break the table while Ranger walks to it | Chat: "Ranger cannot craft wooden_pickaxe: the crafting table is gone." The pack is unchanged. | | Not run | | |
+| CRF-09 | A fight comes first | As CRF-02 on easy difficulty, with `/companion mob zombie` while it walks | It fights the zombie, then goes back to the table and crafts | | Not run | | An errand is paused, not ended, by a fight. |
+| CRF-10 | A new order ends it | As CRF-02, and `/companion follow` while it walks | It turns back to you. The log says `errand ended early`. The pack is unchanged. | | Not run | | |
+| CRF-11 | Wrong words | `/companion craft`, `/companion craft nosuchitem`, `/companion craft stick 999` | Three plain chat answers: how to use the command, "The game has no item called nosuchitem.", and the allowed count | | Not run | | |
+| CRF-12 | Worn items are not ingredients | Pack: only its kit and bread. `/companion craft stick` | Refused as CRF-06. It still wears its kit and holds its sword and shield. | D-12 | Not run | | It crafts from the top four rows only. |
+
+### Smelting
+
+| ID | Case | Steps | Expected | Req | Result | Build | Note |
+|---|---|---|---|---|---|---|---|
+| SML-01 | The owner's example | Pack: 45 spruce logs. Place a furnace within 8 blocks. Open the request screen and click the charcoal line. | The furnace's own screen opens for you. Ranger walks to the furnace. One spruce plank goes in as fuel and 44 logs to be cooked. After 10 seconds the first charcoal is done; at 15 seconds the plank is spent and a charcoal takes its place. About seven and a half minutes later chat says: "Ranger smelted 44 charcoal, fuel used: 1 spruce_planks, then 6 charcoal. Look in its pack." The pack holds 38 charcoal and 3 spruce planks. | D-12 | Not run | | Server side: the long headless check `smelt_45_spruce_logs` passed with these numbers. The plank went in at tick 19, charcoal at ticks 319, 1919, 3519, 5119, 6719 and 8319, and it finished at tick 8819. |
+| SML-02 | The furnace screen | During SML-01, watch the furnace screen | Logs, fuel and the flame behave as in any furnace. Charcoal leaves the result slot as Ranger takes it. | D-12 | Not run | | An unmodded client cannot show Ranger's pack on the same screen; see SML-03 and SML-04 for what you can do from it. |
+| SML-03 | Adding your own material | During a smelt, put spruce logs of your own on the stack in the furnace | They are cooked too, and Ranger takes that charcoal into its pack | D-12 | Not run | | |
+| SML-04 | Your fuel is used first | Before the fire runs low, put coal of your own in the fuel slot | Ranger adds no fuel while that slot holds something | D-12 | Not run | | |
+| SML-05 | No furnace in reach | Pack: 3 oak logs. No furnace near. `/companion smelt charcoal` | Chat: "Ranger cannot smelt charcoal: it needs a furnace within 8 blocks." | D-12 | Not run | | |
+| SML-06 | Furnace in use | Put raw iron in a furnace yourself, then `/companion smelt charcoal` with logs in the pack | It walks there, then chat: "Ranger cannot smelt charcoal: the furnace is in use for something else." Your iron is untouched. | | Not run | | |
+| SML-07 | One log only | Pack: 1 oak log and no other fuel. `/companion smelt charcoal` | Refused: it has no fuel left. The log is still a log in the pack. | 4.1 | Not run | | |
+| SML-08 | A count | Pack: 6 oak logs. `/companion smelt charcoal 2` | It puts 2 logs in the furnace and reports 2 charcoal | | Not run | | The first charcoal fuels the second, so 1 is left in the pack, with 3 planks and 3 logs. |
+| SML-09 | Something that is not wood | Pack: 2 raw iron, 1 oak log. `/companion smelt iron_ingot` | 2 iron ingots, "fuel used: 2 oak_planks" | D-12 | Not run | | |
+| SML-10 | It stays at the furnace | Walk 10 blocks away during a smelt | Ranger stays at the furnace, facing it, and swings its arm when it loads or takes something. It follows you again when it has finished. | | Not run | | Whether it should break off when you walk far away is open; see the report. |
+| SML-11 | A fight during a smelt | On easy difficulty, `/companion mob zombie` during a smelt | It fights, then walks back to the furnace and carries on. The furnace kept cooking meanwhile. | | Not run | | |
+| SML-12 | A new order ends it | `/companion follow` during a smelt | It comes back to you. What is in the furnace stays in the furnace for you to take. | | Not run | | |
+| SML-13 | Furnace broken during a smelt | Break the furnace during a smelt | Chat: "Ranger cannot smelt charcoal: the furnace is gone." The furnace drops what it held, as it does for anyone. | | Not run | | |
+| SML-14 | The furnace screen from a distance | In SML-01, stand more than 8 blocks from the furnace when you click the line | The furnace screen still opens and stays open | D-12 | Not run | | Expected from reading the server code; never run. |
+
+### Fuel
+
+| ID | Case | Steps | Expected | Req | Result | Build | Note |
+|---|---|---|---|---|---|---|---|
+| FUE-01 | Saplings before logs | Pack: 2 oak logs, 2 oak saplings. `/companion smelt charcoal` | "fuel used: 2 oak_sapling, then 1 charcoal". No log is burnt. | 4.1 | Not run | | |
+| FUE-02 | Charcoal first | Pack: 1 charcoal, 4 oak saplings, 4 oak logs. `/companion smelt charcoal` | "fuel used: 1 charcoal". The saplings are untouched. | 4.1 | Not run | | |
+| FUE-03 | Coal is never burnt | Pack: 2 raw iron, 4 coal, no wood. `/companion smelt iron_ingot` | Refused: it has no fuel left, and the message names what it burns. The coal and the iron are in the pack. | 4.1 | Not run | | The owner's rule names charcoal, saplings, leaf litter and logs. Leaving coal alone is proposed, for the owner to confirm. |
+| FUE-04 | Planks before logs | Pack: 3 oak logs. `/companion smelt charcoal` | The log says `crafted 4 oak_planks from 1 oak_log for fuel`. "fuel used: 1 oak_planks, then 1 charcoal". The pack ends with 1 charcoal and 3 planks. | 4.1 | Not run | | The refinement proposed in section 4.1. With the order exactly as the owner gave it, a whole log is burnt and no planks are left (`smelt_charcoal_owner_rule`). |
+
+## Open issues
+
+None yet: nothing has been run by a person.
+
+## Run log
+
+| # | Date | Build | Tester | What was run | Outcome |
+|---|---|---|---|---|---|
+| 1 | | | | Not run yet. Start with REQ-01, REQ-04, REQ-06 and REQ-07, then SML-01. | |
