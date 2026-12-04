@@ -63,6 +63,8 @@ Terms used here:
 | 15 | Who sets a tier's profile: both sides, split by what the setting affects. Which tiers and abilities are enabled (Cohort against Minion) is set on the server, so the server's operator sets the standard and can limit or cap involvement. Customisation of the more advanced Cohort roles, and of Auto roles, is likely needed on the client side. Detail in section 6.5. | Confirmed for the server side. The client side is "likely". Decision 16 says what each side means. | Owner, 2026-12-03: "I suspect it'll have to be both if there are defaults that are client impacting versus server-side impacting. Now, to be specific to the prior item we were discussing, which is cohort versus minion enablement, that would be server-side set, so that way the standard is set by the server's operator. Because this will be open source, we want server operators to be able to limit or cap involvement as needed, but at the same time, we will likely need to do customization on the client side for some of the more customizable and more advanced cohort and even auto roles." |
 | 16 | Terms: "client side" means the end user, the player, and their side of the equation. "Server side" means the server operator and their side of management and operations. This is the traditional client and server model, and the words name whose side something is on, not a piece of software. | Confirmed | Owner, 2026-12-03: "In accordance with the traditional client and server model, when I'm saying client side, I am talking about the end user player and their side of the equation. When I'm talking server side, I'm talking about the server operator and their side of the management and operations." |
 | 17 | Client-side customisation by tier: Minion needs none. Cohort does: as a player selects more advanced features they program in their preferences, in the way of old World of Warcraft macros. Auto has a configuration template, which is the instruction set the AI follows when it plays as a full player companion. Detail in section 6.5. | Confirmed. The format of the preferences and of the template is Open. | Owner, 2026-12-03: "as you get more selections to more advanced features, you're going to need to program in your preferences, similar to old school World of Warcraft macros. And that's why there will be client-side customization at that point. Minion should have no customization needs, but cohort will, and auto will most definitely have a configuration template of some variety, because of the fact that we'll want that in place so that there's an instruction set for the AI to follow when it's trying to be a full-on player companion in that mode." |
+| 18 | Setup by tier. Minion is a completely standardised set of heuristics and programmability: it needs a properly installed plugin and a thin client on the client side for the bare functionality, and no other configuration. Cohort needs a configuration file that is proper and valid and matches what the player's account is enabled for on the server. Detail in section 6.5. | Confirmed. What the thin client consists of is Proposed (section 6.5). | Owner, 2026-12-03: "the minion tier would be completely a standardized set of heuristics, programmability, and would be completely manageable just as a properly installed plugin and a corresponding thin client on the client side for the bare functionality that's required, but no additional configuration. When it comes to using the cohort level, they would have to have a configuration file that actually has a proper and valid configuration that matches what their account is enabled for on the server." |
+| 19 | Access. Hallonia is an open and free implementation where everybody brings their own AI to power it. A server can allow anyone to use Minion, Cohort or Auto, or turn that use on or off with a player whitelist. The whitelist can be a V3 implementation and must be on the roadmap. A community-funded portion may come later. Detail in sections 4.2 and 6.5. | Confirmed: open and free, bring your own AI, and the whitelist on the roadmap for V3. The community-funded portion is "may" and "eventually", and is Open. | Owner, 2026-12-03: "we will offer an option to either allow anyone to use the service of the minion cohort or auto, a open and free implementation where everybody brings their own AI to power it, but there may be a community funded portion that we eventually release that would involve community contributions to be getting a small amount of resources on the gaming colo to empower them to be able to have their own running and such arrangements. And so we want the ability to turn on or off the ability to use this by having a player whitelist if necessary. And that can be a V3 implementation, but it needs to be on the roadmap." |
 
 ## 3. Vision against research
 
@@ -154,6 +156,18 @@ Limits of the vanilla screens that this design has to work within (Open, for a V
 The limits are Hallonia's maximum. An AI app may allow fewer sessions at once than 5 (section 7).
 
 `/hero` is a placeholder command name. The product name is still open (decision 11 in the requirements).
+
+### 4.2 Access on the roadmap (decision 19)
+
+| Item | What it is | When | Status |
+|---|---|---|---|
+| Open and free, bring your own AI | Anyone on a server may use Minion, Cohort or Auto, each powered by their own AI app and plan. This is the default. | From V1 | Confirmed |
+| Player whitelist | The operator can turn the use of Hallonia on or off per player | V3 | Confirmed for the roadmap |
+| Community-funded portion | Community contributions pay for a small amount of resources on the gaming colo | "Eventually" | Open |
+
+- **Whitelist, how (Proposed):** build it on each platform's own permission system, so an operator manages it with the permission tools they already run, and add a list of Hallonia's own only if that falls short. Off by default, which keeps the open option. It should be able to name a tier, so a player can be allowed Minion and not Cohort. Not checked on NeoForge.
+- **Until V3:** an operator's controls are the server-wide tier switch (decision 15) and the cap per owner (O-10).
+- **Community-funded portion, a reading and a risk:** the owner's words are in decision 19. One reading (hypothesis): contributions pay for a share of computing on the colo so that players can run companions there. If that computing is the AI itself, the provider rules in section 3.1 apply: an operator may not offer AI to other players on a subscription, and Hallonia never handles AI credentials (O-07). Routes that could fit are a model hosted on the colo, or a provider's pay-per-use service under its commercial terms. Neither has been checked. No design work is planned until the owner takes this up.
 
 ## 5. How it works end to end
 
@@ -314,6 +328,21 @@ Each extension is a capability attached to the same companion object, and the mo
 
   - **Open, where a Cohort preference runs:** a World of Warcraft macro is a fixed list of steps the game runs with no judgement. If Cohort preferences work that way, the game can run them with no AI call, which costs none of the owner's AI allowance (B-05). If they are instructions the AI reads, each use costs a decision. The first is recommended where a preference is a fixed rule ("eat below 8 health", "never use the golden apple"), and the second where it needs judgement. Undecided.
   - **Fit with the requirements:** the Auto template fits A-07, which gives Auto a sustained reasoning conversation in place of single orders, and its detail waits for V3 with the rest of Auto (A-05). A Cohort's preferences would sit in or beside its bot profile (P-04).
+
+**Setup and access by tier (decisions 18 and 19):**
+
+| Tier | Server side | Client side | Status |
+|---|---|---|---|
+| Minion | The plugin, properly installed. A standard set of heuristics, the same for everyone. | A thin client for the bare functionality. No configuration. | Confirmed |
+| Cohort | The player's account is enabled for Cohort and for a set of abilities | The thin client, plus a configuration file that is valid and matches what the account is enabled for | Confirmed |
+| Auto | The player's account is enabled for Auto | The thin client, plus the configuration template (decision 17) | Template Confirmed. The rest is Proposed, by the same rule as Cohort. |
+
+- **What the thin client is (Proposed):** the smallest piece of software on the player's side. In the design as it stands that is the Hallonia plugin in the player's AI app with its local bridge, installed once (section 5.1, step 1). It is not a change to the player's Minecraft game, so G-03 holds and unmodded game clients still join. The owner has not confirmed this reading.
+- **Three layers, each only narrowing the one above (Proposed):** the server's standard (decision 15), then what the account is enabled for, then the player's configuration file.
+- **Checking a Cohort's configuration (Proposed):** the server checks the file when a session starts. A file that is malformed, or that asks for an ability the account is not enabled for, is refused with a message naming the problem. Refusing is recommended over quietly dropping the ability, because a companion that does less than its file says is harder to diagnose than one that does not start. This adds an error case to X-04.
+- **Enablement per account before the whitelist exists (Proposed):** until V3, every account on a server is enabled for whatever that server's standard allows. The check above is then against the server's standard. Per-player enablement arrives with the whitelist.
+- **Player whitelist (Confirmed for the roadmap, V3):** see section 4.2.
+- **Community-funded portion (Open):** see section 4.2.
 
   - **Order of authority (Proposed):** the server's standard is a ceiling. Anything set on the client side can narrow or shape what a companion does within it, and cannot unlock what the operator switched off. The server enforces it, because the server is the only side an operator controls.
   - **Fit with the requirements:** this sits beside the operator's cap per owner (O-10) and belongs in the same settings.
@@ -482,6 +511,8 @@ If spike 4 fails, the mannequin body cannot meet the mob requirement and option 
 9. **Guard:** B-05 lists guard beside follow and hold, and it is not in the owner's V1 list (section 4.1). V1 or later?
 10. **Return after death:** where and when does a companion come back? The demo's placeholder: beside its owner, 5 seconds after dying or later, once its owner is alive and no monster is within 10 blocks of them.
 11. **Tier abilities (deferred by the owner, decision 14):** which features, capabilities and roles each tier's configuration profile opens, and what a companion keeps when it changes tier (section 6.5). Who sets the profiles is answered by decisions 15 and 16. Not needed until the first Cohort-only capability is built.
+12. **Thin client (decision 18):** is the thin client the Hallonia plugin in the player's AI app with its local bridge, as section 6.5 reads it? If it means software in the player's Minecraft game, G-03 has to change.
+13. **Community-funded portion (decision 19):** what the contributions pay for and who may use it (section 4.2). Not needed before the whitelist in V3.
 
 The 12 decisions in section 12 of the requirements are still open.
 
@@ -497,7 +528,10 @@ Nothing in the requirements file has been changed. If this proposal is accepted,
 | E-01, E-06 | First order list is `FOLLOW`, `HOLD`, `GUARD_HERE`, `NO_CHANGE`. |
 | B-04 | Add: a companion has a player-style inventory, armour and item use, and reuses existing game systems where possible. |
 | O-06, P-07 | Add what happens to a companion's items at logout, once decided. |
-| Section 9 and section 10 | No change. The limits and build order in M-01 to M-04 and C-01 to C-03 stand. |
+| Section 9 and section 10 | The limits and build order in M-01 to M-04 and C-01 to C-03 stand. The roadmap's V3 row gains the player whitelist (decision 19). |
+| O-10 | Add beside it: the operator sets which tiers and abilities are enabled (decision 15), and from V3 can turn use on or off per player with a whitelist (decision 19). |
+| C-01, P-04 | Add: a Cohort needs a valid configuration file that matches what the player's account is enabled for (decision 18). A Minion needs none. |
+| X-04 | Add the error case: Cohort configuration invalid, or asks for an ability the account is not enabled for. |
 
 ## 12. Sources
 
