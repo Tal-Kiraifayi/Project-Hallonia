@@ -1,9 +1,10 @@
 package dev.hallonia.spike.paper;
 
 import io.papermc.paper.datacomponent.DataComponentTypes;
-import io.papermc.paper.datacomponent.item.FoodProperties;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.function.Predicate;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -24,6 +25,12 @@ import org.bukkit.persistence.PersistentDataType;
  * pane that says what goes there. Markers are not items: they never leave the screen and the body never
  * wears one.
  *
+ * <p>A mannequin has no hunger bar, so the last slot of the worn row is a gauge: a marker whose count is
+ * the companion's food level.
+ *
+ * @platform.paper hunger-gauge: A marker item in the pack screen, renamed and recounted when the food level
+ *     changes. Tested for the item; not yet seen in a client.
+ * @platform.neoforge hunger-gauge: The same slot in the chest menu's container. Not built.
  * @platform.paper pack-screen: Bukkit.createInventory with this class as the holder; clicks arrive as
  *     inventory events (see DemoMode). Seen in a client.
  * @platform.neoforge pack-screen: A SimpleContainer shown through one of the game's chest menus, with the
@@ -69,15 +76,22 @@ final class CompanionPack implements InventoryHolder {
     private static final int SIZE = 45;
     private static final int STORAGE_SLOTS = 36;
     private static final int RATION_PIECES = 8;
-    private static final List<Integer> FILLER_SLOTS = List.of(42, 43, 44);
+    private static final List<Integer> FILLER_SLOTS = List.of(42, 43);
+    static final int HUNGER_GAUGE_SLOT = 44;
     private static final NamespacedKey MARKER = new NamespacedKey("hallonia_spike", "marker");
 
+    /** What the hunger gauge shows; saturation to one decimal place, as it is written. */
+    private record GaugeReading(int foodLevel, int saturationTenths, boolean hungerEffect) {
+    }
+
     private final Inventory inventory;
+    private GaugeReading gaugeShown;
 
     CompanionPack(String companionName) {
         inventory = Bukkit.createInventory(this, SIZE, Component.text(companionName + "'s pack"));
         ItemStack filler = marker(Material.GRAY_STAINED_GLASS_PANE, "Worn and held items are in this row");
         FILLER_SLOTS.forEach(slot -> inventory.setItem(slot, filler));
+        showHunger(HungerRules.MAX_FOOD, HungerRules.START_SATURATION, false);
         markEmptySlots();
     }
 
@@ -148,22 +162,37 @@ final class CompanionPack implements InventoryHolder {
     }
 
     /**
-     * One piece of the first food in the pack that would not be wasted on this much missing health,
-     * or null if there is none. The piece stays in the pack until it has been eaten.
+     * One piece of the first food in the pack that the companion wants now, or null if there is none.
+     * The piece stays in the pack until it has been eaten.
+     *
+     * @platform.paper food-values: item.getData(DataComponentTypes.FOOD) gives the item's own nutrition,
+     *     saturation and "can always eat". Tested.
+     * @platform.neoforge food-values: stack.get(DataComponents.FOOD), the same record. Not built.
      */
-    ItemStack foodFor(double missingHealth) {
+    ItemStack firstFood(Predicate<ItemStack> wanted) {
         for (int slot = 0; slot < STORAGE_SLOTS; slot++) {
             ItemStack item = inventory.getItem(slot);
-            if (item != null && nutrition(item) > 0 && nutrition(item) <= missingHealth) {
+            if (item != null && item.hasData(DataComponentTypes.FOOD) && wanted.test(item)) {
                 return item.asOne();
             }
         }
         return null;
     }
 
-    static int nutrition(ItemStack item) {
-        FoodProperties food = item.getData(DataComponentTypes.FOOD);
-        return food == null ? 0 : food.nutrition();
+    /** Shows the food level as the count of the gauge item, which turns to rotten flesh under the Hunger effect. */
+    void showHunger(int foodLevel, float saturation, boolean hungerEffect) {
+        GaugeReading reading = new GaugeReading(foodLevel, Math.round(saturation * 10.0F), hungerEffect);
+        if (reading.equals(gaugeShown)) {
+            return;
+        }
+        gaugeShown = reading;
+        String name = String.format(Locale.ROOT, "Food %d of %d", foodLevel, HungerRules.MAX_FOOD);
+        String detail = String.format(Locale.ROOT, "Saturation %.1f%s%s", saturation,
+                foodLevel <= HungerRules.SPRINT_LEVEL ? ", too hungry to sprint" : "", hungerEffect ? ", Hunger effect" : "");
+        ItemStack gauge = marker(hungerEffect ? Material.ROTTEN_FLESH : Material.COOKED_CHICKEN, name);
+        gauge.editMeta(meta -> meta.lore(List.of(Component.text(detail))));
+        gauge.setAmount(Math.max(1, foodLevel));
+        inventory.setItem(HUNGER_GAUGE_SLOT, gauge);
     }
 
     /** Puts the worn and held items on the body. */

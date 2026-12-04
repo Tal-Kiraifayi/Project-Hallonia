@@ -1084,10 +1084,15 @@ final class Checks {
         }
     }
 
-    /** The demo's own eating rule, without a client: a hurt companion eats from its pack until food would be wasted. */
+    /**
+     * The demo's own eating rule, without a client. Rewritten for V2: a meal gives food level and saturation
+     * to the companion's hunger, and no health. Healing is hunger's job now (see HungerChecks).
+     */
     private static final class DemoMeal implements Check {
         private static final double HEALTH_AT_START = 9.0;
+        private static final int FOOD_AT_START = 12;
         private final List<String> said = new ArrayList<>();
+        private final Hunger hunger = new Hunger();
         private Mannequin body;
         private CompanionPack pack;
         private Meal meal;
@@ -1099,7 +1104,8 @@ final class Checks {
 
         @Override
         public String claim() {
-            return "The demo companion at 9 of 20 health eats two of its 8 bread, gets 5 health back from each, stops, and holds its sword again";
+            return "The demo companion, hurt and at 12 of 20 food, eats two of its 8 bread: its food level goes to 20 and its saturation to 12, "
+                    + "the meals themselves give no health, and it stops and holds its sword again";
         }
 
         @Override
@@ -1114,7 +1120,8 @@ final class Checks {
             pack.giveIronKit();
             pack.giveRations();
             pack.dress(body);
-            meal = new Meal(pack, said::add);
+            hunger.set(FOOD_AT_START, 0.0F);
+            meal = new Meal(pack, hunger, said::add);
             body.setHealth(HEALTH_AT_START);
         }
 
@@ -1126,8 +1133,11 @@ final class Checks {
             }
             int breadLeft = pack.getInventory().all(Material.BREAD).values().stream().mapToInt(ItemStack::getAmount).sum();
             Material held = body.getEquipment().getItemInMainHand().getType();
-            String detail = fmt("health %.1f, bread left %d, holding %s; log: %s", body.getHealth(), breadLeft, held, String.join(" / ", said));
-            return body.getHealth() == 19.0 && breadLeft == 6 && held == Material.IRON_SWORD ? Outcome.pass(detail) : Outcome.fail(detail);
+            String detail = fmt("food %d of 20, saturation %.1f, health %.1f, bread left %d, holding %s; log: %s",
+                    hunger.foodLevel(), hunger.saturation(), body.getHealth(), breadLeft, held, String.join(" / ", said));
+            boolean fed = hunger.foodLevel() == 20 && hunger.saturation() == 12.0F;
+            return fed && body.getHealth() == HEALTH_AT_START && breadLeft == 6 && held == Material.IRON_SWORD
+                    ? Outcome.pass(detail) : Outcome.fail(detail);
         }
     }
 

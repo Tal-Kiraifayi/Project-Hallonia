@@ -1,18 +1,23 @@
 package dev.hallonia.spike.paper;
 
+import java.util.function.BooleanSupplier;
 import org.bukkit.Location;
 import org.bukkit.entity.Mannequin;
 
 /**
  * Walks a mannequin after a leader the way a pet follows: stop when close, walk when further, sprint when
  * far, jump when blocked, float in water. It reports when the leader is out of reach instead of teleporting,
- * so the caller decides what "catch up" means.
+ * so the caller decides what "catch up" means. Whether it may sprint is asked each tick, so a hungry
+ * companion walks; and it says whether it is sprinting or jumping, because both cost hunger.
  *
  * @platform.paper jump-when-blocked: The API has no collision flag, so no forward progress for 5 ticks
  *     stands in for "blocked". Tested.
  * @platform.paper turn: setRotation turns the yaw and the head together; the body is turned with setBodyYaw.
  *     Seen in a client.
  * @platform.neoforge turn: setYRot, setYHeadRot and yBodyRot are set separately. Untested beyond walking.
+ * @platform.both sprint: A mannequin sprints only in the sense that it is walked at a sprinting player's
+ *     speed. The game stops a player sprinting at a food level of 6 in the client, so for a companion the
+ *     steering asks its hunger. Tested on Paper.
  */
 final class FollowSteering {
     static final double STOP_DISTANCE = 3.0;
@@ -24,12 +29,21 @@ final class FollowSteering {
     private static final int TICKS_BEFORE_BLOCKED = 5;
 
     private final Mannequin mannequin;
+    private final BooleanSupplier maySprint;
     private boolean walking;
+    private boolean sprinting;
+    private boolean jumpingObstacle;
     private int walkingTicks;
     private Location lastPosition;
 
     FollowSteering(Mannequin mannequin) {
+        this(mannequin, () -> true);
+    }
+
+    /** {@code maySprint} is asked on every tick the leader is far enough away to sprint after. */
+    FollowSteering(Mannequin mannequin, BooleanSupplier maySprint) {
         this.mannequin = mannequin;
+        this.maySprint = maySprint;
         this.lastPosition = mannequin.getLocation();
     }
 
@@ -56,10 +70,12 @@ final class FollowSteering {
         if (walking) {
             walkingTicks++;
             boolean blocked = walkingTicks > TICKS_BEFORE_BLOCKED && horizontalDistance(here, lastPosition) < NO_PROGRESS;
+            jumpingObstacle = blocked && !mannequin.isInWater();
+            sprinting = distance > SPRINT_DISTANCE && maySprint.getAsBoolean();
             mannequin.setJumping(blocked || mannequin.isInWater());
-            Walker.step(mannequin, yaw, distance > SPRINT_DISTANCE ? Walker.SPRINT_SPEED : Walker.WALK_SPEED);
+            Walker.step(mannequin, yaw, sprinting ? Walker.SPRINT_SPEED : Walker.WALK_SPEED);
         } else {
-            walkingTicks = 0;
+            standStill();
             mannequin.setJumping(mannequin.isInWater());
         }
         lastPosition = here;
@@ -70,12 +86,28 @@ final class FollowSteering {
         return walking;
     }
 
+    /** True while it is being walked at a sprinting player's speed. */
+    boolean isSprinting() {
+        return sprinting;
+    }
+
+    /** True while it is asking the body to jump because something is in its way (not to float in water). */
+    boolean isJumpingObstacle() {
+        return jumpingObstacle;
+    }
+
     /** Stands still; friction does the braking. */
     void stop() {
         walking = false;
-        walkingTicks = 0;
+        standStill();
         mannequin.setJumping(mannequin.isInWater());
         lastPosition = mannequin.getLocation();
+    }
+
+    private void standStill() {
+        walkingTicks = 0;
+        sprinting = false;
+        jumpingObstacle = false;
     }
 
     static float yawTowards(Location from, Location to) {
