@@ -9,7 +9,7 @@ What a person has to check by joining a server with an unmodded Minecraft client
 
 ## Where it stands
 
-Current build: the commit that added this file, on branch `claude/v2-crafting-0201ee`. No case has been run by a person.
+Current build: `9b7a816`, on branch `claude/v2-crafting-0201ee`. No case has been run by a person.
 
 | Result | Cases |
 |---|---|
