@@ -126,8 +126,8 @@ Screenshots show the tester's player name, so they stay on the tester's machine 
 
 | ID | Case | Steps | Expected | Req | Result | Build | Note |
 |---|---|---|---|---|---|---|---|
-| TRD-01 | Trade screen | Sneak and right-click Ranger | The vanilla trade screen titled "Ranger", offering 1 emerald for 3 bread | D-1b | Pass | b2de009 | |
-| TRD-02 | Making a trade | `/give @s emerald`, make the trade | You lose 1 emerald and gain 3 bread | D-1b | Not run | | |
+| TRD-01 | Trade screen | Sneak and right-click Ranger | The vanilla trade screen titled "Ranger", offering 1 emerald for 3 bread | D-1b | Retired | b2de009 | Retired 2026-12-04, when V2 was merged into `main`: replaced by REQ-01 onwards. On V1 it was "Pass" on `b2de009`. |
+| TRD-02 | Making a trade | `/give @s emerald`, make the trade | You lose 1 emerald and gain 3 bread | D-1b | Retired | | Retired 2026-12-04, when V2 was merged into `main`: replaced by REQ-01 onwards. On V1 it was "Not run". |
 
 ### Fighting
 
@@ -164,11 +164,11 @@ Nobody tells Ranger to block or eat; it decides from what is happening (D-7). Fo
 | SHD-07 | Arrows | `/companion mob skeleton` | Arrows from the front stop on the shield (log: "blocked"); it closes in and fights | D-4 | Not run | | New in 9a361f8. |
 | SHD-08 | Axe against the shield | `/companion mob vindicator` | For a player an axe hit knocks the shield aside for a few seconds | D-4 | Known gap | | Issue 3. The game does this for players only, so Ranger's shield stays usable. Its shield never wears down either. |
 | EAT-01 | Starts with food | Open the pack | 8 bread in the storage rows | B-04 | Not run | | New in 9a361f8. `/companion kit` gives bread again only if it has none. |
-| EAT-02 | Eats when hurt | Get it hurt by 5 health or more, then leave it with no mob near | The sword goes away, it holds bread and eats for about a second and a half, then holds the sword again. Log: "eating bread", then "ate bread, 5.0 health back" | B-04 | Not run | | New in 9a361f8. The headless checks `eat_bread` and `demo_meal` pass. Say what you see and hear while it eats: that part is unverified. |
-| EAT-03 | Stops when food would be wasted | Keep watching; open the pack afterwards | It eats again until less than 5 health is missing, then stops. One bread is gone per meal. | | Not run | | New in 9a361f8. |
+| EAT-02 | Eats when hurt | Get it hurt by 5 health or more, then leave it with no mob near | The sword goes away, it holds bread and eats for about a second and a half, then holds the sword again. Log: "eating bread", then "ate bread, 5.0 health back" | B-04 | Retired | | Retired 2026-12-04, when V2 was merged into `main`: replaced by HUN-20. On V1 it was "Not run". New in 9a361f8. The headless checks `eat_bread` and `demo_meal` pass. Say what you see and hear while it eats: that part is unverified. |
+| EAT-03 | Stops when food would be wasted | Keep watching; open the pack afterwards | It eats again until less than 5 health is missing, then stops. One bread is gone per meal. | | Retired | | Retired 2026-12-04, when V2 was merged into `main`: replaced by HUN-22. On V1 it was "Not run". New in 9a361f8. |
 | EAT-04 | A fight interrupts a meal | Spawn a mob while it is eating | It stops eating, takes its sword and fights. Log: "stopped eating". That piece of bread is still in the pack. | | Not run | | New in 9a361f8. |
 | EAT-05 | No food | Take all the bread out, get it hurt | It does not eat, and nothing else goes wrong | | Not run | | New in 9a361f8. |
-| EAT-06 | Other food | `/give @s cooked_beef 4`, put it in the pack in place of the bread, get it hurt by 8 or more | It eats the beef and gets 8.0 health back | B-04 | Not run | | New in 9a361f8. |
+| EAT-06 | Other food | `/give @s cooked_beef 4`, put it in the pack in place of the bread, get it hurt by 8 or more | It eats the beef and gets 8.0 health back | B-04 | Retired | | Retired 2026-12-04, when V2 was merged into `main`: replaced by HUN-32. On V1 it was "Not run". New in 9a361f8. |
 | EAT-07 | Eats on the move | Walk away while it is eating | It follows you and finishes the meal | | Not run | | New in 9a361f8. |
 
 ### Sleep
@@ -196,14 +196,14 @@ Ranger sleeps when you do (D-10). Beds: `/give @s red_bed 2`. Night: `/time set 
 
 ## Cases that change with V2
 
-These five cases describe the V1 build and stay as they are for run 3. On `feature/v2-behaviours` (code build `5acb658`) the behaviour is different on purpose. When V2 is merged they are marked Retired, with these cases in their place.
+These five cases described the V1 build. V2 was merged into `main` on 2026-12-04 (pull request 1, code build `64c1f4f`), where the behaviour is different on purpose. They are marked Retired in the tables above, with the cases in the last column in their place.
 
-| Case | On the V1 build | On the V2 branch | Replaced by |
+| Case | On the V1 build | Since V2 | Replaced by |
 |---|---|---|---|
 | TRD-01, TRD-02 | Sneak and right-click opens a trade: 1 emerald for 3 bread | It opens the request screen: what the companion can craft or smelt | REQ-01 onwards in [crafting](manualTest_companionCrafting.md) |
 | EAT-02, EAT-03, EAT-06 | It eats when hurt, and each meal gives health back | It eats when hungry, sooner when hurt. A meal gives food level and saturation; health comes from being well fed. | HUN-20, HUN-22, HUN-32 in [hunger](manualTest_companionHunger.md) |
 
-The V2 plans: [hunger](manualTest_companionHunger.md) (40 cases), [crafting and smelting](manualTest_companionCrafting.md) (45), [gathering](manualTest_companionGathering.md) (37). None has been run.
+The V2 plans: [hunger](manualTest_companionHunger.md) (42 cases), [crafting and smelting](manualTest_companionCrafting.md) (46), [gathering](manualTest_companionGathering.md) (39). None has been run.
 
 ## Open issues
 
