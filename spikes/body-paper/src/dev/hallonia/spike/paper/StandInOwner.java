@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import org.bukkit.Location;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Mob;
@@ -9,6 +10,7 @@ import org.bukkit.entity.Mob;
 /** An owner with no player behind it. A check changes its fields to script what a player would do. */
 final class StandInOwner implements Owner {
     private final List<String> told = new ArrayList<>();
+    private final UUID id = UUID.randomUUID();
     private Location at;
     private boolean sleeping;
     private boolean sneaking;
@@ -28,6 +30,11 @@ final class StandInOwner implements Owner {
 
     void revive() {
         dead = false;
+    }
+
+    /** The id an item this owner threw would carry. */
+    UUID id() {
+        return id;
     }
 
     /** Every chat line the companion has sent its owner. */
@@ -64,6 +71,11 @@ final class StandInOwner implements Owner {
     @Override
     public boolean isDead() {
         return dead;
+    }
+
+    @Override
+    public boolean hasId(UUID entityId) {
+        return id.equals(entityId);
     }
 
     /** No mob can be after an owner that has no body. The mobs in these checks go for the companion. */

@@ -4,6 +4,7 @@ import com.destroystokyo.paper.event.block.BlockDestroyEvent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.bukkit.Location;
@@ -20,6 +21,7 @@ import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockDropItemEvent;
+import org.bukkit.event.block.BlockPhysicsEvent;
 import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
@@ -53,6 +55,15 @@ final class GatherChecks {
                 new FetchesLogsBeforeOtherDrops(),
                 new BringsDownADropOnALeaf(),
                 new AsksBeforeItChangesABlock(),
+                new LeavesALogWall(),
+                new LeavesWhatAStrangerThrew(),
+                new HandBreaksOrRefuses("break_unbreakable_refused",
+                        "A block that cannot be broken is refused on the tick the hand touches it, and costs no hunger",
+                        Material.BEDROCK, false),
+                new HandBreaksOrRefuses("break_block_put_back",
+                        "A block that still stands after the break, here because a plugin put it back, is not reported as"
+                                + " broken and costs no hunger",
+                        Material.OAK_LOG, true),
                 new HarvestsAndReplants(),
                 new HarvestStopsWithNoRipeCrop(),
                 new HarvestStopsWhenPackFull());
@@ -1177,6 +1188,229 @@ final class GatherChecks {
         @Override
         void tidyUp(Arena arena) {
             HandlerList.unregisterAll(this);
+        }
+    }
+
+    /** A wall of the tree's own logs against its trunk, below the crown: the tree goes and the wall stays. */
+    private static final class LeavesALogWall extends GatherCheck {
+        private static final int TRUNK = 4;
+        private static final int WALL_LENGTH = 3;
+        private static final int WALL_HEIGHT = 2;
+        private final List<Block> built = new ArrayList<>();
+        private Block foot;
+
+        @Override
+        public String id() {
+            return "gather_leaves_log_wall";
+        }
+
+        @Override
+        public String claim() {
+            return "Oak logs someone built against an oak tree below its crown are not part of the tree: the demo companion"
+                    + " fells the " + TRUNK + " logs of the trunk and leaves the 6 logs of a wall and a log on the trunk's corner standing";
+        }
+
+        /** More than the trunk holds, so that it would take the built logs too if it counted them as tree. */
+        @Override
+        int wanted() {
+            return TRUNK + WALL_LENGTH * WALL_HEIGHT + 1;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            foot = plantTree(arena, TREE_DX, 0, TRUNK);
+            for (int along = 1; along <= WALL_LENGTH; along++) {
+                for (int dy = 1; dy <= WALL_HEIGHT; dy++) {
+                    build(arena, TREE_DX + along, dy, 0);
+                }
+            }
+            // Diagonally above the foot, where a leaning trunk would go on. This trunk goes straight up.
+            build(arena, TREE_DX + 1, WALL_HEIGHT, 1);
+            startCompanion(arena, OWNER_DX, 0);
+            give(Material.IRON_AXE, 1);
+            give(Material.OAK_SAPLING, 1);
+        }
+
+        private void build(Arena arena, int dx, int dy, int dz) {
+            arena.block(dx, dy, dz, Material.OAK_LOG);
+            built.add(blockAt(arena, dx, dy, dz));
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            long builtStanding = built.stream().filter(log -> log.getType() == Material.OAK_LOG).count();
+            int trunkStanding = logsStanding(foot, TRUNK);
+            int logsAsItems = inPack(Material.OAK_LOG) + lyingInArena(arena, Material.OAK_LOG);
+            String detail = Checks.fmt("%d of %d built logs still standing; %d of %d trunk logs standing; %d logs in the pack"
+                            + " and %d lying; log: %s", builtStanding, built.size(), trunkStanding, TRUNK,
+                    inPack(Material.OAK_LOG), lyingInArena(arena, Material.OAK_LOG), log());
+            return verdict(builtStanding == built.size() && trunkStanding == 0 && logsAsItems == TRUNK
+                    && timesSaid("gather stopped: " + GatherWood.Stop.NO_TREE.forLog()) == 1, detail);
+        }
+
+        @Override
+        void tidyUp(Arena arena) {
+            built.forEach(log -> log.setType(Material.AIR));
+        }
+    }
+
+    /**
+     * Spruce logs a stranger threw down by the tree, and a stick its owner threw. Logs of any kind count
+     * towards what it was asked for, so the stranger's would end the errand early if it took them.
+     */
+    private static final class LeavesWhatAStrangerThrew extends GatherCheck {
+        private static final int LOGS = 2;
+        private static final int STRANGERS_LOGS = 3;
+        private Item strangers;
+
+        @Override
+        public String id() {
+            return "gather_leaves_strangers_drop";
+        }
+
+        @Override
+        public String claim() {
+            return "The demo companion leaves alone logs that someone other than its owner threw down beside the tree and"
+                    + " does not count them; it picks up a stick its owner threw, and the logs it cut itself";
+        }
+
+        @Override
+        int wanted() {
+            return LOGS;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            plantTree(arena, TREE_DX, 0, LOGS);
+            startCompanion(arena, OWNER_DX, 0);
+            strangers = lay(arena, arena.at(TREE_DX - 1, 1, 0.0F), new ItemStack(Material.SPRUCE_LOG, STRANGERS_LOGS));
+            strangers.setThrower(UUID.randomUUID());
+            lay(arena, arena.at(TREE_DX - 1, -1, 0.0F), new ItemStack(Material.STICK)).setThrower(owner.id());
+            give(Material.IRON_AXE, 1);
+            give(Material.OAK_SAPLING, 1);
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            String detail = Checks.fmt("the stranger's %d spruce logs: %d still lying, %d in the pack; the owner's stick in the"
+                            + " pack: %d; oak logs in the pack: %d; log: %s", STRANGERS_LOGS,
+                    lyingInArena(arena, Material.SPRUCE_LOG), inPack(Material.SPRUCE_LOG), inPack(Material.STICK),
+                    inPack(Material.OAK_LOG), log());
+            return verdict(!strangers.isDead() && lyingInArena(arena, Material.SPRUCE_LOG) == STRANGERS_LOGS
+                    && inPack(Material.SPRUCE_LOG) == 0 && inPack(Material.STICK) == 1 && inPack(Material.OAK_LOG) == LOGS
+                    && stoppedFor(GatherWood.Stop.COUNT_REACHED, LOGS), detail);
+        }
+    }
+
+    /**
+     * The companion's hand sent at one block, through an errand of the check's own. With {@code putBack} a
+     * listener stands in for a plugin that puts the block back while the game is removing it.
+     */
+    private static final class HandBreaksOrRefuses extends ScriptedCompanionCheck implements Listener {
+        private static final int START_AT = 5;
+        private static final int BLOCK_DX = -2;
+        private final String id;
+        private final String claim;
+        private final Material kind;
+        private final boolean putBack;
+        private final OneBlock errand = new OneBlock();
+        private Block target;
+        private float exhaustionBefore;
+        private int timesPutBack;
+
+        /** Hits the target until the hand gives any answer but "working". */
+        private final class OneBlock implements Errand {
+            private final BlockBreaker breaker = new BlockBreaker();
+            private BlockBreaker.Result answer;
+            private int ticks;
+            private boolean busyAfterwards;
+
+            @Override
+            public String name() {
+                return "break one block";
+            }
+
+            @Override
+            public boolean tick(Worker worker) {
+                ticks++;
+                answer = breaker.isBusy() ? breaker.tick(worker) : breaker.start(worker, target);
+                busyAfterwards = breaker.isBusy();
+                return answer == BlockBreaker.Result.WORKING;
+            }
+        }
+
+        HandBreaksOrRefuses(String id, String claim, Material kind, boolean putBack) {
+            this.id = id;
+            this.claim = claim;
+            this.kind = kind;
+            this.putBack = putBack;
+        }
+
+        @Override
+        public String id() {
+            return id;
+        }
+
+        @Override
+        public String claim() {
+            return claim;
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 150;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            arena.block(BLOCK_DX, 1, 0, kind);
+            target = arena.at(BLOCK_DX, 0, 0.0F).getBlock();
+            startCompanion(arena, OWNER_DX, 0);
+            exhaustionBefore = companion.hunger().exhaustion();
+            Checks.listen(this);
+        }
+
+        /** The game raises this for the block it has just removed and for its neighbours, while it removes it. */
+        @EventHandler
+        public void onPhysics(BlockPhysicsEvent event) {
+            if (putBack && isAtOrBeside(event.getBlock()) && target.getType() != kind) {
+                target.setType(kind, false);
+                timesPutBack++;
+            }
+        }
+
+        private boolean isAtOrBeside(Block block) {
+            return block.getWorld().equals(target.getWorld())
+                    && Math.abs(block.getX() - target.getX()) + Math.abs(block.getY() - target.getY())
+                    + Math.abs(block.getZ() - target.getZ()) <= 1;
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == START_AT) {
+                companion.start(errand);
+            }
+            if (!said.contains("errand finished: " + errand.name())) {
+                return null;
+            }
+            HandlerList.unregisterAll(this);
+            float charged = companion.hunger().exhaustion() - exhaustionBefore;
+            String detail = Checks.fmt("a %s block: the hand answered %s after %d tick(s) and was busy afterwards: %b; the block"
+                            + " is now %s; put back %d time(s); exhaustion charged %.4f; said it broke something: %d time(s); log: %s",
+                    kind, errand.answer, errand.ticks, errand.busyAfterwards, target.getType(), timesPutBack, charged,
+                    timesSaid("broke "), log());
+            boolean stillStands = target.getType() == kind;
+            target.setType(Material.AIR);
+            boolean scenePlayed = putBack ? timesPutBack > 0 : errand.ticks == 1;
+            return verdict(errand.answer == BlockBreaker.Result.REFUSED && !errand.busyAfterwards && scenePlayed
+                    && stillStands && charged == 0.0F && timesSaid("broke ") == 0, detail);
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            HandlerList.unregisterAll(this);
+            target.setType(Material.AIR);
+            return Outcome.fail("the hand was still at the " + kind + " block after " + timeoutTicks() + " ticks; log: " + log());
         }
     }
 

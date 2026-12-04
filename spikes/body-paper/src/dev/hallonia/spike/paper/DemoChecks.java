@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import java.util.ArrayList;
 import java.util.List;
 import org.bukkit.Location;
 import org.bukkit.block.Block;
@@ -29,7 +30,9 @@ final class DemoChecks {
                 new MobWakesIt(),
                 new SafeReturn(),
                 new PoseFollowsOwner(),
-                new ErrandRuns());
+                new ErrandRuns(),
+                new OneThrowsOthersTick(),
+                new OperatorsOnLocalServerOnly());
     }
 
     /** A whole fight: it stands up, closes in facing the mob, keeps its shield up except to swing, and kills it. */
@@ -444,6 +447,90 @@ final class DemoChecks {
                             + "20 ticks after its owner walked off: standing %b, walked %.1f blocks; log: %s",
                     crouchedWithOwner, stoodWithOwner, heldAskedPose, stoodToWalk, walked, log());
             return verdict(crouchedWithOwner && stoodWithOwner && heldAskedPose && stoodToWalk && walked > 1.0, detail);
+        }
+    }
+
+    /** The guard the demo ticks its companions through, by itself: it needs no server. */
+    private static final class OneThrowsOthersTick implements Check {
+        private static final int TICKS = 3;
+
+        @Override
+        public String id() {
+            return "demo_tick_guard";
+        }
+
+        @Override
+        public String claim() {
+            return "A companion whose tick throws does not stop the next one's tick, and its trouble is reported when it"
+                    + " starts and again only after it has ticked cleanly in between";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 5;
+        }
+
+        @Override
+        public void start(Arena arena) {
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            List<String> reports = new ArrayList<>();
+            TickGuard<String> guard = new TickGuard<>((key, trouble) -> reports.add(key + ": " + trouble.getMessage()));
+            int[] secondTicked = new int[1];
+            for (int i = 0; i < TICKS; i++) {
+                guard.tick("first", () -> {
+                    throw new IllegalStateException("broken");
+                });
+                guard.tick("second", () -> secondTicked[0]++);
+            }
+            List<String> whileBroken = List.copyOf(reports);
+            guard.tick("first", () -> { });
+            guard.tick("first", () -> {
+                throw new IllegalStateException("broken again");
+            });
+            String detail = Checks.fmt("the first threw on %d ticks in a row: the second ticked %d times, reports: %s; after one"
+                    + " clean tick and another throw, reports: %s", TICKS, secondTicked[0], whileBroken, reports);
+            boolean pass = secondTicked[0] == TICKS && whileBroken.equals(List.of("first: broken"))
+                    && reports.equals(List.of("first: broken", "first: broken again"));
+            return pass ? Outcome.pass(detail) : Outcome.fail(detail);
+        }
+    }
+
+    /** The rule that decides whether the demo makes its players operators, by itself. */
+    private static final class OperatorsOnLocalServerOnly implements Check {
+        private static final List<String> THIS_MACHINE_ONLY = List.of("127.0.0.1", "127.0.1.1", "localhost", "::1");
+        private static final List<String> REACHABLE = List.of("", "0.0.0.0", "192.168.1.20", "10.0.0.5", "203.0.113.7", "::");
+
+        @Override
+        public String id() {
+            return "demo_operators_local_only";
+        }
+
+        @Override
+        public String claim() {
+            return "The demo makes its players operators only when the server-ip setting keeps the server on this machine;"
+                    + " an empty setting, which listens on every network, does not";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 5;
+        }
+
+        @Override
+        public void start(Arena arena) {
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            List<String> wrong = new ArrayList<>();
+            THIS_MACHINE_ONLY.stream().filter(ip -> !DemoMode.listensOnThisMachineOnly(ip)).forEach(wrong::add);
+            REACHABLE.stream().filter(DemoMode::listensOnThisMachineOnly).forEach(wrong::add);
+            String detail = Checks.fmt("operators with server-ip %s; none with %s (the first is the empty setting); judged wrongly: %s",
+                    THIS_MACHINE_ONLY, REACHABLE, wrong);
+            return wrong.isEmpty() ? Outcome.pass(detail) : Outcome.fail(detail);
         }
     }
 

@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
@@ -101,6 +102,7 @@ final class CraftChecks {
                         Map.of(Material.OAK_LOG, 1), true, FuelRule.withPlanksBeforeLogs(),
                         List.of(), "cannot smelt charcoal: it has no fuel left after 0", "1 oak_log"),
                 new RequestMenuContents(),
+                new RequestHandOverNeedsRoom(),
                 new RequestListRules());
     }
 
@@ -414,17 +416,20 @@ final class CraftChecks {
                 RequestMenu menu = menu();
                 trades = describe(menu.merchant().getRecipes());
                 listAsExpected = trades.equals("4 oak_planks for 1 oak_log | 2 charcoal for 2 oak_log | 4 torch for 1 coal + 1 stick");
-                handOverLineNeedsItems = menu.choose(2) == null;
-                companion.start(menu.choose(0));
+                handOverLineNeedsItems = menu.choose(2).isEmpty();
+                companion.start(menu.choose(0).orElseThrow());
             }
             if (tick == HAND_OVER_AT) {
                 planksMade = carried(companion).equals("1 oak_log, 4 oak_planks");
                 RequestMenu menu = menu();
                 Inventory tradeSlots = Bukkit.createInventory(null, 9);
-                refusedWithoutItems = menu.handOver(Material.TORCH, tradeSlots, companion.pack()) == null;
+                refusedWithoutItems = menu.handOver(Material.TORCH, tradeSlots, companion.pack())
+                        instanceof RequestMenu.HandOver.Refused;
                 tradeSlots.setItem(0, new ItemStack(Material.COAL, 1));
                 tradeSlots.setItem(1, new ItemStack(Material.STICK, 5));
-                companion.start(menu.handOver(Material.TORCH, tradeSlots, companion.pack()));
+                if (menu.handOver(Material.TORCH, tradeSlots, companion.pack()) instanceof RequestMenu.HandOver.Accepted accepted) {
+                    companion.start(accepted.errand());
+                }
                 tradeSlotsAfter = Items.stockOf(tradeSlots.getContents()).toString();
             }
             if (tick < VERDICT_AT) {
@@ -457,6 +462,89 @@ final class CraftChecks {
                         + " for " + String.join(" + ", price));
             }
             return String.join(" | ", lines);
+        }
+    }
+
+    /**
+     * A hand-over the pack cannot hold as it is. A named item does not stack with plain ones of its kind, so
+     * it needs a slot of its own where a plain one would have gone onto a stack.
+     */
+    private static final class RequestHandOverNeedsRoom extends ScriptedCompanionCheck {
+        private static final String NAME_ON_ITEM = "Heirloom";
+        private static final int SLOTS_OF_COBBLESTONE = 34;
+
+        @Override
+        public String id() {
+            return "request_hand_over_needs_room";
+        }
+
+        @Override
+        public String claim() {
+            return "A named item handed over on the request screen is refused with the reason while the pack has no free"
+                    + " slot for it, and stays in the trade slot; with a free slot it arrives in the pack with its name";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return ASK_AT + 10;
+        }
+
+        /** With the bread it starts with, that fills every slot: 34 of cobblestone, 1 of bread, 1 with a single plank. */
+        @Override
+        public void start(Arena arena) {
+            startCompanion(arena, OWNER_DX, 0);
+            give(companion, Map.of(Material.COBBLESTONE, SLOTS_OF_COBBLESTONE * 64, Material.OAK_PLANKS, 1));
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick < ASK_AT) {
+                return null;
+            }
+            Inventory tradeSlots = Bukkit.createInventory(null, 9);
+            tradeSlots.setItem(0, namedPlank());
+            String packBefore = carried(companion);
+
+            RequestMenu.HandOver whileFull = menu().handOver(Material.STICK, tradeSlots, companion.pack());
+            String answer = whileFull instanceof RequestMenu.HandOver.Refused refused ? refused.why() : "accepted";
+            boolean keptInSlot = isNamed(tradeSlots.getItem(0));
+            boolean packUntouched = carried(companion).equals(packBefore) && namedInPack() == 0;
+
+            PackStore.of(companion.pack()).take(Material.COBBLESTONE, 64);
+            RequestMenu.HandOver withRoom = menu().handOver(Material.STICK, tradeSlots, companion.pack());
+            boolean accepted = withRoom instanceof RequestMenu.HandOver.Accepted;
+            boolean slotEmptied = Items.isNothing(tradeSlots.getItem(0));
+
+            boolean pass = answer.contains("no room in its pack for 1 oak_planks") && keptInSlot && packUntouched
+                    && accepted && slotEmptied && namedInPack() == 1;
+            return verdict(pass, Checks.fmt("pack full (%s), owner hands over 1 named oak_planks for sticks; answer: \"%s\";"
+                            + " still in the trade slot with its name: %b; pack as it was: %b; with one slot freed,"
+                            + " accepted: %b, trade slot emptied: %b, named planks in the pack: %d",
+                    packBefore, answer, keptInSlot, packUntouched, accepted, slotEmptied, namedInPack()));
+        }
+
+        private RequestMenu menu() {
+            Stock ownerCarries = new Stock();
+            ownerCarries.add("oak_planks", 1);
+            return RequestMenu.of(companion.pack(), ownerCarries, RecipeBook.ofServer());
+        }
+
+        private static ItemStack namedPlank() {
+            ItemStack plank = new ItemStack(Material.OAK_PLANKS);
+            plank.editMeta(meta -> meta.customName(Component.text(NAME_ON_ITEM)));
+            return plank;
+        }
+
+        private static boolean isNamed(ItemStack item) {
+            return !Items.isNothing(item) && item.getItemMeta().hasCustomName();
+        }
+
+        private int namedInPack() {
+            int named = 0;
+            for (ItemStack item : companion.pack().getInventory().getContents()) {
+                named += isNamed(item) && item.getType() == Material.OAK_PLANKS ? item.getAmount() : 0;
+            }
+            return named;
         }
     }
 

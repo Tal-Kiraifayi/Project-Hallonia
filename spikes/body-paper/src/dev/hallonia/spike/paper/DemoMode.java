@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.logging.Level;
 import java.util.stream.Stream;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
@@ -80,18 +81,37 @@ final class DemoMode implements Listener, TabExecutor {
 
     private final Plugin plugin;
     private final Map<UUID, DemoCompanion> companions = new HashMap<>();
+    private final TickGuard<UUID> tickGuard = new TickGuard<>(this::logTickTrouble);
     private final RequestScreens requests;
+    private final boolean testersAreOperators;
 
     DemoMode(Plugin plugin) {
         this.plugin = plugin;
         this.requests = new RequestScreens(plugin);
+        this.testersAreOperators = listensOnThisMachineOnly(Bukkit.getIp());
+        if (!testersAreOperators) {
+            plugin.getLogger().warning("SPIKE|demo|server-ip is not this machine only, so players are not made operators");
+        }
         Bukkit.getPluginManager().registerEvents(requests, plugin);
         // Looking needs no monsters. The mob command raises the difficulty when a fight is wanted.
         Bukkit.getWorlds().forEach(world -> world.setDifficulty(Difficulty.PEACEFUL));
     }
 
     void tick() {
-        companions.values().forEach(DemoCompanion::tick);
+        companions.forEach((ownerId, companion) -> tickGuard.tick(ownerId, companion::tick));
+    }
+
+    private void logTickTrouble(UUID ownerId, RuntimeException trouble) {
+        plugin.getLogger().log(Level.SEVERE, "SPIKE|demo|" + DemoCompanion.NAME
+                + "|its tick threw; the other companions carry on, and this is not logged again while it lasts", trouble);
+    }
+
+    /**
+     * True if the server listens on this machine only, so that nobody else can join it. {@code serverIp} is
+     * the server-ip setting; left empty, a server listens on every network the machine has.
+     */
+    static boolean listensOnThisMachineOnly(String serverIp) {
+        return serverIp.equals("localhost") || serverIp.equals("::1") || serverIp.startsWith("127.");
     }
 
     /** Called by the shield rule: a blocked hit takes no health, so the companion's own log would miss it. */
@@ -115,8 +135,10 @@ final class DemoMode implements Listener, TabExecutor {
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
-        // A throwaway server bound to this machine only: operator rights let the tester use /time, /gamemode and /summon.
-        player.setOp(true);
+        // Operator rights let the tester use /time, /gamemode and /summon. Only on a server nobody else can reach.
+        if (testersAreOperators) {
+            player.setOp(true);
+        }
         companions.put(player.getUniqueId(), new DemoCompanion(new PlayerOwner(player), this::logEvent));
         player.sendMessage(Component.text(DemoCompanion.NAME + " is your companion. " + HELP));
     }
@@ -124,6 +146,7 @@ final class DemoMode implements Listener, TabExecutor {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         DemoCompanion companion = companions.remove(event.getPlayer().getUniqueId());
+        tickGuard.forget(event.getPlayer().getUniqueId());
         if (companion != null) {
             companion.remove();
         }

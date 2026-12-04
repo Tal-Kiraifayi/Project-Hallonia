@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Location;
 import org.bukkit.entity.Mob;
@@ -33,6 +34,11 @@ record PlayerOwner(Player player) implements Owner {
     @Override
     public boolean isDead() {
         return player.isDead();
+    }
+
+    @Override
+    public boolean hasId(UUID entityId) {
+        return player.getUniqueId().equals(entityId);
     }
 
     @Override

@@ -318,7 +318,7 @@ final class GatherWood implements Errand {
     private Block perchInReach(Worker worker) {
         Location here = worker.body().getLocation();
         return worker.body().getWorld().getNearbyEntitiesByType(Item.class, tree.standPoint(), COLLECT_RADIUS, FALL_HEIGHT,
-                        item -> Pickup.isFree(item) && !ignoredItems.contains(item.getUniqueId())
+                        item -> Pickup.isFree(item, worker.owner()) && !ignoredItems.contains(item.getUniqueId())
                                 && perchOf(item) != null && canBreak(worker, perchOf(item)))
                 .stream()
                 .min(Comparator.comparingDouble(item -> item.getLocation().distanceSquared(here)))
@@ -335,7 +335,7 @@ final class GatherWood implements Errand {
     private boolean dropsAreFalling(Worker worker) {
         double floor = tree.standPoint().getY() - Pickup.LYING_BELOW;
         return !worker.body().getWorld().getNearbyEntitiesByType(Item.class, tree.standPoint(), COLLECT_RADIUS, FALL_HEIGHT,
-                item -> Pickup.isFree(item) && !item.isOnGround() && item.getLocation().getY() >= floor).isEmpty();
+                item -> Pickup.isFree(item, worker.owner()) && !item.isOnGround() && item.getLocation().getY() >= floor).isEmpty();
     }
 
     /** Room for the next log on top of the logs already lying at the tree, which it has yet to pick up. */

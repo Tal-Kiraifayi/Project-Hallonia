@@ -16,9 +16,10 @@ import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 
 /**
- * Eating from the pack. The companion takes one piece in its main hand and uses it, and the game runs the
- * meal as it does for a player: the animation, the sound, the piece used up, and the food's own status
- * effects. The game feeds only players, so the food level and saturation the item gives go to the
+ * Eating from the pack. The companion takes one piece out of the pack into its main hand and uses it, and
+ * the game runs the meal as it does for a player: the animation, the sound, the piece used up, and the
+ * food's own status effects. The piece is in the hand or in the pack and never in both: a meal that is cut
+ * short puts it back. The game feeds only players, so the food level and saturation the item gives go to the
  * companion's {@link Hunger} here. When it chooses to eat is in {@link HungerAppetite}. Eating gives no
  * health by itself: healing comes from being well fed.
  *
@@ -59,13 +60,21 @@ final class Meal {
         return food != null;
     }
 
-    /** Call when something more urgent than eating comes up. */
+    /**
+     * Call when something more urgent than eating comes up. A meal the game has already finished counts as
+     * eaten: its effects are on the body by then, so the piece is used up and the food is added.
+     */
     void interrupt(Mannequin body) {
         if (food == null) {
             return;
         }
+        if (!body.isDead() && !body.hasActiveItem()) {
+            finish(body);
+            return;
+        }
         body.clearActiveItem();
         say.accept("stopped eating");
+        keep(food, body);
         putAway(body);
     }
 
@@ -75,7 +84,7 @@ final class Meal {
         if (choice == null) {
             choice = pack.firstFood(item -> !isMedicine(item) && wantsFood(body, item));
         }
-        if (choice == null) {
+        if (choice == null || !pack.getInventory().removeItem(choice.clone()).isEmpty()) {
             return;
         }
         food = choice;
@@ -108,12 +117,13 @@ final class Meal {
         ItemStack inHand = body.getEquipment().getItemInMainHand();
         ItemStack remainder = remainderOf(food);
         if (inHand.isEmpty() || inHand.isSimilar(remainder)) {
-            pack.getInventory().removeItem(food);
             keep(remainder, body);
             FoodProperties eaten = food.getData(DataComponentTypes.FOOD);
             hunger.eat(eaten.nutrition(), eaten.saturation());
             say.accept(String.format(Locale.ROOT, "ate %s: food %d of %d, saturation %.1f%s", name(food),
                     hunger.foodLevel(), HungerRules.MAX_FOOD, hunger.saturation(), effectsNowOn(body, food)));
+        } else {
+            keep(food, body);
         }
         putAway(body);
     }
@@ -124,12 +134,15 @@ final class Meal {
         pack.dress(body);
     }
 
-    /** A bowl or bottle goes into the pack; with no room there it is dropped at the companion's feet. */
+    /**
+     * A bowl or bottle, or a piece it did not eat after all, goes into the pack; with no room there it is
+     * dropped at the companion's feet.
+     */
     private void keep(ItemStack remainder, Mannequin body) {
         if (remainder == null) {
             return;
         }
-        pack.getInventory().addItem(remainder).values()
+        pack.getInventory().addItem(remainder.clone()).values()
                 .forEach(dropped -> body.getWorld().dropItem(body.getLocation(), dropped));
     }
 

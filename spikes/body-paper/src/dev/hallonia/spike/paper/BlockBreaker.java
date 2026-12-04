@@ -35,7 +35,10 @@ final class BlockBreaker {
         RESTING,
         /** The block broke this tick. */
         BROKE,
-        /** Another plugin refused the break; the block still stands. */
+        /**
+         * The block still stands and this hand will not break it: another plugin refused, the block cannot
+         * be broken at all, or the game left it where it was.
+         */
         REFUSED,
         /** The block changed into something else before it broke. */
         GONE
@@ -68,6 +71,10 @@ final class BlockBreaker {
         damage = 0.0F;
         ticks = 0;
         float perTick = aimAndMeasure(worker);
+        if (BreakTime.cannotBreak(perTick)) {
+            letGo(worker);
+            return Result.REFUSED;
+        }
         return BreakTime.isInstant(perTick) ? finish(worker, 0) : Result.WORKING;
     }
 
@@ -84,7 +91,12 @@ final class BlockBreaker {
         if (ticks % TICKS_BETWEEN_SWINGS == 0) {
             worker.body().swingMainHand();
         }
-        damage += aimAndMeasure(worker);
+        float perTick = aimAndMeasure(worker);
+        if (BreakTime.cannotBreak(perTick)) {
+            letGo(worker);
+            return Result.REFUSED;
+        }
+        damage += perTick;
         ticks++;
         if (damage < 1.0F) {
             showCracks(worker);
@@ -113,7 +125,17 @@ final class BlockBreaker {
                 block.isPreferredTool(inHand), body.isUnderWater(), body.isOnGround());
     }
 
-    /** The one place an errand breaks a block: ask the other plugins, break it, wear the tool, report. */
+    /**
+     * The one place an errand breaks a block: ask the other plugins, break it, see that it is gone, wear the
+     * tool, report. Nothing is charged for a block that still stands.
+     *
+     * @platform.paper block-break-result: Block#breakNaturally answers false both for a block it could not
+     *     remove and for one it removed without drops (the wrong tool), so its answer is not used: the block
+     *     is looked at again. Read from Paper's CraftBlock; the still-standing case is Tested with a block
+     *     another plugin puts back.
+     * @platform.neoforge block-break-result: level.removeBlock answers only whether the block changed, so the
+     *     adapter looks at the block again in the same way. Not built.
+     */
     private Result finish(Worker worker, int restAfter) {
         Block broken = block;
         int took = ticks;
@@ -125,6 +147,9 @@ final class BlockBreaker {
         String with = tool == null ? "by hand" : "with " + Toolbelt.name(tool);
         // Wood, leaves and crops hold no experience; an errand that mines ore will have to decide who gets it.
         broken.breakNaturally(tool == null ? ItemStack.empty() : tool, true, false);
+        if (broken.getType() == kind) {
+            return Result.REFUSED;
+        }
         worker.hunger().exert(HungerExertion.MINE_BLOCK);
         if (tool != null) {
             Toolbelt.wear(worker, tool, kind.getHardness());

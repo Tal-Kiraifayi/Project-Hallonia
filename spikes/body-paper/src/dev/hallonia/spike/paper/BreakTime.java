@@ -51,6 +51,11 @@ final class BreakTime {
         return speed / hardness / (toolDropsIt ? RIGHT_TOOL_DIVISOR : WRONG_TOOL_DIVISOR);
     }
 
+    /** True if hitting does this block no damage, so that no number of ticks would break it. */
+    static boolean cannotBreak(float damagePerTick) {
+        return damagePerTick <= 0.0F;
+    }
+
     /** True if the block breaks on the tick the hand starts on it. */
     static boolean isInstant(float damagePerTick) {
         return damagePerTick >= 1.0F;
@@ -61,7 +66,7 @@ final class BreakTime {
         if (isInstant(damagePerTick)) {
             return 0;
         }
-        if (damagePerTick <= 0.0F) {
+        if (cannotBreak(damagePerTick)) {
             throw new IllegalArgumentException("this block cannot be broken");
         }
         float damage = 0.0F;

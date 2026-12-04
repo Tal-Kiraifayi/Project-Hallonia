@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -36,6 +37,20 @@ import org.bukkit.inventory.MerchantRecipe;
 final class RequestMenu {
     private static final int SHOWN_INGREDIENTS = 2;
 
+    /** What a click on a result came to: the errand that makes the item, or why nothing was handed over. */
+    sealed interface HandOver {
+        record Accepted(Errand errand) implements HandOver {
+        }
+
+        /** {@code why} is a line for the owner. */
+        record Refused(String why) implements HandOver {
+        }
+    }
+
+    /** Some of what one trade slot holds: the items themselves, so a name or wear on them is kept. */
+    private record Part(int slot, ItemStack items) {
+    }
+
     private final List<RequestList.Offer> offers;
     private final RecipeBook book;
 
@@ -63,42 +78,64 @@ final class RequestMenu {
     }
 
     /**
-     * The owner has chosen a line. Returns the errand that makes it, or null if the owner has to hand
+     * The owner has chosen a line. Returns the errand that makes it, or nothing if the owner has to hand
      * items over first.
      */
-    Errand choose(int index) {
+    Optional<Errand> choose(int index) {
         RequestList.Offer offer = offers.get(index);
-        return offer.needsOwnersItems() ? null : errandFor(offer);
+        return offer.needsOwnersItems() ? Optional.empty() : Optional.of(errandFor(offer));
     }
 
     /**
      * The owner has clicked the result of an offer that needs their items. If the trade slots hold what the
-     * offer asks for, that much moves into the pack and the errand that makes the item is returned.
-     * Otherwise nothing moves and the answer is null.
+     * offer asks for and the pack has room for those very items, that much moves into the pack and the
+     * errand that makes the item is returned. Otherwise nothing moves and the answer says why.
      */
-    Errand handOver(Material result, Inventory tradeSlots, CompanionPack pack) {
+    HandOver handOver(Material result, Inventory tradeSlots, CompanionPack pack) {
         RequestList.Offer offer = offerOf(result);
-        PackStore store = PackStore.of(pack);
-        if (offer == null || !offer.needsOwnersItems() || !holds(tradeSlots, offer.fromOwner())
-                || !store.hasRoomFor(offer.fromOwner())) {
-            return null;
+        if (offer == null) {
+            return new HandOver.Refused(DemoCompanion.NAME + " no longer offers that. Close this and ask again.");
         }
-        offer.fromOwner().ids().forEach(id -> move(tradeSlots, Items.material(id), offer.fromOwner().count(id), store));
-        return errandFor(offer);
+        if (!offer.needsOwnersItems()) {
+            return new HandOver.Refused(DemoCompanion.NAME + " needs nothing from you for that. Choose its line to ask for it.");
+        }
+        if (!holds(tradeSlots, offer.fromOwner())) {
+            return new HandOver.Refused("Put " + offer.fromOwner() + " in the two slots first.");
+        }
+        List<Part> parts = partsAskedFor(tradeSlots, offer.fromOwner());
+        PackStore store = PackStore.of(pack);
+        if (!store.hasRoomForItems(parts.stream().map(Part::items).toList())) {
+            return new HandOver.Refused(DemoCompanion.NAME + " has no room in its pack for " + offer.fromOwner()
+                    + ". Nothing was taken.");
+        }
+        parts.forEach(part -> move(part, tradeSlots, store));
+        return new HandOver.Accepted(errandFor(offer));
     }
 
-    /** Moves the items themselves, so a name or wear on what the owner hands over is kept. */
-    private static void move(Inventory tradeSlots, Material type, int amount, PackStore store) {
-        int left = amount;
-        for (int slot = 0; slot < RequestList.HAND_OVER_SLOTS && left > 0; slot++) {
-            ItemStack item = tradeSlots.getItem(slot);
-            if (Items.isNothing(item) || item.getType() != type) {
-                continue;
+    /** As much of each trade slot as the offer asks for. Nothing is moved yet. */
+    private static List<Part> partsAskedFor(Inventory tradeSlots, Stock wanted) {
+        List<Part> parts = new ArrayList<>();
+        for (String id : wanted.ids()) {
+            int left = wanted.count(id);
+            for (int slot = 0; slot < RequestList.HAND_OVER_SLOTS && left > 0; slot++) {
+                ItemStack item = tradeSlots.getItem(slot);
+                if (!Items.isNothing(item) && Items.id(item.getType()).equals(id)) {
+                    int amount = Math.min(left, item.getAmount());
+                    parts.add(new Part(slot, item.asQuantity(amount)));
+                    left -= amount;
+                }
             }
-            int moved = Math.min(left, item.getAmount());
-            store.add(item.asQuantity(moved));
-            tradeSlots.setItem(slot, moved == item.getAmount() ? null : item.asQuantity(item.getAmount() - moved));
-            left -= moved;
+        }
+        return parts;
+    }
+
+    /** Takes one part out of its trade slot and puts it in the pack, which was asked beforehand whether it fits. */
+    private static void move(Part part, Inventory tradeSlots, PackStore store) {
+        ItemStack inSlot = tradeSlots.getItem(part.slot());
+        int stays = inSlot.getAmount() - part.items().getAmount();
+        tradeSlots.setItem(part.slot(), stays == 0 ? null : inSlot.asQuantity(stays));
+        if (store.add(part.items()) > 0) {
+            throw new IllegalStateException("the pack took less of " + part.items().getType() + " than its copy did");
         }
     }
 

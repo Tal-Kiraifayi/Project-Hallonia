@@ -30,8 +30,8 @@ import org.bukkit.plugin.Plugin;
  *
  * @platform.paper request-choice: TradeSelectEvent reports the line a player picks in a trade list, before
  *     the game moves any items; cancelling it leaves the trade slots alone. A click on the result is an
- *     InventoryClickEvent on raw slot 2, cancelled so that nothing is bought. No client has clicked it
- *     yet. Read from code.
+ *     InventoryClickEvent on raw slot 2, cancelled so that nothing is bought. A refused hand-over is
+ *     answered with a chat line that says why. No client has clicked it yet. Read from code.
  * @platform.neoforge request-choice: The select-trade packet calls MerchantMenu.setSelectionHint and
  *     tryMoveItems with no event, so a menu subclass has to report the choice; a result slot subclass
  *     refuses the take. Not built.
@@ -72,11 +72,10 @@ final class RequestScreens implements Listener {
         if (screen == null || !(event.getWhoClicked() instanceof Player player)) {
             return;
         }
-        Errand errand = screen.menu.choose(event.getIndex());
-        if (errand != null) {
+        screen.menu.choose(event.getIndex()).ifPresent(errand -> {
             event.setCancelled(true);
             ask(player, screen.companion, errand);
-        }
+        });
     }
 
     @EventHandler
@@ -90,11 +89,12 @@ final class RequestScreens implements Listener {
         event.setCancelled(true);
         MerchantRecipe chosen = tradeSlots.getSelectedRecipe();
         if (chosen == null) {
+            // The result slot is empty: there was nothing to click.
             return;
         }
-        Errand errand = screen.menu.handOver(chosen.getResult().getType(), tradeSlots, screen.companion.pack());
-        if (errand != null) {
-            ask(player, screen.companion, errand);
+        switch (screen.menu.handOver(chosen.getResult().getType(), tradeSlots, screen.companion.pack())) {
+            case RequestMenu.HandOver.Accepted accepted -> ask(player, screen.companion, accepted.errand());
+            case RequestMenu.HandOver.Refused refused -> player.sendMessage(Component.text(refused.why()));
         }
     }
 

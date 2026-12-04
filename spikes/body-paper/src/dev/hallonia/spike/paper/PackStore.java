@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import java.util.List;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.inventory.Inventory;
@@ -96,9 +97,18 @@ final class PackStore {
         return left;
     }
 
-    /** True if every one of these items would fit, with nothing taken out first. */
+    /** True if every one of these would fit as a plain item, with nothing taken out first. */
     boolean hasRoomFor(Stock items) {
         PackStore scratch = copy();
         return items.ids().stream().allMatch(id -> scratch.add(Items.material(id), items.count(id)) == 0);
+    }
+
+    /**
+     * True if every one of these items would fit as it is, with nothing taken out first. A named or worn
+     * item does not stack with a plain one of its kind, so it can need a slot that a plain one would not.
+     */
+    boolean hasRoomForItems(List<ItemStack> items) {
+        PackStore scratch = copy();
+        return items.stream().allMatch(item -> scratch.add(item) == 0);
     }
 }

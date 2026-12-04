@@ -48,8 +48,10 @@ final class HungerCommand implements Subcommand {
                 set(companion.hunger(), words);
             }
             return reading(companion);
-        } catch (IllegalArgumentException e) {
-            return FORMS;
+        } catch (NumberFormatException notANumber) {
+            return "That is not a number. " + FORMS;
+        } catch (IllegalArgumentException refused) {
+            return refused.getMessage() + " " + FORMS;
         }
     }
 
@@ -63,8 +65,9 @@ final class HungerCommand implements Subcommand {
     private static void set(Hunger hunger, List<String> words) {
         int foodLevel = Integer.parseInt(words.getFirst());
         float saturation = words.size() > 1 ? Float.parseFloat(words.get(1)) : 0.0F;
-        if (foodLevel < 0 || foodLevel > HungerRules.MAX_FOOD || saturation < 0.0F) {
-            throw new IllegalArgumentException("out of range");
+        // Float.parseFloat accepts "NaN" and "Infinity", and neither is below 0.
+        if (foodLevel < 0 || foodLevel > HungerRules.MAX_FOOD || !Float.isFinite(saturation) || saturation < 0.0F) {
+            throw new IllegalArgumentException("Food is 0 to " + HungerRules.MAX_FOOD + " and saturation is 0 or more.");
         }
         hunger.set(foodLevel, saturation);
     }
@@ -73,7 +76,7 @@ final class HungerCommand implements Subcommand {
         Material material = words.isEmpty() ? null : Material.matchMaterial(words.getFirst());
         int count = words.size() > 1 ? Integer.parseInt(words.get(1)) : 1;
         if (material == null || !material.isItem() || !new ItemStack(material).hasData(DataComponentTypes.FOOD) || count < 1) {
-            throw new IllegalArgumentException("not a food");
+            throw new IllegalArgumentException("That is not a food item, or not a count of 1 or more.");
         }
         int given = count - companion.pack().getInventory().addItem(new ItemStack(material, count)).values().stream()
                 .mapToInt(ItemStack::getAmount).sum();

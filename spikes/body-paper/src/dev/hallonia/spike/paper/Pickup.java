@@ -24,11 +24,24 @@ import org.bukkit.util.BoundingBox;
  * and that is not reserved for someone else ({@code ItemEntity.playerTouch}). A freshly dropped item waits
  * 10 ticks. What does not fit in the pack stays on the ground.
  *
+ * <p>One rule is Hallonia's own and stricter than a player's: an item a player threw down is left alone
+ * unless that player is the companion's owner. A companion at work would otherwise walk off with what a
+ * stranger dropped beside it, and count it as gathered.
+ *
+ * <p>Known limit: the game merges stacks of one kind that lie close together, and the merged stack keeps
+ * one thrower. Logs that drop beside logs of the same kind a stranger threw can so become the stranger's
+ * and be left. Read from the game's item-merging rule, which compares who an item is reserved for and not
+ * who threw it; not tried.
+ *
  * @platform.both item-pickup: The game picks items up for players, and for mobs through a helper that needs a
  *     mob, so a companion's pickup is Hallonia's code on both platforms.
  * @platform.paper item-pickup: Inventory#addItem, then LivingEntity#playPickupItemAnimation(item, count) for
  *     the fly-to-the-body animation, then the item entity is removed or shrunk. Tested for the pack and the
  *     item entity; the animation is untested, no client has looked. No EntityPickupItemEvent is raised: not built.
+ * @platform.paper item-thrower: Item#getThrower is the id of the player who threw the item, and null for a
+ *     block's or a mob's drop. Tested with a thrower set by a check, not with an item a client threw.
+ * @platform.neoforge item-thrower: ItemEntity.getOwner() is the entity that threw it; the target a drop is
+ *     reserved for is a separate field. Not built.
  * @platform.neoforge item-pickup: Add to the pack's container, then the game's LivingEntity.take(item, count),
  *     which sends the same animation. Not built.
  */
@@ -68,7 +81,7 @@ final class Pickup {
     static List<Item> lyingNear(Worker worker, Location centre, double radius, Set<UUID> ignored) {
         Location here = worker.body().getLocation();
         return centre.getWorld().getNearbyEntitiesByType(Item.class, centre, radius, item ->
-                        isFree(item)
+                        isFree(item, worker.owner())
                                 && !ignored.contains(item.getUniqueId())
                                 && item.getLocation().getY() >= centre.getY() - LYING_BELOW
                                 && item.getLocation().getY() <= centre.getY() + LYING_ABOVE
@@ -78,9 +91,13 @@ final class Pickup {
                 .toList();
     }
 
-    /** True if a player-like body could pick this item up now or once its delay has run out. */
-    static boolean isFree(Item item) {
-        return !item.isDead() && item.getOwner() == null;
+    /**
+     * True if this owner's companion may pick the item up now or once its delay has run out: it is not
+     * reserved for someone, and nobody but the owner threw it.
+     */
+    static boolean isFree(Item item, Owner owner) {
+        UUID thrower = item.getThrower();
+        return !item.isDead() && item.getOwner() == null && (thrower == null || owner.hasId(thrower));
     }
 
     /** True if the pack's storage rows can take this many more of a plain item of this kind. */
@@ -100,7 +117,7 @@ final class Pickup {
     }
 
     private void take(Worker worker, Item item) {
-        if (!isFree(item) || item.getPickupDelay() > 0) {
+        if (!isFree(item, worker.owner()) || item.getPickupDelay() > 0) {
             return;
         }
         ItemStack lying = item.getItemStack();

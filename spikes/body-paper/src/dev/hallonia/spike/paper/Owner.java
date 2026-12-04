@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import java.util.UUID;
 import org.bukkit.Location;
 import org.bukkit.entity.Mob;
 
@@ -17,6 +18,12 @@ interface Owner {
     boolean isSneaking();
 
     boolean isDead();
+
+    /**
+     * True if this is the id the game knows the owner by. A companion uses it to tell what its owner threw
+     * on the ground from what somebody else threw.
+     */
+    boolean hasId(UUID entityId);
 
     /** True if this mob is after the owner. */
     boolean isTargetOf(Mob mob);

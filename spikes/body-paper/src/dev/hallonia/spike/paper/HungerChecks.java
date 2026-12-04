@@ -51,7 +51,10 @@ final class HungerChecks {
                 new Starves(),
                 new AfterReturn(),
                 new Gauge(),
-                new Command());
+                new Command(),
+                new CommandRefuses(),
+                new MealCutShort("hunger_meal_cut_short_midway", false),
+                new MealCutShort("hunger_meal_cut_short_at_end", true));
     }
 
     private static boolean near(double actual, double expected, double tolerance) {
@@ -1262,7 +1265,159 @@ final class HungerChecks {
             return verdict(read.startsWith("Ranger: food 20 of 20, saturation 5.0, exhaustion 0.00 of 4; health 20.0 of 20.0, not healing or starving")
                     && wasSet && set.contains("food 6 of 20, saturation 2.5") && set.contains("too hungry to sprint")
                     && saturationCleared && packed(Material.GOLDEN_APPLE) == 2 && gave.equals("Ranger has 2 more golden_apple in its pack.")
-                    && notFood.startsWith("/companion hunger") && tooMuch.equals(notFood) && hunger().foodLevel() == 17, detail);
+                    && notFood.startsWith("That is not a food item") && notFood.contains("/companion hunger")
+                    && tooMuch.startsWith("Food is 0 to 20") && tooMuch.contains("/companion hunger")
+                    && hunger().foodLevel() == 17, detail);
+        }
+    }
+
+    /** What the hunger command does with numbers that are not numbers it can use. */
+    private static final class CommandRefuses extends Scenario {
+        private static final List<List<String>> REFUSED = List.of(
+                List.of("5", "NaN"), List.of("5", "Infinity"), List.of("5", "-1"), List.of("abc"), List.of("5", "abc"));
+        private final HungerCommand command = new HungerCommand();
+
+        @Override
+        public String id() {
+            return "hunger_command_refuses";
+        }
+
+        @Override
+        public String claim() {
+            return "The hunger command refuses a saturation of NaN or Infinity, a negative one and a word, says what was"
+                    + " wrong, and leaves the food level and saturation as they were";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 10;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            startCompanion(arena, OWNER_DX, 0);
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick < 3) {
+                return null;
+            }
+            command.answer(companion, List.of("17", "2.5"));
+            List<String> answers = new ArrayList<>();
+            boolean unchanged = true;
+            for (List<String> words : REFUSED) {
+                answers.add(String.join(" ", words) + " -> " + command.answer(companion, words));
+                unchanged &= hunger().foodLevel() == 17 && hunger().saturation() == 2.5F;
+            }
+            boolean saidWhy = answers.get(0).contains("-> Food is 0 to 20") && answers.get(1).contains("-> Food is 0 to 20")
+                    && answers.get(2).contains("-> Food is 0 to 20") && answers.get(3).contains("-> That is not a number.")
+                    && answers.get(4).contains("-> That is not a number.")
+                    && answers.stream().allMatch(answer -> answer.contains("/companion hunger"));
+            return verdict(unchanged && saidWhy, Checks.fmt("set to 17 and 2.5 first; then %s; food %d and saturation %.1f after all of them",
+                    String.join(" | ", answers), hunger().foodLevel(), hunger().saturation()));
+        }
+    }
+
+    /**
+     * A meal with something more urgent cutting in, run on a meal of its own with no companion around it. The
+     * piece is in the hand and out of the pack while the meal lasts, and it is eaten whole or goes back whole.
+     */
+    private static final class MealCutShort implements Check {
+        private static final int START_AT = 2;
+        private static final int MIDWAY = 10;
+        private static final int APPLES = 2;
+        private static final int FOOD_AT_START = 10;
+        private final String id;
+        private final boolean onceTheGameHasFinished;
+        private final List<String> said = new ArrayList<>();
+        private Mannequin body;
+        private CompanionPack pack;
+        private Hunger hunger;
+        private Meal meal;
+        private int begunAt = -1;
+        private int cutShortAt = -1;
+        private int inPackWhileEating = -1;
+
+        MealCutShort(String id, boolean onceTheGameHasFinished) {
+            this.id = id;
+            this.onceTheGameHasFinished = onceTheGameHasFinished;
+        }
+
+        @Override
+        public String id() {
+            return id;
+        }
+
+        @Override
+        public String claim() {
+            return onceTheGameHasFinished
+                    ? "A golden apple the game has finished counts as eaten when a fight cuts in on that same tick: the"
+                            + " apple is gone from the pack and its food is added, as its effects already are"
+                    : "A golden apple being eaten is in the hand and not in the pack; a fight that cuts in midway puts it"
+                            + " back, and adds no food and no effects";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 120;
+        }
+
+        /** Hurt to under half its health, so that it wants the apple. */
+        @Override
+        public void start(Arena arena) {
+            body = arena.mannequin(0, 0);
+            body.setHealth(8.0);
+            pack = new CompanionPack(DemoCompanion.NAME);
+            pack.getInventory().addItem(new ItemStack(Material.GOLDEN_APPLE, APPLES));
+            hunger = new Hunger();
+            hunger.set(FOOD_AT_START, 0.0F);
+            meal = new Meal(pack, hunger, said::add);
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            if (tick < START_AT) {
+                return null;
+            }
+            if (cutShortAt >= 0) {
+                return judge();
+            }
+            boolean gameHasFinished = meal.isEating() && !body.hasActiveItem();
+            boolean isMidway = meal.isEating() && tick == begunAt + MIDWAY;
+            if (onceTheGameHasFinished ? gameHasFinished : isMidway) {
+                inPackWhileEating = applesInPack();
+                meal.interrupt(body);
+                cutShortAt = tick;
+                return null;
+            }
+            meal.tick(body);
+            begunAt = begunAt < 0 && meal.isEating() ? tick : begunAt;
+            return null;
+        }
+
+        private Outcome judge() {
+            boolean ate = said.stream().anyMatch(line -> line.startsWith("ate golden_apple"));
+            boolean stopped = said.contains("stopped eating");
+            boolean buffed = body.hasPotionEffect(PotionEffectType.REGENERATION);
+            String detail = Checks.fmt("%d apples at the start, %d in the pack while it ate; cut short %d ticks into the meal;"
+                            + " afterwards %d in the pack, food %d (was %d), Regeneration on: %b, still eating: %b; log: %s",
+                    APPLES, inPackWhileEating, cutShortAt - begunAt, applesInPack(), hunger.foodLevel(), FOOD_AT_START,
+                    buffed, meal.isEating(), String.join(" / ", said));
+            boolean pieceWasInHand = inPackWhileEating == APPLES - 1;
+            boolean eatenWhole = applesInPack() == APPLES - 1 && hunger.foodLevel() == FOOD_AT_START + 4 && buffed && ate && !stopped;
+            boolean putBackWhole = applesInPack() == APPLES && hunger.foodLevel() == FOOD_AT_START && !buffed && !ate && stopped;
+            boolean pass = pieceWasInHand && !meal.isEating() && (onceTheGameHasFinished ? eatenWhole : putBackWhole);
+            return pass ? Outcome.pass(detail) : Outcome.fail(detail);
+        }
+
+        private int applesInPack() {
+            return pack.getInventory().all(Material.GOLDEN_APPLE).values().stream().mapToInt(ItemStack::getAmount).sum();
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return Outcome.fail("the meal was never cut short; log: " + String.join(" / ", said));
         }
     }
 }

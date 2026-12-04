@@ -24,8 +24,14 @@ import org.bukkit.block.data.type.Leaves;
  * left alone. Stripped logs and bark blocks are never a trunk. {@code trunk} is the kind of log, kept because
  * the foot block no longer shows it once it has been cut.
  *
- * <p>Known limits: a house built of the same logs and touching a tree counts as part of it; a tree whose
- * trunk is four logs wide is seen as one tree but gets one sapling back, which will not grow by itself.
+ * <p>A tree's logs are found from its foot: straight up, along a trunk that leans, and in any other direction
+ * only where grown leaves are close. So a wall, a fence post or a house of the same logs that touches the
+ * trunk below its crown is not part of the tree and is left standing.
+ *
+ * <p>Known limits: logs someone built in among a tree's grown leaves still count as part of it. A branch
+ * that leaves a straight trunk below the crown is left standing. A trunk four logs wide is seen as four
+ * trees, one for each log of its foot, felled one after another; whether the four saplings then grow back
+ * as one tree has not been tried.
  *
  * @platform.paper tree-search: Block#getType with the DIRT tag for soil, and Leaves#isPersistent on the block
  *     data for grown leaves. Tested with trees built in the arena, not with a tree the game grew.
@@ -49,6 +55,8 @@ record Tree(Block foot, Material trunk, List<Block> logs) {
     private static final int LEAVES_ABOVE = 4;
     private static final int CROWN_SIDEWAYS = 3;
     private static final int CROWN_HEIGHT = 9;
+    /** How close a grown leaf has to be for a log to count as in the crown. */
+    private static final int CROWN_NEAR = 2;
 
     static boolean isTrunk(Material material) {
         return SAPLING_BY_TRUNK.containsKey(material);
@@ -146,18 +154,21 @@ record Tree(Block foot, Material trunk, List<Block> logs) {
         return feet;
     }
 
-    /** Every log of the foot's kind joined to it, corners included, lowest first. */
+    /** The logs of the foot's kind that belong to its tree, lowest first. See the class comment for the rule. */
     private static Tree growFrom(Block foot) {
         Material kind = foot.getType();
         Set<Block> found = new LinkedHashSet<>(List.of(foot));
         Deque<Block> open = new ArrayDeque<>(List.of(foot));
         while (!open.isEmpty() && found.size() < MOST_LOGS) {
             Block log = open.remove();
+            boolean trunkGoesStraightUp = log.getRelative(0, 1, 0).getType() == kind;
             for (int dx = -1; dx <= 1; dx++) {
                 for (int dy = -1; dy <= 1; dy++) {
                     for (int dz = -1; dz <= 1; dz++) {
                         Block next = log.getRelative(dx, dy, dz);
-                        if (next.getType() == kind && found.add(next)) {
+                        if (next.getType() == kind && !found.contains(next)
+                                && growsOn(dx, dy, dz, trunkGoesStraightUp, next)) {
+                            found.add(next);
                             open.add(next);
                         }
                     }
@@ -165,6 +176,30 @@ record Tree(Block foot, Material trunk, List<Block> logs) {
             }
         }
         return new Tree(foot, kind, List.copyOf(found));
+    }
+
+    /**
+     * True if the log one step away in this direction is the tree growing on: the log straight above, a log
+     * diagonally above where the trunk does not go straight up, or any neighbour inside the crown.
+     */
+    private static boolean growsOn(int dx, int dy, int dz, boolean trunkGoesStraightUp, Block next) {
+        boolean straightUp = dy == 1 && dx == 0 && dz == 0;
+        boolean leaning = dy == 1 && !trunkGoesStraightUp;
+        return straightUp || leaning || isInCrown(next);
+    }
+
+    /** True if a leaf block the game grew is within 2 blocks of this one in every direction. */
+    private static boolean isInCrown(Block block) {
+        for (int dx = -CROWN_NEAR; dx <= CROWN_NEAR; dx++) {
+            for (int dy = -CROWN_NEAR; dy <= CROWN_NEAR; dy++) {
+                for (int dz = -CROWN_NEAR; dz <= CROWN_NEAR; dz++) {
+                    if (isGrownLeaf(block.getRelative(dx, dy, dz))) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     /** True if a leaf block the game grew is within 2 blocks sideways of its highest log, level with it or up to 4 above. */
