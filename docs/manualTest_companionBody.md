@@ -9,7 +9,7 @@ What a person has to check by joining a server with an unmodded Minecraft client
 
 ## Where it stands
 
-Latest build with results from a person: `b2de009`. Current build: `1a2a877`, not yet run by a person. It holds everything since `b2de009`: the three fixes in `360227a`, the shield and food in `9a361f8`, and sleep, slime damage and the safer return in `1a2a877`.
+Latest build with results from a person: `b2de009`. Current build: `605a194`, not yet run by a person. It behaves as `1a2a877` does: the commits between them changed comments and documents only, and the headless checks gave the same results on both (39 of 43, the 4 known gaps). It holds everything since `b2de009`: the three fixes in `360227a`, the shield and food in `9a361f8`, and sleep, slime damage and the safer return in `1a2a877`.
 
 | Result | Cases |
 |---|---|
@@ -227,4 +227,4 @@ Seen, and not a fault in this code:
 |---|---|---|---|---|---|
 | 1 | 2026-12-03 | 8dbe890 | Owner | First join, normal difficulty | Killed within moments by baby zombies, twice. SES-01 and CMB-09 seen; issue 1 found. |
 | 2 | 2026-12-03 | b2de009 | Owner | About 20 minutes on peaceful, then easy. 49 screenshots and the server log. | Looks, pack, trade, two poses and walking passed. Three faults found (fight facing, stuck pose, worn row), all changed in 360227a. Issue 2 found. |
-| 3 | | 1a2a877 | | Not run yet | Start with the five "Fixed, needs retest" cases (CMB-03, POS-03, PCK-06, CMB-10, CMB-12), then MOV-03, then the sleep, shield and food cases. |
+| 3 | | 605a194 | | Not run yet | Start with the five "Fixed, needs retest" cases (CMB-03, POS-03, PCK-06, CMB-10, CMB-12), then MOV-03, then the sleep, shield and food cases. |

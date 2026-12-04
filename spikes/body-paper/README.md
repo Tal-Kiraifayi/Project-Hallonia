@@ -2,7 +2,7 @@
 
 Throwaway code. It repeats the [NeoForge body spike](../body-neoforge/README.md) through the real Paper API, to answer one question: can a vanilla mannequin do what a Hallonia companion needs using only Paper's public API?
 
-- **Run on:** Paper 26.3 build 273 (stable), headless, 2026-12-02. Ten runs, the last five on 2026-12-03. Every check gave the same result on each run it was in, except the blaze (no hit landed in 2 runs of 10) and the vex (1 run of 10).
+- **Run on:** Paper 26.3 build 273 (stable), headless, 2026-12-02. Eleven runs, the last six on 2026-12-03. Every check gave the same result on each run it was in, except the blaze (no hit landed in 2 runs of 11) and the vex (1 run of 11).
 - **Public API only:** `build.sh` compiles against the API libraries and not the server jar, so any use of server internals fails the build. It built clean.
 - **Not covered by the headless checks:** anything a person has to see (leg animation, arm swing, skin, inventory screen). The [visual demo](#visual-demo) is for that. The owner has looked (2026-12-03), and the results are kept in the [manual test plan](../../docs/manualTest_companionBody.md). Still open there: smoothness of movement, jumping, catch-up, fighting back, being punched, and the shield, eating, sleep, slime damage and safer return added on 2026-12-03.
 - **Version note:** the NeoForge spike ran on 26.1.2. The numbers still match to two decimal places.
@@ -28,7 +28,7 @@ Settings files (the `server/` folder is not in git):
 
 ## Results
 
-43 checks; 39 pass in a clean run, and the other 4 are known gaps. Run 10 was a clean run. The first 32 ran ten times, `follow_over_wall` seven times and `demo_body` six, each with the same result every time except two: the blaze failed in runs 7 and 9 and the vex in run 6 (targeted at tick 1, but no hit landed in time). `pack_worn_row` ran five times: it failed the first on a bug in the pack code, and has passed since. The four item-use checks ran three times (runs 8 to 10) and `demo_meal` twice, with the same results. The two sleep checks and `slime_touch_damage` ran once (run 10).
+43 checks; 39 pass in a clean run, and the other 4 are known gaps. Runs 10 and 11 were clean runs. The first 32 ran eleven times, `follow_over_wall` eight times and `demo_body` seven, each with the same result every time except two: the blaze failed in runs 7 and 9 and the vex in run 6 (targeted at tick 1, but no hit landed in time). `pack_worn_row` ran six times: it failed the first on a bug in the pack code, and has passed since. The four item-use checks ran four times (runs 8 to 11) and `demo_meal` three times, with the same results. The two sleep checks and `slime_touch_damage` ran twice (runs 10 and 11). Run 11 was on the build from `605a194`.
 
 ### Mob targeting
 
@@ -37,7 +37,7 @@ Hunting mobs were given one goal through the public `MobGoals` API ([HuntCompani
 | Check | Result | Detail from run 1 |
 |---|---|---|
 | `baseline_zombie_ignores` | PASS | Unaided, a zombie 5 blocks away never targets a mannequin |
-| Zombie, skeleton, creeper, spider, witch, pillager, vindicator, evoker, ravager, drowned, blaze, vex, endermite, silverfish (`*_hunt_goal`) | PASS: 12 every run, blaze 8 runs of 10, vex 9 of 10 | Targeted at tick 1 every time. The blaze and the vex sometimes missed: they shoot or fly, and did not always land a hit inside the arena in time, as on NeoForge. First damage between tick 19 (vex) and tick 252 (blaze). The drowned needed the mannequin in water, as it would a player by day. |
+| Zombie, skeleton, creeper, spider, witch, pillager, vindicator, evoker, ravager, drowned, blaze, vex, endermite, silverfish (`*_hunt_goal`) | PASS: 12 every run, blaze 9 runs of 11, vex 10 of 11 | Targeted at tick 1 every time. The blaze and the vex sometimes missed: they shoot or fly, and did not always land a hit inside the arena in time, as on NeoForge. First damage between tick 19 (vex) and tick 252 (blaze). The drowned needed the mannequin in water, as it would a player by day. |
 | `zombie_set_target_only` | PASS | First damage at tick 54, target still set |
 | `enderman_set_target_only` | PASS | First damage at tick 32 |
 | `piglin_angry_at_memory` | PASS | `setMemory(MemoryKey.ANGRY_AT, uuid)`, first damage at tick 19 |
