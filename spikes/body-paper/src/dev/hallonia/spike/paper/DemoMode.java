@@ -93,6 +93,10 @@ final class DemoMode implements Listener, TabExecutor {
                 .forEach(companion -> companion.noteBlocked(damage));
     }
 
+    private void logEvent(String event) {
+        plugin.getLogger().info("SPIKE|demo|" + DemoCompanion.NAME + "|" + event);
+    }
+
     void removeAll() {
         companions.values().forEach(DemoCompanion::remove);
         companions.clear();
@@ -105,7 +109,7 @@ final class DemoMode implements Listener, TabExecutor {
         Player player = event.getPlayer();
         // A throwaway server bound to this machine only: operator rights let the tester use /time, /gamemode and /summon.
         player.setOp(true);
-        companions.put(player.getUniqueId(), new DemoCompanion(player, plugin.getLogger()));
+        companions.put(player.getUniqueId(), new DemoCompanion(new PlayerOwner(player), this::logEvent));
         player.sendMessage(Component.text(DemoCompanion.NAME + " is your companion. " + HELP));
     }
 

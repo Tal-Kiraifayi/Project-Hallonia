@@ -55,7 +55,7 @@ final class Checks {
     }
 
     static List<Check> all() {
-        return List.of(
+        List<Check> checks = new ArrayList<>(List.of(
                 new BaselineIgnored(),
                 new HuntGoal("zombie_hunt_goal", Zombie.class, 5, null),
                 new HuntGoal("skeleton_hunt_goal", Skeleton.class, 8, Material.BOW),
@@ -98,10 +98,12 @@ final class Checks {
                 new DemoMeal(),
                 new SleepSpot(true),
                 new SleepSpot(false),
-                new SlimeTouch());
+                new SlimeTouch()));
+        checks.addAll(DemoChecks.all());
+        return checks;
     }
 
-    private static String fmt(String pattern, Object... args) {
+    static String fmt(String pattern, Object... args) {
         return String.format(Locale.ROOT, pattern, args);
     }
 
@@ -117,8 +119,23 @@ final class Checks {
                 .build();
     }
 
-    private static void listen(Listener listener) {
+    static void listen(Listener listener) {
         Bukkit.getPluginManager().registerEvents(listener, JavaPlugin.getPlugin(SpikePlugin.class));
+    }
+
+    /** A bed with its foot at dx 0 and its head at dx 1. Returns the head block. */
+    static Block placeBed(Arena arena, int dz, boolean occupied) {
+        Block head = null;
+        for (Bed.Part part : Bed.Part.values()) {
+            Block block = arena.at(part == Bed.Part.HEAD ? 1 : 0, dz, 0.0F).getBlock();
+            Bed bed = (Bed) Material.RED_BED.createBlockData();
+            bed.setFacing(BlockFace.EAST);
+            bed.setPart(part);
+            bed.setOccupied(occupied);
+            block.setBlockData(bed, false);
+            head = part == Bed.Part.HEAD ? block : head;
+        }
+        return head;
     }
 
     /** Full forward input along +X, through the same walking rule the demo companion uses. */
@@ -1154,21 +1171,6 @@ final class Checks {
             body = arena.mannequin(-5, 1);
             steering = new FollowSteering(body);
             sleep = new Sleep(said::add);
-        }
-
-        /** A bed with its foot at dx 0 and its head at dx 1. Returns the head block. */
-        private static Block placeBed(Arena arena, int dz, boolean occupied) {
-            Block head = null;
-            for (Bed.Part part : Bed.Part.values()) {
-                Block block = arena.at(part == Bed.Part.HEAD ? 1 : 0, dz, 0.0F).getBlock();
-                Bed bed = (Bed) Material.RED_BED.createBlockData();
-                bed.setFacing(BlockFace.EAST);
-                bed.setPart(part);
-                bed.setOccupied(occupied);
-                block.setBlockData(bed, false);
-                head = part == Bed.Part.HEAD ? block : head;
-            }
-            return head;
         }
 
         @Override

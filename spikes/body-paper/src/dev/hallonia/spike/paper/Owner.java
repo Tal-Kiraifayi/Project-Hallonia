@@ -1,0 +1,26 @@
+package dev.hallonia.spike.paper;
+
+import org.bukkit.Location;
+import org.bukkit.entity.Mob;
+
+/**
+ * What a companion needs to know about the player it belongs to, and nothing else. The demo wraps a real
+ * player in {@link PlayerOwner}. The headless checks use a stand-in they can script, so the follow, fight,
+ * sleep and return rules run with nobody online.
+ */
+interface Owner {
+    /** Where the owner is and which way they look. A sleeping owner is in the head block of their bed. */
+    Location location();
+
+    boolean isSleeping();
+
+    boolean isSneaking();
+
+    boolean isDead();
+
+    /** True if this mob is after the owner. */
+    boolean isTargetOf(Mob mob);
+
+    /** A chat line only the owner sees. */
+    void tell(String message);
+}

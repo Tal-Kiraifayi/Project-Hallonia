@@ -4,7 +4,7 @@ import io.papermc.paper.datacomponent.item.ResolvableProfile;
 import java.util.Comparator;
 import java.util.Locale;
 import java.util.Objects;
-import java.util.logging.Logger;
+import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Location;
 import org.bukkit.Tag;
@@ -15,14 +15,14 @@ import org.bukkit.damage.DamageType;
 import org.bukkit.entity.Enemy;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Mob;
-import org.bukkit.entity.Player;
 import org.bukkit.entity.Pose;
 
 /**
  * One companion for the visual demo: a mannequin that follows its owner, fights back, eats, sleeps when
  * its owner does, and carries a pack.
- * The body is never saved with the world; it exists only while this object does. What it does is written
- * to the server log, so a fight can be checked without a screenshot.
+ * The body is never saved with the world; it exists only while this object does. What it does is reported
+ * as events, which the demo writes to the server log, so a fight can be checked without a screenshot.
+ * It knows its owner only as an {@link Owner}, so the headless checks can run it with a stand-in.
  */
 final class DemoCompanion {
     enum Order { FOLLOW, HOLD }
@@ -37,8 +37,8 @@ final class DemoCompanion {
     private static final double RETURN_CLEARANCE = 10.0;
     private static final double SPAWN_DISTANCE = 2.0;
 
-    private final Player owner;
-    private final Logger log;
+    private final Owner owner;
+    private final Consumer<String> events;
     private final CompanionPack pack = new CompanionPack(NAME);
     private final Meal meal = new Meal(pack, this::say);
     private final Sleep sleep = new Sleep(this::say);
@@ -53,9 +53,9 @@ final class DemoCompanion {
     private int respawnCountdown;
     private boolean returnDelayed;
 
-    DemoCompanion(Player owner, Logger log) {
+    DemoCompanion(Owner owner, Consumer<String> events) {
         this.owner = owner;
-        this.log = log;
+        this.events = events;
         pack.giveIronKit();
         pack.giveRations();
         spawnBody();
@@ -67,6 +67,11 @@ final class DemoCompanion {
 
     boolean hasBody(Mannequin candidate) {
         return candidate.equals(body);
+    }
+
+    /** The current body. A new one replaces it each time the companion returns after dying. */
+    Mannequin body() {
+        return body;
     }
 
     void order(Order newOrder) {
@@ -130,7 +135,7 @@ final class DemoCompanion {
      * Otherwise it follows or holds, and eats if it is hurt. On hold it stays at its post, awake.
      */
     private void restOrFollow() {
-        Block ownerBed = owner.getLocation().getBlock();
+        Block ownerBed = owner.location().getBlock();
         if (order == Order.FOLLOW && owner.isSleeping() && ownerWithinLeash() && Tag.BEDS.isTagged(ownerBed.getType())) {
             sleep.tick(body, steering, ownerBed);
             return;
@@ -143,7 +148,7 @@ final class DemoCompanion {
     private void followOrHold() {
         if (order == Order.HOLD) {
             steering.stop();
-        } else if (!steering.tick(owner.getLocation())) {
+        } else if (!steering.tick(owner.location())) {
             comeToOwner();
         }
     }
@@ -244,12 +249,12 @@ final class DemoCompanion {
     }
 
     private void say(String event) {
-        log.info("SPIKE|demo|" + NAME + "|" + event);
+        events.accept(event);
     }
 
     /** A fight never pulls the companion further from its owner than this; past it, following wins. */
     private boolean ownerWithinLeash() {
-        Location at = owner.getLocation();
+        Location at = owner.location();
         return at.getWorld() == body.getWorld()
                 && FollowSteering.horizontalDistance(body.getLocation(), at) <= LEASH;
     }
@@ -260,7 +265,7 @@ final class DemoCompanion {
         return body.getNearbyEntities(NOTICE_RANGE, NOTICE_RANGE, NOTICE_RANGE).stream()
                 .filter(Mob.class::isInstance)
                 .map(Mob.class::cast)
-                .filter(mob -> !mob.isDead() && (body.equals(mob.getTarget()) || owner.equals(mob.getTarget())))
+                .filter(mob -> !mob.isDead() && (body.equals(mob.getTarget()) || owner.isTargetOf(mob)))
                 .min(Comparator.comparingDouble(mob -> mob.getLocation().distanceSquared(here)))
                 .orElse(null);
     }
@@ -275,8 +280,8 @@ final class DemoCompanion {
             returnDelayed = false;
             sleep.wake(body);
             say("killed");
-            owner.sendMessage(Component.text(NAME + " was killed. It comes back after 5 seconds, once no monster is within "
-                    + (int) RETURN_CLEARANCE + " blocks of you."));
+            owner.tell(NAME + " was killed. It comes back after 5 seconds, once no monster is within "
+                    + (int) RETURN_CLEARANCE + " blocks of you.");
             return;
         }
         if (respawnCountdown > 1) {
@@ -291,7 +296,8 @@ final class DemoCompanion {
     }
 
     private boolean safeToReturn() {
-        return !owner.isDead() && owner.getNearbyEntities(RETURN_CLEARANCE, RETURN_CLEARANCE, RETURN_CLEARANCE).stream()
+        Location at = owner.location();
+        return !owner.isDead() && at.getWorld().getNearbyEntities(at, RETURN_CLEARANCE, RETURN_CLEARANCE, RETURN_CLEARANCE).stream()
                 .noneMatch(near -> near instanceof Enemy && !near.isDead());
     }
 
@@ -325,7 +331,7 @@ final class DemoCompanion {
     }
 
     private Location besideOwner() {
-        Location at = owner.getLocation();
+        Location at = owner.location();
         double radians = Math.toRadians(at.getYaw());
         at.add(-Math.sin(radians) * SPAWN_DISTANCE, 0.0, Math.cos(radians) * SPAWN_DISTANCE);
         at.setYaw(at.getYaw() + 180.0F);

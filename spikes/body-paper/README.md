@@ -2,9 +2,9 @@
 
 Throwaway code. It repeats the [NeoForge body spike](../body-neoforge/README.md) through the real Paper API, to answer one question: can a vanilla mannequin do what a Hallonia companion needs using only Paper's public API?
 
-- **Run on:** Paper 26.3 build 273 (stable), headless, 2026-12-02. Eleven runs, the last six on 2026-12-03. Every check gave the same result on each run it was in, except the blaze (no hit landed in 2 runs of 11) and the vex (1 run of 11).
+- **Run on:** Paper 26.3 build 273 (stable), headless, 2026-12-02. Twelve runs, the last seven on 2026-12-03. Every check gave the same result on each run it was in, except the blaze (no hit landed in 2 runs of 12) and the vex (1 run of 12).
 - **Public API only:** `build.sh` compiles against the API libraries and not the server jar, so any use of server internals fails the build. It built clean.
-- **Not covered by the headless checks:** anything a person has to see (leg animation, arm swing, skin, inventory screen). The [visual demo](#visual-demo) is for that. The owner has looked (2026-12-03), and the results are kept in the [manual test plan](../../docs/manualTest_companionBody.md). Still open there: smoothness of movement, jumping, catch-up, fighting back, being punched, and the shield, eating, sleep, slime damage and safer return added on 2026-12-03.
+- **Not covered by the headless checks:** anything a person has to see (leg animation, arm swing, skin, inventory screen). Since run 12 the demo companion's own rules run headless with a stand-in owner (see [Demo companion with a stand-in owner](#demo-companion-with-a-stand-in-owner)), so what is left for a person is how it looks. The [visual demo](#visual-demo) is for that. The owner has looked (2026-12-03), and the results are kept in the [manual test plan](../../docs/manualTest_companionBody.md). Still open there: smoothness of movement, jumping, catch-up, fighting back, being punched, and the shield, eating, sleep, slime damage and safer return added on 2026-12-03.
 - **Version note:** the NeoForge spike ran on 26.1.2. The numbers still match to two decimal places.
 
 ## How to run
@@ -28,7 +28,7 @@ Settings files (the `server/` folder is not in git):
 
 ## Results
 
-43 checks; 39 pass in a clean run, and the other 4 are known gaps. Runs 10 and 11 were clean runs. The first 32 ran eleven times, `follow_over_wall` eight times and `demo_body` seven, each with the same result every time except two: the blaze failed in runs 7 and 9 and the vex in run 6 (targeted at tick 1, but no hit landed in time). `pack_worn_row` ran six times: it failed the first on a bug in the pack code, and has passed since. The four item-use checks ran four times (runs 8 to 11) and `demo_meal` three times, with the same results. The two sleep checks and `slime_touch_damage` ran twice (runs 10 and 11). Run 11 was on the build from `605a194`.
+49 checks; 45 pass in a clean run, and the other 4 are known gaps. Runs 10 to 12 were clean runs. The first 32 ran twelve times, `follow_over_wall` nine times and `demo_body` eight, each with the same result every time except two: the blaze failed in runs 7 and 9 and the vex in run 6 (targeted at tick 1, but no hit landed in time). `pack_worn_row` ran seven times: it failed the first on a bug in the pack code, and has passed since. The four item-use checks ran five times (runs 8 to 12) and `demo_meal` four times, with the same results. The two sleep checks and `slime_touch_damage` ran three times (runs 10 to 12). Run 11 was on the build from `605a194`. The six stand-in owner checks ran once (run 12).
 
 ### Mob targeting
 
@@ -37,7 +37,7 @@ Hunting mobs were given one goal through the public `MobGoals` API ([HuntCompani
 | Check | Result | Detail from run 1 |
 |---|---|---|
 | `baseline_zombie_ignores` | PASS | Unaided, a zombie 5 blocks away never targets a mannequin |
-| Zombie, skeleton, creeper, spider, witch, pillager, vindicator, evoker, ravager, drowned, blaze, vex, endermite, silverfish (`*_hunt_goal`) | PASS: 12 every run, blaze 9 runs of 11, vex 10 of 11 | Targeted at tick 1 every time. The blaze and the vex sometimes missed: they shoot or fly, and did not always land a hit inside the arena in time, as on NeoForge. First damage between tick 19 (vex) and tick 252 (blaze). The drowned needed the mannequin in water, as it would a player by day. |
+| Zombie, skeleton, creeper, spider, witch, pillager, vindicator, evoker, ravager, drowned, blaze, vex, endermite, silverfish (`*_hunt_goal`) | PASS: 12 every run, blaze 10 runs of 12, vex 11 of 12 | Targeted at tick 1 every time. The blaze and the vex sometimes missed: they shoot or fly, and did not always land a hit inside the arena in time, as on NeoForge. First damage between tick 19 (vex) and tick 252 (blaze). The drowned needed the mannequin in water, as it would a player by day. |
 | `zombie_set_target_only` | PASS | First damage at tick 54, target still set |
 | `enderman_set_target_only` | PASS | First damage at tick 32 |
 | `piglin_angry_at_memory` | PASS | `setMemory(MemoryKey.ANGRY_AT, uuid)`, first damage at tick 19 |
@@ -86,6 +86,21 @@ The visual demo's own code, proven headless so that a join does not fail on firs
 | `demo_meal` | PASS | At 9 of 20 health with 8 bread: ate two, got 5.0 back from each (19.0), stopped, held its sword again, 6 bread left |
 | `sleep_in_empty_bed` | PASS | Owner's bed in use, an empty bed 3 blocks away: asleep at tick 27 on that bed's head block, 0.6875 above the floor as a player is, turned along the bed. The bed was marked occupied while it slept and freed on waking. |
 | `sleep_on_floor` | PASS | Owner's bed in use, no other bed: asleep at tick 26 on the floor one block beside the owner's pillow, parallel to the bed |
+
+### Demo companion with a stand-in owner
+
+The whole demo companion, ticked beside an owner that is not a player. The companion knows its owner only through the small [Owner](src/dev/hallonia/spike/paper/Owner.java) interface. The demo passes a real player; these checks pass a stand-in and script what a player would do: go to bed, get up, sneak, walk off, die. They prove what the server does. They do not prove what a client draws.
+
+| Check | Result | Detail | Manual cases it backs |
+|---|---|---|---|
+| `demo_fight` | PASS | Crouched beside its sneaking owner, it stood up when a zombie came for it, walked 6.9 blocks to it and never aimed more than 0.0 degrees off it. The fight lasted 44 ticks with the shield up for 42. It struck 3 times, each with the shield down, and lowered the shield after the kill. The zombie landed no hit, so this run shows nothing about blocking; `shield_against_zombie` covers that. | CMB-03, CMB-04, POS-04, SHD-01, SHD-02 |
+| `demo_sleep_with_owner` | PASS | Stayed up while its owner was up, lay down 20 ticks after its owner went to bed, and was standing with gravity back on two ticks after its owner got up | SLP-02, SLP-03 |
+| `demo_hold_stays_awake` | PASS | On hold with its owner in bed for 80 ticks: never lay down, moved 0.00 blocks | SLP-06 |
+| `demo_mob_wakes_it` | PASS | Asleep at tick 25, zombie at tick 35: it woke before its first strike, killed the zombie in 3 strikes, and was lying down again at tick 112 | SLP-05 |
+| `demo_safe_return` | PASS | Killed at tick 5. Still away at tick 150 with a monster 10 blocks or less from its owner, and it reported the delay once. Still away at tick 170 with its owner dead. Back 2.0 blocks from its owner by tick 173. Its owner was told once. | CMB-09, CMB-10 |
+| `demo_pose_follows_owner` | PASS | Crouched while its owner sneaked and stood when they stopped. A sneaking pose asked for by command held for 9 idle ticks and ended when it walked after its owner. | POS-01, POS-03 |
+
+Not covered by these: holding ground against a mob on hold (CMB-06), the leash (CMB-07), and a mob that is after the owner and not the companion, because the stand-in has no body for a mob to go for.
 
 ## Findings
 
@@ -173,6 +188,8 @@ The cases to check by hand, with steps, expected results and the result from eac
 | [Sleep.java](src/dev/hallonia/spike/paper/Sleep.java) | Sleeps in an empty bed or beside its owner's bed while its owner sleeps |
 | [CubeMobTouch.java](src/dev/hallonia/spike/paper/CubeMobTouch.java) | Gives slimes and magma cubes their touch damage against a companion (finding 10) |
 | [DemoCompanion.java](src/dev/hallonia/spike/paper/DemoCompanion.java) | One companion: body, order, fighting back, respawn |
+| [Owner.java](src/dev/hallonia/spike/paper/Owner.java), [PlayerOwner.java](src/dev/hallonia/spike/paper/PlayerOwner.java) | What a companion needs to know about its owner, and a real player as one |
+| [DemoChecks.java](src/dev/hallonia/spike/paper/DemoChecks.java) | The stand-in owner and the six checks that run the whole companion with it |
 | [DemoMode.java](src/dev/hallonia/spike/paper/DemoMode.java) | Events and the `/companion` command |
 
 The body is spawned as "not persistent", so it is never saved with the world, and it is removed when its owner leaves or the plugin stops.
@@ -201,7 +218,7 @@ To collect them into one table, from the repository root:
 python spikes/platform_notes.py spikes/body-paper/src spikes/body-neoforge/src > platform-notes.md
 ```
 
-It also reports any topic that has a note for only one platform. On 2026-12-03: 26 topics, 52 notes, none one-sided.
+It also reports any topic that has a note for only one platform. On 2026-12-03: 27 topics, 54 notes, none one-sided.
 
 ## Still to do
 
