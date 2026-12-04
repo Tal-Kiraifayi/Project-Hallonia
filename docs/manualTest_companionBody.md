@@ -1,0 +1,241 @@
+# Manual test plan: companion body
+
+What a person has to check by joining a server with an unmodded Minecraft client. The automated checks cannot see what a client draws or how a screen behaves under real clicks, so this plan covers that part.
+
+- **Covers:** one companion's body on Paper: how it looks, moves, holds a pose, wears and carries gear, trades, fights, blocks with a shield, eats, sleeps, dies and returns.
+- **Test rig today:** the visual demo in the Paper body spike ([how to run it](../spikes/body-paper/README.md#visual-demo)). The companion is called "Ranger".
+- **Does not cover:** NeoForge (no demo there yet), the AI side, more than one companion, or anything the [headless checks](../spikes/body-paper/README.md#results) already prove.
+- **Naming:** manual test plans are `docs/manualTest_<testname>.md`, one per area. This one is `companionBody`.
+
+## Where it stands
+
+Latest build with results from a person: `b2de009`. Current build: `7e4e5b3`, not yet run by a person. Since `1a2a877` one thing changed in the code: the companion reaches its owner through a small interface, so that six new headless checks can run the whole companion with a stand-in owner. No behaviour change is intended, and headless run 12 passed 45 of 49 (the 4 known gaps). Cases those checks back say so in their notes; a headless pass shows what the server does and does not change a case's result, which still needs a person. It holds everything since `b2de009`: the three fixes in `360227a`, the shield and food in `9a361f8`, and sleep, slime damage and the safer return in `1a2a877`.
+
+| Result | Cases |
+|---|---|
+| Pass | 17 |
+| Partial | 6 |
+| Fail, open | 0 |
+| Fixed, needs retest | 5 |
+| Known gap | 1 |
+| Not run | 47 |
+| **Total** | **76** |
+
+## How to keep this file
+
+1. **A case keeps its ID for good.** Add new cases at the end of their group with the next number. A case that no longer applies is marked Retired, not deleted.
+2. **Every behaviour change adds or updates a case in the same commit**: a new feature adds cases, a fix adds a case for the fault if there was none.
+3. **A result always names the build it was seen on** (short commit ID). A result from an older build stays until someone reruns the case.
+4. **A fix does not make a case pass.** It moves the case to "Fixed, needs retest" until a person sees it work.
+5. **Each sitting gets a line in the run log** at the end of this file.
+6. **Update the counts in "Where it stands"** whenever a result changes.
+
+Result words:
+
+| Word | Means |
+|---|---|
+| Pass | Seen working as expected |
+| Partial | Part seen working, the rest not looked at; the note says which |
+| Fail | Seen not working; an issue is listed under Open issues |
+| Fixed, needs retest | Failed, the code has changed since, nobody has seen it work yet |
+| Known gap | Cannot work yet for a known reason outside this code |
+| Not run | Nobody has tried it |
+
+## Setup
+
+1. [Build the plugin](../spikes/body-paper/README.md#how-to-run) and [start the demo server](../spikes/body-paper/README.md#visual-demo). Note the commit you built from.
+2. Join `localhost:25598` from an unmodded Minecraft 26.3 client. Ranger appears in front of you, wearing an iron kit and carrying 8 bread.
+3. The world starts on peaceful. You are an operator, so `/gamemode`, `/time` and `/give` work.
+
+Ways to record evidence, least effort first:
+
+| Evidence | How | Good for |
+|---|---|---|
+| Server log | Lines starting `SPIKE\|demo\|Ranger\|` record opponent, strikes, blocked hits, damage taken, meals, going to sleep and waking, pose changes, deaths and a delayed return. Player commands are logged too. | Fights, poses, commands |
+| Screenshot | `F2` in game. `F5` switches to third person, `F1` hides the hotbar. | Looks, screens, a pose |
+| Recording | `Win`+`Alt`+`R` (Xbox Game Bar) | Smoothness and anything about motion |
+| Tester's word | Say what you saw | Anything, when nothing else caught it |
+
+Screenshots show the tester's player name, so they stay on the tester's machine and out of this repository.
+
+## Cases
+
+"Req" points at the requirement or decision the case supports: `B-xx` in [the requirements](hallonia-refined-requirements.md), `D-x` for a decision in [the proposal](v1-companion-proposal.md) section 2.
+
+### Session
+
+| ID | Case | Steps | Expected | Req | Result | Build | Note |
+|---|---|---|---|---|---|---|---|
+| SES-01 | Joining gives a companion | Join the server | One Ranger stands in front of you, facing you | B-06 | Pass | b2de009 | |
+| SES-02 | Help on join | Read chat after joining | One message lists the `/companion` commands | | Pass | b2de009 | |
+| SES-03 | Leaving removes it | Disconnect, rejoin | No Ranger is left behind; rejoining gives a fresh one | B-01 | Partial | b2de009 | A fresh one on rejoin was seen. Nobody checked that the old body was gone. |
+| SES-04 | Not saved with the world | Stop the server with Ranger out, start it, join | Exactly one Ranger, the new one | B-01 | Not run | | The headless check `demo_body` shows the body is flagged as unsaved. |
+
+### Appearance
+
+| ID | Case | Steps | Expected | Req | Result | Build | Note |
+|---|---|---|---|---|---|---|---|
+| APP-01 | Default skin | Look at Ranger in daylight | The built-in "sunny" skin, complete and aligned | B-02 | Pass | b2de009 | |
+| APP-02 | Changing skin | `/companion skin own`, `skin alex`, `skin <a player name>` | The skin changes each time | B-02 | Not run | | |
+| APP-03 | Name plate | Look above its head | "Ranger", with no "NPC" line under it | B-08 | Pass | b2de009 | |
+| APP-04 | Low light | Look at it at dusk and at night | Lit like any player, no black or glowing parts | B-06 | Pass | b2de009 | |
+
+### Movement
+
+| ID | Case | Steps | Expected | Req | Result | Build | Note |
+|---|---|---|---|---|---|---|---|
+| MOV-01 | Follows and stops | Walk 20 blocks, stop | It follows and stops about 3 blocks from you | B-05 | Pass | b2de009 | Seen in screenshots over a long walk. Rerun on the current build: the steering code changed. |
+| MOV-02 | Legs and arms | Watch it walk (`F5`), then stop | Legs and arms swing while it moves and are still when it stops | B-02 | Pass | b2de009 | On screenshots only: a leg forward mid-stride in three consecutive shots, legs together when standing. |
+| MOV-03 | Smoothness | Walk and sprint with it behind you for a minute | No stutter, sliding or snapping back | B-06 | Not run | | The case that decides the Paper walking route. Needs eyes or a recording, not a screenshot. |
+| MOV-04 | Faces you | Circle it while it stands | Head and body turn to keep facing you | | Partial | b2de009 | Faced the tester in every screenshot. Circling not tried. |
+| MOV-05 | Step up | Lead it over a one-block step | It hops up without stopping for long | B-05 | Not run | | |
+| MOV-06 | Sprint to catch up | Sprint until you are more than 8 blocks ahead | It speeds up | B-05 | Not run | | |
+| MOV-07 | Brought to you | Fly or ride more than 24 blocks away | It appears beside you | B-05 | Not run | | |
+| MOV-08 | Doors | Walk through an open door into a house and out | It follows in and out | B-05 | Pass | b2de009 | |
+| MOV-09 | Water | Lead it across water two blocks deep | It stays afloat and keeps following | B-05 | Not run | | |
+| MOV-10 | Orders | `/companion hold`, walk away; `/companion follow`; `/companion come` | It stays; it follows again; it appears beside you | B-05 | Not run | | |
+
+### Pose
+
+| ID | Case | Steps | Expected | Req | Result | Build | Note |
+|---|---|---|---|---|---|---|---|
+| POS-01 | Crouches with you | Hold sneak, then let go | It crouches while you sneak and stands when you stop | D-7 | Not run | | New in 360227a. Server side: the headless check `demo_pose_follows_owner` passes on 7e4e5b3. |
+| POS-02 | Pose by command | Standing still: `/companion pose sleeping`, `sneaking`, `swimming` | It takes each pose and keeps its gear on | | Partial | b2de009 | Sleeping and sneaking seen. Swimming not tried. |
+| POS-03 | Commanded pose ends when it moves | `/companion pose sneaking`, then walk away | It stands up and follows normally | D-7 | Fixed, needs retest | b2de009 | Failed on b2de009: it walked crouched. Changed in 360227a. Server side: the headless check `demo_pose_follows_owner` passes on 7e4e5b3. |
+| POS-04 | Upright in a fight | Start a fight while it is crouched or lying down | It stands up to fight | D-7 | Not run | | New in 360227a. Server side: the headless check `demo_fight` passes on 7e4e5b3. |
+
+### Gear and pack
+
+| ID | Case | Steps | Expected | Req | Result | Build | Note |
+|---|---|---|---|---|---|---|---|
+| PCK-01 | Starts dressed | Join and look at it | Iron helmet, chestplate, leggings and boots, sword in the right hand, shield on the left arm | B-04 | Not run | | New in 360227a. The same kit given by command showed correctly on b2de009. |
+| PCK-02 | Opening the pack | Right-click Ranger | A chest screen titled "Ranger's pack": four rows, then a worn row, your inventory below | D-1b | Pass | b2de009 | |
+| PCK-03 | Empty worn slots are labelled | Take every worn item out, hover the bottom row | Each empty worn slot shows a pane named for its slot, for example "Helmet (empty)" | D-1b | Not run | | New in 360227a. |
+| PCK-04 | Taking gear off | Move the helmet from the worn row to your inventory, close the pack | The body has no helmet; the helmet is a normal item you can wear | B-04 | Pass | b2de009 | |
+| PCK-05 | Putting gear on, right slot | Drop a helmet on the helmet slot, close the pack | The body wears it | B-04 | Pass | b2de009 | Tester's word. |
+| PCK-06 | Putting gear on, wrong slot | Drop a helmet on the boots slot | It moves to the helmet slot and the body wears it | D-1b | Fixed, needs retest | b2de009 | Failed on b2de009: it stayed put and did not show. Changed in 360227a; the headless check `pack_worn_row` passes. |
+| PCK-07 | Shift-click to wear | With a worn slot empty, shift-click a matching piece in your own inventory | It goes straight onto the body | D-1b | Not run | | New in 360227a. |
+| PCK-08 | Not wearable | Drop a dirt block on an armour slot | It moves to the storage rows | | Not run | | The headless check `pack_worn_row` passes. |
+| PCK-09 | Markers stay put | Click, shift-click, press a number key and press drop on a slot marker and on the grey fillers | Nothing moves, drops or reaches your inventory | | Not run | | New in 360227a. |
+| PCK-10 | Storage is only storage | Put a helmet in one of the top four rows | It is carried, not worn | D-1b | Pass | b2de009 | Tester's word. |
+| PCK-11 | Hands hold anything | Put a pickaxe on the main-hand slot and a torch on the off-hand slot | Both show in its hands | B-04 | Not run | | |
+| PCK-12 | Pack keeps its contents | Put items in storage, close, reopen | Everything is where you left it | | Not run | | |
+| PCK-13 | Gear survives death | Let it die and return | It returns wearing what it wore | | Not run | | |
+
+### Trade
+
+| ID | Case | Steps | Expected | Req | Result | Build | Note |
+|---|---|---|---|---|---|---|---|
+| TRD-01 | Trade screen | Sneak and right-click Ranger | The vanilla trade screen titled "Ranger", offering 1 emerald for 3 bread | D-1b | Pass | b2de009 | |
+| TRD-02 | Making a trade | `/give @s emerald`, make the trade | You lose 1 emerald and gain 3 bread | D-1b | Not run | | |
+
+### Fighting
+
+For these, first `/gamemode creative` so mobs ignore you, and `/time set night` so undead mobs do not burn.
+
+| ID | Case | Steps | Expected | Req | Result | Build | Note |
+|---|---|---|---|---|---|---|---|
+| CMB-01 | Mob command | On peaceful: `/companion mob zombie` | A message says the difficulty is now easy; a zombie appears 8 blocks ahead | | Pass | b2de009 | |
+| CMB-02 | Mobs go for it | Spawn a zombie and watch | The zombie walks to Ranger and hits it | D-4 | Partial | b2de009 | Baby zombies killed it (8dbe890). Slimes chased it (b2de009, tester's word). Not yet watched from start to finish. |
+| CMB-03 | Faces and closes in | Spawn a mob 8 blocks away, stand to one side | Ranger walks to the mob and keeps facing it, not you | B-05 | Fixed, needs retest | b2de009 | Failed on b2de009: it stood and turned back to face the tester. Changed in 360227a. Server side: the headless check `demo_fight` passes on 7e4e5b3. |
+| CMB-04 | Strikes | Watch a fight; read the log | Its arm swings, the mob flashes red, the log shows "struck ZOMBIE for 7.0" | B-05 | Not run | | Server side: the headless check `demo_fight` passes on 7e4e5b3. |
+| CMB-05 | Being hit | Watch it take a hit | Red flash and a small knock back; the log shows "took ... damage" | D-4 | Not run | | |
+| CMB-06 | Holding ground | `/companion hold`, then spawn a mob | It stays where it is, faces the mob and strikes when the mob arrives | B-05 | Not run | | New in 360227a. |
+| CMB-07 | Leash | Start a fight, then go more than 16 blocks away | It leaves the fight and follows you | B-05 | Not run | | New in 360227a. |
+| CMB-08 | Death | Take its armour off and let mobs kill it | It falls over and fades like a player; a chat message says it will be back | D-4 | Partial | 8dbe890 | It died and the message showed. Nobody noted the animation. |
+| CMB-09 | Return | With no monster within 10 blocks of you, wait 5 seconds after it dies | A new Ranger appears beside you | | Pass | 8dbe890 | The rule changed in 1a2a877 (see CMB-10): rerun. Server side: the headless check `demo_safe_return` passes on 7e4e5b3. |
+| CMB-10 | Return is safe | Let it die with mobs still around you | It stays away while a monster is within 10 blocks of you or you are dead, then appears beside you. The chat message says so; the log shows "return delayed". | | Fixed, needs retest | 8dbe890 | Issue 1. Failed on 8dbe890: it returned beside the tester and was killed again. Changed in 1a2a877. Server side: the headless check `demo_safe_return` passes on 7e4e5b3. |
+| CMB-11 | Hit by you | In survival, punch it | Knock back and a red flash | B-03 | Not run | | |
+| CMB-12 | Slimes | `/companion mob slime` (a medium slime), let it reach Ranger | The slime's touch damages it (log: "took ... damage"), and Ranger fights it | D-4 | Fixed, needs retest | b2de009 | Issue 2. On b2de009 slimes chased it but could never hurt it. A touch rule was added in 1a2a877; the headless check `slime_touch_damage` passes. |
+| CMB-13 | Arm swing by command | `/companion swing` | One arm swing | | Partial | b2de009 | The command was sent and the tester saw no problem. Not captured. |
+
+### Shield and food
+
+Nobody tells Ranger to block or eat; it decides from what is happening (D-7). For these, `/gamemode creative` and `/time set night` as for Fighting. To hurt Ranger without a mob, switch to survival and punch it.
+
+| ID | Case | Steps | Expected | Req | Result | Build | Note |
+|---|---|---|---|---|---|---|---|
+| SHD-01 | Shield up in a fight | `/companion mob zombie`, watch from the side | While the zombie is after it, Ranger holds its shield up in front of it, turned to the zombie | B-04 | Not run | | New in 9a361f8. Server side: the headless check `demo_fight` passes on 7e4e5b3. |
+| SHD-02 | Shield drops to swing | Keep watching the fight | The shield comes down for each sword swing and goes straight back up | B-04 | Not run | | New in 9a361f8. Say whether the up-and-down looks right or twitchy. Server side: the headless check `demo_fight` passes on 7e4e5b3. |
+| SHD-03 | Blocked hits | Let the zombie hit it; read the log | Some hits make the shield sound with no red flash and no health lost; the log shows "blocked ... damage with its shield" | D-4 | Not run | | New in 9a361f8. The headless checks `shield_rule_blocks` and `shield_against_zombie` pass. In melee about half the hits should be blocked. |
+| SHD-04 | Hits from behind land | Spawn two zombies and let them get on opposite sides of it | It faces one; hits from the other take health (log: "took ... damage") | D-4 | Not run | | New in 9a361f8. |
+| SHD-05 | Shield down after the fight | Kill the mob, or `/difficulty peaceful` | The shield comes down and it follows you normally | | Not run | | New in 9a361f8. |
+| SHD-06 | No shield, no block | Take the shield out of the off-hand slot, start a fight | It fights with no block pose; the log has no "blocked" lines | | Not run | | New in 9a361f8. |
+| SHD-07 | Arrows | `/companion mob skeleton` | Arrows from the front stop on the shield (log: "blocked"); it closes in and fights | D-4 | Not run | | New in 9a361f8. |
+| SHD-08 | Axe against the shield | `/companion mob vindicator` | For a player an axe hit knocks the shield aside for a few seconds | D-4 | Known gap | | Issue 3. The game does this for players only, so Ranger's shield stays usable. Its shield never wears down either. |
+| EAT-01 | Starts with food | Open the pack | 8 bread in the storage rows | B-04 | Not run | | New in 9a361f8. `/companion kit` gives bread again only if it has none. |
+| EAT-02 | Eats when hurt | Get it hurt by 5 health or more, then leave it with no mob near | The sword goes away, it holds bread and eats for about a second and a half, then holds the sword again. Log: "eating bread", then "ate bread, 5.0 health back" | B-04 | Not run | | New in 9a361f8. The headless checks `eat_bread` and `demo_meal` pass. Say what you see and hear while it eats: that part is unverified. |
+| EAT-03 | Stops when food would be wasted | Keep watching; open the pack afterwards | It eats again until less than 5 health is missing, then stops. One bread is gone per meal. | | Not run | | New in 9a361f8. |
+| EAT-04 | A fight interrupts a meal | Spawn a mob while it is eating | It stops eating, takes its sword and fights. Log: "stopped eating". That piece of bread is still in the pack. | | Not run | | New in 9a361f8. |
+| EAT-05 | No food | Take all the bread out, get it hurt | It does not eat, and nothing else goes wrong | | Not run | | New in 9a361f8. |
+| EAT-06 | Other food | `/give @s cooked_beef 4`, put it in the pack in place of the bread, get it hurt by 8 or more | It eats the beef and gets 8.0 health back | B-04 | Not run | | New in 9a361f8. |
+| EAT-07 | Eats on the move | Walk away while it is eating | It follows you and finishes the meal | | Not run | | New in 9a361f8. |
+
+### Sleep
+
+Ranger sleeps when you do (D-10). Beds: `/give @s red_bed 2`. Night: `/time set night`. Nobody tells it to sleep or wake.
+
+| ID | Case | Steps | Expected | Req | Result | Build | Note |
+|---|---|---|---|---|---|---|---|
+| SLP-01 | Sleeps in an empty bed | Place two beds a few blocks apart, sleep in one at night | Ranger walks to the other bed and lies in it: head on the pillow, lined up with the bed, on top of the covers | D-10 | Not run | | New in 1a2a877. The headless check `sleep_in_empty_bed` passes for where it lies. How it looks is unverified: say if it lies crooked, floats or sinks, and whether you notice its arm move twice as it lies down. |
+| SLP-02 | Sleeps on the floor | With only your own bed in reach, sleep in it | Ranger lies on the floor right beside your bed, parallel to it, head level with your pillow | D-10 | Not run | | New in 1a2a877. The headless check `sleep_on_floor` passes for where it lies. Same things to look for as SLP-01. Server side: the headless check `demo_sleep_with_owner` passes on 7e4e5b3. |
+| SLP-03 | Wakes with you | Leave the bed, or sleep until morning | It stands up and follows you. Log: "woke up" | D-10 | Not run | | New in 1a2a877. Server side: the headless check `demo_sleep_with_owner` passes on 7e4e5b3. |
+| SLP-04 | Gives the bed back | After SLP-01 and waking, right-click the bed it used | You can sleep in it; it is not "occupied" | | Not run | | New in 1a2a877. |
+| SLP-05 | A mob wakes it | In creative, with Ranger asleep, get out of bed, `/companion mob zombie`, get back in | It gets up, or does not lie down, and fights. It lies down again once the mob is dead and you are still in bed. | D-7 | Not run | | New in 1a2a877. Server side: the headless check `demo_mob_wakes_it` passes on 7e4e5b3. |
+| SLP-06 | On hold it stays up | `/companion hold`, then sleep | It stays standing where it is | | Not run | | New in 1a2a877. Server side: the headless check `demo_hold_stays_awake` passes on 7e4e5b3. |
+| SLP-07 | The night still passes | Sleep through to morning with Ranger asleep | Morning comes as it does without a companion | D-10 | Not run | | New in 1a2a877. The game counts players only (read from the game code). |
+| SLP-08 | No clear floor | Put your bed in a nook with a wall on both long sides, no other bed near; sleep | It lies where it stands, turned parallel to your bed | D-10 | Not run | | New in 1a2a877. |
+
+### Difficulty
+
+| ID | Case | Steps | Expected | Req | Result | Build | Note |
+|---|---|---|---|---|---|---|---|
+| DIF-01 | Starts on peaceful | Start the server, read the log | `SPIKE\|demo\|difficulty\|demo\|PEACEFUL` | | Pass | b2de009 | |
+| DIF-02 | Nothing attacks on peaceful | Stand around through a night | No hostile mob comes near | | Pass | b2de009 | |
+| DIF-03 | Back to peaceful | After a mob command: `/difficulty peaceful` | Monsters vanish and stop spawning | | Not run | | |
+
+## Cases that change with V2
+
+These five cases describe the V1 build and stay as they are for run 3. On `feature/v2-behaviours` (code build `5acb658`) the behaviour is different on purpose. When V2 is merged they are marked Retired, with these cases in their place.
+
+| Case | On the V1 build | On the V2 branch | Replaced by |
+|---|---|---|---|
+| TRD-01, TRD-02 | Sneak and right-click opens a trade: 1 emerald for 3 bread | It opens the request screen: what the companion can craft or smelt | REQ-01 onwards in [crafting](manualTest_companionCrafting.md) |
+| EAT-02, EAT-03, EAT-06 | It eats when hurt, and each meal gives health back | It eats when hungry, sooner when hurt. A meal gives food level and saturation; health comes from being well fed. | HUN-20, HUN-22, HUN-32 in [hunger](manualTest_companionHunger.md) |
+
+The V2 plans: [hunger](manualTest_companionHunger.md) (40 cases), [crafting and smelting](manualTest_companionCrafting.md) (45), [gathering](manualTest_companionGathering.md) (37). None has been run.
+
+## Open issues
+
+| # | Issue | Case | Seen on | State |
+|---|---|---|---|---|
+| 1 | After dying, the companion returned beside its owner after 5 seconds whatever was standing there, so it could die again at once | CMB-10 | 8dbe890 | Changed in 1a2a877, needs retest. The new rule is a placeholder: where and when a companion returns after death is still a product decision. |
+| 2 | Slimes, and by the same game code the other cube mobs, chase a companion but cannot damage it. Their contact damage applies only to players and iron golems (read from the 26.3 game jar). | CMB-12 | b2de009 | Changed in 1a2a877 for slimes, needs retest: a touching slime now makes its own attack. Magma cubes use the same rule and are unchecked. |
+| 3 | A companion's shield never wears down, and an axe does not knock it aside. The game does both for players only (read from the game code, not seen by a person). | SHD-08 | 9a361f8 | Open. Hallonia would have to add both. A product decision: should a companion's gear wear out? |
+
+Fixed and waiting for a retest:
+
+| Issue | Case | Seen on | Fixed in |
+|---|---|---|---|
+| In a fight it kept turning back to face its owner | CMB-03 | b2de009 | 360227a |
+| A pose set by command stuck, so it walked crouched | POS-03 | b2de009 | 360227a |
+| Gear only showed from one exact unmarked slot each | PCK-06, PCK-03 | b2de009 | 360227a |
+| It returned into the fight that killed it | CMB-10 | 8dbe890 | 1a2a877 |
+| Slimes could not hurt it | CMB-12 | b2de009 | 1a2a877 |
+| On normal difficulty, night spawns killed the tester before anything could be looked at | DIF-01, DIF-02 | 8dbe890 | b2de009, retested and passing |
+
+Found by the headless checks, and worked around:
+
+- On Paper a raised shield stops nothing for a companion unless the plugin applies the block, because Paper's damage event keeps a block only for players. The plugin applies it ([finding 7](../spikes/body-paper/README.md#findings)), so SHD-03 should pass. Not yet reported to the Paper project.
+
+Seen, and not a fault in this code:
+
+- On peaceful, about a dozen horse-shaped mobs burned at sunrise. Most likely zombie horses, which peaceful does not remove (not confirmed).
+
+## Run log
+
+| # | Date | Build | Tester | What was run | Outcome |
+|---|---|---|---|---|---|
+| 1 | 2026-12-03 | 8dbe890 | Owner | First join, normal difficulty | Killed within moments by baby zombies, twice. SES-01 and CMB-09 seen; issue 1 found. |
+| 2 | 2026-12-03 | b2de009 | Owner | About 20 minutes on peaceful, then easy. 49 screenshots and the server log. | Looks, pack, trade, two poses and walking passed. Three faults found (fight facing, stuck pose, worn row), all changed in 360227a. Issue 2 found. |
+| 3 | | 7e4e5b3 | | Not run yet. Step-by-step order: [run 3 checklist](manualTest_companionBody_run3.md). On 2026-12-04 the owner moved testing to the V2 build ("Lets move wholesale to v2"): the server on `localhost:25598` now runs it, in the [standard test world](../spikes/body-paper/test-world/README.md), and these cases are run there. | Start with the five "Fixed, needs retest" cases (CMB-03, POS-03, PCK-06, CMB-10, CMB-12), then MOV-03, then the sleep, shield and food cases. |

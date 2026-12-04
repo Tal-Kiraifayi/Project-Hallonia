@@ -1,0 +1,414 @@
+# Spike: companion body on Paper
+
+Throwaway code. It repeats the [NeoForge body spike](../body-neoforge/README.md) through the real Paper API, to answer one question: can a vanilla mannequin do what a Hallonia companion needs using only Paper's public API?
+
+- **Run on:** Paper 26.3 build 273 (stable), headless, 2026-12-02. Twelve runs, the last seven on 2026-12-03. Every check gave the same result on each run it was in, except the blaze (no hit landed in 2 runs of 12) and the vex (1 run of 12).
+- **Public API only:** `build.sh` compiles against the API libraries and not the server jar, so any use of server internals fails the build. It built clean.
+- **Not covered by the headless checks:** anything a person has to see (leg animation, arm swing, skin, inventory screen). Since run 12 the demo companion's own rules run headless with a stand-in owner (see [Demo companion with a stand-in owner](#demo-companion-with-a-stand-in-owner)), so what is left for a person is how it looks. The [visual demo](#visual-demo) is for that. The owner has looked (2026-12-03), and the results are kept in the [manual test plan](../../docs/manualTest_companionBody.md). Still open there: smoothness of movement, jumping, catch-up, fighting back, being punched, and the shield, eating, sleep, slime damage and safer return added on 2026-12-03.
+- **V2 behaviours (2026-12-04):** hunger, crafting and smelting, and gathering are built on the branch `feature/v2-behaviours` and Tested headless (53 checks, in [Hunger](#hunger), [Crafting and smelting](#crafting-and-smelting) and [Gathering](#gathering)). None of it has been seen in a client. Each has its own manual test plan: [hunger](../../docs/manualTest_companionHunger.md), [crafting](../../docs/manualTest_companionCrafting.md), [gathering](../../docs/manualTest_companionGathering.md).
+- **Version note:** the NeoForge spike ran on 26.1.2. The numbers still match to two decimal places.
+
+## How to run
+
+1. Put `paper-26.3-273.jar` in `server/` (from papermc.io; sha256 `2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364`).
+2. In `server/`, run `java -Dpaperclip.patchonly=true -jar paper-26.3-273.jar` once. Paper downloads Mojang's 26.3 server jar and unpacks its libraries.
+3. Accept the Minecraft EULA: `eula=true` in `server/eula.txt`.
+4. Add the settings files listed below to `server/`.
+5. From Git Bash in this folder: `bash build.sh`.
+6. In `server/`: `java -Xmx2G -jar paper-26.3-273.jar --nogui`.
+
+**A second checkout.** In a git worktree, `bash copy-server.sh <an existing server folder> <port>` copies a working `server/` folder into it and gives it a port of its own. Builds and runs there then leave the first folder alone, so a demo server can stay up while the checks run elsewhere.
+
+The server binds to `127.0.0.1:25598`, runs every check at once, writes `server/spike-results.tsv`, logs `SPIKE|...` lines and stops itself. One run takes about 30 seconds.
+
+Settings files (the `server/` folder is not in git):
+
+| File | Content | Why |
+|---|---|---|
+| `server.properties` | `level-type=minecraft\:flat`, `server-port=25598`, `server-ip=127.0.0.1`, `pause-when-empty-seconds=0` | Fast start, local only, keeps ticking with nobody online |
+| `spigot.yml` | every `world-settings.default.entity-activation-range` value set to `0` | With no player online Paper treats all entities as inactive. A real companion is always near its owner, so this only matters for the headless test. |
+| `plugins/bStats/config.yml` | `enabled: false` | Stops the server sending usage statistics |
+
+## Results
+
+113 checks; 109 pass in a clean run, and the other 4 are known gaps. Runs 10 to 13, 15, 16 and 18 to 20 were clean runs. Runs 19 and 20 (2026-12-04, build `64c1f4f`) added 10 checks with the fixes for nine defects a review of the code found (see [Review fixes](#review-fixes)). Between the two, the checks were run once against the code as it was before, for the six files where that still compiles: 7 of the 10 failed there, each on the defect it was written for. Run 13 (2026-12-04) added `demo_errand` and was the first run in a second checkout, on its own port, with the demo server up. Runs 14 and 15 (2026-12-04) were the first with the three V2 behaviours together, which added 51 checks. Run 14 failed one of them, `gather_game_grown_tree`: it gave up on two of the four logs (see [Gathering](#gathering)). That was fixed, with two more checks, and runs 16 to 18 passed every V2 check; run 17 failed only the blaze, which fails about one run in ten. Before they were put together, each behaviour passed all of its own checks on its own branch: hunger on 2 runs, crafting on its runs, gathering on 4. The first 32 ran twelve times, `follow_over_wall` nine times and `demo_body` eight, each with the same result every time except two: the blaze failed in runs 7 and 9 and the vex in run 6 (targeted at tick 1, but no hit landed in time). `pack_worn_row` ran seven times: it failed the first on a bug in the pack code, and has passed since. The four item-use checks ran five times (runs 8 to 12) and `demo_meal` four times, with the same results. The two sleep checks and `slime_touch_damage` ran three times (runs 10 to 12). Run 11 was on the build from `605a194`. The six stand-in owner checks ran once (run 12).
+
+### Mob targeting
+
+Hunting mobs were given one goal through the public `MobGoals` API ([HuntCompanionGoal.java](src/dev/hallonia/spike/paper/HuntCompanionGoal.java)). It finds the nearest visible companion in follow range and calls `setTarget`.
+
+| Check | Result | Detail from run 1 |
+|---|---|---|
+| `baseline_zombie_ignores` | PASS | Unaided, a zombie 5 blocks away never targets a mannequin |
+| Zombie, skeleton, creeper, spider, witch, pillager, vindicator, evoker, ravager, drowned, blaze, vex, endermite, silverfish (`*_hunt_goal`) | PASS: 12 every run, blaze 10 runs of 12, vex 11 of 12 | Targeted at tick 1 every time. The blaze and the vex sometimes missed: they shoot or fly, and did not always land a hit inside the arena in time, as on NeoForge. First damage between tick 19 (vex) and tick 252 (blaze). The drowned needed the mannequin in water, as it would a player by day. |
+| `zombie_set_target_only` | PASS | First damage at tick 54, target still set |
+| `enderman_set_target_only` | PASS | First damage at tick 32 |
+| `piglin_angry_at_memory` | PASS | `setMemory(MemoryKey.ANGRY_AT, uuid)`, first damage at tick 19 |
+| `warden_anger` | PASS | `Warden#setAnger(entity, 150)`, first damage at tick 104 |
+| `hoglin_set_target_only` | FAIL | `setTarget` is cleared; no damage |
+| `breeze_set_target_only` | FAIL | Cleared; no damage |
+| `creaking_set_target_only` | FAIL | Cleared; no damage |
+| `slime_touch_damage` | PASS | A size-2 slime with the hunt goal: no damage in 200 ticks, 57 of them touching the mannequin. With the plugin's touch rule, first damage 14 ticks later (finding 10). |
+
+### Movement
+
+The mannequin is walked by adding to its velocity each tick (`setVelocity`), the only public route.
+
+| Check | Paper | NeoForge input route |
+|---|---|---|
+| `walk_stone`, blocks in 80 ticks | 16.64 | 16.64 |
+| `walk_ice` | 14.68 | 14.68 |
+| `walk_water` | 7.35 | 7.35 |
+| Final walking speed on stone | 0.2159 blocks a tick | 0.2159 |
+| `knockback_while_walking`, blocks pushed sideways | 5.17 | 5.17 |
+| `step_up_slab` | PASS, crossed at tick 41 | tick 41 |
+| `jump_full_block` | PASS, crossed at tick 50 | tick 49 |
+
+### Combat and items
+
+| Check | Result | Detail |
+|---|---|---|
+| `damage_and_retaliation` | PASS | `attack()` dealt 0. `damage(amount, DamageSource)` naming the mannequin dealt 3.9 and the zombie hit back at tick 63. |
+| `attack_damage_attribute` | PASS | Not present by default. After `registerAttribute`: bare-handed 2.0, with an iron sword 7.0. |
+| `armour_reduces_damage` | PASS | 10 damage: bare lost 10.0, in full iron lost 6.0 |
+| `swing_pose_and_screens` | PASS | Arm swing, sleeping pose, name, hidden "NPC" label, a 45-slot inventory and a trade screen were all accepted. Whether a client shows them is not tested here. |
+| `eat_bread` | PASS | `startUsingItem` on a hand holding 2 bread: the meal ended by itself after 32 ticks and 1 piece was left. Health was 12.0 before and after: the game feeds only players. |
+| `shield_alone_blocks` | FAIL | Known gap in Paper (finding 7). The shield was up after 11 ticks, and a 6-damage hit from the front still took 6.0. |
+| `shield_rule_blocks` | PASS | With the plugin's shield rule: 6 damage from the front took 0.0, from behind 6.0, and with the shield down 6.0. Shield wear 0. |
+| `shield_against_zombie` | PASS | With the rule, a zombie's own attacks: 14 hits blocked and no health lost in 300 ticks |
+
+### Demo code
+
+The visual demo's own code, proven headless so that a join does not fail on first use.
+
+| Check | Result | Detail |
+|---|---|---|
+| `follow_over_wall` | PASS | Followed a leader 18 blocks away over a full-block wall, arrived at tick 73 and stood 2.62 blocks from it 40 ticks later |
+| `demo_body` | PASS | Spawned named, with a built-in skin and not saved with the world. The pack's iron kit showed on the body, and attack damage read 7.0. |
+| `pack_worn_row` | PASS | A helmet put in the boots slot ended up worn as a helmet, a block put in the helmet slot went to the pack, boots were refused in the chestplate slot, a shield went straight to the off hand, and no slot marker was worn |
+| `demo_meal` | PASS | Rewritten for hunger (V2). At 9 health and 12 food with 8 bread: ate two, food 20, saturation 12.0, health still 9.0, held its sword again. A meal now gives food level and saturation, and no health. |
+| `sleep_in_empty_bed` | PASS | Owner's bed in use, an empty bed 3 blocks away: asleep at tick 27 on that bed's head block, 0.6875 above the floor as a player is, turned along the bed. The bed was marked occupied while it slept and freed on waking. |
+| `sleep_on_floor` | PASS | Owner's bed in use, no other bed: asleep at tick 26 on the floor one block beside the owner's pillow, parallel to the bed |
+
+### Demo companion with a stand-in owner
+
+The whole demo companion, ticked beside an owner that is not a player. The companion knows its owner only through the small [Owner](src/dev/hallonia/spike/paper/Owner.java) interface. The demo passes a real player; these checks pass a stand-in and script what a player would do: go to bed, get up, sneak, walk off, die. They prove what the server does. They do not prove what a client draws.
+
+| Check | Result | Detail | Manual cases it backs |
+|---|---|---|---|
+| `demo_fight` | PASS | Crouched beside its sneaking owner, it stood up when a zombie came for it, walked 6.9 blocks to it and never aimed more than 0.0 degrees off it. The fight lasted 44 ticks with the shield up for 42. It struck 3 times, each with the shield down, and lowered the shield after the kill. The zombie landed no hit, so this run shows nothing about blocking; `shield_against_zombie` covers that. | CMB-03, CMB-04, POS-04, SHD-01, SHD-02 |
+| `demo_sleep_with_owner` | PASS | Stayed up while its owner was up, lay down 20 ticks after its owner went to bed, and was standing with gravity back on two ticks after its owner got up | SLP-02, SLP-03 |
+| `demo_hold_stays_awake` | PASS | On hold with its owner in bed for 80 ticks: never lay down, moved 0.00 blocks | SLP-06 |
+| `demo_mob_wakes_it` | PASS | Asleep at tick 25, zombie at tick 35: it woke before its first strike, killed the zombie in 3 strikes, and was lying down again at tick 112 | SLP-05 |
+| `demo_safe_return` | PASS | Killed at tick 5. Still away at tick 150 with a monster 10 blocks or less from its owner, and it reported the delay once. Still away at tick 170 with its owner dead. Back 2.0 blocks from its owner by tick 173. Its owner was told once. | CMB-09, CMB-10 |
+| `demo_errand` | PASS | Given an errand that takes 10 ticks, it worked 10 ticks and reported it finished. Given a second one and a follow order 5 ticks later, it worked 5 ticks, put the errand away once and reported it ended early. | None yet |
+| `demo_tick_guard` | PASS | One of two ticked things threw on 3 ticks in a row: the other ticked 3 times and the trouble was reported once. After one clean tick and another throw it was reported again. No server needed. | None |
+| `demo_operators_local_only` | PASS | Players are made operators with `server-ip` 127.0.0.1, 127.0.1.1, localhost or ::1, and not with an empty setting, 0.0.0.0, a LAN address or a public one | None |
+| `demo_pose_follows_owner` | PASS | Crouched while its owner sneaked and stood when they stopped. A sneaking pose asked for by command held for 9 idle ticks and ended when it walked after its owner. | POS-01, POS-03 |
+
+Not covered by these: holding ground against a mob on hold (CMB-06), the leash (CMB-07), and a mob that is after the owner and not the companion, because the stand-in has no body for a mob to go for.
+
+### Hunger
+
+23 checks, all pass. Hunger is Hallonia's own model with a player's numbers (finding 12).
+
+| Check | Result |
+|---|---|
+| `hunger_arithmetic` | 47 rules of the model against a player's numbers: threshold, saturation before food, cap, eating caps, every cost, both healing paces, the regeneration rule off, starvation on easy, normal and hard, peaceful, the appetite rules |
+| `hunger_walk_is_free` | Walked 4.96 blocks: exhaustion 0.000 |
+| `hunger_sprint_drain` | 14.25 blocks sprinted: exhaustion 1.424, a player's 1.425 |
+| `hunger_sprint_at_seven` | At food 7 it still sprints: same numbers |
+| `hunger_no_sprint_when_low` | At food 6 it walked the same 14.20 blocks: fastest tick 0.2159 blocks against 0.2806 sprinting, exhaustion 0.000 |
+| `hunger_jump_cost` | One jump over a full block: 0.050 |
+| `hunger_swim_cost` | 4.00 blocks in water: 0.0400 |
+| `hunger_strike_cost` | 3 strikes on a zombie with no AI: 0.300, no hits taken |
+| `hunger_hit_cost` | A cactus hit: 0.100. A fall after it: still 0.100. |
+| `hunger_eats_bread` | Unhurt at 16 food: no meal in 30 ticks. At 15: one bread in 32 ticks, food 20, saturation 6.0, health untouched. Hurt at 17: eating within 2 ticks, and 1.00 health back 12 ticks after the meal. |
+| `golden_apple_unaided` | A bare mannequin: Regeneration II for 100 ticks, Absorption I for 2400, 4.0 health back, and a 6-damage hit took 2.0 |
+| `hunger_golden_apple` | Well at 16 food: apples and bread untouched. At 8 health its first meal was the golden apple, before the bread in the slot ahead of it: food 20, saturation 9.6, both effects, health 18.2 after 100 ticks, second apple kept. |
+| `hunger_rotten_flesh` | Ate 4 from food 4 to 20. The Hunger effect arrived. Standing still under it for 100 ticks: 0.500 exhaustion, a player's rate. The game gives the effect 4 times in 5, so this check would fail once in 625 runs. |
+| `hunger_stew_bowl` | Mushroom stew at food 10: food 16, saturation 7.2, the bowl in the pack |
+| `hunger_heals_when_fed` | Food 20, saturation 5: 2.000 health in 30 ticks. Food 18, saturation 0: 1 health at tick 80, food 17 the tick after, and no more healing in the next 109 ticks. |
+| `hunger_starves` | On normal from 3 health: 2 after 80 ticks, 1 after 160, still 1 after 240 |
+| `hunger_after_return` | Killed at food 3 mid-meal: back with food 20, saturation 5.0, exhaustion 0, health 20, all 8 bread |
+| `hunger_gauge` | Pack slot 44: 20 cooked chicken named "Food 20 of 20"; 6 at food 6 with "too hungry to sprint"; rotten flesh under the Hunger effect. Owner told once. |
+| `hunger_command` | The read line, set with and without saturation, give, and what was wrong plus the forms line for a wrong word |
+| `hunger_command_refuses` | A saturation of NaN, Infinity or -1 and a word in place of a number: each refused with what was wrong, food 17 and saturation 2.5 unchanged after all five |
+| `hunger_meal_cut_short_midway` | 2 golden apples, a fight cuts in 10 ticks into the meal: 1 apple in the pack while it ate, 2 afterwards, no food and no Regeneration, "stopped eating" |
+| `hunger_meal_cut_short_at_end` | The same with the fight on the tick the game finished the meal (tick 32): 1 apple left, food 10 to 14, Regeneration on, "ate golden_apple" |
+| `gather_costs_hunger` | Felling a 3-log tree: 3 blocks broken, 0.0150 exhaustion charged, a player's 0.005 a block |
+
+Not checked on a live body: peaceful, and starvation on easy and hard. Every check shares one world, which stays on normal for the mob checks. The arithmetic for all of them is in `hunger_arithmetic`.
+
+### Crafting and smelting
+
+16 checks, all pass. The game does the work: its own recipes, a real crafting table and a real furnace already in the world.
+
+| Check | Result |
+|---|---|
+| `craft_own_grid` | 3 oak logs, no table: asked for 8 planks at tick 5, 8 made from 2 logs at tick 6, owner told once |
+| `craft_table_missing` | 3 planks, 2 sticks, no table: a wooden pickaxe refused with "it needs a crafting table within 8 blocks", pack unchanged |
+| `craft_at_table` | The same pack, table 5.8 blocks away: crafted at tick 25, standing 1.99 blocks from the table |
+| `craft_intermediate` | 1 oak log, asked for 4 sticks: 4 planks from the log, then 4 sticks from 2 planks |
+| `craft_two_levels` | 2 oak logs and a table, asked for a wooden pickaxe: planks, sticks, planks, pickaxe |
+| `craft_missing_ingredient` | 5 cobblestone, asked for a stick: "it needs 2 more planks of any kind", pack unchanged |
+| `craft_full_pack` | All 36 slots full: "its pack has no room for 4 oak_planks", pack unchanged |
+| `fuel_rule_order` | Picks are charcoal, kindling, planks, logs. A mixed pack burns in exactly that order and never touches coal, sticks or crimson planks. |
+| `smelt_charcoal` | 3 oak logs, a real furnace 4.5 blocks away: 1 log crafted into 4 planks, 1 plank put in at tick 19 with 2 logs; the first charcoal went in as fuel at tick 319; finished at tick 419 with 1 charcoal and 3 planks |
+| `smelt_charcoal_owner_rule` | The same with the order exactly as the owner gave it: fuel was 1 oak log, then 1 charcoal |
+| `smelt_kindling_first` | 2 logs, 2 saplings: saplings in at ticks 19 and 119, the first charcoal at 219. No log burnt. |
+| `smelt_no_furnace` | No furnace: refused at tick 6, 3 logs still in the pack |
+| `smelt_single_log` | 1 log, a furnace: refused, the log still a log, nothing left in the furnace |
+| `request_menu` | Pack 2 oak logs, owner carrying 1 coal and 1 stick. The list a client would be sent: `4 oak_planks for 1 oak_log`, `2 charcoal for 2 oak_log`, `4 torch for 1 coal + 1 stick`. Choosing the planks line made 4 planks. With the price in the trade slots, a click on the result moved the price to the pack and made 4 torches. |
+| `request_hand_over_needs_room` | Every slot full, one of them with a single plain oak plank. A named oak plank handed over for sticks: refused with "Ranger has no room in its pack for 1 oak_planks. Nothing was taken.", the plank still in the trade slot with its name, the pack as it was. With one slot freed: accepted, and the plank is in the pack with its name. |
+| `request_list_rules` | A recipe with three kinds of ingredient shows all three in the tooltip. At most two kinds can be handed over, and only with room in the pack. |
+
+One more check is opt-in because it takes seven and a half minutes (`-Dhallonia.spike.long=true`): the owner's own example. It passed once: 45 spruce logs gave 44 charcoal, fuelled by 1 plank and then 6 charcoal, leaving 38 charcoal and 3 planks.
+
+Not run at all: a click on the request screen. A trade view needs a player, and the public API cannot make one headless. The logic behind the two events is checked with a plain inventory standing in for the trade slots (finding 18).
+
+### Gathering
+
+22 checks. The first 18 pass on runs 16 to 20, and the four added with the review fixes on runs 19 and 20. On run 14 `gather_game_grown_tree` failed: the companion went for the nearest drop first, spent its one 4-second allowance breaking leaves to reach a stick, and then wrote off the logs still lying at the trunk. It now fetches logs first and gives up on one drop at a time. The gathering session ran the fixed check 80 times with leaf decay 20 times faster: 80 passes.
+
+| Check | Result |
+|---|---|
+| `gather_wood_axe` | 4-log tree, iron axe in the pack: 10 ticks of hitting per log (rule: 10), 16 ticks from one log to the next, axe in hand at every break, axe wear 4, 4 logs in the pack, its one sapling planted at the foot, sword back in hand, owner told once |
+| `gather_wood_hand` | No axe: 61 ticks per log (rule: 61), empty hand at every break, 4 logs in the pack, replanted |
+| `gather_replants` | No sapling in the pack, 3 lying by the tree: felled 3 logs, picked up all 3 saplings, planted 1, kept 2 |
+| `gather_trims_for_sapling` | No sapling anywhere: broke leaves with an empty hand, 6 ticks each, until one dropped a sapling or the leaves ran out. Both endings pass. |
+| `gather_stops_at_count` | Asked for 2 with two 3-log trees: felled the nearer whole (3 logs), left the other, "count reached" |
+| `gather_stops_pack_full` | Room for exactly 1 log: broke 1, 3 of 4 left standing, "pack full" |
+| `gather_stops_no_tree` | A bare log post, a log on stone, a log under a leaf a player placed: all untouched, "no tree in range" |
+| `gather_stops_owner_far` | Owner moved off after the first log: stopped 18.9 blocks away with 3 of 4 logs standing, told its owner it picked up 0 logs and left 1 lying, and followed |
+| `gather_resumes_after_fight` | Zombie after the first log: 3 strikes with the sword, zombie dead, then the other logs: 4 in the pack |
+| `gather_resumes_after_meal` | Hurt after the first log: no log cut while it ate, then 4 logs in the pack |
+| `gather_out_of_reach` | 10-log trunk: cut the lowest 7, left the top 3, reported "left 3 out of reach" |
+| `gather_game_grown_tree` | An oak grown by the game (4 logs, 56 leaves), asked for every log: broke the leaves in its way, felled all 4, 4 logs in the pack and 0 left lying on runs 16 to 18, replanted. It passes when every log is in the pack or counted as left lying and the stop line says which. |
+| `gather_logs_before_other_drops` | A stick walled in beside the tree: all 3 logs picked up, the stick alone given up and reported once |
+| `gather_drop_on_leaf` | A stick resting on a leaf within reach: that one leaf broken, the stick picked up |
+| `gather_asks_before_block_change` | 4 entity-change-block events; 0 block-break, block-destroy or block-drop-item events; the tree whose event a listener cancelled was skipped |
+| `gather_leaves_log_wall` | A 4-log oak with a wall of 6 oak logs against its foot and one log on the trunk's corner, asked for 11 logs: the 4 trunk logs felled, 7 of 7 built logs standing, "no tree in range" |
+| `gather_leaves_strangers_drop` | 3 spruce logs thrown by someone else and a stick thrown by its owner beside a 2-log oak, asked for 2 logs: the spruce logs left lying and not counted, the stick and its own 2 oak logs in the pack |
+| `break_unbreakable_refused` | Its hand sent at bedrock: refused on the first tick, no hunger charged, hand free again |
+| `break_block_put_back` | Its hand sent at an oak log that a listener puts back while the game removes it: refused after 62 ticks, no "broke" line, no hunger charged |
+| `harvest_crops` | Wheat aged 7, 7, 7, 3: now 0, 0, 0, 3, replanted; 3 wheat in the pack |
+| `harvest_stops_no_crop` | Only unripe wheat: untouched, stopped at once |
+| `harvest_stops_pack_full` | No empty slot: ripe wheat untouched, stopped at once |
+
+### Review fixes
+
+On 2026-12-04 the pushed code was reviewed against the clean code foundation (`standards/clean-code-foundation.md` in the owner's standards repository). Nine defects in behaviour came out of it, all of one kind: something went wrong and nothing said so (principle C7). Build `64c1f4f` fixes them. "Old code" is the build before, `5acb658`.
+
+| # | Defect | Fix | Check | Seen failing on the old code |
+|---|---|---|---|---|
+| 1 | A named or worn item handed over on the request screen was destroyed when the pack had room for a plain one only | The room is asked for the items themselves, on a copy of the pack, before anything moves | `request_hand_over_needs_room` | Not run: the check does not compile against the old code |
+| 2 | A refused hand-over was a click that did nothing | `handOver` answers with the errand or with the reason, and the screen sends the reason as chat | `request_hand_over_needs_room`, `request_menu` | Not run, as above. The chat line itself needs a client (REQ-16). |
+| 3 | The test-town report could print PASSED with a console answer missing, and never failed on villagers, golems or buildings | Answers are matched by place only when all were given; the counts and the buildings are judged | [test_town_report.py](test-world/test_town_report.py), 11 tests | Yes: the old script passed a log with every yard answer taken out |
+| 4 | Logs built against a tree were felled with it | Logs spread sideways only inside the crown | `gather_leaves_log_wall` | Yes: 0 of 7 built logs left, 11 logs in the pack |
+| 5 | A meal the game finished on the tick a fight began left its effects on and the apple in the pack. The piece being eaten was in the hand and in the pack at once | The piece leaves the pack when the meal begins and goes back if the meal is cut short; a finished meal counts | `hunger_meal_cut_short_at_end`, `hunger_meal_cut_short_midway` | Yes: Regeneration on with 2 of 2 apples left and no food added |
+| 6 | A block that still stood after the break was reported as broken and charged. A block that cannot be broken was hit for ever | The block is looked at again after the break; no damage a tick is refused at once | `break_block_put_back`, `break_unbreakable_refused` | Yes: "broke oak_log" with 0.005 charged; still hitting bedrock after 150 ticks |
+| 7 | It picked up what anyone had thrown down and counted logs among it as gathered | An item someone other than its owner threw is left alone | `gather_leaves_strangers_drop` | Yes: 3 spruce logs taken |
+| 8 | An exception in one companion's tick stopped every later companion's tick. Every player was made operator whatever the server listened on | Each tick runs through [TickGuard.java](src/dev/hallonia/spike/paper/TickGuard.java); operators only when `server-ip` keeps the server on this machine | `demo_tick_guard`, `demo_operators_local_only` | Not run: new code |
+| 9 | `/companion hunger 5 NaN` set the saturation to NaN for good | NaN and Infinity are refused, and a refusal says what was wrong | `hunger_command_refuses` | Yes: "saturation NaN" |
+
+What the fixes changed that a tester will notice:
+
+- **Trees:** a branch that leaves a straight trunk below the leaves is now left standing, and a trunk four logs wide is felled as four trees. Neither has been tried on a tree the game grew (GTH-27, GTH-28).
+- **Thrown items:** it no longer takes what another player threw down. It still takes what you throw.
+- **Meals:** while it eats, the pack shows one piece fewer.
+- **Operators:** unchanged on this server, which has `server-ip=127.0.0.1`.
+
+Not fixed here: the six structural gaps from the same review (platform types in the ports, four large classes, duplicated rules, pure logic tested only in a live server, no one-command build and test, no standards alignment table).
+
+## Findings
+
+1. **Paper needs no internals for the body.** Movement, jumping, damage, armour, the attack attribute and targeting by 16 mob types all work through the public API.
+2. **The velocity route is not an approximation.** It matched the NeoForge input route exactly on stone, ice and in water, and under knockback, once it copied vanilla's acceleration rule (0.02 in water or in the air; otherwise speed times 0.216 divided by the cube of the block's slipperiness).
+3. **Jumping needs our own "blocked" test.** The API has no collision flag. "No forward progress this tick" worked.
+4. **Hoglin is a Paper-only gap.** On NeoForge it attacked once its attack-target memory was set. Paper's `setTarget` does not reach that memory and the public memory keys do not include it. A hoglin still fights back when the companion hits it (not tested here).
+5. **Breeze and creaking fail on both platforms**, because the game code only lets them attack players.
+6. **With nobody online, Paper freezes entities.** This affects headless tests only, and is switched off in `spigot.yml` here.
+7. **A raised shield does nothing for a mannequin on Paper unless the plugin applies the block.** The game works out a block for any living entity. Paper's damage event (`CraftEventFactory.handleLivingEntityDamageEvent`, read from the build 273 server jar) keeps that block only when the entity is a player, so the hit lands in full. [ShieldRule.java](src/dev/hallonia/spike/paper/ShieldRule.java) applies the same rule through the public API, from the shield's own data (delay, arc, damage types that get past it). This is a stand-in for a fix in Paper, not a design choice: `shield_alone_blocks` will pass when Paper keeps the block for every living entity, and the class can go then. NeoForge runs the game's own code, so no rule should be needed there (not tested).
+8. **Two shield behaviours are for players only in the game itself:** a shield wears down, and an axe knocks it aside with a cooldown. A mannequin's shield does neither on any platform unless Hallonia adds it.
+9. **A mannequin eats, but the game does not feed it.** `startUsingItem` runs the full meal on the server: it ends by itself after the food's eating time and one piece is used up. What a client draws while it eats has not been looked at yet. Hunger belongs to players, so no health comes back. Restoring health is Hallonia's rule to write. The demo gives back one health point per point of the food's nutrition (bread: 5), which is a placeholder, not a decision.
+10. **A slime's touch needs a rule too.** Slimes and magma cubes hurt by touch, and the game's touch code names only players and iron golems. `slime_touch_damage` confirms it: 57 ticks of contact, no damage. [CubeMobTouch.java](src/dev/hallonia/spike/paper/CubeMobTouch.java) makes a touching cube use its own melee attack through the public API. This one is the game's own rule, so it is needed on NeoForge as well. Magma cubes use the same code and are not checked.
+11. **A mannequin has no public sleep call on Paper.** The demo places the body where the game places a sleeping player (the bed's head block, 0.6875 up, turned along the bed), switches its gravity off, sets the lying pose and marks the bed occupied. Where the body is and the bed's state are checked headless. How it looks is not: a client lines a body up with its heading only while its arm swings, so the demo swings the arm twice as it lies down. That part is from reading the client code and has not been seen.
+12. **Hunger is Hallonia's to run, and a player's numbers work unchanged.** Food level, saturation and exhaustion exist on players only. The model (`Hunger`, `HungerRules`) has no Minecraft imports; the Paper side reads what the body did each tick and applies the heal or the starvation hit. Sprinting 14.25 blocks cost 1.424 exhaustion against a player's 1.425. Since V2 a meal gives the food level and saturation the item carries and no health, which replaces the placeholder in finding 9.
+13. **The game gives a mannequin a food's effects by itself.** A golden apple gave Regeneration II and Absorption I, 4 health back, and the absorption took the first 4 of a hit. Rotten flesh gave the Hunger effect, which does nothing to a mannequin until the plugin reads it.
+14. **Block breaking is the plugin's to time, and a player's numbers work unchanged.** The game times breaking for players only. `BreakTime` holds the rule with no Minecraft imports: a log took 10 ticks with an iron axe and 61 by hand, with the 5-tick rest between blocks. `Block#breakNaturally` drops what the tool would drop for a player.
+15. **Nothing on the server hears of a block a mannequin breaks unless the plugin says so.** `breakNaturally` raises no block-break, block-destroy or block-drop-item event. The companion raises the entity-change-block event the server raises for a villager's harvest, and leaves the block alone if a plugin cancels it. A land-protection plugin sees a mannequin, not the owner.
+16. **A tree is told from a building by its leaves.** The game marks a leaf block a player places as persistent; grown leaves are not.
+17. **A tree built by a check is not a tree.** A game-grown 4-log oak has leaves at head height, which stopped the companion until it broke its way in, and what its decaying leaves drop changes what the companion does next. Gathering needs checks on what the game generates.
+18. **The trade screen works as a request menu through two public events.** A click on a line arrives as `TradeSelectEvent` before any item moves; a click on the result slot is an ordinary inventory click, which the plugin always cancels, so nothing is ever bought. Read from Paper's code and the 26.1.2 client, and checked headless behind the events. That a real click raises them has not been run.
+19. **Crafting and smelting need no bespoke rules.** `Bukkit.craftItemResult` has the game assemble a recipe from a grid, and a real furnace block cooks at the game's own speed. The companion only moves items.
+
+## Visual demo
+
+A second mode of the same plugin. Everyone who joins gets one companion, "Ranger", that follows them, fights back and carries a pack. It is there to answer what the headless checks cannot: what an unmodded client draws.
+
+### How to run
+
+1. Build as above, and set `white-list=false` in `server/server.properties`. The server only listens on this machine.
+2. In `server/`, from PowerShell: `java -Xmx2G '-Dhallonia.spike.mode=demo' -jar paper-26.3-273.jar --nogui --world demo`. The quotes matter in PowerShell. `--world demo` keeps the demo out of the world the checks build their arenas in.
+3. In an unmodded Minecraft 26.3 client: Multiplayer, Direct Connection, `localhost:25598`.
+4. Type `stop` in the server window when done.
+
+**The world.** The demo runs in the [standard test world](test-world/README.md): flat ground, a yard at the spawn with a crafting table, a furnace, beds and trees, 13 trade buildings each with its villager, and a town. With the server stopped, `bash test-world/make-test-world.sh server` builds it, checks it and resets it; an older `demo` world is moved aside, not deleted.
+
+In demo mode the plugin makes everyone who joins an operator, so `/time set night` and `/gamemode creative` work. Do not copy that outside a throwaway local server.
+
+The demo world starts on peaceful difficulty every time the server starts, so nothing attacks while you look. `/companion mob <type>` switches it to easy, because peaceful removes monsters as they spawn. `/difficulty peaceful` clears them again, and `/difficulty normal` or `hard` are there for a harder fight.
+
+On peaceful a companion's food level never drops, as a player's does not. To see hunger, run `/difficulty easy`.
+
+### Commands
+
+| Command | What it does |
+|---|---|
+| `/companion follow`, `/companion hold` | Follow you, or stand still |
+| `/companion come` | Brings it to you |
+| `/companion swing` | One arm swing |
+| `/companion pose <pose>` | `standing`, `sneaking`, `sleeping`, `swimming` and the other poses a mannequin accepts. For looking only: it lasts while the companion stands idle and is dropped when it walks or fights. |
+| `/companion skin <choice>` | `own` copies your skin; `alex`, `ari`, `efe`, `kai`, `makena`, `noor`, `steve`, `sunny`, `zuri` are built in; anything else is looked up as a player name |
+| `/companion kit` | Iron armour, sword, shield and 8 bread. It starts with this kit; the command gives it again (bread only if it has none). |
+| `/companion pack`, or right-click it | Opens its pack |
+| `/companion trade`, or sneak and right-click it | Opens the request screen: a trade list of what it can make from its pack, and what it could make with items you carry. Choose a line to ask for it. |
+| `/companion mob <type>` | Spawns `zombie`, `skeleton`, `slime` (medium), `spider`, `creeper`, `witch`, `pillager` or `vindicator` 8 blocks in front of you. Switches a peaceful world to easy first. |
+| `/companion hunger` | Reads its food level, saturation, exhaustion and health. `/companion hunger <0-20> [saturation]` sets them for testing. `/companion hunger give <food> [count]` puts food in its pack. |
+| `/companion craft <item> [count]` | Makes an item from its pack, by game id (`/companion craft stick 4`). It crafts what is missing on the way, and walks to a crafting table within 8 blocks when the recipe needs one. |
+| `/companion smelt <item> [count]` | Smelts what its pack holds at a furnace within 8 blocks (`/companion smelt charcoal`). With no count, everything. |
+| `/companion gather wood [count]` | Fells trees within 12 blocks of you until it has that many logs (8 if you give none). It finishes the tree it starts and replants it. |
+| `/companion gather crops [count]` | Harvests that many ripe plants within 12 blocks of you and plants each one again. |
+
+### Pose and fighting rules
+
+Nobody sets the companion's pose in play. The demo derives it every tick from what the companion is doing: upright in a fight, lying down while asleep, crouched while its owner sneaks, upright otherwise. This is the shape proposed for the real thing: the AI picks an order, and the game side works out pose and movement from it.
+
+When a mob is after the companion or its owner within 10 blocks, the mob has its attention: it closes in, keeps facing the mob and strikes in reach. On `hold` it stands its ground. It drops the fight when its owner is more than 16 blocks away.
+
+The server log records what it does (`SPIKE|demo|Ranger|...`: opponent, strikes, blocked hits, damage taken, meals, pose changes, deaths), so a fight can be checked without a screenshot.
+
+### Shield and eating rules
+
+Like the pose, nobody tells the companion to block or eat. The game side decides:
+
+- **Shield:** while a mob has its attention and it holds a blocking item in its off hand, the shield is up and turned to the mob. It comes down for each sword swing, as a player's must, and goes back up straight after. The game counts a shield as blocking 5 ticks after it is raised, and the demo swings every 12 ticks, so in melee the shield is blocking roughly half the time. It walks at full speed with the shield up; a player would be slowed.
+- **Hunger:** it has a player's food level, saturation and exhaustion. Sprinting, jumping, water, striking, being hit, breaking blocks and healing run it down; walking does not. At a food level of 6 or below it does not sprint. At 18 or more it heals, fast while it is full and has saturation. At 0 it starves, down to where the difficulty stops a player. On peaceful, where the demo starts, the food level never drops. After dying it returns with food 20 and saturation 5.
+- **Eating:** with no mob after it, it eats from its pack when it is hungry enough that none of the food is wasted, and as soon as its food level is below 20 when it is hurt. A golden apple is kept until it is at half health, then eaten even when full. Food gives its own food level, saturation and effects, and no health. A new fight interrupts the meal and the piece is not used up. It can eat while following.
+- **Reading it:** the last slot of the pack's bottom row shows the food level as an item count.
+
+### Sleep and return rules
+
+- **Sleep:** when its owner gets into a bed and it is following, it goes to the nearest empty bed within 8 blocks of that bed and lies in it. With no empty bed it lies on the floor beside its owner's bed, parallel to it, on whichever side has clear floor; with no clear side it lies where it stands. If it has not walked there in 2 seconds it is put there. It gets up when its owner does, or when a mob comes after either of them. On `hold` it stays at its post, awake. It does not count towards skipping the night: the game counts players only.
+- **Return after death:** it comes back beside its owner 5 seconds after dying, or later: not while its owner is dead, and not while a monster is within 10 blocks of its owner. This stops it returning into the fight that killed it. The rule is a placeholder for a product decision.
+- **Slimes:** a slime or magma cube that touches it hurts it, as it would a player (finding 10).
+
+### Errands
+
+Crafting, smelting and gathering are errands: work the companion does on its own. It has one at a time. A fight, a meal or your bedtime pauses the work and it picks it up again afterwards. `/companion follow` or `hold`, a new errand, or its death ends it. While it works it does not follow you.
+
+### Crafting and smelting rules
+
+- **Crafting:** it makes an item from the top four rows of its pack, using the server's own recipes. A recipe that fits a player's 2 by 2 grid is made on the spot. A larger one is made at a crafting table already in the world: it walks to the nearest within 8 blocks. What is missing is crafted first, two levels deep (logs to planks to sticks to a pickaxe). It refuses in chat when an ingredient is missing, the pack has no room, or no table is near; a refusal changes nothing.
+- **Smelting:** at a real furnace within 8 blocks. It puts in what is to be cooked, feeds the fire one piece at a time as it is about to go out, and takes out what is done. The furnace is the game's, so anyone can open it and add to it.
+- **Fuel:** always the cheapest first: charcoal, then saplings and leaf litter, then planks, then logs, and a log is made into planks before it is burnt. Nothing else is burnt. Asked for charcoal with only logs, it lights the furnace with one plank and burns the first charcoal after that.
+- **Request screen:** the game's trade screen. Choosing a line asks for it. A line that needs your items shows them as the price: choose it, then click the result to hand them over. Nothing is ever bought. A hand-over that cannot go through is refused in chat with the reason, and nothing is taken.
+
+### Gathering rules
+
+- **Wood:** it goes to the nearest tree within 12 blocks of you, breaks the logs it can reach from the ground, lowest first, in the time a player needs, with an axe from its pack in hand if it has one and an empty hand if not. It picks up what fell, the logs first; a drop on a leaf within reach is brought down by breaking the leaf, and a drop it cannot get to is left and reported. It plants one sapling where the trunk stood, and keeps the other saplings and the sticks. With no sapling it breaks leaves until one drops. Logs above its reach stay. Logs someone built against the trunk below the leaves are not part of the tree and stay too.
+- **Picking up:** as a player does, with one stricter rule: what a player other than you threw on the ground is left alone.
+- **Crops:** it harvests fully grown plants on farmland, the ones a farmer villager harvests, and plants each plot again from the seed it picked up.
+- **Stopping:** when it has what you asked for, when its pack is full, when nothing is left in range, or when you are more than 16 blocks away. It says why in chat.
+
+### What to look at
+
+The cases to check by hand, with steps, expected results and the result from each build, are in the manual test plan: [docs/manualTest_companionBody.md](../../docs/manualTest_companionBody.md). Results are recorded there, not here.
+
+**First join, 2026-12-03.** The owner joined from a Minecraft client. The world was flat grass and Ranger stood in front of them. Three baby zombies (natural spawns: the demo still started on normal difficulty then) killed the owner within moments, then killed Ranger, and the "back in 5 seconds" message showed. Both came back and were killed again, because the mobs were still there: the demo returns the companion beside its owner after 5 seconds whatever is standing there. Nothing else in the table was looked at. The demo has started on peaceful since.
+
+**Second join, 2026-12-03, on peaceful.** Nothing attacked: the server discarded the saved monsters as the area loaded. Results from this join are in the table. The owner slept in a village bed with the companion standing beside it. At sunrise a dozen or so horse-shaped mobs burned in the open; the saved world difficulty still read peaceful, so these were not the plugin's doing (most likely zombie horses, which peaceful does not remove; not confirmed).
+
+### How the demo is built
+
+| File | Job |
+|---|---|
+| [Walker.java](src/dev/hallonia/spike/paper/Walker.java) | One tick of walking in a direction. The same code the walking checks measure. |
+| [FollowSteering.java](src/dev/hallonia/spike/paper/FollowSteering.java) | Follow a leader: stop at 3 blocks, sprint past 8, jump when blocked, float in water |
+| [CompanionPack.java](src/dev/hallonia/spike/paper/CompanionPack.java) | A player-style inventory: four rows of pack, one row of worn and held items that the body shows |
+| [Skins.java](src/dev/hallonia/spike/paper/Skins.java) | Built-in skin, copy of a player's skin, or lookup by name |
+| [ShieldArm.java](src/dev/hallonia/spike/paper/ShieldArm.java) | Raises and lowers the off-hand shield through the item-use call |
+| [ShieldRule.java](src/dev/hallonia/spike/paper/ShieldRule.java) | Makes a raised shield stop hits on Paper (finding 7) |
+| [Meal.java](src/dev/hallonia/spike/paper/Meal.java) | Eats from the pack when hungry, sooner when hurt, and feeds the companion's hunger |
+| [Sleep.java](src/dev/hallonia/spike/paper/Sleep.java) | Sleeps in an empty bed or beside its owner's bed while its owner sleeps |
+| [CubeMobTouch.java](src/dev/hallonia/spike/paper/CubeMobTouch.java) | Gives slimes and magma cubes their touch damage against a companion (finding 10) |
+| [DemoCompanion.java](src/dev/hallonia/spike/paper/DemoCompanion.java) | One companion: body, order, fighting back, respawn |
+| [Owner.java](src/dev/hallonia/spike/paper/Owner.java), [PlayerOwner.java](src/dev/hallonia/spike/paper/PlayerOwner.java) | What a companion needs to know about its owner, and a real player as one |
+| [Errand.java](src/dev/hallonia/spike/paper/Errand.java), [Worker.java](src/dev/hallonia/spike/paper/Worker.java) | Work a companion does on its own (gathering, crafting, a task), and what such work is handed: body, steering, pack, owner, log. One errand at a time. A fight, a meal or its owner's bedtime pauses it; an order or its death ends it. |
+| [Subcommand.java](src/dev/hallonia/spike/paper/Subcommand.java) | One word after `/companion` in a file of its own. `HungerCommand`, `CraftCommand`, `SmeltCommand` and `GatherCommand` are the four so far. |
+| [DemoChecks.java](src/dev/hallonia/spike/paper/DemoChecks.java) | The seven checks that run the whole companion with a stand-in owner, and two that need no companion: the tick guard and the operator rule |
+| [StandInOwner.java](src/dev/hallonia/spike/paper/StandInOwner.java), [ScriptedCompanionCheck.java](src/dev/hallonia/spike/paper/ScriptedCompanionCheck.java) | The stand-in owner, and the base for any check that ticks a whole companion beside one. `HungerChecks`, `CraftChecks` and `GatherChecks` build on it. |
+| [DemoMode.java](src/dev/hallonia/spike/paper/DemoMode.java) | Events and the `/companion` command |
+| [Hunger.java](src/dev/hallonia/spike/paper/Hunger.java), [HungerRules.java](src/dev/hallonia/spike/paper/HungerRules.java), [HungerExertion.java](src/dev/hallonia/spike/paper/HungerExertion.java), [HungerDifficulty.java](src/dev/hallonia/spike/paper/HungerDifficulty.java), [HungerAppetite.java](src/dev/hallonia/spike/paper/HungerAppetite.java) | A player's hunger arithmetic and the choice of when to eat. No Bukkit imports. |
+| [HungerUpkeep.java](src/dev/hallonia/spike/paper/HungerUpkeep.java) | Charges the hunger for what the body did each tick, and heals or starves the body |
+| [FuelRule.java](src/dev/hallonia/spike/paper/FuelRule.java), [Formula.java](src/dev/hallonia/spike/paper/Formula.java), [Smelting.java](src/dev/hallonia/spike/paper/Smelting.java), [Stock.java](src/dev/hallonia/spike/paper/Stock.java), [CraftPlanner.java](src/dev/hallonia/spike/paper/CraftPlanner.java), [CraftPlan.java](src/dev/hallonia/spike/paper/CraftPlan.java), [RequestList.java](src/dev/hallonia/spike/paper/RequestList.java) | The fuel order, recipes as plain data, the plan for a craft with what is missing made first, and what goes on the request screen. No Bukkit imports. |
+| [RecipeBook.java](src/dev/hallonia/spike/paper/RecipeBook.java), [PackStore.java](src/dev/hallonia/spike/paper/PackStore.java), [PackCrafter.java](src/dev/hallonia/spike/paper/PackCrafter.java), [PackFuel.java](src/dev/hallonia/spike/paper/PackFuel.java) | Reads the server's recipes, and takes from and adds to the pack's top four rows only |
+| [Workplaces.java](src/dev/hallonia/spike/paper/Workplaces.java), [Approach.java](src/dev/hallonia/spike/paper/Approach.java) | Finds the nearest crafting table or furnace within 8 blocks and walks up to it |
+| [CraftErrand.java](src/dev/hallonia/spike/paper/CraftErrand.java), [SmeltErrand.java](src/dev/hallonia/spike/paper/SmeltErrand.java) | One craft request and one smelt request, each as an errand |
+| [RequestMenu.java](src/dev/hallonia/spike/paper/RequestMenu.java), [RequestScreens.java](src/dev/hallonia/spike/paper/RequestScreens.java) | The trade screen as a request screen, and the listener that turns a choice into an errand |
+| [BreakTime.java](src/dev/hallonia/spike/paper/BreakTime.java), [Reach.java](src/dev/hallonia/spike/paper/Reach.java) | A player's block-breaking time and reach, as plain arithmetic. No Bukkit imports. |
+| [BlockBreaker.java](src/dev/hallonia/spike/paper/BlockBreaker.java), [Toolbelt.java](src/dev/hallonia/spike/paper/Toolbelt.java), [ToolHand.java](src/dev/hallonia/spike/paper/ToolHand.java) | Breaks a block as a player's hand does, with the right tool from the pack, and puts the tool away again |
+| [BlockChanges.java](src/dev/hallonia/spike/paper/BlockChanges.java) | Asks other plugins before a companion breaks or plants a block |
+| [Pickup.java](src/dev/hallonia/spike/paper/Pickup.java) | Picks up what lies within a player's pickup range |
+| [Tree.java](src/dev/hallonia/spike/paper/Tree.java), [GatherWood.java](src/dev/hallonia/spike/paper/GatherWood.java), [Crops.java](src/dev/hallonia/spike/paper/Crops.java), [HarvestCrops.java](src/dev/hallonia/spike/paper/HarvestCrops.java), [WorkArea.java](src/dev/hallonia/spike/paper/WorkArea.java) | What a tree and a ripe crop are, the two gathering errands, and how far from its owner a companion works |
+| [HungerCommand.java](src/dev/hallonia/spike/paper/HungerCommand.java), [CraftCommand.java](src/dev/hallonia/spike/paper/CraftCommand.java), [SmeltCommand.java](src/dev/hallonia/spike/paper/SmeltCommand.java), [GatherCommand.java](src/dev/hallonia/spike/paper/GatherCommand.java) | The `/companion hunger`, `craft`, `smelt` and `gather` commands |
+| [HungerChecks.java](src/dev/hallonia/spike/paper/HungerChecks.java), [CraftChecks.java](src/dev/hallonia/spike/paper/CraftChecks.java), [GatherChecks.java](src/dev/hallonia/spike/paper/GatherChecks.java) | The 61 headless checks for the three behaviours |
+
+The body is spawned as "not persistent", so it is never saved with the world, and it is removed when its owner leaves or the plugin stops.
+
+## Platform notes in the code
+
+Every place where Paper and NeoForge differ carries a tag in the comment beside the code, in both spikes. The tags are written to be collected by a script, so that the per-platform build instructions can be generated from the code and not rewritten from memory.
+
+```
+@platform.paper <topic>: what the Paper adapter does or needs
+@platform.neoforge <topic>: what the NeoForge adapter does or needs
+@platform.both <topic>: a game behaviour that both adapters have to handle
+```
+
+Rules:
+
+1. **Topic:** lower-case words joined by hyphens, for example `shield-block`. The Paper note and the NeoForge note for one difference use the same topic, which is how they are paired.
+2. **Place:** a tag sits beside the code that does the thing. Where only one platform has that code so far, both tags go beside it, so the other platform's note is not lost.
+3. **Long notes:** a continuation line is indented four spaces past the tag.
+4. **Evidence:** each note ends with how far it is proven: Tested (a headless check passed on that platform), Seen in a client, Read from code, Untested, or Not built.
+5. **Upkeep:** a change that adds or alters a platform difference adds or updates its tags in the same commit.
+
+To collect them into one table, from the repository root:
+
+```
+python spikes/platform_notes.py spikes/body-paper/src spikes/body-neoforge/src > platform-notes.md
+```
+
+It also reports any topic that has a note for only one platform. On 2026-12-03: 27 topics, 54 notes, none one-sided. On 2026-12-04, with the V2 behaviours: 58 topics, 115 notes, none one-sided. With the review fixes: 60 topics, 119 notes, none one-sided.
+
+## Still to do
+
+| Step | Needs |
+|---|---|
+| The cases not yet run in the [manual test plan](../../docs/manualTest_companionBody.md), and a retest of the three fixes | A person on the visual demo. Smoothness needs eyes or a recording, not a screenshot. |
+| Server cost of the extra goal on a few hundred mobs | A load check |
+| Phantom, magma cube, ghast, ender dragon | More checks; phantom needs open sky |
+| Magma cube | Uses the same touch code as the slime, which now has a rule and a check (finding 10). Not checked itself. |
+| Sleep seen in a client | Whether the body lies straight on the bed, at the right height, and whether the two arm swings are noticeable (cases SLP-01 and SLP-02) |
+| Shield block on Paper (finding 7) | Report it to the Paper project so the block is kept for every living entity; remove `ShieldRule` when `shield_alone_blocks` passes. Not reported yet. |
+| Shield and eating on NeoForge | The same checks there. The shield should need no rule (not tested). |
+| The V2 behaviours seen in a client | 127 cases, none run: [hunger](../../docs/manualTest_companionHunger.md) (42), [crafting](../../docs/manualTest_companionCrafting.md) (46), [gathering](../../docs/manualTest_companionGathering.md) (39). The request screen under real clicks comes first (REQ-04, REQ-07). |
+| The V2 choices | 43 choices made where the owner had not said: [proposal section 4.3](../../docs/v1-companion-proposal.md#43-v2-as-built-choices-for-the-owner-to-confirm) |
+| Drops on a ledge, a roof or a leaf out of reach | Left lying and reported. Getting them needs block placing. |
+| Logs above reach, and trees behind something | Needs block placing and route-finding (proposal 6.7) |
+| A leash for crafting and smelting | It stays at the furnace if its owner walks off. Ending a smelt early leaves the items in the furnace. |
+| Block changes in the owner's name | A product decision: protection plugins see a mannequin today (finding 15) |
+| The V2 behaviours on NeoForge | Nothing built. The rule classes with no Bukkit imports move as they are; every difference is tagged. Not free there: the select-trade packet raises no event, and a furnace's burn time is private. |
+| Drawing a bow | Not checked |

@@ -1,0 +1,118 @@
+package dev.hallonia.spike.paper;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+import org.bukkit.Bukkit;
+import org.bukkit.Difficulty;
+import org.bukkit.World;
+
+/**
+ * Runs every check at once, each in its own arena, then writes the results and stops the server.
+ *
+ * @platform.paper headless-freeze: With nobody online Paper treats every entity as inactive, so headless runs
+ *     set the entity activation ranges in spigot.yml to 0. Not needed in play: a companion is near its owner.
+ * @platform.neoforge headless-freeze: No such setting was needed for the headless run on 26.1.2.
+ */
+final class SpikeRun {
+    private static final int SETTLE_TICKS = 60;
+    private static final Path RESULTS = Path.of("spike-results.tsv");
+
+    private final Logger logger;
+    private final List<Slot> slots = new ArrayList<>();
+    private int serverTick;
+    private boolean finished;
+
+    SpikeRun(Logger logger, World world, List<Check> checks) {
+        this.logger = logger;
+        world.setDifficulty(Difficulty.NORMAL);
+        for (int i = 0; i < checks.size(); i++) {
+            slots.add(new Slot(checks.get(i), new Arena(world, i)));
+        }
+    }
+
+    void tick() {
+        if (finished) {
+            return;
+        }
+        serverTick++;
+        if (serverTick == 1) {
+            slots.forEach(slot -> slot.arena.forceChunks(true));
+        }
+        if (serverTick < SETTLE_TICKS) {
+            return;
+        }
+        if (serverTick == SETTLE_TICKS) {
+            slots.forEach(Slot::start);
+            return;
+        }
+        int checkTick = serverTick - SETTLE_TICKS;
+        slots.forEach(slot -> slot.tick(checkTick));
+        if (slots.stream().allMatch(Slot::isDone)) {
+            finish();
+        }
+    }
+
+    private void finish() {
+        finished = true;
+        List<String> lines = new ArrayList<>();
+        lines.add("id\tresult\tclaim\tdetail");
+        for (Slot slot : slots) {
+            String result = slot.outcome.pass() ? "PASS" : "FAIL";
+            logger.info("SPIKE|" + slot.check.id() + "|" + result + "|" + slot.outcome.detail());
+            lines.add(String.join("\t", slot.check.id(), result, slot.check.claim(), slot.outcome.detail()));
+            slot.arena.cleanup();
+            slot.arena.forceChunks(false);
+        }
+        try {
+            Files.write(RESULTS, lines);
+        } catch (IOException e) {
+            logger.log(Level.SEVERE, "could not write " + RESULTS, e);
+        }
+        long passed = slots.stream().filter(slot -> slot.outcome.pass()).count();
+        logger.info("SPIKE|done|" + passed + " of " + slots.size() + " passed");
+        Bukkit.shutdown();
+    }
+
+    private static final class Slot {
+        final Check check;
+        final Arena arena;
+        Check.Outcome outcome;
+
+        Slot(Check check, Arena arena) {
+            this.check = check;
+            this.arena = arena;
+        }
+
+        boolean isDone() {
+            return outcome != null;
+        }
+
+        void start() {
+            try {
+                arena.build();
+                check.start(arena);
+            } catch (RuntimeException e) {
+                outcome = Check.Outcome.fail("start threw " + e);
+            }
+        }
+
+        void tick(int checkTick) {
+            if (isDone()) {
+                return;
+            }
+            try {
+                outcome = check.tick(arena, checkTick);
+                if (outcome == null && checkTick >= check.timeoutTicks()) {
+                    outcome = check.onTimeout(arena);
+                }
+            } catch (RuntimeException e) {
+                outcome = Check.Outcome.fail("tick " + checkTick + " threw " + e);
+            }
+        }
+    }
+}
