@@ -125,6 +125,7 @@ final class BlockBreaker {
         String with = tool == null ? "by hand" : "with " + Toolbelt.name(tool);
         // Wood, leaves and crops hold no experience; an errand that mines ore will have to decide who gets it.
         broken.breakNaturally(tool == null ? ItemStack.empty() : tool, true, false);
+        worker.hunger().exert(HungerExertion.MINE_BLOCK);
         if (tool != null) {
             Toolbelt.wear(worker, tool, kind.getHardness());
         }

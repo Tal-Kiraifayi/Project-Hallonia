@@ -37,6 +37,7 @@ final class GatherChecks {
         return List.of(
                 new FellsTree(true),
                 new FellsTree(false),
+                new BreakingCostsHunger(),
                 new PicksUpAndReplants(),
                 new TrimsForSapling(),
                 new StopsAtCount(),
@@ -303,6 +304,47 @@ final class GatherChecks {
                 }
             }
             return -1;
+        }
+    }
+
+    /** Each block broken costs the companion what it costs a player: 0.005 exhaustion. Walking to the tree is free. */
+    private static final class BreakingCostsHunger extends GatherCheck {
+        private static final int LOGS = 3;
+        private static final float TOLERANCE = 0.0001F;
+        private float exhaustionBefore;
+
+        @Override
+        public String id() {
+            return "gather_costs_hunger";
+        }
+
+        @Override
+        public String claim() {
+            return "Felling a 3-log tree costs the demo companion's hunger a player's 0.005 exhaustion for each block it breaks";
+        }
+
+        @Override
+        int wanted() {
+            return LOGS;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            plantTree(arena, TREE_DX, 0, LOGS);
+            startCompanion(arena, OWNER_DX, 0);
+            give(Material.OAK_SAPLING, 1);
+            give(Material.IRON_AXE, 1);
+            exhaustionBefore = companion.hunger().exhaustion();
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            int broken = timesSaid("broke ");
+            float charged = companion.hunger().exhaustion() - exhaustionBefore;
+            float expected = broken * HungerExertion.MINE_BLOCK.exhaustion();
+            String detail = Checks.fmt("blocks broken: %d; exhaustion charged: %.4f (a player's: %.4f); food level %d; log: %s",
+                    broken, charged, expected, companion.hunger().foodLevel(), log());
+            return verdict(broken == LOGS && Math.abs(charged - expected) < TOLERANCE, detail);
         }
     }
 

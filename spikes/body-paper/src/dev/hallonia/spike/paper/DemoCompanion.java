@@ -398,7 +398,7 @@ final class DemoCompanion {
         pack.dress(body);
         steering = new FollowSteering(body, hunger::canSprint);
         hungerUpkeep.forgetMovement();
-        worker = new Worker(body, steering, pack, owner, this::say);
+        worker = new Worker(body, steering, pack, hunger, owner, this::say);
         opponent = null;
         lastHealth = body.getHealth();
         say("body spawned");
