@@ -87,7 +87,7 @@ Screenshots show the tester's player name, so they stay on the tester's machine 
 | ID | Case | Steps | Expected | Req | Result | Build | Note |
 |---|---|---|---|---|---|---|---|
 | GTH-22 | A fight comes first | While it cuts, `/companion mob zombie` | It puts the axe away, fights with its sword and shield, then walks back to the tree and goes on | D-8 | Not run | | Backed by `gather_resumes_after_fight`. |
-| GTH-23 | A meal comes first | While it cuts, hurt it by 11 | It stops cutting, eats, and the bread stays in its hand until each piece is eaten. Then it goes on | D-11 | Not run | | Backed by `gather_resumes_after_meal`. The meal rule may change with hunger. |
+| GTH-23 | A meal comes first | While it cuts, hurt it by 11 | It stops cutting, eats, and the bread stays in its hand until each piece is eaten. Then it goes on | D-11 | Not run | | Backed by `gather_resumes_after_meal`. The meal rule did change with hunger: a meal now needs a food level below 20, which peaceful never gives. The run 1 checklist sets this case off with `/difficulty easy` and `/companion hunger 14` instead (inferred from the eating rule, not yet run). |
 | GTH-24 | Your bedtime comes first | `/time set night`, start it on a tree, get into a bed within 16 blocks | It leaves the tree and goes to sleep as it does on any night. In the morning it walks back and goes on | D-10 | Not run | | Not backed by a gathering check; `demo_sleep_with_owner` covers sleep alone. |
 | GTH-25 | Dying ends it | While it cuts, `/kill @e[type=minecraft:mannequin]` | It comes back after 5 seconds and follows you. It does not go back to the tree | D-8 | Not run | | Not backed. |
 
@@ -119,4 +119,4 @@ None yet: nothing has been run.
 
 | # | Date | Build | Tester | What was run | Outcome |
 |---|---|---|---|---|---|
-| 1 | | b73be3a | | Not run yet. | Suggested order: GTH-01 to GTH-05 by hand, GTH-04 and GTH-07 to GTH-09 with an axe and a sapling in the pack, GTH-15 to GTH-20, GTH-22, then HRV-01 to HRV-04 at a village farm. |
+| 1 | | b73be3a | | Not run yet. Step-by-step, with each case as a task and its sub-steps: [run 1 checklist](manualTest_companionV2_run1.md). | Suggested order: GTH-01 to GTH-05 by hand, GTH-04 and GTH-07 to GTH-09 with an axe and a sapling in the pack, GTH-15 to GTH-20, GTH-22, then HRV-01 to HRV-04 at a village farm. |

@@ -1,0 +1,1077 @@
+# Run 1 checklist: V2 behaviours
+
+One pass through the three V2 plans ([crafting and smelting](manualTest_companionCrafting.md), [gathering](manualTest_companionGathering.md), [hunger](manualTest_companionHunger.md)) on build `5acb658`. All 122 cases are here once. Each case is a task with its own sub-steps, so no case sends you to another case to find out what to do. The plans stay the record: results from this run are written back into them.
+
+- **Server:** `localhost:25598`, unmodded Minecraft 26.3 client. V2 now runs on the old V1 port; the V1 server is retired. The companion is "Ranger".
+- **Time (estimate):** part 1 about 15 minutes, part 2 about 15, part 3 about 35 (seven and a half of them waiting), part 4 about 45, part 5 about 45.
+- **In pieces:** every case states where it starts, so you can stop after any case and pick up at any other.
+- **Reporting:** say or type the case ID and the result, for example "REQ-04 pass" or "REQ-05 fail, a log stayed in the trade slot". Anything not mentioned stays "Not run".
+- **Evidence:** `F2` for a screenshot (`F5` third person, `F1` hides the hotbar). `Win`+`Alt`+`R` records, for anything about motion. The server log records every craft, smelt, meal and broken block by itself, and Claude reads it.
+- **The body cases:** the 76 cases in [the run 3 checklist](manualTest_companionBody_run3.md) are run against this same server. Five of them no longer apply: TRD-01 and TRD-02 (REQ-01 onward replaces them), and EAT-02, EAT-03 and EAT-06 (HUN-20, HUN-22 and HUN-32 replace them).
+- **The world:** the standard test world, with a yard, a trades row and a town. See [Places in the test world](#places-in-the-test-world). The tree and field commands below work anywhere on flat ground.
+
+## How a case is written
+
+- [ ] **ID** Name of the case
+  - [ ] Where it starts, then each step in order.
+  - [ ] **Check:** what should be true. A case passes when every check holds.
+
+A step marked "added" or "changed" is not in the plan: it is a tip or a different way to set the case off, and it says whether it is an estimate or untested.
+
+## Named steps
+
+| Name | What to do |
+|---|---|
+| Fresh Ranger | Disconnect and join again. A new Ranger appears with its iron kit worn, 8 bread and nothing else, food 20. Your own inventory, the world and the difficulty stay as they were. |
+| Empty hands | `/clear @s` |
+| Load the pack | `/give @s <item> <count>`, right-click Ranger without sneaking, shift-click the item (it goes to the top four rows), `Esc`. |
+| Request screen | Sneak and right-click Ranger, or `/companion trade`. |
+| Look in the pack | Right-click Ranger without sneaking, or `/companion pack`. |
+| Take the bread out, put it back | Shift-click it in the pack screen. |
+| Hurt Ranger by N | `/damage @e[type=minecraft:mannequin,limit=1,sort=nearest] N`. A vanilla command, untried on this build. Fallback: `/gamemode survival` and punch it. |
+| Kill Ranger | `/kill @e[type=minecraft:mannequin]` |
+| Plant an oak | `/place feature minecraft:oak ~4 ~ ~`. Untried on this build. Fallback: `/give @s oak_sapling 4`, `/give @s bone_meal 32`, plant and feed. Other trees take `birch`, `spruce`, `fancy_oak`, `acacia` or `dark_oak` in the same command. |
+| Fill the pack | `/give @s cobblestone 2240`, open the pack, shift-click each stack until no slot in the top four rows is free. What does not fit stays with you. |
+| A smelt to watch | Fresh Ranger. Place a furnace within 8 blocks of Ranger and leave it empty. Load the pack with 10 oak logs. `/companion smelt charcoal`. It lasts about 90 seconds (estimate: 9 logs at 10 seconds each). |
+| A field | Stand on grass with 8 clear blocks to one side and do not move between the two commands: `/fill ~1 ~-1 ~ ~8 ~-1 ~ minecraft:farmland[moisture=7]`, then `/fill ~1 ~ ~ ~8 ~ ~ minecraft:wheat[age=7]`. Untested helper. Fallback: a hoe, seeds and bone meal. Do not use `/setblock ~ ~ ~` while standing on farmland: it replaces the farmland. |
+
+## Places in the test world
+
+The server runs the [standard test world](../spikes/body-paper/test-world/README.md). North is negative z.
+
+| Place | Go there | What is there |
+|---|---|---|
+| World spawn | `/tp @s 0 -60 0` | Where you join |
+| Yard | `/tp @s 0 -60 -2` | Crafting table at 3 -4, furnace at 5 -4, chest at 7 -4, two beds at -3 -4 and -6 -4. Four oaks to the west, a birch at 12 -8, a spruce at 18 -5. |
+| Trades row | `/tp @s 0 -60 -45` | 13 buildings, one for each profession, each with its villager |
+| Farm | `/tp @s 30 -60 -25` | The farmer's building: crops and two composters |
+| Town | `/tp @s 0 -60 150` | Streets, houses with beds, two bells, an iron golem |
+| Open ground | `/tp @s 40 -60 20` | Grass, with no crafting table, furnace or tree in reach |
+
+- Where a case says to place a crafting table, a furnace or a bed, the yard's will do: stand in the yard.
+- Where a case needs none within 8 blocks, or no tree within 12, go to open ground first.
+- Where a case says to plant an oak, a yard tree will do while one still stands.
+- To put the world back as it was built, tell Claude "reset the test world". The server has to stop for about a minute.
+
+## Part 1: the request screen
+
+`/difficulty peaceful`, `/gamemode creative`, `/time set day`.
+
+The list on the request screen is built from Ranger's pack and from what you carry, so "you carry nothing" matters. It shows only recipes the items satisfy as they stand, in alphabetical order: first what the pack can make alone, then what it can smelt, then lines that need your items.
+
+- [ ] **REQ-02** Nothing to offer
+  - [ ] Start: Fresh Ranger. `/clear @s`.
+  - [ ] Sneak and right-click Ranger.
+  - [ ] **Check:** no screen opens.
+  - [ ] **Check:** chat says Ranger can make nothing yet and what to put in its pack.
+
+- [ ] **REQ-01** The list
+  - [ ] Start: Fresh Ranger. `/clear @s`.
+  - [ ] `/give @s oak_log 2`. Right-click Ranger without sneaking. Shift-click the logs. `Esc`. You now carry nothing.
+  - [ ] Sneak and right-click Ranger.
+  - [ ] **Check:** a trade screen titled "Ranger can make" opens.
+  - [ ] **Check:** it has two lines: 1 oak log for 4 oak planks, and 2 oak logs for 2 charcoal.
+  - [ ] Leave the screen open if you go on to REQ-03.
+
+- [ ] **REQ-03** Tooltip
+  - [ ] Start: the request screen is open, Ranger's pack holds 2 oak logs, you carry nothing. (Straight after REQ-01 it is. Otherwise: Fresh Ranger, `/clear @s`, `/give @s oak_log 2`, right-click Ranger, shift-click the logs, `Esc`, sneak and right-click Ranger.)
+  - [ ] Hover over the planks on the right of the first line.
+  - [ ] **Check:** the tooltip reads "Uses from its pack: 1 oak_log" and "Choose this line to ask for it".
+  - [ ] Hover over the charcoal on the right of the second line.
+  - [ ] **Check:** the tooltip reads "Smelts all it holds: 2 oak_log", "Choose this line to ask for it" and "In a furnace within 8 blocks".
+  - [ ] `Esc`.
+
+- [ ] **REQ-15** By command
+  - [ ] Start: Ranger's pack holds 2 oak logs, you carry nothing, no screen is open. (Straight after REQ-03 it is so. Otherwise: Fresh Ranger, `/clear @s`, `/give @s oak_log 2`, right-click Ranger, shift-click the logs, `Esc`.)
+  - [ ] `/companion trade`
+  - [ ] **Check:** the same screen as sneak and right-click: titled "Ranger can make", with the planks line and the charcoal line.
+  - [ ] `Esc`.
+
+- [ ] **REQ-13** Nothing can be bought
+  - [ ] Start: Ranger's pack holds 2 oak logs, you carry nothing. (Straight after REQ-15 it is so. Otherwise: Fresh Ranger, `/clear @s`, `/give @s oak_log 2`, right-click Ranger, shift-click the logs, `Esc`.)
+  - [ ] `/give @s oak_log 1`. Keep this one.
+  - [ ] Sneak and right-click Ranger. Do not click a line.
+  - [ ] Pick up your oak log and put it in the left of the two trade slots.
+  - [ ] If planks show in the result slot, click them.
+  - [ ] **Check:** you get no planks.
+  - [ ] `Esc`.
+  - [ ] **Check:** you still have your log.
+  - [ ] `/clear @s`.
+
+- [ ] **REQ-04** Choosing a line is the request
+  - [ ] Start: Ranger's pack holds 2 oak logs and no planks; you carry nothing. (Straight after REQ-13 it does. Otherwise: Fresh Ranger, `/clear @s`, `/give @s oak_log 2`, right-click Ranger, shift-click the logs, `Esc`.)
+  - [ ] Sneak and right-click Ranger.
+  - [ ] Left-click the oak planks line in the list on the left, once.
+  - [ ] **Check:** the screen closes by itself.
+  - [ ] **Check:** chat reads "Ranger crafted 4 oak_planks from 1 oak_log. Look in its pack."
+  - [ ] Right-click Ranger without sneaking.
+  - [ ] **Check:** its pack holds 4 oak planks and 1 oak log.
+
+- [ ] **REQ-05** Your items are left alone
+  - [ ] Start: Fresh Ranger. `/clear @s`.
+  - [ ] `/give @s oak_log 2`. Right-click Ranger, shift-click the logs, `Esc`.
+  - [ ] `/give @s oak_log 3`. Keep these three.
+  - [ ] Sneak and right-click Ranger. With logs on you another line (oak wood) may show; ignore it.
+  - [ ] Left-click the oak planks line.
+  - [ ] **Check:** the screen closes by itself, and chat reads "Ranger crafted 4 oak_planks from 1 oak_log. Look in its pack."
+  - [ ] **Check:** you still have all 3 of your logs.
+  - [ ] **Check:** no item is left on your cursor, and none was left showing in the trade slots.
+  - [ ] **Check:** Ranger's pack holds 4 oak planks and 1 oak log.
+
+- [ ] **REQ-06** A line that needs your items
+  - [ ] Start: Fresh Ranger. `/clear @s`.
+  - [ ] `/give @s oak_log 2`. Right-click Ranger, shift-click the logs, `Esc`.
+  - [ ] `/give @s coal 1` and `/give @s stick 5`. Keep them.
+  - [ ] Sneak and right-click Ranger.
+  - [ ] **Check:** a third line shows: 1 coal and 1 stick for 4 torches.
+  - [ ] Hover over the torches on that line.
+  - [ ] **Check:** the tooltip reads "Needs from you: 1 coal, 1 stick" and "Choose this line, then click the result to hand them over".
+  - [ ] Left-click the torch line.
+  - [ ] **Check:** your coal and sticks sit in the two trade slots and torches show in the result slot.
+  - [ ] **Check:** nothing has been made yet: no chat line, and the screen is still open.
+  - [ ] Leave the screen open if you go on to REQ-10.
+
+- [ ] **REQ-10** Changing your mind
+  - [ ] Start: the request screen is open with your coal and sticks in the two trade slots and torches in the result slot. (Straight after REQ-06 it is. Otherwise: Fresh Ranger, `/clear @s`, `/give @s oak_log 2`, right-click Ranger, shift-click the logs, `Esc`, `/give @s coal 1`, `/give @s stick 5`, sneak and right-click Ranger, left-click the torch line.)
+  - [ ] Press `Esc`. Do not click the result.
+  - [ ] **Check:** the coal and the 5 sticks are back in your inventory.
+  - [ ] **Check:** nothing was made: no chat line, and no torches in Ranger's pack.
+
+- [ ] **REQ-07** Handing over
+  - [ ] Start: Ranger's pack holds 2 oak logs; you carry 1 coal and 5 sticks. (Straight after REQ-10 it is so. Otherwise: Fresh Ranger, `/clear @s`, `/give @s oak_log 2`, right-click Ranger, shift-click the logs, `Esc`, `/give @s coal 1`, `/give @s stick 5`.)
+  - [ ] Sneak and right-click Ranger.
+  - [ ] Left-click the torch line. Your coal and sticks move into the trade slots.
+  - [ ] Left-click the torches in the result slot.
+  - [ ] **Check:** you get no torches.
+  - [ ] **Check:** the screen closes.
+  - [ ] **Check:** chat reads "Ranger crafted 4 torch from 1 coal, 1 stick. Look in its pack."
+  - [ ] Right-click Ranger without sneaking.
+  - [ ] **Check:** the pack holds 4 torches.
+
+- [ ] **REQ-09** Spare items come back
+  - [ ] Start: you have just handed over 1 coal and 1 stick for torches while carrying 1 coal and 5 sticks, and the screen has closed. (Straight after REQ-07 it is so. Otherwise: Fresh Ranger, `/clear @s`, `/give @s oak_log 2`, right-click Ranger, shift-click the logs, `Esc`, `/give @s coal 1`, `/give @s stick 5`, sneak and right-click Ranger, left-click the torch line, left-click the torches in the result slot.)
+  - [ ] Open your own inventory (`E`).
+  - [ ] **Check:** 4 sticks are back with you.
+  - [ ] **Check:** the coal is gone.
+
+- [ ] **REQ-08** Shift-click hands over too
+  - [ ] Start: Ranger's pack holds 2 oak logs (torches from earlier do not matter); you carry sticks and no coal. (Straight after REQ-09 it is so, with 4 sticks. Otherwise: Fresh Ranger, `/clear @s`, `/give @s oak_log 2`, right-click Ranger, shift-click the logs, `Esc`, `/give @s stick 5`.)
+  - [ ] `/give @s coal 1`.
+  - [ ] Sneak and right-click Ranger.
+  - [ ] Left-click the torch line. Your coal and sticks move into the trade slots.
+  - [ ] Shift-click the torches in the result slot.
+  - [ ] **Check:** the screen closes, and chat reads "Ranger crafted 4 torch from 1 coal, 1 stick. Look in its pack."
+  - [ ] **Check:** no torch reaches your inventory.
+  - [ ] **Check:** Ranger's pack holds 4 more torches than before.
+
+- [ ] **REQ-11** Three kinds of ingredient
+  - [ ] Start: Fresh Ranger. `/clear @s`.
+  - [ ] `/give @s brown_mushroom 1`, `/give @s spider_eye 1`, `/give @s sugar 1`.
+  - [ ] Right-click Ranger. Shift-click each of the three items. `Esc`. You now carry nothing.
+  - [ ] Sneak and right-click Ranger.
+  - [ ] **Check:** one line for a fermented spider eye, showing two of the three ingredients.
+  - [ ] Hover over the fermented spider eye.
+  - [ ] **Check:** the tooltip lists all three ingredients.
+  - [ ] Left-click the line.
+  - [ ] **Check:** it makes one: the screen closes, chat reports it, and the pack holds 1 fermented spider eye.
+
+- [ ] **REQ-12** Three kinds from you
+  - [ ] Start: Fresh Ranger. `/clear @s`.
+  - [ ] `/give @s brown_mushroom 1`, `/give @s spider_eye 1`, `/give @s sugar 1`. Keep all three; put none in the pack.
+  - [ ] Sneak and right-click Ranger.
+  - [ ] **Check:** there is no line for a fermented spider eye: the screen has two trade slots.
+  - [ ] Added, an estimate from the code: with nothing else on offer no screen opens at all, and chat reads "Ranger can make nothing from its pack or from what you carry. Put logs, planks or ore in its pack (right-click it) and ask again." Say which you saw.
+  - [ ] `/clear @s`.
+
+- [ ] **REQ-14** A line that needs a table
+  - [ ] Start: Fresh Ranger. `/clear @s`.
+  - [ ] `/give @s oak_planks 3` and `/give @s stick 2`. Right-click Ranger, shift-click both, `Esc`.
+  - [ ] `/give @s crafting_table`. Place it 5 or 6 blocks from Ranger (anywhere within 8 blocks).
+  - [ ] Sneak and right-click Ranger. The list is long with planks and sticks in the pack: scroll to the wooden pickaxe.
+  - [ ] Hover over the wooden pickaxe.
+  - [ ] **Check:** the tooltip ends "At a crafting table within 8 blocks".
+  - [ ] Left-click the wooden pickaxe line.
+  - [ ] **Check:** the screen closes.
+  - [ ] **Check:** Ranger walks to the table.
+  - [ ] **Check:** chat reports the pickaxe.
+
+## Part 2: crafting by command
+
+Peaceful, creative, day. No crafting table within 8 blocks of Ranger unless a step places one: break any left over from part 1.
+
+- [ ] **CRF-01** From the pack, no table
+  - [ ] Start: Fresh Ranger. No crafting table within 8 blocks.
+  - [ ] `/give @s oak_log 3`. Right-click Ranger, shift-click the logs, `Esc`.
+  - [ ] `/companion craft oak_planks 8`
+  - [ ] **Check:** chat reads "Ranger crafted 8 oak_planks from 2 oak_log. Look in its pack."
+  - [ ] **Check:** one arm swing.
+  - [ ] **Check:** the pack holds 8 planks and 1 log.
+
+- [ ] **CRF-05** Needed items are made first
+  - [ ] Start: Fresh Ranger.
+  - [ ] `/give @s oak_log 1`. Right-click Ranger, shift-click the log, `Esc`.
+  - [ ] `/companion craft stick 4`
+  - [ ] **Check:** chat reports 4 sticks.
+  - [ ] **Check:** the pack holds 4 sticks and 2 planks.
+  - [ ] **Check (Claude reads the log):** the line `crafted 4 oak_planks from 1 oak_log on the way to stick` comes first.
+
+- [ ] **CRF-06** Missing ingredient
+  - [ ] Start: Fresh Ranger, so its pack holds no planks and no logs.
+  - [ ] `/companion craft stick`
+  - [ ] **Check:** chat reads "Ranger cannot craft stick: it needs 2 more planks of any kind."
+
+- [ ] **CRF-12** Worn items are not ingredients
+  - [ ] Start: Fresh Ranger, so its pack holds only its kit and bread. This is the same start and command as CRF-06: if you have just run that, do not run it again, only look.
+  - [ ] `/companion craft stick`
+  - [ ] **Check:** it is refused: "Ranger cannot craft stick: it needs 2 more planks of any kind."
+  - [ ] **Check:** Ranger still wears its kit and holds its sword and shield.
+
+- [ ] **CRF-11** Wrong words
+  - [ ] Start: any Ranger.
+  - [ ] `/companion craft`
+  - [ ] **Check:** a plain chat answer on how to use the command: "/companion craft <item> [count]. Items go by their game id, for example oak_planks."
+  - [ ] `/companion craft nosuchitem`
+  - [ ] **Check:** chat reads "The game has no item called nosuchitem."
+  - [ ] `/companion craft stick 999`
+  - [ ] **Check:** chat gives the allowed count: "The count is a number from 1 to ..." and the largest count.
+
+- [ ] **CRF-03** No table in reach
+  - [ ] Start: Fresh Ranger. No crafting table within 8 blocks.
+  - [ ] `/give @s oak_planks 3` and `/give @s stick 2`. Right-click Ranger, shift-click both, `Esc`.
+  - [ ] `/companion craft wooden_pickaxe`
+  - [ ] **Check:** chat reads "Ranger cannot craft wooden_pickaxe: it needs a crafting table within 8 blocks."
+  - [ ] **Check:** it does not move.
+  - [ ] **Check:** the pack is unchanged: 3 oak planks and 2 sticks.
+
+- [ ] **CRF-04** Table too far
+  - [ ] Start: Ranger's pack holds 3 oak planks and 2 sticks; no crafting table within 8 blocks. (Straight after CRF-03 it is so. Otherwise: Fresh Ranger, `/give @s oak_planks 3`, `/give @s stick 2`, right-click Ranger, shift-click both, `Esc`.)
+  - [ ] `/give @s crafting_table`. Place it 12 blocks from Ranger.
+  - [ ] Walk back so that Ranger stands 12 blocks from the table.
+  - [ ] `/companion craft wooden_pickaxe`
+  - [ ] **Check:** the same refusal: "Ranger cannot craft wooden_pickaxe: it needs a crafting table within 8 blocks."
+  - [ ] Break the table.
+
+- [ ] **CRF-02** At a crafting table
+  - [ ] Start: Ranger's pack holds 3 oak planks and 2 sticks. (Straight after CRF-04 it does. Otherwise: Fresh Ranger, `/give @s oak_planks 3`, `/give @s stick 2`, right-click Ranger, shift-click both, `Esc`.)
+  - [ ] `/give @s crafting_table`. Place it 5 or 6 blocks from Ranger. Stand to one side to watch.
+  - [ ] `/companion craft wooden_pickaxe`
+  - [ ] **Check:** it walks to the table and stops within 2 blocks, facing it.
+  - [ ] **Check:** it swings its arm once.
+  - [ ] **Check:** chat reports the pickaxe "at the crafting table".
+  - [ ] **Check:** then it follows you again.
+
+- [ ] **CRF-08** Table broken on the way
+  - [ ] Start: Fresh Ranger. `/give @s oak_planks 3`, `/give @s stick 2`, right-click Ranger, shift-click both, `Esc`.
+  - [ ] `/give @s crafting_table`. Place it 8 blocks from Ranger. Added: the plan says 5 or 6 blocks, but that walk takes about 1 second and 8 blocks about 2 (estimate), so 8 gives you more time.
+  - [ ] Stand at the table with your crosshair on it.
+  - [ ] `/companion craft wooden_pickaxe`, then break the table at once, while Ranger walks to it.
+  - [ ] **Check:** chat reads "Ranger cannot craft wooden_pickaxe: the crafting table is gone."
+  - [ ] **Check:** the pack is unchanged.
+  - [ ] If the table broke too late, say "could not time it". That is a valid report, not a fail.
+
+- [ ] **CRF-10** A new order ends it
+  - [ ] Start: Fresh Ranger. `/give @s oak_planks 3`, `/give @s stick 2`, right-click Ranger, shift-click both, `Esc`.
+  - [ ] `/give @s crafting_table`. Place it 8 blocks from Ranger (added, for time: about 2 seconds of walking, an estimate).
+  - [ ] Added: run `/companion follow` once now, so that it is in your chat history.
+  - [ ] `/companion craft wooden_pickaxe`, then at once `T`, `Up`, `Up`, `Enter` to send `/companion follow` while it walks.
+  - [ ] **Check:** it turns back to you.
+  - [ ] **Check:** the pack is unchanged: no pickaxe.
+  - [ ] **Check (Claude reads the log):** the log says `errand ended early`.
+  - [ ] If it had crafted before the order arrived, say "could not time it". That is a valid report, not a fail.
+
+- [ ] **CRF-09** A fight comes first
+  - [ ] Start: Fresh Ranger, creative. `/give @s oak_planks 3`, `/give @s stick 2`, right-click Ranger, shift-click both, `Esc`.
+  - [ ] `/give @s crafting_table`. Place it 5 or 6 blocks from Ranger.
+  - [ ] Changed from the plan, same expectation: the plan spawns the zombie while Ranger walks to the table, which leaves about a second. Instead run `/companion mob zombie` first (it switches the world to easy), then `/companion craft wooden_pickaxe` straight after.
+  - [ ] **Check:** it fights the zombie.
+  - [ ] **Check:** then it goes to the table and crafts: chat reports the pickaxe.
+  - [ ] `/difficulty peaceful`.
+
+- [ ] **CRF-07** No room
+  - [ ] Start: Fresh Ranger. `/clear @s`.
+  - [ ] `/give @s oak_log 2`. Right-click Ranger, shift-click the logs, `Esc`.
+  - [ ] `/give @s cobblestone 2240`. Open the pack and shift-click each stack until no slot in the top four rows is free.
+  - [ ] **Check before the command:** every slot of the top four rows is taken, one of them by the 2 oak logs.
+  - [ ] `/companion craft oak_planks`
+  - [ ] **Check:** chat reads "Ranger cannot craft oak_planks: its pack has no room for 4 oak_planks."
+  - [ ] **Check:** the pack is unchanged.
+  - [ ] `/clear @s`.
+
+## Part 3: smelting and fuel
+
+Peaceful, creative, day. `/give @s furnace` once and place it where a case says. A request by `/companion smelt` does not open the furnace screen; only a request from the request screen does. Right-click the furnace yourself to look inside.
+
+- [ ] **SML-05** No furnace in reach
+  - [ ] Start: Fresh Ranger. No furnace within 8 blocks of Ranger.
+  - [ ] `/give @s oak_log 3`. Right-click Ranger, shift-click the logs, `Esc`.
+  - [ ] `/companion smelt charcoal`
+  - [ ] **Check:** chat reads "Ranger cannot smelt charcoal: it needs a furnace within 8 blocks."
+
+- [ ] **SML-07** One log only
+  - [ ] Start: Fresh Ranger. Place a furnace within 8 blocks of Ranger and leave it empty.
+  - [ ] `/give @s oak_log 1`. Right-click Ranger, shift-click the log, `Esc`. The pack holds no other fuel.
+  - [ ] `/companion smelt charcoal`
+  - [ ] **Check:** it is refused: chat says it has no fuel left.
+  - [ ] **Check:** the log is still a log in the pack.
+
+- [ ] **FUE-04** Planks before logs
+  - [ ] Start: Fresh Ranger. An empty furnace within 8 blocks of Ranger.
+  - [ ] `/give @s oak_log 3`. Right-click Ranger, shift-click the logs, `Esc`.
+  - [ ] `/companion smelt charcoal`. Wait about 25 seconds (estimate) for the chat line.
+  - [ ] **Check:** the chat line says "fuel used: 1 oak_planks, then 1 charcoal".
+  - [ ] **Check:** the pack ends with 1 charcoal and 3 planks.
+  - [ ] **Check (Claude reads the log):** the log says `crafted 4 oak_planks from 1 oak_log for fuel`.
+
+- [ ] **FUE-01** Saplings before logs
+  - [ ] Start: Fresh Ranger. An empty furnace within 8 blocks of Ranger.
+  - [ ] `/give @s oak_log 2` and `/give @s oak_sapling 2`. Right-click Ranger, shift-click both, `Esc`.
+  - [ ] `/companion smelt charcoal`. Wait for the chat line, about 25 seconds (estimate).
+  - [ ] **Check:** the chat line says "fuel used: 2 oak_sapling, then 1 charcoal".
+  - [ ] **Check:** no log is burnt.
+
+- [ ] **FUE-02** Charcoal first
+  - [ ] Start: Fresh Ranger. An empty furnace within 8 blocks of Ranger.
+  - [ ] `/give @s charcoal 1`, `/give @s oak_sapling 4`, `/give @s oak_log 4`. Right-click Ranger, shift-click all three, `Esc`.
+  - [ ] `/companion smelt charcoal`. Wait for the chat line, about 45 seconds (estimate).
+  - [ ] **Check:** the chat line says "fuel used: 1 charcoal".
+  - [ ] **Check:** the 4 saplings are untouched in the pack.
+
+- [ ] **FUE-03** Coal is never burnt
+  - [ ] Start: Fresh Ranger. An empty furnace within 8 blocks of Ranger.
+  - [ ] `/give @s raw_iron 2` and `/give @s coal 4`. Right-click Ranger, shift-click both, `Esc`. The pack holds no wood.
+  - [ ] `/companion smelt iron_ingot`
+  - [ ] **Check:** it is refused: chat says it has no fuel left, and the message names what it burns.
+  - [ ] **Check:** the coal and the iron are in the pack.
+
+- [ ] **SML-09** Something that is not wood
+  - [ ] Start: Fresh Ranger. An empty furnace within 8 blocks of Ranger.
+  - [ ] `/give @s raw_iron 2` and `/give @s oak_log 1`. Right-click Ranger, shift-click both, `Esc`.
+  - [ ] `/companion smelt iron_ingot`. Wait for the chat line, about 25 seconds (estimate).
+  - [ ] **Check:** it reports 2 iron ingots.
+  - [ ] **Check:** the chat line says "fuel used: 2 oak_planks".
+
+- [ ] **SML-08** A count
+  - [ ] Start: Fresh Ranger. An empty furnace within 8 blocks of Ranger.
+  - [ ] `/give @s oak_log 6`. Right-click Ranger, shift-click the logs, `Esc`.
+  - [ ] `/companion smelt charcoal 2`. Wait for the chat line, about 25 seconds (estimate).
+  - [ ] **Check:** it puts 2 logs in the furnace (right-click the furnace to look, or Claude reads `put 2 oak_log in the furnace` in the log).
+  - [ ] **Check:** it reports 2 charcoal.
+  - [ ] **Check:** the pack ends with 1 charcoal, 3 planks and 3 logs. The first charcoal fuels the second.
+
+- [ ] **SML-06** Furnace in use
+  - [ ] Start: Fresh Ranger. An empty furnace within 8 blocks of Ranger.
+  - [ ] `/give @s oak_log 3`. Right-click Ranger, shift-click the logs, `Esc`.
+  - [ ] `/give @s raw_iron 1`. Right-click the furnace, put the iron in the top slot, `Esc`.
+  - [ ] `/companion smelt charcoal`
+  - [ ] **Check:** it walks to the furnace.
+  - [ ] **Check:** chat reads "Ranger cannot smelt charcoal: the furnace is in use for something else."
+  - [ ] **Check:** your iron is untouched in the furnace.
+  - [ ] Take the iron out.
+
+The next four cases need a smelt that is still running. One smelt carries SML-10 and SML-11 if you let it run to the end. SML-12 and SML-13 each end the smelt, so each needs its own.
+
+- [ ] **SML-10** It stays at the furnace
+  - [ ] Start: a smelt to watch. (Fresh Ranger, an empty furnace within 8 blocks of Ranger, `/give @s oak_log 10`, right-click Ranger, shift-click the logs, `Esc`, `/companion smelt charcoal`. About 90 seconds, an estimate.)
+  - [ ] Walk 10 blocks away and turn to watch.
+  - [ ] **Check:** Ranger stays at the furnace, facing it.
+  - [ ] **Check:** it swings its arm when it loads or takes something.
+  - [ ] **Check, at the end of the smelt:** it follows you again when it has finished. If you run SML-11 in the same smelt, look for this after the fight.
+
+- [ ] **SML-11** A fight during a smelt
+  - [ ] Start: a smelt is running, creative. (Straight after the walk in SML-10 one is. Otherwise: Fresh Ranger, an empty furnace within 8 blocks of Ranger, `/give @s oak_log 10`, right-click Ranger, shift-click the logs, `Esc`, `/companion smelt charcoal`.)
+  - [ ] `/companion mob zombie`. It switches the world to easy.
+  - [ ] **Check:** it fights.
+  - [ ] **Check:** then it walks back to the furnace and carries on.
+  - [ ] **Check:** the furnace kept cooking meanwhile (right-click the furnace during the fight: the arrow still moves).
+  - [ ] `/difficulty peaceful`.
+
+- [ ] **SML-12** A new order ends it
+  - [ ] Start: a smelt to watch, newly started. (Fresh Ranger, an empty furnace within 8 blocks of Ranger, `/give @s oak_log 10`, right-click Ranger, shift-click the logs, `Esc`, `/companion smelt charcoal`.)
+  - [ ] Wait until Ranger has loaded the furnace, then `/companion follow`.
+  - [ ] **Check:** it comes back to you.
+  - [ ] Right-click the furnace.
+  - [ ] **Check:** what is in the furnace stays in the furnace for you to take.
+  - [ ] Empty the furnace.
+
+- [ ] **SML-13** Furnace broken during a smelt
+  - [ ] Start: a smelt to watch, newly started. (Fresh Ranger, an empty furnace within 8 blocks of Ranger, `/give @s oak_log 10`, right-click Ranger, shift-click the logs, `Esc`, `/companion smelt charcoal`.)
+  - [ ] Wait until Ranger has loaded the furnace, then break the furnace.
+  - [ ] **Check:** chat reads "Ranger cannot smelt charcoal: the furnace is gone."
+  - [ ] **Check:** the furnace drops what it held, as it does for anyone.
+
+The next two cases use the furnace screen, so the smelt is asked for from the request screen. The plan words them with spruce logs during SML-01; they are run here in a smelt of their own with oak, so that SML-01's numbers stay clean (changed, same expectations).
+
+- [ ] **SML-03** Adding your own material
+  - [ ] Start: Fresh Ranger. `/clear @s`. An empty furnace within 8 blocks of Ranger.
+  - [ ] `/give @s oak_log 10`. Right-click Ranger, shift-click the logs, `Esc`.
+  - [ ] `/give @s oak_log 4` and `/give @s coal 1`. Keep these.
+  - [ ] Sneak and right-click Ranger. Left-click the charcoal line. The furnace screen opens for you. (If it closes, right-click the furnace.)
+  - [ ] Once Ranger has put its logs in, put your 4 oak logs on the stack in the top slot.
+  - [ ] **Check:** they are cooked too.
+  - [ ] **Check:** Ranger takes that charcoal into its pack. Nothing is left in the furnace's result slot at the end.
+
+- [ ] **SML-04** Your fuel is used first
+  - [ ] Start: a smelt asked for from the request screen is running and you have the furnace screen open, with 1 coal on you. (Straight after SML-03's steps it is so. Otherwise: Fresh Ranger, `/clear @s`, an empty furnace within 8 blocks of Ranger, `/give @s oak_log 10`, right-click Ranger, shift-click the logs, `Esc`, `/give @s coal 1`, sneak and right-click Ranger, left-click the charcoal line.)
+  - [ ] Before the fire runs low, put your coal in the fuel slot. Added: the first plank burns for 15 seconds and the fuel slot is empty while it burns, so do it in those 15 seconds (estimate).
+  - [ ] **Check:** Ranger adds no fuel while that slot holds something.
+  - [ ] Say what the final chat line lists after "fuel used:".
+
+The last run of this part is the owner's example. It takes seven and a half minutes. Do not add logs or fuel during it, or the numbers change. SML-14, SML-01 and SML-02 are all seen in this one run.
+
+- [ ] **SML-14** The furnace screen from a distance
+  - [ ] Start: Fresh Ranger. `/clear @s`. An empty furnace.
+  - [ ] `/give @s spruce_log 45`. Right-click Ranger, shift-click the logs, `Esc`.
+  - [ ] Added: walk in a straight line away from the furnace until you are 10 blocks from it. Ranger trails between you and the furnace, so it is still within 8 blocks of it (it stops about 3 blocks from you, an estimate).
+  - [ ] `/companion trade`. Left-click the charcoal line.
+  - [ ] **Check:** the furnace screen still opens, although you stand more than 8 blocks from the furnace.
+  - [ ] **Check:** it stays open.
+
+- [ ] **SML-01** The owner's example
+  - [ ] Start: Ranger's pack holds 45 spruce logs, a furnace stands within 8 blocks of Ranger, and you have just clicked the charcoal line on the request screen. (Straight after SML-14's steps it is so. Otherwise: Fresh Ranger, `/clear @s`, an empty furnace within 8 blocks of Ranger, `/give @s spruce_log 45`, right-click Ranger, shift-click the logs, `Esc`, sneak and right-click Ranger, left-click the charcoal line.)
+  - [ ] **Check:** the furnace's own screen opens for you.
+  - [ ] **Check:** Ranger walks to the furnace.
+  - [ ] **Check:** one spruce plank goes in as fuel and 44 logs to be cooked.
+  - [ ] **Check:** after 10 seconds the first charcoal is done.
+  - [ ] **Check:** at 15 seconds the plank is spent and a charcoal takes its place.
+  - [ ] Wait about seven and a half minutes. Add nothing to the furnace.
+  - [ ] **Check:** chat reads "Ranger smelted 44 charcoal, fuel used: 1 spruce_planks, then 6 charcoal. Look in its pack."
+  - [ ] **Check:** the pack holds 38 charcoal and 3 spruce planks.
+
+- [ ] **SML-02** The furnace screen
+  - [ ] Start: the smelt of 45 spruce logs is running and you have the furnace screen open. (During SML-01 it is so. Otherwise: Fresh Ranger, `/clear @s`, an empty furnace within 8 blocks of Ranger, `/give @s spruce_log 45`, right-click Ranger, shift-click the logs, `Esc`, sneak and right-click Ranger, left-click the charcoal line.)
+  - [ ] Watch the furnace screen for a minute.
+  - [ ] **Check:** logs, fuel and the flame behave as in any furnace.
+  - [ ] **Check:** charcoal leaves the result slot as Ranger takes it.
+
+## Part 4: gathering
+
+Peaceful, creative, day. Ranger starts with no axe.
+
+### Wood: before there is a tree
+
+- [ ] **GTH-17** No tree in range
+  - [ ] Start: any Ranger. Stand on open flat ground more than 12 blocks from any tree.
+  - [ ] `/companion gather wood 4`
+  - [ ] **Check:** a chat line says there is no tree it can cut within 12 blocks of you.
+  - [ ] **Check:** it stays with you.
+
+- [ ] **GTH-18** It leaves buildings alone
+  - [ ] Start: any Ranger. Open flat ground with no tree within 12 blocks.
+  - [ ] `/give @s oak_log 16`. Build a post of 3 oak logs on grass with no leaves, and beside it a wall of logs (for example 4 wide and 2 high).
+  - [ ] Stand beside them. `/companion gather wood 4`
+  - [ ] **Check:** it cuts neither the post nor the wall.
+  - [ ] **Check:** it says there is no tree.
+
+### Run A: one oak by hand
+
+Set-up for the nine cases below. Each is something to watch in the same run; run it again for any you missed.
+
+- [ ] Fresh Ranger, so it has no axe and no sapling.
+- [ ] Plant an oak: `/place feature minecraft:oak ~4 ~ ~`. For GTH-12 the oak should have 4 logs, with leaves starting at head height; plant another if this one is taller.
+- [ ] Stand within 12 blocks of the oak, to one side of it. Start a recording if you want one.
+- [ ] `/companion gather wood 4`
+
+- [ ] **GTH-01** The command starts it
+  - [ ] Start: Run A (Fresh Ranger with no axe and no sapling, an oak within 12 blocks of you, `/companion gather wood 4`).
+  - [ ] **Check:** a chat line says Ranger will gather 4 logs: "Ranger will gather 4 logs from trees within 12 blocks of you. It finishes the tree it starts and replants it. /companion follow calls it back."
+  - [ ] **Check:** Ranger walks to the nearest tree and stops beside the trunk.
+
+- [ ] **GTH-02** It faces the log and swings
+  - [ ] Start: Run A (Fresh Ranger with no axe and no sapling, an oak within 12 blocks of you, `/companion gather wood 4`).
+  - [ ] Watch it cut, from the side.
+  - [ ] **Check:** its head and body turn to the log it is cutting.
+  - [ ] **Check:** it looks up for the higher logs.
+  - [ ] **Check:** its arm swings without a pause, as a player's does when mining.
+
+- [ ] **GTH-03** By hand without an axe
+  - [ ] Start: Run A (Fresh Ranger with no axe and no sapling, an oak within 12 blocks of you, `/companion gather wood 4`).
+  - [ ] Watch its hand, and time one log.
+  - [ ] **Check:** the sword leaves its hand while it cuts; the hand is empty.
+  - [ ] **Check:** one log takes about 3 seconds.
+
+- [ ] **GTH-05** Cracks, particles and sound
+  - [ ] Start: Run A (Fresh Ranger with no axe and no sapling, an oak within 12 blocks of you, `/companion gather wood 4`).
+  - [ ] Stand close and watch one log while it is cut by hand.
+  - [ ] **Check:** cracks spread over the log as on a block a player mines.
+  - [ ] **Check:** the log breaks with the usual particles and sound.
+
+- [ ] **GTH-06** Lowest log first
+  - [ ] Start: Run A (Fresh Ranger with no axe and no sapling, an oak within 12 blocks of you, `/companion gather wood 4`).
+  - [ ] Watch the order in which the logs go.
+  - [ ] **Check:** it cuts from the ground up.
+
+- [ ] **GTH-07** It picks the logs up
+  - [ ] Start: Run A (Fresh Ranger with no axe and no sapling, an oak within 12 blocks of you, `/companion gather wood 4`).
+  - [ ] Watch the dropped logs.
+  - [ ] **Check:** the logs fly to Ranger as they do to a player.
+  - [ ] When it has finished: `/companion pack`
+  - [ ] **Check:** the logs are in its pack.
+
+- [ ] **GTH-12** Leaves in the way
+  - [ ] Start: Run A with an oak whose leaves start at head height, a 4-log oak (Fresh Ranger with no axe and no sapling, that oak within 12 blocks of you, `/companion gather wood 4`).
+  - [ ] Watch how it gets to the trunk.
+  - [ ] **Check:** it breaks the leaf in front of it and walks in to the trunk.
+  - [ ] **Check:** it does the same to get to the dropped logs.
+
+- [ ] **GTH-10** It breaks leaves for a sapling
+  - [ ] Start: Run A (Fresh Ranger with no axe and no sapling, an oak within 12 blocks of you, `/companion gather wood 4`).
+  - [ ] Watch what it does after the trunk is gone.
+  - [ ] **Check:** it breaks leaves near it, empty-handed, until a sapling drops, then plants it.
+  - [ ] **Check:** if no sapling drops, it stops when no leaf is in reach and plants nothing. Say which of the two you saw.
+
+- [ ] **GTH-14** Gear back afterwards
+  - [ ] Start: Run A (Fresh Ranger with no axe and no sapling, an oak within 12 blocks of you, `/companion gather wood 4`).
+  - [ ] Watch its hand when it finishes.
+  - [ ] **Check:** it holds its sword again.
+  - [ ] **Check:** it follows you.
+
+### Run B: an axe and a sapling
+
+Set-up for the five cases below.
+
+- [ ] Fresh Ranger.
+- [ ] `/give @s iron_axe` and `/give @s oak_sapling 1`. Right-click Ranger, shift-click both, `Esc`.
+- [ ] Press `F3`+`H` so that tooltips show durability. Open the pack, hover over the axe and note its durability.
+- [ ] Plant two oaks within 12 blocks of where you will stand: `/place feature minecraft:oak ~4 ~ ~`, take 6 steps sideways, and the same command again.
+- [ ] `/companion gather wood 8`
+
+- [ ] **GTH-04** With an axe from its pack
+  - [ ] Start: Run B (Fresh Ranger with an iron axe and 1 oak sapling in its pack, two oaks within 12 blocks of you, `/companion gather wood 8`).
+  - [ ] Watch its hand, and time one log.
+  - [ ] **Check:** the axe shows in its hand while it cuts.
+  - [ ] **Check:** one log takes about half a second.
+
+- [ ] **GTH-08** The axe wears
+  - [ ] Start: Run B, with the axe's durability noted before the command (Fresh Ranger with an iron axe and 1 oak sapling in its pack, `F3`+`H`, hover over the axe in the pack, two oaks within 12 blocks of you, `/companion gather wood 8`).
+  - [ ] When it has finished, open the pack and hover over the axe again. Count the logs it cut from the chat line or the pack.
+  - [ ] **Check:** after 8 logs it has lost 8 uses: one for each log cut.
+
+- [ ] **GTH-09** It replants
+  - [ ] Start: Run B (Fresh Ranger with an iron axe and 1 oak sapling in its pack, two oaks within 12 blocks of you, `/companion gather wood 8`).
+  - [ ] Watch the spot where the first trunk stood when that oak is finished.
+  - [ ] **Check:** a sapling stands where the trunk was.
+  - [ ] **Check:** its arm swings and the planting sound plays.
+
+- [ ] **GTH-11** It keeps the spare saplings and sticks
+  - [ ] Start: Run B has finished two trees (Fresh Ranger with an iron axe and 1 oak sapling in its pack, two oaks within 12 blocks of you, `/companion gather wood 8`, wait for the chat line).
+  - [ ] `/companion pack`
+  - [ ] **Check:** saplings beyond the one planted, and any sticks and apples it walked over, are in the pack.
+
+- [ ] **GTH-30** A drop resting on a leaf
+  - [ ] Start: Run B, or any felled oak whose leaves are decaying (Fresh Ranger with an iron axe in its pack, an oak within 12 blocks of you, `/companion gather wood 8`).
+  - [ ] Watch the leaves after the trunk is gone: a sapling or stick often lands on a lower leaf.
+  - [ ] **Check:** it breaks the leaf under the drop, the drop falls, and it picks it up. This holds only for a leaf within its reach.
+  - [ ] If no drop landed on a leaf, say "not seen". That is not a fail.
+
+### Wood: when it stops
+
+- [ ] **GTH-15** The count is reached
+  - [ ] Start: Fresh Ranger. Two oaks within 12 blocks of you, one nearer to Ranger than the other (`/place feature minecraft:oak ~4 ~ ~`, take 6 steps sideways, the same command again).
+  - [ ] `/companion gather wood 2`
+  - [ ] **Check:** it fells the whole nearer tree, not just 2 logs.
+  - [ ] **Check:** it leaves the other tree.
+  - [ ] **Check:** a chat line says it has the logs you asked for and how many it picked up.
+
+- [ ] **GTH-13** Logs it cannot reach stay
+  - [ ] Start: Fresh Ranger. No other tree within 12 blocks.
+  - [ ] `/place feature minecraft:spruce ~4 ~ ~`
+  - [ ] `/companion gather wood 20`
+  - [ ] **Check:** it cuts about the lowest 7 logs and leaves the rest hanging.
+  - [ ] **Check (Claude reads the log):** the log line says how many it left.
+
+- [ ] **GTH-26** Birch and spruce
+  - [ ] Start: Fresh Ranger. No other tree within 12 blocks.
+  - [ ] `/give @s birch_sapling 1` and `/give @s spruce_sapling 1`. Right-click Ranger, shift-click both, `Esc`.
+  - [ ] `/place feature minecraft:birch ~4 ~ ~`, take 6 steps sideways, `/place feature minecraft:spruce ~4 ~ ~`.
+  - [ ] `/companion gather wood 20`
+  - [ ] **Check:** each tree is felled as far as it can reach.
+  - [ ] **Check:** each is replanted with its own sapling.
+
+- [ ] **GTH-27** Bent and branched trunks
+  - [ ] Start: Fresh Ranger. No other tree within 12 blocks.
+  - [ ] `/place feature minecraft:acacia ~4 ~ ~`, take 8 steps sideways, `/place feature minecraft:fancy_oak ~4 ~ ~`.
+  - [ ] `/companion gather wood 20`
+  - [ ] **Check:** it takes every joined log it can reach, the bend and the low branches included.
+  - [ ] Say what it leaves.
+
+- [ ] **GTH-28** A trunk four logs wide
+  - [ ] Start: Fresh Ranger. No other tree within 12 blocks.
+  - [ ] `/place feature minecraft:dark_oak ~4 ~ ~`. Fallback: four dark oak saplings in a square and bone meal.
+  - [ ] `/companion gather wood 20`
+  - [ ] **Check:** it fells what it can reach of all four columns.
+  - [ ] **Check:** it plants one sapling, which will not grow by itself. This is a known limit.
+
+- [ ] **GTH-29** Logs first, and a drop it cannot get to
+  - [ ] Start: Fresh Ranger. Plant an oak: `/place feature minecraft:oak ~4 ~ ~`.
+  - [ ] Dig a hole one block wide and two blocks deep beside the tree.
+  - [ ] `/give @s stick 1`. Look down into the hole and throw the stick in (`Q`).
+  - [ ] `/companion gather wood 4`
+  - [ ] **Check:** it picks up every log.
+  - [ ] **Check:** it tries for the stick for about 4 seconds, then leaves it.
+  - [ ] **Check:** the chat line counts all the logs.
+  - [ ] **Check (Claude reads the log):** the log says `left 1 stick it could not get to`.
+
+- [ ] **GTH-19** You walk away
+  - [ ] Start: Fresh Ranger with no axe (added: by hand a tree takes long enough to walk away from). Plant an oak: `/place feature minecraft:oak ~4 ~ ~`.
+  - [ ] `/companion gather wood 4`
+  - [ ] While it cuts, walk more than 16 blocks from it.
+  - [ ] **Check:** it stops.
+  - [ ] **Check:** a chat line says you are more than 16 blocks away, and how many logs it cut and had to leave lying.
+  - [ ] **Check:** it comes after you.
+
+- [ ] **GTH-20** A new order calls it off
+  - [ ] Start: Fresh Ranger with no axe. Plant an oak: `/place feature minecraft:oak ~4 ~ ~`.
+  - [ ] `/companion gather wood 4`
+  - [ ] While it cuts: `/companion follow`
+  - [ ] **Check:** it stops at once.
+  - [ ] **Check:** it holds its sword again and follows.
+  - [ ] **Check (Claude reads the log):** the log says `errand ended early: gather wood`.
+
+- [ ] **GTH-21** A tree it cannot walk to
+  - [ ] Start: Fresh Ranger. Open flat ground.
+  - [ ] Untested helper for the walled tree; or build it by hand, a wall two blocks high all round one tree. Stand where the tree will go and run: `/fill ~-3 ~ ~-3 ~3 ~1 ~-3 minecraft:cobblestone`, `/fill ~-3 ~ ~3 ~3 ~1 ~3 minecraft:cobblestone`, `/fill ~-3 ~ ~-3 ~-3 ~1 ~3 minecraft:cobblestone`, `/fill ~3 ~ ~-3 ~3 ~1 ~3 minecraft:cobblestone`. Then `/place feature minecraft:oak ~ ~ ~` and fly out.
+  - [ ] Plant a second oak in the open, a few blocks outside the wall and farther from Ranger than the walled one: `/place feature minecraft:oak ~4 ~ ~`.
+  - [ ] Stand within 12 blocks of both. `/companion gather wood 4`
+  - [ ] **Check:** it tries for the walled tree for up to 10 seconds.
+  - [ ] **Check:** it goes to the other tree.
+  - [ ] **Check (Claude reads the log):** the log says `cannot get to the oak tree`.
+
+- [ ] **GTH-16** The pack is full
+  - [ ] Start: Fresh Ranger. `/clear @s`.
+  - [ ] `/give @s cobblestone 2240`. Open the pack and shift-click each stack until no slot in the top four rows is free.
+  - [ ] Plant an oak: `/place feature minecraft:oak ~4 ~ ~`.
+  - [ ] `/companion gather wood 4`
+  - [ ] **Check:** it cuts nothing, or stops after the last log that fits.
+  - [ ] **Check:** a chat line says its pack is full.
+  - [ ] `/clear @s`.
+
+### Wood: interruptions
+
+- [ ] **GTH-22** A fight comes first
+  - [ ] Start: Fresh Ranger, creative. `/give @s iron_axe`, right-click Ranger, shift-click the axe, `Esc`.
+  - [ ] Added, for time: plant three oaks within 12 blocks (`/place feature minecraft:oak ~4 ~ ~` from three spots) and ask for 20 logs. With an axe one tree takes only a few seconds (estimate). By hand also works, but then there is no axe to put away.
+  - [ ] Added: run `/companion mob zombie` once beforehand and `/kill @e[type=minecraft:zombie]`, so that the command is in your chat history.
+  - [ ] `/companion gather wood 20`
+  - [ ] While it cuts: `/companion mob zombie`
+  - [ ] **Check:** it puts the axe away.
+  - [ ] **Check:** it fights with its sword and shield.
+  - [ ] **Check:** then it walks back to the tree and goes on.
+  - [ ] `/difficulty peaceful`.
+
+- [ ] **GTH-23** A meal comes first
+  - [ ] Start: Fresh Ranger with no axe and its 8 bread. Plant an oak: `/place feature minecraft:oak ~4 ~ ~`.
+  - [ ] Changed from the plan, same expectation. The plan says "hurt it by 11". On this build a meal needs a food level below 20, and on peaceful the food level stays at 20, so that no longer sets a meal off. This is inferred from the eating rule in the code and is unverified. Instead: `/difficulty easy`.
+  - [ ] `/companion gather wood 4`
+  - [ ] While it cuts: `/companion hunger 14`
+  - [ ] **Check:** it stops cutting and eats.
+  - [ ] **Check:** the bread stays in its hand until each piece is eaten.
+  - [ ] **Check:** then it goes on cutting.
+  - [ ] `/difficulty peaceful`.
+
+- [ ] **GTH-24** Your bedtime comes first
+  - [ ] Start: Fresh Ranger with no axe. Plant an oak: `/place feature minecraft:oak ~4 ~ ~`.
+  - [ ] `/give @s red_bed 1`. Place the bed within 16 blocks of the tree.
+  - [ ] `/time set night`
+  - [ ] `/companion gather wood 4`. When it has started on the tree, get into the bed.
+  - [ ] **Check:** it leaves the tree and goes to sleep as it does on any night.
+  - [ ] **Check:** in the morning it walks back and goes on.
+  - [ ] `/time set day` if it is not day.
+
+- [ ] **GTH-25** Dying ends it
+  - [ ] Start: Fresh Ranger with no axe. Plant an oak: `/place feature minecraft:oak ~4 ~ ~`.
+  - [ ] `/companion gather wood 4`
+  - [ ] While it cuts: `/kill @e[type=minecraft:mannequin]`
+  - [ ] **Check:** it comes back after 5 seconds and follows you.
+  - [ ] **Check:** it does not go back to the tree.
+
+### Crops
+
+- [ ] **HRV-01** The command starts it
+  - [ ] Start: Fresh Ranger. A field of 8 ripe wheat: stand on grass and run `/fill ~1 ~-1 ~ ~8 ~-1 ~ minecraft:farmland[moisture=7]`, then `/fill ~1 ~ ~ ~8 ~ ~ minecraft:wheat[age=7]` (untested helper; fallback a hoe, seeds and bone meal).
+  - [ ] Stand within 12 blocks of the wheat. `/companion gather crops 4`
+  - [ ] **Check:** a chat line says Ranger will harvest 4 ripe plants: "Ranger will harvest 4 ripe plants within 12 blocks of you. It plants each one again. /companion follow calls it back."
+  - [ ] **Check:** it walks to the nearest ripe plant.
+
+- [ ] **HRV-02** Only ripe plants
+  - [ ] Start: Fresh Ranger. A row of ripe wheat and a row of half-grown wheat. Stand on grass and, without moving, run: `/fill ~1 ~-1 ~ ~8 ~-1 ~ minecraft:farmland[moisture=7]`, `/fill ~1 ~ ~ ~8 ~ ~ minecraft:wheat[age=7]`, `/fill ~1 ~-1 ~1 ~8 ~-1 ~1 minecraft:farmland[moisture=7]`, `/fill ~1 ~ ~1 ~8 ~ ~1 minecraft:wheat[age=3]` (untested helper).
+  - [ ] `/companion gather crops 16`
+  - [ ] **Check:** it harvests ripe plants only.
+  - [ ] **Check:** the half-grown ones are untouched.
+
+- [ ] **HRV-03** It plants each plot again
+  - [ ] Start: Fresh Ranger. A field of 8 ripe wheat: stand on grass and run `/fill ~1 ~-1 ~ ~8 ~-1 ~ minecraft:farmland[moisture=7]`, then `/fill ~1 ~ ~ ~8 ~ ~ minecraft:wheat[age=7]`.
+  - [ ] `/companion gather crops 4`. Stand close and watch one plot after it is harvested.
+  - [ ] **Check:** the wheat and seeds fly to it.
+  - [ ] **Check:** then a new sprout stands on the plot.
+  - [ ] **Check:** with an arm swing and the planting sound.
+
+- [ ] **HRV-04** The field is not trampled
+  - [ ] Start: Fresh Ranger. A field of 8 ripe wheat: stand on grass and run `/fill ~1 ~-1 ~ ~8 ~-1 ~ minecraft:farmland[moisture=7]`, then `/fill ~1 ~ ~ ~8 ~ ~ minecraft:wheat[age=7]`.
+  - [ ] `/companion gather crops 8`. Wait until it has harvested all 8.
+  - [ ] Look at the farmland.
+  - [ ] **Check:** every plot is still farmland.
+
+- [ ] **HRV-05** Carrots, potatoes and beetroot
+  - [ ] Start: Fresh Ranger. Three ripe rows. Stand on grass and, without moving, run: `/fill ~1 ~-1 ~ ~8 ~-1 ~2 minecraft:farmland[moisture=7]`, `/fill ~1 ~ ~ ~8 ~ ~ minecraft:carrots[age=7]`, `/fill ~1 ~ ~1 ~8 ~ ~1 minecraft:potatoes[age=7]`, `/fill ~1 ~ ~2 ~8 ~ ~2 minecraft:beetroots[age=3]` (untested helper; fallback a village farm, or plant them and use bone meal).
+  - [ ] `/companion gather crops 24`
+  - [ ] **Check:** each kind is harvested when ripe.
+  - [ ] **Check:** each plot is planted again from what dropped.
+
+- [ ] **HRV-06** It stops
+  - [ ] Start: Fresh Ranger. A field of 8 ripe wheat: stand on grass and run `/fill ~1 ~-1 ~ ~8 ~-1 ~ minecraft:farmland[moisture=7]`, then `/fill ~1 ~ ~ ~8 ~ ~ minecraft:wheat[age=7]`.
+  - [ ] More than are ripe: `/companion gather crops 20`
+  - [ ] **Check:** after the 8 ripe plants a chat line says there is no ripe crop within 12 blocks of you.
+  - [ ] Full pack: make the row ripe again with `/fill ~1 ~ ~ ~8 ~ ~ minecraft:wheat[age=7]` from the same spot. `/give @s cobblestone 2240`, open the pack, shift-click each stack until no slot in the top four rows is free. `/companion gather crops 4`
+  - [ ] **Check:** a chat line says its pack has no empty slot left.
+  - [ ] Walk away: Fresh Ranger, `/clear @s`. `/companion gather crops 8`, and while it harvests walk more than 16 blocks away.
+  - [ ] **Check:** a chat line says you are more than 16 blocks away.
+
+- [ ] **HRV-07** A fight comes first
+  - [ ] Start: Fresh Ranger, creative. A field of 8 ripe wheat: stand on grass and run `/fill ~1 ~-1 ~ ~8 ~-1 ~ minecraft:farmland[moisture=7]`, then `/fill ~1 ~ ~ ~8 ~ ~ minecraft:wheat[age=7]`.
+  - [ ] `/companion gather crops 8`
+  - [ ] While it harvests: `/companion mob zombie`
+  - [ ] **Check:** it fights.
+  - [ ] **Check:** then it goes back to the field.
+  - [ ] `/difficulty peaceful`.
+
+## Part 5: hunger
+
+Leave peaceful first: on peaceful a food level never drops and refills by itself.
+
+- [ ] `/difficulty easy`
+- [ ] `/gamerule spawn_monsters false`. The name is untried on this build; tab completion shows the right one.
+- [ ] `/time set day`
+- [ ] `/gamemode creative`
+
+A mannequin has no hunger bar. Three ways to read Ranger's hunger:
+
+| Where | What it shows |
+|---|---|
+| `/companion hunger` | One chat line: food level, saturation, exhaustion, health, and what hunger is doing to its health |
+| The pack screen, bottom-right slot | An item whose count is the food level. Hover for the saturation. |
+| Server log, read by Claude | `hungrier: food 17 of 20`, `eating bread`, `ate bread: food 20 of 20, saturation 6.0`, `hunger: starving`, `returned fed` and the like |
+
+"Health" is in health points: 20 is full, 2 points are one heart.
+
+### Reading hunger
+
+- [ ] **HUN-01** The command reads it
+  - [ ] Start: Fresh Ranger.
+  - [ ] `/companion hunger`
+  - [ ] **Check:** one chat line: "Ranger: food 20 of 20, saturation 5.0, exhaustion 0.00 of 4; health 20.0 of 20.0, not healing or starving."
+
+- [ ] **HUN-03** The gauge in the pack
+  - [ ] Start: Fresh Ranger (food 20, saturation 5.0).
+  - [ ] Right-click Ranger without sneaking.
+  - [ ] **Check:** the bottom-right slot holds a cooked chicken with the count 20, named "Food 20 of 20".
+  - [ ] Hover over it.
+  - [ ] **Check:** the tooltip shows "Saturation 5.0".
+  - [ ] Say whether it reads well.
+
+- [ ] **HUN-04** The gauge cannot be taken
+  - [ ] Start: any Ranger, the pack screen open (right-click Ranger without sneaking).
+  - [ ] On the bottom-right slot: click it, shift-click it, drag an item over it, press a number key over it, press the drop key (`Q`) over it.
+  - [ ] **Check:** it stays where it is each time.
+  - [ ] **Check:** nothing lands in your inventory or on your cursor.
+
+- [ ] **HUN-05** The gauge follows the food level
+  - [ ] Start: any Ranger. Added: take the bread out first (open the pack, shift-click the bread, `Esc`); otherwise it eats at once and the count moves. This is inferred from the eating rule.
+  - [ ] `/companion hunger 12`
+  - [ ] Open the pack.
+  - [ ] **Check:** the count is 12 and the name "Food 12 of 20".
+  - [ ] If you ever see the count change while the screen is open, say so.
+
+- [ ] **HUN-06** Setting hunger
+  - [ ] Start: any Ranger, the bread out of its pack (added, as in HUN-05).
+  - [ ] `/companion hunger 6 2.5`
+  - [ ] **Check:** the answer reads food 6, saturation 2.5, and ends "too hungry to sprint".
+  - [ ] **Check:** a second chat line says Ranger is too hungry to sprint.
+
+- [ ] **HUN-07** A wrong word
+  - [ ] Start: any Ranger. Run `/companion hunger` and note the line.
+  - [ ] `/companion hunger 21`
+  - [ ] **Check:** it answers with the three forms of the command.
+  - [ ] `/companion hunger give stone`
+  - [ ] **Check:** it answers with the three forms of the command.
+  - [ ] `/companion hunger`
+  - [ ] **Check:** nothing changed from the line you noted.
+
+- [ ] **HUN-08** Tab completion
+  - [ ] Start: any Ranger.
+  - [ ] Type `/companion hunger ` with the space at the end, and press `Tab`.
+  - [ ] **Check:** it offers `give`, `0`, `6`, `17`, `20`.
+  - [ ] `Esc`.
+
+### Eating
+
+Ranger decides by itself when to eat. Unhurt, it eats when it is hungry enough that none of the food is wasted. Hurt, it eats as soon as its food level is below 20. A golden apple is kept until it is down to half its health. Put the bread back in its pack before HUN-20.
+
+- [ ] **HUN-20** Eats when hungry
+  - [ ] Start: Fresh Ranger: unhurt, 8 bread in its pack.
+  - [ ] `/companion hunger 15`. Watch it.
+  - [ ] **Check:** the sword goes away, it holds bread and eats for about a second and a half, then holds the sword again.
+  - [ ] `/companion hunger`
+  - [ ] **Check:** food 20, saturation 6.0.
+  - [ ] **Check:** one bread fewer in the pack.
+
+- [ ] **HUN-21** Does not waste food
+  - [ ] Start: Ranger unhurt, bread in its pack (Fresh Ranger if unsure).
+  - [ ] `/companion hunger 16`. Wait 10 seconds.
+  - [ ] **Check:** it does not eat: bread gives 5 and there is room for 4.
+
+- [ ] **HUN-22** Eats sooner when hurt
+  - [ ] Start: Ranger at full health, bread in its pack (Fresh Ranger if unsure).
+  - [ ] `/companion hunger 17`. Wait 5 seconds.
+  - [ ] **Check:** no meal in those 5 seconds.
+  - [ ] Hurt Ranger by 4: `/damage @e[type=minecraft:mannequin,limit=1,sort=nearest] 4`
+  - [ ] **Check:** it starts eating at once.
+  - [ ] **Check:** food 20 afterwards (`/companion hunger`).
+
+- [ ] **HUN-23** A meal gives no health by itself
+  - [ ] Start: Fresh Ranger, so it is at full health with bread in its pack. `/companion hunger 17`, then hurt Ranger by 4: `/damage @e[type=minecraft:mannequin,limit=1,sort=nearest] 4`. It eats. (These are the steps of HUN-22; if you are in the middle of that meal, use it.)
+  - [ ] Have `/companion hunger` ready in chat history. Run it the moment it finishes eating.
+  - [ ] **Check:** its health has not jumped at the end of the meal.
+  - [ ] Run `/companion hunger` again 2 seconds later.
+  - [ ] **Check:** the health is climbing now, and the line says "healing fast from saturation".
+
+- [ ] **HUN-24** What eating looks and sounds like
+  - [ ] Start: Ranger unhurt, bread in its pack (Fresh Ranger if unsure). Sound on.
+  - [ ] `/companion hunger 15`. Watch and listen during the meal.
+  - [ ] Say what you see and hear: the eating movement, crumbs, the sound.
+
+- [ ] **HUN-25** Rotten flesh
+  - [ ] Start: Fresh Ranger. Take the bread out (open the pack, shift-click the bread, `Esc`).
+  - [ ] `/companion hunger give rotten_flesh 4`
+  - [ ] `/companion hunger 4`
+  - [ ] **Check:** it eats all four, one after another, up to food 20.
+  - [ ] Open the pack.
+  - [ ] **Check:** the gauge has turned into rotten flesh. The game gives the effect 4 times in 5, so one piece may give none.
+  - [ ] **Check (Claude reads the log):** "ate rotten_flesh: ...; it now has hunger".
+
+- [ ] **HUN-26** Rotten flesh drains it
+  - [ ] Start: Ranger has just eaten rotten flesh and its gauge shows rotten flesh. (Straight after HUN-25 it is so. Otherwise: Fresh Ranger, take the bread out, `/companion hunger give rotten_flesh 4`, `/companion hunger 4`, wait for it to eat.)
+  - [ ] Leave Ranger standing. Run `/companion hunger` every few seconds for 30 seconds.
+  - [ ] **Check:** exhaustion climbs by 0.1 a second while it does nothing, starting again from 0 each time it passes 4 (that takes a saturation point).
+  - [ ] **Check:** it stops when the gauge turns back into a cooked chicken, 30 seconds after the last piece.
+
+- [ ] **HUN-27** A golden apple is kept while it is well
+  - [ ] Start: Fresh Ranger: unhurt. Take the bread out (open the pack, shift-click the bread, `Esc`).
+  - [ ] `/companion hunger give golden_apple 2`
+  - [ ] `/companion hunger 10`. Wait 10 seconds.
+  - [ ] **Check:** it does not eat the apples, hungry or not.
+  - [ ] Put the bread back (open the pack, shift-click the bread in your inventory, `Esc`).
+
+- [ ] **HUN-28** A golden apple when badly hurt
+  - [ ] Start: Ranger at full health, with 2 golden apples and bread in its pack. (Straight after HUN-27 it is so once it has eaten its bread. Otherwise: Fresh Ranger, `/companion hunger give golden_apple 2`.)
+  - [ ] `/companion hunger 20`
+  - [ ] Hurt Ranger by 12: `/damage @e[type=minecraft:mannequin,limit=1,sort=nearest] 12`
+  - [ ] **Check:** it eats one golden apple at once, although its food level is full, and before any bread.
+  - [ ] **Check:** the second apple stays in the pack.
+  - [ ] **Check (Claude reads the log):** "ate golden_apple: food 20 of 20, saturation 9.6; it now has regeneration and absorption".
+  - [ ] Say whether Ranger shows effect particles.
+
+- [ ] **HUN-29** The apple heals
+  - [ ] Start: Ranger has just eaten a golden apple after being hurt by 12 from full health. (Straight after HUN-28 it is so. Otherwise: Fresh Ranger, `/companion hunger give golden_apple 2`, `/companion hunger 20`, `/damage @e[type=minecraft:mannequin,limit=1,sort=nearest] 12`.)
+  - [ ] Run `/companion hunger` every few seconds.
+  - [ ] **Check:** health climbs from 8 to about 18 in 5 seconds.
+  - [ ] **Check:** and to 20 soon after.
+
+- [ ] **HUN-30** The apple's absorption takes a hit
+  - [ ] Start: within 2 minutes of Ranger eating a golden apple. (Within 2 minutes of HUN-28 it is so. Otherwise: Fresh Ranger, `/companion hunger give golden_apple 2`, `/companion hunger 20`, `/damage @e[type=minecraft:mannequin,limit=1,sort=nearest] 12`, wait for it to eat.)
+  - [ ] `/companion hunger`. Note the health.
+  - [ ] Hurt Ranger by 3: `/damage @e[type=minecraft:mannequin,limit=1,sort=nearest] 3`
+  - [ ] `/companion hunger`
+  - [ ] **Check:** its health has not dropped.
+  - [ ] **Check (Claude reads the log):** the log has no "took ... damage" line for that hit.
+
+- [ ] **HUN-31** A stew leaves its bowl
+  - [ ] Start: Fresh Ranger. Take the bread out (open the pack, shift-click the bread, `Esc`).
+  - [ ] `/companion hunger give mushroom_stew`
+  - [ ] `/companion hunger 10`. Wait for the meal to end.
+  - [ ] Open the pack.
+  - [ ] **Check:** the stew is gone and a bowl is in the pack.
+
+- [ ] **HUN-32** Other food
+  - [ ] Start: Fresh Ranger. Take the bread out (open the pack, shift-click the bread, `Esc`).
+  - [ ] `/companion hunger give cooked_beef 2`
+  - [ ] `/companion hunger 12`. Wait for the meal to end.
+  - [ ] `/companion hunger`
+  - [ ] **Check:** it ate one: food 20, saturation 12.8. One cooked beef is left in the pack.
+
+- [ ] **HUN-33** A fight interrupts a meal
+  - [ ] Start: Fresh Ranger, creative: unhurt, 8 bread in its pack.
+  - [ ] Added: run `/companion mob zombie` once and `/kill @e[type=minecraft:zombie]`, so that the command is in your chat history.
+  - [ ] `/companion hunger 10`, then at once `/companion mob zombie` from history, while it is eating.
+  - [ ] **Check:** it stops eating, takes its sword and fights.
+  - [ ] **Check:** the bread it was eating is still in the pack.
+  - [ ] **Check (Claude reads the log):** "stopped eating".
+
+- [ ] **HUN-34** Eats on the move
+  - [ ] Start: Ranger unhurt, bread in its pack (Fresh Ranger if unsure).
+  - [ ] `/companion hunger 10`, and walk away while it eats.
+  - [ ] **Check:** it follows you.
+  - [ ] **Check:** it finishes the meal.
+
+- [ ] **HUN-35** Nothing to eat
+  - [ ] Start: Fresh Ranger. Take all food out (open the pack, shift-click the bread, `Esc`).
+  - [ ] `/companion hunger 10`. Wait 10 seconds.
+  - [ ] **Check:** it does not eat.
+  - [ ] **Check:** nothing else goes wrong: it still follows you.
+
+### Healing and starving
+
+The food is out of the pack unless a step says otherwise, so that a meal does not get in the way.
+
+- [ ] **HUN-40** Fast healing when full
+  - [ ] Start: Fresh Ranger. Take the bread out (open the pack, shift-click the bread, `Esc`).
+  - [ ] `/companion hunger 20 5`
+  - [ ] Hurt Ranger by 10: `/damage @e[type=minecraft:mannequin,limit=1,sort=nearest] 10`
+  - [ ] `/companion hunger` straight away, and again 2 seconds later.
+  - [ ] **Check:** the line says "healing fast from saturation".
+  - [ ] **Check:** about 2 health back in the first second and a half, with the saturation falling.
+
+- [ ] **HUN-41** Slow healing at 18
+  - [ ] Start: Fresh Ranger. Take the bread out (open the pack, shift-click the bread, `Esc`).
+  - [ ] `/companion hunger 18`
+  - [ ] Hurt Ranger by 10: `/damage @e[type=minecraft:mannequin,limit=1,sort=nearest] 10`
+  - [ ] Run `/companion hunger` every couple of seconds for 10 seconds.
+  - [ ] **Check:** the line says "healing slowly from food".
+  - [ ] **Check:** one health after 4 seconds.
+  - [ ] **Check:** that costs a food point, so at food 17 it reads "not healing or starving" and the health stays.
+
+- [ ] **HUN-42** The whole loop, no commands
+  - [ ] Start: Fresh Ranger, creative: 8 bread in its pack.
+  - [ ] `/companion mob zombie`, and let the fight hurt it. Run the command two or three times if one zombie lands no hit.
+  - [ ] Leave it alone for a minute. No hunger commands.
+  - [ ] **Check:** it eats bread by itself.
+  - [ ] **Check:** it is back at full health without a command (one `/companion hunger` at the end to read it).
+  - [ ] Say how long it took and how much bread it used.
+
+- [ ] **HUN-43** Starving on easy
+  - [ ] Start: Fresh Ranger, `/difficulty easy`. Take the bread out (open the pack, shift-click the bread, `Esc`).
+  - [ ] `/companion hunger 0`
+  - [ ] Run `/companion hunger` every few seconds for a minute.
+  - [ ] **Check:** the line says "starving".
+  - [ ] **Check:** it loses 1 health every 4 seconds, down to 10, and stops there.
+  - [ ] Say what a starvation hit looks and sounds like.
+
+- [ ] **HUN-44** Starving on normal
+  - [ ] Start: any Ranger with the food out of its pack (Fresh Ranger, open the pack, shift-click the bread, `Esc`).
+  - [ ] `/difficulty normal`
+  - [ ] Hurt it down to about 4 health: run `/companion hunger` to read its health, then `/damage @e[type=minecraft:mannequin,limit=1,sort=nearest] N` with N as the difference.
+  - [ ] `/companion hunger 0`. Run `/companion hunger` every few seconds.
+  - [ ] **Check:** it goes down to 1 health and stays alive.
+
+- [ ] **HUN-45** Starving on hard
+  - [ ] Start: any Ranger with the food out of its pack (Fresh Ranger, open the pack, shift-click the bread, `Esc`).
+  - [ ] `/difficulty hard`
+  - [ ] Hurt it down to about 3 health: run `/companion hunger` to read its health, then `/damage @e[type=minecraft:mannequin,limit=1,sort=nearest] N` with N as the difference.
+  - [ ] `/companion hunger 0`
+  - [ ] **Check:** it starves to death.
+  - [ ] **Check:** it comes back after 5 seconds.
+  - [ ] `/difficulty easy`.
+
+### After a return from death
+
+- [ ] **HUN-50** Returns fed
+  - [ ] Start: Fresh Ranger, `/difficulty easy`. Added: take the bread out (open the pack, shift-click the bread, `Esc`), so that it does not start a meal at food 3.
+  - [ ] `/companion hunger 3`
+  - [ ] `/kill @e[type=minecraft:mannequin]`. Wait for it to return.
+  - [ ] `/companion hunger`
+  - [ ] **Check:** food 20, saturation 5.0, exhaustion 0.00, as a respawned player.
+  - [ ] Open the pack.
+  - [ ] **Check:** the gauge shows 20.
+  - [ ] **Check (Claude reads the log):** "returned fed".
+
+- [ ] **HUN-51** Killed while eating
+  - [ ] Start: Ranger unhurt with 8 bread in its pack (Fresh Ranger if unsure).
+  - [ ] Have the kill line ready in chat history: if you have not used it this sitting, run `/kill @e[type=minecraft:mannequin]` once and wait for Ranger to return.
+  - [ ] `/companion hunger 3`, then at once `T`, `Up` until the kill line shows, `Enter`: kill it during the second and a half it is eating.
+  - [ ] Wait for it to return. Open the pack.
+  - [ ] **Check:** it has all its bread.
+  - [ ] **Check:** it holds its sword.
+  - [ ] **Check (Claude reads the log):** "stopped eating", then "killed".
+  - [ ] If the kill came after the meal ended, say "could not time it". That is not a fail.
+
+### What runs it down
+
+On easy, each case starting with `/companion hunger 20`, which sets saturation to 0 so that the food level itself moves. Four exhaustion cost one food point.
+
+- [ ] **HUN-11** Walking is free
+  - [ ] Start: Fresh Ranger, `/difficulty easy`. `/companion hunger 20`
+  - [ ] Walk about for a minute with Ranger close behind, never more than 8 blocks from it.
+  - [ ] `/companion hunger`
+  - [ ] **Check:** food 20, exhaustion 0.00.
+
+- [ ] **HUN-12** Sprinting costs
+  - [ ] Start: Fresh Ranger, `/difficulty easy`, creative. `/companion hunger 20`
+  - [ ] Fly ahead so that Ranger runs after you from more than 8 blocks behind, for 50 blocks or more.
+  - [ ] `/companion hunger`
+  - [ ] **Check:** exhaustion has risen by about 0.1 for each block it ran, and the food level has dropped by one for every 40 blocks.
+  - [ ] **Check (Claude reads the log):** "hungrier: food 19 of 20".
+
+- [ ] **HUN-13** Too hungry to sprint
+  - [ ] Start: Fresh Ranger, `/difficulty easy`, creative. Take its food out (open the pack, shift-click the bread, `Esc`).
+  - [ ] `/companion hunger 7`. Fly 20 blocks off and watch it come.
+  - [ ] **Check:** at 7 it runs.
+  - [ ] `/companion hunger 6`. Fly 20 blocks off and watch it come.
+  - [ ] **Check:** at 6 it only walks, visibly slower.
+  - [ ] **Check:** chat says once that it is too hungry to sprint.
+
+- [ ] **HUN-14** Jumping costs
+  - [ ] Start: Fresh Ranger, `/difficulty easy`. `/companion hunger 20`. A one-block step nearby (place a row of blocks).
+  - [ ] Lead it over the one-block step ten times, staying within 8 blocks of it.
+  - [ ] `/companion hunger`
+  - [ ] **Check:** exhaustion is up by 0.05 a jump, about 0.5.
+
+- [ ] **HUN-15** Water costs
+  - [ ] Start: Fresh Ranger, `/difficulty easy`. `/companion hunger 20`
+  - [ ] 20 blocks of water: any water in the world, or this untested helper, standing on grass: `/fill ~1 ~-1 ~ ~20 ~-1 ~ minecraft:water`.
+  - [ ] Lead it through the 20 blocks of water, staying within 8 blocks of it.
+  - [ ] `/companion hunger`
+  - [ ] **Check:** exhaustion is up by about 0.01 a block, less the stretches where it bobs out of the water.
+
+- [ ] **HUN-16** A fight costs
+  - [ ] Start: Fresh Ranger, `/difficulty easy`, creative.
+  - [ ] `/companion hunger 20`
+  - [ ] `/companion mob zombie`. Wait for the kill.
+  - [ ] `/companion hunger`. Tell Claude the exhaustion; Claude counts the "struck" and "took" lines in the log.
+  - [ ] **Check:** exhaustion is 0.1 for each strike and 0.1 for each hit it took, plus any running to the zombie.
+
+- [ ] **HUN-17** The Hunger effect
+  - [ ] Start: Fresh Ranger, `/difficulty easy`. Take its food out (open the pack, shift-click the bread, `Esc`).
+  - [ ] `/companion hunger 20`
+  - [ ] `/effect give @e[type=minecraft:mannequin,limit=1,sort=nearest] minecraft:hunger 10 39` (a vanilla command, untried on this build). Open the pack at once and watch the gauge.
+  - [ ] **Check:** the gauge turns into rotten flesh and its count falls by about one a second for 10 seconds, to about 10.
+  - [ ] **Check:** then it is a cooked chicken again and the count stops falling.
+  - [ ] Say whether Ranger shows effect particles.
+
+### On peaceful
+
+The last two cases switch to peaceful. Go back to easy after each.
+
+- [ ] **HUN-02** The command says when the world is on peaceful
+  - [ ] Start: any Ranger.
+  - [ ] `/difficulty peaceful`
+  - [ ] `/companion hunger`
+  - [ ] **Check:** the line ends with a note that on peaceful food never drops and refills by itself.
+  - [ ] `/difficulty easy`
+
+- [ ] **HUN-10** Peaceful refills it
+  - [ ] Start: any Ranger. Added: take the bread out (open the pack, shift-click the bread, `Esc`), so that a meal is not what refills it.
+  - [ ] `/difficulty peaceful`
+  - [ ] `/companion hunger 10`. Wait 6 seconds.
+  - [ ] `/companion hunger`
+  - [ ] **Check:** food is back at 20: one point every half second.
+  - [ ] `/difficulty easy`
+
+## Coverage
+
+| Part | Cases | Count |
+|---|---|---|
+| 1. Request screen | REQ-01 to REQ-15 | 15 |
+| 2. Crafting by command | CRF-01 to CRF-12 | 12 |
+| 3. Smelting and fuel | SML-01 to SML-14, FUE-01 to FUE-04 | 18 |
+| 4. Gathering | GTH-01 to GTH-30, HRV-01 to HRV-07 | 37 |
+| 5. Hunger | HUN-01 to HUN-08, HUN-10 to HUN-17, HUN-20 to HUN-35, HUN-40 to HUN-45, HUN-50, HUN-51 | 40 |
+| **Total** | | **122** |

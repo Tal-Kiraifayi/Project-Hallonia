@@ -150,4 +150,4 @@ None yet.
 
 | # | Date | Build | Tester | What was run | Outcome |
 |---|---|---|---|---|---|
-| 1 | | 9dfb129 | | Not run yet | Suggested order: Setup, HUN-01 to HUN-08, then the eating cases HUN-20 to HUN-32 (they are what the owner asked to see), then HUN-40 to HUN-51, then what runs it down. |
+| 1 | | 9dfb129 | | Not run yet. Step-by-step, with each case as a task and its sub-steps: [run 1 checklist](manualTest_companionV2_run1.md). | Suggested order: Setup, HUN-01 to HUN-08, then the eating cases HUN-20 to HUN-32 (they are what the owner asked to see), then HUN-40 to HUN-51, then what runs it down. |

@@ -141,4 +141,4 @@ None yet: nothing has been run by a person.
 
 | # | Date | Build | Tester | What was run | Outcome |
 |---|---|---|---|---|---|
-| 1 | | | | Not run yet. Start with REQ-01, REQ-04, REQ-06 and REQ-07, then SML-01. | |
+| 1 | | | | Not run yet. Start with REQ-01, REQ-04, REQ-06 and REQ-07, then SML-01. Step-by-step, with each case as a task and its sub-steps: [run 1 checklist](manualTest_companionV2_run1.md). | |
