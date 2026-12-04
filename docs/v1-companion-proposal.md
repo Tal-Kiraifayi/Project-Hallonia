@@ -53,6 +53,11 @@ Terms used here:
 | 5 | The staging in section 4. | Proposed | Not yet answered |
 | 6 | The AI app calls the game (AI-05, AI-06), not the game calling the AI. | Proposed | See section 5.2 |
 | 7 | A companion's pose and moment-to-moment movement are worked out by the game from context (in a fight, owner sneaking, resting). Neither a person nor the AI sets them. | Confirmed | Owner, 2026-12-03, after seeing a hand-set pose stick in the visual demo: "agree, let game guide them" |
+| 8 | Behaviours by version: V1 has follow, fight, sleep and eat. Crafting, and gathering, farming and tasks, start in V2. Detail in section 4.1. | Confirmed | Owner, 2026-12-03: "So far we have follow, fight, sleep (needs polished), and eat, craft, and gather/farm/task should be starting in v2." |
+| 9 | Following is automatic: a companion follows its owner without being told to. | Confirmed | Owner, 2026-12-03: "Following, should be automatically and poses should be driven by game ai." |
+| 10 | Sleep: a companion sleeps in a nearby empty bed, or on the floor next to its owner's bed while that bed is in use. | Confirmed | Owner, 2026-12-03: "Sleep should be in nearby empty bed or on floor next to player bed in use." |
+| 11 | Eating: in V1 the item is shown being used and is then consumed from the inventory. In V2 companions have hunger that runs down with movement and actions as a player's does, and can consume items that give benefits. | Confirmed | Owner, 2026-12-03 (section 4.1) |
+| 12 | Crafting (V2): a companion uses a crafting table to make requested or needed items, asked for through a repurposed trade screen. Smelting uses the furnace screen. It always uses the cheapest fuel first. | Confirmed direction. How the screens can do it is Open (section 4.1). | Owner, 2026-12-03 (section 4.1) |
 
 ## 3. Vision against research
 
@@ -89,6 +94,55 @@ What limits scale is usage, not the rules. Sub-agents draw on the same plan allo
 | **V1** | Minion and Cohort on both platforms, with a link code, profiles and clear errors. Built in the confirmed order: 1 minion, then 2 to 5, then 5 sessions; then Cohort from 1 to 5 sessions. Claude first, then Codex. Each step up is gated on measured AI usage (section 8.1). | "Start my Ranger profile as a Cohort companion." It has the profile's personality, remembers what you said ten minutes ago, and speaks a line with each order. Later in V1: three minions guard the camp on one session. |
 | **Long-term stable release** | Goal orders, all three AI apps, shared servers with operator caps, memory, and the limits proven on ordinary plans. | Three minions gather wood while your hero scouts and reports in chat. Next day the hero remembers where the base is. |
 | **Full vision** | Mixed modes on one connection, several AI apps at once, Auto. | Auto on Claude plays its own character and asks a Codex-driven squad to guard its build. |
+
+### 4.1 Behaviours by version (Confirmed, 2026-12-03)
+
+What a companion can do, as the owner set it out on 2026-12-03. "V2" is the owner's name for the version after V1. In the table above, goal orders such as gathering sit under the long-term stable release; which name stands is the owner's to settle.
+
+| Behaviour | V1 | V2 | State today |
+|---|---|---|---|
+| Follow | Automatic. No command is needed. | | Built in the Paper demo and seen in a client. Smoothness is unjudged. |
+| Pose | Worked out by the game (decision 7). | | Built in the Paper demo. |
+| Fight | Fights what attacks it or its owner. | | Built in the Paper demo. Three fixes and the shield await a look in a client. |
+| Sleep | In a nearby empty bed, or on the floor next to the owner's bed while it is in use. | | Not built. Only the lying-down pose exists. |
+| Eat | The item is shown being used, then is consumed from the inventory. | Hunger that runs down with movement and actions, as a player's hunger bar does. Consumables give their benefits. | The V1 part is Tested headless on Paper, and not yet seen in a client. |
+| Craft | | At a crafting table, for requested or needed items. | Not started. |
+| Gather, farm, task | | Starts here. | Not started. |
+
+Hold and guard (B-05) are not in the list as the owner gave it. Hold is built in the demo. Whether guard belongs in V1 is Open (section 10).
+
+**V2 eating, what to test (Confirmed):** ordinary food; zombie flesh with its debuff; a golden apple for its buff and its healing.
+
+What the game code already does for a mannequin (Verified from the 26.1.2 source, not yet run):
+
+- Status effects from food are applied to any living entity, so a golden apple's regeneration and absorption should work unchanged (Hypothesis). Regeneration heals any living entity.
+- The Hunger effect that zombie flesh gives only acts on players. On a companion it will show and do nothing until Hallonia's own hunger reads it.
+- Food level, saturation and exhaustion exist on players only. Companion hunger is Hallonia's to build, in the core.
+
+**V2 crafting, the owner's design (Confirmed direction):**
+
+- A companion uses a crafting table to make items that are requested or that it needs.
+- The trade screen is repurposed to ask for them. Its list is filled from what the companion can craft, and from what it has room to take from its owner.
+- The owner's example: "they have 45 spruce logs, I open trade and say make charcoal. It would pop the interface for the furnace and I would drag and drop the fuel and material to be cooked from inventories open between myself the player or their inventory."
+- With no fuel to start from, the owner can ask the companion to farm fuel by gathering from local trees, leaves and excess saplings.
+- Fuel rule: "Always use least expensive/efficient fuel sources." Charcoal first, then saplings or leaf litter, then logs until the first charcoal is made.
+
+Fuel values, for that rule (Verified from the 26.1.2 source):
+
+| Fuel | Items smelted per piece |
+|---|---|
+| Charcoal | 8 |
+| Log | 1.5 |
+| Plank | 1.5 |
+| Sapling, leaf litter, stick | 0.5 |
+
+One log crafted into four planks smelts 6 items, against 1.5 burned as a log. Once a companion can craft, planks could come before logs in the rule (Proposed).
+
+Limits of the vanilla screens that this design has to work within (Open, for a V2 spike):
+
+- A trade offer shows at most two kinds of ingredient (Verified from the Paper API). Recipes with more would have to be listed as a menu to pick from, with the companion doing the crafting from its pack.
+- An unmodded client shows one container and the player's own inventory at a time. A furnace screen cannot also show the companion's pack. Two ways round it: a pack screen with marked fuel, input and output slots, as the worn row is done today; or two screens in turn.
+- A furnace screen opened without a furnace block does not smelt by itself. Either the companion uses a real furnace in the world, or Hallonia runs the smelting.
 
 The limits are Hallonia's maximum. An AI app may allow fewer sessions at once than 5 (section 7).
 
@@ -385,7 +439,8 @@ If spike 4 fails, the mannequin body cannot meet the mob requirement and option 
 5. **AI app closed mid-play:** the companion keeps its last order until logout (recommended, and consistent with X-04), or leaves?
 6. **Mob coverage for V1:** must every mob type in section 6.4 be covered before V1, or can the brain-based and special mobs follow in a later version if spike 5 finds gaps on Paper?
 7. **Epic 0:** does it gate the other epics (decision 1 in the requirements)?
-8. **Healing:** a companion has no hunger, and the game restores nothing when it eats. Is eating from its pack how a companion heals, and at what rate? The demo's placeholder is one health point per point of the food's nutrition.
+8. **Healing in V1:** decision 11 says V1 eating shows the item and consumes it, and hunger comes in V2. The game restores nothing when a companion eats. Does eating restore health in V1? The demo's placeholder is one health point per point of the food's nutrition. Recommended: keep it for V1, because without it a V1 companion has no way to recover, and replace it with hunger-driven healing in V2.
+9. **Guard:** B-05 lists guard beside follow and hold, and it is not in the owner's V1 list (section 4.1). V1 or later?
 
 The 12 decisions in section 12 of the requirements are still open.
 
