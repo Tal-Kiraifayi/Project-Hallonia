@@ -36,7 +36,7 @@ final class Pickup {
     private static final double REACH_SIDEWAYS = 1.0;
     private static final double REACH_UP_AND_DOWN = 0.5;
     private static final int STORAGE_SLOTS = 36;
-    /** How far below and above its feet an item may lie for the companion to walk to it. */
+    /** How far below and above the spot an item may lie for the companion to walk to it. */
     static final double LYING_BELOW = 1.0;
     private static final double LYING_ABOVE = 2.0;
 
@@ -61,16 +61,17 @@ final class Pickup {
 
     /**
      * Items within {@code radius} blocks of a spot that the companion could walk to and take: at about the
-     * height it stands at, not reserved for someone else, with room for them in the pack, and not in
-     * {@code ignored}. Nearest to the companion first.
+     * height of that spot, not reserved for someone else, with room for them in the pack, and not in
+     * {@code ignored}. Nearest to the companion first. The height is measured from the spot and not from
+     * the companion, which may be in the middle of a jump.
      */
     static List<Item> lyingNear(Worker worker, Location centre, double radius, Set<UUID> ignored) {
         Location here = worker.body().getLocation();
         return centre.getWorld().getNearbyEntitiesByType(Item.class, centre, radius, item ->
                         isFree(item)
                                 && !ignored.contains(item.getUniqueId())
-                                && item.getLocation().getY() >= here.getY() - LYING_BELOW
-                                && item.getLocation().getY() <= here.getY() + LYING_ABOVE
+                                && item.getLocation().getY() >= centre.getY() - LYING_BELOW
+                                && item.getLocation().getY() <= centre.getY() + LYING_ABOVE
                                 && hasRoomFor(worker.pack(), item.getItemStack().getType(), 1))
                 .stream()
                 .sorted(Comparator.comparingDouble(item -> item.getLocation().distanceSquared(here)))
