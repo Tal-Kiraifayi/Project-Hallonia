@@ -2,24 +2,24 @@
 
 What a person has to check by joining a server with an unmodded Minecraft client. The automated checks cannot see what a client draws or how a screen behaves under real clicks, so this plan covers that part.
 
-- **Covers:** one companion's body on Paper: how it looks, moves, holds a pose, wears and carries gear, trades, fights, blocks with a shield, eats, dies and returns.
+- **Covers:** one companion's body on Paper: how it looks, moves, holds a pose, wears and carries gear, trades, fights, blocks with a shield, eats, sleeps, dies and returns.
 - **Test rig today:** the visual demo in the Paper body spike ([how to run it](../spikes/body-paper/README.md#visual-demo)). The companion is called "Ranger".
 - **Does not cover:** NeoForge (no demo there yet), the AI side, more than one companion, or anything the [headless checks](../spikes/body-paper/README.md#results) already prove.
 - **Naming:** manual test plans are `docs/manualTest_<testname>.md`, one per area. This one is `companionBody`.
 
 ## Where it stands
 
-Latest build with results from a person: `b2de009`. Current build: `9a361f8`, not yet run by a person. It adds the shield and food cases to the fixes in `360227a`.
+Latest build with results from a person: `b2de009`. Current build: `1a2a877`, not yet run by a person. It holds everything since `b2de009`: the three fixes in `360227a`, the shield and food in `9a361f8`, and sleep, slime damage and the safer return in `1a2a877`.
 
 | Result | Cases |
 |---|---|
 | Pass | 17 |
 | Partial | 6 |
-| Fail, open | 1 |
-| Fixed, needs retest | 3 |
-| Known gap | 2 |
-| Not run | 39 |
-| **Total** | **68** |
+| Fail, open | 0 |
+| Fixed, needs retest | 5 |
+| Known gap | 1 |
+| Not run | 47 |
+| **Total** | **76** |
 
 ## How to keep this file
 
@@ -51,7 +51,7 @@ Ways to record evidence, least effort first:
 
 | Evidence | How | Good for |
 |---|---|---|
-| Server log | Lines starting `SPIKE\|demo\|Ranger\|` record opponent, strikes, blocked hits, damage taken, meals, pose changes and deaths. Player commands are logged too. | Fights, poses, commands |
+| Server log | Lines starting `SPIKE\|demo\|Ranger\|` record opponent, strikes, blocked hits, damage taken, meals, going to sleep and waking, pose changes, deaths and a delayed return. Player commands are logged too. | Fights, poses, commands |
 | Screenshot | `F2` in game. `F5` switches to third person, `F1` hides the hotbar. | Looks, screens, a pose |
 | Recording | `Win`+`Alt`+`R` (Xbox Game Bar) | Smoothness and anything about motion |
 | Tester's word | Say what you saw | Anything, when nothing else caught it |
@@ -143,10 +143,10 @@ For these, first `/gamemode creative` so mobs ignore you, and `/time set night` 
 | CMB-06 | Holding ground | `/companion hold`, then spawn a mob | It stays where it is, faces the mob and strikes when the mob arrives | B-05 | Not run | | New in 360227a. |
 | CMB-07 | Leash | Start a fight, then go more than 16 blocks away | It leaves the fight and follows you | B-05 | Not run | | New in 360227a. |
 | CMB-08 | Death | Take its armour off and let mobs kill it | It falls over and fades like a player; a chat message says it will be back | D-4 | Partial | 8dbe890 | It died and the message showed. Nobody noted the animation. |
-| CMB-09 | Return | Wait 5 seconds after it dies | A new Ranger appears beside you | | Pass | 8dbe890 | |
-| CMB-10 | Return is safe | Let it die with mobs still around you | It does not come back into the same fight | | Fail | 8dbe890 | Issue 1. It returned beside the tester and was killed again. |
+| CMB-09 | Return | With no monster within 10 blocks of you, wait 5 seconds after it dies | A new Ranger appears beside you | | Pass | 8dbe890 | The rule changed in 1a2a877 (see CMB-10): rerun. |
+| CMB-10 | Return is safe | Let it die with mobs still around you | It stays away while a monster is within 10 blocks of you or you are dead, then appears beside you. The chat message says so; the log shows "return delayed". | | Fixed, needs retest | 8dbe890 | Issue 1. Failed on 8dbe890: it returned beside the tester and was killed again. Changed in 1a2a877. |
 | CMB-11 | Hit by you | In survival, punch it | Knock back and a red flash | B-03 | Not run | | |
-| CMB-12 | Slimes | On easy, let a large slime reach it | The slime damages it | D-4 | Known gap | b2de009 | Issue 2. Slimes chase it but can never hurt it. |
+| CMB-12 | Slimes | `/companion mob slime` (a medium slime), let it reach Ranger | The slime's touch damages it (log: "took ... damage"), and Ranger fights it | D-4 | Fixed, needs retest | b2de009 | Issue 2. On b2de009 slimes chased it but could never hurt it. A touch rule was added in 1a2a877; the headless check `slime_touch_damage` passes. |
 | CMB-13 | Arm swing by command | `/companion swing` | One arm swing | | Partial | b2de009 | The command was sent and the tester saw no problem. Not captured. |
 
 ### Shield and food
@@ -171,6 +171,21 @@ Nobody tells Ranger to block or eat; it decides from what is happening (D-7). Fo
 | EAT-06 | Other food | `/give @s cooked_beef 4`, put it in the pack in place of the bread, get it hurt by 8 or more | It eats the beef and gets 8.0 health back | B-04 | Not run | | New in 9a361f8. |
 | EAT-07 | Eats on the move | Walk away while it is eating | It follows you and finishes the meal | | Not run | | New in 9a361f8. |
 
+### Sleep
+
+Ranger sleeps when you do (D-10). Beds: `/give @s red_bed 2`. Night: `/time set night`. Nobody tells it to sleep or wake.
+
+| ID | Case | Steps | Expected | Req | Result | Build | Note |
+|---|---|---|---|---|---|---|---|
+| SLP-01 | Sleeps in an empty bed | Place two beds a few blocks apart, sleep in one at night | Ranger walks to the other bed and lies in it: head on the pillow, lined up with the bed, on top of the covers | D-10 | Not run | | New in 1a2a877. The headless check `sleep_in_empty_bed` passes for where it lies. How it looks is unverified: say if it lies crooked, floats or sinks, and whether you notice its arm move twice as it lies down. |
+| SLP-02 | Sleeps on the floor | With only your own bed in reach, sleep in it | Ranger lies on the floor right beside your bed, parallel to it, head level with your pillow | D-10 | Not run | | New in 1a2a877. The headless check `sleep_on_floor` passes for where it lies. Same things to look for as SLP-01. |
+| SLP-03 | Wakes with you | Leave the bed, or sleep until morning | It stands up and follows you. Log: "woke up" | D-10 | Not run | | New in 1a2a877. |
+| SLP-04 | Gives the bed back | After SLP-01 and waking, right-click the bed it used | You can sleep in it; it is not "occupied" | | Not run | | New in 1a2a877. |
+| SLP-05 | A mob wakes it | In creative, with Ranger asleep, get out of bed, `/companion mob zombie`, get back in | It gets up, or does not lie down, and fights. It lies down again once the mob is dead and you are still in bed. | D-7 | Not run | | New in 1a2a877. |
+| SLP-06 | On hold it stays up | `/companion hold`, then sleep | It stays standing where it is | | Not run | | New in 1a2a877. |
+| SLP-07 | The night still passes | Sleep through to morning with Ranger asleep | Morning comes as it does without a companion | D-10 | Not run | | New in 1a2a877. The game counts players only (read from the game code). |
+| SLP-08 | No clear floor | Put your bed in a nook with a wall on both long sides, no other bed near; sleep | It lies where it stands, turned parallel to your bed | D-10 | Not run | | New in 1a2a877. |
+
 ### Difficulty
 
 | ID | Case | Steps | Expected | Req | Result | Build | Note |
@@ -183,8 +198,8 @@ Nobody tells Ranger to block or eat; it decides from what is happening (D-7). Fo
 
 | # | Issue | Case | Seen on | State |
 |---|---|---|---|---|
-| 1 | After dying, the companion returns beside its owner after 5 seconds whatever is standing there, so it can die again at once | CMB-10 | 8dbe890 | Open. Also a product decision: where and when a companion returns after death. |
-| 2 | Slimes, and by the same game code the other cube mobs, chase a companion but cannot damage it. Their contact damage applies only to players and iron golems (read from the 26.3 game jar). | CMB-12 | b2de009 | Open. On Paper the plugin would have to deal that damage itself. |
+| 1 | After dying, the companion returned beside its owner after 5 seconds whatever was standing there, so it could die again at once | CMB-10 | 8dbe890 | Changed in 1a2a877, needs retest. The new rule is a placeholder: where and when a companion returns after death is still a product decision. |
+| 2 | Slimes, and by the same game code the other cube mobs, chase a companion but cannot damage it. Their contact damage applies only to players and iron golems (read from the 26.3 game jar). | CMB-12 | b2de009 | Changed in 1a2a877 for slimes, needs retest: a touching slime now makes its own attack. Magma cubes use the same rule and are unchecked. |
 | 3 | A companion's shield never wears down, and an axe does not knock it aside. The game does both for players only (read from the game code, not seen by a person). | SHD-08 | 9a361f8 | Open. Hallonia would have to add both. A product decision: should a companion's gear wear out? |
 
 Fixed and waiting for a retest:
@@ -194,6 +209,8 @@ Fixed and waiting for a retest:
 | In a fight it kept turning back to face its owner | CMB-03 | b2de009 | 360227a |
 | A pose set by command stuck, so it walked crouched | POS-03 | b2de009 | 360227a |
 | Gear only showed from one exact unmarked slot each | PCK-06, PCK-03 | b2de009 | 360227a |
+| It returned into the fight that killed it | CMB-10 | 8dbe890 | 1a2a877 |
+| Slimes could not hurt it | CMB-12 | b2de009 | 1a2a877 |
 | On normal difficulty, night spawns killed the tester before anything could be looked at | DIF-01, DIF-02 | 8dbe890 | b2de009, retested and passing |
 
 Found by the headless checks, and worked around:
@@ -210,4 +227,4 @@ Seen, and not a fault in this code:
 |---|---|---|---|---|---|
 | 1 | 2026-12-03 | 8dbe890 | Owner | First join, normal difficulty | Killed within moments by baby zombies, twice. SES-01 and CMB-09 seen; issue 1 found. |
 | 2 | 2026-12-03 | b2de009 | Owner | About 20 minutes on peaceful, then easy. 49 screenshots and the server log. | Looks, pack, trade, two poses and walking passed. Three faults found (fight facing, stuck pose, worn row), all changed in 360227a. Issue 2 found. |
-| 3 | | 9a361f8 | | Not run yet | Start with the three "Fixed, needs retest" cases (CMB-03, POS-03, PCK-06), then MOV-03, then the shield and food cases. The fixes from `360227a` are in this build. |
+| 3 | | 1a2a877 | | Not run yet | Start with the five "Fixed, needs retest" cases (CMB-03, POS-03, PCK-06, CMB-10, CMB-12), then MOV-03, then the sleep, shield and food cases. |
