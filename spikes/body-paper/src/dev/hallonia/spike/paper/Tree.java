@@ -182,7 +182,8 @@ record Tree(Block foot, Material trunk, List<Block> logs) {
         return false;
     }
 
-    private static boolean isGrownLeaf(Block block) {
+    /** True for a leaf block the game grew; a leaf block a player placed is marked persistent. */
+    static boolean isGrownLeaf(Block block) {
         return block.getBlockData() instanceof Leaves leaves && !leaves.isPersistent();
     }
 

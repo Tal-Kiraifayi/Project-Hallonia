@@ -25,6 +25,9 @@ import org.bukkit.inventory.ItemStack;
  * It stops when it has the logs, when the pack cannot take another log, when no tree it can cut is left in
  * range, or when its owner has walked away. Logs above its reach stay where they are.
  *
+ * <p>A short oak's lowest leaves hang at head height. When leaves the game grew stop it on its way to the
+ * trunk or to a drop, it breaks the leaf in front of it, as a player does, and walks on.
+ *
  * <p>Known limits: it walks in a straight line (there is no route-finding yet) and gives up on a tree it
  * cannot walk to; it does not check that it can see a block before breaking it.
  *
@@ -70,6 +73,9 @@ final class GatherWood implements Errand {
     private static final int COLLECT_BUDGET = 80;
     private static final double FALL_HEIGHT = 12.0;
     private static final int FALL_BUDGET = 40;
+    private static final double NO_PROGRESS = 0.01;
+    private static final int STUCK_TICKS = 8;
+    private static final double ONE_STEP = 0.9;
 
     private final int wanted;
     private final BlockBreaker breaker = new BlockBreaker();
@@ -82,6 +88,8 @@ final class GatherWood implements Errand {
     private int cutFromTree;
     private boolean breakingLog;
     private int waitedForDrops;
+    private Location lastSpot;
+    private int stuckTicks;
     private boolean refused;
 
     GatherWood(int wanted) {
@@ -130,24 +138,67 @@ final class GatherWood implements Errand {
     }
 
     private boolean approach(Worker worker) {
-        boolean canWalkThere = worker.steering().closeIn(tree.standPoint(), STAND_DISTANCE);
+        boolean canWalkThere = walkTo(worker, tree.standPoint(), STAND_DISTANCE);
         if (!canWalkThere || stepTicks > APPROACH_BUDGET) {
             worker.say().accept("cannot get to the " + tree.describe());
             return leaveTree(worker);
         }
-        if (!worker.steering().isWalking()) {
+        if (!worker.steering().isWalking() && !breaker.isBusy()) {
             go(Step.WORK);
         }
         return true;
     }
 
-    /** At the trunk: keep hitting the block in hand, or choose what to do next. */
-    private boolean work(Worker worker) {
-        worker.steering().stop();
+    /**
+     * Walks towards a spot. When it has made no headway for a few ticks and a grown leaf is in front of it,
+     * it breaks that leaf and walks on. Returns false if the spot is too far to walk to.
+     */
+    private boolean walkTo(Worker worker, Location target, double stopDistance) {
         if (breaker.isBusy()) {
-            note(worker, breaker.tick(worker));
+            hit(worker);
             return true;
         }
+        boolean canWalkThere = worker.steering().closeIn(target, stopDistance);
+        if (worker.steering().isWalking() && isStuck(worker)) {
+            Block leaf = leafInTheWay(worker.body().getLocation(), target);
+            if (leaf != null) {
+                startOn(worker, leaf, false);
+            }
+        }
+        return canWalkThere;
+    }
+
+    private boolean isStuck(Worker worker) {
+        Location here = worker.body().getLocation();
+        boolean still = lastSpot != null && FollowSteering.horizontalDistance(here, lastSpot) < NO_PROGRESS;
+        stuckTicks = still ? stuckTicks + 1 : 0;
+        lastSpot = here;
+        return stuckTicks >= STUCK_TICKS;
+    }
+
+    /** A grown leaf one step ahead, at foot or head height: straight on first, then to either side of that. */
+    private static Block leafInTheWay(Location here, Location target) {
+        double yaw = Math.toRadians(FollowSteering.yawTowards(here, target));
+        double stepX = -Math.sin(yaw) * ONE_STEP;
+        double stepZ = Math.cos(yaw) * ONE_STEP;
+        for (double[] step : new double[][] {{stepX, stepZ}, {stepX, 0.0}, {0.0, stepZ}}) {
+            Block ahead = here.clone().add(step[0], 0.0, step[1]).getBlock();
+            for (Block inTheWay : List.of(ahead.getRelative(0, 1, 0), ahead)) {
+                if (Tree.isGrownLeaf(inTheWay)) {
+                    return inTheWay;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** At the trunk: keep hitting the block in hand, or choose what to do next. */
+    private boolean work(Worker worker) {
+        if (breaker.isBusy()) {
+            hit(worker);
+            return true;
+        }
+        worker.steering().stop();
         return refused ? finishTree(worker) : chooseWork(worker);
     }
 
@@ -182,6 +233,12 @@ final class GatherWood implements Errand {
         return true;
     }
 
+    /** One more tick on the block in hand, standing still. */
+    private void hit(Worker worker) {
+        worker.steering().stop();
+        note(worker, breaker.tick(worker));
+    }
+
     private void note(Worker worker, BlockBreaker.Result result) {
         if (result == BlockBreaker.Result.BROKE && breakingLog) {
             cutFromTree++;
@@ -193,16 +250,21 @@ final class GatherWood implements Errand {
 
     /** Walks to what lies near the trunk, nearest first. Passing over an item picks it up. */
     private boolean collect(Worker worker) {
+        if (breaker.isBusy()) {
+            hit(worker);
+            return true;
+        }
         List<Item> lying = lyingAround(worker);
-        if (stepTicks > COLLECT_BUDGET) {
+        if (!lying.isEmpty() && stepTicks > COLLECT_BUDGET) {
             lying.forEach(item -> ignoredItems.add(item.getUniqueId()));
             worker.say().accept("left " + lying.size() + " item(s) it could not get to");
+            lying = List.of();
         }
-        if (lying.isEmpty() || stepTicks > COLLECT_BUDGET) {
+        if (lying.isEmpty()) {
             go(Step.APPROACH);
             return true;
         }
-        worker.steering().closeIn(lying.getFirst().getLocation(), PICKUP_DISTANCE);
+        walkTo(worker, lying.getFirst().getLocation(), PICKUP_DISTANCE);
         return true;
     }
 
@@ -253,6 +315,7 @@ final class GatherWood implements Errand {
 
     /** A tree left with its foot standing is not tried again in this errand. */
     private boolean leaveTree(Worker worker) {
+        breaker.pause(worker);
         if (tree.footStands()) {
             skippedFeet.add(tree.foot());
         }
@@ -308,5 +371,6 @@ final class GatherWood implements Errand {
         step = next;
         stepTicks = 0;
         waitedForDrops = 0;
+        stuckTicks = 0;
     }
 }

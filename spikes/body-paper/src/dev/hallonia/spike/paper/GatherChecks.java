@@ -3,9 +3,12 @@ package dev.hallonia.spike.paper;
 import com.destroystokyo.paper.event.block.BlockDestroyEvent;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.bukkit.Material;
+import org.bukkit.Tag;
+import org.bukkit.TreeType;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.type.Leaves;
 import org.bukkit.entity.Item;
@@ -42,6 +45,7 @@ final class GatherChecks {
                 new ResumesAfterFight(),
                 new ResumesAfterMeal(),
                 new LeavesWhatItCannotReach(),
+                new FellsGameGrownTree(),
                 new AsksBeforeItChangesABlock());
     }
 
@@ -801,6 +805,91 @@ final class GatherChecks {
             for (int dy = 0; dy <= LOGS; dy++) {
                 foot.getRelative(0, dy, 0).setType(Material.AIR, false);
             }
+        }
+    }
+
+    /** A tree the game grew itself, crown and all, and not one stacked up by a check. */
+    private static final class FellsGameGrownTree extends GatherCheck {
+        private static final long SEED = 20261204L;
+        private static final int CROWN_REACH = 3;
+        private static final int ROOF_DY = 5;
+        private static final int TALLEST = 14;
+        private Block foot;
+        private boolean grew;
+        private int trunkLogs;
+        private int leavesGrown;
+
+        @Override
+        public String id() {
+            return "gather_game_grown_tree";
+        }
+
+        @Override
+        public String claim() {
+            return "The demo companion finds an oak that the game grew, fells its whole trunk from the ground, "
+                    + "picks up every log and replants it";
+        }
+
+        @Override
+        int wanted() {
+            return 1;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            arena.block(TREE_DX, 0, 0, Material.DIRT);
+            forEachCrownColumn((dx, dz) -> arena.block(TREE_DX + dx, ROOF_DY, dz, Material.AIR));
+            foot = blockAt(arena, TREE_DX, 1, 0);
+            grew = arena.world.generateTree(foot.getLocation(), new Random(SEED), TreeType.TREE);
+            trunkLogs = logsStanding(foot, TALLEST);
+            leavesGrown = countLeaves();
+            startCompanion(arena, OWNER_DX, 0);
+            give(Material.IRON_AXE, 1);
+            give(Material.OAK_SAPLING, 1);
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            String detail = Checks.fmt("the game grew a tree: %b, trunk %d logs high, %d leaves; logs still standing: %d; "
+                            + "%d logs in the pack; foot of the trunk is now %s; leaves broken by the companion: %d; log: %s",
+                    grew, trunkLogs, leavesGrown, logsStanding(foot, TALLEST), inPack(Material.OAK_LOG), foot.getType(),
+                    timesSaid("broke oak_leaves"), log());
+            return verdict(grew && trunkLogs >= 4 && leavesGrown > 0 && logsStanding(foot, TALLEST) == 0
+                    && inPack(Material.OAK_LOG) == trunkLogs && foot.getType() == Material.OAK_SAPLING
+                    && stoppedFor(GatherWood.Stop.COUNT_REACHED, trunkLogs), detail);
+        }
+
+        /** The crown stands above the arena's roof, which the next run does not rebuild, so it is taken down here. */
+        @Override
+        void tidyUp(Arena arena) {
+            forEachCrownColumn((dx, dz) -> {
+                for (int dy = 0; dy < TALLEST; dy++) {
+                    foot.getRelative(dx, dy, dz).setType(Material.AIR, false);
+                }
+            });
+        }
+
+        private int countLeaves() {
+            int[] leaves = {0};
+            forEachCrownColumn((dx, dz) -> {
+                for (int dy = 0; dy < TALLEST; dy++) {
+                    leaves[0] += Tag.LEAVES.isTagged(foot.getRelative(dx, dy, dz).getType()) ? 1 : 0;
+                }
+            });
+            return leaves[0];
+        }
+
+        private static void forEachCrownColumn(Column each) {
+            for (int dx = -CROWN_REACH; dx <= CROWN_REACH; dx++) {
+                for (int dz = -CROWN_REACH; dz <= CROWN_REACH; dz++) {
+                    each.at(dx, dz);
+                }
+            }
+        }
+
+        /** One column of blocks, by its offset from the trunk. */
+        private interface Column {
+            void at(int dx, int dz);
         }
     }
 
