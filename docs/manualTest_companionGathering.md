@@ -2,20 +2,20 @@
 
 What a person has to check by joining a server with an unmodded Minecraft client, for the V2 gathering behaviour: felling trees for wood, and harvesting ripe crops. The headless checks prove what the server does (which blocks go, when, and what ends up in the pack). They cannot see what a client draws, and they use trees and fields built by the check, on flat ground.
 
-- **Covers:** `/companion gather wood [count]` and `/companion gather crops [count]` on Paper: how the work looks, the tool in hand, the pickup, replanting, each way it stops, and what interrupts it.
+- **Covers:** `/companion gather wood [count]` and `/companion gather crops [count]` on Paper: how the work looks, the tool in hand, the pickup, replanting, each way it stops, and what interrupts it. 30 cases for wood and 7 for crops.
 - **Test rig:** the visual demo in the Paper body spike ([how to run it](../spikes/body-paper/README.md#visual-demo)). The companion is called "Ranger".
 - **Does not cover:** NeoForge (not built), the AI side, hunger (breaking a block costs a player hunger; that is the hunger piece), crafting or smelting with what was gathered, or anything the headless checks below already prove.
 - **Kept like** [the companion body plan](manualTest_companionBody.md): the same rules for IDs, results and builds apply ("How to keep this file" there).
 
 ## Where it stands
 
-Current build: `483cbc6`, not yet run by a person. Every case is Not run.
+Current build: `b73be3a`, not yet run by a person. Every case is Not run.
 
 | Result | Cases |
 |---|---|
 | Pass | 0 |
-| Not run | 35 |
-| **Total** | **35** |
+| Not run | 37 |
+| **Total** | **37** |
 
 ## Setup
 
@@ -38,7 +38,7 @@ Evidence, least effort first:
 
 | Evidence | How | Good for |
 |---|---|---|
-| Server log | Lines starting `SPIKE\|demo\|Ranger\|`. Gathering adds: `going to the oak tree at x y z`, `broke oak_log with iron_axe in 10 ticks`, `picked up 1 oak_log`, `replanted oak_sapling at x y z`, `finished the oak tree at x y z: cut 4 logs, left 0 out of reach`, `gather stopped: <reason>; N logs gathered`, and the same for crops with `harvest stopped`. | Timing, counts, stop reasons |
+| Server log | Lines starting `SPIKE\|demo\|Ranger\|`. Gathering adds: `going to the oak tree at x y z`, `broke oak_log with iron_axe in 10 ticks`, `picked up 1 oak_log`, `replanted oak_sapling at x y z`, `finished the oak tree at x y z: cut 4 logs, left 0 out of reach`, `left 1 stick it could not get to`, `gather stopped: <reason>; N logs gathered` (with `, M left lying` when it cut logs it could not pick up), and the same for crops with `harvest stopped`. | Timing, counts, stop reasons |
 | Recording | `Win`+`Alt`+`R` (Xbox Game Bar) | The arm swing, the cracks, the pickup, anything about motion |
 | Screenshot | `F2`; `F5` for third person | The tool in hand, a replanted sapling |
 | Tester's word | Say what you saw | Anything |
@@ -47,7 +47,7 @@ Screenshots show the tester's player name, so they stay on the tester's machine 
 
 ## Cases
 
-"Req" points at a decision in [the proposal](v1-companion-proposal.md) section 2 (`D-x`) or a requirement in [the requirements](hallonia-refined-requirements.md) (`B-xx`). "Backed by" in the note names the headless check that proves the server side of the case on build `483cbc6`; the case still needs a person for what a client shows.
+"Req" points at a decision in [the proposal](v1-companion-proposal.md) section 2 (`D-x`) or a requirement in [the requirements](hallonia-refined-requirements.md) (`B-xx`). "Backed by" in the note names the headless check that proves the server side of the case on build `b73be3a`; the case still needs a person for what a client shows.
 
 ### Wood: the work
 
@@ -67,6 +67,8 @@ Screenshots show the tester's player name, so they stay on the tester's machine 
 | GTH-12 | Leaves in the way | Use an oak whose leaves start at head height (a 4-log oak) | It breaks the leaf in front of it and walks in to the trunk, and to the dropped logs | D-8 | Not run | | Backed by `gather_game_grown_tree`. |
 | GTH-13 | Logs it cannot reach stay | `/place feature minecraft:spruce ~4 ~ ~`, then `/companion gather wood 20` | It cuts about the lowest 7 logs and leaves the rest hanging. The log line says how many it left | D-8 | Not run | | Backed by `gather_out_of_reach`: cut 7 of 10, left 3. Known limit: the top of a tall tree is left floating. |
 | GTH-14 | Gear back afterwards | Watch its hand when it finishes | It holds its sword again and follows you | D-9 | Not run | | Backed by `gather_wood_axe`. |
+| GTH-29 | Logs first, and a drop it cannot get to | Throw a stick into a hole two blocks deep beside the tree before it starts | It picks up every log, tries for the stick for about 4 seconds, leaves it, and the log says `left 1 stick it could not get to`. The chat line counts all the logs | D-8 | Not run | | Backed by `gather_logs_before_other_drops`, with the stick walled in on flat ground. |
+| GTH-30 | A drop resting on a leaf | Watch a felled oak whose leaves are decaying: a sapling or stick often lands on a lower leaf | It breaks the leaf under the drop, the drop falls, and it picks it up | D-12 | Not run | | Backed by `gather_drop_on_leaf`. Only a leaf within its reach. |
 
 ### Wood: when it stops
 
@@ -76,7 +78,7 @@ Screenshots show the tester's player name, so they stay on the tester's machine 
 | GTH-16 | The pack is full | Fill its pack. `/companion gather wood 4` | It cuts nothing, or stops after the last log that fits, and a chat line says its pack is full | D-8 | Not run | | Backed by `gather_stops_pack_full`. |
 | GTH-17 | No tree in range | Stand more than 12 blocks from any tree. `/companion gather wood 4` | A chat line says there is no tree it can cut within 12 blocks of you. It stays with you | D-8 | Not run | | Backed by `gather_stops_no_tree`. |
 | GTH-18 | It leaves buildings alone | Build a post of 3 oak logs on grass with no leaves, and a log wall. `/companion gather wood 4` beside them, with no tree in range | It cuts neither, and says there is no tree | D-8 | Not run | | Backed by `gather_stops_no_tree`. Known limit: logs of the same kind touching a real tree count as part of it. |
-| GTH-19 | You walk away | While it cuts, walk more than 16 blocks from it | It stops, a chat line says you are more than 16 blocks away, and it comes after you | D-9 | Not run | | Backed by `gather_stops_owner_far`. |
+| GTH-19 | You walk away | While it cuts, walk more than 16 blocks from it | It stops, a chat line says you are more than 16 blocks away and how many logs it cut and had to leave lying, and it comes after you | D-9 | Not run | | Backed by `gather_stops_owner_far`: 0 picked up, 1 left lying. |
 | GTH-20 | A new order calls it off | While it cuts, `/companion follow` | It stops at once, holds its sword again and follows. The log says `errand ended early: gather wood` | D-9 | Not run | | Backed by `demo_errand` for the order. |
 | GTH-21 | A tree it cannot walk to | Put a tree behind a wall two blocks high, with another tree in the open | It tries for up to 10 seconds, the log says `cannot get to the oak tree`, and it goes to the other tree | D-8 | Not run | | Not backed. There is no route-finding yet (proposal 6.7). |
 
@@ -117,4 +119,4 @@ None yet: nothing has been run.
 
 | # | Date | Build | Tester | What was run | Outcome |
 |---|---|---|---|---|---|
-| 1 | | 483cbc6 | | Not run yet. | Suggested order: GTH-01 to GTH-05 by hand, GTH-04 and GTH-07 to GTH-09 with an axe and a sapling in the pack, GTH-15 to GTH-20, GTH-22, then HRV-01 to HRV-04 at a village farm. |
+| 1 | | b73be3a | | Not run yet. | Suggested order: GTH-01 to GTH-05 by hand, GTH-04 and GTH-07 to GTH-09 with an axe and a sapling in the pack, GTH-15 to GTH-20, GTH-22, then HRV-01 to HRV-04 at a village farm. |
