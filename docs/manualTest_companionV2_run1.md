@@ -1,6 +1,6 @@
 # Run 1 checklist: V2 behaviours
 
-One pass through the three V2 plans ([crafting and smelting](manualTest_companionCrafting.md), [gathering](manualTest_companionGathering.md), [hunger](manualTest_companionHunger.md)) on build `5acb658`. All 122 cases are here once. Each case is a task with its own sub-steps, so no case sends you to another case to find out what to do. The plans stay the record: results from this run are written back into them.
+One pass through the three V2 plans ([crafting and smelting](manualTest_companionCrafting.md), [gathering](manualTest_companionGathering.md), [hunger](manualTest_companionHunger.md)) on build `64c1f4f` (until 2026-12-04 the server ran `5acb658`; the five cases added with `64c1f4f` are REQ-16, GTH-31, GTH-32, HUN-09 and HUN-36). All 127 cases are here once. Each case is a task with its own sub-steps, so no case sends you to another case to find out what to do. The plans stay the record: results from this run are written back into them.
 
 - **Server:** `localhost:25598`, unmodded Minecraft 26.3 client. V2 now runs on the old V1 port; the V1 server is retired. The companion is "Ranger".
 - **Time (estimate):** part 1 about 15 minutes, part 2 about 15, part 3 about 35 (seven and a half of them waiting), part 4 about 45, part 5 about 45.
@@ -194,6 +194,19 @@ The list on the request screen is built from Ranger's pack and from what you car
   - [ ] **Check:** the screen closes.
   - [ ] **Check:** Ranger walks to the table.
   - [ ] **Check:** chat reports the pickaxe.
+
+- [ ] **REQ-16** A hand-over with no room is refused
+  - [ ] Start: Fresh Ranger. `/clear @s`.
+  - [ ] `/give @s oak_planks 1`. Right-click Ranger, shift-click the plank, `Esc`.
+  - [ ] `/give @s cobblestone 2176` (34 stacks). Right-click Ranger and shift-click every stack, `Esc`. The top four rows are now full: 34 of cobblestone, the bread, the plank.
+  - [ ] `/give @s oak_planks[custom_name="Heirloom"] 1`. Keep it.
+  - [ ] Sneak and right-click Ranger. Left-click the stick line. Added, not known: if the named plank does not move into a trade slot by itself, put it there by hand.
+  - [ ] Left-click the sticks in the result slot.
+  - [ ] **Check:** chat reads "Ranger has no room in its pack for 1 oak_planks. Nothing was taken."
+  - [ ] **Check:** the named plank is still in the trade slot.
+  - [ ] `Esc`.
+  - [ ] **Check:** the named plank is back in your inventory, still named.
+  - [ ] `/clear @s`.
 
 ## Part 2: crafting by command
 
@@ -591,15 +604,26 @@ Set-up for the five cases below.
   - [ ] Start: Fresh Ranger. No other tree within 12 blocks.
   - [ ] `/place feature minecraft:acacia ~4 ~ ~`, take 8 steps sideways, `/place feature minecraft:fancy_oak ~4 ~ ~`.
   - [ ] `/companion gather wood 20`
-  - [ ] **Check:** it takes every joined log it can reach, the bend and the low branches included.
+  - [ ] **Check:** it takes the trunk, the bend, and the branches among the leaves.
+  - [ ] Changed in `64c1f4f`: a branch that leaves a straight trunk below the leaves stays. Not tried on a tree the game grew.
   - [ ] Say what it leaves.
 
 - [ ] **GTH-28** A trunk four logs wide
   - [ ] Start: Fresh Ranger. No other tree within 12 blocks.
   - [ ] `/place feature minecraft:dark_oak ~4 ~ ~`. Fallback: four dark oak saplings in a square and bone meal.
   - [ ] `/companion gather wood 20`
-  - [ ] **Check:** it fells what it can reach of all four columns.
-  - [ ] **Check:** it plants one sapling, which will not grow by itself. This is a known limit.
+  - [ ] Changed in `64c1f4f`, read from code and not tried: it now sees the four columns as four trees.
+  - [ ] **Check:** it fells what it can reach of all four columns, one after another.
+  - [ ] **Check:** it plants a sapling at each foot it has a sapling for. Say how many it planted, and whether they grow back as one tree.
+
+- [ ] **GTH-31** Logs built against a tree stay
+  - [ ] Start: Fresh Ranger. No other tree within 12 blocks.
+  - [ ] `/place feature minecraft:oak ~4 ~ ~`
+  - [ ] `/give @s oak_log 6`. Build a wall of oak logs 3 long and 2 high, starting against the foot of the trunk and running away from it.
+  - [ ] `/companion gather wood 20`
+  - [ ] **Check:** it fells the tree.
+  - [ ] **Check:** every log of the wall still stands.
+  - [ ] Known limit: logs built in among the leaves still count as tree.
 
 - [ ] **GTH-29** Logs first, and a drop it cannot get to
   - [ ] Start: Fresh Ranger. Plant an oak: `/place feature minecraft:oak ~4 ~ ~`.
@@ -610,6 +634,16 @@ Set-up for the five cases below.
   - [ ] **Check:** it tries for the stick for about 4 seconds, then leaves it.
   - [ ] **Check:** the chat line counts all the logs.
   - [ ] **Check (Claude reads the log):** the log says `left 1 stick it could not get to`.
+
+- [ ] **GTH-32** It takes what you throw down and leaves what another player throws
+  - [ ] Start: Fresh Ranger. Plant an oak: `/place feature minecraft:oak ~4 ~ ~`.
+  - [ ] `/give @s stick 1`. Throw it on the ground beside the tree (`Q`).
+  - [ ] `/companion gather wood 2`
+  - [ ] **Check:** it picks up your stick: it is in the pack afterwards.
+  - [ ] The second half needs a second player. They stand beside the tree and throw spruce logs down before the command.
+  - [ ] **Check:** the other player's logs stay on the ground.
+  - [ ] **Check:** the chat line does not count them.
+  - [ ] With one account, say "second half not run". That is not a fail.
 
 - [ ] **GTH-19** You walk away
   - [ ] Start: Fresh Ranger with no axe (added: by hand a tree takes long enough to walk away from). Plant an oak: `/place feature minecraft:oak ~4 ~ ~`.
@@ -802,6 +836,18 @@ A mannequin has no hunger bar. Three ways to read Ranger's hunger:
   - [ ] **Check:** it offers `give`, `0`, `6`, `17`, `20`.
   - [ ] `Esc`.
 
+- [ ] **HUN-09** Numbers that are not numbers
+  - [ ] Start: any Ranger.
+  - [ ] `/companion hunger 17 2.5`
+  - [ ] `/companion hunger 5 NaN`
+  - [ ] **Check:** chat reads "Food is 0 to 20 and saturation is 0 or more." and then the forms of the command.
+  - [ ] `/companion hunger 5 Infinity`
+  - [ ] **Check:** the same answer.
+  - [ ] `/companion hunger abc`
+  - [ ] **Check:** chat reads "That is not a number." and then the forms.
+  - [ ] `/companion hunger`
+  - [ ] **Check:** food 17, saturation 2.5: nothing was changed.
+
 ### Eating
 
 Ranger decides by itself when to eat. Unhurt, it eats when it is hungry enough that none of the food is wasted. Hurt, it eats as soon as its food level is below 20. A golden apple is kept until it is down to half its health. Put the bread back in its pack before HUN-20.
@@ -917,6 +963,15 @@ Ranger decides by itself when to eat. Unhurt, it eats when it is hungry enough t
   - [ ] `/companion hunger 10`. Wait 10 seconds.
   - [ ] **Check:** it does not eat.
   - [ ] **Check:** nothing else goes wrong: it still follows you.
+
+- [ ] **HUN-36** The piece being eaten is out of the pack
+  - [ ] Start: Fresh Ranger, unhurt, 8 bread in its pack.
+  - [ ] `/companion hunger 10`, and at once right-click Ranger without sneaking. Do not click in the pack.
+  - [ ] **Check:** the bread stack shows 7 while Ranger holds a piece.
+  - [ ] **Check:** it still shows 7 after the meal.
+  - [ ] `Esc`. `/companion hunger 10` again, open the pack while it eats, and this time click an empty slot.
+  - [ ] **Check:** the bread stack shows as many as before that meal: the piece went back.
+  - [ ] **Check (Claude reads the log):** "stopped eating". That a click in the pack stops a meal is read from code.
 
 ### Healing and starving
 
@@ -1069,9 +1124,9 @@ The last two cases switch to peaceful. Go back to easy after each.
 
 | Part | Cases | Count |
 |---|---|---|
-| 1. Request screen | REQ-01 to REQ-15 | 15 |
+| 1. Request screen | REQ-01 to REQ-16 | 16 |
 | 2. Crafting by command | CRF-01 to CRF-12 | 12 |
 | 3. Smelting and fuel | SML-01 to SML-14, FUE-01 to FUE-04 | 18 |
-| 4. Gathering | GTH-01 to GTH-30, HRV-01 to HRV-07 | 37 |
-| 5. Hunger | HUN-01 to HUN-08, HUN-10 to HUN-17, HUN-20 to HUN-35, HUN-40 to HUN-45, HUN-50, HUN-51 | 40 |
-| **Total** | | **122** |
+| 4. Gathering | GTH-01 to GTH-32, HRV-01 to HRV-07 | 39 |
+| 5. Hunger | HUN-01 to HUN-17, HUN-20 to HUN-36, HUN-40 to HUN-45, HUN-50, HUN-51 | 42 |
+| **Total** | | **127** |

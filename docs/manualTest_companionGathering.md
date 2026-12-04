@@ -69,6 +69,8 @@ Screenshots show the tester's player name, so they stay on the tester's machine 
 | GTH-14 | Gear back afterwards | Watch its hand when it finishes | It holds its sword again and follows you | D-9 | Not run | | Backed by `gather_wood_axe`. |
 | GTH-29 | Logs first, and a drop it cannot get to | Throw a stick into a hole two blocks deep beside the tree before it starts | It picks up every log, tries for the stick for about 4 seconds, leaves it, and the log says `left 1 stick it could not get to`. The chat line counts all the logs | D-8 | Not run | | Backed by `gather_logs_before_other_drops`, with the stick walled in on flat ground. |
 | GTH-30 | A drop resting on a leaf | Watch a felled oak whose leaves are decaying: a sapling or stick often lands on a lower leaf | It breaks the leaf under the drop, the drop falls, and it picks it up | D-12 | Not run | | Backed by `gather_drop_on_leaf`. Only a leaf within its reach. |
+| GTH-31 | Logs built against a tree stay | Plant an oak. Build a wall of oak logs 3 long and 2 high from the foot of the trunk outwards. `/companion gather wood 20` | It fells the tree and leaves every log of the wall. | D-8 | Not run | | New in `64c1f4f`. Backed by `gather_leaves_log_wall`. Known limit: logs built in among the leaves still count as tree. |
+| GTH-32 | It takes what you throw down and leaves what another player throws | Throw a stick beside the tree (`Q`). With a second player online, they throw spruce logs beside it too. `/companion gather wood 2` | It picks up your stick. The other player's logs stay on the ground and are not counted in the chat line. | | Not run | | New in `64c1f4f`. The second half needs a second account. Backed by `gather_leaves_strangers_drop`. |
 
 ### Wood: when it stops
 
@@ -96,8 +98,8 @@ Screenshots show the tester's player name, so they stay on the tester's machine 
 | ID | Case | Steps | Expected | Req | Result | Build | Note |
 |---|---|---|---|---|---|---|---|
 | GTH-26 | Birch and spruce | Place one of each. `/companion gather wood 20` | Each is felled as far as it can reach and replanted with its own sapling if the pack has one | D-8 | Not run | | Only oak has been run headless. |
-| GTH-27 | Bent and branched trunks | `minecraft:acacia` and `minecraft:fancy_oak` | It takes every joined log it can reach, the bend and the low branches included. Say what it leaves | D-8 | Not run | | Not backed. Logs joined at a corner count as one tree. |
-| GTH-28 | A trunk four logs wide | `minecraft:dark_oak` | It fells what it can reach of all four columns and plants one sapling, which will not grow by itself | D-8 | Not run | | Known limit. |
+| GTH-27 | Bent and branched trunks | `minecraft:acacia` and `minecraft:fancy_oak` | It takes the trunk, the bend, and the branches among the leaves. A branch that leaves a straight trunk below the leaves stays. Say what it leaves | D-8 | Not run | | Changed in `64c1f4f`: logs spread sideways only inside the crown. Not backed. Logs joined at a corner count as one tree. |
+| GTH-28 | A trunk four logs wide | `minecraft:dark_oak` | It fells the four columns one after another, as four trees, and plants a sapling at each foot it has a sapling for. Say whether four saplings grow back as one tree | D-8 | Not run | | Changed in `64c1f4f`, by the same rule. Read from code, not tried. |
 
 ### Crops
 

@@ -87,6 +87,7 @@ Evidence: the server log records every step as `SPIKE|demo|Ranger|...` lines, fo
 | REQ-13 | Nothing can be bought | As REQ-01. Without choosing a line, drag an oak log of your own into the left trade slot. If planks show as a result, click them. | You get no planks and keep your log | D-12 | Not run | | |
 | REQ-14 | A line that needs a table | Pack: 3 oak planks, 2 sticks. Place a crafting table within 8 blocks. Open the screen, hover the wooden pickaxe, click its line. | Tooltip ends "At a crafting table within 8 blocks". The screen closes, Ranger walks to the table, and chat reports the pickaxe. | D-12 | Not run | | |
 | REQ-15 | By command | `/companion trade` | The same screen as sneak and right-click | | Not run | | |
+| REQ-16 | A hand-over with no room is refused | Fill every slot of the pack's top four rows: the bread, one single oak plank, and cobblestone in the other 34. Carry one named plank (`/give @s oak_planks[custom_name="Heirloom"] 1`). Open the request screen, click the stick line, then click the sticks in the result slot. | Chat: "Ranger has no room in its pack for 1 oak_planks. Nothing was taken." The named plank is still in the trade slot and comes back to you on `Esc`. The pack is unchanged. | | Not run | | New in `64c1f4f`. Backed by `request_hand_over_needs_room`, with a plain inventory standing in for the trade slots. Not known: whether the game moves a named plank into the trade slot by itself when the line is clicked; if it does not, put it there by hand. |
 
 ### Crafting
 

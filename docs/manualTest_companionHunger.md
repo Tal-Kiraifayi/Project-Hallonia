@@ -67,6 +67,7 @@ Commands used below:
 | HUN-06 | Setting hunger | `/companion hunger 6 2.5` | The answer reads food 6, saturation 2.5, and ends "too hungry to sprint". A second chat line says Ranger is too hungry to sprint. | | Not run | | |
 | HUN-07 | A wrong word | `/companion hunger 21`, `/companion hunger give stone` | Each answers with the three forms of the command and changes nothing | | Not run | | |
 | HUN-08 | Tab completion | Type `/companion hunger ` and press Tab | Offers `give`, `0`, `6`, `17`, `20` | | Not run | | |
+| HUN-09 | Numbers that are not numbers | `/companion hunger 5 NaN`, `/companion hunger 5 Infinity`, `/companion hunger abc` | Each is refused with what was wrong ("Food is 0 to 20 and saturation is 0 or more." or "That is not a number.") and the forms line. `/companion hunger` afterwards shows the food and saturation unchanged. | | Not run | | New in `64c1f4f`. Backed by `hunger_command_refuses`. |
 
 ### What runs it down
 
@@ -105,6 +106,7 @@ Ranger decides by itself when to eat (D-7). The rules, all Proposed: unhurt, it 
 | HUN-33 | A fight interrupts a meal | `/companion hunger 10`, and spawn a zombie while it is eating | It stops eating, takes its sword and fights. Log: "stopped eating". The bread is still in the pack. | | Not run | | Same as EAT-04, on the new code. |
 | HUN-34 | Eats on the move | `/companion hunger 10`, walk away while it eats | It follows you and finishes the meal | | Not run | | Same as EAT-07. |
 | HUN-35 | Nothing to eat | Take all food out, `/companion hunger 10` | It does not eat, and nothing else goes wrong | | Not run | | |
+| HUN-36 | The piece being eaten is out of the pack | `/companion hunger 10`, and open the pack while it eats, without clicking | The bread stack shows 7 while one piece is in its hand, and 7 after the meal. A click in the pack stops the meal: the log says "stopped eating" and the stack shows 8 again. | | Not run | | New in `64c1f4f`. Backed by the two `hunger_meal_cut_short` checks. That a click in the pack stops a meal is read from code. |
 
 ### Healing and starving
 
@@ -141,6 +143,7 @@ Each passes on `9dfb129`. They prove what the server does, not what a client dra
 | `hunger_heals_when_fed`, `hunger_starves` | Both healing paces, and starvation on normal |
 | `hunger_after_return` | Hunger after dying, and a meal cut short by death |
 | `hunger_gauge`, `hunger_command` | The pack gauge item and the command's answers |
+| `hunger_command_refuses`, `hunger_meal_cut_short_midway`, `hunger_meal_cut_short_at_end` | Added in `64c1f4f`: NaN and Infinity are refused; a piece being eaten is out of the pack, and is eaten whole or put back whole |
 
 ## Open issues
 
