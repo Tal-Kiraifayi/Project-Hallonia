@@ -2,9 +2,9 @@
 
 Throwaway code. It repeats the [NeoForge body spike](../body-neoforge/README.md) through the real Paper API, to answer one question: can a vanilla mannequin do what a Hallonia companion needs using only Paper's public API?
 
-- **Run on:** Paper 26.3 build 273 (stable), headless, 2026-12-02. Nine runs, the last four on 2026-12-03. Every check gave the same result on each run it was in, except the blaze (no hit landed in 2 runs of 9) and the vex (1 run of 9).
+- **Run on:** Paper 26.3 build 273 (stable), headless, 2026-12-02. Ten runs, the last five on 2026-12-03. Every check gave the same result on each run it was in, except the blaze (no hit landed in 2 runs of 10) and the vex (1 run of 10).
 - **Public API only:** `build.sh` compiles against the API libraries and not the server jar, so any use of server internals fails the build. It built clean.
-- **Not covered by the headless checks:** anything a person has to see (leg animation, arm swing, skin, inventory screen). The [visual demo](#visual-demo) is for that. The owner has looked (2026-12-03), and the results are kept in the [manual test plan](../../docs/manualTest_companionBody.md). Still open there: smoothness of movement, jumping, catch-up, fighting back, being punched, and the shield and eating added on 2026-12-03.
+- **Not covered by the headless checks:** anything a person has to see (leg animation, arm swing, skin, inventory screen). The [visual demo](#visual-demo) is for that. The owner has looked (2026-12-03), and the results are kept in the [manual test plan](../../docs/manualTest_companionBody.md). Still open there: smoothness of movement, jumping, catch-up, fighting back, being punched, and the shield, eating, sleep, slime damage and safer return added on 2026-12-03.
 - **Version note:** the NeoForge spike ran on 26.1.2. The numbers still match to two decimal places.
 
 ## How to run
@@ -28,7 +28,7 @@ Settings files (the `server/` folder is not in git):
 
 ## Results
 
-40 checks; 36 pass in a clean run, and the other 4 are known gaps. The first 32 ran nine times, `follow_over_wall` six times and `demo_body` five, each with the same result every time except two: the blaze failed in runs 7 and 9 and the vex in run 6 (targeted at tick 1, but no hit landed in time). `pack_worn_row` ran four times: it failed the first on a bug in the pack code, and has passed since. The four item-use checks ran twice (runs 8 and 9) and `demo_meal` once (run 9), with the same results.
+43 checks; 39 pass in a clean run, and the other 4 are known gaps. Run 10 was a clean run. The first 32 ran ten times, `follow_over_wall` seven times and `demo_body` six, each with the same result every time except two: the blaze failed in runs 7 and 9 and the vex in run 6 (targeted at tick 1, but no hit landed in time). `pack_worn_row` ran five times: it failed the first on a bug in the pack code, and has passed since. The four item-use checks ran three times (runs 8 to 10) and `demo_meal` twice, with the same results. The two sleep checks and `slime_touch_damage` ran once (run 10).
 
 ### Mob targeting
 
@@ -37,7 +37,7 @@ Hunting mobs were given one goal through the public `MobGoals` API ([HuntCompani
 | Check | Result | Detail from run 1 |
 |---|---|---|
 | `baseline_zombie_ignores` | PASS | Unaided, a zombie 5 blocks away never targets a mannequin |
-| Zombie, skeleton, creeper, spider, witch, pillager, vindicator, evoker, ravager, drowned, blaze, vex, endermite, silverfish (`*_hunt_goal`) | PASS: 12 every run, blaze 7 runs of 9, vex 8 of 9 | Targeted at tick 1 every time. The blaze and the vex sometimes missed: they shoot or fly, and did not always land a hit inside the arena in time, as on NeoForge. First damage between tick 19 (vex) and tick 252 (blaze). The drowned needed the mannequin in water, as it would a player by day. |
+| Zombie, skeleton, creeper, spider, witch, pillager, vindicator, evoker, ravager, drowned, blaze, vex, endermite, silverfish (`*_hunt_goal`) | PASS: 12 every run, blaze 8 runs of 10, vex 9 of 10 | Targeted at tick 1 every time. The blaze and the vex sometimes missed: they shoot or fly, and did not always land a hit inside the arena in time, as on NeoForge. First damage between tick 19 (vex) and tick 252 (blaze). The drowned needed the mannequin in water, as it would a player by day. |
 | `zombie_set_target_only` | PASS | First damage at tick 54, target still set |
 | `enderman_set_target_only` | PASS | First damage at tick 32 |
 | `piglin_angry_at_memory` | PASS | `setMemory(MemoryKey.ANGRY_AT, uuid)`, first damage at tick 19 |
@@ -45,6 +45,7 @@ Hunting mobs were given one goal through the public `MobGoals` API ([HuntCompani
 | `hoglin_set_target_only` | FAIL | `setTarget` is cleared; no damage |
 | `breeze_set_target_only` | FAIL | Cleared; no damage |
 | `creaking_set_target_only` | FAIL | Cleared; no damage |
+| `slime_touch_damage` | PASS | A size-2 slime with the hunt goal: no damage in 200 ticks, 57 of them touching the mannequin. With the plugin's touch rule, first damage 14 ticks later (finding 10). |
 
 ### Movement
 
@@ -83,6 +84,8 @@ The visual demo's own code, proven headless so that a join does not fail on firs
 | `demo_body` | PASS | Spawned named, with a built-in skin and not saved with the world. The pack's iron kit showed on the body, and attack damage read 7.0. |
 | `pack_worn_row` | PASS | A helmet put in the boots slot ended up worn as a helmet, a block put in the helmet slot went to the pack, boots were refused in the chestplate slot, a shield went straight to the off hand, and no slot marker was worn |
 | `demo_meal` | PASS | At 9 of 20 health with 8 bread: ate two, got 5.0 back from each (19.0), stopped, held its sword again, 6 bread left |
+| `sleep_in_empty_bed` | PASS | Owner's bed in use, an empty bed 3 blocks away: asleep at tick 27 on that bed's head block, 0.6875 above the floor as a player is, turned along the bed. The bed was marked occupied while it slept and freed on waking. |
+| `sleep_on_floor` | PASS | Owner's bed in use, no other bed: asleep at tick 26 on the floor one block beside the owner's pillow, parallel to the bed |
 
 ## Findings
 
@@ -95,6 +98,8 @@ The visual demo's own code, proven headless so that a join does not fail on firs
 7. **A raised shield does nothing for a mannequin on Paper unless the plugin applies the block.** The game works out a block for any living entity. Paper's damage event (`CraftEventFactory.handleLivingEntityDamageEvent`, read from the build 273 server jar) keeps that block only when the entity is a player, so the hit lands in full. [ShieldRule.java](src/dev/hallonia/spike/paper/ShieldRule.java) applies the same rule through the public API, from the shield's own data (delay, arc, damage types that get past it). This is a stand-in for a fix in Paper, not a design choice: `shield_alone_blocks` will pass when Paper keeps the block for every living entity, and the class can go then. NeoForge runs the game's own code, so no rule should be needed there (not tested).
 8. **Two shield behaviours are for players only in the game itself:** a shield wears down, and an axe knocks it aside with a cooldown. A mannequin's shield does neither on any platform unless Hallonia adds it.
 9. **A mannequin eats, but the game does not feed it.** `startUsingItem` runs the full meal on the server: it ends by itself after the food's eating time and one piece is used up. What a client draws while it eats has not been looked at yet. Hunger belongs to players, so no health comes back. Restoring health is Hallonia's rule to write. The demo gives back one health point per point of the food's nutrition (bread: 5), which is a placeholder, not a decision.
+10. **A slime's touch needs a rule too.** Slimes and magma cubes hurt by touch, and the game's touch code names only players and iron golems. `slime_touch_damage` confirms it: 57 ticks of contact, no damage. [CubeMobTouch.java](src/dev/hallonia/spike/paper/CubeMobTouch.java) makes a touching cube use its own melee attack through the public API. This one is the game's own rule, so it is needed on NeoForge as well. Magma cubes use the same code and are not checked.
+11. **A mannequin has no public sleep call on Paper.** The demo places the body where the game places a sleeping player (the bed's head block, 0.6875 up, turned along the bed), switches its gravity off, sets the lying pose and marks the bed occupied. Where the body is and the bed's state are checked headless. How it looks is not: a client lines a body up with its heading only while its arm swings, so the demo swings the arm twice as it lies down. That part is from reading the client code and has not been seen.
 
 ## Visual demo
 
@@ -123,11 +128,11 @@ The demo world starts on peaceful difficulty every time the server starts, so no
 | `/companion kit` | Iron armour, sword, shield and 8 bread. It starts with this kit; the command gives it again (bread only if it has none). |
 | `/companion pack`, or right-click it | Opens its pack |
 | `/companion trade`, or sneak and right-click it | Opens a trade screen |
-| `/companion mob <type>` | Spawns `zombie`, `skeleton`, `spider`, `creeper`, `witch`, `pillager` or `vindicator` 8 blocks in front of you. Switches a peaceful world to easy first. |
+| `/companion mob <type>` | Spawns `zombie`, `skeleton`, `slime` (medium), `spider`, `creeper`, `witch`, `pillager` or `vindicator` 8 blocks in front of you. Switches a peaceful world to easy first. |
 
 ### Pose and fighting rules
 
-Nobody sets the companion's pose in play. The demo derives it every tick from what the companion is doing: upright in a fight, crouched while its owner sneaks, upright otherwise. This is the shape proposed for the real thing: the AI picks an order, and the game side works out pose and movement from it.
+Nobody sets the companion's pose in play. The demo derives it every tick from what the companion is doing: upright in a fight, lying down while asleep, crouched while its owner sneaks, upright otherwise. This is the shape proposed for the real thing: the AI picks an order, and the game side works out pose and movement from it.
 
 When a mob is after the companion or its owner within 10 blocks, the mob has its attention: it closes in, keeps facing the mob and strikes in reach. On `hold` it stands its ground. It drops the fight when its owner is more than 16 blocks away.
 
@@ -139,6 +144,12 @@ Like the pose, nobody tells the companion to block or eat. The game side decides
 
 - **Shield:** while a mob has its attention and it holds a blocking item in its off hand, the shield is up and turned to the mob. It comes down for each sword swing, as a player's must, and goes back up straight after. The game counts a shield as blocking 5 ticks after it is raised, and the demo swings every 12 ticks, so in melee the shield is blocking roughly half the time. It walks at full speed with the shield up; a player would be slowed.
 - **Eating:** with no mob after it, when it has lost at least as much health as a food in its pack gives back, it takes one piece in its main hand and eats it (32 ticks for bread), then holds its weapon again. It repeats until food would be wasted. A new fight interrupts the meal and the piece is not used up. It can eat while following.
+
+### Sleep and return rules
+
+- **Sleep:** when its owner gets into a bed and it is following, it goes to the nearest empty bed within 8 blocks of that bed and lies in it. With no empty bed it lies on the floor beside its owner's bed, parallel to it, on whichever side has clear floor; with no clear side it lies where it stands. If it has not walked there in 2 seconds it is put there. It gets up when its owner does, or when a mob comes after either of them. On `hold` it stays at its post, awake. It does not count towards skipping the night: the game counts players only.
+- **Return after death:** it comes back beside its owner 5 seconds after dying, or later: not while its owner is dead, and not while a monster is within 10 blocks of its owner. This stops it returning into the fight that killed it. The rule is a placeholder for a product decision.
+- **Slimes:** a slime or magma cube that touches it hurts it, as it would a player (finding 10).
 
 ### What to look at
 
@@ -159,6 +170,8 @@ The cases to check by hand, with steps, expected results and the result from eac
 | [ShieldArm.java](src/dev/hallonia/spike/paper/ShieldArm.java) | Raises and lowers the off-hand shield through the item-use call |
 | [ShieldRule.java](src/dev/hallonia/spike/paper/ShieldRule.java) | Makes a raised shield stop hits on Paper (finding 7) |
 | [Meal.java](src/dev/hallonia/spike/paper/Meal.java) | Eats from the pack when hurt, and restores the health the game does not |
+| [Sleep.java](src/dev/hallonia/spike/paper/Sleep.java) | Sleeps in an empty bed or beside its owner's bed while its owner sleeps |
+| [CubeMobTouch.java](src/dev/hallonia/spike/paper/CubeMobTouch.java) | Gives slimes and magma cubes their touch damage against a companion (finding 10) |
 | [DemoCompanion.java](src/dev/hallonia/spike/paper/DemoCompanion.java) | One companion: body, order, fighting back, respawn |
 | [DemoMode.java](src/dev/hallonia/spike/paper/DemoMode.java) | Events and the `/companion` command |
 
@@ -171,7 +184,8 @@ The body is spawned as "not persistent", so it is never saved with the world, an
 | The cases not yet run in the [manual test plan](../../docs/manualTest_companionBody.md), and a retest of the three fixes | A person on the visual demo. Smoothness needs eyes or a recording, not a screenshot. |
 | Server cost of the extra goal on a few hundred mobs | A load check |
 | Phantom, magma cube, ghast, ender dragon | More checks; phantom needs open sky |
-| Slime and the other cube mobs | They target the companion but cannot damage it (case CMB-12 in the [manual test plan](../../docs/manualTest_companionBody.md)). Needs a contact-damage rule in the plugin, then a check. |
+| Magma cube | Uses the same touch code as the slime, which now has a rule and a check (finding 10). Not checked itself. |
+| Sleep seen in a client | Whether the body lies straight on the bed, at the right height, and whether the two arm swings are noticeable (cases SLP-01 and SLP-02) |
 | Shield block on Paper (finding 7) | Report it to the Paper project so the block is kept for every living entity; remove `ShieldRule` when `shield_alone_blocks` passes. Not reported yet. |
 | Shield and eating on NeoForge | The same checks there. The shield should need no rule (not tested). |
 | How a companion heals | An owner decision: the demo's one health per nutrition point is a placeholder |

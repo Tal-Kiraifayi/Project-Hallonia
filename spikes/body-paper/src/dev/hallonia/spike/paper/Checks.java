@@ -9,6 +9,9 @@ import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
+import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
+import org.bukkit.block.data.type.Bed;
 import org.bukkit.damage.DamageSource;
 import org.bukkit.damage.DamageType;
 import org.bukkit.entity.Blaze;
@@ -29,6 +32,7 @@ import org.bukkit.entity.Pose;
 import org.bukkit.entity.Ravager;
 import org.bukkit.entity.Silverfish;
 import org.bukkit.entity.Skeleton;
+import org.bukkit.entity.Slime;
 import org.bukkit.entity.Spider;
 import org.bukkit.entity.Vex;
 import org.bukkit.entity.Vindicator;
@@ -91,7 +95,10 @@ final class Checks {
                 new ShieldBlocks(true),
                 new ShieldAgainstZombie(),
                 new EatBread(),
-                new DemoMeal());
+                new DemoMeal(),
+                new SleepSpot(true),
+                new SleepSpot(false),
+                new SlimeTouch());
     }
 
     private static String fmt(String pattern, Object... args) {
@@ -1101,6 +1108,153 @@ final class Checks {
             Material held = body.getEquipment().getItemInMainHand().getType();
             String detail = fmt("health %.1f, bread left %d, holding %s; log: %s", body.getHealth(), breadLeft, held, String.join(" / ", said));
             return body.getHealth() == 19.0 && breadLeft == 6 && held == Material.IRON_SWORD ? Outcome.pass(detail) : Outcome.fail(detail);
+        }
+    }
+
+    /** The demo's sleep rule, without a client or a sleeping player: where the body ends up, and that the bed is given back. */
+    private static final class SleepSpot implements Check {
+        private static final int OWNER_BED_DZ = 0;
+        private static final int EMPTY_BED_DZ = 3;
+        private final boolean emptyBedNearby;
+        private final List<String> said = new ArrayList<>();
+        private Mannequin body;
+        private FollowSteering steering;
+        private Sleep sleep;
+        private Block ownerBed;
+        private Block emptyBed;
+        private int asleepAtTick = -1;
+
+        SleepSpot(boolean emptyBedNearby) {
+            this.emptyBedNearby = emptyBedNearby;
+        }
+
+        @Override
+        public String id() {
+            return emptyBedNearby ? "sleep_in_empty_bed" : "sleep_on_floor";
+        }
+
+        @Override
+        public String claim() {
+            return emptyBedNearby
+                    ? "With its owner in bed and an empty bed 3 blocks away, the demo companion lies on that bed's head block, marks the bed occupied, and frees it on waking"
+                    : "With its owner in bed and no empty bed, the demo companion lies on the floor beside its owner's bed, parallel to it";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 120;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            ownerBed = placeBed(arena, OWNER_BED_DZ, true);
+            if (emptyBedNearby) {
+                emptyBed = placeBed(arena, EMPTY_BED_DZ, false);
+            }
+            body = arena.mannequin(-5, 1);
+            steering = new FollowSteering(body);
+            sleep = new Sleep(said::add);
+        }
+
+        /** A bed with its foot at dx 0 and its head at dx 1. Returns the head block. */
+        private static Block placeBed(Arena arena, int dz, boolean occupied) {
+            Block head = null;
+            for (Bed.Part part : Bed.Part.values()) {
+                Block block = arena.at(part == Bed.Part.HEAD ? 1 : 0, dz, 0.0F).getBlock();
+                Bed bed = (Bed) Material.RED_BED.createBlockData();
+                bed.setFacing(BlockFace.EAST);
+                bed.setPart(part);
+                bed.setOccupied(occupied);
+                block.setBlockData(bed, false);
+                head = part == Bed.Part.HEAD ? block : head;
+            }
+            return head;
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            sleep.tick(body, steering, ownerBed);
+            if (asleepAtTick < 0 && sleep.isAsleep()) {
+                asleepAtTick = tick;
+            }
+            if (asleepAtTick < 0 || tick < asleepAtTick + 20) {
+                return null;
+            }
+            double x = body.getLocation().getX() - arena.x(1);
+            double y = body.getLocation().getY() - (Arena.FLOOR_Y + 1);
+            double z = body.getLocation().getZ() - arena.z(0);
+            float yaw = body.getLocation().getYaw();
+            String where = fmt("asleep at tick %d, lying %.2f blocks along and %.2f across from its owner's pillow, %.4f above the floor, turned %.0f; log: %s",
+                    asleepAtTick, x, z, y, yaw, String.join(" / ", said));
+            boolean turnedAlongBed = Math.abs(Math.abs(yaw) - 180.0F) < 1.0F;
+            if (!emptyBedNearby) {
+                boolean besideBed = Math.abs(x) < 0.05 && Math.abs(Math.abs(z) - 1.0) < 0.05 && Math.abs(y) < 0.05;
+                return besideBed && turnedAlongBed ? Outcome.pass(where) : Outcome.fail(where);
+            }
+            boolean onBed = Math.abs(x) < 0.05 && Math.abs(z - EMPTY_BED_DZ) < 0.05 && Math.abs(y - 0.6875) < 0.05;
+            boolean claimed = ((Bed) emptyBed.getBlockData()).isOccupied();
+            sleep.wake(body);
+            boolean freed = !((Bed) emptyBed.getBlockData()).isOccupied();
+            String detail = where + fmt("; bed occupied while asleep: %b, freed on waking: %b", claimed, freed);
+            return onBed && turnedAlongBed && claimed && freed ? Outcome.pass(detail) : Outcome.fail(detail);
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return Outcome.fail("never lay down; log: " + String.join(" / ", said));
+        }
+    }
+
+    /** A slime's touch: first what the game alone does to a mannequin, then with the plugin's touch rule. */
+    private static final class SlimeTouch implements Check {
+        private static final int TICKS_WITHOUT_RULE = 200;
+        private Mannequin mannequin;
+        private Slime slime;
+        private int touchingTicks;
+
+        @Override
+        public String id() {
+            return "slime_touch_damage";
+        }
+
+        @Override
+        public String claim() {
+            return "A slime that reaches a mannequin does it no harm by itself; with the plugin's touch rule its touch deals damage";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 500;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            mannequin = arena.mannequin(0, 0);
+            slime = arena.mob(Slime.class, 3, 0);
+            slime.setSize(2);
+            HuntCompanionGoal.attachTo(slime);
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            boolean touching = slime.getBoundingBox().expand(0.1).overlaps(mannequin.getBoundingBox());
+            if (tick <= TICKS_WITHOUT_RULE) {
+                touchingTicks += touching ? 1 : 0;
+                return isHurt(mannequin) ? Outcome.fail("hurt at tick " + tick + " with no touch rule: the game does this by itself after all") : null;
+            }
+            if (touchingTicks == 0) {
+                return Outcome.fail("the slime never touched the mannequin in " + TICKS_WITHOUT_RULE + " ticks");
+            }
+            CubeMobTouch.tick(mannequin);
+            return isHurt(mannequin)
+                    ? Outcome.pass(fmt("no damage in %d ticks, %d of them with the slime touching; with the touch rule, first damage at tick %d, health %.1f",
+                            TICKS_WITHOUT_RULE, touchingTicks, tick, mannequin.getHealth()))
+                    : null;
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return Outcome.fail("no damage even with the touch rule; slime touched for " + touchingTicks + " ticks before it");
         }
     }
 }

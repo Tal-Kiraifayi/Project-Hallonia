@@ -29,6 +29,7 @@ import org.bukkit.entity.Pillager;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Pose;
 import org.bukkit.entity.Skeleton;
+import org.bukkit.entity.Slime;
 import org.bukkit.entity.Spider;
 import org.bukkit.entity.Vindicator;
 import org.bukkit.entity.Warden;
@@ -59,12 +60,15 @@ final class DemoMode implements Listener, TabExecutor {
     private static final Map<String, Class<? extends Mob>> MOBS = Map.of(
             "zombie", Zombie.class,
             "skeleton", Skeleton.class,
+            "slime", Slime.class,
             "spider", Spider.class,
             "creeper", Creeper.class,
             "witch", Witch.class,
             "pillager", Pillager.class,
             "vindicator", Vindicator.class);
     private static final double MOB_SPAWN_DISTANCE = 8.0;
+    /** The smallest slime is harmless, so the demo spawns the next size up. */
+    private static final int DEMO_SLIME_SIZE = 2;
     private static final String HELP = "/companion follow | hold | come | swing | pose <pose> | skin <own, built-in or player name>"
             + " | kit | pack | trade | mob <type>. Right-click the companion for its pack, sneak and right-click to trade."
             + " The world starts peaceful; mob <type> switches it to easy.";
@@ -273,7 +277,11 @@ final class DemoMode implements Listener, TabExecutor {
         Location at = player.getLocation();
         double radians = Math.toRadians(at.getYaw());
         at.add(-Math.sin(radians) * MOB_SPAWN_DISTANCE, 0.0, Math.cos(radians) * MOB_SPAWN_DISTANCE);
-        player.getWorld().spawn(at, mobClass, false, fresh -> { });
+        player.getWorld().spawn(at, mobClass, false, fresh -> {
+            if (fresh instanceof Slime slime) {
+                slime.setSize(DEMO_SLIME_SIZE);
+            }
+        });
     }
 
     /** Peaceful removes monsters as soon as they spawn, so a fight needs at least easy. */

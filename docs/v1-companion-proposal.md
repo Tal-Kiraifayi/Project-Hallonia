@@ -105,10 +105,12 @@ What a companion can do, as the owner set it out on 2026-12-03. V1 and V2 are in
 | Follow | Automatic. No command is needed. | | Built in the Paper demo and seen in a client. Smoothness is unjudged. |
 | Pose | Worked out by the game (decision 7). | | Built in the Paper demo. |
 | Fight | Fights what attacks it or its owner. | | Built in the Paper demo. Three fixes and the shield await a look in a client. |
-| Sleep | In a nearby empty bed, or on the floor next to the owner's bed while it is in use. | | Not built. Only the lying-down pose exists. |
+| Sleep | In a nearby empty bed, or on the floor next to the owner's bed while it is in use. | | Built in the Paper demo on 2026-12-03. Where it lies and the bed's state are Tested headless. How it looks is not yet seen in a client. |
 | Eat | The item is shown being used, then is consumed from the inventory. | Hunger that runs down with movement and actions, as a player's hunger bar does. Consumables give their benefits. | The V1 part is Tested headless on Paper, and not yet seen in a client. |
 | Craft | | At a crafting table, for requested or needed items. | Not started. |
 | Gather, farm, task | | Starts here. | Not started. |
+
+All four V1 behaviours are now built in the Paper demo. V1 as section 8 defines it needs more than these: the AI side has not been started, and NeoForge has no demo.
 
 Hold and guard (B-05) are not in the list as the owner gave it. Hold is built in the demo. Whether guard belongs in V1 is Open (section 10).
 
@@ -258,7 +260,7 @@ Each activity is one small class with a `tick()` that the game calls 20 times a 
 
 | Mob group | Examples | NeoForge | Paper | Status |
 |---|---|---|---|---|
-| Goal-based hunters, about 17 hostile classes plus their subclasses | Zombie, skeleton, creeper, spider, witch, pillager, vindicator, evoker, ravager, drowned, blaze, ghast, slime, vex | Add vanilla's own `NearestAttackableTargetGoal` to the mob's `targetSelector`. NeoForge makes that field public. | Add a Hallonia goal through the public `MobGoals` API, which calls `setTarget`. | Tested for 14 types. On both platforms 12 passed every run; the blaze and the vex targeted every run but did not always land a hit inside the arena (on Paper each missed 1 run in 7). Slimes target a companion but cannot damage it: their contact damage applies only to players and iron golems, so the plugin has to deal it. Ghast is unchecked. |
+| Goal-based hunters, about 17 hostile classes plus their subclasses | Zombie, skeleton, creeper, spider, witch, pillager, vindicator, evoker, ravager, drowned, blaze, ghast, slime, vex | Add vanilla's own `NearestAttackableTargetGoal` to the mob's `targetSelector`. NeoForge makes that field public. | Add a Hallonia goal through the public `MobGoals` API, which calls `setTarget`. | Tested for 14 types. On both platforms 12 passed every run; the blaze and the vex targeted every run but did not always land a hit inside the arena (on Paper each missed 1 run in 7). Slimes target a companion but cannot damage it: their contact damage applies only to players and iron golems, so Hallonia has to deal it. The Paper spike does (Tested for a slime, 2026-12-03; magma cube unchecked). Ghast is unchecked. |
 | Brain-based hunters that accept a set target | Piglin, piglin brute, hoglin | Set the mob's anger or attack-target memory, which is public vanilla code. Passed in the spike for piglin and hoglin. | The public anger memory works for the piglin (passed in the spike). The hoglin has no public route: `setTarget` is cleared (failed in the spike). | Hoglin is a gap on Paper |
 | Brain-based hunters hard-coded to players | Breeze, creaking | Not possible without changing game classes (spike result). | Same | Gap |
 | Warden | | Raise its anger and set its target with its own public methods. Passed in the spike. | `Warden#setAnger`. Passed in the spike. | Passed on both |
@@ -325,7 +327,7 @@ The owner's direction is that a companion looks like a player, operates like a v
 | Weapon damage from the held item | Yes, once the attribute is added. A mannequin has no attack-damage attribute by default. Tested on both: 2.0 bare-handed, 7.0 with an iron sword. | Add the attribute with `EntityAttributeModificationEvent` | `registerAttribute` |
 | Trade or exchange screen | Yes. `Merchant` is separate from the villager entity. | Implement vanilla `Merchant` | `Bukkit.createMerchant` |
 | Mobs targeting | Yes | Section 6.4 | Section 6.4 |
-| Sleeping in a bed | Yes (Hypothesis). The sleeping pose is valid for a mannequin and `startSleeping` is on every living entity. | Vanilla method | `setPose` |
+| Sleeping in a bed | Yes. The sleeping pose is valid for a mannequin and `startSleeping` is on every living entity. Paper has no public sleep call for a mannequin, so its adapter places the body as the game places a sleeping player and marks the bed occupied (Tested headless on Paper, 2026-12-03; not seen in a client). | Vanilla method | `setPose` |
 | Villager brain: sensors, memories, activities, schedule | Only by replacing the mannequin's own brain. Vanilla sensors write to the entity's own protected `brain` field, so a brain held beside the entity stays empty (spike result). See below. | Needs an access transformer to replace the field | Needs internals |
 | Villager behaviours | About half. Of the 71 builder-style behaviours, 38 accept any living entity, 26 need a mob and 7 need a villager. Walking to a target and melee are among those that need a mob. | As above | Not in the public API |
 | Villager sensors | 10 of 17 accept any living entity. | As above | Not in the public API |
@@ -442,6 +444,7 @@ If spike 4 fails, the mannequin body cannot meet the mob requirement and option 
 7. **Epic 0:** does it gate the other epics (decision 1 in the requirements)?
 8. **Healing in V1:** decision 11 says V1 eating shows the item and consumes it, and hunger comes in V2. The game restores nothing when a companion eats. Does eating restore health in V1? The demo's placeholder is one health point per point of the food's nutrition. Recommended: keep it for V1 as it is, because without it a V1 companion has no way to recover, and replace it with hunger-driven healing in V2. The swap is about 5 lines of the eating code (estimate), and since V1 is internal (decision 13) nobody outside sees the healing pace change.
 9. **Guard:** B-05 lists guard beside follow and hold, and it is not in the owner's V1 list (section 4.1). V1 or later?
+10. **Return after death:** where and when does a companion come back? The demo's placeholder: beside its owner, 5 seconds after dying or later, once its owner is alive and no monster is within 10 blocks of them.
 
 The 12 decisions in section 12 of the requirements are still open.
 

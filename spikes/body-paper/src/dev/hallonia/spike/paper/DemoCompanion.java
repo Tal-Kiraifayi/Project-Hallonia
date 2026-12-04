@@ -7,16 +7,20 @@ import java.util.Objects;
 import java.util.logging.Logger;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Location;
+import org.bukkit.Tag;
 import org.bukkit.attribute.Attribute;
+import org.bukkit.block.Block;
 import org.bukkit.damage.DamageSource;
 import org.bukkit.damage.DamageType;
+import org.bukkit.entity.Enemy;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Pose;
 
 /**
- * One companion for the visual demo: a mannequin that follows its owner, fights back and carries a pack.
+ * One companion for the visual demo: a mannequin that follows its owner, fights back, eats, sleeps when
+ * its owner does, and carries a pack.
  * The body is never saved with the world; it exists only while this object does. What it does is written
  * to the server log, so a fight can be checked without a screenshot.
  */
@@ -30,12 +34,14 @@ final class DemoCompanion {
     private static final double LEASH = 16.0;
     private static final int TICKS_BETWEEN_STRIKES = 12;
     private static final int RESPAWN_TICKS = 100;
+    private static final double RETURN_CLEARANCE = 10.0;
     private static final double SPAWN_DISTANCE = 2.0;
 
     private final Player owner;
     private final Logger log;
     private final CompanionPack pack = new CompanionPack(NAME);
     private final Meal meal = new Meal(pack, this::say);
+    private final Sleep sleep = new Sleep(this::say);
     private ResolvableProfile skin = Skins.builtIn(Skins.DEFAULT_BUILT_IN);
     private Order order = Order.FOLLOW;
     private Mannequin body;
@@ -45,6 +51,7 @@ final class DemoCompanion {
     private double lastHealth;
     private int strikeCooldown;
     private int respawnCountdown;
+    private boolean returnDelayed;
 
     DemoCompanion(Player owner, Logger log) {
         this.owner = owner;
@@ -89,6 +96,7 @@ final class DemoCompanion {
     }
 
     void remove() {
+        sleep.wake(body);
         body.remove();
     }
 
@@ -99,17 +107,33 @@ final class DemoCompanion {
         }
         strikeCooldown = Math.max(0, strikeCooldown - 1);
         noteDamageTaken();
+        CubeMobTouch.tick(body);
         Mob attacker = ownerWithinLeash() ? nearestAttacker() : null;
         noteOpponent(attacker);
         if (attacker != null) {
             meal.interrupt(body);
+            sleep.wake(body);
             engage(attacker);
         } else {
             ShieldArm.lower(body);
-            followOrHold();
-            meal.tick(body);
+            restOrFollow();
         }
         updatePose(attacker != null);
+    }
+
+    /**
+     * With nothing to fight: while its owner is in bed and it is following, it goes to sleep too.
+     * Otherwise it follows or holds, and eats if it is hurt. On hold it stays at its post, awake.
+     */
+    private void restOrFollow() {
+        Block ownerBed = owner.getLocation().getBlock();
+        if (order == Order.FOLLOW && owner.isSleeping() && ownerWithinLeash() && Tag.BEDS.isTagged(ownerBed.getType())) {
+            sleep.tick(body, steering, ownerBed);
+            return;
+        }
+        sleep.wake(body);
+        followOrHold();
+        meal.tick(body);
     }
 
     private void followOrHold() {
@@ -122,8 +146,8 @@ final class DemoCompanion {
 
     /**
      * The pose follows from what the companion is doing, so nobody has to set it: upright in a fight,
-     * crouched while its owner sneaks, upright otherwise. A pose asked for by command is dropped as soon
-     * as the companion has to walk or fight.
+     * lying down while asleep, crouched while its owner sneaks, upright otherwise. A pose asked for by
+     * command is dropped as soon as the companion has to walk or fight.
      */
     private void updatePose(boolean fighting) {
         if (fighting || steering.isWalking()) {
@@ -139,6 +163,9 @@ final class DemoCompanion {
     private Pose poseFor(boolean fighting) {
         if (fighting) {
             return Pose.STANDING;
+        }
+        if (sleep.isAsleep()) {
+            return Pose.SLEEPING;
         }
         if (askedPose != null) {
             return askedPose;
@@ -226,17 +253,34 @@ final class DemoCompanion {
                 .orElse(null);
     }
 
+    /**
+     * It comes back beside its owner 5 seconds after dying, or later: not while its owner is dead, and not
+     * while a monster is close enough to put it straight back into the fight that killed it.
+     */
     private void waitThenRespawn() {
         if (respawnCountdown == 0) {
             respawnCountdown = RESPAWN_TICKS;
+            returnDelayed = false;
+            sleep.wake(body);
             say("killed");
-            owner.sendMessage(Component.text(NAME + " was killed and will be back in 5 seconds."));
+            owner.sendMessage(Component.text(NAME + " was killed. It comes back after 5 seconds, once no monster is within "
+                    + (int) RETURN_CLEARANCE + " blocks of you."));
             return;
         }
-        respawnCountdown--;
-        if (respawnCountdown == 0) {
+        if (respawnCountdown > 1) {
+            respawnCountdown--;
+        } else if (safeToReturn()) {
+            respawnCountdown = 0;
             spawnBody();
+        } else if (!returnDelayed) {
+            returnDelayed = true;
+            say("return delayed: its owner is dead or a monster is near");
         }
+    }
+
+    private boolean safeToReturn() {
+        return !owner.isDead() && owner.getNearbyEntities(RETURN_CLEARANCE, RETURN_CLEARANCE, RETURN_CLEARANCE).stream()
+                .noneMatch(near -> near instanceof Enemy && !near.isDead());
     }
 
     private void spawnBody() {
