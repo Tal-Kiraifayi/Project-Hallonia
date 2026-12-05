@@ -51,9 +51,17 @@ public final class BreakTime {
         return speed / hardness / (toolDropsIt ? RIGHT_TOOL_DIVISOR : WRONG_TOOL_DIVISOR);
     }
 
-    /** True if hitting does this block no damage, so that no number of ticks would break it. */
+    /**
+     * The least damage a tick that still breaks a block: a millionth, which is more than thirteen hours of
+     * hitting. Below it the block counts as unbreakable. The sum is kept in single precision, and an
+     * addition smaller than about 3 hundred-millionths no longer changes a sum near 1, so far smaller
+     * damage would never add up at all.
+     */
+    private static final float LEAST_DAMAGE = 1.0E-6F;
+
+    /** True if hitting does this block no damage to speak of, so that no number of ticks would break it. */
     public static boolean cannotBreak(float damagePerTick) {
-        return damagePerTick <= 0.0F;
+        return !(damagePerTick >= LEAST_DAMAGE);
     }
 
     /** True if the block breaks on the tick the hand starts on it. */

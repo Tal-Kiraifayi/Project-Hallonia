@@ -53,6 +53,44 @@ class ProblemsTest(unittest.TestCase):
         self.assertEqual(problems_for(plain="MAYBE", gap="FAIL", shaky="PASS"),
                          ["plain: result 'MAYBE' is neither PASS nor FAIL"])
 
+    def test_a_known_gap_that_threw_is_a_problem_and_not_its_expected_failure(self):
+        self.assertEqual(problems_for(plain="PASS", gap="ERROR", shaky="PASS"),
+                         ["gap: the check itself threw; see its detail in the results"])
+
+    def test_a_shaky_check_that_threw_is_a_problem(self):
+        self.assertEqual(problems_for(plain="PASS", gap="FAIL", shaky="ERROR"),
+                         ["shaky: the check itself threw; see its detail in the results"])
+
+
+class RepeatedIdTest(unittest.TestCase):
+    TWICE = HEADER + "\nplain\tFAIL\tc\td\ngap\tFAIL\tc\td\nshaky\tPASS\tc\td\nplain\tPASS\tc\td"
+
+    def test_an_id_that_is_there_twice_is_named(self):
+        self.assertEqual(check_results.repeated_ids(self.TWICE), ["plain"])
+
+    def test_a_later_pass_does_not_hide_an_earlier_failure(self):
+        total, expected = check_results.read_expected(EXPECTED)
+        found = check_results.problems(check_results.read_results(self.TWICE), total, expected,
+                                       check_results.repeated_ids(self.TWICE))
+        self.assertEqual(found, ["plain: is in the results more than once"])
+
+
+class OptionalCheckTest(unittest.TestCase):
+    EXPECTED_WITH_OPTIONAL = EXPECTED + "slow\tOPTIONAL\ttakes minutes\n"
+
+    def problems_for(self, **outcomes):
+        total, expected = check_results.read_expected(self.EXPECTED_WITH_OPTIONAL)
+        return check_results.problems(check_results.read_results(results(**outcomes)), total, expected)
+
+    def test_an_optional_check_may_be_left_out(self):
+        self.assertEqual(self.problems_for(plain="PASS", gap="FAIL", shaky="PASS"), [])
+
+    def test_an_optional_check_that_runs_is_not_counted_in_the_total(self):
+        self.assertEqual(self.problems_for(plain="PASS", gap="FAIL", shaky="PASS", slow="PASS"), [])
+
+    def test_an_optional_check_that_runs_must_pass(self):
+        self.assertEqual(self.problems_for(plain="PASS", gap="FAIL", shaky="PASS", slow="FAIL"), ["slow: failed"])
+
 
 class ExpectedFileTest(unittest.TestCase):
     def test_a_line_it_cannot_read_is_an_error_and_not_skipped(self):

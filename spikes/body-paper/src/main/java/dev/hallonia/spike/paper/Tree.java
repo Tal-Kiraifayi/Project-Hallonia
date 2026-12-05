@@ -29,7 +29,9 @@ import org.bukkit.block.data.type.Leaves;
  * only where grown leaves are close. So a wall, a fence post or a house of the same logs that touches the
  * trunk below its crown is not part of the tree and is left standing.
  *
- * <p>Known limits: logs someone built in among a tree's grown leaves still count as part of it. A branch
+ * <p>Known limits: logs someone built in among a tree's grown leaves still count as part of it. A post or
+ * wall of logs standing on soil within 2 blocks of a tree's grown leaves, and no more than 4 below them,
+ * is taken for a tree of its own, since a low leaf near its top is all that tells a tree from a build. A branch
  * that leaves a straight trunk below the crown is left standing. A trunk four logs wide is seen as four
  * trees, one for each log of its foot, felled one after another; whether the four saplings then grow back
  * as one tree has not been tried.
@@ -181,11 +183,15 @@ record Tree(Block foot, Material trunk, List<Block> logs) {
 
     /**
      * True if the log one step away in this direction is the tree growing on: the log straight above, a log
-     * diagonally above where the trunk does not go straight up, or any neighbour inside the crown.
+     * diagonally above where the trunk leans, or any neighbour inside the crown.
+     *
+     * <p>A trunk leans where it has no log straight above and the log diagonally above has none under it. The
+     * second half matters: the top of a wall beside a taller trunk also has nothing above it, but the trunk
+     * log diagonally above stands on the trunk's own log, so it is another column and not this one leaning.
      */
     private static boolean growsOn(int dx, int dy, int dz, boolean trunkGoesStraightUp, Block next) {
         boolean straightUp = dy == 1 && dx == 0 && dz == 0;
-        boolean leaning = dy == 1 && !trunkGoesStraightUp;
+        boolean leaning = dy == 1 && !trunkGoesStraightUp && next.getRelative(0, -1, 0).getType() != next.getType();
         return straightUp || leaning || isInCrown(next);
     }
 

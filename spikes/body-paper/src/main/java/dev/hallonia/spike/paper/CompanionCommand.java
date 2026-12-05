@@ -86,7 +86,14 @@ final class CompanionCommand implements TabExecutor {
             }
             case "pack" -> player.openInventory(companion.pack().getInventory());
             case "trade" -> requests.open(player, companion);
-            case "mob" -> spawnMob(player, argument);
+            case "mob" -> {
+                // It switches the world off peaceful, for everyone on the server, so it takes an operator.
+                if (player.isOp()) {
+                    spawnMob(player, argument);
+                } else {
+                    player.sendMessage(Component.text("Only an operator can spawn a mob: it changes the difficulty for everyone."));
+                }
+            }
             default -> runBehaviourCommand(player, companion, args);
         }
         return true;

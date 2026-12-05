@@ -28,6 +28,10 @@ That one command builds the three layers, runs the core's unit tests, puts the p
 
 The server's own output of a headless run is in `build/headless-server.log`.
 
+**The plugin does nothing until it is told which mode.** `-Dhallonia.spike.mode=checks` runs the checks, and the Gradle task passes it. `-Dhallonia.spike.mode=demo` starts the [visual demo](#visual-demo). With anything else, or nothing, it logs `SPIKE|not started` with the reason and touches no world: the checks build their arenas in the first world and stop the server, so they never run unasked.
+
+`./gradlew headlessChecks -Plong` adds the one check that takes seven and a half minutes (45 spruce logs to charcoal).
+
 **A second checkout.** In a git worktree, `bash copy-server.sh <an existing server folder> <port>` copies a working `server/` folder into it and gives it a port of its own. Builds and runs there then leave the first folder alone, so a demo server can stay up while the checks run elsewhere.
 
 **Other tests, no server needed:** `python ../test_check_results.py`, `python ../test_platform_notes.py`, and in `test-world/`, `python test_town_report.py` and `python test_town_datapack.py`.
@@ -44,7 +48,7 @@ Settings files (the `server/` folder is not in git):
 
 ## Results
 
-113 checks; 109 pass in a clean run, and the other 4 are known gaps. Runs 10 to 13, 15, 16 and 18 to 20 were clean runs. Runs 19 and 20 (2026-12-04, build `64c1f4f`) added 10 checks with the fixes for nine defects a review of the code found (see [Review fixes](#review-fixes)). Between the two, the checks were run once against the code as it was before, for the six files where that still compiles: 7 of the 10 failed there, each on the defect it was written for. On the same day the code was restructured with behaviour unchanged (see [Structure fixes](#structure-fixes)): 14 more runs, all through the one command. Run 13 (2026-12-04) added `demo_errand` and was the first run in a second checkout, on its own port, with the demo server up. Runs 14 and 15 (2026-12-04) were the first with the three V2 behaviours together, which added 51 checks. Run 14 failed one of them, `gather_game_grown_tree`: it gave up on two of the four logs (see [Gathering](#gathering)). That was fixed, with two more checks, and runs 16 to 18 passed every V2 check; run 17 failed only the blaze, which fails about one run in ten. Before they were put together, each behaviour passed all of its own checks on its own branch: hunger on 2 runs, crafting on its runs, gathering on 4. The first 32 ran twelve times, `follow_over_wall` nine times and `demo_body` eight, each with the same result every time except two: the blaze failed in runs 7 and 9 and the vex in run 6 (targeted at tick 1, but no hit landed in time). `pack_worn_row` ran seven times: it failed the first on a bug in the pack code, and has passed since. The four item-use checks ran five times (runs 8 to 12) and `demo_meal` four times, with the same results. The two sleep checks and `slime_touch_damage` ran three times (runs 10 to 12). Run 11 was on the build from `605a194`. The six stand-in owner checks ran once (run 12).
+119 checks; 115 pass in a clean run, and the other 4 are known gaps. (113 until 2026-12-04, when two stand-in player checks and four checks from the [adversarial review](#adversarial-review) were added; the run history below gives the count of its day.) Runs 10 to 13, 15, 16 and 18 to 20 were clean runs. Runs 19 and 20 (2026-12-04, build `64c1f4f`) added 10 checks with the fixes for nine defects a review of the code found (see [Review fixes](#review-fixes)). Between the two, the checks were run once against the code as it was before, for the six files where that still compiles: 7 of the 10 failed there, each on the defect it was written for. On the same day the code was restructured with behaviour unchanged (see [Structure fixes](#structure-fixes)): 14 more runs, all through the one command. Run 13 (2026-12-04) added `demo_errand` and was the first run in a second checkout, on its own port, with the demo server up. Runs 14 and 15 (2026-12-04) were the first with the three V2 behaviours together, which added 51 checks. Run 14 failed one of them, `gather_game_grown_tree`: it gave up on two of the four logs (see [Gathering](#gathering)). That was fixed, with two more checks, and runs 16 to 18 passed every V2 check; run 17 failed only the blaze, which fails about one run in ten. Before they were put together, each behaviour passed all of its own checks on its own branch: hunger on 2 runs, crafting on its runs, gathering on 4. The first 32 ran twelve times, `follow_over_wall` nine times and `demo_body` eight, each with the same result every time except two: the blaze failed in runs 7 and 9 and the vex in run 6 (targeted at tick 1, but no hit landed in time). `pack_worn_row` ran seven times: it failed the first on a bug in the pack code, and has passed since. The four item-use checks ran five times (runs 8 to 12) and `demo_meal` four times, with the same results. The two sleep checks and `slime_touch_damage` ran three times (runs 10 to 12). Run 11 was on the build from `605a194`. The six stand-in owner checks ran once (run 12).
 
 ### Mob targeting
 
@@ -116,6 +120,9 @@ The whole demo companion, ticked beside an owner that is not a player. The compa
 | `demo_safe_return` | PASS | Killed at tick 5. Still away at tick 150 with a monster 10 blocks or less from its owner, and it reported the delay once. Still away at tick 170 with its owner dead. Back 2.0 blocks from its owner by tick 173. Its owner was told once. | CMB-09, CMB-10 |
 | `demo_errand` | PASS | Given an errand that takes 10 ticks, it worked 10 ticks and reported it finished. Given a second one and a follow order 5 ticks later, it worked 5 ticks, put the errand away once and reported it ended early. | None yet |
 | `demo_tick_guard` | PASS | One of two ticked things threw on 3 ticks in a row: the other ticked 3 times and the trouble was reported once. After one clean tick and another throw it was reported again. No server needed. | None |
+| `demo_join_commands_quit` | PASS | Through the demo's own join, command and quit handlers, with a stand-in for the player. Joining gave a companion, operator rights and the greeting. No word, a wrong word, `hunger 6`, a wrong pose, `skin` with no name, `pack`, `trade`, `craft` and `kit` each did their job or answered. Tab completion offered `pose`, `sneaking` and `give`. `hold` kept it in place while its owner walked 12 blocks off, `follow` brought it, `pose sneaking` showed, `come` put it beside its owner. Quitting removed it. | None: these paths had no check before |
+| `demo_right_click_screens` | PASS | Through the demo's own click handler. A right-click on the companion opened the pack screen and was cancelled; the click's second event for the other hand and a click on another mannequin were left to the game; a sneaking right-click went to the request screen, which said it could make nothing from that pack | PCK-01, REQ-01 (the server side only) |
+| `demo_dead_body_does_no_work` | PASS | A slime's touch killed it in the middle of its tick: its errand was worked on 10 ticks before that and 0 ticks with a dead body | None |
 | `demo_operators_local_only` | PASS | Players are made operators with `server-ip` 127.0.0.1, 127.0.1.1, localhost or ::1, and not with an empty setting, 0.0.0.0, a LAN address or a public one | None |
 | `demo_pose_follows_owner` | PASS | Crouched while its owner sneaked and stood when they stopped. A sneaking pose asked for by command held for 9 idle ticks and ended when it walked after its owner. | POS-01, POS-03 |
 
@@ -123,7 +130,7 @@ Not covered by these: holding ground against a mob on hold (CMB-06), the leash (
 
 ### Hunger
 
-23 checks, all pass. Hunger is Hallonia's own model with a player's numbers (finding 12).
+24 checks, all pass. Hunger is Hallonia's own model with a player's numbers (finding 12).
 
 | Check | Result |
 |---|---|
@@ -148,6 +155,7 @@ Not covered by these: holding ground against a mob on hold (CMB-06), the leash (
 | `hunger_command` | The read line, set with and without saturation, give, and what was wrong plus the forms line for a wrong word |
 | `hunger_command_refuses` | A saturation of NaN, Infinity or -1 and a word in place of a number: each refused with what was wrong, food 17 and saturation 2.5 unchanged after all five |
 | `hunger_meal_cut_short_midway` | 2 golden apples, a fight cuts in 10 ticks into the meal: 1 apple in the pack while it ate, 2 afterwards, no food and no Regeneration, "stopped eating" |
+| `hunger_meal_ends_when_dressed` | Dressed from its pack 10 ticks into a meal, with nothing in the pack's main-hand slot: the meal stopped, the bread went back (8 again), no food added |
 | `hunger_meal_cut_short_at_end` | The same with the fight on the tick the game finished the meal (tick 32): 1 apple left, food 10 to 14, Regeneration on, "ate golden_apple" |
 | `gather_costs_hunger` | Felling a 3-log tree: 3 blocks broken, 0.0150 exhaustion charged, a player's 0.005 a block |
 
@@ -155,7 +163,7 @@ Not checked on a live body: peaceful, and starvation on easy and hard. Every che
 
 ### Crafting and smelting
 
-16 checks, all pass. The game does the work: its own recipes, a real crafting table and a real furnace already in the world.
+17 checks, all pass. The game does the work: its own recipes, a real crafting table and a real furnace already in the world.
 
 | Check | Result |
 |---|---|
@@ -174,6 +182,7 @@ Not checked on a live body: peaceful, and starvation on easy and hard. Every che
 | `smelt_single_log` | 1 log, a furnace: refused, the log still a log, nothing left in the furnace |
 | `request_menu` | Pack 2 oak logs, owner carrying 1 coal and 1 stick. The list a client would be sent: `4 oak_planks for 1 oak_log`, `2 charcoal for 2 oak_log`, `4 torch for 1 coal + 1 stick`. Choosing the planks line made 4 planks. With the price in the trade slots, a click on the result moved the price to the pack and made 4 torches. |
 | `request_hand_over_needs_room` | Every slot full, one of them with a single plain oak plank. A named oak plank handed over for sticks: refused with "Ranger has no room in its pack for 1 oak_planks. Nothing was taken.", the plank still in the trade slot with its name, the pack as it was. With one slot freed: accepted, and the plank is in the pack with its name. |
+| `request_choice_off_the_list` | A list of 2 lines: choosing line -1, line 2 or the largest number starts nothing and throws nothing; line 0 is an errand |
 | `request_list_rules` | A recipe with three kinds of ingredient shows all three in the tooltip. At most two kinds can be handed over, and only with room in the pack. |
 
 One more check is opt-in because it takes seven and a half minutes (`-Dhallonia.spike.long=true`): the owner's own example. It passed once: 45 spruce logs gave 44 charcoal, fuelled by 1 plank and then 6 charcoal, leaving 38 charcoal and 3 planks.
@@ -182,7 +191,7 @@ Not run at all: a click on the request screen. A trade view needs a player, and 
 
 ### Gathering
 
-22 checks. The first 18 pass on runs 16 to 20, and the four added with the review fixes on runs 19 and 20. On run 14 `gather_game_grown_tree` failed: the companion went for the nearest drop first, spent its one 4-second allowance breaking leaves to reach a stick, and then wrote off the logs still lying at the trunk. It now fetches logs first and gives up on one drop at a time. The gathering session ran the fixed check 80 times with leaf decay 20 times faster: 80 passes.
+23 checks. The first 18 pass on runs 16 to 20, and the four added with the review fixes on runs 19 and 20. `gather_leaves_wall_on_soil` came with the adversarial review. On run 14 `gather_game_grown_tree` failed: the companion went for the nearest drop first, spent its one 4-second allowance breaking leaves to reach a stick, and then wrote off the logs still lying at the trunk. It now fetches logs first and gives up on one drop at a time. The gathering session ran the fixed check 80 times with leaf decay 20 times faster: 80 passes.
 
 | Check | Result |
 |---|---|
@@ -202,6 +211,7 @@ Not run at all: a click on the request screen. A trade view needs a player, and 
 | `gather_drop_on_leaf` | A stick resting on a leaf within reach: that one leaf broken, the stick picked up |
 | `gather_asks_before_block_change` | 4 entity-change-block events; 0 block-break, block-destroy or block-drop-item events; the tree whose event a listener cancelled was skipped |
 | `gather_leaves_log_wall` | A 4-log oak with a wall of 6 oak logs against its foot and one log on the trunk's corner, asked for 11 logs: the 4 trunk logs felled, 7 of 7 built logs standing, "no tree in range" |
+| `gather_leaves_wall_on_soil` | A 2-high wall of oak logs on soil, nearer than an 8-log oak and touching it corner to corner: 2 of 2 wall logs standing, the oak cut from its own foot (7 logs, 1 left out of reach) |
 | `gather_leaves_strangers_drop` | 3 spruce logs thrown by someone else and a stick thrown by its owner beside a 2-log oak, asked for 2 logs: the spruce logs left lying and not counted, the stick and its own 2 oak logs in the pack |
 | `break_unbreakable_refused` | Its hand sent at bedrock: refused on the first tick, no hunger charged, hand free again |
 | `break_block_put_back` | Its hand sent at an oak log that a listener puts back while the game removes it: refused after 62 ticks, no "broke" line, no hunger charged |
@@ -243,7 +253,7 @@ The same review found six gaps in how the code is put together. Build `3911429` 
 | The shared core existed by comment only (A1, S5, C8) | One package and one source tree. Nothing stopped a rule from importing a game class. Production code used a constant and a helper that lived in the check code. | `core` is a Gradle project of its own, compiled with nothing on its classpath: 16 classes, 968 lines. Three layers, each compiled against the ones before it. The 5 uses of check code from production are gone. The ports still carry Paper types: [decision 1](../../docs/decisions/0001-core-module-now-port-types-later.md). |
 | Four classes with several jobs each (S1, C10) | `DemoCompanion` 438 lines, `GatherWood` 424, `DemoMode` 369, `Checks.java` 1,276 | 238, 210, 121 and 73. The largest production class is now `SmeltErrand` at 265 lines; no production method is longer than 30 lines. |
 | The same idea written more than once (C12) | The leash distance twice, the pack's slot count in three places, walking, collecting, replanting and the stop report copied in both gathering errands, the check harness in both spikes | One of each constant. The gathering errands share [WalkToSpot.java](src/main/java/dev/hallonia/spike/paper/WalkToSpot.java), [NearbyDrops.java](src/main/java/dev/hallonia/spike/paper/NearbyDrops.java), [Planting.java](src/main/java/dev/hallonia/spike/paper/Planting.java) and [GatherStop.java](src/main/java/dev/hallonia/spike/paper/GatherStop.java). Left apart on purpose: see below. |
-| Pure logic tested only inside a live server (C9, P2) | No unit test | 278 JUnit tests of the core, under a second, no server. 69 tests of the four Python scripts. Writing them found one defect: the request list offered an item twice when the pack could smelt it and the owner could help craft it. Fixed. |
+| Pure logic tested only inside a live server (C9, P2) | No unit test | 280 JUnit tests of the core, under a second, no server. 78 tests of the four Python scripts. Writing them found one defect: the request list offered an item twice when the pack could smelt it and the owner could help craft it. Fixed. |
 | No one command, no CI, exit 0 whatever happened (C15) | A hand-written `javac` script, then the server by hand; a failed check did not fail anything | `./gradlew check headlessChecks` ends in `AS EXPECTED` or fails. CI builds and runs the unit tests on every pull request: [decision 3](../../docs/decisions/0003-server-checks-stay-out-of-ci.md). The NeoForge spike has the same command, runs on 26.3 too, and shares 23 check ids with this spike. |
 | No record of which standard is followed where (comply or explain) | None | The [alignment table](../../docs/standards-alignment.md) and three [decision records](../../docs/decisions/) |
 
@@ -263,11 +273,45 @@ The same review found six gaps in how the code is put together. Build `3911429` 
 **Still open:**
 
 - The ports in plain types, and with them the recipe book's static instance (decision 1).
-- The request screen's and the pack screen's event handlers have no check: they need a player.
+- From the adversarial review, left as they are with the reason beside the code: items dropped by a block that something puts back (5), merged item stacks and who threw them (6), an offer for a named item left off a full pack's list (10), a check swapped for another at the same count (14), and that a log was truly out of reach in `gather_stops_pack_full` (16).
+- The pack screen's click, drag and close handlers and the request screen's two click handlers have no check: each needs a player's open inventory view. Join, the `/companion` words, quit and the right-click that opens the screens are checked since 2026-12-04 with a stand-in player ([StandInPlayer.java](src/headless/java/dev/hallonia/spike/paper/StandInPlayer.java)). Not through that stand-in: `mob`, which changes the world's difficulty for every check, `swing`, and `skin own`.
 - Many checks still assert on the wording of log lines.
 - `GatherChecks.java` (about 1,600 lines) and `HungerChecks.java` (about 1,400) are large files of many small checks. They were not split.
-- `harvest_crops` failed once in about 40 runs on 2026-12-04, while several servers ran on this machine at once. Its detail was not kept. It has not failed in a run by itself.
+- A soak of 20 runs in a row on 2026-12-04 ended as expected 19 times. The one failure was `harvest_crops`, a third check that was too strict: a wheat plant the companion had just put back had grown a stage before the check looked, and the check asked for age 0 exactly. It now asks that the three plots were put back (younger than the plant left alone) and that the young one was left.
 - CI runs for the first time on the pull request that brings it in. The headless checks are not in CI.
+
+### Adversarial review
+
+On 2026-12-04 a second model family reviewed `main` (commit `d90b885`) with one brief: prove the claims wrong. It was Codex, run read-only, at the owner's suggestion, because the code and the claims were both written by Claude. It reported 22 findings. Each was checked against the code before anything was changed.
+
+**On the restructure it found no regression:** it compared the split classes with the files they replaced and found the order of effects and the gathering clocks unchanged. The defects it found were elsewhere.
+
+| # | Finding | Checked | What was done | Proof |
+|---|---|---|---|---|
+| 1 | The operator rule accepted any host name starting with 127, and the rights outlived the visit | True | The address has to be written out in full. Rights given on joining are taken back on quitting. A tunnel or proxy on the same machine cannot be seen: written beside the rule. | `demo_operators_local_only` (11 refused, 5 accepted), `demo_join_commands_quit` |
+| 2 | Any mode but exactly `demo`, a typing slip included, ran the checks: arenas built in the first world, then the server stopped | True | The checks run only for `mode=checks`. Anything else does nothing. | Started with no mode and with `Demo`: `SPIKE|not started`, no world touched |
+| 3 | `/companion mob` changed the difficulty for everyone and needed no rights | True | Operators only | `demo_join_commands_quit` |
+| 4 | CI did not compile the check layer or build the jar, though its step said "three layers" | True | `check` depends on the jar | `gradlew check --dry-run` lists `compileHeadlessJava` and `jar` |
+| 5 | A block that something puts back has still dropped its items | True, and not ours to close | Written beside the code as a known limit | None |
+| 6 | Item stacks that merge take the thrower of the larger one, so a stranger's few logs can be taken, or the companion's own left | True by reading the game's rule, not tried | Written beside the code as a known limit, both ways round | None |
+| 7 | The top of a wall beside a taller trunk passed for the lower part of a leaning trunk, so the wall was felled | True, reproduced | A trunk leans only where the log diagonally above has no log under it | `gather_leaves_wall_on_soil`: fails without the fix (0 of 2 wall logs left) |
+| 8 | Dressing the body during a meal, with an empty main-hand slot, counted the meal as eaten | True, reproduced | Dressing stops a meal first | `hunger_meal_ends_when_dressed`: fails without the fix (bread lost) |
+| 9 | A body killed by a slime's touch went on working for the rest of that tick | True, reproduced. Older than the restructure. | The tick ends there | `demo_dead_body_does_no_work`: fails without the fix (1 tick of work with a dead body) |
+| 10 | An offer that needs a named item can be left off the list when the pack is full | True | Written beside the code as a known limit. Nothing is lost by it. | None |
+| 11 | A line number from the client outside the list threw in the event handler | True | A line that is not on the list is nothing | `request_choice_off_the_list` |
+| 12 | A check that threw was written as FAIL, which a known gap is expected to be | True | A check that threw is written as ERROR, on both platforms, and the verdict never accepts it | 2 tests of the verdict |
+| 13 | If the old results file could not be deleted, it could be judged as this run's | True | The task fails if it cannot delete it | Not tried: needs a file that cannot be deleted |
+| 14 | A check id that appears twice hides the earlier result. A check swapped for another at the same count is not noticed. | True | The first is fixed: a repeated id fails the verdict. The second is left: the count catches a check added or dropped, and a renamed one shows in the diff of the check's own file. | 2 tests of the verdict |
+| 15 | The documented long check could not be run through the one command | True | `-Plong` passes it on, and the expected results list it as optional | 3 tests of the verdict. The long run itself was not made. |
+| 16 | `gather_stops_pack_full` took the companion's word that a log was out of reach, and counted items of any kind | Partly | It now counts oak logs. That the log was truly out of reach is still the companion's word: left open. | The check |
+| 17 | `gather_drop_on_leaf` could pass with the placed stick lost, if the leaf dropped another | True | The placed stick has a name, and that stick has to be in the pack | The check |
+| 18 | The loosening of `harvest_crops` had no evidence behind it | True of what was on `main` | The soak gave the evidence: ages `[1, 0, 0, 3]` on the failing run, a replanted plant one stage on. Only the age assertion was changed. | The soak, run 5 |
+| 19 | The test-town report matched answers to questions by their place, so one missing and one doubled answer could still pass | True | Each test's result is stored under its own name and read back | 12 tests, and a trial world built end to end |
+| 20 | The NeoForge wrapper was not marked executable | True | Marked | `git ls-tree` |
+| 21 | `BreakTime.ticks` never returns for damage too small to add up in single precision | True | Damage below a millionth a tick counts as unbreakable | 3 unit tests |
+| 22 | The build stamp called a build clean when it held a new, untracked file | True | The stamp says dirty for any changed or new file git does not ignore | Seen: `0.0.1+6073f04-dirty` with only new files |
+
+It also corrected two numbers on this page: the Python tests were 70, not 69 (78 now), and what CI built.
 
 ## Findings
 
@@ -402,7 +446,8 @@ The cases to check by hand, with steps, expected results and the result from eac
 | [Owner.java](src/main/java/dev/hallonia/spike/paper/Owner.java), [PlayerOwner.java](src/main/java/dev/hallonia/spike/paper/PlayerOwner.java) | What a companion needs to know about its owner, and a real player as one |
 | [Errand.java](src/main/java/dev/hallonia/spike/paper/Errand.java), [Worker.java](src/main/java/dev/hallonia/spike/paper/Worker.java) | Work a companion does on its own (gathering, crafting, a task), and what such work is handed: body, steering, pack, owner, log. One errand at a time. A fight, a meal or its owner's bedtime pauses it; an order or its death ends it. |
 | [Subcommand.java](src/main/java/dev/hallonia/spike/paper/Subcommand.java) | One word after `/companion` in a file of its own. `HungerCommand`, `CraftCommand`, `SmeltCommand` and `GatherCommand` are the four so far. |
-| [DemoChecks.java](src/headless/java/dev/hallonia/spike/paper/DemoChecks.java) | The seven checks that run the whole companion with a stand-in owner, and two that need no companion: the tick guard and the operator rule |
+| [DemoChecks.java](src/headless/java/dev/hallonia/spike/paper/DemoChecks.java) | The seven checks that run the whole companion with a stand-in owner, two that need no companion (the tick guard and the operator rule), and two that run the demo's own handlers with a stand-in player |
+| [StandInPlayer.java](src/headless/java/dev/hallonia/spike/paper/StandInPlayer.java) | A player with no client behind it: answers who, where and sneaking, and writes down the chat lines, screens and operator rights the handlers give it |
 | [StandInOwner.java](src/headless/java/dev/hallonia/spike/paper/StandInOwner.java), [ScriptedCompanionCheck.java](src/headless/java/dev/hallonia/spike/paper/ScriptedCompanionCheck.java) | The stand-in owner, and the base for any check that ticks a whole companion beside one. `HungerChecks`, `CraftChecks` and `GatherChecks` build on it. |
 | [DemoMode.java](src/main/java/dev/hallonia/spike/paper/DemoMode.java) | Who has which companion: join, quit, the tick, the operator rule |
 | [CompanionCommand.java](src/main/java/dev/hallonia/spike/paper/CompanionCommand.java), [PackScreens.java](src/main/java/dev/hallonia/spike/paper/PackScreens.java), [MobHunting.java](src/main/java/dev/hallonia/spike/paper/MobHunting.java), [CompanionRoster.java](src/main/java/dev/hallonia/spike/paper/CompanionRoster.java) | The `/companion` command, the pack and request screens' clicks, the hunting goal for hostile mobs, and the narrow view of the companions those three get |
@@ -420,7 +465,7 @@ The cases to check by hand, with steps, expected results and the result from eac
 | [Pickup.java](src/main/java/dev/hallonia/spike/paper/Pickup.java) | Picks up what lies within a player's pickup range |
 | [Tree.java](src/main/java/dev/hallonia/spike/paper/Tree.java), [GatherWood.java](src/main/java/dev/hallonia/spike/paper/GatherWood.java), [Crops.java](src/main/java/dev/hallonia/spike/paper/Crops.java), [HarvestCrops.java](src/main/java/dev/hallonia/spike/paper/HarvestCrops.java), [WorkArea.java](src/main/java/dev/hallonia/spike/paper/WorkArea.java) | What a tree and a ripe crop are, the two gathering errands, and how far from its owner a companion works |
 | [HungerCommand.java](src/main/java/dev/hallonia/spike/paper/HungerCommand.java), [CraftCommand.java](src/main/java/dev/hallonia/spike/paper/CraftCommand.java), [SmeltCommand.java](src/main/java/dev/hallonia/spike/paper/SmeltCommand.java), [GatherCommand.java](src/main/java/dev/hallonia/spike/paper/GatherCommand.java) | The `/companion hunger`, `craft`, `smelt` and `gather` commands |
-| [HungerChecks.java](src/headless/java/dev/hallonia/spike/paper/HungerChecks.java), [CraftChecks.java](src/headless/java/dev/hallonia/spike/paper/CraftChecks.java), [GatherChecks.java](src/headless/java/dev/hallonia/spike/paper/GatherChecks.java) | The 61 headless checks for the three behaviours |
+| [HungerChecks.java](src/headless/java/dev/hallonia/spike/paper/HungerChecks.java), [CraftChecks.java](src/headless/java/dev/hallonia/spike/paper/CraftChecks.java), [GatherChecks.java](src/headless/java/dev/hallonia/spike/paper/GatherChecks.java) | The 64 headless checks for the three behaviours |
 
 The body is spawned as "not persistent", so it is never saved with the world, and it is removed when its owner leaves or the plugin stops.
 

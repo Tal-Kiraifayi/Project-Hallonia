@@ -109,7 +109,12 @@ final class DemoCompanion {
         body.swingMainHand();
     }
 
+    /**
+     * Puts in its hands and on its body what the pack says. That would end a meal behind the meal's back, and
+     * with an empty main-hand slot the meal would be taken for eaten, so a meal is stopped first.
+     */
     void dress() {
+        meal.interrupt(body);
         pack.dress(body);
     }
 
@@ -145,6 +150,10 @@ final class DemoCompanion {
             return;
         }
         CubeMobTouch.tick(body);
+        if (body.isDead()) {
+            // A slime's touch can be the last hit. A dead body does no work; the next tick starts its return.
+            return;
+        }
         Mob attacker = ownerWithinLeash() ? fight.nearestAttacker(body) : null;
         fight.noteOpponent(attacker, body);
         if (attacker != null) {

@@ -29,9 +29,10 @@ import org.bukkit.util.BoundingBox;
  * stranger dropped beside it, and count it as gathered.
  *
  * <p>Known limit: the game merges stacks of one kind that lie close together, and the merged stack keeps
- * one thrower. Logs that drop beside logs of the same kind a stranger threw can so become the stranger's
- * and be left. Read from the game's item-merging rule, which compares who an item is reserved for and not
- * who threw it; not tried.
+ * the thrower of the larger one. Logs that drop beside more logs of the same kind a stranger threw become
+ * the stranger's and are left; a few logs a stranger threw beside a larger pile nobody threw become
+ * nobody's and are taken. Read from the game's item-merging rule, which compares who an item is reserved
+ * for and not who threw it; not tried.
  *
  * @platform.both item-pickup: The game picks items up for players, and for mobs through a helper that needs a
  *     mob, so a companion's pickup is Hallonia's code on both platforms.

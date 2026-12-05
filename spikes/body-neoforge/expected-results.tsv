@@ -2,7 +2,8 @@
 # total: how many checks a run has. A check that goes missing is then noticed.
 # FAIL:  a known gap. It fails every run; if it passes, take it off this list.
 # EITHER: a check known to fail now and then. Both results are accepted.
-# Every check not listed here must pass.
+# OPTIONAL: a check that only runs when asked for. It is not counted in the total; when it runs it must pass.
+# Every check not listed here must pass. A result of ERROR, which is a check that threw, is never accepted.
 total	35
 breeze_attack_target_memory	FAIL	A breeze attacks players only in the game's own code
 creaking_attack_target_memory	FAIL	A creaking attacks players only in the game's own code

@@ -59,7 +59,8 @@ final class HungerChecks {
                 new Command(),
                 new CommandRefuses(),
                 new MealCutShort("hunger_meal_cut_short_midway", false),
-                new MealCutShort("hunger_meal_cut_short_at_end", true));
+                new MealCutShort("hunger_meal_cut_short_at_end", true),
+                new MealEndsWhenDressed());
     }
 
     private static boolean near(double actual, double expected, double tolerance) {
@@ -1321,6 +1322,54 @@ final class HungerChecks {
                     && answers.stream().allMatch(answer -> answer.contains("/companion hunger"));
             return verdict(unchanged && saidWhy, Checks.fmt("set to 17 and 2.5 first; then %s; food %d and saturation %.1f after all of them",
                     String.join(" | ", answers), hunger().foodLevel(), hunger().saturation()));
+        }
+    }
+
+    /**
+     * Its owner changes the pack while it eats, which dresses the body from the pack. With nothing in the
+     * pack's main-hand slot that empties the hand, and an empty hand is also how a finished meal looks.
+     */
+    private static final class MealEndsWhenDressed extends Scenario {
+        private static final int MAIN_HAND_SLOT = 40;
+        private static final int INTO_THE_MEAL = 10;
+        private int mealBegan = -1;
+
+        @Override
+        public String id() {
+            return "hunger_meal_ends_when_dressed";
+        }
+
+        @Override
+        public String claim() {
+            return "Dressing the demo companion from its pack 10 ticks into a meal, with nothing in the pack's main-hand "
+                    + "slot, stops the meal: the bread goes back and no food is added";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 100;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            startCompanion(arena, OWNER_DX, 0);
+            hunger().set(10, 0.0F);
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            mealBegan = mealBegan < 0 && heard(fresh, "eating bread") ? tick : mealBegan;
+            if (mealBegan < 0 || tick < mealBegan + INTO_THE_MEAL) {
+                return null;
+            }
+            int breadWhileEating = packed(Material.BREAD);
+            companion.pack().getInventory().setItem(MAIN_HAND_SLOT, null);
+            companion.dress();
+            String detail = Checks.fmt("8 bread, %d in the pack while it ate; dressed %d ticks into the meal with an empty "
+                            + "main-hand slot: %d bread in the pack, food %d (was 10), still eating: false; log: %s",
+                    breadWhileEating, INTO_THE_MEAL, packed(Material.BREAD), hunger().foodLevel(), log());
+            return verdict(breadWhileEating == 7 && packed(Material.BREAD) == 8 && hunger().foodLevel() == 10
+                    && timesSaid("stopped eating") == 1 && timesSaid("ate ") == 0, detail);
         }
     }
 

@@ -63,9 +63,21 @@ check_commands() {
     done
     echo "execute positioned 0 -60 150 run locate poi minecraft:meeting"
     echo "execute positioned 0 -60 150 run locate poi minecraft:home"
-    echo "execute if entity @e[type=minecraft:villager]"
-    echo "execute if entity @e[type=minecraft:iron_golem]"
-    python "$HERE/town_datapack.py" --yard | cut -d'|' -f1
+    # The console's "Test passed" carries no name, so each test's result is stored under a name of its own
+    # and read back: "yard_3 has 1 [hallonia_ask]". town_report.py reads those lines. The scores are removed
+    # again, so the world keeps no trace of them.
+    echo "scoreboard objectives add hallonia_ask dummy"
+    echo "execute store result score villagers hallonia_ask if entity @e[type=minecraft:villager]"
+    echo "scoreboard players get villagers hallonia_ask"
+    echo "execute store result score iron_golems hallonia_ask if entity @e[type=minecraft:iron_golem]"
+    echo "scoreboard players get iron_golems hallonia_ask"
+    local number=0
+    python "$HERE/town_datapack.py" --yard | cut -d'|' -f1 | while read -r yard_test; do
+        number=$((number + 1))
+        echo "execute store success score yard_$number hallonia_ask ${yard_test#execute }"
+        echo "scoreboard players get yard_$number hallonia_ask"
+    done
+    echo "scoreboard objectives remove hallonia_ask"
 }
 
 : > "$LOG"

@@ -43,10 +43,21 @@ dependencies {
 
 // The commit this build was made from, with "-dirty" if files were changed since. It becomes part of the
 // plugin's version, so the server log and the /version command say which build is running.
-val buildCommit = providers.exec {
-    commandLine("git", "describe", "--always", "--dirty", "--abbrev=7", "--exclude=*")
+val headCommit = providers.exec {
+    commandLine("git", "rev-parse", "--short=7", "HEAD")
     isIgnoreExitValue = true
-}.standardOutput.asText.map { it.trim().ifEmpty { "unknown" } }
+}.standardOutput.asText.map { it.trim() }
+
+// Every changed or new file that git does not ignore. "git describe --dirty" would not count a new file,
+// and a new source file is in the jar all the same.
+val changedFiles = providers.exec {
+    commandLine("git", "status", "--porcelain")
+    isIgnoreExitValue = true
+}.standardOutput.asText.map { it.trim() }
+
+val buildCommit = headCommit.zip(changedFiles) { commit, changed ->
+    if (commit.isEmpty()) "unknown" else if (changed.isEmpty()) commit else "$commit-dirty"
+}
 
 tasks.processResources {
     val commit = buildCommit.get()
@@ -62,12 +73,19 @@ tasks.jar {
     from(coreClasses)
 }
 
+// "check" has to mean the whole plugin builds: the jar holds all three layers, the entry point among them.
+tasks.check {
+    dependsOn(tasks.jar)
+}
+
 // ---- the headless run ----
 
 // A server folder set up as the README describes. Give a second checkout its own: -PserverDir=<folder>.
 val serverDir = layout.projectDirectory.dir(providers.gradleProperty("serverDir").getOrElse("server"))
 val results = serverDir.file("spike-results.tsv").asFile
 val serverLog = layout.buildDirectory.file("headless-server.log")
+// -Plong adds the one check that takes seven and a half minutes (45 logs to charcoal).
+val withLongCheck = providers.gradleProperty("long").isPresent
 
 val installPlugin = tasks.register<Copy>("installPlugin") {
     description = "Puts the plugin jar in the server folder."
@@ -86,10 +104,16 @@ val headlessRun = tasks.register<Exec>("headlessRun") {
             ?.singleOrNull()
             ?: throw GradleException("No single paper-*.jar in ${serverDir.asFile}. Set the server folder up as the README describes.")
         // Results left by an earlier run must not be taken for this one's if the server dies early.
-        results.delete()
+        if (results.exists() && !results.delete()) {
+            throw GradleException("Could not delete $results. An old result could be taken for this run's.")
+        }
         serverLog.get().asFile.parentFile.mkdirs()
         standardOutput = serverLog.get().asFile.outputStream()
-        commandLine(java.get(), "-Xmx2G", "-jar", paper.name, "--nogui", "--world", "world")
+        val asked = mutableListOf(java.get(), "-Xmx2G", "-Dhallonia.spike.mode=checks")
+        if (withLongCheck) {
+            asked += "-Dhallonia.spike.long=true"
+        }
+        commandLine(asked + listOf("-jar", paper.name, "--nogui", "--world", "world"))
     }
 }
 

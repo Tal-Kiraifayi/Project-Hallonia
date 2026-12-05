@@ -72,8 +72,18 @@ class BreakTimeTest {
     }
 
     @Test
-    void anyDamageCanBreak() {
-        assertFalse(BreakTime.cannotBreak(Float.MIN_VALUE));
+    void damageTooSmallToEverAddUpCannotBreak() {
+        assertTrue(BreakTime.cannotBreak(Float.MIN_VALUE));
+    }
+
+    @Test
+    void aBlockThatTakesAnHourOfHittingCanStillBreak() {
+        assertFalse(BreakTime.cannotBreak(1.0F / 72_000.0F));
+    }
+
+    @Test
+    void damageThatIsNotANumberCannotBreak() {
+        assertTrue(BreakTime.cannotBreak(Float.NaN));
     }
 
     @Test

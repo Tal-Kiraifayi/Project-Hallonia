@@ -37,7 +37,9 @@ val results = layout.projectDirectory.file("run/spike-results.tsv").asFile
 // Results left by an earlier run must not be taken for this one's if the server dies early.
 tasks.named("runServer") {
     doFirst {
-        results.delete()
+        if (results.exists() && !results.delete()) {
+            throw GradleException("Could not delete $results. An old result could be taken for this run's.")
+        }
     }
 }
 
