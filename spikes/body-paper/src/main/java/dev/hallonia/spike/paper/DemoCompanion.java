@@ -1,14 +1,12 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Hunger;
-import dev.hallonia.spike.core.HungerRules;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
 import java.util.Locale;
 import java.util.function.Consumer;
 import org.bukkit.Location;
 import org.bukkit.Tag;
 import org.bukkit.block.Block;
-import org.bukkit.entity.Enemy;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Mob;
 import org.bukkit.entity.Pose;
@@ -25,8 +23,6 @@ final class DemoCompanion {
     enum Order { FOLLOW, HOLD }
 
     static final String NAME = "Ranger";
-    private static final int RESPAWN_TICKS = 100;
-    private static final double RETURN_CLEARANCE = 10.0;
 
     private final Owner owner;
     private final Consumer<String> events;
@@ -38,14 +34,13 @@ final class DemoCompanion {
     private final Fight fight;
     private final HealthWatch healthWatch;
     private final CurrentErrand errand = new CurrentErrand(this::say);
+    private final Respawn respawn;
     private ResolvableProfile skin = Skins.builtIn(Skins.DEFAULT_BUILT_IN);
     private Order order = Order.FOLLOW;
     private Mannequin body;
     private FollowSteering steering;
     private Worker worker;
     private Pose askedPose;
-    private int respawnCountdown;
-    private boolean returnDelayed;
 
     DemoCompanion(Owner owner, Consumer<String> events) {
         this.owner = owner;
@@ -53,6 +48,7 @@ final class DemoCompanion {
         this.hungerUpkeep = new HungerUpkeep(hunger, this::say, owner::tell);
         this.fight = new Fight(owner, hunger, this::say);
         this.healthWatch = new HealthWatch(this::say, hungerUpkeep);
+        this.respawn = new Respawn(owner, hunger, this::say, this::letGo, this::spawnBody);
         pack.giveIronKit();
         pack.giveRations();
         spawnBody();
@@ -128,7 +124,7 @@ final class DemoCompanion {
 
     void tick() {
         if (body.isDead()) {
-            waitThenRespawn();
+            respawn.tick();
             return;
         }
         fight.coolDown();
@@ -243,45 +239,11 @@ final class DemoCompanion {
                 && FollowSteering.horizontalDistance(body.getLocation(), at) <= WorkArea.LEASH;
     }
 
-    /**
-     * It comes back beside its owner 5 seconds after dying, or later: not while its owner is dead, and not
-     * while a monster is close enough to put it straight back into the fight that killed it.
-     */
-    private void waitThenRespawn() {
-        if (respawnCountdown == 0) {
-            respawnCountdown = RESPAWN_TICKS;
-            returnDelayed = false;
-            sleep.wake(body);
-            meal.interrupt(body);
-            errand.endEarly(worker);
-            say("killed");
-            owner.tell(NAME + " was killed. It comes back after 5 seconds, once no monster is within "
-                    + (int) RETURN_CLEARANCE + " blocks of you.");
-            return;
-        }
-        if (respawnCountdown > 1) {
-            respawnCountdown--;
-        } else if (safeToReturn()) {
-            respawnCountdown = 0;
-            spawnBody();
-            returnFed();
-        } else if (!returnDelayed) {
-            returnDelayed = true;
-            say("return delayed: its owner is dead or a monster is near");
-        }
-    }
-
-    private boolean safeToReturn() {
-        Location at = owner.location();
-        return !owner.isDead() && at.getWorld().getNearbyEntities(at, RETURN_CLEARANCE, RETURN_CLEARANCE, RETURN_CLEARANCE).stream()
-                .noneMatch(near -> near instanceof Enemy && !near.isDead());
-    }
-
-    /** A companion that returns after dying comes back as a respawned player does: full food level, 5 saturation. */
-    private void returnFed() {
-        hunger.respawn();
-        say(String.format(Locale.ROOT, "returned fed: food %d of %d, saturation %.1f",
-                hunger.foodLevel(), HungerRules.MAX_FOOD, hunger.saturation()));
+    /** On death it drops what it was doing: a dead body neither sleeps, eats nor works. */
+    private void letGo() {
+        sleep.wake(body);
+        meal.interrupt(body);
+        errand.endEarly(worker);
     }
 
     private void spawnBody() {
