@@ -4,11 +4,9 @@ import dev.hallonia.spike.core.Plural;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.UUID;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
-import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Item;
 import org.bukkit.inventory.ItemStack;
 
@@ -24,11 +22,7 @@ import org.bukkit.inventory.ItemStack;
  *
  * <p>Known limits: it walks in a straight line across the field; a jump onto farmland can trample it, as
  * any mob's can. Wheat sometimes drops no seed, and then that plot stays empty unless the pack had a seed.
- *
- * @platform.paper crop-plant: Block#canPlace(BlockData) for the game's own "can this grow here", then
- *     setBlockData with the crop at age 0, and one seed taken from the pack. Tested for wheat.
- * @platform.neoforge crop-plant: BlockState.canSurvive(level, pos) and level.setBlockAndUpdate with the
- *     crop's default state, as the game's HarvestFarmland does. Not built.
+ * The planting itself, and its platform notes, are in {@link Planting}.
  */
 final class HarvestCrops implements Errand {
     /** Why it stopped: a few words for the log, and the same in a sentence for the owner. */
@@ -36,18 +30,20 @@ final class HarvestCrops implements Errand {
         COUNT_REACHED("count reached", "it has harvested the plants you asked for"),
         PACK_FULL("pack full", "its pack has no empty slot left"),
         NO_CROP("no ripe crop in range", "there is no ripe crop within " + (int) WorkArea.SEARCH_RANGE + " blocks of you"),
-        OWNER_FAR("owner too far", "you are more than " + (int) WorkArea.LEASH + " blocks away");
+        OWNER_FAR(GatherStop.OWNER_FAR);
 
-        private final String forLog;
-        private final String forOwner;
+        private final GatherStop.Reason reason;
 
         Stop(String forLog, String forOwner) {
-            this.forLog = forLog;
-            this.forOwner = forOwner;
+            this(new GatherStop.Reason(forLog, forOwner));
+        }
+
+        Stop(GatherStop.Reason reason) {
+            this.reason = reason;
         }
 
         String forLog() {
-            return forLog;
+            return reason.forLog();
         }
     }
 
@@ -56,13 +52,15 @@ final class HarvestCrops implements Errand {
     private static final double STAND_DISTANCE = 1.5;
     private static final double PICKUP_DISTANCE = 0.5;
     private static final double COLLECT_RADIUS = 2.5;
+    /** For all that dropped from one plant together, not for each drop as in {@link GatherWood}. */
     private static final int COLLECT_BUDGET = 60;
+    private static final GatherStop STOPPED = new GatherStop("harvest", "gathering crops");
 
     private final int wanted;
     private final BlockBreaker breaker = new BlockBreaker();
     private final Pickup pickup = new Pickup();
     private final Set<Block> skippedPlots = new HashSet<>();
-    private final Set<UUID> ignoredItems = new HashSet<>();
+    private final NearbyDrops drops = new NearbyDrops(COLLECT_RADIUS);
     private Step step = Step.SEEK;
     private int stepTicks;
     private Block plot;
@@ -153,9 +151,9 @@ final class HarvestCrops implements Errand {
 
     /** Walks to what dropped, nearest first, then plants the plot again and looks for the next plant. */
     private boolean collect(Worker worker) {
-        List<Item> lying = Pickup.lyingNear(worker, middleOf(plot), COLLECT_RADIUS, ignoredItems);
+        List<Item> lying = drops.lyingNear(worker, middleOf(plot));
         if (!lying.isEmpty() && stepTicks > COLLECT_BUDGET) {
-            lying.forEach(item -> ignoredItems.add(item.getUniqueId()));
+            lying.forEach(drops::giveUp);
             worker.say().accept("left " + Plural.of(lying.size(), "item") + " it could not get to");
             lying = List.of();
         }
@@ -171,20 +169,11 @@ final class HarvestCrops implements Errand {
     /** The same crop goes back on the plot, if the pack has its seed and the game lets it grow there. */
     private void replant(Worker worker) {
         Material seed = Crops.seedFor(crop);
-        BlockData young = crop.createBlockData();
-        if (!worker.pack().getInventory().contains(seed)) {
-            worker.say().accept("no " + Toolbelt.name(new ItemStack(seed)) + " to replant the " + describe());
-            return;
-        }
-        if (!plot.getType().isAir() || !plot.canPlace(young) || !BlockChanges.allowed(worker.body(), plot, young)) {
-            worker.say().accept("could not replant the " + describe());
-            return;
-        }
-        worker.pack().getInventory().removeItem(new ItemStack(seed));
-        plot.setBlockData(young);
-        worker.body().swingMainHand();
-        plot.getWorld().playSound(plot.getLocation(), young.getSoundGroup().getPlaceSound(), 1.0F, 1.0F);
-        worker.say().accept("replanted the " + describe());
+        worker.say().accept(switch (Planting.plant(worker, plot, seed, crop.createBlockData())) {
+            case NOTHING_TO_PLANT -> "no " + Toolbelt.name(new ItemStack(seed)) + " to replant the " + describe();
+            case CANNOT_GROW_THERE -> "could not replant the " + describe();
+            case PLANTED -> "replanted the " + describe();
+        });
     }
 
     private boolean giveUpOnPlot() {
@@ -194,12 +183,8 @@ final class HarvestCrops implements Errand {
     }
 
     private boolean stop(Worker worker, Stop why) {
-        breaker.pause(worker);
-        worker.steering().stop();
-        worker.say().accept("harvest stopped: " + why.forLog + "; " + Plural.of(harvested, "plant") + " harvested");
-        worker.owner().tell(DemoCompanion.NAME + " has stopped gathering crops: " + why.forOwner
-                + ". It harvested " + Plural.of(harvested, "plant") + ".");
-        return false;
+        String plants = Plural.of(harvested, "plant");
+        return STOPPED.report(worker, breaker::pause, why.reason, plants + " harvested", "It harvested " + plants + ".");
     }
 
     /** For the log, for example "wheat at 104 101 8". */

@@ -11,7 +11,6 @@ import java.util.UUID;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
-import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Item;
 import org.bukkit.inventory.ItemStack;
 
@@ -35,12 +34,8 @@ import org.bukkit.inventory.ItemStack;
  * seconds is left, that one drop only, and when it stops it says how many of the logs it cut it had to leave.
  *
  * <p>Known limits: it walks in a straight line (there is no route-finding yet) and gives up on a tree it
- * cannot walk to; it does not check that it can see a block before breaking it.
- *
- * @platform.paper sapling-place: Block#canPlace(BlockData) for the game's own "can this grow here", then
- *     setBlockData and the block's place sound. Tested for the block; the sound and the arm swing are untested.
- * @platform.neoforge sapling-place: BlockState.canSurvive(level, pos), level.setBlockAndUpdate and the
- *     block's place sound. Not built.
+ * cannot walk to; it does not check that it can see a block before breaking it. The planting itself, and its
+ * platform notes, are in {@link Planting}.
  */
 final class GatherWood implements Errand {
     /** Why it stopped: a few words for the log, and the same in a sentence for the owner. */
@@ -48,18 +43,20 @@ final class GatherWood implements Errand {
         COUNT_REACHED("count reached", "it has the logs you asked for"),
         PACK_FULL("pack full", "its pack is full"),
         NO_TREE("no tree in range", "there is no tree it can cut within " + (int) WorkArea.SEARCH_RANGE + " blocks of you"),
-        OWNER_FAR("owner too far", "you are more than " + (int) WorkArea.LEASH + " blocks away");
+        OWNER_FAR(GatherStop.OWNER_FAR);
 
-        private final String forLog;
-        private final String forOwner;
+        private final GatherStop.Reason reason;
 
         Stop(String forLog, String forOwner) {
-            this.forLog = forLog;
-            this.forOwner = forOwner;
+            this(new GatherStop.Reason(forLog, forOwner));
+        }
+
+        Stop(GatherStop.Reason reason) {
+            this.reason = reason;
         }
 
         String forLog() {
-            return forLog;
+            return reason.forLog();
         }
     }
 
@@ -68,6 +65,7 @@ final class GatherWood implements Errand {
     private static final double STAND_DISTANCE = 1.5;
     private static final double PICKUP_DISTANCE = 0.5;
     private static final double COLLECT_RADIUS = 4.0;
+    /** For each drop on its own, not for all that fell together as in {@link HarvestCrops}. */
     private static final int COLLECT_BUDGET = 80;
     private static final double FALL_HEIGHT = 12.0;
     private static final int FALL_BUDGET = 40;
@@ -75,12 +73,13 @@ final class GatherWood implements Errand {
     private static final int STUCK_TICKS = 8;
     private static final double ONE_STEP = 0.9;
     private static final double RESTING_ON = 0.1;
+    private static final GatherStop STOPPED = new GatherStop("gather", "gathering wood");
 
     private final int wanted;
     private final BlockBreaker breaker = new BlockBreaker();
     private final Pickup pickup = new Pickup();
     private final Set<Block> skippedFeet = new HashSet<>();
-    private final Set<UUID> ignoredItems = new HashSet<>();
+    private final NearbyDrops drops = new NearbyDrops(COLLECT_RADIUS);
     private Step step = Step.SEEK;
     private int stepTicks;
     private Tree tree;
@@ -306,7 +305,7 @@ final class GatherWood implements Errand {
     }
 
     private void giveUpOn(Worker worker, Item drop) {
-        ignoredItems.add(drop.getUniqueId());
+        drops.giveUp(drop);
         collecting = null;
         ItemStack left = drop.getItemStack();
         worker.say().accept("left " + left.getAmount() + " " + Toolbelt.name(left) + " it could not get to");
@@ -314,7 +313,7 @@ final class GatherWood implements Errand {
 
     /** What lies near the trunk at about the height of its foot: the logs first, then the nearest. */
     private List<Item> lyingAround(Worker worker) {
-        return Pickup.lyingNear(worker, tree.standPoint(), COLLECT_RADIUS, ignoredItems).stream()
+        return drops.lyingNear(worker, tree.standPoint()).stream()
                 .sorted(Comparator.comparing(item -> !Tree.isTrunk(item.getItemStack().getType())))
                 .toList();
     }
@@ -328,8 +327,8 @@ final class GatherWood implements Errand {
     /** The leaf under the nearest drop that rests on a leaf it can break from here, at any height. Null if none. */
     private Block perchInReach(Worker worker) {
         Location here = worker.body().getLocation();
-        return worker.body().getWorld().getNearbyEntitiesByType(Item.class, tree.standPoint(), COLLECT_RADIUS, FALL_HEIGHT,
-                        item -> Pickup.isFree(item, worker.owner()) && !ignoredItems.contains(item.getUniqueId())
+        return worker.body().getWorld().getNearbyEntitiesByType(Item.class, tree.standPoint(), drops.radius(), FALL_HEIGHT,
+                        item -> Pickup.isFree(item, worker.owner()) && !drops.isGivenUp(item)
                                 && perchOf(item) != null && canBreak(worker, perchOf(item)))
                 .stream()
                 .min(Comparator.comparingDouble(item -> item.getLocation().distanceSquared(here)))
@@ -345,7 +344,7 @@ final class GatherWood implements Errand {
     /** True while something that dropped near the trunk is still on its way down. */
     private boolean dropsAreFalling(Worker worker) {
         double floor = tree.standPoint().getY() - Pickup.LYING_BELOW;
-        return !worker.body().getWorld().getNearbyEntitiesByType(Item.class, tree.standPoint(), COLLECT_RADIUS, FALL_HEIGHT,
+        return !worker.body().getWorld().getNearbyEntitiesByType(Item.class, tree.standPoint(), drops.radius(), FALL_HEIGHT,
                 item -> Pickup.isFree(item, worker.owner()) && !item.isOnGround() && item.getLocation().getY() >= floor).isEmpty();
     }
 
@@ -389,34 +388,20 @@ final class GatherWood implements Errand {
     private void replant(Worker worker) {
         Material sapling = tree.sapling();
         Block foot = tree.foot();
-        BlockData young = sapling.createBlockData();
         String name = Toolbelt.name(new ItemStack(sapling));
-        if (!worker.pack().getInventory().contains(sapling)) {
-            worker.say().accept("no " + name + " to replant");
-            return;
-        }
-        if (!foot.getType().isAir() || !foot.canPlace(young) || !BlockChanges.allowed(worker.body(), foot, young)) {
-            worker.say().accept("could not replant where the trunk stood");
-            return;
-        }
-        worker.pack().getInventory().removeItem(new ItemStack(sapling));
-        foot.setBlockData(young);
-        worker.body().swingMainHand();
-        foot.getWorld().playSound(foot.getLocation(), young.getSoundGroup().getPlaceSound(), 1.0F, 1.0F);
-        worker.say().accept("replanted " + name + " at " + foot.getX() + " " + foot.getY() + " " + foot.getZ());
+        worker.say().accept(switch (Planting.plant(worker, foot, sapling, sapling.createBlockData())) {
+            case NOTHING_TO_PLANT -> "no " + name + " to replant";
+            case CANNOT_GROW_THERE -> "could not replant where the trunk stood";
+            case PLANTED -> "replanted " + name + " at " + foot.getX() + " " + foot.getY() + " " + foot.getZ();
+        });
     }
 
     private boolean stop(Worker worker, Stop why) {
-        breaker.pause(worker);
-        worker.steering().stop();
         int logs = gathered();
         int left = Math.max(0, cutInAll - logs);
-        worker.say().accept("gather stopped: " + why.forLog + "; " + Plural.of(logs, "log") + " gathered"
-                + (left > 0 ? ", " + left + " left lying" : ""));
-        worker.owner().tell(DemoCompanion.NAME + " has stopped gathering wood: " + why.forOwner
-                + ". It picked up " + Plural.of(logs, "log") + "."
-                + (left > 0 ? " It cut " + left + " more that it had to leave lying." : ""));
-        return false;
+        return STOPPED.report(worker, breaker::pause, why.reason,
+                Plural.of(logs, "log") + " gathered" + (left > 0 ? ", " + left + " left lying" : ""),
+                "It picked up " + Plural.of(logs, "log") + "." + (left > 0 ? " It cut " + left + " more that it had to leave lying." : ""));
     }
 
     private int gathered() {
