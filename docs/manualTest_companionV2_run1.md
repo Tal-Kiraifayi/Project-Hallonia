@@ -8,7 +8,7 @@ One pass through the three V2 plans ([crafting and smelting](manualTest_companio
 - **Reporting:** say or type the case ID and the result, for example "REQ-04 pass" or "REQ-05 fail, a log stayed in the trade slot". Anything not mentioned stays "Not run".
 - **Evidence:** `F2` for a screenshot (`F5` third person, `F1` hides the hotbar). `Win`+`Alt`+`R` records, for anything about motion. The server log records every craft, smelt, meal and broken block by itself, and Claude reads it.
 - **The body cases:** the 76 cases in [the run 3 checklist](manualTest_companionBody_run3.md) are run against this same server. Five of them no longer apply: TRD-01 and TRD-02 (REQ-01 onward replaces them), and EAT-02, EAT-03 and EAT-06 (HUN-20, HUN-22 and HUN-32 replace them).
-- **The world:** the standard test world, with a yard, a trades row and a town. See [Places in the test world](#places-in-the-test-world). The tree and field commands below work anywhere on flat ground.
+- **The world:** parts 1 to 4 were run in the flat standard test world. Since 2026-12-05 the test server runs a copy of a world the owner has played in instead, so [Places in the test world](#places-in-the-test-world) and every coordinate in this file describe a world that is no longer served. Part 5, and any rerun, is to be set up by play: see [player heuristics](player-heuristics.md).
 
 ## How a case is written
 
@@ -66,7 +66,7 @@ So, in a result from this way of running:
 
 ## Places in the test world
 
-The server runs the [standard test world](../spikes/body-paper/test-world/README.md). North is negative z.
+Until 2026-12-05 the server ran the [standard test world](../spikes/body-paper/test-world/README.md), and this table is that world's. North is negative z.
 
 | Place | Go there | What is there |
 |---|---|---|

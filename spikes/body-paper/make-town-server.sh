@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Sets up a second server beside a working one, running a COPY of a world that somebody has played in, so
-# that a companion can be tried where people have built. The flat test world stays for repeatable cases.
+# Sets up a server beside a working one, running a COPY of a world that somebody has played in, so that a
+# companion can be tried where people have built. Since 2026-12-05 this is how the test server is made.
 # Run from Git Bash:  bash make-town-server.sh <existing server folder> <saved world folder> <port>
 # The result is <existing server folder>-town, with the world in its town/ folder. It is not in git.
 # The saved world is only read. The server runs the copy and never the save.

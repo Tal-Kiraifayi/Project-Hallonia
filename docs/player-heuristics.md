@@ -4,7 +4,7 @@ Rules of thumb for judging a companion as a player would, and for setting up tes
 
 - **Asked for by the owner on 2026-12-05,** after run 1 of the gathering plan: "create a markdown file for yourself of a testing instruction set of heuristics that you develop to compare how actual players would be doing this, because this will also be the foundation for the heuristics that we'll have to have when we have you developed into a feature where you're basically running a session of full driving like you're a player companion." The same day: "you're manifesting the bare items to test without actually considering the way a player or the mobs would actually be interacting with things."
 - **Read it:** before writing or running a manual case, and before designing any companion behaviour.
-- **Version:** 0.2, 2026-12-05. Every heuristic is at status Estimate unless marked otherwise (section 11). L2 and L7 are the owner's.
+- **Version:** 0.3, 2026-12-05. Every heuristic is at status Estimate unless marked otherwise (section 11). L2, L7 and V6 are the owner's. Version 0.2 read L2 as "never break what a player placed"; the owner corrected that the same day, and 0.3 is the corrected reading.
 - **Where it comes from, said plainly:** Claude has not played. The habits here are its account of how the game is commonly played, from general knowledge, not measured and not yet checked by a player. Rules of the game (numbers, timings) are from general knowledge of vanilla Java and were not checked against the 26.3 source for this file: check one before a rule is built on it. The owner plays. Where the owner's way differs, the owner's way wins and is written into section 9.
 
 ## 1. The stance
@@ -32,6 +32,7 @@ Run 1 of gathering (39 cases, build `29e5c8f`) proved what the server does. This
 | Took a fresh companion for every case | Keeps one companion for hours | A pack that fills, hunger that builds, saplings that pile up |
 | Gave one order and waited for the log line | Gives an order and goes back to their own work | An owner who is away, busy in a screen, or who interrupts |
 | Counted results from logs | Looks at the companion and at the place | Where it stands, what it left behind, how it looks |
+| Looked at a still to confirm a check | Looks at a place and knows what it is: a house, a garden, a wood | What a block is part of, and whether it should be touched at all |
 | Made a row of 8 wheat on grass by command | Has a fenced farm with water, paths, crops of every age, and often a farmer villager working it | Gates, water, trampling, sharing the field |
 
 ## 3. The heuristics
@@ -43,11 +44,11 @@ Each has an ID so that a case, a finding or a rule can cite it. "Test" says how 
 | ID | Heuristic | Test | Companion |
 |---|---|---|---|
 | L1 | Nothing stands alone. A tree has neighbours, a field has a fence, a furnace has a chest beside it | Use the thing where it already stands. Vary what is next to it | Look at what surrounds a target before touching it |
-| L2 | What a player placed is theirs. A player forgives a slow companion and never forgives a broken build. Status: Owner, 2026-12-05 | Every case that breaks blocks runs once beside a real build | Break nothing a player placed unless told to, by name |
+| L2 | What was built for a purpose is not to be griefed. Nobody, the game included, keeps track of who placed a block, and a player does not think that way either: they see a wall, a roof, a bridge, and know it is there for a reason. Status: Owner, 2026-12-05 | Every case that breaks blocks runs beside real builds, and the builds are looked at afterwards | Judge by looking whether a thing was likely built for a purpose (V1 to V5). If it was, leave it. If that is unclear, ask |
 | L3 | Mess is a cost: a crown left floating, a hole, a bare plot, items on the ground, a door left open | Look at the place after the job, not only at the pack | Leave a place as tidy as a careful player would |
 | L4 | The ground is not flat: slopes, water, caves, ravines, lava | Run the case on a hill, by a river, over a cave | Know where drops will fall, and where it would fall itself |
 | L5 | Mobs spawn in the dark, and players light what they own | Check a job done at dusk and one done underground | Do not remove light. Say when it works in the dark |
-| L7 | Care where a block comes from. Materials are taken from what the world grew or generated, never from what someone built, whatever the block is. The same block that is a resource in a wood is a wall in a town. Status: Owner, 2026-12-05 | Run every gathering case where the same block also stands in a build nearby, and check the build afterwards | Gather only from natural sources. A structure is never a source of materials. When it cannot tell which a block is, it leaves the block and says so |
+| L7 | Care where a block comes from. Materials are taken from what is there to be used, not from a structure someone built for a purpose. The same block is a resource in a wood and a wall in a town: what tells them apart is what it is part of. Status: Owner, 2026-12-05 | Run every gathering case where the same block also stands in a build nearby | Decide what a block is part of before taking it. In a nuanced case, talk back: "are you sure we should do this?" |
 | L6 | Other creatures have their own business. Villagers own beds and job blocks, animals are penned, pets sit where they were told | Run the case with villagers, pets and livestock present | Take no villager's bed or job block, let no animal out, move no pet |
 
 ### 3.2 The day has a shape (D)
@@ -150,6 +151,20 @@ Each has an ID so that a case, a finding or a rule can cite it. "Test" says how 
 | X3 | When unsure, do the thing that can be undone, or ask. Breaking a placed block, crafting, burning, eating something rare and killing cannot be undone | Give it an order with two readings | Ask once, briefly, when the cost of a wrong guess cannot be undone |
 | X4 | A stopped job leaves a tidy place | Stop every job half way | Put the tool away, plant what it dug up, pick up what it dropped, then obey |
 
+### 3.12 Looking (V)
+
+Added in 0.3 after the owner's correction: the companion, and Claude as tester, has to read a scene the way a player does before it measures anything in it.
+
+| ID | Heuristic | Test | Companion |
+|---|---|---|---|
+| V1 | Name the place before touching it: a farmhouse, a town wall, an avenue, a wood, a mine entrance. A player does this in a glance and it decides everything after | Write the name of the place in the notes before the first command | Hold a reading of where it is, and redo it when it moves |
+| V2 | Purpose shows. Straight lines, right angles, symmetry and even spacing; worked blocks such as planks, stripped logs, stairs, slabs, glass, doors and fences; light sources; paths; signs, beds and chests; anything nature cannot make | Point at each thing in a still and say whether it shows purpose, and which sign says so | Treat a thing that shows purpose as built for one |
+| V3 | The wild shows too. Irregular shapes that follow the ground, trees in the mix their biome grows, crowns of the natural shape, grass and flowers beneath, no light | The same, for what is wild | The wild is where materials come from |
+| V4 | Some things are in between, and a player hesitates at them: a lone tree in a courtyard, a planted row, a half-finished wall, a ruin, a village the game generated, a pillar of dirt left from climbing | Seek these out. They are the cases worth a session | Hesitate too. Ask, or leave it |
+| V5 | Purpose cuts both ways. A tree farm, a field, a quarry and a chest marked for sharing were built to be taken from | Run a case at something built for harvest | Ask what a thing is for, not only whether it was built |
+| V6 | Take the time. Nothing here is real-time play. A companion that looks for ten seconds and leaves the cabin standing is better than one that acts at once. Status: Owner, 2026-12-05 | One still gets full attention before the next command | Looking and reasoning come before speed. Speed is a later engine's job |
+| V7 | Say what you see before you act, in one line: "That is a house wall. I will take the oaks behind it." | Write the line in the notes. It makes the judgement checkable | Tell the owner its reading when the reading decides what it does |
+
 ## 4. How to judge what was seen
 
 **The friend test.** Would a competent friend, playing beside the owner on a shared world, have done this? The game's own helpers are the nearer comparison where a friend is too generous: a tamed wolf, an allay, a farmer villager, an iron golem.
@@ -179,6 +194,7 @@ Each has an ID so that a case, a finding or a rule can cite it. "Test" says how 
 | R9 | Give each session a player (below). |
 | R10 | Give each session a tour (below). |
 | R11 | A block set down only so that a test can break it is declared as that in the case, in so many words. Anything else that is placed is a build (L7), in a test as in play. |
+| R12 | Read every still as a player first and as evidence second: where am I, what is this place for, what here should not be touched, what would I do next. Write that reading down before any measurement (V1, V6, V7). |
 
 **Players (personas).**
 
@@ -218,11 +234,12 @@ Sessions follow session-based test management: a charter, a time box, notes, a d
 | Evidence | Server log always, plus a recording or the player's word where R8 asks |
 | Debrief | What was seen, each finding with a heuristic ID and a harm level, and what the session did not get to |
 
-**Who does what, while Claude drives through screenshots.** Claude cannot hold `Shift`, cannot turn the view with the mouse, sees about one still a second and hears nothing. So:
+**Who does what, while Claude drives through screenshots.** Claude cannot hold `Shift`, cannot turn the view with the mouse, sees about one still a second and hears nothing. That slowness is not a reason to look less. The owner, 2026-12-05: "because of the speed constraints, it actually means there's no excuse for you not to take the extra time to do the extra reasoning, because we're not trying to execute real-time play." Real-time play is the manual tester's part now and an engine's later. So:
 
 | Part of the session | Best done by |
 |---|---|
-| Playing: walking, building, fighting, sleeping, handing things over | The owner |
+| Reading a scene and judging what is in it (section 3.12) | Claude, taking the time it needs |
+| Playing in real time: building, fighting, anything timed | The owner, as manual tester. Later an engine built for speed |
 | Reading the server log and the client's chat as it happens | Claude |
 | Counting and measuring by command, after the fact | Claude |
 | Judging motion, sound and feel | The owner, or a recording |
@@ -268,7 +285,8 @@ When a companion plays a session, these heuristics stop being a tester's questio
 
 | Kind of heuristic | Tier | Form | Proof |
 |---|---|---|---|
-| Things it must never do: break a placed block (L2), take from a container (N2), strike a neutral mob or a villager (C5), spend a precious item (K3) | 0 or 1, enforced in the server | A guard in code that refuses the act whatever asked for it | A headless check for each, and a "bad neighbour" session |
+| Whether a thing is a structure built for a purpose (L2, L7, V1 to V5) | 3, the planning model, looking at the scene. Signs that prove reliable move down to a tier 1 table | A recorded reading of the scene, ending in a question to the owner when it is unclear | A scored set of scenes, and the owner's review of where it asked and where it did not |
+| Things it must never do: take from a container (N2), strike a neutral mob or a villager (C5), spend a precious item (K3) | 0 or 1, enforced in the server | A guard in code that refuses the act whatever asked for it | A headless check for each, and a "bad neighbour" session |
 | Known choices with known inputs: which fuel (S1), which food (H2), when to eat (H1), when to retreat (H3), which mobs to fight or flee (C1), how low a tool may wear (K2), what to tidy before stopping (X4) | 1, decision tables | One table for each, held as data, ending in "ask the owner" for what it does not cover | One test for each row, and one for no match |
 | Saying what happened in a player's words (N6, X2) | 2, a small model with a fixed shape of answer | A narrow skill fed by the log | A scored set of examples |
 | Reading a purpose (T6), choosing between jobs, anything new | 3, the planning model | Logged decisions | Reviewed by the owner. Repeats move down a tier |
@@ -276,12 +294,12 @@ When a companion plays a session, these heuristics stop being a tester's questio
 
 Two things follow at once:
 
-1. **L2 and L7 are the owner's requirement, and they need a fact the game does not keep.** The companion's present logic looks for a log and does not ask where the log comes from. Vanilla does not record who placed a log. Leaves are the exception: a leaf a player placed is marked. So "never break a placed block" needs a source: a record the plugin keeps, an area the owner marks as built, or shape rules that stay on the safe side. Issue 1 of run 1 is this gap.
+1. **L2 and L7 are a judgement, not a lookup.** The companion's present logic looks for a log and does not ask where the log comes from. Version 0.2 of this file answered that with a record of who placed each block. The owner corrected it: the game keeps no such record, "and even the player sees it that way". A player decides by looking at what a thing is part of and what it is for, and asks when it is not clear. So the companion needs a reading of the scene and a way to ask, not a ledger. Because a judgement can be wrong, cheap rules in code should still stand under it as a net, for example never taking a worked block such as a plank or a stripped log as wood. Issue 1 of run 1 is this gap.
 2. **The harm ladder is the risk classification.** Level 1 acts need a guard, level 2 a table, and levels 3 and 4 are tidy-up rules and manners.
 
 ## 9. House rules
 
-The owner's own way of playing. It overrides anything above. Five rows are known, all from 2026-12-05. The rest are questions.
+The owner's own way of playing. It overrides anything above. Eight rows are known, all from 2026-12-05. The rest are questions.
 
 | Subject | The owner's rule | Source |
 |---|---|---|
@@ -290,6 +308,9 @@ The owner's own way of playing. It overrides anything above. Five rows are known
 | Where materials come from | "I don't want my AI companions cannibalizing my structures. I want them to be actually going and getting actual resources that are available to be repurposed and used." | Owner, 2026-12-05 |
 | Placed blocks | "generally when you're placing blocks, whether they be log or any other type, you're building a building", and "there will be built buildings using these same blocks" | Owner, 2026-12-05 |
 | Blocks placed for a test | "you can put in a line of self-awareness of I'm placing this block so I can destroy it testing" (rule R11) | Owner, 2026-12-05 |
+| What to discern | "What you should be discerning is whether the structure is likely a structure that you shouldn't grief because somebody else has built it for a purpose." Not who placed a block: "the game doesn't record who placed the log, and even the player sees it that way" | Owner, 2026-12-05 |
+| Nuanced cases | "talking back to the player and going, are you sure we should do this? Because that's also appropriate in, you know, nuanced cases" | Owner, 2026-12-05 |
+| Looking | "you're not actually looking at the image and analyzing it the way a player would. You're looking at it from an acceptance testing point of view." | Owner, 2026-12-05 |
 | Trees inside the wall | Open: may a companion fell any, or only outside? | |
 | Whom it defends | Open: villagers, pets, livestock, other players? | |
 | Chests | Open: which may it open, and may it put things away? | |
@@ -316,7 +337,7 @@ The owner's own way of playing. It overrides anything above. Five rows are known
 ## 11. Keeping this file
 
 1. A heuristic keeps its ID. New ones go at the end of their group.
-2. Each has a status: **Estimate** (Claude's account, unchecked), **Owner** (the owner said so, with the date) or **Seen** (seen in a play session, with the session). At version 0.2 L2 and L7 are Owner and the rest are Estimate.
+2. Each has a status: **Estimate** (Claude's account, unchecked), **Owner** (the owner said so, with the date) or **Seen** (seen in a play session, with the session). At version 0.3 L2, L7 and V6 are Owner and the rest are Estimate.
 3. A finding in a test plan cites the heuristic it breaks and its harm level.
 4. A heuristic that becomes a rule in code is linked from here to the rule and its check.
 5. When the owner corrects one, the owner's words are quoted in section 9 and the heuristic is changed to match.
