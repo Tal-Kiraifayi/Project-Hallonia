@@ -51,7 +51,7 @@ So, in a result from this way of running:
 
 | Name | What to do |
 |---|---|
-| Fresh Ranger | Disconnect and join again. A new Ranger appears with its iron kit worn, 8 bread and nothing else, food 20. Your own inventory, the world and the difficulty stay as they were. |
+| Fresh Ranger | `/companion fresh`, from build `d7a187d` on: a new Ranger with its iron kit worn, 8 bread and nothing else, food 20, without leaving the server. What was in its pack is gone. Before that build: disconnect and join again. Your own inventory, the world and the difficulty stay as they were. |
 | Empty hands | `/clear @s` |
 | Load the pack | `/give @s <item> <count>`, right-click Ranger without sneaking, shift-click the item (it goes to the top four rows), `Esc`. |
 | Request screen | Sneak and right-click Ranger, or `/companion trade`. |
