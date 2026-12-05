@@ -33,9 +33,9 @@ public final class SpikePlugin extends JavaPlugin {
 
     private void startDemo() {
         demo = new DemoMode(this);
-        Bukkit.getPluginManager().registerEvents(demo, this);
+        demo.start();
+        getCommand("companion").setExecutor(demo.command());
         Bukkit.getPluginManager().registerEvents(new ShieldRule(demo::noteBlocked), this);
-        getCommand("companion").setExecutor(demo);
         Bukkit.getScheduler().runTaskTimer(this, demo::tick, 1L, 1L);
         getLogger().info("SPIKE|demo|ready: join and a companion appears beside you");
         Bukkit.getWorlds().forEach(world ->
