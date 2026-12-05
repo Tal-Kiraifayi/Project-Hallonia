@@ -18,6 +18,23 @@ One pass through the three V2 plans ([crafting and smelting](manualTest_companio
 
 A step marked "added" or "changed" is not in the plan: it is a tip or a different way to set the case off, and it says whether it is an estimate or untested.
 
+## When Claude drives the client
+
+Run 1 was driven this way from 2026-12-05: Claude opens the launcher, joins the server and works the game with screenshots, clicks and typed chat, while the owner watches.
+
+| It can | It cannot |
+|---|---|
+| Type any chat command | Hold `Shift` during a click, so no sneak and right-click and no shift-click |
+| Click slots, trade lines and result slots; scroll a list; hover for a tooltip | Turn the view with the mouse. `/tp @s ~ ~ ~ ~90 ~` turns it instead. |
+| Right-click what the crosshair is on | Read small numbers drawn on items. The screen is captured at about a third of its size. |
+| Hold a key to walk | Anything timed to less than a few seconds |
+
+So, in a result from this way of running:
+
+- "Sneak and right-click Ranger" was done as `/companion trade`, and "shift-click" as pick up and put down.
+- Chat lines and item counts come from the client's own log (`.minecraft/logs/latest.log`, the `[CHAT]` lines), where `/clear @s <item> 0` counts an item without removing it and `/data get entity @s Inventory` lists what the player carries. Crafts, smelts and errands come from the server log. Screens and tooltips are read from the screen.
+- A step that needs `Shift`, or a judgement about motion, stays with the owner. REQ-08 is the first.
+
 ## Named steps
 
 | Name | What to do |
@@ -59,100 +76,111 @@ The server runs the [standard test world](../spikes/body-paper/test-world/README
 
 The list on the request screen is built from Ranger's pack and from what you carry, so "you carry nothing" matters. It shows only recipes the items satisfy as they stand, in alphabetical order: first what the pack can make alone, then what it can smelt, then lines that need your items.
 
-- [ ] **REQ-02** Nothing to offer
-  - [ ] Start: Fresh Ranger. `/clear @s`.
-  - [ ] Sneak and right-click Ranger.
-  - [ ] **Check:** no screen opens.
-  - [ ] **Check:** chat says Ranger can make nothing yet and what to put in its pack.
+- [x] **REQ-02** Nothing to offer
+  - [x] Start: Fresh Ranger. `/clear @s`.
+  - [x] Sneak and right-click Ranger.
+  - [x] **Check:** no screen opens.
+  - [x] **Check:** chat says Ranger can make nothing yet and what to put in its pack.
+  - **Run 1, `29e5c8f`: pass.** No screen, and the chat line "Ranger can make nothing from its pack or from what you carry. Put logs, planks or ore in its pack (right-click it) and ask again." Opened with `/companion trade`, not by sneak and right-click.
 
 - [ ] **REQ-01** The list
-  - [ ] Start: Fresh Ranger. `/clear @s`.
-  - [ ] `/give @s oak_log 2`. Right-click Ranger without sneaking. Shift-click the logs. `Esc`. You now carry nothing.
-  - [ ] Sneak and right-click Ranger.
-  - [ ] **Check:** a trade screen titled "Ranger can make" opens.
+  - [x] Start: Fresh Ranger. `/clear @s`.
+  - [x] `/give @s oak_log 2`. Right-click Ranger without sneaking. Shift-click the logs. `Esc`. You now carry nothing.
+  - [x] Sneak and right-click Ranger.
+  - [x] **Check:** a trade screen titled "Ranger can make" opens.
   - [ ] **Check:** it has two lines: 1 oak log for 4 oak planks, and 2 oak logs for 2 charcoal.
-  - [ ] Leave the screen open if you go on to REQ-03.
+  - [x] Leave the screen open if you go on to REQ-03.
+  - **Run 1, `29e5c8f`: partial.** The title and both lines seen; the tooltips give 1 oak_log and 2 oak_log. The counts drawn on the lines themselves were too small to read from the screen capture. Opened with `/companion trade`, not by sneak and right-click.
 
-- [ ] **REQ-03** Tooltip
-  - [ ] Start: the request screen is open, Ranger's pack holds 2 oak logs, you carry nothing. (Straight after REQ-01 it is. Otherwise: Fresh Ranger, `/clear @s`, `/give @s oak_log 2`, right-click Ranger, shift-click the logs, `Esc`, sneak and right-click Ranger.)
-  - [ ] Hover over the planks on the right of the first line.
-  - [ ] **Check:** the tooltip reads "Uses from its pack: 1 oak_log" and "Choose this line to ask for it".
-  - [ ] Hover over the charcoal on the right of the second line.
-  - [ ] **Check:** the tooltip reads "Smelts all it holds: 2 oak_log", "Choose this line to ask for it" and "In a furnace within 8 blocks".
-  - [ ] `Esc`.
+- [x] **REQ-03** Tooltip
+  - [x] Start: the request screen is open, Ranger's pack holds 2 oak logs, you carry nothing. (Straight after REQ-01 it is. Otherwise: Fresh Ranger, `/clear @s`, `/give @s oak_log 2`, right-click Ranger, shift-click the logs, `Esc`, sneak and right-click Ranger.)
+  - [x] Hover over the planks on the right of the first line.
+  - [x] **Check:** the tooltip reads "Uses from its pack: 1 oak_log" and "Choose this line to ask for it".
+  - [x] Hover over the charcoal on the right of the second line.
+  - [x] **Check:** the tooltip reads "Smelts all it holds: 2 oak_log", "Choose this line to ask for it" and "In a furnace within 8 blocks".
+  - [x] `Esc`.
+  - **Run 1, `29e5c8f`: pass.** Both tooltips read as expected, each under the item's name.
 
 - [ ] **REQ-15** By command
-  - [ ] Start: Ranger's pack holds 2 oak logs, you carry nothing, no screen is open. (Straight after REQ-03 it is so. Otherwise: Fresh Ranger, `/clear @s`, `/give @s oak_log 2`, right-click Ranger, shift-click the logs, `Esc`.)
-  - [ ] `/companion trade`
+  - [x] Start: Ranger's pack holds 2 oak logs, you carry nothing, no screen is open. (Straight after REQ-03 it is so. Otherwise: Fresh Ranger, `/clear @s`, `/give @s oak_log 2`, right-click Ranger, shift-click the logs, `Esc`.)
+  - [x] `/companion trade`
   - [ ] **Check:** the same screen as sneak and right-click: titled "Ranger can make", with the planks line and the charcoal line.
-  - [ ] `Esc`.
+  - [x] `Esc`.
+  - **Run 1, `29e5c8f`: partial.** The command opens the screen with both lines. It was not compared with sneak and right-click, which Claude could not do.
 
-- [ ] **REQ-13** Nothing can be bought
-  - [ ] Start: Ranger's pack holds 2 oak logs, you carry nothing. (Straight after REQ-15 it is so. Otherwise: Fresh Ranger, `/clear @s`, `/give @s oak_log 2`, right-click Ranger, shift-click the logs, `Esc`.)
-  - [ ] `/give @s oak_log 1`. Keep this one.
-  - [ ] Sneak and right-click Ranger. Do not click a line.
-  - [ ] Pick up your oak log and put it in the left of the two trade slots.
-  - [ ] If planks show in the result slot, click them.
-  - [ ] **Check:** you get no planks.
-  - [ ] `Esc`.
-  - [ ] **Check:** you still have your log.
-  - [ ] `/clear @s`.
+- [x] **REQ-13** Nothing can be bought
+  - [x] Start: Ranger's pack holds 2 oak logs, you carry nothing. (Straight after REQ-15 it is so. Otherwise: Fresh Ranger, `/clear @s`, `/give @s oak_log 2`, right-click Ranger, shift-click the logs, `Esc`.)
+  - [x] `/give @s oak_log 1`. Keep this one.
+  - [x] Sneak and right-click Ranger. Do not click a line.
+  - [x] Pick up your oak log and put it in the left of the two trade slots.
+  - [x] If planks show in the result slot, click them.
+  - [x] **Check:** you get no planks.
+  - [x] `Esc`.
+  - [x] **Check:** you still have your log.
+  - [x] `/clear @s`.
+  - **Run 1, `29e5c8f`: pass.** Planks showed in the result slot; clicking them gave nothing and chat said "Ranger needs nothing from you for that. Choose its line to ask for it." The log came back on `Esc`.
 
-- [ ] **REQ-04** Choosing a line is the request
-  - [ ] Start: Ranger's pack holds 2 oak logs and no planks; you carry nothing. (Straight after REQ-13 it does. Otherwise: Fresh Ranger, `/clear @s`, `/give @s oak_log 2`, right-click Ranger, shift-click the logs, `Esc`.)
-  - [ ] Sneak and right-click Ranger.
-  - [ ] Left-click the oak planks line in the list on the left, once.
-  - [ ] **Check:** the screen closes by itself.
-  - [ ] **Check:** chat reads "Ranger crafted 4 oak_planks from 1 oak_log. Look in its pack."
-  - [ ] Right-click Ranger without sneaking.
-  - [ ] **Check:** its pack holds 4 oak planks and 1 oak log.
+- [x] **REQ-04** Choosing a line is the request
+  - [x] Start: Ranger's pack holds 2 oak logs and no planks; you carry nothing. (Straight after REQ-13 it does. Otherwise: Fresh Ranger, `/clear @s`, `/give @s oak_log 2`, right-click Ranger, shift-click the logs, `Esc`.)
+  - [x] Sneak and right-click Ranger.
+  - [x] Left-click the oak planks line in the list on the left, once.
+  - [x] **Check:** the screen closes by itself.
+  - [x] **Check:** chat reads "Ranger crafted 4 oak_planks from 1 oak_log. Look in its pack."
+  - [x] Right-click Ranger without sneaking.
+  - [x] **Check:** its pack holds 4 oak planks and 1 oak log.
+  - **Run 1, `29e5c8f`: pass.** The screen closed by itself, chat as expected, and the server log has `crafted 4 oak_planks from 1 oak_log`. Seen in a client for the first time.
 
-- [ ] **REQ-05** Your items are left alone
-  - [ ] Start: Fresh Ranger. `/clear @s`.
-  - [ ] `/give @s oak_log 2`. Right-click Ranger, shift-click the logs, `Esc`.
-  - [ ] `/give @s oak_log 3`. Keep these three.
-  - [ ] Sneak and right-click Ranger. With logs on you another line (oak wood) may show; ignore it.
-  - [ ] Left-click the oak planks line.
-  - [ ] **Check:** the screen closes by itself, and chat reads "Ranger crafted 4 oak_planks from 1 oak_log. Look in its pack."
-  - [ ] **Check:** you still have all 3 of your logs.
-  - [ ] **Check:** no item is left on your cursor, and none was left showing in the trade slots.
-  - [ ] **Check:** Ranger's pack holds 4 oak planks and 1 oak log.
+- [x] **REQ-05** Your items are left alone
+  - [x] Start: Fresh Ranger. `/clear @s`.
+  - [x] `/give @s oak_log 2`. Right-click Ranger, shift-click the logs, `Esc`.
+  - [x] `/give @s oak_log 3`. Keep these three.
+  - [x] Sneak and right-click Ranger. With logs on you another line (oak wood) may show; ignore it.
+  - [x] Left-click the oak planks line.
+  - [x] **Check:** the screen closes by itself, and chat reads "Ranger crafted 4 oak_planks from 1 oak_log. Look in its pack."
+  - [x] **Check:** you still have all 3 of your logs.
+  - [x] **Check:** no item is left on your cursor, and none was left showing in the trade slots.
+  - [x] **Check:** Ranger's pack holds 4 oak planks and 1 oak log.
+  - **Run 1, `29e5c8f`: pass.** Carried 3 logs, still 3 after the click (counted by `/clear`). With logs carried a third line showed, as the checklist says it may.
 
-- [ ] **REQ-06** A line that needs your items
-  - [ ] Start: Fresh Ranger. `/clear @s`.
-  - [ ] `/give @s oak_log 2`. Right-click Ranger, shift-click the logs, `Esc`.
-  - [ ] `/give @s coal 1` and `/give @s stick 5`. Keep them.
-  - [ ] Sneak and right-click Ranger.
-  - [ ] **Check:** a third line shows: 1 coal and 1 stick for 4 torches.
-  - [ ] Hover over the torches on that line.
-  - [ ] **Check:** the tooltip reads "Needs from you: 1 coal, 1 stick" and "Choose this line, then click the result to hand them over".
-  - [ ] Left-click the torch line.
-  - [ ] **Check:** your coal and sticks sit in the two trade slots and torches show in the result slot.
-  - [ ] **Check:** nothing has been made yet: no chat line, and the screen is still open.
-  - [ ] Leave the screen open if you go on to REQ-10.
+- [x] **REQ-06** A line that needs your items
+  - [x] Start: Fresh Ranger. `/clear @s`.
+  - [x] `/give @s oak_log 2`. Right-click Ranger, shift-click the logs, `Esc`.
+  - [x] `/give @s coal 1` and `/give @s stick 5`. Keep them.
+  - [x] Sneak and right-click Ranger.
+  - [x] **Check:** a third line shows: 1 coal and 1 stick for 4 torches.
+  - [x] Hover over the torches on that line.
+  - [x] **Check:** the tooltip reads "Needs from you: 1 coal, 1 stick" and "Choose this line, then click the result to hand them over".
+  - [x] Left-click the torch line.
+  - [x] **Check:** your coal and sticks sit in the two trade slots and torches show in the result slot.
+  - [x] **Check:** nothing has been made yet: no chat line, and the screen is still open.
+  - [x] Leave the screen open if you go on to REQ-10.
+  - **Run 1, `29e5c8f`: pass.** Third line and tooltip as expected; after the click coal and sticks sat in the trade slots, torches in the result slot, no chat line, screen open.
 
-- [ ] **REQ-10** Changing your mind
-  - [ ] Start: the request screen is open with your coal and sticks in the two trade slots and torches in the result slot. (Straight after REQ-06 it is. Otherwise: Fresh Ranger, `/clear @s`, `/give @s oak_log 2`, right-click Ranger, shift-click the logs, `Esc`, `/give @s coal 1`, `/give @s stick 5`, sneak and right-click Ranger, left-click the torch line.)
-  - [ ] Press `Esc`. Do not click the result.
-  - [ ] **Check:** the coal and the 5 sticks are back in your inventory.
-  - [ ] **Check:** nothing was made: no chat line, and no torches in Ranger's pack.
+- [x] **REQ-10** Changing your mind
+  - [x] Start: the request screen is open with your coal and sticks in the two trade slots and torches in the result slot. (Straight after REQ-06 it is. Otherwise: Fresh Ranger, `/clear @s`, `/give @s oak_log 2`, right-click Ranger, shift-click the logs, `Esc`, `/give @s coal 1`, `/give @s stick 5`, sneak and right-click Ranger, left-click the torch line.)
+  - [x] Press `Esc`. Do not click the result.
+  - [x] **Check:** the coal and the 5 sticks are back in your inventory.
+  - [x] **Check:** nothing was made: no chat line, and no torches in Ranger's pack.
+  - **Run 1, `29e5c8f`: pass.** 1 coal and 5 sticks back after `Esc`; no chat line and no craft in the server log.
 
-- [ ] **REQ-07** Handing over
-  - [ ] Start: Ranger's pack holds 2 oak logs; you carry 1 coal and 5 sticks. (Straight after REQ-10 it is so. Otherwise: Fresh Ranger, `/clear @s`, `/give @s oak_log 2`, right-click Ranger, shift-click the logs, `Esc`, `/give @s coal 1`, `/give @s stick 5`.)
-  - [ ] Sneak and right-click Ranger.
-  - [ ] Left-click the torch line. Your coal and sticks move into the trade slots.
-  - [ ] Left-click the torches in the result slot.
-  - [ ] **Check:** you get no torches.
-  - [ ] **Check:** the screen closes.
-  - [ ] **Check:** chat reads "Ranger crafted 4 torch from 1 coal, 1 stick. Look in its pack."
-  - [ ] Right-click Ranger without sneaking.
-  - [ ] **Check:** the pack holds 4 torches.
+- [x] **REQ-07** Handing over
+  - [x] Start: Ranger's pack holds 2 oak logs; you carry 1 coal and 5 sticks. (Straight after REQ-10 it is so. Otherwise: Fresh Ranger, `/clear @s`, `/give @s oak_log 2`, right-click Ranger, shift-click the logs, `Esc`, `/give @s coal 1`, `/give @s stick 5`.)
+  - [x] Sneak and right-click Ranger.
+  - [x] Left-click the torch line. Your coal and sticks move into the trade slots.
+  - [x] Left-click the torches in the result slot.
+  - [x] **Check:** you get no torches.
+  - [x] **Check:** the screen closes.
+  - [x] **Check:** chat reads "Ranger crafted 4 torch from 1 coal, 1 stick. Look in its pack."
+  - [x] Right-click Ranger without sneaking.
+  - [x] **Check:** the pack holds 4 torches.
+  - **Run 1, `29e5c8f`: pass.** Chat as expected, no torch on the player, torches in the pack; the server log has `crafted 4 torch from 1 coal, 1 stick`.
 
-- [ ] **REQ-09** Spare items come back
-  - [ ] Start: you have just handed over 1 coal and 1 stick for torches while carrying 1 coal and 5 sticks, and the screen has closed. (Straight after REQ-07 it is so. Otherwise: Fresh Ranger, `/clear @s`, `/give @s oak_log 2`, right-click Ranger, shift-click the logs, `Esc`, `/give @s coal 1`, `/give @s stick 5`, sneak and right-click Ranger, left-click the torch line, left-click the torches in the result slot.)
-  - [ ] Open your own inventory (`E`).
-  - [ ] **Check:** 4 sticks are back with you.
-  - [ ] **Check:** the coal is gone.
+- [x] **REQ-09** Spare items come back
+  - [x] Start: you have just handed over 1 coal and 1 stick for torches while carrying 1 coal and 5 sticks, and the screen has closed. (Straight after REQ-07 it is so. Otherwise: Fresh Ranger, `/clear @s`, `/give @s oak_log 2`, right-click Ranger, shift-click the logs, `Esc`, `/give @s coal 1`, `/give @s stick 5`, sneak and right-click Ranger, left-click the torch line, left-click the torches in the result slot.)
+  - [x] Open your own inventory (`E`).
+  - [x] **Check:** 4 sticks are back with you.
+  - [x] **Check:** the coal is gone.
+  - **Run 1, `29e5c8f`: pass.** 4 sticks and no coal on the player afterwards (counted by `/clear ... 0`).
 
 - [ ] **REQ-08** Shift-click hands over too
   - [ ] Start: Ranger's pack holds 2 oak logs (torches from earlier do not matter); you carry sticks and no coal. (Straight after REQ-09 it is so, with 4 sticks. Otherwise: Fresh Ranger, `/clear @s`, `/give @s oak_log 2`, right-click Ranger, shift-click the logs, `Esc`, `/give @s stick 5`.)
@@ -163,50 +191,55 @@ The list on the request screen is built from Ranger's pack and from what you car
   - [ ] **Check:** the screen closes, and chat reads "Ranger crafted 4 torch from 1 coal, 1 stick. Look in its pack."
   - [ ] **Check:** no torch reaches your inventory.
   - [ ] **Check:** Ranger's pack holds 4 more torches than before.
+  - **Run 1, `29e5c8f`: not run.** Not tried. It needs Shift held during a click, which the tool Claude drives the client with cannot do. For the owner.
 
-- [ ] **REQ-11** Three kinds of ingredient
-  - [ ] Start: Fresh Ranger. `/clear @s`.
-  - [ ] `/give @s brown_mushroom 1`, `/give @s spider_eye 1`, `/give @s sugar 1`.
-  - [ ] Right-click Ranger. Shift-click each of the three items. `Esc`. You now carry nothing.
-  - [ ] Sneak and right-click Ranger.
-  - [ ] **Check:** one line for a fermented spider eye, showing two of the three ingredients.
-  - [ ] Hover over the fermented spider eye.
-  - [ ] **Check:** the tooltip lists all three ingredients.
-  - [ ] Left-click the line.
-  - [ ] **Check:** it makes one: the screen closes, chat reports it, and the pack holds 1 fermented spider eye.
+- [x] **REQ-11** Three kinds of ingredient
+  - [x] Start: Fresh Ranger. `/clear @s`.
+  - [x] `/give @s brown_mushroom 1`, `/give @s spider_eye 1`, `/give @s sugar 1`.
+  - [x] Right-click Ranger. Shift-click each of the three items. `Esc`. You now carry nothing.
+  - [x] Sneak and right-click Ranger.
+  - [x] **Check:** one line for a fermented spider eye, showing two of the three ingredients.
+  - [x] Hover over the fermented spider eye.
+  - [x] **Check:** the tooltip lists all three ingredients.
+  - [x] Left-click the line.
+  - [x] **Check:** it makes one: the screen closes, chat reports it, and the pack holds 1 fermented spider eye.
+  - **Run 1, `29e5c8f`: pass.** One line showing two ingredients; the tooltip lists all three; one was made.
 
-- [ ] **REQ-12** Three kinds from you
-  - [ ] Start: Fresh Ranger. `/clear @s`.
-  - [ ] `/give @s brown_mushroom 1`, `/give @s spider_eye 1`, `/give @s sugar 1`. Keep all three; put none in the pack.
-  - [ ] Sneak and right-click Ranger.
-  - [ ] **Check:** there is no line for a fermented spider eye: the screen has two trade slots.
-  - [ ] Added, an estimate from the code: with nothing else on offer no screen opens at all, and chat reads "Ranger can make nothing from its pack or from what you carry. Put logs, planks or ore in its pack (right-click it) and ask again." Say which you saw.
-  - [ ] `/clear @s`.
+- [x] **REQ-12** Three kinds from you
+  - [x] Start: Fresh Ranger. `/clear @s`.
+  - [x] `/give @s brown_mushroom 1`, `/give @s spider_eye 1`, `/give @s sugar 1`. Keep all three; put none in the pack.
+  - [x] Sneak and right-click Ranger.
+  - [x] **Check:** there is no line for a fermented spider eye: the screen has two trade slots.
+  - [x] Added, an estimate from the code: with nothing else on offer no screen opens at all, and chat reads "Ranger can make nothing from its pack or from what you carry. Put logs, planks or ore in its pack (right-click it) and ask again." Say which you saw.
+  - [x] `/clear @s`.
+  - **Run 1, `29e5c8f`: pass.** No screen opened; chat gave the "can make nothing" line of REQ-02, as the checklist estimated. Opened with `/companion trade`, not by sneak and right-click.
 
 - [ ] **REQ-14** A line that needs a table
-  - [ ] Start: Fresh Ranger. `/clear @s`.
-  - [ ] `/give @s oak_planks 3` and `/give @s stick 2`. Right-click Ranger, shift-click both, `Esc`.
-  - [ ] `/give @s crafting_table`. Place it 5 or 6 blocks from Ranger (anywhere within 8 blocks).
-  - [ ] Sneak and right-click Ranger. The list is long with planks and sticks in the pack: scroll to the wooden pickaxe.
-  - [ ] Hover over the wooden pickaxe.
-  - [ ] **Check:** the tooltip ends "At a crafting table within 8 blocks".
-  - [ ] Left-click the wooden pickaxe line.
-  - [ ] **Check:** the screen closes.
+  - [x] Start: Fresh Ranger. `/clear @s`.
+  - [x] `/give @s oak_planks 3` and `/give @s stick 2`. Right-click Ranger, shift-click both, `Esc`.
+  - [x] `/give @s crafting_table`. Place it 5 or 6 blocks from Ranger (anywhere within 8 blocks).
+  - [x] Sneak and right-click Ranger. The list is long with planks and sticks in the pack: scroll to the wooden pickaxe.
+  - [x] Hover over the wooden pickaxe.
+  - [x] **Check:** the tooltip ends "At a crafting table within 8 blocks".
+  - [x] Left-click the wooden pickaxe line.
+  - [x] **Check:** the screen closes.
   - [ ] **Check:** Ranger walks to the table.
-  - [ ] **Check:** chat reports the pickaxe.
+  - [x] **Check:** chat reports the pickaxe.
+  - **Run 1, `29e5c8f`: partial.** With the yard's crafting table: tooltip, closing screen and chat ("... at the crafting table") as expected, and the server log has `going to a crafting table`. The walk was not watched: Ranger was behind the camera and crafted one second later. The tooltip does not end with the table line: the game adds its own attack lines for a tool below it.
 
-- [ ] **REQ-16** A hand-over with no room is refused
-  - [ ] Start: Fresh Ranger. `/clear @s`.
-  - [ ] `/give @s oak_planks 1`. Right-click Ranger, shift-click the plank, `Esc`.
-  - [ ] `/give @s cobblestone 2176` (34 stacks). Right-click Ranger and shift-click every stack, `Esc`. The top four rows are now full: 34 of cobblestone, the bread, the plank.
-  - [ ] `/give @s oak_planks[custom_name="Heirloom"] 1`. Keep it.
-  - [ ] Sneak and right-click Ranger. Left-click the stick line. Added, not known: if the named plank does not move into a trade slot by itself, put it there by hand.
-  - [ ] Left-click the sticks in the result slot.
-  - [ ] **Check:** chat reads "Ranger has no room in its pack for 1 oak_planks. Nothing was taken."
-  - [ ] **Check:** the named plank is still in the trade slot.
-  - [ ] `Esc`.
-  - [ ] **Check:** the named plank is back in your inventory, still named.
-  - [ ] `/clear @s`.
+- [x] **REQ-16** A hand-over with no room is refused
+  - [x] Start: Fresh Ranger. `/clear @s`.
+  - [x] `/give @s oak_planks 1`. Right-click Ranger, shift-click the plank, `Esc`.
+  - [x] `/give @s cobblestone 2176` (34 stacks). Right-click Ranger and shift-click every stack, `Esc`. The top four rows are now full: 34 of cobblestone, the bread, the plank.
+  - [x] `/give @s oak_planks[custom_name="Heirloom"] 1`. Keep it.
+  - [x] Sneak and right-click Ranger. Left-click the stick line. Added, not known: if the named plank does not move into a trade slot by itself, put it there by hand.
+  - [x] Left-click the sticks in the result slot.
+  - [x] **Check:** chat reads "Ranger has no room in its pack for 1 oak_planks. Nothing was taken."
+  - [x] **Check:** the named plank is still in the trade slot.
+  - [x] `Esc`.
+  - [x] **Check:** the named plank is back in your inventory, still named.
+  - [x] `/clear @s`.
+  - **Run 1, `29e5c8f`: pass.** Chat as expected; the named plank moved into the trade slot by itself when the line was chosen, stayed there after the click, and came back still named on `Esc`; the pack was unchanged.
 
 ## Part 2: crafting by command
 
