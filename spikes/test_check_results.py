@@ -91,6 +91,12 @@ class OptionalCheckTest(unittest.TestCase):
     def test_an_optional_check_that_runs_must_pass(self):
         self.assertEqual(self.problems_for(plain="PASS", gap="FAIL", shaky="PASS", slow="FAIL"), ["slow: failed"])
 
+    def test_an_optional_check_that_was_asked_for_must_have_run(self):
+        total, expected = check_results.read_expected(self.EXPECTED_WITH_OPTIONAL)
+        ran = check_results.read_results(results(plain="PASS", gap="FAIL", shaky="PASS"))
+        self.assertEqual(check_results.problems(ran, total, expected, required=["slow"]),
+                         ["slow: was asked for and did not run"])
+
 
 class ExpectedFileTest(unittest.TestCase):
     def test_a_line_it_cannot_read_is_an_error_and_not_skipped(self):
@@ -123,6 +129,12 @@ class CommandLineTest(unittest.TestCase):
         done = self.run_it(results(plain="FAIL", gap="FAIL", shaky="PASS"))
         self.assertEqual(done.returncode, 1)
         self.assertIn("plain: failed", done.stdout)
+
+    def test_exit_1_when_the_first_line_is_a_result_and_not_the_header(self):
+        no_header = "plain\tFAIL\tc\td\n" + results(plain="PASS", gap="FAIL", shaky="PASS").split("\n", 1)[1]
+        done = self.run_it(no_header)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("does not start with its header line", done.stdout)
 
     def test_exit_1_when_the_run_wrote_no_file(self):
         done = self.run_it(None)

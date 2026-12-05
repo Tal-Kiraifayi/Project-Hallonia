@@ -92,7 +92,7 @@ final class SpikeRun {
             try {
                 arena.build();
                 check.start(arena);
-            } catch (RuntimeException e) {
+            } catch (RuntimeException | Error e) {
                 outcome = Check.Outcome.fail("start threw " + e);
                 crashed = true;
             }
@@ -107,7 +107,8 @@ final class SpikeRun {
                 if (outcome == null && checkTick >= check.timeoutTicks()) {
                     outcome = check.onTimeout(arena);
                 }
-            } catch (RuntimeException e) {
+            } catch (RuntimeException | Error e) {
+                // An Error too: left uncaught, the server's scheduler would swallow it and tick the check again.
                 outcome = Check.Outcome.fail("tick " + checkTick + " threw " + e);
                 crashed = true;
             }

@@ -247,6 +247,14 @@ final class GatherChecks {
         static int itemsLyingNear(Block foot) {
             return foot.getWorld().getNearbyEntitiesByType(Item.class, foot.getLocation(), 6.0).size();
         }
+
+        static int oakLogsLyingNear(Block foot) {
+            return foot.getWorld().getNearbyEntitiesByType(Item.class, foot.getLocation(), 6.0).stream()
+                    .map(Item::getItemStack)
+                    .filter(item -> item.getType() == Material.OAK_LOG)
+                    .mapToInt(ItemStack::getAmount)
+                    .sum();
+        }
     }
 
     /** One tree, felled with an iron axe or by hand: the break times, the tool in hand, the wear, the pack, the sapling. */
@@ -582,7 +590,7 @@ final class GatherChecks {
             // About one run in ten the first log lands where it cannot get to it. It says so, cuts one more,
             // which is the one that fits, and reports the one it left.
             boolean leftOneItCouldNotGetTo = standing == LOGS - 2 && itemsLyingNear(foot) == 1
-                    && lyingInArena(arena, Material.OAK_LOG) == 1
+                    && oakLogsLyingNear(foot) == 1 && lyingInArena(arena, Material.OAK_LOG) == 1
                     && timesSaid("left 1 oak_log it could not get to") == 1
                     && stoppedFor(GatherWood.Stop.PACK_FULL, 1, 1);
             return verdict(inPack(Material.OAK_LOG) == ALMOST_A_STACK + 1 && (cutOneAndStopped || leftOneItCouldNotGetTo), detail);
@@ -1088,6 +1096,9 @@ final class GatherChecks {
             plantTree(arena, TREE_DX, 0, LOGS);
             perch = blockAt(arena, TREE_DX, LEAF_DY, 1);
             placeLeaf(perch, false);
+            // A leaf with no log near it decays at random once the trunk is cut, and the stick then falls by
+            // itself. A log of another kind beside it keeps it alive, and is neither this tree nor a tree.
+            arena.block(TREE_DX, LEAF_DY, 2, Material.SPRUCE_LOG);
             ItemStack placed = new ItemStack(Material.STICK);
             placed.editMeta(meta -> meta.customName(Component.text("the stick on the leaf")));
             lay(arena, perch.getLocation().add(0.5, 1.0, 0.5), placed);

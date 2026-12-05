@@ -123,7 +123,7 @@ The whole demo companion, ticked beside an owner that is not a player. The compa
 | `demo_join_commands_quit` | PASS | Through the demo's own join, command and quit handlers, with a stand-in for the player. Joining gave a companion, operator rights and the greeting. No word, a wrong word, `hunger 6`, a wrong pose, `skin` with no name, `pack`, `trade`, `craft` and `kit` each did their job or answered. Tab completion offered `pose`, `sneaking` and `give`. `hold` kept it in place while its owner walked 12 blocks off, `follow` brought it, `pose sneaking` showed, `come` put it beside its owner. Quitting removed it. | None: these paths had no check before |
 | `demo_right_click_screens` | PASS | Through the demo's own click handler. A right-click on the companion opened the pack screen and was cancelled; the click's second event for the other hand and a click on another mannequin were left to the game; a sneaking right-click went to the request screen, which said it could make nothing from that pack | PCK-01, REQ-01 (the server side only) |
 | `demo_dead_body_does_no_work` | PASS | A slime's touch killed it in the middle of its tick: its errand was worked on 10 ticks before that and 0 ticks with a dead body | None |
-| `demo_operators_local_only` | PASS | Players are made operators with `server-ip` 127.0.0.1, 127.0.1.1, localhost or ::1, and not with an empty setting, 0.0.0.0, a LAN address or a public one | None |
+| `demo_operators_local_only` | PASS | Players are made operators with `server-ip` 127.0.0.1, 127.0.1.1, 127.255.255.255 or ::1, and not with an empty setting, 0.0.0.0, a LAN address, a public one, or anything that is a name and not an address: `localhost`, `127.0.0.1.example.org`, `127.1` | None |
 | `demo_pose_follows_owner` | PASS | Crouched while its owner sneaked and stood when they stopped. A sneaking pose asked for by command held for 9 idle ticks and ended when it walked after its owner. | POS-01, POS-03 |
 
 Not covered by these: holding ground against a mob on hold (CMB-06), the leash (CMB-07), and a mob that is after the owner and not the companion, because the stand-in has no body for a mob to go for.
@@ -253,7 +253,7 @@ The same review found six gaps in how the code is put together. Build `3911429` 
 | The shared core existed by comment only (A1, S5, C8) | One package and one source tree. Nothing stopped a rule from importing a game class. Production code used a constant and a helper that lived in the check code. | `core` is a Gradle project of its own, compiled with nothing on its classpath: 16 classes, 968 lines. Three layers, each compiled against the ones before it. The 5 uses of check code from production are gone. The ports still carry Paper types: [decision 1](../../docs/decisions/0001-core-module-now-port-types-later.md). |
 | Four classes with several jobs each (S1, C10) | `DemoCompanion` 438 lines, `GatherWood` 424, `DemoMode` 369, `Checks.java` 1,276 | 238, 210, 121 and 73. The largest production class is now `SmeltErrand` at 265 lines; no production method is longer than 30 lines. |
 | The same idea written more than once (C12) | The leash distance twice, the pack's slot count in three places, walking, collecting, replanting and the stop report copied in both gathering errands, the check harness in both spikes | One of each constant. The gathering errands share [WalkToSpot.java](src/main/java/dev/hallonia/spike/paper/WalkToSpot.java), [NearbyDrops.java](src/main/java/dev/hallonia/spike/paper/NearbyDrops.java), [Planting.java](src/main/java/dev/hallonia/spike/paper/Planting.java) and [GatherStop.java](src/main/java/dev/hallonia/spike/paper/GatherStop.java). Left apart on purpose: see below. |
-| Pure logic tested only inside a live server (C9, P2) | No unit test | 280 JUnit tests of the core, under a second, no server. 78 tests of the four Python scripts. Writing them found one defect: the request list offered an item twice when the pack could smelt it and the owner could help craft it. Fixed. |
+| Pure logic tested only inside a live server (C9, P2) | No unit test | 280 JUnit tests of the core, under a second, no server. 82 tests of the four Python scripts. Writing them found one defect: the request list offered an item twice when the pack could smelt it and the owner could help craft it. Fixed. |
 | No one command, no CI, exit 0 whatever happened (C15) | A hand-written `javac` script, then the server by hand; a failed check did not fail anything | `./gradlew check headlessChecks` ends in `AS EXPECTED` or fails. CI builds and runs the unit tests on every pull request: [decision 3](../../docs/decisions/0003-server-checks-stay-out-of-ci.md). The NeoForge spike has the same command, runs on 26.3 too, and shares 23 check ids with this spike. |
 | No record of which standard is followed where (comply or explain) | None | The [alignment table](../../docs/standards-alignment.md) and three [decision records](../../docs/decisions/) |
 
@@ -311,7 +311,30 @@ On 2026-12-04 a second model family reviewed `main` (commit `d90b885`) with one 
 | 21 | `BreakTime.ticks` never returns for damage too small to add up in single precision | True | Damage below a millionth a tick counts as unbreakable | 3 unit tests |
 | 22 | The build stamp called a build clean when it held a new, untracked file | True | The stamp says dirty for any changed or new file git does not ignore | Seen: `0.0.1+6073f04-dirty` with only new files |
 
-It also corrected two numbers on this page: the Python tests were 70, not 69 (78 now), and what CI built.
+It also corrected two numbers on this page: the Python tests were 70, not 69 (82 now), and what CI built.
+
+**Second pass.** The same reviewer was then given only the fixes above (`d90b885..0f27e10`) and the brief to break them. It could not break 8 (findings 2, 3, 4, 9, 11, 13, 17 and 20) and raised 13 points. Each was checked against the code.
+
+| Point | Checked | What was done |
+|---|---|---|
+| Operator rights given by the demo outlived an ordinary server stop: a server stops its plugins before it lets its players go, so no quit event comes | True | The rights are taken back when the plugin stops too. `demo_right_click_screens` now ends that way. A killed server takes nothing back: said in the demo's instructions. |
+| `localhost` was trusted, though it is a name the machine resolves and can point anywhere | True | Only an address written out in full counts. `localhost` is refused. |
+| An assertion thrown by a check was not caught by the runner; the server's scheduler swallowed it and the check went on, and could pass | True | The runner catches errors as well. Seen with a trial check that throws on tick 2 and would pass on tick 3: written as ERROR, and the verdict failed. |
+| `-Plong` could end as expected with the long check not run | True | A long run names the check to the verdict, which fails if it did not run |
+| Yard results were named by their number, so a result could be read for a table that had changed since | True | Each yard test is named for its block and place |
+| The iron golem could be anywhere in the world | True | It is counted within 128 blocks of the town centre |
+| Both stand-in player checks accepted any chat line as proof that the request screen opened | True | With logs in the pack the request screen has to open; with nothing to make, the message has to come |
+| A meal the game had finished was given back as uneaten if the body died in that tick | True | Whether a meal was eaten is read off the hand, dead or alive |
+| The build stamp could still miss a new file under one git setting | True | Untracked files are counted whatever the setting |
+| A results file whose first line is a result was read as if that line were the header | True | The verdict fails without the header |
+| `gather_stops_pack_full`: an item of another kind by the foot and an oak log elsewhere satisfied it | True | The one thing lying by the foot has to be an oak log |
+| A wall under the bend of a leaning trunk is still felled with it; a log built directly under a bend stops the search there | True | Left: geometry alone cannot tell them apart. Written beside the code as known limits. |
+| The town builder would remove an objective of its name that something else had made | True in principle | Left: the world is new when it runs. Said beside the line. |
+| Damage of exactly 2 to the power -20 a tick would add up, and is refused | True | Left on purpose: that is fourteen and a half hours of hitting, and the cut-off says so |
+
+The reviewing stopped there: two passes, the second on the fixes alone.
+
+A second soak, of 12 runs on the first pass's build, ended as expected 10 times. The two failures were `gather_drop_on_leaf`: the leaf under the stick decayed by itself once the trunk was cut, so the stick fell with nothing for the companion to break. The scene now keeps that leaf alive with a log of another kind beside it.
 
 ## Findings
 
@@ -351,7 +374,7 @@ A second mode of the same plugin. Everyone who joins gets one companion, "Ranger
 
 **The world.** The demo runs in the [standard test world](test-world/README.md): flat ground, a yard at the spawn with a crafting table, a furnace, beds and trees, 13 trade buildings each with its villager, and a town. With the server stopped, `bash test-world/make-test-world.sh server` builds it, checks it and resets it; an older `demo` world is moved aside, not deleted.
 
-In demo mode the plugin makes everyone who joins an operator, so `/time set night` and `/gamemode creative` work. It does so only while `server-ip` keeps the server on this machine; with any other setting it logs a warning and makes nobody an operator.
+In demo mode the plugin makes everyone who joins an operator, so `/time set night` and `/gamemode creative` work. It does so only while `server-ip` is a loopback address written out in full (`127.0.0.1`, not `localhost`); with any other setting it logs a warning and makes nobody an operator. The rights are for the visit: they are taken back when the player quits and when the server stops. A server that is killed takes nothing back, so `/deop` the player then. Do not run a tunnel or proxy to the demo server: it cannot see one.
 
 The demo world starts on peaceful difficulty every time the server starts, so nothing attacks while you look. `/companion mob <type>` switches it to easy, because peaceful removes monsters as they spawn. `/difficulty peaceful` clears them again, and `/difficulty normal` or `hard` are there for a harder fight.
 

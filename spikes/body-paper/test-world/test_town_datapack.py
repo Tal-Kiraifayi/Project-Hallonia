@@ -101,13 +101,19 @@ class CommandLineTest(unittest.TestCase):
         self.assertEqual(status, 0)
         self.assertEqual(len(lines), len(town_datapack.STATIONS) + 1)
         for line in lines:
-            command, label = line.split("|")
+            command, label, name = line.split("|")
             self.assertTrue(command.startswith("execute if block "), line)
             self.assertTrue(label, line)
+            self.assertRegex(name, r"^yard_\S+$", line)
 
     def test_yard_labels_hold_no_pipe_so_they_split_cleanly(self):
         for line in run("--yard")[1]:
-            self.assertEqual(line.count("|"), 1, line)
+            self.assertEqual(line.count("|"), 2, line)
+
+    def test_each_yard_test_has_a_name_of_its_own_with_no_space_in_it(self):
+        names = [line.split("|")[2] for line in run("--yard")[1]]
+        self.assertEqual(len(set(names)), len(names))
+        self.assertTrue(all(len(name) <= 40 and " " not in name for name in names), names)
 
     def test_a_missing_folder_argument_exits_with_the_usage_text(self):
         status, _ = run()

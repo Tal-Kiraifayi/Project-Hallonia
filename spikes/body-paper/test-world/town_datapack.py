@@ -175,10 +175,12 @@ def main():
             print(profession, x, z)
         return
     if len(sys.argv) == 2 and sys.argv[1] == "--yard":
-        # For the same two: a console test for each thing the yard must hold, and what it tests.
-        print(f"execute if block 0 {FEET} 0 minecraft:air|the world spawn is clear")
+        # For the same two: a console test for each thing the yard must hold, what it tests, and the name its
+        # result is stored and read back under. The name holds the block and the place, so that a result is
+        # never read for a table that has changed since.
+        print(f"execute if block 0 {FEET} 0 minecraft:air|the world spawn is clear|yard_spawn_clear")
         for x, z, block, _ in STATIONS:
-            print(f"execute if block {x} {FEET} {z} minecraft:{block}|{block} at x {x}, z {z}")
+            print(f"execute if block {x} {FEET} {z} minecraft:{block}|{block} at x {x}, z {z}|yard_{block}_{x}_{z}")
         return
     if len(sys.argv) != 2:
         sys.exit(__doc__)

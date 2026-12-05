@@ -654,8 +654,12 @@ final class DemoChecks {
             expect(player.opened().equals(List.of(companion.pack().getInventory())), "pack did not open the pack screen");
             int heardBefore = player.heard().size();
             run("trade");
-            expect(player.tradeScreensOpened() == 1 || player.heard().size() == heardBefore + 1,
-                    "trade neither opened the request screen nor said why not");
+            expect(player.tradeScreensOpened() == 0 && player.heard().size() == heardBefore + 1,
+                    "trade with nothing to make did not say so");
+            PackStore.of(companion.pack()).add(org.bukkit.Material.OAK_LOG, 2);
+            run("trade");
+            expect(player.tradeScreensOpened() == 1, "trade with logs in the pack did not open the request screen");
+            PackStore.of(companion.pack()).take(org.bukkit.Material.OAK_LOG, 2);
             heardBefore = player.heard().size();
             run("craft");
             expect(player.heard().size() == heardBefore + 1, "craft with no item did not answer");
@@ -735,15 +739,18 @@ final class DemoChecks {
             PlayerInteractEntityEvent onStranger = click(stranger, EquipmentSlot.HAND);
             expect(!onStranger.isCancelled() && player.opened().size() == 1, "a click on another mannequin was acted on");
             player.sneak(true);
-            int heardBefore = player.heard().size();
+            PackStore.of(companion.pack()).add(org.bukkit.Material.OAK_LOG, 2);
             PlayerInteractEntityEvent sneaking = click(companion.body(), EquipmentSlot.HAND);
-            boolean requestScreen = player.tradeScreensOpened() == 1 || player.heard().size() == heardBefore + 1;
-            expect(sneaking.isCancelled() && requestScreen && player.opened().size() == 1,
-                    "a sneaking right-click did not go to the request screen");
-            quit();
+            expect(sneaking.isCancelled() && player.tradeScreensOpened() == 1 && player.opened().size() == 1,
+                    "a sneaking right-click with logs in the pack did not open the request screen");
+            // The plugin stops with the player still online: no quit event comes, and the rights must end all the same.
+            boolean wasOperator = player.isOperator();
+            demo.removeAll();
+            expect(wasOperator && !player.isOperator(), "stopping the demo left the operator rights that joining gave");
+            expect(!companion.body().isValid(), "stopping the demo left the body in the world");
             return verdict("right-click: pack screen opened and the click cancelled; other hand: left alone; another"
-                    + " mannequin: left alone; sneaking: " + (player.tradeScreensOpened() == 1
-                    ? "request screen opened" : "told \"" + lastHeard() + "\""));
+                    + " mannequin: left alone; sneaking with 2 oak logs in the pack: request screen opened; stopping the"
+                    + " demo with the player online took its operator rights back and removed the body");
         }
 
         private PlayerInteractEntityEvent click(Entity clicked, EquipmentSlot hand) {
@@ -830,10 +837,10 @@ final class DemoChecks {
 
     /** The rule that decides whether the demo makes its players operators, by itself. */
     private static final class OperatorsOnLocalServerOnly implements Check {
-        private static final List<String> THIS_MACHINE_ONLY = List.of("127.0.0.1", "127.0.1.1", "127.255.255.255", "localhost", "::1");
-        /** The last five look local and are not an address written out in full: host names, a short form, an octet too large. */
+        private static final List<String> THIS_MACHINE_ONLY = List.of("127.0.0.1", "127.0.1.1", "127.255.255.255", "::1");
+        /** The last six look local and are not an address written out in full: host names, a short form, an octet too large. */
         private static final List<String> REACHABLE = List.of("", "0.0.0.0", "192.168.1.20", "10.0.0.5", "203.0.113.7", "::",
-                "127.0.0.1.example.org", "127.evil", "127.1", "127.0.0.256", "127.0.0.1 ");
+                "localhost", "127.0.0.1.example.org", "127.evil", "127.1", "127.0.0.256", "127.0.0.1 ");
 
         @Override
         public String id() {

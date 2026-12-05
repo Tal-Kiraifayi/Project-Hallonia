@@ -1,6 +1,6 @@
 """Says whether a headless run of a spike came out as expected. Exits 0 if it did and 1 if not.
 
-    python check_results.py <spike-results.tsv> <expected-results.tsv>
+    python check_results.py <spike-results.tsv> <expected-results.tsv> [<id that must have run> ...]
 
 The results file is what a spike's runner writes: a header line, then id, PASS or FAIL, claim, detail, separated
 by tabs. The expected file lists only what is not a plain pass:
@@ -11,14 +11,21 @@ by tabs. The expected file lists only what is not a plain pass:
     <id>    OPTIONAL  <why>    only runs when asked for: not counted in the total, and must pass when it runs
 
 Every check that is not listed must pass. A result of ERROR means the check itself threw: that is never
-accepted, not even for a known gap. An id that appears twice in the results is not accepted either.
-Lines that start with # are comments.
+accepted, not even for a known gap. An id that appears twice in the results is not accepted either, nor a
+results file whose first line is not the header. An id given on the command line has to be in the results:
+that is how a run that was asked for an optional check is held to it. Lines that start with # are comments.
 """
 
 import sys
 from pathlib import Path
 
 PASS, FAIL, EITHER, OPTIONAL, ERROR = "PASS", "FAIL", "EITHER", "OPTIONAL", "ERROR"
+HEADER_STARTS = "id\tresult"
+
+
+def has_header(text):
+    """True if the first line is the runner's header. Without this a first row of results would be skipped as one."""
+    return text.startswith(HEADER_STARTS)
 
 
 def result_rows(text):
@@ -62,9 +69,10 @@ def read_expected(text):
     return total, expected
 
 
-def problems(results, total, expected, repeated=()):
+def problems(results, total, expected, repeated=(), required=()):
     """Everything about a run that is not as expected, one line each. Empty when the run is as expected."""
     found = [f"{check}: is in the results more than once" for check in repeated]
+    found += [f"{check}: was asked for and did not run" for check in required if check not in results]
     if not results:
         return ["the run wrote no results"]
     counted = [check for check in results if expected.get(check) != OPTIONAL]
@@ -87,16 +95,19 @@ def problems(results, total, expected, repeated=()):
 
 
 def main():
-    if len(sys.argv) != 3:
+    if len(sys.argv) < 3:
         sys.exit(__doc__)
-    results_path, expected_path = Path(sys.argv[1]), Path(sys.argv[2])
+    results_path, expected_path, required = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3:]
     if not results_path.exists():
         print(f"FAILED: {results_path} was not written, so the run did not finish")
         sys.exit(1)
     results_text = results_path.read_text(encoding="utf-8", errors="replace")
+    if not has_header(results_text):
+        print(f"FAILED: {results_path} does not start with its header line, so its first row cannot be trusted")
+        sys.exit(1)
     results = read_results(results_text)
     total, expected = read_expected(expected_path.read_text(encoding="utf-8"))
-    found = problems(results, total, expected, repeated_ids(results_text))
+    found = problems(results, total, expected, repeated_ids(results_text), required)
     passed = sum(1 for result in results.values() if result == PASS)
     print(f"{len(results)} checks: {passed} passed, {len(results) - passed} failed; "
           f"{sum(1 for kind in expected.values() if kind == FAIL)} known gaps, "
