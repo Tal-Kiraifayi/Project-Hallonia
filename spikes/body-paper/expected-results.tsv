@@ -3,7 +3,7 @@
 # FAIL:  a known gap. It fails every run; if it passes, take it off this list.
 # EITHER: a check known to fail now and then. Both results are accepted.
 # Every check not listed here must pass.
-total	113
+total	115
 hoglin_set_target_only	FAIL	A hoglin picks its target through its brain; the public API has no route (finding in the README)
 breeze_set_target_only	FAIL	A breeze attacks players only in the game's own code
 creaking_set_target_only	FAIL	A creaking attacks players only in the game's own code

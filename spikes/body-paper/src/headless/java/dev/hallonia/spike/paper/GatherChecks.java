@@ -1523,7 +1523,11 @@ final class GatherChecks {
                             + "owner told: %s; log: %s",
                     agesOf(plots), farmland, inPack(Material.WHEAT), inPack(Material.WHEAT_SEEDS), changeEvents, inHand(),
                     owner.told(), log());
-            return verdict(agesOf(plots).equals(List.of(0, 0, 0, YOUNG)) && farmland == plots.size()
+            // The game grows crops at random: a plant put back a few seconds ago can already be a stage on.
+            List<Integer> ages = agesOf(plots);
+            boolean threePutBack = ages.subList(0, 3).stream().allMatch(age -> age < YOUNG);
+            boolean youngOneLeft = ages.get(3) >= YOUNG && ages.get(3) < RIPE;
+            return verdict(threePutBack && youngOneLeft && farmland == plots.size()
                     && inPack(Material.WHEAT) == 3 && changeEvents == 6 && timesSaid("replanted the wheat") == 3
                     && inHand() == Material.IRON_SWORD && harvestStoppedFor(HarvestCrops.Stop.COUNT_REACHED, 3), detail);
         }

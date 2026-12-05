@@ -1,0 +1,170 @@
+package dev.hallonia.spike.paper;
+
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import net.kyori.adventure.text.ComponentLike;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.bukkit.Location;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
+
+/**
+ * A player with no client behind it, for the demo's join, command, click and quit handlers. Those take a
+ * {@code Player}, and the public API cannot make one with nobody online, so this answers the few questions
+ * the handlers ask (who, where, sneaking) and writes down what they do to it (chat lines, screens opened,
+ * operator rights). Every other question gets an empty answer: false, 0 or null.
+ *
+ * <p>It is a stand-in for the handlers only. It must not be handed to the server itself, which expects its
+ * own player class.
+ *
+ * @platform.paper stand-in-player: java.lang.reflect.Proxy over the Bukkit Player interface. Tested: the
+ *     demo's join, command, right-click and quit handlers run against it.
+ * @platform.neoforge stand-in-player: NeoForge ships FakePlayer, a real server player with no connection,
+ *     for this purpose. Not built.
+ */
+final class StandInPlayer implements InvocationHandler {
+    private static final int STORAGE_SLOTS = 36;
+
+    private final UUID id = UUID.randomUUID();
+    private final List<String> heard = new ArrayList<>();
+    private final List<Inventory> opened = new ArrayList<>();
+    private final Player player;
+    private final PlayerInventory emptyInventory;
+    private Location at;
+    private boolean sneaking;
+    private boolean operator;
+    private int tradeScreensOpened;
+
+    StandInPlayer(Location at) {
+        this.at = at;
+        this.player = (Player) Proxy.newProxyInstance(Player.class.getClassLoader(), new Class<?>[] {Player.class}, this);
+        this.emptyInventory = (PlayerInventory) Proxy.newProxyInstance(PlayerInventory.class.getClassLoader(),
+                new Class<?>[] {PlayerInventory.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getStorageContents", "getContents" -> new ItemStack[STORAGE_SLOTS];
+                    default -> emptyAnswer(proxy, method, args);
+                });
+    }
+
+    Player asPlayer() {
+        return player;
+    }
+
+    UUID id() {
+        return id;
+    }
+
+    void moveTo(Location where) {
+        at = where;
+    }
+
+    void sneak(boolean nowSneaking) {
+        sneaking = nowSneaking;
+    }
+
+    /** Every chat line sent to this player, as plain text, oldest first. */
+    List<String> heard() {
+        return heard;
+    }
+
+    boolean heardLineStarting(String start) {
+        return heard.stream().anyMatch(line -> line.startsWith(start));
+    }
+
+    /** The inventories whose screens were opened for this player, oldest first. */
+    List<Inventory> opened() {
+        return opened;
+    }
+
+    int tradeScreensOpened() {
+        return tradeScreensOpened;
+    }
+
+    boolean isOperator() {
+        return operator;
+    }
+
+    @Override
+    public Object invoke(Object proxy, Method method, Object[] args) {
+        switch (method.getName()) {
+            case "getUniqueId":
+                return id;
+            case "getName":
+                return "stand-in";
+            case "getLocation":
+                return at.clone();
+            case "getWorld":
+                return at.getWorld();
+            case "isSneaking":
+                return sneaking;
+            case "isOp":
+                return operator;
+            case "setOp":
+                operator = (Boolean) args[0];
+                return null;
+            case "getInventory":
+                return emptyInventory;
+            case "openInventory":
+                if (args[0] instanceof Inventory inventory) {
+                    opened.add(inventory);
+                }
+                return null;
+            case "openMerchant":
+                tradeScreensOpened++;
+                return null;
+            case "sendMessage":
+                for (Object said : args) {
+                    hear(said);
+                }
+                return null;
+            default:
+                return emptyAnswer(proxy, method, args);
+        }
+    }
+
+    private void hear(Object said) {
+        if (said instanceof ComponentLike line) {
+            heard.add(PlainTextComponentSerializer.plainText().serialize(line.asComponent()));
+        } else if (said instanceof String line) {
+            heard.add(line);
+        } else if (said instanceof String[] lines) {
+            heard.addAll(List.of(lines));
+        }
+    }
+
+    /** What any object can be asked, answered as itself; everything else answered with nothing. */
+    private static Object emptyAnswer(Object proxy, Method method, Object[] args) {
+        Class<?> type = method.getReturnType();
+        return switch (method.getName()) {
+            case "equals" -> proxy == args[0];
+            case "hashCode" -> System.identityHashCode(proxy);
+            case "toString" -> "a stand-in";
+            default -> {
+                if (type == boolean.class) {
+                    yield false;
+                } else if (type == char.class) {
+                    yield '\0';
+                } else if (type == float.class) {
+                    yield 0.0F;
+                } else if (type == double.class) {
+                    yield 0.0;
+                } else if (type == long.class) {
+                    yield 0L;
+                } else if (type == int.class) {
+                    yield 0;
+                } else if (type == short.class) {
+                    yield (short) 0;
+                } else if (type == byte.class) {
+                    yield (byte) 0;
+                } else {
+                    yield null;
+                }
+            }
+        };
+    }
+}

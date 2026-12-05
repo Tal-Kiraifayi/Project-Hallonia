@@ -3,8 +3,12 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.TickGuard;
 import java.util.ArrayList;
 import java.util.List;
+import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.block.Block;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Pose;
 import org.bukkit.entity.Zombie;
 import org.bukkit.event.EventHandler;
@@ -12,6 +16,11 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.plugin.java.JavaPlugin;
 
 /**
  * The demo companion run whole, with a stand-in for its owner. These cover the rules that otherwise run
@@ -33,7 +42,9 @@ final class DemoChecks {
                 new PoseFollowsOwner(),
                 new ErrandRuns(),
                 new OneThrowsOthersTick(),
-                new OperatorsOnLocalServerOnly());
+                new OperatorsOnLocalServerOnly(),
+                new JoinCommandsQuit(),
+                new RightClickOpensScreens());
     }
 
     /** A whole fight: it stands up, closes in facing the mob, keeps its shield up except to swing, and kills it. */
@@ -496,6 +507,241 @@ final class DemoChecks {
             boolean pass = secondTicked[0] == TICKS && whileBroken.equals(List.of("first: broken"))
                     && reports.equals(List.of("first: broken", "first: broken again"));
             return pass ? Outcome.pass(detail) : Outcome.fail(detail);
+        }
+    }
+
+    /**
+     * The demo with a stand-in for the player: its own join handler makes the companion, as it does for a real
+     * player. The demo is constructed and never started, so it registers no listener and leaves the world's
+     * difficulty alone; a check calls the handler it wants to prove.
+     */
+    private abstract static class DemoWithStandInPlayer implements Check {
+        final List<String> wrong = new ArrayList<>();
+        DemoMode demo;
+        StandInPlayer player;
+        DemoCompanion companion;
+
+        void join(Arena arena) {
+            demo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class));
+            player = new StandInPlayer(arena.at(ScriptedCompanionCheck.OWNER_DX, 0, Arena.FACING_PLUS_X));
+            demo.onJoin(new PlayerJoinEvent(player.asPlayer(), Component.empty()));
+            companion = demo.of(player.id());
+            if (companion != null) {
+                arena.track(companion.body());
+            }
+        }
+
+        void quit() {
+            demo.onQuit(new PlayerQuitEvent(player.asPlayer(), Component.empty()));
+        }
+
+        void expect(boolean holds, String otherwise) {
+            if (!holds) {
+                wrong.add(otherwise);
+            }
+        }
+
+        String lastHeard() {
+            return player.heard().isEmpty() ? "" : player.heard().getLast();
+        }
+
+        Outcome verdict(String whatWasDone) {
+            return wrong.isEmpty() ? Outcome.pass(whatWasDone) : Outcome.fail("wrong: " + String.join("; ", wrong));
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            demo.removeAll();
+            return Outcome.fail("timed out; wrong so far: " + wrong);
+        }
+    }
+
+    /** Joining, every word of the /companion command that needs no client, and quitting. */
+    private static final class JoinCommandsQuit extends DemoWithStandInPlayer {
+        private static final int COMMANDS_AT = 5;
+        private static final int FOLLOW_AT = 45;
+        private static final int POSE_AT = 105;
+        private static final int COME_AT = 112;
+        private static final int QUIT_AT = 113;
+        private static final double OWNER_WALKS_TO_DX = 6.0;
+        private Location heldAt;
+
+        @Override
+        public String id() {
+            return "demo_join_commands_quit";
+        }
+
+        @Override
+        public String claim() {
+            return "Through the demo's own join, command and quit handlers, with a stand-in for the player: joining gives "
+                    + "a companion and a greeting, each /companion word does its job or answers with help, and quitting "
+                    + "removes the companion";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return QUIT_AT + 10;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            join(arena);
+            expect(companion != null, "joining gave no companion");
+            expect(player.isOperator(), "not made an operator on a server bound to this machine");
+            expect(player.heardLineStarting(DemoCompanion.NAME + " is your companion. /companion follow"),
+                    "no greeting with the help");
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            if (companion == null) {
+                return verdict("");
+            }
+            demo.tick();
+            if (tick == COMMANDS_AT) {
+                wordsThatAnswerAtOnce();
+                tabCompletion();
+                run("hold");
+                heldAt = companion.body().getLocation();
+                player.moveTo(arena.at(OWNER_WALKS_TO_DX, 0, Arena.FACING_PLUS_X));
+            }
+            if (tick == FOLLOW_AT) {
+                expect(companion.body().getLocation().distance(heldAt) < 0.5, "on hold it moved after its owner");
+                run("follow");
+            }
+            if (tick == POSE_AT) {
+                expect(distanceToOwner() < 4.5, "follow did not bring it to its owner: " + Checks.fmt("%.1f", distanceToOwner()) + " blocks away");
+                run("hold");
+                run("pose", "sneaking");
+            }
+            if (tick == COME_AT) {
+                expect(companion.body().getPose() == Pose.SNEAKING, "pose sneaking left it " + companion.body().getPose());
+                player.moveTo(arena.at(ScriptedCompanionCheck.OWNER_DX, 0, Arena.FACING_PLUS_X));
+                run("come");
+                expect(distanceToOwner() <= 3.0, "come left it " + Checks.fmt("%.1f", distanceToOwner()) + " blocks away");
+            }
+            if (tick < QUIT_AT) {
+                return null;
+            }
+            Mannequin body = companion.body();
+            quit();
+            expect(!body.isValid(), "quitting left the body in the world");
+            expect(demo.of(player.id()) == null, "quitting left the companion with the demo");
+            return verdict("joined: a companion, operator rights, the greeting; no word, a wrong word, hunger 6, pose with a"
+                    + " wrong name, skin with no name, pack, trade, craft and kit each did their job or answered; tab completion"
+                    + " offered pose, sneaking and give; the console was told to join; hold kept it in place while its owner"
+                    + " walked 12 blocks off, follow brought it, pose sneaking showed, come put it beside its owner; quitting"
+                    + " removed it; " + player.heard().size() + " chat lines heard");
+        }
+
+        private void wordsThatAnswerAtOnce() {
+            run();
+            expect(lastHeard().startsWith("/companion follow"), "no word did not answer with the help");
+            run("nosuchword");
+            expect(lastHeard().startsWith("/companion follow"), "a wrong word did not answer with the help");
+            run("hunger", "6");
+            expect(companion.hunger().foodLevel() == 6 && lastHeard().contains("food 6 of 20"), "hunger 6 did not set and report it");
+            run("hunger", "20");
+            run("pose", "nonsense");
+            expect(lastHeard().startsWith("Poses a mannequin accepts"), "a wrong pose did not list the poses");
+            run("skin");
+            expect(lastHeard().startsWith("Skins: "), "skin with no name did not list the skins");
+            run("pack");
+            expect(player.opened().equals(List.of(companion.pack().getInventory())), "pack did not open the pack screen");
+            int heardBefore = player.heard().size();
+            run("trade");
+            expect(player.tradeScreensOpened() == 1 || player.heard().size() == heardBefore + 1,
+                    "trade neither opened the request screen nor said why not");
+            heardBefore = player.heard().size();
+            run("craft");
+            expect(player.heard().size() == heardBefore + 1, "craft with no item did not answer");
+            run("kit");
+            expect(companion.body().getEquipment().getItemInMainHand().getType() == org.bukkit.Material.IRON_SWORD,
+                    "after kit it does not hold its sword");
+            expect(demo.command().onCommand(Bukkit.getConsoleSender(), null, "companion", new String[0]),
+                    "the console was not answered");
+        }
+
+        private void tabCompletion() {
+            expect(complete("po").equals(List.of("pose")), "tab after po offered " + complete("po"));
+            expect(complete("pose", "sn").contains("sneaking"), "tab after pose sn offered " + complete("pose", "sn"));
+            expect(complete("hunger", "g").equals(List.of("give")), "tab after hunger g offered " + complete("hunger", "g"));
+        }
+
+        private void run(String... words) {
+            demo.command().onCommand(player.asPlayer(), null, "companion", words);
+        }
+
+        private List<String> complete(String... words) {
+            return demo.command().onTabComplete(player.asPlayer(), null, "companion", words);
+        }
+
+        private double distanceToOwner() {
+            return FollowSteering.horizontalDistance(companion.body().getLocation(), player.asPlayer().getLocation());
+        }
+    }
+
+    /** A right-click on the companion: the pack screen, or the request screen when sneaking, and nothing for any other click. */
+    private static final class RightClickOpensScreens extends DemoWithStandInPlayer {
+        private static final int CLICK_AT = 5;
+        private PackScreens screens;
+        private Mannequin stranger;
+
+        @Override
+        public String id() {
+            return "demo_right_click_screens";
+        }
+
+        @Override
+        public String claim() {
+            return "Through the demo's own click handler, with a stand-in for the player: a right-click on its companion "
+                    + "opens the pack screen, a sneaking right-click the request screen, and a click with the other hand or "
+                    + "on another mannequin is left to the game";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return CLICK_AT + 10;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            join(arena);
+            screens = new PackScreens(JavaPlugin.getPlugin(SpikePlugin.class), demo, new RequestScreens(JavaPlugin.getPlugin(SpikePlugin.class)));
+            stranger = arena.mannequin(4, 3);
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            if (companion == null) {
+                return Outcome.fail("joining gave no companion");
+            }
+            if (tick < CLICK_AT) {
+                return null;
+            }
+            PlayerInteractEntityEvent plain = click(companion.body(), EquipmentSlot.HAND);
+            expect(plain.isCancelled() && player.opened().equals(List.of(companion.pack().getInventory())),
+                    "a right-click did not open the pack screen");
+            PlayerInteractEntityEvent otherHand = click(companion.body(), EquipmentSlot.OFF_HAND);
+            expect(!otherHand.isCancelled() && player.opened().size() == 1, "the click's second event, for the other hand, was acted on");
+            PlayerInteractEntityEvent onStranger = click(stranger, EquipmentSlot.HAND);
+            expect(!onStranger.isCancelled() && player.opened().size() == 1, "a click on another mannequin was acted on");
+            player.sneak(true);
+            int heardBefore = player.heard().size();
+            PlayerInteractEntityEvent sneaking = click(companion.body(), EquipmentSlot.HAND);
+            boolean requestScreen = player.tradeScreensOpened() == 1 || player.heard().size() == heardBefore + 1;
+            expect(sneaking.isCancelled() && requestScreen && player.opened().size() == 1,
+                    "a sneaking right-click did not go to the request screen");
+            quit();
+            return verdict("right-click: pack screen opened and the click cancelled; other hand: left alone; another"
+                    + " mannequin: left alone; sneaking: " + (player.tradeScreensOpened() == 1
+                    ? "request screen opened" : "told \"" + lastHeard() + "\""));
+        }
+
+        private PlayerInteractEntityEvent click(Entity clicked, EquipmentSlot hand) {
+            PlayerInteractEntityEvent event = new PlayerInteractEntityEvent(player.asPlayer(), clicked, hand);
+            screens.onRightClick(event);
+            return event;
         }
     }
 
