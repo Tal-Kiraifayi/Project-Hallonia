@@ -52,7 +52,7 @@ final class HarvestCrops implements Errand {
     private static final double STAND_DISTANCE = 1.5;
     private static final double PICKUP_DISTANCE = 0.5;
     private static final double COLLECT_RADIUS = 2.5;
-    /** For all that dropped from one plant together, not for each drop as in {@link GatherWood}. */
+    /** For all that dropped from one plant together, not for each drop as in {@link TreeDrops}. */
     private static final int COLLECT_BUDGET = 60;
     private static final GatherStop STOPPED = new GatherStop("harvest", "gathering crops");
 
