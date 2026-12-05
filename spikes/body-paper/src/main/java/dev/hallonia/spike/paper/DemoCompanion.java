@@ -65,6 +65,10 @@ final class DemoCompanion {
         return body != null;
     }
 
+    Order order() {
+        return order;
+    }
+
     CompanionPack pack() {
         return pack;
     }

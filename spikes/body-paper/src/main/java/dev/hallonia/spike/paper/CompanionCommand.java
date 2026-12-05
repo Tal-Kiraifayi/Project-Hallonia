@@ -27,7 +27,7 @@ import org.bukkit.entity.Zombie;
 /** The /companion command: its subcommands, their help and their tab completion. */
 final class CompanionCommand implements TabExecutor {
     private static final List<String> SUBCOMMANDS =
-            List.of("follow", "hold", "come", "swing", "pose", "skin", "kit", "pack", "trade", "mob");
+            List.of("follow", "hold", "come", "swing", "pose", "skin", "kit", "pack", "trade", "mob", "fresh");
     private static final Map<String, Class<? extends Mob>> MOBS = Map.of(
             "zombie", Zombie.class,
             "skeleton", Skeleton.class,
@@ -47,10 +47,14 @@ final class CompanionCommand implements TabExecutor {
             "smelt", new SmeltCommand(),
             "gather", new GatherCommand());
     static final String HELP = "/companion follow | hold | come | swing | pose <pose> | skin <own, built-in or player name>"
-            + " | kit | pack | trade | mob <type>. Right-click the companion for its pack, sneak and right-click to ask it"
-            + " to make something."
-            + " The world starts peaceful; mob <type> switches it to easy. Also: "
+            + " | kit | pack | trade | mob <type> | fresh. Right-click the companion for its pack, sneak and right-click to ask"
+            + " it to make something."
+            + " The world starts peaceful; mob <type> switches it to easy. fresh makes it as new, as joining does: what"
+            + " was in its pack is gone. Also: "
             + String.join(" | ", BEHAVIOUR_COMMANDS.values().stream().map(Subcommand::usage).sorted().toList()) + ".";
+
+    static final String FRESH_REPLY = DemoCompanion.NAME + " is as new: its starting kit, 8 bread and nothing else."
+            + " What was in its pack is gone.";
 
     private final CompanionRoster companions;
     private final RequestScreens requests;
@@ -73,6 +77,10 @@ final class CompanionCommand implements TabExecutor {
         }
         String argument = args.length > 1 ? args[1] : "";
         String word = args[0].toLowerCase(Locale.ROOT);
+        if (word.equals("fresh")) {
+            makeFresh(player);
+            return true;
+        }
         if (!companion.hasArrived()) {
             player.sendMessage(Component.text(DemoCompanion.NAME + Arrival.WAITING));
             return true;
@@ -102,6 +110,16 @@ final class CompanionCommand implements TabExecutor {
             default -> runBehaviourCommand(player, companion, args);
         }
         return true;
+    }
+
+    /** A test command, like mob: it throws away what the companion carries, so it takes an operator. */
+    private void makeFresh(Player player) {
+        if (!player.isOp()) {
+            player.sendMessage(Component.text("Only an operator can make " + DemoCompanion.NAME + " fresh: what is in its pack would be gone."));
+            return;
+        }
+        companions.makeFresh(player);
+        player.sendMessage(Component.text(FRESH_REPLY));
     }
 
     private static void runBehaviourCommand(Player player, DemoCompanion companion, String[] args) {
