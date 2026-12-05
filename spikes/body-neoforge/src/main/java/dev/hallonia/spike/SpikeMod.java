@@ -1,6 +1,7 @@
 package dev.hallonia.spike;
 
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
@@ -29,8 +30,8 @@ public final class SpikeMod {
      *     type once at startup. Tested on 26.1.2.
      */
     private static void giveMannequinAttributes(EntityAttributeModificationEvent event) {
-        event.add(EntityType.MANNEQUIN, Attributes.ATTACK_DAMAGE);
-        event.add(EntityType.MANNEQUIN, Attributes.FOLLOW_RANGE);
+        event.add(EntityTypes.MANNEQUIN, Attributes.ATTACK_DAMAGE);
+        event.add(EntityTypes.MANNEQUIN, Attributes.FOLLOW_RANGE);
     }
 
     /**

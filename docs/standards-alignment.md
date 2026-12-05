@@ -30,8 +30,8 @@ Which established standard each part of the spike code follows, and where it doe
 | Asking before a block changes | The server's own event for a block changed by a non-player (`EntityChangeBlockEvent`) | Adopt | `BlockChanges` |
 | Class size and duplication | Single responsibility; no duplication; rule of three | Adopt | The four large classes were split and the copied rules joined on 2026-12-04 |
 | Notes on platform differences | None found. Searched: Javadoc custom tags, ADRs, porting guides. | Bespoke, recorded | `@platform.*` tags beside the code, collected by `spikes/platform_notes.py`, which fails on a malformed or one-sided tag |
-| Check ids across platforms | One id for one claim (test case identity, ISTQB) | Adopt where the claim is the same | The 14 hunting-goal checks and 9 others share ids. Where the mechanism differs by platform the claim differs, and so does the id. |
-| Minecraft version of the two spikes | One pinned version | Deviate, open | NeoForge runs 26.1.2 and Paper 26.3. See the NeoForge README. |
+| Check ids across platforms | One id for one claim (test case identity, ISTQB) | Adopt where the claim is the same | 23 ids are shared. Where the route differs by platform the claim differs, and so does the id. The NeoForge README has the table. |
+| Minecraft version of the two spikes | One pinned version | Adopt | Both run 26.3 since 2026-12-04. The NeoForge spike moved from 26.1.2 with no change in any result; what it took is in its README. |
 
 ## Definition of done, for this code
 
@@ -40,7 +40,7 @@ The owner's definition of done for any design, applied to the spikes. Items abou
 | Item | State |
 |---|---|
 | Clean code foundation applied | The 2026-12-04 review and the two rounds of fixes. Open: ports in plain types (decision 1), the recipe book singleton. |
-| Standards alignment table present; every Deviate has a decision record | This page. Two Deviates are marked open and have no record yet: the singleton and the two Minecraft versions. |
+| Standards alignment table present; every Deviate has a decision record | This page. One Deviate is marked open and has no record yet: the recipe book singleton. |
 | Invariants enforced in code, not in comments | Operator rights only on a local server; a refused hand-over moves nothing; the core cannot import a game class |
 | Tests: unit tests for fixed logic | Core unit tests; script tests; 113 and 35 headless checks |
 | Measures named, with where the data comes from | Share of production lines in core (count the two source folders); headless results against `expected-results.tsv`; manual cases run of 127 |
