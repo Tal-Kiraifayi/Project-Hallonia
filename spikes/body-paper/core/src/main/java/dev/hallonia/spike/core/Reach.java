@@ -22,6 +22,19 @@ public final class Reach {
         return dx * dx + dy * dy + dz * dz < BLOCK_REACH * BLOCK_REACH;
     }
 
+    /**
+     * True if the block is in reach from every spot up to {@code radius} blocks sideways of these eyes, at the
+     * same height: from wherever a companion that stops within that distance of a spot ends up standing.
+     * Conservative: the farthest such spot is taken to be {@code radius} further sideways from the block than
+     * the eyes are, which it can be but never more.
+     */
+    public static boolean coversFromAnywhereWithin(double radius, double eyeX, double eyeY, double eyeZ,
+            int blockX, int blockY, int blockZ) {
+        double sideways = Math.hypot(gap(eyeX, blockX), gap(eyeZ, blockZ)) + radius;
+        double dy = gap(eyeY, blockY);
+        return sideways * sideways + dy * dy < BLOCK_REACH * BLOCK_REACH;
+    }
+
     /** How far a point is outside the one-block span that starts at {@code blockMin}; 0 inside it. */
     private static double gap(double point, int blockMin) {
         return Math.max(0.0, Math.max(blockMin - point, point - (blockMin + 1)));

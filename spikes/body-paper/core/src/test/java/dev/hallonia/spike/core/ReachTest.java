@@ -65,4 +65,33 @@ class ReachTest {
     void fromTheGroundTheEighthLogOfATrunkIsOutOfReach() {
         assertFalse(Reach.covers(0.5, PLAYER_EYE_HEIGHT, 0.5, 0, 7, 0));
     }
+
+    @Test
+    void fromAnywhereWithinNoDistanceIsThePlainRule() {
+        assertTrue(Reach.coversFromAnywhereWithin(0.0, 0.5, PLAYER_EYE_HEIGHT, 0.5, 0, 6, 0));
+        assertFalse(Reach.coversFromAnywhereWithin(0.0, 0.5, PLAYER_EYE_HEIGHT, 0.5, 0, 7, 0));
+    }
+
+    @Test
+    void fromAnywhereWithinOneAndAHalfBlocksTheSixthLogOfATrunkIsInReach() {
+        assertTrue(Reach.coversFromAnywhereWithin(1.5, 0.5, PLAYER_EYE_HEIGHT, 0.5, 0, 5, 0));
+    }
+
+    @Test
+    void fromAnywhereWithinOneAndAHalfBlocksTheSeventhLogOfATrunkIsNot() {
+        assertFalse(Reach.coversFromAnywhereWithin(1.5, 0.5, PLAYER_EYE_HEIGHT, 0.5, 0, 6, 0));
+    }
+
+    @Test
+    void fromAnywhereWithinIsNeverMoreGenerousThanFromAnySpotOnTheRing() {
+        for (int degrees = 0; degrees < 360; degrees += 15) {
+            double x = 0.5 + 1.5 * Math.cos(Math.toRadians(degrees));
+            double z = 0.5 + 1.5 * Math.sin(Math.toRadians(degrees));
+            for (int y = 0; y < 8; y++) {
+                if (Reach.coversFromAnywhereWithin(1.5, 0.5, PLAYER_EYE_HEIGHT, 0.5, 2, y, 1)) {
+                    assertTrue(Reach.covers(x, PLAYER_EYE_HEIGHT, z, 2, y, 1), "at " + degrees + " degrees, log " + y);
+                }
+            }
+        }
+    }
 }
