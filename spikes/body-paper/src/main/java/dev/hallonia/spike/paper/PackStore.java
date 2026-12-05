@@ -15,8 +15,6 @@ import org.bukkit.inventory.ItemStack;
  * <p>Items are taken by kind and handed on as plain items, so a custom name on an ingredient is lost.
  */
 final class PackStore {
-    private static final int SLOTS_IN_A_ROW = 9;
-
     private final Inventory inventory;
     private final int slots;
 
@@ -26,8 +24,7 @@ final class PackStore {
     }
 
     static PackStore of(CompanionPack pack) {
-        Inventory inventory = pack.getInventory();
-        return new PackStore(inventory, inventory.getSize() - SLOTS_IN_A_ROW);
+        return new PackStore(pack.getInventory(), CompanionPack.STORAGE_SLOTS);
     }
 
     /** A copy to try something on first, so that a craft that turns out not to fit changes nothing. */

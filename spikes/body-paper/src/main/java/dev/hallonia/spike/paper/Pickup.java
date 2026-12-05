@@ -48,7 +48,6 @@ import org.bukkit.util.BoundingBox;
 final class Pickup {
     private static final double REACH_SIDEWAYS = 1.0;
     private static final double REACH_UP_AND_DOWN = 0.5;
-    private static final int STORAGE_SLOTS = 36;
     /** How far below and above the spot an item may lie for the companion to walk to it. */
     static final double LYING_BELOW = 1.0;
     private static final double LYING_ABOVE = 2.0;
@@ -105,7 +104,7 @@ final class Pickup {
         Inventory inventory = pack.getInventory();
         ItemStack plain = new ItemStack(kind);
         int room = 0;
-        for (int slot = 0; slot < STORAGE_SLOTS && room < amount; slot++) {
+        for (int slot = 0; slot < CompanionPack.STORAGE_SLOTS && room < amount; slot++) {
             ItemStack held = inventory.getItem(slot);
             if (held == null) {
                 room += plain.getMaxStackSize();

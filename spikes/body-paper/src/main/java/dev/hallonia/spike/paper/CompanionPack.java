@@ -75,7 +75,8 @@ final class CompanionPack implements InventoryHolder {
     }
 
     private static final int SIZE = 45;
-    private static final int STORAGE_SLOTS = 36;
+    /** The carried slots, every row above the bottom one. Pickup and the crafting store ask here. */
+    static final int STORAGE_SLOTS = 36;
     private static final int RATION_PIECES = 8;
     private static final List<Integer> FILLER_SLOTS = List.of(42, 43);
     static final int HUNGER_GAUGE_SLOT = 44;
