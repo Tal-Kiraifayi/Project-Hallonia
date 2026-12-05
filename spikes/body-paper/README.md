@@ -44,7 +44,7 @@ Settings files (the `server/` folder is not in git):
 
 ## Results
 
-113 checks; 109 pass in a clean run, and the other 4 are known gaps. Runs 10 to 13, 15, 16 and 18 to 20 were clean runs. Runs 19 and 20 (2026-12-04, build `64c1f4f`) added 10 checks with the fixes for nine defects a review of the code found (see [Review fixes](#review-fixes)). Between the two, the checks were run once against the code as it was before, for the six files where that still compiles: 7 of the 10 failed there, each on the defect it was written for. Run 13 (2026-12-04) added `demo_errand` and was the first run in a second checkout, on its own port, with the demo server up. Runs 14 and 15 (2026-12-04) were the first with the three V2 behaviours together, which added 51 checks. Run 14 failed one of them, `gather_game_grown_tree`: it gave up on two of the four logs (see [Gathering](#gathering)). That was fixed, with two more checks, and runs 16 to 18 passed every V2 check; run 17 failed only the blaze, which fails about one run in ten. Before they were put together, each behaviour passed all of its own checks on its own branch: hunger on 2 runs, crafting on its runs, gathering on 4. The first 32 ran twelve times, `follow_over_wall` nine times and `demo_body` eight, each with the same result every time except two: the blaze failed in runs 7 and 9 and the vex in run 6 (targeted at tick 1, but no hit landed in time). `pack_worn_row` ran seven times: it failed the first on a bug in the pack code, and has passed since. The four item-use checks ran five times (runs 8 to 12) and `demo_meal` four times, with the same results. The two sleep checks and `slime_touch_damage` ran three times (runs 10 to 12). Run 11 was on the build from `605a194`. The six stand-in owner checks ran once (run 12).
+113 checks; 109 pass in a clean run, and the other 4 are known gaps. Runs 10 to 13, 15, 16 and 18 to 20 were clean runs. Runs 19 and 20 (2026-12-04, build `64c1f4f`) added 10 checks with the fixes for nine defects a review of the code found (see [Review fixes](#review-fixes)). Between the two, the checks were run once against the code as it was before, for the six files where that still compiles: 7 of the 10 failed there, each on the defect it was written for. On the same day the code was restructured with behaviour unchanged (see [Structure fixes](#structure-fixes)): 14 more runs, all through the one command. Run 13 (2026-12-04) added `demo_errand` and was the first run in a second checkout, on its own port, with the demo server up. Runs 14 and 15 (2026-12-04) were the first with the three V2 behaviours together, which added 51 checks. Run 14 failed one of them, `gather_game_grown_tree`: it gave up on two of the four logs (see [Gathering](#gathering)). That was fixed, with two more checks, and runs 16 to 18 passed every V2 check; run 17 failed only the blaze, which fails about one run in ten. Before they were put together, each behaviour passed all of its own checks on its own branch: hunger on 2 runs, crafting on its runs, gathering on 4. The first 32 ran twelve times, `follow_over_wall` nine times and `demo_body` eight, each with the same result every time except two: the blaze failed in runs 7 and 9 and the vex in run 6 (targeted at tick 1, but no hit landed in time). `pack_worn_row` ran seven times: it failed the first on a bug in the pack code, and has passed since. The four item-use checks ran five times (runs 8 to 12) and `demo_meal` four times, with the same results. The two sleep checks and `slime_touch_damage` ran three times (runs 10 to 12). Run 11 was on the build from `605a194`. The six stand-in owner checks ran once (run 12).
 
 ### Mob targeting
 
@@ -232,7 +232,42 @@ What the fixes changed that a tester will notice:
 - **Meals:** while it eats, the pack shows one piece fewer.
 - **Operators:** unchanged on this server, which has `server-ip=127.0.0.1`.
 
-Not fixed here: the six structural gaps from the same review (platform types in the ports, four large classes, duplicated rules, pure logic tested only in a live server, no one-command build and test, no standards alignment table).
+The six structural gaps from the same review are under [Structure fixes](#structure-fixes).
+
+### Structure fixes
+
+The same review found six gaps in how the code is put together. Build `3911429` closes them, with behaviour unchanged. Which standard each part follows, and where it does not and why, is in the [standards alignment table](../../docs/standards-alignment.md).
+
+| Gap (principle) | Before | After |
+|---|---|---|
+| The shared core existed by comment only (A1, S5, C8) | One package and one source tree. Nothing stopped a rule from importing a game class. Production code used a constant and a helper that lived in the check code. | `core` is a Gradle project of its own, compiled with nothing on its classpath: 16 classes, 968 lines. Three layers, each compiled against the ones before it. The 5 uses of check code from production are gone. The ports still carry Paper types: [decision 1](../../docs/decisions/0001-core-module-now-port-types-later.md). |
+| Four classes with several jobs each (S1, C10) | `DemoCompanion` 438 lines, `GatherWood` 424, `DemoMode` 369, `Checks.java` 1,276 | 238, 210, 121 and 73. The largest production class is now `SmeltErrand` at 265 lines; no production method is longer than 30 lines. |
+| The same idea written more than once (C12) | The leash distance twice, the pack's slot count in three places, walking, collecting, replanting and the stop report copied in both gathering errands, the check harness in both spikes | One of each constant. The gathering errands share [WalkToSpot.java](src/main/java/dev/hallonia/spike/paper/WalkToSpot.java), [NearbyDrops.java](src/main/java/dev/hallonia/spike/paper/NearbyDrops.java), [Planting.java](src/main/java/dev/hallonia/spike/paper/Planting.java) and [GatherStop.java](src/main/java/dev/hallonia/spike/paper/GatherStop.java). Left apart on purpose: see below. |
+| Pure logic tested only inside a live server (C9, P2) | No unit test | 278 JUnit tests of the core, under a second, no server. 69 tests of the four Python scripts. Writing them found one defect: the request list offered an item twice when the pack could smelt it and the owner could help craft it. Fixed. |
+| No one command, no CI, exit 0 whatever happened (C15) | A hand-written `javac` script, then the server by hand; a failed check did not fail anything | `./gradlew check headlessChecks` ends in `AS EXPECTED` or fails. CI builds and runs the unit tests on every pull request: [decision 3](../../docs/decisions/0003-server-checks-stay-out-of-ci.md). The NeoForge spike has the same command, runs on 26.3 too, and shares 23 check ids with this spike. |
+| No record of which standard is followed where (comply or explain) | None | The [alignment table](../../docs/standards-alignment.md) and three [decision records](../../docs/decisions/) |
+
+**Proof that behaviour is unchanged:** on the fully merged code the full command ran 14 times one after another on 2026-12-04. 13 ended as expected. The one that did not was the pack-full check below, before it was corrected; the 6 runs after that all ended as expected. Each run is the full command above: 278 unit tests, then 113 checks in a server, judged against [expected-results.tsv](expected-results.tsv).
+
+**Left apart on purpose** (two things that look alike and are not the same rule):
+
+- `Approach` and `WalkToSpot`. A craft or smelt has arrived when the block is within reach; a gatherer has arrived when it has stopped at its spot, and may break a leaf on the way. They share the walking allowance, `Approach.MOST_WALKING_TICKS`.
+- Collecting after a tree and after a crop. Wood fetches one drop at a time, logs first, with 80 ticks for each. Crops give everything one plant dropped 60 ticks. The radius differs too: 4.0 blocks and 2.5. Only the search for drops is shared.
+- The check harness in the two spikes: [decision 2](../../docs/decisions/0002-check-harness-copied-in-both-spikes.md).
+
+**Two checks were too strict, found by running the checks many times.** Each failed on a run where the companion did everything right, so each was a defect in the check:
+
+- `gather_drop_on_leaf` asked for exactly one stick in the pack. The leaf it breaks drops a stick of its own about one time in fifty. It now asks for at least one.
+- `gather_stops_pack_full` asked for exactly one log cut. About one run in ten the first log lands where the companion cannot get to it; it then says so, cuts the one that fits, and reports the one left lying. Both endings now pass, and the pack must hold exactly the one log more in either.
+
+**Still open:**
+
+- The ports in plain types, and with them the recipe book's static instance (decision 1).
+- The request screen's and the pack screen's event handlers have no check: they need a player.
+- Many checks still assert on the wording of log lines.
+- `GatherChecks.java` (about 1,600 lines) and `HungerChecks.java` (about 1,400) are large files of many small checks. They were not split.
+- `harvest_crops` failed once in about 40 runs on 2026-12-04, while several servers ran on this machine at once. Its detail was not kept. It has not failed in a run by itself.
+- CI runs for the first time on the pull request that brings it in. The headless checks are not in CI.
 
 ## Findings
 
@@ -356,13 +391,19 @@ The cases to check by hand, with steps, expected results and the result from eac
 | [Meal.java](src/main/java/dev/hallonia/spike/paper/Meal.java) | Eats from the pack when hungry, sooner when hurt, and feeds the companion's hunger |
 | [Sleep.java](src/main/java/dev/hallonia/spike/paper/Sleep.java) | Sleeps in an empty bed or beside its owner's bed while its owner sleeps |
 | [CubeMobTouch.java](src/main/java/dev/hallonia/spike/paper/CubeMobTouch.java) | Gives slimes and magma cubes their touch damage against a companion (finding 10) |
-| [DemoCompanion.java](src/main/java/dev/hallonia/spike/paper/DemoCompanion.java) | One companion: body, order, fighting back, respawn |
+| [DemoCompanion.java](src/main/java/dev/hallonia/spike/paper/DemoCompanion.java) | One companion: its orders, and the order of priorities in one tick |
+| [Fight.java](src/main/java/dev/hallonia/spike/paper/Fight.java), [HealthWatch.java](src/main/java/dev/hallonia/spike/paper/HealthWatch.java) | Picking the attacker, closing in, striking on a cooldown, the shield; and noticing health lost between ticks |
+| [Respawn.java](src/main/java/dev/hallonia/spike/paper/Respawn.java), [CompanionBody.java](src/main/java/dev/hallonia/spike/paper/CompanionBody.java) | Death, the delayed safe return, and building the body |
+| [CurrentErrand.java](src/main/java/dev/hallonia/spike/paper/CurrentErrand.java), [Posture.java](src/main/java/dev/hallonia/spike/paper/Posture.java) | The one errand in hand, and which pose the body shows |
+| [Companions.java](src/main/java/dev/hallonia/spike/paper/Companions.java) | The tag that tells a companion's body from any other mannequin |
 | [Owner.java](src/main/java/dev/hallonia/spike/paper/Owner.java), [PlayerOwner.java](src/main/java/dev/hallonia/spike/paper/PlayerOwner.java) | What a companion needs to know about its owner, and a real player as one |
 | [Errand.java](src/main/java/dev/hallonia/spike/paper/Errand.java), [Worker.java](src/main/java/dev/hallonia/spike/paper/Worker.java) | Work a companion does on its own (gathering, crafting, a task), and what such work is handed: body, steering, pack, owner, log. One errand at a time. A fight, a meal or its owner's bedtime pauses it; an order or its death ends it. |
 | [Subcommand.java](src/main/java/dev/hallonia/spike/paper/Subcommand.java) | One word after `/companion` in a file of its own. `HungerCommand`, `CraftCommand`, `SmeltCommand` and `GatherCommand` are the four so far. |
 | [DemoChecks.java](src/headless/java/dev/hallonia/spike/paper/DemoChecks.java) | The seven checks that run the whole companion with a stand-in owner, and two that need no companion: the tick guard and the operator rule |
 | [StandInOwner.java](src/headless/java/dev/hallonia/spike/paper/StandInOwner.java), [ScriptedCompanionCheck.java](src/headless/java/dev/hallonia/spike/paper/ScriptedCompanionCheck.java) | The stand-in owner, and the base for any check that ticks a whole companion beside one. `HungerChecks`, `CraftChecks` and `GatherChecks` build on it. |
-| [DemoMode.java](src/main/java/dev/hallonia/spike/paper/DemoMode.java) | Events and the `/companion` command |
+| [DemoMode.java](src/main/java/dev/hallonia/spike/paper/DemoMode.java) | Who has which companion: join, quit, the tick, the operator rule |
+| [CompanionCommand.java](src/main/java/dev/hallonia/spike/paper/CompanionCommand.java), [PackScreens.java](src/main/java/dev/hallonia/spike/paper/PackScreens.java), [MobHunting.java](src/main/java/dev/hallonia/spike/paper/MobHunting.java), [CompanionRoster.java](src/main/java/dev/hallonia/spike/paper/CompanionRoster.java) | The `/companion` command, the pack and request screens' clicks, the hunting goal for hostile mobs, and the narrow view of the companions those three get |
+| [WalkToSpot.java](src/main/java/dev/hallonia/spike/paper/WalkToSpot.java), [ThroughLeaves.java](src/main/java/dev/hallonia/spike/paper/ThroughLeaves.java), [Felling.java](src/main/java/dev/hallonia/spike/paper/Felling.java), [TreeHands.java](src/main/java/dev/hallonia/spike/paper/TreeHands.java), [TreeDrops.java](src/main/java/dev/hallonia/spike/paper/TreeDrops.java), [NearbyDrops.java](src/main/java/dev/hallonia/spike/paper/NearbyDrops.java), [Planting.java](src/main/java/dev/hallonia/spike/paper/Planting.java), [GatherStop.java](src/main/java/dev/hallonia/spike/paper/GatherStop.java) | The steps of gathering, one job each: walking to the spot, breaking a leaf in the way, choosing what to do at the trunk, the block in hand, fetching what fell, finding drops, replanting, and the stop report |
 | [Hunger.java](core/src/main/java/dev/hallonia/spike/core/Hunger.java), [HungerRules.java](core/src/main/java/dev/hallonia/spike/core/HungerRules.java), [HungerExertion.java](core/src/main/java/dev/hallonia/spike/core/HungerExertion.java), [HungerDifficulty.java](core/src/main/java/dev/hallonia/spike/core/HungerDifficulty.java), [HungerAppetite.java](core/src/main/java/dev/hallonia/spike/core/HungerAppetite.java) | A player's hunger arithmetic and the choice of when to eat. No Bukkit imports. |
 | [HungerUpkeep.java](src/main/java/dev/hallonia/spike/paper/HungerUpkeep.java) | Charges the hunger for what the body did each tick, and heals or starves the body |
 | [FuelRule.java](core/src/main/java/dev/hallonia/spike/core/FuelRule.java), [Formula.java](core/src/main/java/dev/hallonia/spike/core/Formula.java), [Smelting.java](core/src/main/java/dev/hallonia/spike/core/Smelting.java), [Stock.java](core/src/main/java/dev/hallonia/spike/core/Stock.java), [CraftPlanner.java](core/src/main/java/dev/hallonia/spike/core/CraftPlanner.java), [CraftPlan.java](core/src/main/java/dev/hallonia/spike/core/CraftPlan.java), [RequestList.java](core/src/main/java/dev/hallonia/spike/core/RequestList.java) | The fuel order, recipes as plain data, the plan for a craft with what is missing made first, and what goes on the request screen. No Bukkit imports. |
@@ -401,10 +442,10 @@ Rules:
 To collect them into one table, from the repository root:
 
 ```
-python spikes/platform_notes.py spikes/body-paper/src spikes/body-neoforge/src > platform-notes.md
+python spikes/platform_notes.py spikes/body-paper/src spikes/body-paper/core/src spikes/body-neoforge/src > platform-notes.md
 ```
 
-It also reports any topic that has a note for only one platform. On 2026-12-03: 27 topics, 54 notes, none one-sided. On 2026-12-04, with the V2 behaviours: 58 topics, 115 notes, none one-sided. With the review fixes: 60 topics, 119 notes, none one-sided.
+It also reports any topic that has a note for only one platform. On 2026-12-03: 27 topics, 54 notes, none one-sided. On 2026-12-04, with the V2 behaviours: 58 topics, 115 notes, none one-sided. With the review fixes: 60 topics, 119 notes, none one-sided. With the structure fixes: 61 topics, 121 notes, none one-sided. The script now exits 1 on a malformed tag or a one-sided topic, and CI runs it.
 
 ## Still to do
 

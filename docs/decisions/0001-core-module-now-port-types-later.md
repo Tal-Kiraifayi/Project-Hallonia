@@ -26,5 +26,5 @@ Measured on 2026-12-04: of the 18 files with no platform import, 16 compile with
 
 - A rule that is moved into core is proven without a server, in milliseconds.
 - `Errand`, `Report`, `Owner` and `Worker` cannot move into core until they stop naming Paper types. The errands' decision logic stays tested only in a live server.
-- **Risk:** the adapter layer keeps growing rules that could have been core. Watched by the share of production lines in core: 990 of about 6,400 on 2026-12-04.
+- **Risk:** the adapter layer keeps growing rules that could have been core. Watched by the share of production lines in core: 968 of 6,882 (14%) on 2026-12-04.
 - **Revisit when:** the first V2 behaviour is built on NeoForge. That work starts by lifting the port it needs into core with plain types, shaped by both adapters.
