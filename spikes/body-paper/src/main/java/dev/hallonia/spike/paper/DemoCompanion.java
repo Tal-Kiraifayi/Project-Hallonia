@@ -37,9 +37,9 @@ final class DemoCompanion {
     private final Sleep sleep = new Sleep(this::say);
     private final Fight fight;
     private final HealthWatch healthWatch;
+    private final CurrentErrand errand = new CurrentErrand(this::say);
     private ResolvableProfile skin = Skins.builtIn(Skins.DEFAULT_BUILT_IN);
     private Order order = Order.FOLLOW;
-    private Errand errand;
     private Mannequin body;
     private FollowSteering steering;
     private Worker worker;
@@ -81,19 +81,17 @@ final class DemoCompanion {
 
     /** A new order ends any errand: the owner has said what they want instead. */
     void order(Order newOrder) {
-        endErrandEarly();
+        errand.endEarly(worker);
         order = newOrder;
     }
 
     /** Gives the companion work to do on its own. It replaces any errand already running. */
     void start(Errand newErrand) {
-        endErrandEarly();
-        errand = newErrand;
-        say("errand started: " + newErrand.name());
+        errand.start(newErrand, worker);
     }
 
     boolean isOnErrand() {
-        return errand != null;
+        return !errand.isEmpty();
     }
 
     void skin(ResolvableProfile newSkin) {
@@ -143,7 +141,7 @@ final class DemoCompanion {
         Mob attacker = ownerWithinLeash() ? fight.nearestAttacker(body) : null;
         fight.noteOpponent(attacker, body);
         if (attacker != null) {
-            pauseErrand();
+            errand.pause(worker);
             meal.interrupt(body);
             sleep.wake(body);
             fight.engage(body, steering, attacker, order == Order.FOLLOW);
@@ -172,43 +170,21 @@ final class DemoCompanion {
     private void restOrFollow() {
         Block ownerBed = owner.location().getBlock();
         if (order == Order.FOLLOW && owner.isSleeping() && ownerWithinLeash() && Tag.BEDS.isTagged(ownerBed.getType())) {
-            pauseErrand();
+            errand.pause(worker);
             sleep.tick(body, steering, ownerBed);
             return;
         }
         sleep.wake(body);
-        if (errand == null) {
+        if (errand.isEmpty()) {
             followOrHold();
+        } else if (meal.isEating()) {
+            // An errand waits while the companion eats: its hands are full.
+            errand.pause(worker);
+            steering.stop();
         } else {
-            workOrPauseToEat();
+            errand.work(worker);
         }
         meal.tick(body);
-    }
-
-    /** An errand waits while the companion eats: its hands are full. */
-    private void workOrPauseToEat() {
-        if (meal.isEating()) {
-            pauseErrand();
-            steering.stop();
-        } else if (!errand.tick(worker)) {
-            say("errand finished: " + errand.name());
-            errand = null;
-        }
-    }
-
-    private void pauseErrand() {
-        if (errand != null) {
-            errand.pause(worker);
-        }
-    }
-
-    private void endErrandEarly() {
-        if (errand == null) {
-            return;
-        }
-        errand.pause(worker);
-        say("errand ended early: " + errand.name());
-        errand = null;
     }
 
     private void followOrHold() {
@@ -277,7 +253,7 @@ final class DemoCompanion {
             returnDelayed = false;
             sleep.wake(body);
             meal.interrupt(body);
-            endErrandEarly();
+            errand.endEarly(worker);
             say("killed");
             owner.tell(NAME + " was killed. It comes back after 5 seconds, once no monster is within "
                     + (int) RETURN_CLEARANCE + " blocks of you.");
