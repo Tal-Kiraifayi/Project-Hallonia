@@ -3,9 +3,12 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.TickGuard;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.logging.Level;
+import java.util.regex.Pattern;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Difficulty;
@@ -25,7 +28,11 @@ import org.bukkit.plugin.Plugin;
  */
 final class DemoMode implements Listener, CompanionRoster {
     private final Plugin plugin;
+    /** 127.0.0.0 to 127.255.255.255, written out in full: the addresses that never leave the machine. */
+    private static final Pattern LOOPBACK_IPV4 = Pattern.compile("127(\\.(25[0-5]|2[0-4]\\d|1?\\d?\\d)){3}");
+
     private final Map<UUID, DemoCompanion> companions = new HashMap<>();
+    private final Set<UUID> madeOperator = new HashSet<>();
     private final TickGuard<UUID> tickGuard = new TickGuard<>(this::logTickTrouble);
     private final RequestScreens requests;
     private final CompanionCommand command;
@@ -76,11 +83,16 @@ final class DemoMode implements Listener, CompanionRoster {
     }
 
     /**
-     * True if the server listens on this machine only, so that nobody else can join it. {@code serverIp} is
-     * the server-ip setting; left empty, a server listens on every network the machine has.
+     * True if the server listens on this machine only. {@code serverIp} is the server-ip setting; left
+     * empty, a server listens on every network the machine has. Only an address written out in full counts:
+     * a name that merely starts with 127, such as 127.0.0.1.example.org, is a host name that can resolve to
+     * anywhere.
+     *
+     * <p>This cannot see a tunnel or a proxy on this machine that passes other people's connections on to
+     * the server. Do not run one beside the demo.
      */
     static boolean listensOnThisMachineOnly(String serverIp) {
-        return serverIp.equals("localhost") || serverIp.equals("::1") || serverIp.startsWith("127.");
+        return serverIp.equals("localhost") || serverIp.equals("::1") || LOOPBACK_IPV4.matcher(serverIp).matches();
     }
 
     /** Called by the shield rule: a blocked hit takes no health, so the companion's own log would miss it. */
@@ -102,9 +114,11 @@ final class DemoMode implements Listener, CompanionRoster {
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
-        // Operator rights let the tester use /time, /gamemode and /summon. Only on a server nobody else can reach.
-        if (testersAreOperators) {
+        // Operator rights let the tester use /time, /gamemode and /summon. Only on a server nobody else can
+        // reach, and only for the visit: they are taken back on quit, so they do not outlive a changed setting.
+        if (testersAreOperators && !player.isOp()) {
             player.setOp(true);
+            madeOperator.add(player.getUniqueId());
         }
         companions.put(player.getUniqueId(), new DemoCompanion(new PlayerOwner(player), this::logEvent));
         player.sendMessage(Component.text(DemoCompanion.NAME + " is your companion. " + CompanionCommand.HELP));
@@ -114,6 +128,9 @@ final class DemoMode implements Listener, CompanionRoster {
     public void onQuit(PlayerQuitEvent event) {
         DemoCompanion companion = companions.remove(event.getPlayer().getUniqueId());
         tickGuard.forget(event.getPlayer().getUniqueId());
+        if (madeOperator.remove(event.getPlayer().getUniqueId())) {
+            event.getPlayer().setOp(false);
+        }
         if (companion != null) {
             companion.remove();
         }

@@ -134,7 +134,8 @@ final class BlockBreaker {
      * @platform.paper block-break-result: Block#breakNaturally answers false both for a block it could not
      *     remove and for one it removed without drops (the wrong tool), so its answer is not used: the block
      *     is looked at again. Read from Paper's CraftBlock; the still-standing case is Tested with a block
-     *     another plugin puts back.
+     *     another plugin puts back. Known limit: breakNaturally drops the block's items before it removes
+     *     the block, so a block that something puts back has still dropped its items once.
      * @platform.neoforge block-break-result: level.removeBlock answers only whether the block changed, so the
      *     adapter looks at the block again in the same way. Not built.
      */

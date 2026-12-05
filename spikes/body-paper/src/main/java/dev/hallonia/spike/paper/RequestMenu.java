@@ -29,6 +29,10 @@ import org.bukkit.inventory.MerchantRecipe;
  *     them over. They go into the companion's pack and it makes the item from there.</li>
  * </ul>
  *
+ * <p>Known limit: whether an offer that needs the owner's items is listed is decided by kind, as if the items
+ * were plain. A named item the pack could stack onto a like-named one is counted as needing a free slot, so
+ * with a full pack that offer is left off the list. Nothing is lost by it.
+ *
  * <p>A trade line shows at most two kinds of ingredient. A recipe with more shows its two largest, and the
  * result's tooltip lists all of them.
  *
@@ -82,9 +86,12 @@ final class RequestMenu {
 
     /**
      * The owner has chosen a line. Returns the errand that makes it, or nothing if the owner has to hand
-     * items over first.
+     * items over first. The number comes from the client, so a line that is not on the list is nothing too.
      */
     Optional<Errand> choose(int index) {
+        if (index < 0 || index >= offers.size()) {
+            return Optional.empty();
+        }
         RequestList.Offer offer = offers.get(index);
         return offer.needsOwnersItems() ? Optional.empty() : Optional.of(errandFor(offer));
     }

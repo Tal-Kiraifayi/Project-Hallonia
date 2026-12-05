@@ -10,6 +10,7 @@ import java.util.Random;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Tag;
@@ -59,6 +60,7 @@ final class GatherChecks {
                 new BringsDownADropOnALeaf(),
                 new AsksBeforeItChangesABlock(),
                 new LeavesALogWall(),
+                new LeavesAWallOnSoil(),
                 new LeavesWhatAStrangerThrew(),
                 new HandBreaksOrRefuses("break_unbreakable_refused",
                         "A block that cannot be broken is refused on the tick the hand touches it, and costs no hunger",
@@ -580,6 +582,7 @@ final class GatherChecks {
             // About one run in ten the first log lands where it cannot get to it. It says so, cuts one more,
             // which is the one that fits, and reports the one it left.
             boolean leftOneItCouldNotGetTo = standing == LOGS - 2 && itemsLyingNear(foot) == 1
+                    && lyingInArena(arena, Material.OAK_LOG) == 1
                     && timesSaid("left 1 oak_log it could not get to") == 1
                     && stoppedFor(GatherWood.Stop.PACK_FULL, 1, 1);
             return verdict(inPack(Material.OAK_LOG) == ALMOST_A_STACK + 1 && (cutOneAndStopped || leftOneItCouldNotGetTo), detail);
@@ -1085,10 +1088,21 @@ final class GatherChecks {
             plantTree(arena, TREE_DX, 0, LOGS);
             perch = blockAt(arena, TREE_DX, LEAF_DY, 1);
             placeLeaf(perch, false);
-            lay(arena, perch.getLocation().add(0.5, 1.0, 0.5), new ItemStack(Material.STICK));
+            ItemStack placed = new ItemStack(Material.STICK);
+            placed.editMeta(meta -> meta.customName(Component.text("the stick on the leaf")));
+            lay(arena, perch.getLocation().add(0.5, 1.0, 0.5), placed);
             startCompanion(arena, OWNER_DX, 0);
             give(Material.IRON_AXE, 1);
             give(Material.OAK_SAPLING, 1);
+        }
+
+        /** The stick this check put on the leaf has a name, so that a stick the broken leaf drops is not taken for it. */
+        private int placedSticksInPack() {
+            int named = 0;
+            for (ItemStack item : pack().getContents()) {
+                named += item != null && item.getType() == Material.STICK && item.getItemMeta().hasCustomName() ? item.getAmount() : 0;
+            }
+            return named;
         }
 
         @Override
@@ -1097,9 +1111,10 @@ final class GatherChecks {
                             + "still lying: %d; %d logs in the pack; log: %s",
                     perch.getType(), timesSaid("broke oak_leaves"), inPack(Material.STICK), lyingInArena(arena, Material.STICK),
                     inPack(Material.OAK_LOG), log());
-            // At least one stick: a broken leaf drops a stick of its own about one time in fifty.
+            // The placed stick itself has to be in the pack. A broken leaf drops a stick of its own about one time
+            // in fifty, so more sticks than that one are allowed.
             return verdict(perch.getType() == Material.AIR && timesSaid("broke oak_leaves by hand") == 1
-                    && timesSaid("broke oak_leaves") == 1 && inPack(Material.STICK) >= 1 && inPack(Material.OAK_LOG) == LOGS
+                    && timesSaid("broke oak_leaves") == 1 && placedSticksInPack() == 1 && inPack(Material.OAK_LOG) == LOGS
                     && timesSaid("left ") == 0 && stoppedFor(GatherWood.Stop.COUNT_REACHED, LOGS), detail);
         }
     }
@@ -1262,6 +1277,66 @@ final class GatherChecks {
         @Override
         void tidyUp(Arena arena) {
             built.forEach(log -> log.setType(Material.AIR));
+        }
+    }
+
+    /**
+     * A wall on soil whose top is one below and beside a log of a tall trunk. The wall's top has nothing above
+     * it, as the top of a leaning trunk's lower part has, and the wall is the nearer foot, so the search starts
+     * there. The crown is too far up for the wall to pass as a tree of its own.
+     */
+    private static final class LeavesAWallOnSoil extends GatherCheck {
+        private static final int TRUNK = 8;
+        private static final int WALL_HEIGHT = 2;
+        private final List<Block> built = new ArrayList<>();
+        private Block foot;
+
+        @Override
+        public String id() {
+            return "gather_leaves_wall_on_soil";
+        }
+
+        @Override
+        public String claim() {
+            return "A 2-high wall of oak logs on soil, nearer than an 8-log oak and touching it corner to corner, is not "
+                    + "taken for the lower part of a leaning trunk: the wall stays and the oak is cut from its own foot";
+        }
+
+        @Override
+        int wanted() {
+            return TRUNK + WALL_HEIGHT;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            foot = plantTree(arena, TREE_DX, 0, TRUNK);
+            arena.block(TREE_DX - 1, 0, 1, Material.DIRT);
+            for (int dy = 1; dy <= WALL_HEIGHT; dy++) {
+                arena.block(TREE_DX - 1, dy, 1, Material.OAK_LOG);
+                built.add(blockAt(arena, TREE_DX - 1, dy, 1));
+            }
+            startCompanion(arena, OWNER_DX, 0);
+            give(Material.IRON_AXE, 1);
+            give(Material.OAK_SAPLING, 1);
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            long builtStanding = built.stream().filter(log -> log.getType() == Material.OAK_LOG).count();
+            int trunkStanding = logsStanding(foot, TRUNK);
+            int logsAsItems = inPack(Material.OAK_LOG) + lyingInArena(arena, Material.OAK_LOG);
+            String detail = Checks.fmt("%d of %d wall logs still standing; %d of %d trunk logs standing; %d oak logs in the "
+                            + "pack or lying; log: %s", builtStanding, built.size(), trunkStanding, TRUNK, logsAsItems, log());
+            return verdict(builtStanding == built.size() && trunkStanding < TRUNK
+                    && logsAsItems == TRUNK - trunkStanding, detail);
+        }
+
+        @Override
+        void tidyUp(Arena arena) {
+            built.forEach(log -> log.setType(Material.AIR));
+            for (int dy = 0; dy < TRUNK; dy++) {
+                foot.getRelative(0, dy, 0).setType(Material.AIR);
+            }
         }
     }
 

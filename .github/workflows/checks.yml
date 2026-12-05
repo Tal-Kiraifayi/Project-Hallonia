@@ -23,7 +23,8 @@ jobs:
           java-version: '25'
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
-      - name: Paper spike, build the three layers and run the core's unit tests
+      # "check" depends on the plugin jar, which holds all three layers, so a layer that does not compile fails here.
+      - name: Paper spike, build the plugin from its three layers and run the core's unit tests
         working-directory: spikes/body-paper
         run: ./gradlew check
 

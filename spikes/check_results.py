@@ -6,26 +6,44 @@ The results file is what a spike's runner writes: a header line, then id, PASS o
 by tabs. The expected file lists only what is not a plain pass:
 
     total   <how many checks a run has>
-    <id>    FAIL    <why>    a known gap: it must fail, and a pass is reported so the list gets updated
-    <id>    EITHER  <why>    known to fail now and then: both results are accepted
+    <id>    FAIL      <why>    a known gap: it must fail, and a pass is reported so the list gets updated
+    <id>    EITHER    <why>    known to fail now and then: both results are accepted
+    <id>    OPTIONAL  <why>    only runs when asked for: not counted in the total, and must pass when it runs
 
-Every check that is not listed must pass. Lines that start with # are comments.
+Every check that is not listed must pass. A result of ERROR means the check itself threw: that is never
+accepted, not even for a known gap. An id that appears twice in the results is not accepted either.
+Lines that start with # are comments.
 """
 
 import sys
 from pathlib import Path
 
-PASS, FAIL, EITHER = "PASS", "FAIL", "EITHER"
+PASS, FAIL, EITHER, OPTIONAL, ERROR = "PASS", "FAIL", "EITHER", "OPTIONAL", "ERROR"
 
 
-def read_results(text):
-    """Check id to PASS or FAIL, from a runner's results file."""
-    results = {}
+def result_rows(text):
+    """Each row of a runner's results file as (check id, result), in the file's order."""
+    rows = []
     for line in text.splitlines()[1:]:
         cells = line.split("\t")
         if len(cells) >= 2 and cells[0]:
-            results[cells[0]] = cells[1]
-    return results
+            rows.append((cells[0], cells[1]))
+    return rows
+
+
+def read_results(text):
+    """Check id to its result, from a runner's results file. See repeated_ids for an id that is there twice."""
+    return dict(result_rows(text))
+
+
+def repeated_ids(text):
+    """The check ids that appear more than once in a results file. The later row would hide the earlier one."""
+    seen, repeated = set(), []
+    for check, _ in result_rows(text):
+        if check in seen and check not in repeated:
+            repeated.append(check)
+        seen.add(check)
+    return repeated
 
 
 def read_expected(text):
@@ -37,30 +55,34 @@ def read_expected(text):
             continue
         if cells[0] == "total":
             total = int(cells[1])
-        elif len(cells) >= 2 and cells[1] in (FAIL, EITHER):
+        elif len(cells) >= 2 and cells[1] in (FAIL, EITHER, OPTIONAL):
             expected[cells[0]] = cells[1]
         else:
             raise ValueError(f"cannot read this line of the expected results: {line!r}")
     return total, expected
 
 
-def problems(results, total, expected):
+def problems(results, total, expected, repeated=()):
     """Everything about a run that is not as expected, one line each. Empty when the run is as expected."""
-    found = []
+    found = [f"{check}: is in the results more than once" for check in repeated]
     if not results:
         return ["the run wrote no results"]
-    if total is not None and len(results) != total:
-        found.append(f"{len(results)} checks ran, {total} expected")
+    counted = [check for check in results if expected.get(check) != OPTIONAL]
+    if total is not None and len(counted) != total:
+        found.append(f"{len(counted)} checks ran, {total} expected")
     for check, result in sorted(results.items()):
         wanted = expected.get(check, PASS)
-        if result not in (PASS, FAIL):
+        if result == ERROR:
+            found.append(f"{check}: the check itself threw; see its detail in the results")
+        elif result not in (PASS, FAIL):
             found.append(f"{check}: result {result!r} is neither PASS nor FAIL")
-        elif wanted == PASS and result == FAIL:
+        elif wanted in (PASS, OPTIONAL) and result == FAIL:
             found.append(f"{check}: failed")
         elif wanted == FAIL and result == PASS:
             found.append(f"{check}: passed, but is listed as a known gap; take it off the list")
     for check in sorted(set(expected) - set(results)):
-        found.append(f"{check}: listed in the expected results but did not run")
+        if expected[check] != OPTIONAL:
+            found.append(f"{check}: listed in the expected results but did not run")
     return found
 
 
@@ -71,9 +93,10 @@ def main():
     if not results_path.exists():
         print(f"FAILED: {results_path} was not written, so the run did not finish")
         sys.exit(1)
-    results = read_results(results_path.read_text(encoding="utf-8", errors="replace"))
+    results_text = results_path.read_text(encoding="utf-8", errors="replace")
+    results = read_results(results_text)
     total, expected = read_expected(expected_path.read_text(encoding="utf-8"))
-    found = problems(results, total, expected)
+    found = problems(results, total, expected, repeated_ids(results_text))
     passed = sum(1 for result in results.values() if result == PASS)
     print(f"{len(results)} checks: {passed} passed, {len(results) - passed} failed; "
           f"{sum(1 for kind in expected.values() if kind == FAIL)} known gaps, "

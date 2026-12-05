@@ -5,6 +5,10 @@
 Passes when the town was generated, every profession has its building, its job block on its own lot and a
 villager of that profession, the town has a bell, a bed, an iron golem and at least one villager for each
 profession, and the console answered every test about the yard with "passed". Exits 1 otherwise.
+
+The console's "Test passed" carries no name, so make-test-world.sh stores each test's result under a name of
+its own and reads it back, and this report reads those lines: "villagers has 37 [hallonia_ask]",
+"yard_3 has 1 [hallonia_ask]". A test with no such line, or with more than one, fails the report.
 """
 
 import re
@@ -15,15 +19,15 @@ from pathlib import Path
 # A job block counts as on its lot within this many blocks of the lot's entrance.
 LOT_REACH = 14
 VILLAGERS = "villagers"
-GOLEMS = "iron golems"
-# The two console tests that count entities, in the order make-test-world.sh asks them.
+GOLEMS = "iron_golems"
+# The two tests that count entities, by the names make-test-world.sh stores their results under.
 COUNTED = [VILLAGERS, GOLEMS]
 # The console colours parts of its answers.
 COLOUR_CODES = re.compile(r"\x1b\[[0-9;]*m")
 # Lines that mean a command went wrong. The server's own start-up warnings are not among them.
 TROUBLE = re.compile(r"System chat: .*(not loaded|Failed|Unknown or incomplete|Incorrect argument|Could not find|Invalid)")
-# Each console test answers "Test passed", with a count when it counted entities, or "Test failed".
-ANSWER = re.compile(r"Test (passed|failed)(?:\. Count: (\d+))?")
+# A stored result read back: the name it was stored under, and the number. A yard test stores 1 or 0.
+STORED = re.compile(r"\b(\w+) has (-?\d+) \[hallonia_ask\]")
 
 
 def tables(option):
@@ -46,18 +50,25 @@ def nearest(log, kind):
     return [((int(x), int(z)), int(away)) for x, z, away in found]
 
 
-def answers_in(log):
-    """Each console test's answer in the order given: whether it passed, and the count if it gave one."""
-    return [(found.group(1) == "passed", int(found.group(2)) if found.group(2) else None)
-            for found in ANSWER.finditer(log)]
+def results_by_name(log):
+    """Test name to every number the console read back for it. One number each when all went well."""
+    stored = {}
+    for name, number in STORED.findall(log):
+        stored.setdefault(name, []).append(int(number))
+    return stored
+
+
+def one_result(stored, name, failures):
+    """The single result stored for this test, or None with the reason added to failures."""
+    numbers = stored.get(name, [])
+    if len(numbers) == 1:
+        return numbers[0]
+    failures.append(f"the console gave {len(numbers)} results for the test \"{name}\", not 1")
+    return None
 
 
 def judge(log, trades, yard):
-    """The report's lines and what is wrong with the town, from a build log without its colour codes.
-
-    The console's answers carry no name, so they are matched to their questions by their place. That is
-    only sound when every question was answered, so a missing or an extra answer fails the report by itself.
-    """
+    """The report's lines and what is wrong with the town, from a build log without its colour codes."""
     lines, failures = ["Standard test town"], []
 
     town = re.search(r'Generated structure "?hallonia:test_town"? at (-?\d+), (-?\d+), (-?\d+)', log)
@@ -86,23 +97,27 @@ def judge(log, trades, yard):
         if not found:
             failures.append(f"the town has no {label}")
 
-    answers = answers_in(log)
-    asked = len(COUNTED) + len(yard)
-    if len(answers) != asked:
-        failures.append(f"the console answered {len(answers)} of {asked} tests, so no answer can be matched to its question")
-        lines.extend(f"  {label}: not answered" for label in COUNTED)
-        lines.extend(f"  yard, {label}: not answered" for label in yard)
-        return lines, failures
-
-    counts = {label: (count or 0) if passed else 0 for label, (passed, count) in zip(COUNTED, answers)}
-    lines.extend(f"  {label}: {counts[label]}" for label in COUNTED)
-    if counts[VILLAGERS] < len(trades):
+    stored = results_by_name(log)
+    counts = {}
+    for name in COUNTED:
+        label = name.replace("_", " ")
+        count = one_result(stored, name, failures)
+        if count is None:
+            lines.append(f"  {label}: not answered")
+        else:
+            counts[name] = count
+            lines.append(f"  {label}: {count}")
+    if VILLAGERS in counts and counts[VILLAGERS] < len(trades):
         failures.append(f"{counts[VILLAGERS]} villagers, fewer than the {len(trades)} professions")
-    if counts[GOLEMS] < 1:
+    if GOLEMS in counts and counts[GOLEMS] < 1:
         failures.append("the town has no iron golem")
-    for label, (passed, _) in zip(yard, answers[len(COUNTED):]):
-        lines.append(f"  yard, {label}: {'yes' if passed else 'NO'}")
-        if not passed:
+    for number, label in enumerate(yard, 1):
+        there = one_result(stored, f"yard_{number}", failures)
+        if there is None:
+            lines.append(f"  yard, {label}: not answered")
+            continue
+        lines.append(f"  yard, {label}: {'yes' if there == 1 else 'NO'}")
+        if there != 1:
             failures.append(f"yard: {label} is missing")
     return lines, failures
 

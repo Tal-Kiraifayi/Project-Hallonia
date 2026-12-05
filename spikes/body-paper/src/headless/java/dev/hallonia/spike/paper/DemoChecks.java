@@ -10,6 +10,7 @@ import org.bukkit.block.Block;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Pose;
+import org.bukkit.entity.Slime;
 import org.bukkit.entity.Zombie;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -44,7 +45,8 @@ final class DemoChecks {
                 new OneThrowsOthersTick(),
                 new OperatorsOnLocalServerOnly(),
                 new JoinCommandsQuit(),
-                new RightClickOpensScreens());
+                new RightClickOpensScreens(),
+                new DeadBodyDoesNoWork());
     }
 
     /** A whole fight: it stands up, closes in facing the mob, keeps its shield up except to swing, and kills it. */
@@ -626,9 +628,11 @@ final class DemoChecks {
             Mannequin body = companion.body();
             quit();
             expect(!body.isValid(), "quitting left the body in the world");
+            expect(!player.isOperator(), "quitting left the operator rights that joining gave");
             expect(demo.of(player.id()) == null, "quitting left the companion with the demo");
             return verdict("joined: a companion, operator rights, the greeting; no word, a wrong word, hunger 6, pose with a"
-                    + " wrong name, skin with no name, pack, trade, craft and kit each did their job or answered; tab completion"
+                    + " wrong name, skin with no name, pack, trade, craft and kit each did their job or answered; mob was"
+                    + " refused without operator rights; quitting took the rights back; tab completion"
                     + " offered pose, sneaking and give; the console was told to join; hold kept it in place while its owner"
                     + " walked 12 blocks off, follow brought it, pose sneaking showed, come put it beside its owner; quitting"
                     + " removed it; " + player.heard().size() + " chat lines heard");
@@ -658,6 +662,10 @@ final class DemoChecks {
             run("kit");
             expect(companion.body().getEquipment().getItemInMainHand().getType() == org.bukkit.Material.IRON_SWORD,
                     "after kit it does not hold its sword");
+            player.asPlayer().setOp(false);
+            run("mob", "zombie");
+            expect(lastHeard().startsWith("Only an operator can spawn a mob"), "mob obeyed a player who is not an operator");
+            player.asPlayer().setOp(true);
             expect(demo.command().onCommand(Bukkit.getConsoleSender(), null, "companion", new String[0]),
                     "the console was not answered");
         }
@@ -745,10 +753,87 @@ final class DemoChecks {
         }
     }
 
+    /**
+     * A slime's touch as the last hit. The touch is dealt in the middle of the companion's tick, so the rest of
+     * that tick must not go on with a dead body: no work on its errand.
+     */
+    private static final class DeadBodyDoesNoWork extends ScriptedCompanionCheck {
+        private static final int WORK_FROM = 5;
+        private static final int TOUCH_AT = 15;
+        private final WorkWatch errand = new WorkWatch();
+
+        /** Never finishes, and counts the ticks it was asked to work, and those of them with a dead body. */
+        private static final class WorkWatch implements Errand {
+            private int worked;
+            private int workedWhileDead;
+
+            @Override
+            public String name() {
+                return "watch";
+            }
+
+            @Override
+            public boolean tick(Worker worker) {
+                worked++;
+                workedWhileDead += worker.body().isDead() ? 1 : 0;
+                return true;
+            }
+        }
+
+        @Override
+        public String id() {
+            return "demo_dead_body_does_no_work";
+        }
+
+        @Override
+        public String claim() {
+            return "When a slime's touch kills the demo companion in the middle of its tick, the errand is not worked on with "
+                    + "the dead body";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 120;
+        }
+
+        /** No food, so that being hurt does not start a meal, which would pause the errand for another reason. */
+        @Override
+        public void start(Arena arena) {
+            startCompanion(arena, OWNER_DX, 0);
+            companion.pack().getInventory().remove(org.bukkit.Material.BREAD);
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == WORK_FROM) {
+                companion.start(errand);
+            }
+            if (tick == TOUCH_AT) {
+                body().setHealth(0.5);
+                Slime slime = arena.mob(Slime.class, 0, 0);
+                slime.setSize(2);
+                slime.teleport(body().getLocation());
+            }
+            if (timesSaid("killed") == 0) {
+                return null;
+            }
+            return verdict(errand.worked >= TOUCH_AT - WORK_FROM && errand.workedWhileDead == 0,
+                    Checks.fmt("the errand was worked on %d ticks, %d of them with a dead body; log: %s",
+                            errand.worked, errand.workedWhileDead, log()));
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return Outcome.fail("the slime's touch did not kill it in " + timeoutTicks() + " ticks, so nothing was proven; log: " + log());
+        }
+    }
+
     /** The rule that decides whether the demo makes its players operators, by itself. */
     private static final class OperatorsOnLocalServerOnly implements Check {
-        private static final List<String> THIS_MACHINE_ONLY = List.of("127.0.0.1", "127.0.1.1", "localhost", "::1");
-        private static final List<String> REACHABLE = List.of("", "0.0.0.0", "192.168.1.20", "10.0.0.5", "203.0.113.7", "::");
+        private static final List<String> THIS_MACHINE_ONLY = List.of("127.0.0.1", "127.0.1.1", "127.255.255.255", "localhost", "::1");
+        /** The last five look local and are not an address written out in full: host names, a short form, an octet too large. */
+        private static final List<String> REACHABLE = List.of("", "0.0.0.0", "192.168.1.20", "10.0.0.5", "203.0.113.7", "::",
+                "127.0.0.1.example.org", "127.evil", "127.1", "127.0.0.256", "127.0.0.1 ");
 
         @Override
         public String id() {

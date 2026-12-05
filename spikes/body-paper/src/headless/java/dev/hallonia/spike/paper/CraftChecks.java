@@ -106,6 +106,7 @@ final class CraftChecks {
                         List.of(), "cannot smelt charcoal: it has no fuel left after 0", "1 oak_log"),
                 new RequestMenuContents(),
                 new RequestHandOverNeedsRoom(),
+                new RequestChoiceOffTheList(),
                 new RequestListRules());
     }
 
@@ -548,6 +549,46 @@ final class CraftChecks {
                 named += isNamed(item) && item.getType() == Material.OAK_PLANKS ? item.getAmount() : 0;
             }
             return named;
+        }
+    }
+
+    /** The line a client says it chose is a number from outside: one that is not on the list must do nothing. */
+    private static final class RequestChoiceOffTheList extends ScriptedCompanionCheck {
+        @Override
+        public String id() {
+            return "request_choice_off_the_list";
+        }
+
+        @Override
+        public String claim() {
+            return "Choosing a line that is not on the request list, below the first or past the last, starts nothing and "
+                    + "throws nothing";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return ASK_AT + 10;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            startCompanion(arena, OWNER_DX, 0);
+            give(companion, Map.of(Material.OAK_LOG, 2));
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick < ASK_AT) {
+                return null;
+            }
+            RequestMenu menu = RequestMenu.of(companion.pack(), new Stock(), RecipeBook.ofServer());
+            int lines = menu.offers().size();
+            boolean belowTheFirst = menu.choose(-1).isEmpty();
+            boolean pastTheLast = menu.choose(lines).isEmpty() && menu.choose(Integer.MAX_VALUE).isEmpty();
+            boolean onTheList = menu.choose(0).isPresent();
+            return verdict(lines > 0 && belowTheFirst && pastTheLast && onTheList,
+                    Checks.fmt("a list of %d lines: line -1 starts nothing: %b; line %d and the largest number start nothing: %b;"
+                            + " line 0 is an errand: %b", lines, belowTheFirst, lines, pastTheLast, onTheList));
         }
     }
 

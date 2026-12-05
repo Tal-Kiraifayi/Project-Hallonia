@@ -56,7 +56,7 @@ final class SpikeRun {
         List<String> lines = new ArrayList<>();
         lines.add("id\tresult\tclaim\tdetail");
         for (Slot slot : slots) {
-            String result = slot.outcome.pass() ? "PASS" : "FAIL";
+            String result = slot.crashed ? "ERROR" : slot.outcome.pass() ? "PASS" : "FAIL";
             LOGGER.info("SPIKE|{}|{}|{}", slot.check.id(), result, slot.outcome.detail());
             lines.add(String.join("\t", slot.check.id(), result, slot.check.claim(), slot.outcome.detail()));
             slot.arena.cleanup();
@@ -76,6 +76,8 @@ final class SpikeRun {
         final Check check;
         final Arena arena;
         Check.Outcome outcome;
+        /** True if the check threw. That is a broken check, which must not pass for a known gap. */
+        boolean crashed;
 
         Slot(Check check, Arena arena) {
             this.check = check;
@@ -92,6 +94,7 @@ final class SpikeRun {
                 check.start(arena);
             } catch (RuntimeException e) {
                 outcome = Check.Outcome.fail("start threw " + e);
+                crashed = true;
             }
         }
 
@@ -106,6 +109,7 @@ final class SpikeRun {
                 }
             } catch (RuntimeException e) {
                 outcome = Check.Outcome.fail("tick " + checkTick + " threw " + e);
+                crashed = true;
             }
         }
     }
