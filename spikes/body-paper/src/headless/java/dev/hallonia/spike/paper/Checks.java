@@ -1,0 +1,73 @@
+package dev.hallonia.spike.paper;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import org.bukkit.Bukkit;
+import org.bukkit.Material;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
+import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
+import org.bukkit.block.data.type.Bed;
+import org.bukkit.damage.DamageSource;
+import org.bukkit.damage.DamageType;
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.event.Listener;
+import org.bukkit.plugin.java.JavaPlugin;
+
+/** The registry of every check, in the order each gets its arena, and the helpers more than one group of checks uses. */
+final class Checks {
+    private Checks() {
+    }
+
+    static List<Check> all() {
+        List<Check> checks = new ArrayList<>();
+        checks.addAll(TargetingChecks.all());
+        checks.addAll(MovementChecks.all());
+        checks.addAll(CombatChecks.all());
+        checks.addAll(DemoBodyChecks.all());
+        checks.addAll(ItemUseChecks.all());
+        checks.addAll(PluginRuleChecks.all());
+        checks.addAll(DemoChecks.all());
+        checks.addAll(HungerChecks.all());
+        checks.addAll(CraftChecks.all());
+        checks.addAll(GatherChecks.all());
+        return checks;
+    }
+
+    static String fmt(String pattern, Object... args) {
+        return String.format(Locale.ROOT, pattern, args);
+    }
+
+    static boolean isHurt(LivingEntity entity) {
+        AttributeInstance max = entity.getAttribute(Attribute.MAX_HEALTH);
+        return entity.isDead() || (max != null && entity.getHealth() < max.getValue());
+    }
+
+    static DamageSource attackBy(LivingEntity attacker) {
+        return DamageSource.builder(DamageType.MOB_ATTACK)
+                .withCausingEntity(attacker)
+                .withDirectEntity(attacker)
+                .build();
+    }
+
+    static void listen(Listener listener) {
+        Bukkit.getPluginManager().registerEvents(listener, JavaPlugin.getPlugin(SpikePlugin.class));
+    }
+
+    /** A bed with its foot at dx 0 and its head at dx 1. Returns the head block. */
+    static Block placeBed(Arena arena, int dz, boolean occupied) {
+        Block head = null;
+        for (Bed.Part part : Bed.Part.values()) {
+            Block block = arena.at(part == Bed.Part.HEAD ? 1 : 0, dz, 0.0F).getBlock();
+            Bed bed = (Bed) Material.RED_BED.createBlockData();
+            bed.setFacing(BlockFace.EAST);
+            bed.setPart(part);
+            bed.setOccupied(occupied);
+            block.setBlockData(bed, false);
+            head = part == Bed.Part.HEAD ? block : head;
+        }
+        return head;
+    }
+}

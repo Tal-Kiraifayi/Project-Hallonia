@@ -1,3 +1,5 @@
-server/
+.gradle/
 build/
+core/build/
+server/
 run-output.log

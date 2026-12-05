@@ -1,0 +1,148 @@
+package dev.hallonia.spike.paper;
+
+import java.util.Comparator;
+import java.util.List;
+import java.util.UUID;
+import org.bukkit.Location;
+import org.bukkit.block.Block;
+import org.bukkit.entity.Item;
+import org.bukkit.inventory.ItemStack;
+
+/**
+ * Fetching what fell at a tree: the logs before anything else, then the nearest. The companion walks over a
+ * drop to pick it up. A drop that came to rest on a leaf is brought down the way a leaf in its path is: it
+ * breaks the leaf under it. It keeps at one drop until it has it or gives it up: a drop it has made no headway
+ * towards for 4 seconds is left, that one drop only. It waits for what is still falling.
+ */
+final class TreeDrops {
+    private static final double PICKUP_DISTANCE = 0.5;
+    /** How far from the trunk it looks. Kept as it was; the crop errand looks 2.5 blocks from its plot. */
+    private static final double COLLECT_RADIUS = 4.0;
+    /** For each drop on its own, not for all that fell together as in {@link HarvestCrops}. */
+    private static final int COLLECT_BUDGET = 80;
+    private static final double FALL_HEIGHT = 12.0;
+    private static final int FALL_BUDGET = 40;
+    private static final double RESTING_ON = 0.1;
+
+    private final NearbyDrops drops = new NearbyDrops(COLLECT_RADIUS);
+    private final TreeHands hands;
+    private final ThroughLeaves walk;
+    private UUID collecting;
+    private int dropTicks;
+    private int waitedForDrops;
+
+    TreeDrops(TreeHands hands, ThroughLeaves walk) {
+        this.hands = hands;
+        this.walk = walk;
+    }
+
+    /** On a change of step: the time on a drop and the wait for falling drops start again. */
+    void restart() {
+        dropTicks = 0;
+        waitedForDrops = 0;
+    }
+
+    /** After headway, such as a leaf broken out of the way, the time on the drop starts again. */
+    void restartClock() {
+        dropTicks = 0;
+    }
+
+    /** What lies near the trunk at about the height of its foot: the logs first, then the nearest. */
+    List<Item> lyingAround(Worker worker, Tree tree) {
+        return drops.lyingNear(worker, tree.standPoint()).stream()
+                .sorted(Comparator.comparing(item -> !Tree.isTrunk(item.getItemStack().getType())))
+                .toList();
+    }
+
+    /** Room for the next log on top of the logs already lying at the tree, which it has yet to pick up. */
+    boolean hasRoomForOneMoreLog(Worker worker, Tree tree, List<Item> lying) {
+        int logsLying = lying.stream()
+                .map(Item::getItemStack)
+                .filter(item -> item.getType() == tree.trunk())
+                .mapToInt(ItemStack::getAmount)
+                .sum();
+        return Pickup.hasRoomFor(worker.pack(), tree.trunk(), logsLying + 1);
+    }
+
+    /** True while something that dropped is still on its way down and it has not waited too long for it. */
+    boolean waitForFalling(Worker worker, Tree tree) {
+        return dropsAreFalling(worker, tree) && waitedForDrops++ < FALL_BUDGET;
+    }
+
+    /** True if something lies at walking height, or rests on a leaf it can break from here. */
+    boolean anyToFetch(Worker worker, Tree tree, List<Item> lying) {
+        return !lying.isEmpty() || perchInReach(worker, tree) != null;
+    }
+
+    /** One tick of fetching. Returns false once nothing is left to fetch or wait for. */
+    boolean fetch(Worker worker, Tree tree) {
+        dropTicks++;
+        if (hands.isBusy()) {
+            hands.hit(worker);
+            return true;
+        }
+        List<Item> lying = lyingAround(worker, tree);
+        Item drop = lying.stream()
+                .filter(item -> item.getUniqueId().equals(collecting))
+                .findFirst()
+                .orElse(lying.isEmpty() ? null : lying.getFirst());
+        if (drop == null) {
+            return bringDownOrWait(worker, tree);
+        }
+        if (!drop.getUniqueId().equals(collecting)) {
+            collecting = drop.getUniqueId();
+            dropTicks = 0;
+        }
+        Block perch = perchOf(drop);
+        if (dropTicks > COLLECT_BUDGET || (perch != null && !hands.canBreak(worker, perch))) {
+            giveUpOn(worker, drop);
+        } else if (perch != null) {
+            hands.start(worker, perch, false);
+        } else {
+            walk.towards(worker, drop.getLocation(), PICKUP_DISTANCE);
+        }
+        return true;
+    }
+
+    /** With nothing left at walking height: a drop resting on a leaf higher up comes down, or it waits for what falls. */
+    private boolean bringDownOrWait(Worker worker, Tree tree) {
+        Block perch = perchInReach(worker, tree);
+        if (perch != null) {
+            hands.start(worker, perch, false);
+            return true;
+        }
+        return waitForFalling(worker, tree);
+    }
+
+    private void giveUpOn(Worker worker, Item drop) {
+        drops.giveUp(drop);
+        collecting = null;
+        ItemStack left = drop.getItemStack();
+        worker.say().accept("left " + left.getAmount() + " " + Toolbelt.name(left) + " it could not get to");
+    }
+
+    /** The grown leaf block a drop has come to rest on, or null if it rests on anything else. */
+    private static Block perchOf(Item drop) {
+        Block under = drop.getLocation().subtract(0.0, RESTING_ON, 0.0).getBlock();
+        return drop.isOnGround() && Tree.isGrownLeaf(under) ? under : null;
+    }
+
+    /** The leaf under the nearest drop that rests on a leaf it can break from here, at any height. Null if none. */
+    private Block perchInReach(Worker worker, Tree tree) {
+        Location here = worker.body().getLocation();
+        return worker.body().getWorld().getNearbyEntitiesByType(Item.class, tree.standPoint(), drops.radius(), FALL_HEIGHT,
+                        item -> Pickup.isFree(item, worker.owner()) && !drops.isGivenUp(item)
+                                && perchOf(item) != null && hands.canBreak(worker, perchOf(item)))
+                .stream()
+                .min(Comparator.comparingDouble(item -> item.getLocation().distanceSquared(here)))
+                .map(TreeDrops::perchOf)
+                .orElse(null);
+    }
+
+    /** True while something that dropped near the trunk is still on its way down. */
+    private boolean dropsAreFalling(Worker worker, Tree tree) {
+        double floor = tree.standPoint().getY() - Pickup.LYING_BELOW;
+        return !worker.body().getWorld().getNearbyEntitiesByType(Item.class, tree.standPoint(), drops.radius(), FALL_HEIGHT,
+                item -> Pickup.isFree(item, worker.owner()) && !item.isOnGround() && item.getLocation().getY() >= floor).isEmpty();
+    }
+}

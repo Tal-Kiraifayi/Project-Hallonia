@@ -1,0 +1,1622 @@
+package dev.hallonia.spike.paper;
+
+import com.destroystokyo.paper.event.block.BlockDestroyEvent;
+import dev.hallonia.spike.core.BreakTime;
+import dev.hallonia.spike.core.HungerExertion;
+import dev.hallonia.spike.core.Plural;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.Tag;
+import org.bukkit.TreeType;
+import org.bukkit.block.Block;
+import org.bukkit.block.data.Ageable;
+import org.bukkit.block.data.type.Leaves;
+import org.bukkit.entity.Item;
+import org.bukkit.entity.Zombie;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.HandlerList;
+import org.bukkit.event.Listener;
+import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockDropItemEvent;
+import org.bukkit.event.block.BlockPhysicsEvent;
+import org.bukkit.event.entity.EntityChangeBlockEvent;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.Damageable;
+import org.bukkit.util.Vector;
+
+/**
+ * Headless checks for gathering: the whole demo companion beside a stand-in owner, sent to fell trees and
+ * harvest crops built in the arena. They prove what the server does: which blocks go, when, what ends up in
+ * the pack and what the companion reports. They do not prove what a client draws.
+ */
+final class GatherChecks {
+    private GatherChecks() {
+    }
+
+    static List<Check> all() {
+        return List.of(
+                new FellsTree(true),
+                new FellsTree(false),
+                new BreakingCostsHunger(),
+                new PicksUpAndReplants(),
+                new TrimsForSapling(),
+                new StopsAtCount(),
+                new StopsWhenPackFull(),
+                new StopsWithNoTree(),
+                new StopsWhenOwnerLeaves(),
+                new ResumesAfterFight(),
+                new ResumesAfterMeal(),
+                new LeavesWhatItCannotReach(),
+                new FellsGameGrownTree(),
+                new FetchesLogsBeforeOtherDrops(),
+                new BringsDownADropOnALeaf(),
+                new AsksBeforeItChangesABlock(),
+                new LeavesALogWall(),
+                new LeavesWhatAStrangerThrew(),
+                new HandBreaksOrRefuses("break_unbreakable_refused",
+                        "A block that cannot be broken is refused on the tick the hand touches it, and costs no hunger",
+                        Material.BEDROCK, false),
+                new HandBreaksOrRefuses("break_block_put_back",
+                        "A block that still stands after the break, here because a plugin put it back, is not reported as"
+                                + " broken and costs no hunger",
+                        Material.OAK_LOG, true),
+                new HarvestsAndReplants(),
+                new HarvestStopsWithNoRipeCrop(),
+                new HarvestStopsWhenPackFull());
+    }
+
+    /**
+     * Sends the companion on a gathering errand at tick 5, wood unless the subclass says otherwise, and judges
+     * it once the errand has finished. A subclass builds the scene, may watch every tick, and gives the verdict.
+     */
+    private abstract static class GatherCheck extends ScriptedCompanionCheck {
+        static final int TREE_DX = 2;
+        private static final double ARENA_REACH = 24.0;
+        private static final int START_AT = 5;
+        private static final Pattern BREAK_TICKS = Pattern.compile("in (\\d+) ticks$");
+        private Errand errand;
+        private int finishedAt = -1;
+
+        /** Builds what the companion will find, and starts the companion. */
+        abstract void scene(Arena arena);
+
+        /** How many logs or plants the owner asks for. */
+        abstract int wanted();
+
+        Errand errand() {
+            return new GatherWood(wanted());
+        }
+
+        /** Called every tick, before the verdict is asked for. */
+        void watch(Arena arena, int tick, List<String> fresh) {
+        }
+
+        /** Ticks to keep watching after the errand has finished. */
+        int ticksAfterFinish() {
+            return 0;
+        }
+
+        abstract Outcome judge(Arena arena);
+
+        /** Called once, on a verdict or a timeout. */
+        void tidyUp(Arena arena) {
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 500;
+        }
+
+        /** The world is kept from run to run, and an item an earlier run left lying would be picked up as this run's. */
+        @Override
+        public final void start(Arena arena) {
+            removeItems(arena);
+            scene(arena);
+            errand = errand();
+        }
+
+        @Override
+        final Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == START_AT) {
+                companion.start(errand);
+            }
+            watch(arena, tick, fresh);
+            if (finishedAt < 0 && fresh.contains("errand finished: " + errand.name())) {
+                finishedAt = tick;
+            }
+            if (finishedAt < 0 || tick < finishedAt + ticksAfterFinish()) {
+                return null;
+            }
+            Outcome outcome = judge(arena);
+            tidyUp(arena);
+            removeItems(arena);
+            return outcome;
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            tidyUp(arena);
+            removeItems(arena);
+            return Outcome.fail("the errand had not finished after " + timeoutTicks() + " ticks; log: " + log());
+        }
+
+        Inventory pack() {
+            return companion.pack().getInventory();
+        }
+
+        void give(Material kind, int amount) {
+            pack().addItem(new ItemStack(kind, amount));
+        }
+
+        int inPack(Material kind) {
+            int amount = 0;
+            for (ItemStack item : pack().getContents()) {
+                amount += item != null && item.getType() == kind ? item.getAmount() : 0;
+            }
+            return amount;
+        }
+
+        Material inHand() {
+            return body().getEquipment().getItemInMainHand().getType();
+        }
+
+        /** True if it reported stopping once, for this reason, with this many logs and none left lying, and told its owner once. */
+        boolean stoppedFor(GatherWood.Stop why, int logs) {
+            return stoppedFor(why, logs, 0);
+        }
+
+        boolean stoppedFor(GatherWood.Stop why, int logs, int leftLying) {
+            List<String> stops = said.stream().filter(line -> line.startsWith("gather stopped")).toList();
+            String expected = "gather stopped: " + why.forLog() + "; " + Plural.of(logs, "log") + " gathered"
+                    + (leftLying > 0 ? ", " + leftLying + " left lying" : "");
+            return stops.equals(List.of(expected)) && owner.told().size() == 1;
+        }
+
+        /** The tick counts in this tick's "broke <kind> ... in N ticks" lines. */
+        static List<Integer> breakTicks(List<String> fresh, String kind) {
+            List<Integer> ticks = new ArrayList<>();
+            for (String line : fresh) {
+                Matcher matcher = BREAK_TICKS.matcher(line);
+                if (line.startsWith("broke " + kind + " ") && matcher.find()) {
+                    ticks.add(Integer.valueOf(matcher.group(1)));
+                }
+            }
+            return ticks;
+        }
+
+        static Block blockAt(Arena arena, int dx, int dy, int dz) {
+            return arena.at(dx, dz, 0.0F).getBlock().getRelative(0, dy - 1, 0);
+        }
+
+        /**
+         * A tree as the game would grow one: soil, an oak trunk this many logs high, and on top one leaf block
+         * that no player placed. Returns the foot of the trunk.
+         */
+        static Block plantTree(Arena arena, int dx, int dz, int logs) {
+            arena.block(dx, 0, dz, Material.DIRT);
+            for (int dy = 1; dy <= logs; dy++) {
+                arena.block(dx, dy, dz, Material.OAK_LOG);
+            }
+            placeLeaf(blockAt(arena, dx, logs + 1, dz), false);
+            return blockAt(arena, dx, 1, dz);
+        }
+
+        /** A leaf block beside a log. A grown one is set to "one block from a log", as the game would have it. */
+        static void placeLeaf(Block block, boolean placedByAPlayer) {
+            Leaves leaf = (Leaves) Material.OAK_LEAVES.createBlockData();
+            leaf.setPersistent(placedByAPlayer);
+            leaf.setDistance(leaf.getMinimumDistance());
+            block.setBlockData(leaf, false);
+        }
+
+        static int logsStanding(Block foot, int height) {
+            int standing = 0;
+            for (int dy = 0; dy < height; dy++) {
+                standing += foot.getRelative(0, dy, 0).getType() == Material.OAK_LOG ? 1 : 0;
+            }
+            return standing;
+        }
+
+        private static void removeItems(Arena arena) {
+            arena.world.getNearbyEntitiesByType(Item.class, arena.at(0, 0, 0.0F), ARENA_REACH).forEach(Item::remove);
+        }
+
+        /** How many of this item lie anywhere in the arena, counting each stack by its amount. */
+        static int lyingInArena(Arena arena, Material kind) {
+            return arena.world.getNearbyEntitiesByType(Item.class, arena.at(0, 0, 0.0F), ARENA_REACH).stream()
+                    .map(Item::getItemStack)
+                    .filter(item -> item.getType() == kind)
+                    .mapToInt(ItemStack::getAmount)
+                    .sum();
+        }
+
+        /** Puts an item down exactly here, without the hop the game gives a dropped item. */
+        static Item lay(Arena arena, Location where, ItemStack item) {
+            return arena.track(arena.world.dropItem(where, item, dropped -> dropped.setVelocity(new Vector())));
+        }
+
+        static int itemsLyingNear(Block foot) {
+            return foot.getWorld().getNearbyEntitiesByType(Item.class, foot.getLocation(), 6.0).size();
+        }
+    }
+
+    /** One tree, felled with an iron axe or by hand: the break times, the tool in hand, the wear, the pack, the sapling. */
+    private static final class FellsTree extends GatherCheck {
+        private static final int LOGS = 4;
+        private static final float LOG_HARDNESS = 2.0F;
+        private static final float IRON_AXE_SPEED = 6.0F;
+        private static final float BARE_HAND_SPEED = 1.0F;
+        private final boolean withAxe;
+        private final List<Integer> brokeAt = new ArrayList<>();
+        private final List<Integer> reportedTicks = new ArrayList<>();
+        private final List<Material> handAtBreak = new ArrayList<>();
+        private Block foot;
+        private int standing = LOGS;
+
+        FellsTree(boolean withAxe) {
+            this.withAxe = withAxe;
+        }
+
+        @Override
+        public String id() {
+            return withAxe ? "gather_wood_axe" : "gather_wood_hand";
+        }
+
+        @Override
+        public String claim() {
+            return "Sent to gather 4 logs " + (withAxe ? "with an iron axe in its pack" : "with no axe")
+                    + ", the demo companion fells a 4-log tree in the time a player would need, holding "
+                    + (withAxe ? "the axe, which wears by 1 per log" : "nothing")
+                    + ", picks the logs up, replants its one sapling, holds its sword again and tells its owner";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 600;
+        }
+
+        @Override
+        int wanted() {
+            return LOGS;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            foot = plantTree(arena, TREE_DX, 0, LOGS);
+            startCompanion(arena, OWNER_DX, 0);
+            give(Material.OAK_SAPLING, 1);
+            if (withAxe) {
+                give(Material.IRON_AXE, 1);
+            }
+        }
+
+        @Override
+        void watch(Arena arena, int tick, List<String> fresh) {
+            reportedTicks.addAll(breakTicks(fresh, "oak_log"));
+            int now = logsStanding(foot, LOGS);
+            if (now < standing) {
+                brokeAt.add(tick);
+                handAtBreak.add(inHand());
+            }
+            standing = now;
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            int ruleTicks = BreakTime.ticks(BreakTime.damagePerTick(
+                    LOG_HARDNESS, withAxe ? IRON_AXE_SPEED : BARE_HAND_SPEED, true, false, true));
+            int expectedTicks = withAxe ? 10 : 61;
+            List<Integer> gaps = new ArrayList<>();
+            for (int i = 1; i < brokeAt.size(); i++) {
+                gaps.add(brokeAt.get(i) - brokeAt.get(i - 1));
+            }
+            Material tool = withAxe ? Material.IRON_AXE : Material.AIR;
+            boolean timed = ruleTicks == expectedTicks
+                    && reportedTicks.equals(List.of(expectedTicks, expectedTicks, expectedTicks, expectedTicks))
+                    && gaps.stream().allMatch(gap -> gap == expectedTicks + BreakTime.REST_AFTER_BLOCK + 1) && gaps.size() == LOGS - 1;
+            boolean held = handAtBreak.stream().allMatch(hand -> hand == tool) && handAtBreak.size() == LOGS;
+            int wear = withAxe ? axeWear() : 0;
+            boolean replanted = foot.getType() == Material.OAK_SAPLING && inPack(Material.OAK_SAPLING) == 0;
+            String detail = Checks.fmt("logs broke at ticks %s: %s ticks of hitting each (rule: %d), %s ticks from one log to the next; "
+                            + "in hand at each break: %s; axe wear %d; %d logs in the pack; foot of the trunk is now %s, %d saplings left; "
+                            + "leaves broken: %d; in hand at the end: %s; owner told: %s; log: %s",
+                    brokeAt, reportedTicks, ruleTicks, gaps, handAtBreak, wear, inPack(Material.OAK_LOG), foot.getType(),
+                    inPack(Material.OAK_SAPLING), timesSaid("broke oak_leaves"), inHand(), owner.told(), log());
+            return verdict(timed && held && wear == (withAxe ? LOGS : 0) && inPack(Material.OAK_LOG) == LOGS && replanted
+                    && timesSaid("broke oak_leaves") == 0 && inHand() == Material.IRON_SWORD
+                    && stoppedFor(GatherWood.Stop.COUNT_REACHED, LOGS), detail);
+        }
+
+        private int axeWear() {
+            for (ItemStack item : pack().getContents()) {
+                if (item != null && item.getType() == Material.IRON_AXE) {
+                    return ((Damageable) item.getItemMeta()).getDamage();
+                }
+            }
+            return -1;
+        }
+    }
+
+    /** Each block broken costs the companion what it costs a player: 0.005 exhaustion. Walking to the tree is free. */
+    private static final class BreakingCostsHunger extends GatherCheck {
+        private static final int LOGS = 3;
+        private static final float TOLERANCE = 0.0001F;
+        private float exhaustionBefore;
+
+        @Override
+        public String id() {
+            return "gather_costs_hunger";
+        }
+
+        @Override
+        public String claim() {
+            return "Felling a 3-log tree costs the demo companion's hunger a player's 0.005 exhaustion for each block it breaks";
+        }
+
+        @Override
+        int wanted() {
+            return LOGS;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            plantTree(arena, TREE_DX, 0, LOGS);
+            startCompanion(arena, OWNER_DX, 0);
+            give(Material.OAK_SAPLING, 1);
+            give(Material.IRON_AXE, 1);
+            exhaustionBefore = companion.hunger().exhaustion();
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            int broken = timesSaid("broke ");
+            float charged = companion.hunger().exhaustion() - exhaustionBefore;
+            float expected = broken * HungerExertion.MINE_BLOCK.exhaustion();
+            String detail = Checks.fmt("blocks broken: %d; exhaustion charged: %.4f (a player's: %.4f); food level %d; log: %s",
+                    broken, charged, expected, companion.hunger().foodLevel(), log());
+            return verdict(broken == LOGS && Math.abs(charged - expected) < TOLERANCE, detail);
+        }
+    }
+
+    /** Saplings lying by the tree are picked up, one is planted where the trunk stood, and the others are kept. */
+    private static final class PicksUpAndReplants extends GatherCheck {
+        private static final int LOGS = 3;
+        private Block foot;
+
+        @Override
+        public String id() {
+            return "gather_replants";
+        }
+
+        @Override
+        public String claim() {
+            return "With no sapling in its pack and three lying by the tree, the demo companion fells the tree, picks up the logs "
+                    + "and the saplings, plants one where the trunk stood and keeps the other two, without breaking a leaf";
+        }
+
+        @Override
+        int wanted() {
+            return LOGS;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            foot = plantTree(arena, TREE_DX, 0, LOGS);
+            startCompanion(arena, OWNER_DX, 0);
+            give(Material.IRON_AXE, 1);
+            arena.track(arena.world.dropItem(arena.at(TREE_DX + 1, 2, 0.0F), new ItemStack(Material.OAK_SAPLING, 2)));
+            arena.track(arena.world.dropItem(arena.at(TREE_DX - 1, -2, 0.0F), new ItemStack(Material.OAK_SAPLING, 1)));
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            String detail = Checks.fmt("foot of the trunk is now %s; in the pack: %d saplings, %d logs; leaves broken: %d; "
+                            + "items still lying by the tree: %d; log: %s",
+                    foot.getType(), inPack(Material.OAK_SAPLING), inPack(Material.OAK_LOG), timesSaid("broke oak_leaves"),
+                    itemsLyingNear(foot), log());
+            return verdict(foot.getType() == Material.OAK_SAPLING && inPack(Material.OAK_SAPLING) == 2
+                    && inPack(Material.OAK_LOG) == LOGS && timesSaid("broke oak_leaves") == 0 && itemsLyingNear(foot) == 0
+                    && timesSaid("replanted oak_sapling") == 1, detail);
+        }
+    }
+
+    /**
+     * With no sapling anywhere it breaks leaves by hand until one drops. Whether one drops is the game's dice
+     * (1 leaf in 20 for oak), so both endings pass: a sapling dropped and was planted, or the leaves ran out.
+     */
+    private static final class TrimsForSapling extends GatherCheck {
+        private static final int LOGS = 3;
+        private static final int LEAF_TICKS = 6;
+        private final List<Integer> leafTicks = new ArrayList<>();
+        private final List<Material> handAtLeaf = new ArrayList<>();
+        private final List<Block> leaves = new ArrayList<>();
+        private Block foot;
+
+        @Override
+        public String id() {
+            return "gather_trims_for_sapling";
+        }
+
+        @Override
+        public String claim() {
+            return "With no sapling to replant, the demo companion breaks the tree's leaves with an empty hand, 6 ticks each, "
+                    + "until a sapling drops and is planted or no leaf is left in reach";
+        }
+
+        @Override
+        int wanted() {
+            return LOGS;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            foot = plantTree(arena, TREE_DX, 0, LOGS);
+            leaves.add(blockAt(arena, TREE_DX, LOGS + 1, 0));
+            for (int[] side : new int[][] {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+                Block leaf = blockAt(arena, TREE_DX + side[0], LOGS, side[1]);
+                placeLeaf(leaf, false);
+                leaves.add(leaf);
+            }
+            startCompanion(arena, OWNER_DX, 0);
+            give(Material.IRON_AXE, 1);
+        }
+
+        @Override
+        void watch(Arena arena, int tick, List<String> fresh) {
+            List<Integer> broken = breakTicks(fresh, "oak_leaves");
+            leafTicks.addAll(broken);
+            broken.forEach(leaf -> handAtLeaf.add(inHand()));
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            int leavesLeft = (int) leaves.stream().filter(leaf -> leaf.getType() == Material.OAK_LEAVES).count();
+            boolean pickedSapling = timesSaid("picked up 1 oak_sapling") > 0;
+            boolean planted = foot.getType() == Material.OAK_SAPLING;
+            boolean byHand = handAtLeaf.stream().allMatch(hand -> hand == Material.AIR);
+            boolean timed = leafTicks.stream().allMatch(ticks -> ticks == LEAF_TICKS);
+            String detail = Checks.fmt("%d of %d leaves broken by the companion, ticks of hitting each: %s, in hand: %s; "
+                            + "leaves left: %d; a sapling dropped and was picked up: %b; planted: %b; %d logs in the pack; log: %s",
+                    leafTicks.size(), leaves.size(), leafTicks, handAtLeaf, leavesLeft, pickedSapling, planted,
+                    inPack(Material.OAK_LOG), log());
+            return verdict(!leafTicks.isEmpty() && timed && byHand && planted == pickedSapling
+                    && (planted || leavesLeft == 0) && inPack(Material.OAK_LOG) == LOGS, detail);
+        }
+    }
+
+    /** It finishes the tree it started and then stops, leaving the next tree alone. */
+    private static final class StopsAtCount extends GatherCheck {
+        private static final int LOGS = 3;
+        private static final int FAR_TREE_DX = 6;
+        private Block nearFoot;
+        private Block farFoot;
+
+        @Override
+        public String id() {
+            return "gather_stops_at_count";
+        }
+
+        @Override
+        public String claim() {
+            return "Asked for 2 logs with two 3-log trees in range, the demo companion fells the nearer tree whole, "
+                    + "stops with 3 logs, leaves the other tree alone and tells its owner";
+        }
+
+        @Override
+        int wanted() {
+            return 2;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            nearFoot = plantTree(arena, 0, 0, LOGS);
+            farFoot = plantTree(arena, FAR_TREE_DX, 0, LOGS);
+            startCompanion(arena, OWNER_DX, 0);
+            give(Material.IRON_AXE, 1);
+            give(Material.OAK_SAPLING, 1);
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            int nearStanding = logsStanding(nearFoot, LOGS);
+            int farStanding = logsStanding(farFoot, LOGS);
+            String detail = Checks.fmt("asked for 2; nearer tree: %d of 3 logs standing; further tree: %d of 3 standing; "
+                            + "%d logs in the pack; owner told: %s; log: %s",
+                    nearStanding, farStanding, inPack(Material.OAK_LOG), owner.told(), log());
+            return verdict(nearStanding == 0 && farStanding == LOGS && inPack(Material.OAK_LOG) == LOGS
+                    && stoppedFor(GatherWood.Stop.COUNT_REACHED, LOGS), detail);
+        }
+    }
+
+    /** With room for one more log it takes one, picks it up, and stops. */
+    private static final class StopsWhenPackFull extends GatherCheck {
+        private static final int LOGS = 4;
+        private static final int ALMOST_A_STACK = 63;
+        private Block foot;
+
+        @Override
+        public String id() {
+            return "gather_stops_pack_full";
+        }
+
+        @Override
+        public String claim() {
+            return "With room in its pack for exactly one more log, the demo companion fills that room and no more, stops "
+                    + "with the rest of the tree unbroken and tells its owner its pack is full; a log it could not get to "
+                    + "is reported as left lying";
+        }
+
+        @Override
+        int wanted() {
+            return LOGS;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            foot = plantTree(arena, TREE_DX, 0, LOGS);
+            startCompanion(arena, OWNER_DX, 0);
+            give(Material.IRON_AXE, 1);
+            give(Material.OAK_LOG, ALMOST_A_STACK);
+            while (pack().firstEmpty() >= 0) {
+                pack().setItem(pack().firstEmpty(), new ItemStack(Material.COBBLESTONE, 64));
+            }
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            int standing = logsStanding(foot, LOGS);
+            String detail = Checks.fmt("%d of 4 logs still there; %d logs in the pack (63 before); items lying by the tree: %d; "
+                            + "owner told: %s; log: %s",
+                    standing, inPack(Material.OAK_LOG), itemsLyingNear(foot), owner.told(), log());
+            boolean cutOneAndStopped = standing == LOGS - 1 && itemsLyingNear(foot) == 0
+                    && stoppedFor(GatherWood.Stop.PACK_FULL, 1);
+            // About one run in ten the first log lands where it cannot get to it. It says so, cuts one more,
+            // which is the one that fits, and reports the one it left.
+            boolean leftOneItCouldNotGetTo = standing == LOGS - 2 && itemsLyingNear(foot) == 1
+                    && timesSaid("left 1 oak_log it could not get to") == 1
+                    && stoppedFor(GatherWood.Stop.PACK_FULL, 1, 1);
+            return verdict(inPack(Material.OAK_LOG) == ALMOST_A_STACK + 1 && (cutOneAndStopped || leftOneItCouldNotGetTo), detail);
+        }
+    }
+
+    /** Logs that are not a tree are left alone: a post with no leaves, a log not on soil, a log under leaves a player placed. */
+    private static final class StopsWithNoTree extends GatherCheck {
+        private final List<Block> notTrees = new ArrayList<>();
+
+        @Override
+        public String id() {
+            return "gather_stops_no_tree";
+        }
+
+        @Override
+        public String claim() {
+            return "With only a bare log post, a log on stone under a leaf, and a log under a leaf a player placed in range, "
+                    + "the demo companion breaks none of them, stops at once and tells its owner there is no tree";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 60;
+        }
+
+        @Override
+        int wanted() {
+            return 4;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            // Three blocks or more apart, so that no leaf here could be taken for the crown of the next one.
+            arena.block(0, 0, -3, Material.DIRT);
+            arena.block(0, 1, -3, Material.OAK_LOG);
+            arena.block(0, 2, -3, Material.OAK_LOG);
+            arena.block(3, 1, 3, Material.OAK_LOG);
+            placeLeaf(blockAt(arena, 3, 2, 3), false);
+            arena.block(5, 0, 0, Material.DIRT);
+            arena.block(5, 1, 0, Material.OAK_LOG);
+            placeLeaf(blockAt(arena, 5, 2, 0), true);
+            notTrees.addAll(List.of(blockAt(arena, 0, 1, -3), blockAt(arena, 0, 2, -3), blockAt(arena, 3, 1, 3), blockAt(arena, 5, 1, 0)));
+            startCompanion(arena, OWNER_DX, 0);
+            give(Material.IRON_AXE, 1);
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            long standing = notTrees.stream().filter(log -> log.getType() == Material.OAK_LOG).count();
+            String detail = Checks.fmt("%d of 4 logs still there; %d logs in the pack; owner told: %s; log: %s",
+                    standing, inPack(Material.OAK_LOG), owner.told(), log());
+            return verdict(standing == notTrees.size() && inPack(Material.OAK_LOG) == 0
+                    && stoppedFor(GatherWood.Stop.NO_TREE, 0), detail);
+        }
+    }
+
+    /** Its owner walks off while it works: it stops, holds its sword again and follows. */
+    private static final class StopsWhenOwnerLeaves extends GatherCheck {
+        private static final int LOGS = 4;
+        private static final double OWNER_STARTS_DX = -2.0;
+        private static final double OWNER_LEAVES_TO_DX = -12.0;
+        private static final int FAR_TREE_DX = 8;
+        private Block foot;
+        private double fromOwnerAtStop = -1.0;
+        private int stoppedLogs = -1;
+
+        @Override
+        public String id() {
+            return "gather_stops_owner_far";
+        }
+
+        @Override
+        public String claim() {
+            return "When its owner walks more than 16 blocks away while it is felling a tree, the demo companion stops, "
+                    + "tells its owner, holds its sword again and follows";
+        }
+
+        @Override
+        int wanted() {
+            return LOGS;
+        }
+
+        @Override
+        int ticksAfterFinish() {
+            return 20;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            foot = plantTree(arena, FAR_TREE_DX, 0, LOGS);
+            startCompanion(arena, OWNER_STARTS_DX, 0);
+        }
+
+        @Override
+        void watch(Arena arena, int tick, List<String> fresh) {
+            if (!breakTicks(fresh, "oak_log").isEmpty() && timesSaid("broke oak_log") == 1) {
+                owner.moveTo(arena.at(OWNER_LEAVES_TO_DX, 0, Arena.FACING_PLUS_X));
+            }
+            if (fresh.stream().anyMatch(line -> line.startsWith("gather stopped"))) {
+                fromOwnerAtStop = FollowSteering.horizontalDistance(body().getLocation(), owner.location());
+                stoppedLogs = logsStanding(foot, LOGS);
+            }
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            double fromOwnerNow = FollowSteering.horizontalDistance(body().getLocation(), owner.location());
+            String detail = Checks.fmt("stopped %.1f blocks from its owner with %d of 4 logs still there; 20 ticks later %.1f blocks "
+                            + "from its owner, holding %s; owner told: %s; log: %s",
+                    fromOwnerAtStop, stoppedLogs, fromOwnerNow, inHand(), owner.told(), log());
+            return verdict(fromOwnerAtStop > WorkArea.LEASH && stoppedLogs == LOGS - 1 && logsStanding(foot, LOGS) == LOGS - 1
+                    && fromOwnerNow < fromOwnerAtStop - 1.0 && inHand() == Material.IRON_SWORD
+                    && stoppedFor(GatherWood.Stop.OWNER_FAR, 0, 1), detail);
+        }
+    }
+
+    /** A zombie comes for it after the first log: it fights with its sword, then goes back and finishes the tree. */
+    private static final class ResumesAfterFight extends GatherCheck {
+        private static final int LOGS = 4;
+        private static final int ZOMBIE_DX = TREE_DX + 8;
+        private Block foot;
+        private Zombie zombie;
+        private int strikes;
+        private boolean swordOnEveryStrike = true;
+        private int logsCutBeforeFight;
+        private int logsCutAfterFight;
+
+        @Override
+        public String id() {
+            return "gather_resumes_after_fight";
+        }
+
+        @Override
+        public String claim() {
+            return "When a zombie comes for it after its first log, the demo companion puts the axe away, kills the zombie "
+                    + "with its sword, walks back to the tree and fells the rest";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 900;
+        }
+
+        @Override
+        int wanted() {
+            return LOGS;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            foot = plantTree(arena, TREE_DX, 0, LOGS);
+            startCompanion(arena, OWNER_DX, 0);
+            give(Material.IRON_AXE, 1);
+            give(Material.OAK_SAPLING, 1);
+        }
+
+        @Override
+        void watch(Arena arena, int tick, List<String> fresh) {
+            int cutNow = breakTicks(fresh, "oak_log").size();
+            if (zombie == null) {
+                logsCutBeforeFight += cutNow;
+                if (cutNow > 0) {
+                    zombie = arena.mob(Zombie.class, ZOMBIE_DX, 0);
+                    HuntCompanionGoal.attachTo(zombie);
+                }
+                return;
+            }
+            logsCutAfterFight += zombie.isDead() ? cutNow : 0;
+            for (String line : fresh) {
+                if (line.startsWith("struck")) {
+                    strikes++;
+                    swordOnEveryStrike &= inHand() == Material.IRON_SWORD;
+                }
+            }
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            String detail = Checks.fmt("%d log(s) cut before the zombie came; %d strikes, sword in hand on every one: %b; zombie dead: %b; "
+                            + "%d logs cut after it died; %d logs in the pack, %d of 4 still standing; health %.1f; log: %s",
+                    logsCutBeforeFight, strikes, swordOnEveryStrike, zombie.isDead(), logsCutAfterFight,
+                    inPack(Material.OAK_LOG), logsStanding(foot, LOGS), body().getHealth(), log());
+            return verdict(logsCutBeforeFight == 1 && strikes >= 1 && swordOnEveryStrike && zombie.isDead()
+                    && logsCutAfterFight >= 1 && inPack(Material.OAK_LOG) == LOGS && logsStanding(foot, LOGS) == 0
+                    && stoppedFor(GatherWood.Stop.COUNT_REACHED, LOGS), detail);
+        }
+    }
+
+    /** Hurt after its first log, it stops to eat, the food stays in its hand until it is eaten, and it then finishes the tree. */
+    private static final class ResumesAfterMeal extends GatherCheck {
+        private static final int LOGS = 4;
+        private static final double HURT_TO = 9.0;
+        private Block foot;
+        private boolean hurt;
+        private boolean eating;
+        private boolean foodStayedInHand = true;
+        private int logsCutWhileEating;
+
+        @Override
+        public String id() {
+            return "gather_resumes_after_meal";
+        }
+
+        @Override
+        public String claim() {
+            return "Hurt after its first log, the demo companion stops felling to eat, keeps the food in its hand "
+                    + "until each piece is eaten, and then fells the rest of the tree";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 700;
+        }
+
+        @Override
+        int wanted() {
+            return LOGS;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            foot = plantTree(arena, TREE_DX, 0, LOGS);
+            startCompanion(arena, OWNER_DX, 0);
+            give(Material.OAK_SAPLING, 1);
+        }
+
+        @Override
+        void watch(Arena arena, int tick, List<String> fresh) {
+            int cutNow = breakTicks(fresh, "oak_log").size();
+            if (!hurt && cutNow > 0) {
+                hurt = true;
+                body().setHealth(HURT_TO);
+                return;
+            }
+            for (String line : fresh) {
+                eating = line.startsWith("eating") || (eating && !line.startsWith("ate ") && !line.startsWith("stopped eating"));
+            }
+            if (eating) {
+                foodStayedInHand &= inHand() == Material.BREAD;
+                logsCutWhileEating += cutNow;
+            }
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            int started = timesSaid("eating");
+            int eaten = timesSaid("ate ");
+            String detail = Checks.fmt("meals started: %d, eaten: %d; food stayed in its hand through each: %b; logs cut while eating: %d; "
+                            + "health %.1f; %d logs in the pack, %d of 4 still standing; in hand at the end: %s; log: %s",
+                    started, eaten, foodStayedInHand, logsCutWhileEating, body().getHealth(), inPack(Material.OAK_LOG),
+                    logsStanding(foot, LOGS), inHand(), log());
+            return verdict(started >= 1 && eaten == started && foodStayedInHand && logsCutWhileEating == 0
+                    && inPack(Material.OAK_LOG) == LOGS && logsStanding(foot, LOGS) == 0 && inHand() == Material.IRON_SWORD, detail);
+        }
+    }
+
+    /** A trunk taller than a player can reach from the ground: the top of it is left, and reported. */
+    private static final class LeavesWhatItCannotReach extends GatherCheck {
+        private static final int LOGS = 10;
+        private static final int ROOF_DY = 5;
+        private static final int ROOF_GAP = 2;
+        private Block foot;
+
+        @Override
+        public String id() {
+            return "gather_out_of_reach";
+        }
+
+        @Override
+        public String claim() {
+            return "At a trunk 10 logs high, the demo companion fells the logs within a player's reach of 4.5 blocks from its eyes, "
+                    + "leaves the ones above, reports how many it left, replants, and stops because no tree is left";
+        }
+
+        @Override
+        int wanted() {
+            return LOGS;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            foot = plantTree(arena, TREE_DX, 0, LOGS);
+            openRoofAround(arena);
+            startCompanion(arena, OWNER_DX, 0);
+            give(Material.IRON_AXE, 1);
+            give(Material.OAK_SAPLING, 1);
+        }
+
+        /** Without this the logs cut above the arena's roof would drop onto the roof, where nothing can pick them up. */
+        private static void openRoofAround(Arena arena) {
+            for (int dx = -ROOF_GAP; dx <= ROOF_GAP; dx++) {
+                for (int dz = -ROOF_GAP; dz <= ROOF_GAP; dz++) {
+                    if (dx != 0 || dz != 0) {
+                        arena.block(TREE_DX + dx, ROOF_DY, dz, Material.AIR);
+                    }
+                }
+            }
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            int left = logsStanding(foot, LOGS);
+            int cut = LOGS - left;
+            boolean onlyTheTopIsLeft = logsStanding(foot, cut) == 0;
+            boolean reported = timesSaid(Checks.fmt("finished the oak tree at %d %d %d: cut %s, left %d out of reach",
+                    foot.getX(), foot.getY(), foot.getZ(), Plural.of(cut, "log"), left)) == 1;
+            String detail = Checks.fmt("cut the lowest %d logs and left the top %d; only the top is left: %b; reported it: %b; "
+                            + "%d logs in the pack; foot of the trunk is now %s; owner told: %s; log: %s",
+                    cut, left, onlyTheTopIsLeft, reported, inPack(Material.OAK_LOG), foot.getType(), owner.told(), log());
+            return verdict(left >= 2 && left <= 4 && onlyTheTopIsLeft && reported && inPack(Material.OAK_LOG) == cut
+                    && foot.getType() == Material.OAK_SAPLING && stoppedFor(GatherWood.Stop.NO_TREE, cut), detail);
+        }
+
+        /** The arena is rebuilt only up to its roof, so what this check put above the roof is taken down here. */
+        @Override
+        void tidyUp(Arena arena) {
+            for (int dy = 0; dy <= LOGS; dy++) {
+                foot.getRelative(0, dy, 0).setType(Material.AIR, false);
+            }
+        }
+    }
+
+    /**
+     * A tree the game grew itself, crown and all, and not one stacked up by a check. Its leaves decay while
+     * the companion works and drop what the game's dice say, and a log can come to rest where it cannot get
+     * to it. So the verdict rests on what is true every time: the trunk is felled and replanted, every log
+     * is in the pack or still lying, and the stop line says which. How many it had to leave is in the detail.
+     */
+    private static final class FellsGameGrownTree extends GatherCheck {
+        private static final long SEED = 20261204L;
+        private static final int CROWN_REACH = 3;
+        private static final int ROOF_DY = 5;
+        private static final int TALLEST = 14;
+        private Block foot;
+        private boolean grew;
+        private int trunkLogs;
+        private int leavesGrown;
+
+        @Override
+        public String id() {
+            return "gather_game_grown_tree";
+        }
+
+        @Override
+        public String claim() {
+            return "Asked for every log of an oak that the game grew, the demo companion fells its whole trunk from the ground "
+                    + "and replants it; every log is in its pack or reported as left lying, and it says it has the logs only if it has";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 900;
+        }
+
+        @Override
+        int wanted() {
+            return trunkLogs;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            arena.block(TREE_DX, 0, 0, Material.DIRT);
+            forEachCrownColumn((dx, dz) -> arena.block(TREE_DX + dx, ROOF_DY, dz, Material.AIR));
+            foot = blockAt(arena, TREE_DX, 1, 0);
+            grew = arena.world.generateTree(foot.getLocation(), new Random(SEED), TreeType.TREE);
+            trunkLogs = logsStanding(foot, TALLEST);
+            leavesGrown = countLeaves();
+            startCompanion(arena, OWNER_DX, 0);
+            give(Material.IRON_AXE, 1);
+            give(Material.OAK_SAPLING, 1);
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            int inPack = inPack(Material.OAK_LOG);
+            int lying = lyingInArena(arena, Material.OAK_LOG);
+            boolean saidTheTruth = inPack == trunkLogs
+                    ? stoppedFor(GatherWood.Stop.COUNT_REACHED, trunkLogs)
+                    : stoppedFor(GatherWood.Stop.NO_TREE, inPack, trunkLogs - inPack);
+            String detail = Checks.fmt("the game grew a tree: %b, trunk %d logs high, %d leaves; logs still standing: %d; "
+                            + "%d logs in the pack, %d left lying; foot of the trunk is now %s; leaves broken by the companion: %d; "
+                            + "drops it gave up on: %d; owner told: %s; log: %s",
+                    grew, trunkLogs, leavesGrown, logsStanding(foot, TALLEST), inPack, lying, foot.getType(),
+                    timesSaid("broke oak_leaves"), timesSaid("left "), owner.told(), log());
+            return verdict(grew && trunkLogs >= 4 && leavesGrown > 0 && logsStanding(foot, TALLEST) == 0
+                    && inPack + lying == trunkLogs && foot.getType() == Material.OAK_SAPLING && saidTheTruth, detail);
+        }
+
+        /** The crown stands above the arena's roof, which the next run does not rebuild, so it is taken down here. */
+        @Override
+        void tidyUp(Arena arena) {
+            forEachCrownColumn((dx, dz) -> {
+                for (int dy = 0; dy < TALLEST; dy++) {
+                    foot.getRelative(dx, dy, dz).setType(Material.AIR, false);
+                }
+            });
+        }
+
+        private int countLeaves() {
+            int[] leaves = {0};
+            forEachCrownColumn((dx, dz) -> {
+                for (int dy = 0; dy < TALLEST; dy++) {
+                    leaves[0] += Tag.LEAVES.isTagged(foot.getRelative(dx, dy, dz).getType()) ? 1 : 0;
+                }
+            });
+            return leaves[0];
+        }
+
+        private static void forEachCrownColumn(Column each) {
+            for (int dx = -CROWN_REACH; dx <= CROWN_REACH; dx++) {
+                for (int dz = -CROWN_REACH; dz <= CROWN_REACH; dz++) {
+                    each.at(dx, dz);
+                }
+            }
+        }
+
+        /** One column of blocks, by its offset from the trunk. */
+        private interface Column {
+            void at(int dx, int dz);
+        }
+    }
+
+    /**
+     * A stick it cannot get to lies nearer than the logs. It fetches the logs first, gives up on the stick
+     * alone after 4 seconds, and still comes back with every log.
+     */
+    private static final class FetchesLogsBeforeOtherDrops extends GatherCheck {
+        private static final int LOGS = 3;
+        private static final int POCKET_DX = TREE_DX + 3;
+        private static final int WALL_HEIGHT = 2;
+        private Block foot;
+
+        @Override
+        public String id() {
+            return "gather_logs_before_other_drops";
+        }
+
+        @Override
+        public String claim() {
+            return "With a stick lying walled in near the tree, the demo companion picks up all the logs it cut, "
+                    + "gives up on the stick alone, says so once, and reports the logs it was asked for";
+        }
+
+        @Override
+        int wanted() {
+            return LOGS;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            foot = plantTree(arena, TREE_DX, 0, LOGS);
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    for (int dy = 1; dy <= WALL_HEIGHT && (dx != 0 || dz != 0); dy++) {
+                        arena.block(POCKET_DX + dx, dy, dz, Material.STONE);
+                    }
+                }
+            }
+            lay(arena, arena.at(POCKET_DX, 0, 0.0F), new ItemStack(Material.STICK));
+            startCompanion(arena, OWNER_DX, 0);
+            give(Material.IRON_AXE, 1);
+            give(Material.OAK_SAPLING, 1);
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            String detail = Checks.fmt("%d logs in the pack, %d left lying; sticks in the pack: %d, still lying: %d; "
+                            + "said it left the stick: %d time(s); log: %s",
+                    inPack(Material.OAK_LOG), lyingInArena(arena, Material.OAK_LOG), inPack(Material.STICK),
+                    lyingInArena(arena, Material.STICK), timesSaid("left 1 stick it could not get to"), log());
+            return verdict(inPack(Material.OAK_LOG) == LOGS && lyingInArena(arena, Material.OAK_LOG) == 0
+                    && inPack(Material.STICK) == 0 && lyingInArena(arena, Material.STICK) == 1
+                    && timesSaid("left 1 stick it could not get to") == 1 && timesSaid("left ") == 1
+                    && stoppedFor(GatherWood.Stop.COUNT_REACHED, LOGS), detail);
+        }
+    }
+
+    /** A drop resting on a grown leaf beside the trunk: it breaks that leaf, and the drop falls to where it can be picked up. */
+    private static final class BringsDownADropOnALeaf extends GatherCheck {
+        private static final int LOGS = 3;
+        private static final int LEAF_DY = 3;
+        private Block perch;
+
+        @Override
+        public String id() {
+            return "gather_drop_on_leaf";
+        }
+
+        @Override
+        public String claim() {
+            return "With a stick resting on a leaf of the tree, out of walking reach, the demo companion breaks that one leaf "
+                    + "with an empty hand and picks the stick up from the ground";
+        }
+
+        @Override
+        int wanted() {
+            return LOGS;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            plantTree(arena, TREE_DX, 0, LOGS);
+            perch = blockAt(arena, TREE_DX, LEAF_DY, 1);
+            placeLeaf(perch, false);
+            lay(arena, perch.getLocation().add(0.5, 1.0, 0.5), new ItemStack(Material.STICK));
+            startCompanion(arena, OWNER_DX, 0);
+            give(Material.IRON_AXE, 1);
+            give(Material.OAK_SAPLING, 1);
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            String detail = Checks.fmt("the leaf under the stick is now %s; leaves broken by the companion: %d; sticks in the pack: %d, "
+                            + "still lying: %d; %d logs in the pack; log: %s",
+                    perch.getType(), timesSaid("broke oak_leaves"), inPack(Material.STICK), lyingInArena(arena, Material.STICK),
+                    inPack(Material.OAK_LOG), log());
+            // At least one stick: a broken leaf drops a stick of its own about one time in fifty.
+            return verdict(perch.getType() == Material.AIR && timesSaid("broke oak_leaves by hand") == 1
+                    && timesSaid("broke oak_leaves") == 1 && inPack(Material.STICK) >= 1 && inPack(Material.OAK_LOG) == LOGS
+                    && timesSaid("left ") == 0 && stoppedFor(GatherWood.Stop.COUNT_REACHED, LOGS), detail);
+        }
+    }
+
+    /**
+     * What other plugins hear of a companion's block changes: one entity-change-block event per block, which
+     * they can cancel, and none of the events a player's breaking raises.
+     */
+    private static final class AsksBeforeItChangesABlock extends GatherCheck implements Listener {
+        private static final int LOGS = 2;
+        private static final int ALLOWED_DX = 0;
+        private static final int REFUSED_DX = 5;
+        private Block allowedFoot;
+        private Block refusedFoot;
+        private int changeEvents;
+        private int refusals;
+        private int playerBreakEvents;
+        private int destroyEvents;
+        private int dropEvents;
+
+        @Override
+        public String id() {
+            return "gather_asks_before_block_change";
+        }
+
+        @Override
+        public String claim() {
+            return "The demo companion raises one entity-change-block event for each block it breaks or plants and none of "
+                    + "the events a player's breaking raises, and leaves alone a tree where a plugin cancels the event";
+        }
+
+        @Override
+        int wanted() {
+            return 2 * LOGS;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            allowedFoot = plantTree(arena, ALLOWED_DX, 0, LOGS);
+            refusedFoot = plantTree(arena, REFUSED_DX, 0, LOGS);
+            startCompanion(arena, OWNER_DX, 0);
+            give(Material.IRON_AXE, 1);
+            give(Material.OAK_SAPLING, 1);
+            Checks.listen(this);
+        }
+
+        @EventHandler
+        public void onChange(EntityChangeBlockEvent event) {
+            if (!event.getEntity().equals(body())) {
+                return;
+            }
+            changeEvents++;
+            if (inColumn(event.getBlock(), refusedFoot)) {
+                refusals++;
+                event.setCancelled(true);
+            }
+        }
+
+        @EventHandler
+        public void onPlayerBreak(BlockBreakEvent event) {
+            playerBreakEvents += isOurs(event.getBlock()) ? 1 : 0;
+        }
+
+        @EventHandler
+        public void onDestroy(BlockDestroyEvent event) {
+            destroyEvents += isOurs(event.getBlock()) ? 1 : 0;
+        }
+
+        @EventHandler
+        public void onDrop(BlockDropItemEvent event) {
+            dropEvents += isOurs(event.getBlock()) ? 1 : 0;
+        }
+
+        private boolean isOurs(Block block) {
+            return inColumn(block, allowedFoot) || inColumn(block, refusedFoot);
+        }
+
+        private static boolean inColumn(Block block, Block foot) {
+            return block.getX() == foot.getX() && block.getZ() == foot.getZ();
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            int allowedStanding = logsStanding(allowedFoot, LOGS);
+            int refusedStanding = logsStanding(refusedFoot, LOGS);
+            String detail = Checks.fmt("entity-change-block events for the companion: %d (2 logs, 1 sapling, 1 refused), cancelled: %d; "
+                            + "block-break events: %d; block-destroy events: %d; block-drop-item events: %d; allowed tree: %d of 2 logs "
+                            + "standing, foot now %s; refused tree: %d of 2 standing; %d logs in the pack; log: %s",
+                    changeEvents, refusals, playerBreakEvents, destroyEvents, dropEvents, allowedStanding, allowedFoot.getType(),
+                    refusedStanding, inPack(Material.OAK_LOG), log());
+            return verdict(changeEvents == 4 && refusals == 1 && playerBreakEvents == 0 && destroyEvents == 0 && dropEvents == 0
+                    && allowedStanding == 0 && allowedFoot.getType() == Material.OAK_SAPLING && refusedStanding == LOGS
+                    && inPack(Material.OAK_LOG) == LOGS && timesSaid("not allowed to cut") == 1
+                    && stoppedFor(GatherWood.Stop.NO_TREE, LOGS), detail);
+        }
+
+        @Override
+        void tidyUp(Arena arena) {
+            HandlerList.unregisterAll(this);
+        }
+    }
+
+    /** A wall of the tree's own logs against its trunk, below the crown: the tree goes and the wall stays. */
+    private static final class LeavesALogWall extends GatherCheck {
+        private static final int TRUNK = 4;
+        private static final int WALL_LENGTH = 3;
+        private static final int WALL_HEIGHT = 2;
+        private final List<Block> built = new ArrayList<>();
+        private Block foot;
+
+        @Override
+        public String id() {
+            return "gather_leaves_log_wall";
+        }
+
+        @Override
+        public String claim() {
+            return "Oak logs someone built against an oak tree below its crown are not part of the tree: the demo companion"
+                    + " fells the " + TRUNK + " logs of the trunk and leaves the 6 logs of a wall and a log on the trunk's corner standing";
+        }
+
+        /** More than the trunk holds, so that it would take the built logs too if it counted them as tree. */
+        @Override
+        int wanted() {
+            return TRUNK + WALL_LENGTH * WALL_HEIGHT + 1;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            foot = plantTree(arena, TREE_DX, 0, TRUNK);
+            for (int along = 1; along <= WALL_LENGTH; along++) {
+                for (int dy = 1; dy <= WALL_HEIGHT; dy++) {
+                    build(arena, TREE_DX + along, dy, 0);
+                }
+            }
+            // Diagonally above the foot, where a leaning trunk would go on. This trunk goes straight up.
+            build(arena, TREE_DX + 1, WALL_HEIGHT, 1);
+            startCompanion(arena, OWNER_DX, 0);
+            give(Material.IRON_AXE, 1);
+            give(Material.OAK_SAPLING, 1);
+        }
+
+        private void build(Arena arena, int dx, int dy, int dz) {
+            arena.block(dx, dy, dz, Material.OAK_LOG);
+            built.add(blockAt(arena, dx, dy, dz));
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            long builtStanding = built.stream().filter(log -> log.getType() == Material.OAK_LOG).count();
+            int trunkStanding = logsStanding(foot, TRUNK);
+            int logsAsItems = inPack(Material.OAK_LOG) + lyingInArena(arena, Material.OAK_LOG);
+            String detail = Checks.fmt("%d of %d built logs still standing; %d of %d trunk logs standing; %d logs in the pack"
+                            + " and %d lying; log: %s", builtStanding, built.size(), trunkStanding, TRUNK,
+                    inPack(Material.OAK_LOG), lyingInArena(arena, Material.OAK_LOG), log());
+            return verdict(builtStanding == built.size() && trunkStanding == 0 && logsAsItems == TRUNK
+                    && timesSaid("gather stopped: " + GatherWood.Stop.NO_TREE.forLog()) == 1, detail);
+        }
+
+        @Override
+        void tidyUp(Arena arena) {
+            built.forEach(log -> log.setType(Material.AIR));
+        }
+    }
+
+    /**
+     * Spruce logs a stranger threw down by the tree, and a stick its owner threw. Logs of any kind count
+     * towards what it was asked for, so the stranger's would end the errand early if it took them.
+     */
+    private static final class LeavesWhatAStrangerThrew extends GatherCheck {
+        private static final int LOGS = 2;
+        private static final int STRANGERS_LOGS = 3;
+        private Item strangers;
+
+        @Override
+        public String id() {
+            return "gather_leaves_strangers_drop";
+        }
+
+        @Override
+        public String claim() {
+            return "The demo companion leaves alone logs that someone other than its owner threw down beside the tree and"
+                    + " does not count them; it picks up a stick its owner threw, and the logs it cut itself";
+        }
+
+        @Override
+        int wanted() {
+            return LOGS;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            plantTree(arena, TREE_DX, 0, LOGS);
+            startCompanion(arena, OWNER_DX, 0);
+            strangers = lay(arena, arena.at(TREE_DX - 1, 1, 0.0F), new ItemStack(Material.SPRUCE_LOG, STRANGERS_LOGS));
+            strangers.setThrower(UUID.randomUUID());
+            lay(arena, arena.at(TREE_DX - 1, -1, 0.0F), new ItemStack(Material.STICK)).setThrower(owner.id());
+            give(Material.IRON_AXE, 1);
+            give(Material.OAK_SAPLING, 1);
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            String detail = Checks.fmt("the stranger's %d spruce logs: %d still lying, %d in the pack; the owner's stick in the"
+                            + " pack: %d; oak logs in the pack: %d; log: %s", STRANGERS_LOGS,
+                    lyingInArena(arena, Material.SPRUCE_LOG), inPack(Material.SPRUCE_LOG), inPack(Material.STICK),
+                    inPack(Material.OAK_LOG), log());
+            return verdict(!strangers.isDead() && lyingInArena(arena, Material.SPRUCE_LOG) == STRANGERS_LOGS
+                    && inPack(Material.SPRUCE_LOG) == 0 && inPack(Material.STICK) == 1 && inPack(Material.OAK_LOG) == LOGS
+                    && stoppedFor(GatherWood.Stop.COUNT_REACHED, LOGS), detail);
+        }
+    }
+
+    /**
+     * The companion's hand sent at one block, through an errand of the check's own. With {@code putBack} a
+     * listener stands in for a plugin that puts the block back while the game is removing it.
+     */
+    private static final class HandBreaksOrRefuses extends ScriptedCompanionCheck implements Listener {
+        private static final int START_AT = 5;
+        private static final int BLOCK_DX = -2;
+        private final String id;
+        private final String claim;
+        private final Material kind;
+        private final boolean putBack;
+        private final OneBlock errand = new OneBlock();
+        private Block target;
+        private float exhaustionBefore;
+        private int timesPutBack;
+
+        /** Hits the target until the hand gives any answer but "working". */
+        private final class OneBlock implements Errand {
+            private final BlockBreaker breaker = new BlockBreaker();
+            private BlockBreaker.Result answer;
+            private int ticks;
+            private boolean busyAfterwards;
+
+            @Override
+            public String name() {
+                return "break one block";
+            }
+
+            @Override
+            public boolean tick(Worker worker) {
+                ticks++;
+                answer = breaker.isBusy() ? breaker.tick(worker) : breaker.start(worker, target);
+                busyAfterwards = breaker.isBusy();
+                return answer == BlockBreaker.Result.WORKING;
+            }
+        }
+
+        HandBreaksOrRefuses(String id, String claim, Material kind, boolean putBack) {
+            this.id = id;
+            this.claim = claim;
+            this.kind = kind;
+            this.putBack = putBack;
+        }
+
+        @Override
+        public String id() {
+            return id;
+        }
+
+        @Override
+        public String claim() {
+            return claim;
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 150;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            arena.block(BLOCK_DX, 1, 0, kind);
+            target = arena.at(BLOCK_DX, 0, 0.0F).getBlock();
+            startCompanion(arena, OWNER_DX, 0);
+            exhaustionBefore = companion.hunger().exhaustion();
+            Checks.listen(this);
+        }
+
+        /** The game raises this for the block it has just removed and for its neighbours, while it removes it. */
+        @EventHandler
+        public void onPhysics(BlockPhysicsEvent event) {
+            if (putBack && isAtOrBeside(event.getBlock()) && target.getType() != kind) {
+                target.setType(kind, false);
+                timesPutBack++;
+            }
+        }
+
+        private boolean isAtOrBeside(Block block) {
+            return block.getWorld().equals(target.getWorld())
+                    && Math.abs(block.getX() - target.getX()) + Math.abs(block.getY() - target.getY())
+                    + Math.abs(block.getZ() - target.getZ()) <= 1;
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == START_AT) {
+                companion.start(errand);
+            }
+            if (!said.contains("errand finished: " + errand.name())) {
+                return null;
+            }
+            HandlerList.unregisterAll(this);
+            float charged = companion.hunger().exhaustion() - exhaustionBefore;
+            String detail = Checks.fmt("a %s block: the hand answered %s after %d tick(s) and was busy afterwards: %b; the block"
+                            + " is now %s; put back %d time(s); exhaustion charged %.4f; said it broke something: %d time(s); log: %s",
+                    kind, errand.answer, errand.ticks, errand.busyAfterwards, target.getType(), timesPutBack, charged,
+                    timesSaid("broke "), log());
+            boolean stillStands = target.getType() == kind;
+            target.setType(Material.AIR);
+            boolean scenePlayed = putBack ? timesPutBack > 0 : errand.ticks == 1;
+            return verdict(errand.answer == BlockBreaker.Result.REFUSED && !errand.busyAfterwards && scenePlayed
+                    && stillStands && charged == 0.0F && timesSaid("broke ") == 0, detail);
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            HandlerList.unregisterAll(this);
+            target.setType(Material.AIR);
+            return Outcome.fail("the hand was still at the " + kind + " block after " + timeoutTicks() + " ticks; log: " + log());
+        }
+    }
+
+    /** Shared by the crop checks: a row of wheat on watered farmland under open sky, and what became of it. */
+    private abstract static class HarvestCheck extends GatherCheck {
+        static final int FIRST_PLOT_DX = 1;
+        private static final int ROOF_DY = 5;
+        private static final int WATER_DZ = -1;
+
+        @Override
+        Errand errand() {
+            return new HarvestCrops(wanted());
+        }
+
+        /**
+         * Wheat of the given ages in a row along +X. Farmland with nothing growing on it turns to dirt unless
+         * water is near, and wheat needs light to be planted, so the row gets a water block and a gap in the roof.
+         */
+        static List<Block> plantWheat(Arena arena, int... ages) {
+            List<Block> plots = new ArrayList<>();
+            for (int i = 0; i < ages.length; i++) {
+                int dx = FIRST_PLOT_DX + i;
+                arena.block(dx, 0, 0, Material.FARMLAND);
+                arena.block(dx, ROOF_DY, 0, Material.AIR);
+                Block plot = blockAt(arena, dx, 1, 0);
+                Ageable wheat = (Ageable) Material.WHEAT.createBlockData();
+                wheat.setAge(ages[i]);
+                plot.setBlockData(wheat, false);
+                plots.add(plot);
+            }
+            arena.block(FIRST_PLOT_DX, -1, WATER_DZ, Material.STONE);
+            arena.block(FIRST_PLOT_DX, 0, WATER_DZ, Material.WATER);
+            return plots;
+        }
+
+        static int ageOf(Block plot) {
+            return plot.getBlockData() instanceof Ageable wheat && plot.getType() == Material.WHEAT ? wheat.getAge() : -1;
+        }
+
+        static List<Integer> agesOf(List<Block> plots) {
+            return plots.stream().map(HarvestCheck::ageOf).toList();
+        }
+
+        boolean harvestStoppedFor(HarvestCrops.Stop why, int plants) {
+            List<String> stops = said.stream().filter(line -> line.startsWith("harvest stopped")).toList();
+            return stops.equals(List.of("harvest stopped: " + why.forLog() + "; " + Plural.of(plants, "plant") + " harvested"))
+                    && owner.told().size() == 1;
+        }
+
+        /** The water goes back to stone, so that it is not left to flow when the arena is next rebuilt. */
+        @Override
+        void tidyUp(Arena arena) {
+            arena.block(FIRST_PLOT_DX, 0, WATER_DZ, Material.STONE);
+        }
+    }
+
+    /** Three ripe plants and a young one: the ripe ones are harvested and planted again, the young one is left. */
+    private static final class HarvestsAndReplants extends HarvestCheck implements Listener {
+        private static final int RIPE = 7;
+        private static final int YOUNG = 3;
+        private List<Block> plots;
+        private int changeEvents;
+
+        @Override
+        public String id() {
+            return "harvest_crops";
+        }
+
+        @Override
+        public String claim() {
+            return "Sent to gather 3 crops at a row of three ripe wheat plants and a young one, the demo companion harvests the "
+                    + "three ripe ones, picks up the wheat, plants each plot again from its seeds, leaves the young plant and "
+                    + "the farmland as they were, raises one entity-change-block event per harvest and per planting, and tells its owner";
+        }
+
+        @Override
+        int wanted() {
+            return 3;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            plots = plantWheat(arena, RIPE, RIPE, RIPE, YOUNG);
+            startCompanion(arena, OWNER_DX, 0);
+            give(Material.WHEAT_SEEDS, 3);
+            Checks.listen(this);
+        }
+
+        @EventHandler
+        public void onChange(EntityChangeBlockEvent event) {
+            changeEvents += event.getEntity().equals(body()) ? 1 : 0;
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            long farmland = plots.stream().filter(plot -> plot.getRelative(0, -1, 0).getType() == Material.FARMLAND).count();
+            String detail = Checks.fmt("wheat ages along the row are now %s (were [7, 7, 7, 3]); farmland under %d of 4; "
+                            + "in the pack: %d wheat, %d seeds (3 before); entity-change-block events: %d; in hand at the end: %s; "
+                            + "owner told: %s; log: %s",
+                    agesOf(plots), farmland, inPack(Material.WHEAT), inPack(Material.WHEAT_SEEDS), changeEvents, inHand(),
+                    owner.told(), log());
+            return verdict(agesOf(plots).equals(List.of(0, 0, 0, YOUNG)) && farmland == plots.size()
+                    && inPack(Material.WHEAT) == 3 && changeEvents == 6 && timesSaid("replanted the wheat") == 3
+                    && inHand() == Material.IRON_SWORD && harvestStoppedFor(HarvestCrops.Stop.COUNT_REACHED, 3), detail);
+        }
+
+        @Override
+        void tidyUp(Arena arena) {
+            super.tidyUp(arena);
+            HandlerList.unregisterAll(this);
+        }
+    }
+
+    /** A field with nothing ripe on it is left alone. */
+    private static final class HarvestStopsWithNoRipeCrop extends HarvestCheck {
+        private static final int YOUNG = 5;
+        private List<Block> plots;
+
+        @Override
+        public String id() {
+            return "harvest_stops_no_crop";
+        }
+
+        @Override
+        public String claim() {
+            return "With only wheat that is not fully grown in range, the demo companion breaks none of it, stops at once "
+                    + "and tells its owner there is no ripe crop";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 60;
+        }
+
+        @Override
+        int wanted() {
+            return 2;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            plots = plantWheat(arena, YOUNG, YOUNG);
+            startCompanion(arena, OWNER_DX, 0);
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            String detail = Checks.fmt("wheat ages are now %s (were [5, 5]); %d wheat in the pack; owner told: %s; log: %s",
+                    agesOf(plots), inPack(Material.WHEAT), owner.told(), log());
+            return verdict(agesOf(plots).equals(List.of(YOUNG, YOUNG)) && inPack(Material.WHEAT) == 0
+                    && harvestStoppedFor(HarvestCrops.Stop.NO_CROP, 0), detail);
+        }
+    }
+
+    /** With no empty slot it does not start on a plant whose drops it could not carry. */
+    private static final class HarvestStopsWhenPackFull extends HarvestCheck {
+        private static final int RIPE = 7;
+        private List<Block> plots;
+
+        @Override
+        public String id() {
+            return "harvest_stops_pack_full";
+        }
+
+        @Override
+        public String claim() {
+            return "With no empty slot in its pack, the demo companion harvests nothing from a ripe field, stops at once "
+                    + "and tells its owner its pack is full";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 60;
+        }
+
+        @Override
+        int wanted() {
+            return 2;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            plots = plantWheat(arena, RIPE, RIPE);
+            startCompanion(arena, OWNER_DX, 0);
+            while (pack().firstEmpty() >= 0) {
+                pack().setItem(pack().firstEmpty(), new ItemStack(Material.COBBLESTONE, 64));
+            }
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            String detail = Checks.fmt("wheat ages are now %s (were [7, 7]); %d wheat in the pack; owner told: %s; log: %s",
+                    agesOf(plots), inPack(Material.WHEAT), owner.told(), log());
+            return verdict(agesOf(plots).equals(List.of(RIPE, RIPE)) && inPack(Material.WHEAT) == 0
+                    && harvestStoppedFor(HarvestCrops.Stop.PACK_FULL, 0), detail);
+        }
+    }
+}

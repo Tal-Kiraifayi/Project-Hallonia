@@ -1,0 +1,238 @@
+package dev.hallonia.spike.paper;
+
+import dev.hallonia.spike.core.Hunger;
+import io.papermc.paper.datacomponent.item.ResolvableProfile;
+import java.util.Locale;
+import java.util.function.Consumer;
+import org.bukkit.Location;
+import org.bukkit.Tag;
+import org.bukkit.block.Block;
+import org.bukkit.entity.Mannequin;
+import org.bukkit.entity.Mob;
+import org.bukkit.entity.Pose;
+import org.bukkit.potion.PotionEffectType;
+
+/**
+ * One companion for the visual demo: a mannequin that follows its owner, fights back, gets hungry and eats,
+ * sleeps when its owner does, and carries a pack. It can be given an {@link Errand}: work it does on its own.
+ * The body is never saved with the world; it exists only while this object does. What it does is reported
+ * as events, which the demo writes to the server log, so a fight can be checked without a screenshot.
+ * It knows its owner only as an {@link Owner}, so the headless checks can run it with a stand-in.
+ */
+final class DemoCompanion {
+    enum Order { FOLLOW, HOLD }
+
+    static final String NAME = "Ranger";
+
+    private final Owner owner;
+    private final Consumer<String> events;
+    private final CompanionPack pack = new CompanionPack(NAME);
+    private final Hunger hunger = new Hunger();
+    private final HungerUpkeep hungerUpkeep;
+    private final Meal meal = new Meal(pack, hunger, this::say);
+    private final Sleep sleep = new Sleep(this::say);
+    private final Posture posture;
+    private final Fight fight;
+    private final HealthWatch healthWatch;
+    private final CurrentErrand errand = new CurrentErrand(this::say);
+    private final Respawn respawn;
+    private ResolvableProfile skin = Skins.builtIn(Skins.DEFAULT_BUILT_IN);
+    private Order order = Order.FOLLOW;
+    private Mannequin body;
+    private FollowSteering steering;
+    private Worker worker;
+
+    DemoCompanion(Owner owner, Consumer<String> events) {
+        this.owner = owner;
+        this.events = events;
+        this.hungerUpkeep = new HungerUpkeep(hunger, this::say, owner::tell);
+        this.fight = new Fight(owner, hunger, this::say);
+        this.healthWatch = new HealthWatch(this::say, hungerUpkeep);
+        this.posture = new Posture(owner, sleep, this::say);
+        this.respawn = new Respawn(owner, hunger, this::say, this::letGo, this::spawnBody);
+        pack.giveIronKit();
+        pack.giveRations();
+        spawnBody();
+    }
+
+    CompanionPack pack() {
+        return pack;
+    }
+
+    /**
+     * Its food level, saturation and exhaustion. Work that costs a player hunger charges it here, for
+     * example {@code hunger().exert(HungerExertion.MINE_BLOCK)} for each block broken.
+     */
+    Hunger hunger() {
+        return hunger;
+    }
+
+    boolean hasBody(Mannequin candidate) {
+        return candidate.equals(body);
+    }
+
+    /** The current body. A new one replaces it each time the companion returns after dying. */
+    Mannequin body() {
+        return body;
+    }
+
+    /** A new order ends any errand: the owner has said what they want instead. */
+    void order(Order newOrder) {
+        errand.endEarly(worker);
+        order = newOrder;
+    }
+
+    /** Gives the companion work to do on its own. It replaces any errand already running. */
+    void start(Errand newErrand) {
+        errand.start(newErrand, worker);
+    }
+
+    boolean isOnErrand() {
+        return !errand.isEmpty();
+    }
+
+    void skin(ResolvableProfile newSkin) {
+        skin = newSkin;
+        body.setProfile(newSkin);
+    }
+
+    /** A pose asked for by command lasts only while the companion stands idle; see {@link Posture}. */
+    void pose(Pose pose) {
+        posture.ask(pose);
+    }
+
+    /**
+     * @platform.paper arm-swing: swingMainHand(). Seen in a client.
+     * @platform.neoforge arm-swing: swing(InteractionHand.MAIN_HAND). Tested server side on 26.1.2.
+     */
+    void swing() {
+        body.swingMainHand();
+    }
+
+    void dress() {
+        pack.dress(body);
+    }
+
+    void comeToOwner() {
+        body.teleport(CompanionBody.besideOwner(owner));
+        hungerUpkeep.forgetMovement();
+    }
+
+    void remove() {
+        sleep.wake(body);
+        body.remove();
+    }
+
+    /** A blocked hit takes no health, so the shield rule reports it. */
+    void noteBlocked(double damage) {
+        say(String.format(Locale.ROOT, "blocked %.1f damage with its shield", damage));
+    }
+
+    /**
+     * One game tick, highest priority first: waiting to return while dead, then damage taken and hunger,
+     * then a fight if something is after it or its owner, otherwise sleep, its errand or following, and a
+     * meal. The pose comes last, from what it ended up doing.
+     */
+    void tick() {
+        if (body.isDead()) {
+            respawn.tick();
+            return;
+        }
+        fight.coolDown();
+        healthWatch.noteDamageTaken(body);
+        tickHunger();
+        if (body.isDead()) {
+            return;
+        }
+        CubeMobTouch.tick(body);
+        Mob attacker = ownerWithinLeash() ? fight.nearestAttacker(body) : null;
+        fight.noteOpponent(attacker, body);
+        if (attacker != null) {
+            errand.pause(worker);
+            meal.interrupt(body);
+            sleep.wake(body);
+            fight.engage(body, steering, attacker, order == Order.FOLLOW);
+        } else {
+            ShieldArm.lower(body);
+            restOrFollow();
+        }
+        posture.update(body, attacker != null, steering.isWalking());
+    }
+
+    /**
+     * Hunger runs before anything moves this tick, so that what the body did since the last tick is charged
+     * at the pace it was done. Starvation can kill on hard, which is why the caller looks at the body again.
+     */
+    private void tickHunger() {
+        hungerUpkeep.tick(body, steering);
+        healthWatch.noteHealing(body);
+        pack.showHunger(hunger.foodLevel(), hunger.saturation(), body.hasPotionEffect(PotionEffectType.HUNGER));
+    }
+
+    /**
+     * With nothing to fight: while its owner is in bed and it is following, it goes to sleep too.
+     * Otherwise it works on its errand if it has one, or follows or holds, and eats if it is hungry. On hold
+     * it stays at its post, awake.
+     */
+    private void restOrFollow() {
+        Block ownerBed = owner.location().getBlock();
+        if (order == Order.FOLLOW && owner.isSleeping() && ownerWithinLeash() && Tag.BEDS.isTagged(ownerBed.getType())) {
+            errand.pause(worker);
+            sleep.tick(body, steering, ownerBed);
+            return;
+        }
+        sleep.wake(body);
+        if (errand.isEmpty()) {
+            followOrHold();
+        } else if (meal.isEating()) {
+            // An errand waits while the companion eats: its hands are full.
+            errand.pause(worker);
+            steering.stop();
+        } else {
+            errand.work(worker);
+        }
+        meal.tick(body);
+    }
+
+    private void followOrHold() {
+        if (order == Order.HOLD) {
+            steering.stop();
+        } else if (!steering.tick(owner.location())) {
+            comeToOwner();
+        }
+    }
+
+    private void say(String event) {
+        events.accept(event);
+    }
+
+    /** A fight never pulls the companion further from its owner than this; past it, following wins. */
+    private boolean ownerWithinLeash() {
+        Location at = owner.location();
+        return at.getWorld() == body.getWorld()
+                && FollowSteering.horizontalDistance(body.getLocation(), at) <= WorkArea.LEASH;
+    }
+
+    /** On death it drops what it was doing: a dead body neither sleeps, eats nor works. */
+    private void letGo() {
+        sleep.wake(body);
+        meal.interrupt(body);
+        errand.endEarly(worker);
+    }
+
+    private void spawnBody() {
+        body = CompanionBody.spawn(CompanionBody.besideOwner(owner), skin);
+        pack.dress(body);
+        steering = new FollowSteering(body, hunger::canSprint);
+        hungerUpkeep.forgetMovement();
+        worker = new Worker(body, steering, pack, hunger, owner, this::say);
+        fight.forgetOpponent();
+        healthWatch.watch(body);
+        say("body spawned");
+    }
+
+    /** A bare companion body, as {@link CompanionBody#spawn} makes it. The checks build their own bodies with it. */
+    static Mannequin spawnBody(Location at, ResolvableProfile skin) {
+        return CompanionBody.spawn(at, skin);
+    }
+}

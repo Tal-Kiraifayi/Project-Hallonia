@@ -1,0 +1,115 @@
+package dev.hallonia.spike.paper;
+
+import dev.hallonia.spike.core.Hunger;
+import dev.hallonia.spike.core.HungerExertion;
+import java.util.Comparator;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.function.Consumer;
+import org.bukkit.Location;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.damage.DamageSource;
+import org.bukkit.damage.DamageType;
+import org.bukkit.entity.Mannequin;
+import org.bukkit.entity.Mob;
+
+/**
+ * How a companion fights: which mob it turns on, closing in, facing it, striking when in reach and when its
+ * strike has cooled down, and keeping its shield up in between. Whether it fights at all this tick is the
+ * companion's call. It outlives each body, so the strike cooldown carries over a return from death.
+ */
+final class Fight {
+    private static final double STRIKE_REACH = 3.0;
+    private static final double NOTICE_RANGE = 10.0;
+    private static final double MELEE_DISTANCE = 1.5;
+    private static final int TICKS_BETWEEN_STRIKES = 12;
+
+    private final Owner owner;
+    private final Hunger hunger;
+    private final Consumer<String> say;
+    private Mob opponent;
+    private int strikeCooldown;
+
+    Fight(Owner owner, Hunger hunger, Consumer<String> say) {
+        this.owner = owner;
+        this.hunger = hunger;
+        this.say = say;
+    }
+
+    /** Call once each tick the body is alive, before anything else in the fight. */
+    void coolDown() {
+        strikeCooldown = Math.max(0, strikeCooldown - 1);
+    }
+
+    /** A new body has no opponent yet. */
+    void forgetOpponent() {
+        opponent = null;
+    }
+
+    /** The nearest mob in sight range that is after the companion or its owner. */
+    Mob nearestAttacker(Mannequin body) {
+        Location here = body.getLocation();
+        return body.getNearbyEntities(NOTICE_RANGE, NOTICE_RANGE, NOTICE_RANGE).stream()
+                .filter(Mob.class::isInstance)
+                .map(Mob.class::cast)
+                .filter(mob -> !mob.isDead() && (body.equals(mob.getTarget()) || owner.isTargetOf(mob)))
+                .min(Comparator.comparingDouble(mob -> mob.getLocation().distanceSquared(here)))
+                .orElse(null);
+    }
+
+    /** Logs a change of opponent, including to none. */
+    void noteOpponent(Mob attacker, Mannequin body) {
+        if (Objects.equals(attacker, opponent)) {
+            return;
+        }
+        opponent = attacker;
+        say.accept(attacker == null ? "no opponent" : String.format(Locale.ROOT, "opponent %s at %.1f blocks",
+                attacker.getType(), attacker.getLocation().distance(body.getLocation())));
+    }
+
+    /**
+     * While something is after the companion or its owner, the attacker has its attention, not the owner:
+     * it closes in (unless told to hold), keeps facing the attacker, and strikes when in reach. Its shield
+     * is up the whole time except for the swing itself, as a player has to lower theirs to attack.
+     */
+    void engage(Mannequin body, FollowSteering steering, Mob attacker, boolean mayCloseIn) {
+        boolean inReach = body.getBoundingBox().expand(STRIKE_REACH).overlaps(attacker.getBoundingBox());
+        if (!inReach && mayCloseIn) {
+            ShieldArm.raise(body);
+            steering.closeIn(attacker.getLocation(), MELEE_DISTANCE);
+            return;
+        }
+        steering.stop();
+        float yaw = FollowSteering.yawTowards(body.getLocation(), attacker.getLocation());
+        body.setRotation(yaw, 0.0F);
+        body.setBodyYaw(yaw);
+        if (inReach && strikeCooldown == 0) {
+            ShieldArm.lower(body);
+            strike(body, attacker);
+        } else {
+            ShieldArm.raise(body);
+        }
+    }
+
+    /**
+     * @platform.both strike: The game's attack call deals nothing from a mannequin on either platform, so the
+     *     damage goes through a mob-attack damage source that names the body. Tested on both.
+     * @platform.paper strike: target.damage(amount, DamageSource) built with the body as cause. Tested.
+     */
+    private void strike(Mannequin body, Mob attacker) {
+        strikeCooldown = TICKS_BETWEEN_STRIKES;
+        body.swingMainHand();
+        // The vanilla attack call deals nothing from a mannequin, so damage goes through a damage source.
+        double damage = body.getAttribute(Attribute.ATTACK_DAMAGE).getValue();
+        double healthBefore = attacker.getHealth();
+        attacker.damage(damage, DamageSource.builder(DamageType.MOB_ATTACK)
+                .withCausingEntity(body)
+                .withDirectEntity(body)
+                .build());
+        if (attacker.getHealth() < healthBefore) {
+            // As for a player: a strike costs hunger only when it hurt its target.
+            hunger.exert(HungerExertion.STRIKE);
+        }
+        say.accept(String.format(Locale.ROOT, "struck %s for %.1f, it has %.1f left", attacker.getType(), damage, attacker.getHealth()));
+    }
+}

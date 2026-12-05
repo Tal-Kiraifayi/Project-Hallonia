@@ -7,6 +7,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.decoration.Mannequin;
 import net.minecraft.world.level.block.Blocks;
@@ -71,7 +72,7 @@ final class Arena {
     }
 
     Mannequin mannequin(double dx, double dz, float yaw) {
-        return place(EntityType.MANNEQUIN, dx, dz, yaw);
+        return place(EntityTypes.MANNEQUIN, dx, dz, yaw);
     }
 
     <T extends Mob> T mob(EntityType<T> type, double dx, double dz) {

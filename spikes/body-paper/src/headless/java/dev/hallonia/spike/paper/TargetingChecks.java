@@ -1,0 +1,282 @@
+package dev.hallonia.spike.paper;
+
+import java.util.List;
+import org.bukkit.Material;
+import org.bukkit.entity.Blaze;
+import org.bukkit.entity.Breeze;
+import org.bukkit.entity.Creaking;
+import org.bukkit.entity.Creeper;
+import org.bukkit.entity.Drowned;
+import org.bukkit.entity.Enderman;
+import org.bukkit.entity.Endermite;
+import org.bukkit.entity.Evoker;
+import org.bukkit.entity.Hoglin;
+import org.bukkit.entity.Mannequin;
+import org.bukkit.entity.Mob;
+import org.bukkit.entity.Piglin;
+import org.bukkit.entity.Pillager;
+import org.bukkit.entity.Ravager;
+import org.bukkit.entity.Silverfish;
+import org.bukkit.entity.Skeleton;
+import org.bukkit.entity.Spider;
+import org.bukkit.entity.Vex;
+import org.bukkit.entity.Vindicator;
+import org.bukkit.entity.Warden;
+import org.bukkit.entity.Witch;
+import org.bukkit.entity.Zombie;
+import org.bukkit.entity.memory.MemoryKey;
+import org.bukkit.inventory.ItemStack;
+
+/** Checks that prove how a mob picks a mannequin as its target: no help, a goal, setTarget, memory and anger. */
+final class TargetingChecks {
+    private TargetingChecks() {
+    }
+
+    static List<Check> all() {
+        return List.of(
+                new BaselineIgnored(),
+                new HuntGoal("zombie_hunt_goal", Zombie.class, 5, null),
+                new HuntGoal("skeleton_hunt_goal", Skeleton.class, 8, Material.BOW),
+                new HuntGoal("creeper_hunt_goal", Creeper.class, 5, null),
+                new HuntGoal("spider_hunt_goal", Spider.class, 5, null),
+                new HuntGoal("witch_hunt_goal", Witch.class, 8, null),
+                new HuntGoal("pillager_hunt_goal", Pillager.class, 8, Material.CROSSBOW),
+                new HuntGoal("vindicator_hunt_goal", Vindicator.class, 5, null),
+                new HuntGoal("evoker_hunt_goal", Evoker.class, 8, null),
+                new HuntGoal("ravager_hunt_goal", Ravager.class, 6, null),
+                new HuntGoal("drowned_hunt_goal", Drowned.class, 5, null),
+                new HuntGoal("blaze_hunt_goal", Blaze.class, 8, null),
+                new HuntGoal("vex_hunt_goal", Vex.class, 5, null),
+                new HuntGoal("endermite_hunt_goal", Endermite.class, 4, null),
+                new HuntGoal("silverfish_hunt_goal", Silverfish.class, 4, null),
+                new SetTargetOnly("zombie_set_target_only", Zombie.class),
+                new SetTargetOnly("enderman_set_target_only", Enderman.class),
+                new SetTargetOnly("hoglin_set_target_only", Hoglin.class),
+                new SetTargetOnly("breeze_set_target_only", Breeze.class),
+                new SetTargetOnly("creaking_set_target_only", Creaking.class),
+                new PiglinAngryAt(),
+                new WardenAnger());
+    }
+
+    private static final class BaselineIgnored implements Check {
+        private Mannequin mannequin;
+        private Mob zombie;
+
+        @Override
+        public String id() {
+            return "baseline_zombie_ignores";
+        }
+
+        @Override
+        public String claim() {
+            return "Without help, a zombie ignores a mannequin 5 blocks away";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 200;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            mannequin = arena.mannequin(0, 0);
+            zombie = arena.mob(Zombie.class, 5, 0);
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            if (zombie.getTarget() != null || Checks.isHurt(mannequin)) {
+                return Outcome.fail("zombie reacted at tick " + tick);
+            }
+            return null;
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return Outcome.pass("no target and no damage for " + timeoutTicks() + " ticks");
+        }
+    }
+
+    private static final class HuntGoal implements Check {
+        private final String id;
+        private final Class<? extends Mob> type;
+        private final int distance;
+        private final Material weapon;
+        private Mannequin mannequin;
+        private Mob mob;
+        private int acquiredAt = -1;
+
+        HuntGoal(String id, Class<? extends Mob> type, int distance, Material weapon) {
+            this.id = id;
+            this.type = type;
+            this.distance = distance;
+            this.weapon = weapon;
+        }
+
+        @Override
+        public String id() {
+            return id;
+        }
+
+        @Override
+        public String claim() {
+            return "With a target goal added through the public goals API, this mob attacks an untouched mannequin";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 400;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            if (type == Drowned.class) {
+                // Vanilla rule: by day a drowned only attacks targets that are in water, players included.
+                arena.flood();
+            }
+            mannequin = arena.mannequin(0, 0);
+            mob = arena.mob(type, distance, 0);
+            if (weapon != null) {
+                mob.getEquipment().setItemInMainHand(new ItemStack(weapon));
+            }
+            HuntCompanionGoal.attachTo(mob);
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            if (acquiredAt < 0 && mannequin.equals(mob.getTarget())) {
+                acquiredAt = tick;
+            }
+            if (Checks.isHurt(mannequin)) {
+                return Outcome.pass(Checks.fmt("targeted at tick %d, first damage at tick %d, mannequin health %.1f",
+                        acquiredAt, tick, mannequin.getHealth()));
+            }
+            return null;
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return Outcome.fail(acquiredAt < 0 ? "never targeted" : "targeted at tick " + acquiredAt + " but no damage");
+        }
+    }
+
+    private static final class SetTargetOnly implements Check {
+        private final String id;
+        private final Class<? extends Mob> type;
+        private Mannequin mannequin;
+        private Mob mob;
+
+        SetTargetOnly(String id, Class<? extends Mob> type) {
+            this.id = id;
+            this.type = type;
+        }
+
+        @Override
+        public String id() {
+            return id;
+        }
+
+        @Override
+        public String claim() {
+            return "Calling setTarget once, with no added goal, is enough for this mob to attack";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 300;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            mannequin = arena.mannequin(0, 0);
+            mob = arena.mob(type, 5, 0);
+            if (mob instanceof Hoglin hoglin) {
+                hoglin.setImmuneToZombification(true);
+            }
+            mob.setTarget(mannequin);
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            if (Checks.isHurt(mannequin)) {
+                return Outcome.pass("first damage at tick " + tick + ", target still set: " + mannequin.equals(mob.getTarget()));
+            }
+            return null;
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return Outcome.fail("no damage; target is now " + (mob.getTarget() == null ? "cleared" : "still set"));
+        }
+    }
+
+    private static final class PiglinAngryAt implements Check {
+        private Mannequin mannequin;
+
+        @Override
+        public String id() {
+            return "piglin_angry_at_memory";
+        }
+
+        @Override
+        public String claim() {
+            return "A piglin attacks the mannequin when its public anger memory names it";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 300;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            mannequin = arena.mannequin(0, 0);
+            Piglin piglin = arena.mob(Piglin.class, 5, 0);
+            piglin.setImmuneToZombification(true);
+            piglin.setMemory(MemoryKey.ANGRY_AT, mannequin.getUniqueId());
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            return Checks.isHurt(mannequin) ? Outcome.pass("first damage at tick " + tick) : null;
+        }
+    }
+
+    private static final class WardenAnger implements Check {
+        private Mannequin mannequin;
+        private Warden warden;
+
+        @Override
+        public String id() {
+            return "warden_anger";
+        }
+
+        @Override
+        public String claim() {
+            return "A warden attacks the mannequin when its anger at it is raised through the public API";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 500;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            mannequin = arena.mannequin(0, 0);
+            // Spawn extras are on: a normally spawned warden gets a dig cooldown, without which it digs away.
+            warden = arena.mob(Warden.class, 5, 0, true);
+            warden.setAnger(mannequin, 150);
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            return Checks.isHurt(mannequin) ? Outcome.pass("first damage at tick " + tick) : null;
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return Outcome.fail("no damage; warden alive: " + !warden.isDead() + ", anger at mannequin: " + warden.getAnger(mannequin));
+        }
+    }
+}

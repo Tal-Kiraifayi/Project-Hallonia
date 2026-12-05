@@ -1,0 +1,12 @@
+# What a headless run of this spike is expected to give. Read by ../check_results.py.
+# total: how many checks a run has. A check that goes missing is then noticed.
+# FAIL:  a known gap. It fails every run; if it passes, take it off this list.
+# EITHER: a check known to fail now and then. Both results are accepted.
+# Every check not listed here must pass.
+total	113
+hoglin_set_target_only	FAIL	A hoglin picks its target through its brain; the public API has no route (finding in the README)
+breeze_set_target_only	FAIL	A breeze attacks players only in the game's own code
+creaking_set_target_only	FAIL	A creaking attacks players only in the game's own code
+shield_alone_blocks	FAIL	A raised shield does not block for a mannequin by itself; ShieldRule does the blocking
+blaze_hunt_goal	EITHER	Targets at tick 1 but lands no hit in time about one run in ten
+vex_hunt_goal	EITHER	The same, seen once in 20 runs

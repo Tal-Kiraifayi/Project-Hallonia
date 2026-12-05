@@ -2,8 +2,8 @@
 
 Throwaway code. It answers one question: can a vanilla mannequin do what a Hallonia companion needs, on a real server, without changing game classes?
 
-- **Run on:** Minecraft 26.1.2, NeoForge 26.1.2.126, headless dedicated server, 2026-12-02.
-- **Why 26.1.2 and not 26.3:** its NeoForge build was already in the local Gradle cache. Repeat on the pinned version before relying on the results.
+- **Run on:** Minecraft 26.3, NeoForge 26.3.0.119, headless dedicated server, 2026-12-04. That is the Minecraft version the [Paper spike](../body-paper/README.md) runs on.
+- **First run on 26.1.2** (NeoForge 26.1.2.126, 2026-12-02), because that build was already in the local Gradle cache. The move to 26.3 changed no result: the same 33 of 35 checks pass, and every number in the details of the walking, jumping, knockback, damage and armour checks is the same. What the code needed for 26.3 is listed under [Moving to 26.3](#moving-to-263).
 - **Not covered:** anything a person has to see (leg animation, arm swing, skin, inventory screen). The "velocity" checks emulate Paper's only public movement route on NeoForge; the [Paper spike](../body-paper/README.md) repeats them through the real Paper API.
 
 ## How to run
@@ -11,9 +11,42 @@ Throwaway code. It answers one question: can a vanilla mannequin do what a Hallo
 1. Create `run/server.properties` with these lines: `level-type=minecraft\:flat`, `server-port=25599`, `server-ip=127.0.0.1`, `online-mode=true`, `pause-when-empty-seconds=0`. The `run/` folder is not in git, because the server writes a generated secret into that file.
 2. Accept the Minecraft EULA for this local server: put `eula=true` in `run/eula.txt`.
 3. Create `build/moddev/minecraft_assets.properties` with two lines, `assets_root=<path to .minecraft/assets>` and `asset_index=30`. A server never reads it, but the run task wants the file. The task that normally writes it needs Java 21.
-4. Run `gradlew runServer -x downloadAssets`.
+4. Run `./gradlew headlessChecks -x downloadAssets`.
+
+That starts the server, which runs the checks, and then judges the run. It ends with `AS EXPECTED` and exit status 0 only if the results match [expected-results.tsv](expected-results.tsv): every check passes except the known gaps listed there, the known gaps still fail, and 35 checks ran. `./gradlew runServer -x downloadAssets` runs the server without the verdict.
 
 The server binds to `127.0.0.1:25599`, runs every check at once in its own roofed arena, writes `run/spike-results.tsv`, logs `SPIKE|...` lines and stops itself. One run takes about 30 seconds.
+
+## Moving to 26.3
+
+Done on 2026-12-04 by changing `neoforge.version` and fixing what no longer compiled. Read from the 26.3 game jar with `javap`.
+
+| In 26.1.2 | In 26.3 | Where the spike uses it |
+|---|---|---|
+| `EntityType.ZOMBIE` and the other entity type constants | `EntityTypes.ZOMBIE`: the constants moved to a class of their own | Every spawn |
+| `entity.hurtMarked = true` | `entity.needsSync = true` | Sending a velocity set by code |
+| `living.knockback(strength, x, z)` | `living.knockback(strength, x, z, damageSource, damage)` | The knockback checks |
+| `living.swing(hand)` | `living.swing(hand, SwingAnimation.DEFAULT, false)` | The swing check |
+| `living.swinging` | `living.isSwinging()` | The swing check |
+| Mod file: `versionRange = "[26.1,26.2)"` | `"[26.3,26.4)"` | The loader refuses the mod otherwise |
+
+## The same check on both platforms
+
+A check has the same id in both spikes where it proves the same claim by the same route, so the two `spike-results.tsv` files can be joined on it. Where the route differs, the claim differs, and the id says which route.
+
+| This spike | Paper spike | Same claim? |
+|---|---|---|
+| `baseline_zombie_ignores`, the 14 `*_hunt_goal` checks, `zombie_set_target_only`, `enderman_set_target_only`, `piglin_angry_at_memory`, `step_up_slab`, `jump_full_block`, `damage_and_retaliation`, `attack_damage_attribute`, `armour_reduces_damage` | The same ids | Yes: 23 ids |
+| `walk_by_velocity` | `walk_stone` | The same route (velocity), the same 16.64 blocks. The names differ because this spike compares two routes and Paper walks three surfaces. |
+| `walk_by_input` | none | The input route is not in Paper's public API |
+| `walk_parity_ice`, `walk_parity_water` | `walk_ice`, `walk_water` | Here: the two routes cover the same distance. There: the distance by velocity (the same 14.68 and 7.35). |
+| `knockback_input`, `knockback_velocity` | `knockback_while_walking` | Here both routes; there the velocity route only |
+| `hoglin_attack_target_memory`, `breeze_attack_target_memory`, `creaking_attack_target_memory` | `hoglin_set_target_only`, `breeze_set_target_only`, `creaking_set_target_only` | No: this spike writes the brain's memory, which Paper's API cannot. The hoglin passes here and fails there. |
+| `warden_attack_target` | `warden_anger` | No: different calls |
+| `vanilla_brain_on_mannequin` | none | Needs game classes |
+| `swing_and_sleep_pose` | `swing_pose_and_screens` | Partly: the Paper check also opens the pack and trade screens |
+
+The V2 behaviours (hunger, crafting and smelting, gathering) and the demo companion are on Paper only: 78 further checks there have no counterpart here yet.
 
 ## Results
 
@@ -26,20 +59,20 @@ Hunting mobs were given vanilla's own `NearestAttackableTargetGoal` for the mann
 | Check | Result | Detail from the last full run |
 |---|---|---|
 | `baseline_zombie_ignores` | PASS | Unaided, a zombie 5 blocks away never targets a mannequin (200 ticks) |
-| `zombie_target_goal` | PASS | Targeted at tick 2, first damage at tick 54 |
-| `skeleton_target_goal` | PASS | Targeted at tick 2, first damage at tick 26 |
-| `creeper_target_goal` | PASS | Targeted at tick 4, exploded, mannequin left on 1.8 health |
-| `spider_target_goal` | PASS | First damage at tick 50 |
-| `witch_target_goal` | PASS | First damage at tick 79 |
-| `pillager_target_goal` | PASS | First damage at tick 77 |
-| `vindicator_target_goal` | PASS | First damage at tick 37 |
-| `evoker_target_goal` | PASS | First damage at tick 35 |
-| `ravager_target_goal` | PASS | First damage at tick 39 |
-| `drowned_target_goal` | PASS | First damage at tick 155, with the mannequin standing in water (see findings) |
-| `endermite_target_goal` | PASS | First damage at tick 43 |
-| `silverfish_target_goal` | PASS | First damage at tick 43 |
-| `blaze_target_goal` | 3 of 4 runs | Targeted in every run. In one run no fireball hit within 400 ticks. |
-| `vex_target_goal` | 2 of 4 runs | Targeted in every run. A vex flies through walls and did not always return to hit. |
+| `zombie_hunt_goal` | PASS | Targeted at tick 2, first damage at tick 54 |
+| `skeleton_hunt_goal` | PASS | Targeted at tick 2, first damage at tick 26 |
+| `creeper_hunt_goal` | PASS | Targeted at tick 4, exploded, mannequin left on 1.8 health |
+| `spider_hunt_goal` | PASS | First damage at tick 50 |
+| `witch_hunt_goal` | PASS | First damage at tick 79 |
+| `pillager_hunt_goal` | PASS | First damage at tick 77 |
+| `vindicator_hunt_goal` | PASS | First damage at tick 37 |
+| `evoker_hunt_goal` | PASS | First damage at tick 35 |
+| `ravager_hunt_goal` | PASS | First damage at tick 39 |
+| `drowned_hunt_goal` | PASS | First damage at tick 155, with the mannequin standing in water (see findings) |
+| `endermite_hunt_goal` | PASS | First damage at tick 43 |
+| `silverfish_hunt_goal` | PASS | First damage at tick 43 |
+| `blaze_hunt_goal` | 3 of 4 runs | Targeted in every run. In one run no fireball hit within 400 ticks. |
+| `vex_hunt_goal` | 2 of 4 runs | Targeted in every run. A vex flies through walls and did not always return to hit. |
 | `zombie_set_target_only` | PASS | Setting the target once, with no added goal, is enough. Target still set at first damage. |
 | `enderman_set_target_only` | PASS | Same, first damage at tick 32 |
 | `piglin_angry_at_memory` | PASS | Anger memory naming the mannequin, first damage at tick 19 |
