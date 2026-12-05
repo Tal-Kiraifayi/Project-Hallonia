@@ -18,6 +18,9 @@ import org.bukkit.potion.PotionEffectType;
  * The body is never saved with the world; it exists only while this object does. What it does is reported
  * as events, which the demo writes to the server log, so a fight can be checked without a screenshot.
  * It knows its owner only as an {@link Owner}, so the headless checks can run it with a stand-in.
+ *
+ * <p>Its body is put only on ground it can stand on ({@link Arrival}). Until there is some beside its owner,
+ * a new companion has no body at all, and commands to it are answered with the wait.
  */
 final class DemoCompanion {
     enum Order { FOLLOW, HOLD }
@@ -36,6 +39,7 @@ final class DemoCompanion {
     private final HealthWatch healthWatch;
     private final CurrentErrand errand = new CurrentErrand(this::say);
     private final Respawn respawn;
+    private final Arrival arrival;
     private ResolvableProfile skin = Skins.builtIn(Skins.DEFAULT_BUILT_IN);
     private Order order = Order.FOLLOW;
     private Mannequin body;
@@ -49,10 +53,16 @@ final class DemoCompanion {
         this.fight = new Fight(owner, hunger, this::say);
         this.healthWatch = new HealthWatch(this::say, hungerUpkeep);
         this.posture = new Posture(owner, sleep, this::say);
+        this.arrival = new Arrival(owner, this::say);
         this.respawn = new Respawn(owner, hunger, this::say, this::letGo, this::spawnBody);
         pack.giveIronKit();
         pack.giveRations();
         spawnBody();
+    }
+
+    /** False until its first body has been put beside its owner: there was no ground to put it on yet. */
+    boolean hasArrived() {
+        return body != null;
     }
 
     CompanionPack pack() {
@@ -71,7 +81,7 @@ final class DemoCompanion {
         return candidate.equals(body);
     }
 
-    /** The current body. A new one replaces it each time the companion returns after dying. */
+    /** The current body, or null before it has arrived. A new one replaces it each time it returns after dying. */
     Mannequin body() {
         return body;
     }
@@ -118,14 +128,16 @@ final class DemoCompanion {
         pack.dress(body);
     }
 
+    /** At its owner's word: brought beside them at once, if there is ground there to stand on. */
     void comeToOwner() {
-        body.teleport(CompanionBody.besideOwner(owner));
-        hungerUpkeep.forgetMovement();
+        moveTo(arrival.placeNow());
     }
 
     void remove() {
-        sleep.wake(body);
-        body.remove();
+        if (body != null) {
+            sleep.wake(body);
+            body.remove();
+        }
     }
 
     /** A blocked hit takes no health, so the shield rule reports it. */
@@ -139,6 +151,10 @@ final class DemoCompanion {
      * meal. The pose comes last, from what it ended up doing.
      */
     void tick() {
+        if (body == null) {
+            spawnBody();
+            return;
+        }
         if (body.isDead()) {
             respawn.tick();
             return;
@@ -207,7 +223,15 @@ final class DemoCompanion {
         if (order == Order.HOLD) {
             steering.stop();
         } else if (!steering.tick(owner.location())) {
-            comeToOwner();
+            moveTo(arrival.place());
+        }
+    }
+
+    /** Brought to a standing place beside its owner; with none, it stays where it is. */
+    private void moveTo(Location place) {
+        if (place != null) {
+            body.teleport(place);
+            hungerUpkeep.forgetMovement();
         }
     }
 
@@ -229,8 +253,13 @@ final class DemoCompanion {
         errand.endEarly(worker);
     }
 
-    private void spawnBody() {
-        body = CompanionBody.spawn(CompanionBody.besideOwner(owner), skin);
+    /** A new body beside its owner. False, and no body, while there is no ground there to stand on. */
+    private boolean spawnBody() {
+        Location place = arrival.place();
+        if (place == null) {
+            return false;
+        }
+        body = CompanionBody.spawn(place, skin);
         pack.dress(body);
         steering = new FollowSteering(body, hunger::canSprint);
         hungerUpkeep.forgetMovement();
@@ -238,6 +267,7 @@ final class DemoCompanion {
         fight.forgetOpponent();
         healthWatch.watch(body);
         say("body spawned");
+        return true;
     }
 
     /** A bare companion body, as {@link CompanionBody#spawn} makes it. The checks build their own bodies with it. */

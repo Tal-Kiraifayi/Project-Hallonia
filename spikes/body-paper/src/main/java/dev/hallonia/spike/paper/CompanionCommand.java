@@ -72,7 +72,12 @@ final class CompanionCommand implements TabExecutor {
             return true;
         }
         String argument = args.length > 1 ? args[1] : "";
-        switch (args[0].toLowerCase(Locale.ROOT)) {
+        String word = args[0].toLowerCase(Locale.ROOT);
+        if (!companion.hasArrived()) {
+            player.sendMessage(Component.text(DemoCompanion.NAME + Arrival.WAITING));
+            return true;
+        }
+        switch (word) {
             case "follow" -> companion.order(DemoCompanion.Order.FOLLOW);
             case "hold" -> companion.order(DemoCompanion.Order.HOLD);
             case "come" -> companion.comeToOwner();

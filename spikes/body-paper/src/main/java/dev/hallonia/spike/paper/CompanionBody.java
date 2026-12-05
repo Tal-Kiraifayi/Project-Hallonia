@@ -36,7 +36,10 @@ final class CompanionBody {
         });
     }
 
-    /** A spot just in front of the owner, facing them, where a body appears or is brought back to. */
+    /**
+     * The usual spot just in front of the owner, facing them, at the owner's height. Where a body is put is
+     * {@link StandingPlace}'s call: this spot if there is ground under it.
+     */
     static Location besideOwner(Owner owner) {
         Location at = owner.location();
         double radians = Math.toRadians(at.getYaw());

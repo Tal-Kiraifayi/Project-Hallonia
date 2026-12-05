@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import java.util.ArrayList;
 import java.util.List;
+import org.bukkit.Location;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Pose;
 
@@ -16,14 +17,19 @@ abstract class ScriptedCompanionCheck implements Check {
 
     /** The owner stands at the given offset facing +X, so the companion appears 2 blocks further along +X. */
     void startCompanion(Arena arena, double ownerDx, double ownerDz) {
-        owner = new StandInOwner(arena.at(ownerDx, ownerDz, Arena.FACING_PLUS_X));
+        startCompanion(arena.at(ownerDx, ownerDz, Arena.FACING_PLUS_X));
+    }
+
+    /** The owner stands, or hovers, exactly here when the companion joins. */
+    void startCompanion(Location ownerAt) {
+        owner = new StandInOwner(ownerAt);
         companion = new DemoCompanion(owner, said::add);
     }
 
     @Override
     public final Outcome tick(Arena arena, int tick) {
         companion.tick();
-        if (companion.body() != tracked) {
+        if (companion.body() != null && companion.body() != tracked) {
             tracked = arena.track(companion.body());
         }
         List<String> fresh = List.copyOf(said.subList(heard, said.size()));
