@@ -120,7 +120,7 @@ What a companion can do, as the owner set it out on 2026-12-03. V1 and V2 are in
 
 All four V1 behaviours are now built in the Paper demo. V1 as section 8 defines it needs more than these: the AI side has not been started, and NeoForge has no demo.
 
-The three V2 behaviours were built on 2026-12-04 on the branch `feature/v2-behaviours`, on Paper only, and are waiting for the owner's review. What was built where the owner had not said is listed in section 4.3. Results are in the [Paper spike's README](../spikes/body-paper/README.md#results).
+The three V2 behaviours were built on 2026-12-04 on the branch `feature/v2-behaviours`, on Paper only, and are waiting for the owner's review. They were merged into `main` the same day (pull request 1, build `64c1f4f`) before any case was run in a client. That was the owner's decision, in their words: "we shouldn't be testing anything that hasn't been committed. I'm okay with publicly declaring I had a bug on something I tested after we pushed it to main branch." What was built where the owner had not said is listed in section 4.3. Results are in the [Paper spike's README](../spikes/body-paper/README.md#results).
 
 Hold and guard (B-05) are not in the list as the owner gave it. Hold is built in the demo. Whether guard belongs in V1 is Open (section 10).
 
