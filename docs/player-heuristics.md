@@ -4,7 +4,7 @@ Rules of thumb for judging a companion as a player would, and for setting up tes
 
 - **Asked for by the owner on 2026-12-05,** after run 1 of the gathering plan: "create a markdown file for yourself of a testing instruction set of heuristics that you develop to compare how actual players would be doing this, because this will also be the foundation for the heuristics that we'll have to have when we have you developed into a feature where you're basically running a session of full driving like you're a player companion." The same day: "you're manifesting the bare items to test without actually considering the way a player or the mobs would actually be interacting with things."
 - **Read it:** before writing or running a manual case, and before designing any companion behaviour.
-- **Version:** 0.4, 2026-12-05. Every heuristic is at status Estimate unless marked otherwise (section 11). L2, L7, L8, D5, N7, M5 and V6 are the owner's, and M6 was seen in play. Version 0.2 read L2 as "never break what a player placed"; the owner corrected that the same day, and 0.3 is the corrected reading.
+- **Version:** 0.5, 2026-12-05. Every heuristic is at status Estimate unless marked otherwise (section 11). L2, L7, L8, D5, N7, M5, T1, T2 and V6 are the owner's, and M6 was seen in play. Version 0.2 read L2 as "never break what a player placed"; the owner corrected that the same day, and 0.3 is the corrected reading.
 - **Where it comes from, said plainly:** Claude has not played. The habits here are its account of how the game is commonly played, from general knowledge, not measured and not yet checked by a player. Rules of the game (numbers, timings) are from general knowledge of vanilla Java and were not checked against the 26.3 source for this file: check one before a rule is built on it. The owner plays. Where the owner's way differs, the owner's way wins and is written into section 9.
 
 ## 1. The stance
@@ -76,9 +76,9 @@ Each has an ID so that a case, a finding or a rule can cite it. "Test" says how 
 
 | ID | Heuristic | Test | Companion |
 |---|---|---|---|
-| T1 | Take the whole tree. A crown left floating is the mark of a careless player | Tall spruce, big oak, jungle tree. Look up afterwards | Get the top by building up to it, or say what it left and why |
-| T2 | Replant where it stood. A dark oak, a big spruce and a big jungle tree each need four saplings in a square | Fell each kind, then come back a day later | Replant in the pattern that grows. Keep spare saplings. Do not waste one where it cannot grow |
-| T3 | Not every tree is wood. The one in the garden, the one holding the treehouse and the one in the avenue are scenery | Ask for wood while standing in a town with planted trees | Prefer wild trees. Ask before felling a tree that stands among builds |
+| T1 | Take the whole tree. A crown left floating is the mark of a careless player. Status: Owner, 2026-12-05: "harvest the entire tree, not leave any hanging" | Tall spruce, big oak, jungle tree. Look up afterwards | Get the top by building up to it, or say what it left and why |
+| T2 | Replant where it stood, with a sapling the tree itself gave, then move on to the next tree. A dark oak, a big spruce and a big jungle tree each need four saplings in a square. Status: Owner, 2026-12-05 | Fell each kind, then come back a day later | Replant in the pattern that grows. Keep spare saplings. Do not waste one where it cannot grow |
+| T3 | Not every tree is wood. The one in the garden, the one holding the treehouse and the one in the avenue are scenery. In the owner's world a planted tree may still be taken, on one condition: the whole tree, and a sapling back in its place (section 9) | Ask for wood while standing in a town with planted trees | Prefer wild trees. Ask before felling a tree that stands among builds |
 | T4 | Drops are part of the job: logs, saplings, sticks, apples. Items lie for 5 minutes, then they are gone | Fell on a slope and beside water | Fetch what fell, or say what it could not reach |
 | T5 | Leaves fall by themselves once the logs are gone. Players wait for that, they do not punch leaves | Watch what it does after the trunk is down | Do not spend 20 seconds breaking leaves for a sapling that will drop anyway |
 | T6 | A number of logs is a means. "Enough for the roof" is the end | Ask in the words a player would use | Turn a purpose into a count, and take whole trees |
@@ -199,6 +199,7 @@ Added in 0.3 after the owner's correction: the companion, and Claude as tester, 
 | R9 | Give each session a player (below). |
 | R10 | Give each session a tour (below). |
 | R11 | A block set down only so that a test can break it is declared as that in the case, in so many words. Anything else that is placed is a build (L7), in a test as in play. |
+| R13 | Decide what the test is about before choosing how to supply it. A test of harvesting uses the real world, with the intention to maintain and replant. A test of materials and transactions (crafting, smelting, handing over) is supplied by command or from the creative inventory, and then the transaction is tried. Status: Owner, 2026-12-05 |
 | R12 | Read every still as a player first and as evidence second: where am I, what is this place for, what here should not be touched, what would I do next. Write that reading down before any measurement (V1, V6, V7). |
 
 **Players (personas).**
@@ -257,7 +258,7 @@ The findings of run 1 of gathering, judged as a player would. The verdicts are C
 | Finding | Heuristic | A player would say | Harm |
 |---|---|---|---|
 | A wall of logs against an oak is cut with it (GTH-31) | L2, L7 | "It ate my wall." A cabin with a tree beside it is the common case, not the odd one. The owner has ruled on it: section 9 | 1 |
-| A spruce and a dark oak left with logs hanging in the air (GTH-13, GTH-28, recorded as passes and a known limit) | T1, L3 | "It left floating trees all over." The plan accepts this, and a player would not | 3 |
+| A spruce and a dark oak left with logs hanging in the air (GTH-13, GTH-28, recorded as passes and a known limit) | T1, L3 | "It left floating trees all over." The plan accepts this, and the owner's rule does not: "not leave any hanging" | 3 |
 | Logs left lying under a low oak (issue 2) | T4 | "I asked for wood and got none." | 2 |
 | A tree left uncut with "no tree in range" (issue 5) | X2 | "There is one right there." | 2 |
 | One sapling planted under a dark oak (GTH-28) | T2 | "That will never grow." | 3 |
@@ -304,7 +305,7 @@ Two things follow at once:
 
 ## 9. House rules
 
-The owner's own way of playing. It overrides anything above. Twelve rows are known, all from 2026-12-05. The rest are questions.
+The owner's own way of playing. It overrides anything above. Fifteen rows are known, all from 2026-12-05. The rest are questions.
 
 | Subject | The owner's rule | Source |
 |---|---|---|
@@ -320,13 +321,16 @@ The owner's own way of playing. It overrides anything above. Twelve rows are kno
 | Getting to the city | A rail leaves spawn: "it goes straight until it gets to a roundabout that I've already been experimenting with different types of switches for switching rails. And then it makes a 90-degree turn, and it is a straight run into the main metropolis that I've built" | Owner, 2026-12-05 |
 | Inside the walls | "Once you're inside the walls of the metropolis, it's fairly safe because I have a high density of golems, enclosed structures, and a fair amount of beds" | Owner, 2026-12-05 |
 | Beds and villagers | "if you're in a situation where you have villagers stealing beds, you can continue setting beds until the villagers have been satisfied, and then that way you have the open one for your testing crew". Some buildings in the city "aren't fully filled out yet", and beds may go there | Owner, 2026-12-05 |
-| Trees inside the wall | Open: may a companion fell any, or only outside? | |
+| Planted trees | "if there are planted trees that you're taking down, the rule of thumb is that you will harvest the entire tree, not leave any hanging, and then when you gather the saplings from it, you would replant the sapling for the tree in the spot where the tree sapling originally grew from. And then you would move on." Enough trees taken that way give what is needed | Owner, 2026-12-05 |
+| Supplies in a test | "it is always okay to switch into creative mode, open your inventory, and you can generate directly into your inventory, or you can use the commands to add those items and quantities into your inventory directly as an op without moving modes. But if you're testing harvesting, definitely interact with the real world with the intention to maintain and replant". For materials and transactions: "use op commands to pre-supply yourself and then attempt the transaction" | Owner, 2026-12-05 |
 | Whom it defends | Open: villagers, pets, livestock, other players? | |
 | Chests | Open: which may it open, and may it put things away? | |
 | Fuel | Open: what may it burn, and what never? | |
-| Floating crowns | Open: build up to them, or leave them and say so? | |
+| Floating crowns | Answered by the rule on planted trees: none is left hanging. How a companion reaches the top is not decided | Owner, 2026-12-05 |
 | Night | Open: home by dusk, or stay out when told? | |
 | Chat | Open: how much may it say? | |
+
+**First harvest by play, 2026-12-05.** At a farm beside the spawn house, on foot: an oak in a row of trees between a wheat field and a paddock, and the field itself. The wheat went as a player would do it: eight ripe plants taken and each plot planted again. The oak did not: 12 of its 21 logs cut, 9 left in the air, no sapling found and so none planted, and a torch from the tree carried off (T1, T2, L5). Claude finished the tree and set the sapling by command. What the session taught about looking: the row of trees stood on managed ground, lit and fenced, with bees about; a player would check a tree for a bees' nest and for torches before felling it.
 
 **First visit, 2026-12-05.** Claude looked at the owner's world from the air, in creative flight, and walked nothing. The route is as the owner described it: a rail runs west from the spawn house past one small junction to a round plaza with a target-shaped hub, and from there a wide paved track runs north over a causeway into the city. Seen at the city's edge: a long glass-roofed rail hall, a very large glass-walled park, plazas, a row of planted trees along the track and a grove of cherry trees round a red building. Every tree seen inside the city reads as planted scenery (T3, V2). The walls, the golems, the beds and the villagers were not looked at.
 
@@ -348,7 +352,7 @@ The owner's own way of playing. It overrides anything above. Twelve rows are kno
 ## 11. Keeping this file
 
 1. A heuristic keeps its ID. New ones go at the end of their group.
-2. Each has a status: **Estimate** (Claude's account, unchecked), **Owner** (the owner said so, with the date) or **Seen** (seen in a play session, with the session). At version 0.4 L2, L7, L8, D5, N7, M5 and V6 are Owner, M6 is Seen and the rest are Estimate.
+2. Each has a status: **Estimate** (Claude's account, unchecked), **Owner** (the owner said so, with the date) or **Seen** (seen in a play session, with the session). At version 0.5 L2, L7, L8, D5, N7, M5, T1, T2, V6 and R13 are Owner, M6 is Seen and the rest are Estimate.
 3. A finding in a test plan cites the heuristic it breaks and its harm level.
 4. A heuristic that becomes a rule in code is linked from here to the rule and its check.
 5. When the owner corrects one, the owner's words are quoted in section 9 and the heuristic is changed to match.
