@@ -1,19 +1,13 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Hunger;
-import dev.hallonia.spike.core.HungerExertion;
 import dev.hallonia.spike.core.HungerRules;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
-import java.util.Comparator;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.function.Consumer;
 import org.bukkit.Location;
 import org.bukkit.Tag;
-import org.bukkit.attribute.Attribute;
 import org.bukkit.block.Block;
-import org.bukkit.damage.DamageSource;
-import org.bukkit.damage.DamageType;
 import org.bukkit.entity.Enemy;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Mob;
@@ -31,10 +25,6 @@ final class DemoCompanion {
     enum Order { FOLLOW, HOLD }
 
     static final String NAME = "Ranger";
-    private static final double STRIKE_REACH = 3.0;
-    private static final double NOTICE_RANGE = 10.0;
-    private static final double MELEE_DISTANCE = 1.5;
-    private static final int TICKS_BETWEEN_STRIKES = 12;
     private static final int RESPAWN_TICKS = 100;
     private static final double RETURN_CLEARANCE = 10.0;
 
@@ -45,16 +35,15 @@ final class DemoCompanion {
     private final HungerUpkeep hungerUpkeep;
     private final Meal meal = new Meal(pack, hunger, this::say);
     private final Sleep sleep = new Sleep(this::say);
+    private final Fight fight;
+    private final HealthWatch healthWatch;
     private ResolvableProfile skin = Skins.builtIn(Skins.DEFAULT_BUILT_IN);
     private Order order = Order.FOLLOW;
     private Errand errand;
     private Mannequin body;
     private FollowSteering steering;
     private Worker worker;
-    private Mob opponent;
     private Pose askedPose;
-    private double lastHealth;
-    private int strikeCooldown;
     private int respawnCountdown;
     private boolean returnDelayed;
 
@@ -62,6 +51,8 @@ final class DemoCompanion {
         this.owner = owner;
         this.events = events;
         this.hungerUpkeep = new HungerUpkeep(hunger, this::say, owner::tell);
+        this.fight = new Fight(owner, hunger, this::say);
+        this.healthWatch = new HealthWatch(this::say, hungerUpkeep);
         pack.giveIronKit();
         pack.giveRations();
         spawnBody();
@@ -142,20 +133,20 @@ final class DemoCompanion {
             waitThenRespawn();
             return;
         }
-        strikeCooldown = Math.max(0, strikeCooldown - 1);
-        noteDamageTaken();
+        fight.coolDown();
+        healthWatch.noteDamageTaken(body);
         tickHunger();
         if (body.isDead()) {
             return;
         }
         CubeMobTouch.tick(body);
-        Mob attacker = ownerWithinLeash() ? nearestAttacker() : null;
-        noteOpponent(attacker);
+        Mob attacker = ownerWithinLeash() ? fight.nearestAttacker(body) : null;
+        fight.noteOpponent(attacker, body);
         if (attacker != null) {
             pauseErrand();
             meal.interrupt(body);
             sleep.wake(body);
-            engage(attacker);
+            fight.engage(body, steering, attacker, order == Order.FOLLOW);
         } else {
             ShieldArm.lower(body);
             restOrFollow();
@@ -169,8 +160,7 @@ final class DemoCompanion {
      */
     private void tickHunger() {
         hungerUpkeep.tick(body, steering);
-        // Healing is not damage: without this, a heal followed by a smaller hit would go unnoticed next tick.
-        lastHealth = Math.max(lastHealth, body.getHealth());
+        healthWatch.noteHealing(body);
         pack.showHunger(hunger.foodLevel(), hunger.saturation(), body.hasPotionEffect(PotionEffectType.HUNGER));
     }
 
@@ -261,73 +251,9 @@ final class DemoCompanion {
         return owner.isSneaking() ? Pose.SNEAKING : Pose.STANDING;
     }
 
-    /**
-     * While something is after the companion or its owner, the attacker has its attention, not the owner:
-     * it closes in (unless told to hold), keeps facing the attacker, and strikes when in reach. Its shield
-     * is up the whole time except for the swing itself, as a player has to lower theirs to attack.
-     */
-    private void engage(Mob attacker) {
-        boolean inReach = body.getBoundingBox().expand(STRIKE_REACH).overlaps(attacker.getBoundingBox());
-        if (!inReach && order == Order.FOLLOW) {
-            ShieldArm.raise(body);
-            steering.closeIn(attacker.getLocation(), MELEE_DISTANCE);
-            return;
-        }
-        steering.stop();
-        float yaw = FollowSteering.yawTowards(body.getLocation(), attacker.getLocation());
-        body.setRotation(yaw, 0.0F);
-        body.setBodyYaw(yaw);
-        if (inReach && strikeCooldown == 0) {
-            ShieldArm.lower(body);
-            strike(attacker);
-        } else {
-            ShieldArm.raise(body);
-        }
-    }
-
-    /**
-     * @platform.both strike: The game's attack call deals nothing from a mannequin on either platform, so the
-     *     damage goes through a mob-attack damage source that names the body. Tested on both.
-     * @platform.paper strike: target.damage(amount, DamageSource) built with the body as cause. Tested.
-     */
-    private void strike(Mob attacker) {
-        strikeCooldown = TICKS_BETWEEN_STRIKES;
-        body.swingMainHand();
-        // The vanilla attack call deals nothing from a mannequin, so damage goes through a damage source.
-        double damage = body.getAttribute(Attribute.ATTACK_DAMAGE).getValue();
-        double healthBefore = attacker.getHealth();
-        attacker.damage(damage, DamageSource.builder(DamageType.MOB_ATTACK)
-                .withCausingEntity(body)
-                .withDirectEntity(body)
-                .build());
-        if (attacker.getHealth() < healthBefore) {
-            // As for a player: a strike costs hunger only when it hurt its target.
-            hunger.exert(HungerExertion.STRIKE);
-        }
-        say(String.format(Locale.ROOT, "struck %s for %.1f, it has %.1f left", attacker.getType(), damage, attacker.getHealth()));
-    }
-
-    private void noteOpponent(Mob attacker) {
-        if (Objects.equals(attacker, opponent)) {
-            return;
-        }
-        opponent = attacker;
-        say(attacker == null ? "no opponent" : String.format(Locale.ROOT, "opponent %s at %.1f blocks",
-                attacker.getType(), attacker.getLocation().distance(body.getLocation())));
-    }
-
     /** A blocked hit takes no health, so the shield rule reports it. */
     void noteBlocked(double damage) {
         say(String.format(Locale.ROOT, "blocked %.1f damage with its shield", damage));
-    }
-
-    private void noteDamageTaken() {
-        double health = body.getHealth();
-        if (health < lastHealth) {
-            say(String.format(Locale.ROOT, "took %.1f damage, %.1f left", lastHealth - health, health));
-            hungerUpkeep.chargeHit(body);
-        }
-        lastHealth = health;
     }
 
     private void say(String event) {
@@ -339,17 +265,6 @@ final class DemoCompanion {
         Location at = owner.location();
         return at.getWorld() == body.getWorld()
                 && FollowSteering.horizontalDistance(body.getLocation(), at) <= WorkArea.LEASH;
-    }
-
-    /** The nearest mob in sight range that is after the companion or its owner. */
-    private Mob nearestAttacker() {
-        Location here = body.getLocation();
-        return body.getNearbyEntities(NOTICE_RANGE, NOTICE_RANGE, NOTICE_RANGE).stream()
-                .filter(Mob.class::isInstance)
-                .map(Mob.class::cast)
-                .filter(mob -> !mob.isDead() && (body.equals(mob.getTarget()) || owner.isTargetOf(mob)))
-                .min(Comparator.comparingDouble(mob -> mob.getLocation().distanceSquared(here)))
-                .orElse(null);
     }
 
     /**
@@ -399,8 +314,8 @@ final class DemoCompanion {
         steering = new FollowSteering(body, hunger::canSprint);
         hungerUpkeep.forgetMovement();
         worker = new Worker(body, steering, pack, hunger, owner, this::say);
-        opponent = null;
-        lastHealth = body.getHealth();
+        fight.forgetOpponent();
+        healthWatch.watch(body);
         say("body spawned");
     }
 
