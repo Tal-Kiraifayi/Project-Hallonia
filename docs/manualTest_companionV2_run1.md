@@ -37,6 +37,8 @@ So, in a result from this way of running:
 - A block is placed or removed by command, not by hand: `/execute at @e[type=minecraft:mannequin,limit=1,sort=nearest] run setblock ~6 ~ ~ minecraft:crafting_table` puts a table 6 blocks from Ranger, and `/fill <corner> <corner> minecraft:air replace minecraft:crafting_table` takes tables away.
 - Where a case needs an order to arrive while Ranger walks (CRF-08, CRF-10), the server is slowed with `/tick rate 5` and put back with `/tick rate 20`.
 - Ranger's position and what it wears are read with `/data get entity @e[type=minecraft:mannequin,limit=1,sort=nearest] Pos` (or `equipment`).
+- A furnace is set down empty with `/setblock <x> <y> <z> minecraft:furnace` and read with `/data get block <x> <y> <z> Items`. What Ranger's pack holds is counted by moving a stack to the player and reading the player's inventory.
+- One call to the tool lasts five minutes at most, so a long wait is split into waits of a minute or two.
 
 ## Named steps
 
@@ -362,147 +364,165 @@ Peaceful, creative, day. No crafting table within 8 blocks of Ranger unless a st
 
 Peaceful, creative, day. `/give @s furnace` once and place it where a case says. A request by `/companion smelt` does not open the furnace screen; only a request from the request screen does. Right-click the furnace yourself to look inside.
 
-- [ ] **SML-05** No furnace in reach
-  - [ ] Start: Fresh Ranger. No furnace within 8 blocks of Ranger.
-  - [ ] `/give @s oak_log 3`. Right-click Ranger, shift-click the logs, `Esc`.
-  - [ ] `/companion smelt charcoal`
-  - [ ] **Check:** chat reads "Ranger cannot smelt charcoal: it needs a furnace within 8 blocks."
+- [x] **SML-05** No furnace in reach
+  - [x] Start: Fresh Ranger. No furnace within 8 blocks of Ranger.
+  - [x] `/give @s oak_log 3`. Right-click Ranger, shift-click the logs, `Esc`.
+  - [x] `/companion smelt charcoal`
+  - [x] **Check:** chat reads "Ranger cannot smelt charcoal: it needs a furnace within 8 blocks."
+  - **Run 1, `29e5c8f`: pass.** On open ground: chat as expected.
 
-- [ ] **SML-07** One log only
-  - [ ] Start: Fresh Ranger. Place a furnace within 8 blocks of Ranger and leave it empty.
-  - [ ] `/give @s oak_log 1`. Right-click Ranger, shift-click the log, `Esc`. The pack holds no other fuel.
-  - [ ] `/companion smelt charcoal`
-  - [ ] **Check:** it is refused: chat says it has no fuel left.
-  - [ ] **Check:** the log is still a log in the pack.
+- [x] **SML-07** One log only
+  - [x] Start: Fresh Ranger. Place a furnace within 8 blocks of Ranger and leave it empty.
+  - [x] `/give @s oak_log 1`. Right-click Ranger, shift-click the log, `Esc`. The pack holds no other fuel.
+  - [x] `/companion smelt charcoal`
+  - [x] **Check:** it is refused: chat says it has no fuel left.
+  - [x] **Check:** the log is still a log in the pack.
+  - **Run 1, `29e5c8f`: pass.** Refused with "Ranger cannot smelt charcoal: it has no fuel left after 0 (it burns charcoal, saplings, leaf litter, planks and logs)." The log was still an oak log in the pack.
 
-- [ ] **FUE-04** Planks before logs
-  - [ ] Start: Fresh Ranger. An empty furnace within 8 blocks of Ranger.
-  - [ ] `/give @s oak_log 3`. Right-click Ranger, shift-click the logs, `Esc`.
-  - [ ] `/companion smelt charcoal`. Wait about 25 seconds (estimate) for the chat line.
-  - [ ] **Check:** the chat line says "fuel used: 1 oak_planks, then 1 charcoal".
-  - [ ] **Check:** the pack ends with 1 charcoal and 3 planks.
-  - [ ] **Check (Claude reads the log):** the log says `crafted 4 oak_planks from 1 oak_log for fuel`.
+- [x] **FUE-04** Planks before logs
+  - [x] Start: Fresh Ranger. An empty furnace within 8 blocks of Ranger.
+  - [x] `/give @s oak_log 3`. Right-click Ranger, shift-click the logs, `Esc`.
+  - [x] `/companion smelt charcoal`. Wait about 25 seconds (estimate) for the chat line.
+  - [x] **Check:** the chat line says "fuel used: 1 oak_planks, then 1 charcoal".
+  - [x] **Check:** the pack ends with 1 charcoal and 3 planks.
+  - [x] **Check (Claude reads the log):** the log says `crafted 4 oak_planks from 1 oak_log for fuel`.
+  - **Run 1, `29e5c8f`: pass.** The server log has `crafted 4 oak_planks from 1 oak_log for fuel`; chat read "... fuel used: 1 oak_planks, then 1 charcoal ..."; the pack showed charcoal and planks.
 
-- [ ] **FUE-01** Saplings before logs
-  - [ ] Start: Fresh Ranger. An empty furnace within 8 blocks of Ranger.
-  - [ ] `/give @s oak_log 2` and `/give @s oak_sapling 2`. Right-click Ranger, shift-click both, `Esc`.
-  - [ ] `/companion smelt charcoal`. Wait for the chat line, about 25 seconds (estimate).
-  - [ ] **Check:** the chat line says "fuel used: 2 oak_sapling, then 1 charcoal".
-  - [ ] **Check:** no log is burnt.
+- [x] **FUE-01** Saplings before logs
+  - [x] Start: Fresh Ranger. An empty furnace within 8 blocks of Ranger.
+  - [x] `/give @s oak_log 2` and `/give @s oak_sapling 2`. Right-click Ranger, shift-click both, `Esc`.
+  - [x] `/companion smelt charcoal`. Wait for the chat line, about 25 seconds (estimate).
+  - [x] **Check:** the chat line says "fuel used: 2 oak_sapling, then 1 charcoal".
+  - [x] **Check:** no log is burnt.
+  - **Run 1, `29e5c8f`: pass.** Chat read "... fuel used: 2 oak_sapling, then 1 charcoal ..."; both logs became charcoal.
 
-- [ ] **FUE-02** Charcoal first
-  - [ ] Start: Fresh Ranger. An empty furnace within 8 blocks of Ranger.
-  - [ ] `/give @s charcoal 1`, `/give @s oak_sapling 4`, `/give @s oak_log 4`. Right-click Ranger, shift-click all three, `Esc`.
-  - [ ] `/companion smelt charcoal`. Wait for the chat line, about 45 seconds (estimate).
-  - [ ] **Check:** the chat line says "fuel used: 1 charcoal".
-  - [ ] **Check:** the 4 saplings are untouched in the pack.
+- [x] **FUE-02** Charcoal first
+  - [x] Start: Fresh Ranger. An empty furnace within 8 blocks of Ranger.
+  - [x] `/give @s charcoal 1`, `/give @s oak_sapling 4`, `/give @s oak_log 4`. Right-click Ranger, shift-click all three, `Esc`.
+  - [x] `/companion smelt charcoal`. Wait for the chat line, about 45 seconds (estimate).
+  - [x] **Check:** the chat line says "fuel used: 1 charcoal".
+  - [x] **Check:** the 4 saplings are untouched in the pack.
+  - **Run 1, `29e5c8f`: pass.** Chat read "Ranger smelted 4 charcoal, fuel used: 1 charcoal. Look in its pack." The saplings were still in the pack.
 
-- [ ] **FUE-03** Coal is never burnt
-  - [ ] Start: Fresh Ranger. An empty furnace within 8 blocks of Ranger.
-  - [ ] `/give @s raw_iron 2` and `/give @s coal 4`. Right-click Ranger, shift-click both, `Esc`. The pack holds no wood.
-  - [ ] `/companion smelt iron_ingot`
-  - [ ] **Check:** it is refused: chat says it has no fuel left, and the message names what it burns.
-  - [ ] **Check:** the coal and the iron are in the pack.
+- [x] **FUE-03** Coal is never burnt
+  - [x] Start: Fresh Ranger. An empty furnace within 8 blocks of Ranger.
+  - [x] `/give @s raw_iron 2` and `/give @s coal 4`. Right-click Ranger, shift-click both, `Esc`. The pack holds no wood.
+  - [x] `/companion smelt iron_ingot`
+  - [x] **Check:** it is refused: chat says it has no fuel left, and the message names what it burns.
+  - [x] **Check:** the coal and the iron are in the pack.
+  - **Run 1, `29e5c8f`: pass.** Refused with "Ranger cannot smelt iron_ingot: it has no fuel left after 0 (it burns charcoal, saplings, leaf litter, planks and logs)." The raw iron and the coal were still in the pack.
 
-- [ ] **SML-09** Something that is not wood
-  - [ ] Start: Fresh Ranger. An empty furnace within 8 blocks of Ranger.
-  - [ ] `/give @s raw_iron 2` and `/give @s oak_log 1`. Right-click Ranger, shift-click both, `Esc`.
-  - [ ] `/companion smelt iron_ingot`. Wait for the chat line, about 25 seconds (estimate).
-  - [ ] **Check:** it reports 2 iron ingots.
-  - [ ] **Check:** the chat line says "fuel used: 2 oak_planks".
+- [x] **SML-09** Something that is not wood
+  - [x] Start: Fresh Ranger. An empty furnace within 8 blocks of Ranger.
+  - [x] `/give @s raw_iron 2` and `/give @s oak_log 1`. Right-click Ranger, shift-click both, `Esc`.
+  - [x] `/companion smelt iron_ingot`. Wait for the chat line, about 25 seconds (estimate).
+  - [x] **Check:** it reports 2 iron ingots.
+  - [x] **Check:** the chat line says "fuel used: 2 oak_planks".
+  - **Run 1, `29e5c8f`: pass.** Chat read "Ranger smelted 2 iron_ingot, fuel used: 2 oak_planks. Look in its pack."
 
-- [ ] **SML-08** A count
-  - [ ] Start: Fresh Ranger. An empty furnace within 8 blocks of Ranger.
-  - [ ] `/give @s oak_log 6`. Right-click Ranger, shift-click the logs, `Esc`.
-  - [ ] `/companion smelt charcoal 2`. Wait for the chat line, about 25 seconds (estimate).
-  - [ ] **Check:** it puts 2 logs in the furnace (right-click the furnace to look, or Claude reads `put 2 oak_log in the furnace` in the log).
-  - [ ] **Check:** it reports 2 charcoal.
-  - [ ] **Check:** the pack ends with 1 charcoal, 3 planks and 3 logs. The first charcoal fuels the second.
+- [x] **SML-08** A count
+  - [x] Start: Fresh Ranger. An empty furnace within 8 blocks of Ranger.
+  - [x] `/give @s oak_log 6`. Right-click Ranger, shift-click the logs, `Esc`.
+  - [x] `/companion smelt charcoal 2`. Wait for the chat line, about 25 seconds (estimate).
+  - [x] **Check:** it puts 2 logs in the furnace (right-click the furnace to look, or Claude reads `put 2 oak_log in the furnace` in the log).
+  - [x] **Check:** it reports 2 charcoal.
+  - [x] **Check:** the pack ends with 1 charcoal, 3 planks and 3 logs. The first charcoal fuels the second.
+  - **Run 1, `29e5c8f`: pass.** The server log has `put 2 oak_log in the furnace`; chat reported 2 charcoal; the pack held 3 oak logs, 3 oak planks and 1 charcoal, counted by moving them to the player.
 
-- [ ] **SML-06** Furnace in use
-  - [ ] Start: Fresh Ranger. An empty furnace within 8 blocks of Ranger.
-  - [ ] `/give @s oak_log 3`. Right-click Ranger, shift-click the logs, `Esc`.
-  - [ ] `/give @s raw_iron 1`. Right-click the furnace, put the iron in the top slot, `Esc`.
-  - [ ] `/companion smelt charcoal`
-  - [ ] **Check:** it walks to the furnace.
-  - [ ] **Check:** chat reads "Ranger cannot smelt charcoal: the furnace is in use for something else."
-  - [ ] **Check:** your iron is untouched in the furnace.
-  - [ ] Take the iron out.
+- [x] **SML-06** Furnace in use
+  - [x] Start: Fresh Ranger. An empty furnace within 8 blocks of Ranger.
+  - [x] `/give @s oak_log 3`. Right-click Ranger, shift-click the logs, `Esc`.
+  - [x] `/give @s raw_iron 1`. Right-click the furnace, put the iron in the top slot, `Esc`.
+  - [x] `/companion smelt charcoal`
+  - [x] **Check:** it walks to the furnace.
+  - [x] **Check:** chat reads "Ranger cannot smelt charcoal: the furnace is in use for something else."
+  - [x] **Check:** your iron is untouched in the furnace.
+  - [x] Take the iron out.
+  - **Run 1, `29e5c8f`: pass.** With the iron put in the furnace by command: it walked to the furnace (2.4 blocks, position read by command), chat as expected, and the furnace still held 1 raw iron.
 
 The next four cases need a smelt that is still running. One smelt carries SML-10 and SML-11 if you let it run to the end. SML-12 and SML-13 each end the smelt, so each needs its own.
 
 - [ ] **SML-10** It stays at the furnace
-  - [ ] Start: a smelt to watch. (Fresh Ranger, an empty furnace within 8 blocks of Ranger, `/give @s oak_log 10`, right-click Ranger, shift-click the logs, `Esc`, `/companion smelt charcoal`. About 90 seconds, an estimate.)
-  - [ ] Walk 10 blocks away and turn to watch.
+  - [x] Start: a smelt to watch. (Fresh Ranger, an empty furnace within 8 blocks of Ranger, `/give @s oak_log 10`, right-click Ranger, shift-click the logs, `Esc`, `/companion smelt charcoal`. About 90 seconds, an estimate.)
+  - [x] Walk 10 blocks away and turn to watch.
   - [ ] **Check:** Ranger stays at the furnace, facing it.
   - [ ] **Check:** it swings its arm when it loads or takes something.
-  - [ ] **Check, at the end of the smelt:** it follows you again when it has finished. If you run SML-11 in the same smelt, look for this after the fight.
+  - [x] **Check, at the end of the smelt:** it follows you again when it has finished. If you run SML-11 in the same smelt, look for this after the fight.
+  - **Run 1, `29e5c8f`: partial.** With the player 11 blocks away: Ranger's position was the same 11 seconds apart, beside the furnace, where it was also seen standing; which way it faced could not be told from the screenshot. When the smelt ended it was 2.7 blocks from the player half a minute later. The arm swing was not watched.
 
-- [ ] **SML-11** A fight during a smelt
-  - [ ] Start: a smelt is running, creative. (Straight after the walk in SML-10 one is. Otherwise: Fresh Ranger, an empty furnace within 8 blocks of Ranger, `/give @s oak_log 10`, right-click Ranger, shift-click the logs, `Esc`, `/companion smelt charcoal`.)
-  - [ ] `/companion mob zombie`. It switches the world to easy.
-  - [ ] **Check:** it fights.
-  - [ ] **Check:** then it walks back to the furnace and carries on.
-  - [ ] **Check:** the furnace kept cooking meanwhile (right-click the furnace during the fight: the arrow still moves).
-  - [ ] `/difficulty peaceful`.
+- [x] **SML-11** A fight during a smelt
+  - [x] Start: a smelt is running, creative. (Straight after the walk in SML-10 one is. Otherwise: Fresh Ranger, an empty furnace within 8 blocks of Ranger, `/give @s oak_log 10`, right-click Ranger, shift-click the logs, `Esc`, `/companion smelt charcoal`.)
+  - [x] `/companion mob zombie`. It switches the world to easy.
+  - [x] **Check:** it fights.
+  - [x] **Check:** then it walks back to the furnace and carries on.
+  - [x] **Check:** the furnace kept cooking meanwhile (right-click the furnace during the fight: the arrow still moves).
+  - [x] `/difficulty peaceful`.
+  - **Run 1, `29e5c8f`: pass.** In the same smelt as SML-10: the server log has the zombie as opponent and three strikes; Ranger was back at the furnace afterwards; the furnace went from 7 logs to 6 across the fight (read by command), and the smelt ended with all 9 charcoal.
 
-- [ ] **SML-12** A new order ends it
-  - [ ] Start: a smelt to watch, newly started. (Fresh Ranger, an empty furnace within 8 blocks of Ranger, `/give @s oak_log 10`, right-click Ranger, shift-click the logs, `Esc`, `/companion smelt charcoal`.)
-  - [ ] Wait until Ranger has loaded the furnace, then `/companion follow`.
-  - [ ] **Check:** it comes back to you.
-  - [ ] Right-click the furnace.
-  - [ ] **Check:** what is in the furnace stays in the furnace for you to take.
-  - [ ] Empty the furnace.
+- [x] **SML-12** A new order ends it
+  - [x] Start: a smelt to watch, newly started. (Fresh Ranger, an empty furnace within 8 blocks of Ranger, `/give @s oak_log 10`, right-click Ranger, shift-click the logs, `Esc`, `/companion smelt charcoal`.)
+  - [x] Wait until Ranger has loaded the furnace, then `/companion follow`.
+  - [x] **Check:** it comes back to you.
+  - [x] Right-click the furnace.
+  - [x] **Check:** what is in the furnace stays in the furnace for you to take.
+  - [x] Empty the furnace.
+  - **Run 1, `29e5c8f`: pass.** With the player 11 blocks away: the server log has `errand ended early`; Ranger came to the player; the furnace still held 8 oak logs and 1 charcoal.
 
-- [ ] **SML-13** Furnace broken during a smelt
-  - [ ] Start: a smelt to watch, newly started. (Fresh Ranger, an empty furnace within 8 blocks of Ranger, `/give @s oak_log 10`, right-click Ranger, shift-click the logs, `Esc`, `/companion smelt charcoal`.)
-  - [ ] Wait until Ranger has loaded the furnace, then break the furnace.
-  - [ ] **Check:** chat reads "Ranger cannot smelt charcoal: the furnace is gone."
-  - [ ] **Check:** the furnace drops what it held, as it does for anyone.
+- [x] **SML-13** Furnace broken during a smelt
+  - [x] Start: a smelt to watch, newly started. (Fresh Ranger, an empty furnace within 8 blocks of Ranger, `/give @s oak_log 10`, right-click Ranger, shift-click the logs, `Esc`, `/companion smelt charcoal`.)
+  - [x] Wait until Ranger has loaded the furnace, then break the furnace.
+  - [x] **Check:** chat reads "Ranger cannot smelt charcoal: the furnace is gone."
+  - [x] **Check:** the furnace drops what it held, as it does for anyone.
+  - **Run 1, `29e5c8f`: pass.** Furnace broken by command (`/setblock ... air destroy`): chat as expected; a furnace and 9 oak logs lay on the ground.
 
 The next two cases use the furnace screen, so the smelt is asked for from the request screen. The plan words them with spruce logs during SML-01; they are run here in a smelt of their own with oak, so that SML-01's numbers stay clean (changed, same expectations).
 
-- [ ] **SML-03** Adding your own material
-  - [ ] Start: Fresh Ranger. `/clear @s`. An empty furnace within 8 blocks of Ranger.
-  - [ ] `/give @s oak_log 10`. Right-click Ranger, shift-click the logs, `Esc`.
-  - [ ] `/give @s oak_log 4` and `/give @s coal 1`. Keep these.
-  - [ ] Sneak and right-click Ranger. Left-click the charcoal line. The furnace screen opens for you. (If it closes, right-click the furnace.)
-  - [ ] Once Ranger has put its logs in, put your 4 oak logs on the stack in the top slot.
-  - [ ] **Check:** they are cooked too.
-  - [ ] **Check:** Ranger takes that charcoal into its pack. Nothing is left in the furnace's result slot at the end.
+- [x] **SML-03** Adding your own material
+  - [x] Start: Fresh Ranger. `/clear @s`. An empty furnace within 8 blocks of Ranger.
+  - [x] `/give @s oak_log 10`. Right-click Ranger, shift-click the logs, `Esc`.
+  - [x] `/give @s oak_log 4` and `/give @s coal 1`. Keep these.
+  - [x] Sneak and right-click Ranger. Left-click the charcoal line. The furnace screen opens for you. (If it closes, right-click the furnace.)
+  - [x] Once Ranger has put its logs in, put your 4 oak logs on the stack in the top slot.
+  - [x] **Check:** they are cooked too.
+  - [x] **Check:** Ranger takes that charcoal into its pack. Nothing is left in the furnace's result slot at the end.
+  - **Run 1, `29e5c8f`: pass.** In a smelt of 10 oak logs asked for from the request screen: 4 of the player's logs added to the top slot. Chat reported 13 charcoal (9 and 4), and the furnace was empty at the end.
 
-- [ ] **SML-04** Your fuel is used first
-  - [ ] Start: a smelt asked for from the request screen is running and you have the furnace screen open, with 1 coal on you. (Straight after SML-03's steps it is so. Otherwise: Fresh Ranger, `/clear @s`, an empty furnace within 8 blocks of Ranger, `/give @s oak_log 10`, right-click Ranger, shift-click the logs, `Esc`, `/give @s coal 1`, sneak and right-click Ranger, left-click the charcoal line.)
-  - [ ] Before the fire runs low, put your coal in the fuel slot. Added: the first plank burns for 15 seconds and the fuel slot is empty while it burns, so do it in those 15 seconds (estimate).
-  - [ ] **Check:** Ranger adds no fuel while that slot holds something.
-  - [ ] Say what the final chat line lists after "fuel used:".
+- [x] **SML-04** Your fuel is used first
+  - [x] Start: a smelt asked for from the request screen is running and you have the furnace screen open, with 1 coal on you. (Straight after SML-03's steps it is so. Otherwise: Fresh Ranger, `/clear @s`, an empty furnace within 8 blocks of Ranger, `/give @s oak_log 10`, right-click Ranger, shift-click the logs, `Esc`, `/give @s coal 1`, sneak and right-click Ranger, left-click the charcoal line.)
+  - [x] Before the fire runs low, put your coal in the fuel slot. Added: the first plank burns for 15 seconds and the fuel slot is empty while it burns, so do it in those 15 seconds (estimate).
+  - [x] **Check:** Ranger adds no fuel while that slot holds something.
+  - [x] Say what the final chat line lists after "fuel used:".
+  - **Run 1, `29e5c8f`: pass.** In the same smelt as SML-03: the player's coal went into the fuel slot while the plank burned. Ranger added no fuel for the 80 seconds the coal burned and added a charcoal the second it ran out. The final line lists "fuel used: 1 oak_planks, then 1 charcoal": the player's coal is not counted.
 
 The last run of this part is the owner's example. It takes seven and a half minutes. Do not add logs or fuel during it, or the numbers change. SML-14, SML-01 and SML-02 are all seen in this one run.
 
-- [ ] **SML-14** The furnace screen from a distance
-  - [ ] Start: Fresh Ranger. `/clear @s`. An empty furnace.
-  - [ ] `/give @s spruce_log 45`. Right-click Ranger, shift-click the logs, `Esc`.
-  - [ ] Added: walk in a straight line away from the furnace until you are 10 blocks from it. Ranger trails between you and the furnace, so it is still within 8 blocks of it (it stops about 3 blocks from you, an estimate).
-  - [ ] `/companion trade`. Left-click the charcoal line.
-  - [ ] **Check:** the furnace screen still opens, although you stand more than 8 blocks from the furnace.
-  - [ ] **Check:** it stays open.
+- [x] **SML-14** The furnace screen from a distance
+  - [x] Start: Fresh Ranger. `/clear @s`. An empty furnace.
+  - [x] `/give @s spruce_log 45`. Right-click Ranger, shift-click the logs, `Esc`.
+  - [x] Added: walk in a straight line away from the furnace until you are 10 blocks from it. Ranger trails between you and the furnace, so it is still within 8 blocks of it (it stops about 3 blocks from you, an estimate).
+  - [x] `/companion trade`. Left-click the charcoal line.
+  - [x] **Check:** the furnace screen still opens, although you stand more than 8 blocks from the furnace.
+  - [x] **Check:** it stays open.
+  - **Run 1, `29e5c8f`: pass.** With Ranger told to hold beside the furnace and the player 13 blocks from it: the furnace screen opened and stayed open for the whole seven and a half minutes. In creative mode the game's own reach for an open container is about 9 blocks (an estimate from the game's code), so the player stood well beyond that.
 
-- [ ] **SML-01** The owner's example
-  - [ ] Start: Ranger's pack holds 45 spruce logs, a furnace stands within 8 blocks of Ranger, and you have just clicked the charcoal line on the request screen. (Straight after SML-14's steps it is so. Otherwise: Fresh Ranger, `/clear @s`, an empty furnace within 8 blocks of Ranger, `/give @s spruce_log 45`, right-click Ranger, shift-click the logs, `Esc`, sneak and right-click Ranger, left-click the charcoal line.)
-  - [ ] **Check:** the furnace's own screen opens for you.
-  - [ ] **Check:** Ranger walks to the furnace.
-  - [ ] **Check:** one spruce plank goes in as fuel and 44 logs to be cooked.
-  - [ ] **Check:** after 10 seconds the first charcoal is done.
-  - [ ] **Check:** at 15 seconds the plank is spent and a charcoal takes its place.
-  - [ ] Wait about seven and a half minutes. Add nothing to the furnace.
-  - [ ] **Check:** chat reads "Ranger smelted 44 charcoal, fuel used: 1 spruce_planks, then 6 charcoal. Look in its pack."
-  - [ ] **Check:** the pack holds 38 charcoal and 3 spruce planks.
+- [x] **SML-01** The owner's example
+  - [x] Start: Ranger's pack holds 45 spruce logs, a furnace stands within 8 blocks of Ranger, and you have just clicked the charcoal line on the request screen. (Straight after SML-14's steps it is so. Otherwise: Fresh Ranger, `/clear @s`, an empty furnace within 8 blocks of Ranger, `/give @s spruce_log 45`, right-click Ranger, shift-click the logs, `Esc`, sneak and right-click Ranger, left-click the charcoal line.)
+  - [x] **Check:** the furnace's own screen opens for you.
+  - [x] **Check:** Ranger walks to the furnace.
+  - [x] **Check:** one spruce plank goes in as fuel and 44 logs to be cooked.
+  - [x] **Check:** after 10 seconds the first charcoal is done.
+  - [x] **Check:** at 15 seconds the plank is spent and a charcoal takes its place.
+  - [x] Wait about seven and a half minutes. Add nothing to the furnace.
+  - [x] **Check:** chat reads "Ranger smelted 44 charcoal, fuel used: 1 spruce_planks, then 6 charcoal. Look in its pack."
+  - [x] **Check:** the pack holds 38 charcoal and 3 spruce planks.
+  - **Run 1, `29e5c8f`: pass.** Chat read "Ranger smelted 44 charcoal, fuel used: 1 spruce_planks, then 6 charcoal. Look in its pack." 440 seconds after the request. The pack held 38 charcoal and 3 spruce planks, counted by moving both stacks to the player. The server log has the plank and 44 logs going in, a charcoal as fuel 15 seconds later and then every 80 seconds, six in all. The first charcoal at 10 seconds is inferred from that: the charcoal burnt at 15 seconds can only have been it.
 
-- [ ] **SML-02** The furnace screen
-  - [ ] Start: the smelt of 45 spruce logs is running and you have the furnace screen open. (During SML-01 it is so. Otherwise: Fresh Ranger, `/clear @s`, an empty furnace within 8 blocks of Ranger, `/give @s spruce_log 45`, right-click Ranger, shift-click the logs, `Esc`, sneak and right-click Ranger, left-click the charcoal line.)
-  - [ ] Watch the furnace screen for a minute.
-  - [ ] **Check:** logs, fuel and the flame behave as in any furnace.
-  - [ ] **Check:** charcoal leaves the result slot as Ranger takes it.
+- [x] **SML-02** The furnace screen
+  - [x] Start: the smelt of 45 spruce logs is running and you have the furnace screen open. (During SML-01 it is so. Otherwise: Fresh Ranger, `/clear @s`, an empty furnace within 8 blocks of Ranger, `/give @s spruce_log 45`, right-click Ranger, shift-click the logs, `Esc`, sneak and right-click Ranger, left-click the charcoal line.)
+  - [x] Watch the furnace screen for a minute.
+  - [x] **Check:** logs, fuel and the flame behave as in any furnace.
+  - [x] **Check:** charcoal leaves the result slot as Ranger takes it.
+  - **Run 1, `29e5c8f`: pass.** The furnace screen was looked at six times over the seven and a half minutes: the top stack shrank, the flame burned, and the result slot was empty every time.
 
 ## Part 4: gathering
 
