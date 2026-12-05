@@ -1090,8 +1090,9 @@ final class GatherChecks {
                             + "still lying: %d; %d logs in the pack; log: %s",
                     perch.getType(), timesSaid("broke oak_leaves"), inPack(Material.STICK), lyingInArena(arena, Material.STICK),
                     inPack(Material.OAK_LOG), log());
+            // At least one stick: a broken leaf drops a stick of its own about one time in fifty.
             return verdict(perch.getType() == Material.AIR && timesSaid("broke oak_leaves by hand") == 1
-                    && timesSaid("broke oak_leaves") == 1 && inPack(Material.STICK) == 1 && inPack(Material.OAK_LOG) == LOGS
+                    && timesSaid("broke oak_leaves") == 1 && inPack(Material.STICK) >= 1 && inPack(Material.OAK_LOG) == LOGS
                     && timesSaid("left ") == 0 && stoppedFor(GatherWood.Stop.COUNT_REACHED, LOGS), detail);
         }
     }
