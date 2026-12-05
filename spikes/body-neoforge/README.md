@@ -26,20 +26,20 @@ Hunting mobs were given vanilla's own `NearestAttackableTargetGoal` for the mann
 | Check | Result | Detail from the last full run |
 |---|---|---|
 | `baseline_zombie_ignores` | PASS | Unaided, a zombie 5 blocks away never targets a mannequin (200 ticks) |
-| `zombie_target_goal` | PASS | Targeted at tick 2, first damage at tick 54 |
-| `skeleton_target_goal` | PASS | Targeted at tick 2, first damage at tick 26 |
-| `creeper_target_goal` | PASS | Targeted at tick 4, exploded, mannequin left on 1.8 health |
-| `spider_target_goal` | PASS | First damage at tick 50 |
-| `witch_target_goal` | PASS | First damage at tick 79 |
-| `pillager_target_goal` | PASS | First damage at tick 77 |
-| `vindicator_target_goal` | PASS | First damage at tick 37 |
-| `evoker_target_goal` | PASS | First damage at tick 35 |
-| `ravager_target_goal` | PASS | First damage at tick 39 |
-| `drowned_target_goal` | PASS | First damage at tick 155, with the mannequin standing in water (see findings) |
-| `endermite_target_goal` | PASS | First damage at tick 43 |
-| `silverfish_target_goal` | PASS | First damage at tick 43 |
-| `blaze_target_goal` | 3 of 4 runs | Targeted in every run. In one run no fireball hit within 400 ticks. |
-| `vex_target_goal` | 2 of 4 runs | Targeted in every run. A vex flies through walls and did not always return to hit. |
+| `zombie_hunt_goal` | PASS | Targeted at tick 2, first damage at tick 54 |
+| `skeleton_hunt_goal` | PASS | Targeted at tick 2, first damage at tick 26 |
+| `creeper_hunt_goal` | PASS | Targeted at tick 4, exploded, mannequin left on 1.8 health |
+| `spider_hunt_goal` | PASS | First damage at tick 50 |
+| `witch_hunt_goal` | PASS | First damage at tick 79 |
+| `pillager_hunt_goal` | PASS | First damage at tick 77 |
+| `vindicator_hunt_goal` | PASS | First damage at tick 37 |
+| `evoker_hunt_goal` | PASS | First damage at tick 35 |
+| `ravager_hunt_goal` | PASS | First damage at tick 39 |
+| `drowned_hunt_goal` | PASS | First damage at tick 155, with the mannequin standing in water (see findings) |
+| `endermite_hunt_goal` | PASS | First damage at tick 43 |
+| `silverfish_hunt_goal` | PASS | First damage at tick 43 |
+| `blaze_hunt_goal` | 3 of 4 runs | Targeted in every run. In one run no fireball hit within 400 ticks. |
+| `vex_hunt_goal` | 2 of 4 runs | Targeted in every run. A vex flies through walls and did not always return to hit. |
 | `zombie_set_target_only` | PASS | Setting the target once, with no added goal, is enough. Target still set at first damage. |
 | `enderman_set_target_only` | PASS | Same, first damage at tick 32 |
 | `piglin_angry_at_memory` | PASS | Anger memory naming the mannequin, first damage at tick 19 |

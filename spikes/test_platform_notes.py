@@ -1,0 +1,143 @@
+"""Tests for platform_notes: how tags are paired, which topics are one-sided, which tags are malformed.
+No Java sources are needed.
+
+    python test_platform_notes.py
+"""
+
+import collections
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+import platform_notes  # noqa: E402  (the path line above has to come first)
+
+
+def parsed(*lines, name="Adapter.java"):
+    """Runs one file's comment lines through parse; returns (notes, malformed)."""
+    notes = collections.defaultdict(lambda: collections.defaultdict(list))
+    malformed = []
+    platform_notes.parse(list(lines), name, notes, malformed)
+    return notes, malformed
+
+
+class PairingTest(unittest.TestCase):
+    def test_a_paper_and_a_neoforge_note_with_one_topic_are_paired(self):
+        notes, malformed = parsed("// @platform.paper shield-block: cancels the event",
+                                  "// @platform.neoforge shield-block: reads the damage source")
+        self.assertEqual(list(notes), ["shield-block"])
+        self.assertEqual(notes["shield-block"]["paper"], [["cancels the event", "Adapter.java"]])
+        self.assertEqual(notes["shield-block"]["neoforge"], [["reads the damage source", "Adapter.java"]])
+        self.assertEqual(malformed, [])
+
+    def test_a_star_comment_line_is_read_like_a_slash_comment(self):
+        notes, _ = parsed("     * @platform.both sleeping: both adapters see it")
+        self.assertEqual(notes["sleeping"]["both"], [["both adapters see it", "Adapter.java"]])
+
+    def test_a_note_with_a_different_topic_is_not_paired(self):
+        notes, _ = parsed("// @platform.paper alpha: a", "// @platform.neoforge beta: b")
+        self.assertEqual(sorted(notes), ["alpha", "beta"])
+
+
+class ContinuationTest(unittest.TestCase):
+    def test_a_line_indented_four_spaces_past_the_tag_continues_the_note(self):
+        notes, _ = parsed("// @platform.paper topic: first part", "//     second part")
+        self.assertEqual(notes["topic"]["paper"][0][0], "first part second part")
+
+    def test_a_line_not_indented_does_not_continue_the_note(self):
+        notes, _ = parsed("// @platform.paper topic: first part", "// ordinary comment")
+        self.assertEqual(notes["topic"]["paper"][0][0], "first part")
+
+    def test_a_code_line_ends_the_note(self):
+        notes, _ = parsed("// @platform.paper topic: first part", "int x = 1;", "//     stray")
+        self.assertEqual(notes["topic"]["paper"][0][0], "first part")
+
+    def test_an_indented_line_that_is_the_next_tag_is_not_a_continuation(self):
+        notes, _ = parsed("// @platform.paper topic: one", "//     @platform.neoforge topic: two")
+        self.assertEqual(notes["topic"]["paper"][0][0], "one")
+        self.assertEqual(notes["topic"]["neoforge"][0][0], "two")
+
+
+class OneSidedTopicsTest(unittest.TestCase):
+    def one_sided(self, *lines):
+        return platform_notes.one_sided_topics(parsed(*lines)[0])
+
+    def test_a_topic_with_both_platforms_is_not_one_sided(self):
+        self.assertEqual(self.one_sided("// @platform.paper t: a", "// @platform.neoforge t: b"), [])
+
+    def test_a_topic_with_only_paper_is_one_sided(self):
+        self.assertEqual(self.one_sided("// @platform.paper t: a"), ["t"])
+
+    def test_a_topic_with_only_neoforge_is_one_sided(self):
+        self.assertEqual(self.one_sided("// @platform.neoforge t: a"), ["t"])
+
+    def test_a_both_note_covers_the_topic(self):
+        self.assertEqual(self.one_sided("// @platform.both t: a"), [])
+
+    def test_one_sided_topics_are_listed_in_order(self):
+        self.assertEqual(self.one_sided("// @platform.paper zeta: a", "// @platform.paper alpha: a"),
+                         ["alpha", "zeta"])
+
+
+class MalformedTagTest(unittest.TestCase):
+    def malformed(self, line):
+        notes, malformed = parsed("// first line", line)
+        self.assertEqual(len(notes), 0, "a malformed tag must not become a note")
+        return malformed
+
+    def test_a_mistyped_platform_is_reported_with_file_and_line(self):
+        self.assertEqual(self.malformed("// @platform.papre topic: text"),
+                         ["Adapter.java:2: @platform.papre topic: text"])
+
+    def test_a_tag_without_a_colon_is_reported(self):
+        self.assertEqual(len(self.malformed("// @platform.paper topic text")), 1)
+
+    def test_a_tag_without_a_topic_is_reported(self):
+        self.assertEqual(len(self.malformed("// @platform.paper: text")), 1)
+
+    def test_a_tag_with_nothing_after_it_is_reported(self):
+        self.assertEqual(len(self.malformed("// @platform.neoforge")), 1)
+
+    def test_a_topic_in_capitals_is_reported(self):
+        self.assertEqual(len(self.malformed("// @platform.both Shield-Block: text")), 1)
+
+    def test_a_platform_name_with_a_suffix_is_reported(self):
+        self.assertEqual(len(self.malformed("// @platform.paperx topic: text")), 1)
+
+    def test_a_malformed_tag_ends_the_note_above_it(self):
+        notes, malformed = parsed("// @platform.paper topic: one", "// @platform.neo topic: x", "//     more")
+        self.assertEqual(notes["topic"]["paper"][0][0], "one")
+        self.assertEqual(len(malformed), 1)
+
+    def test_a_well_formed_tag_is_not_reported(self):
+        self.assertEqual(parsed("// @platform.paper topic: text")[1], [])
+
+
+class CommandLineTest(unittest.TestCase):
+    def run_on(self, source):
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "A.java").write_text(source, encoding="utf-8")
+            return subprocess.run([sys.executable, str(Path(platform_notes.__file__)), folder],
+                                  capture_output=True, text=True, encoding="utf-8")
+
+    def test_valid_notes_print_a_table_and_exit_zero(self):
+        done = self.run_on("// @platform.paper t: a\n// @platform.neoforge t: b\n")
+        self.assertEqual(done.returncode, 0)
+        self.assertTrue(done.stdout.splitlines()[2].startswith("| t | "))
+        self.assertIn("1 topics, 2 notes; topics with one platform missing: none", done.stderr)
+
+    def test_a_malformed_tag_exits_one_and_names_file_and_line(self):
+        done = self.run_on("// ok\n// @platform.papre t: a\n")
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("A.java:2", done.stderr)
+
+    def test_a_topic_with_one_platform_missing_exits_one_and_is_named(self):
+        done = self.run_on("// @platform.paper lonely: a\n")
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("topics with one platform missing: lonely", done.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

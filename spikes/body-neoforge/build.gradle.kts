@@ -29,3 +29,21 @@ neoForge {
         }
     }
 }
+
+// ---- the headless run, judged ----
+
+val results = layout.projectDirectory.file("run/spike-results.tsv").asFile
+
+// Results left by an earlier run must not be taken for this one's if the server dies early.
+tasks.named("runServer") {
+    doFirst {
+        results.delete()
+    }
+}
+
+tasks.register<Exec>("headlessChecks") {
+    group = "verification"
+    description = "Runs every check in a real server and fails unless the results match expected-results.tsv."
+    dependsOn("runServer")
+    commandLine("python", file("../check_results.py"), results, file("expected-results.tsv"))
+}
