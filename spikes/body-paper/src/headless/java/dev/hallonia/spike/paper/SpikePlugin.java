@@ -15,6 +15,8 @@ public final class SpikePlugin extends JavaPlugin {
 
     @Override
     public void onEnable() {
+        // Which build this is: the plugin's version ends in the commit it was built from.
+        getLogger().info("SPIKE|build|" + getPluginMeta().getVersion());
         if ("demo".equals(System.getProperty(MODE_PROPERTY))) {
             startDemo();
         } else {

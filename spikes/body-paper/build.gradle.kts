@@ -41,6 +41,21 @@ dependencies {
     compileOnly(paperApi)
 }
 
+// The commit this build was made from, with "-dirty" if files were changed since. It becomes part of the
+// plugin's version, so the server log and the /version command say which build is running.
+val buildCommit = providers.exec {
+    commandLine("git", "describe", "--always", "--dirty", "--abbrev=7", "--exclude=*")
+    isIgnoreExitValue = true
+}.standardOutput.asText.map { it.trim().ifEmpty { "unknown" } }
+
+tasks.processResources {
+    val commit = buildCommit.get()
+    inputs.property("buildCommit", commit)
+    filesMatching("plugin.yml") {
+        expand("buildCommit" to commit)
+    }
+}
+
 tasks.jar {
     archiveFileName = "hallonia-body-spike.jar"
     from(headless.output)

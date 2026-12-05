@@ -3,7 +3,7 @@
 One sitting through the [manual test plan](manualTest_companionBody.md) on build `7e4e5b3`, in the order that needs the fewest changes of game mode, time and difficulty. Every one of the plan's 76 cases is here once. The plan stays the record: results from this sitting are written back into it.
 
 - **Server:** `localhost:25598`, unmodded Minecraft 26.3 client. The companion is "Ranger".
-- **Since 2026-12-04** that server runs the V2 build, `64c1f4f` (`5acb658` until the review fixes of 2026-12-04), in the [standard test world](../spikes/body-paper/test-world/README.md). On it, skip TRD-01, TRD-02, EAT-02, EAT-03 and EAT-06: the [V2 run 1 checklist](manualTest_companionV2_run1.md) has what replaces them (REQ-01 onward, HUN-20, HUN-22, HUN-32). A result for any other case here is recorded against `5acb658`.
+- **Since 2026-12-04** that server runs `main`, redeployed after every merge (read the build with `/version HalloniaBodySpike`, or `SPIKE|build|` in the server log), in the [standard test world](../spikes/body-paper/test-world/README.md). On it, skip TRD-01, TRD-02, EAT-02, EAT-03 and EAT-06: the [V2 run 1 checklist](manualTest_companionV2_run1.md) has what replaces them (REQ-01 onward, HUN-20, HUN-22, HUN-32). A result for any other case here is recorded against `5acb658`.
 - **Time (estimate):** part 1 about 15 minutes, part 2 about 35, part 3 about 20.
 - **Reporting:** say or type the case ID and the result, for example "CMB-03 pass" or "SLP-01 fail, it floats half a block above the bed". Anything not mentioned stays "Not run".
 - **Evidence:** `F2` for a screenshot (`F5` third person, `F1` hides the hotbar). `Win`+`Alt`+`R` records, for anything about motion. The server log records fights, meals, sleep and poses by itself.
