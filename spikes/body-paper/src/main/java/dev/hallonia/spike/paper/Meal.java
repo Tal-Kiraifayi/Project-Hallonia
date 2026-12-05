@@ -71,7 +71,8 @@ final class Meal {
         if (food == null) {
             return;
         }
-        if (!body.isDead() && !body.hasActiveItem()) {
+        if (!body.hasActiveItem()) {
+            // The game has ended the meal already. Whether it was eaten is read off the hand, dead or alive.
             finish(body);
             return;
         }
@@ -126,6 +127,7 @@ final class Meal {
             say.accept(String.format(Locale.ROOT, "ate %s: food %d of %d, saturation %.1f%s", name(food),
                     hunger.foodLevel(), HungerRules.MAX_FOOD, hunger.saturation(), effectsNowOn(body, food)));
         } else {
+            say.accept("stopped eating");
             keep(food, body);
         }
         putAway(body);

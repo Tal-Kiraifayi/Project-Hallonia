@@ -31,7 +31,10 @@ import org.bukkit.block.data.type.Leaves;
  *
  * <p>Known limits: logs someone built in among a tree's grown leaves still count as part of it. A post or
  * wall of logs standing on soil within 2 blocks of a tree's grown leaves, and no more than 4 below them,
- * is taken for a tree of its own, since a low leaf near its top is all that tells a tree from a build. A branch
+ * is taken for a tree of its own, since a low leaf near its top is all that tells a tree from a build.
+ * A wall whose top is diagonally under the bend of a leaning trunk looks, from its own foot, exactly like
+ * the lower part of that trunk, and is felled with it. A log built directly under such a bend makes the
+ * search stop there, so the trunk above the bend is left. A branch
  * that leaves a straight trunk below the crown is left standing. A trunk four logs wide is seen as four
  * trees, one for each log of its foot, felled one after another; whether the four saplings then grow back
  * as one tree has not been tried.

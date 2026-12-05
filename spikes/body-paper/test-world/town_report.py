@@ -8,7 +8,9 @@ profession, and the console answered every test about the yard with "passed". Ex
 
 The console's "Test passed" carries no name, so make-test-world.sh stores each test's result under a name of
 its own and reads it back, and this report reads those lines: "villagers has 37 [hallonia_ask]",
-"yard_3 has 1 [hallonia_ask]". A test with no such line, or with more than one, fails the report.
+"yard_furnace_5_-4 has 1 [hallonia_ask]". A yard test's name holds its block and its place, so a result is
+never read for a table that has changed since the log was written. A test with no such line, or with more
+than one, fails the report.
 """
 
 import re
@@ -27,7 +29,7 @@ COLOUR_CODES = re.compile(r"\x1b\[[0-9;]*m")
 # Lines that mean a command went wrong. The server's own start-up warnings are not among them.
 TROUBLE = re.compile(r"System chat: .*(not loaded|Failed|Unknown or incomplete|Incorrect argument|Could not find|Invalid)")
 # A stored result read back: the name it was stored under, and the number. A yard test stores 1 or 0.
-STORED = re.compile(r"\b(\w+) has (-?\d+) \[hallonia_ask\]")
+STORED = re.compile(r"(\S+) has (-?\d+) \[hallonia_ask\]")
 
 
 def tables(option):
@@ -40,8 +42,9 @@ def trade_names():
     return [line.split()[0] for line in tables("--trades")]
 
 
-def yard_labels():
-    return [line.split("|")[1] for line in tables("--yard")]
+def yard_tests():
+    """Each yard test as (what it tests, the name its result is stored under)."""
+    return [tuple(line.split("|")[1:3]) for line in tables("--yard")]
 
 
 def nearest(log, kind):
@@ -111,8 +114,8 @@ def judge(log, trades, yard):
         failures.append(f"{counts[VILLAGERS]} villagers, fewer than the {len(trades)} professions")
     if GOLEMS in counts and counts[GOLEMS] < 1:
         failures.append("the town has no iron golem")
-    for number, label in enumerate(yard, 1):
-        there = one_result(stored, f"yard_{number}", failures)
+    for label, name in yard:
+        there = one_result(stored, name, failures)
         if there is None:
             lines.append(f"  yard, {label}: not answered")
             continue
@@ -127,7 +130,7 @@ def main():
         sys.exit(__doc__)
     log = COLOUR_CODES.sub("", Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace"))
     trades = trade_names()
-    lines, failures = judge(log, trades, yard_labels())
+    lines, failures = judge(log, trades, yard_tests())
     print("\n".join(lines))
     for line in log.splitlines():
         if TROUBLE.search(line):

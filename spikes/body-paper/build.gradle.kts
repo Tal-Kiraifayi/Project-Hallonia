@@ -51,7 +51,7 @@ val headCommit = providers.exec {
 // Every changed or new file that git does not ignore. "git describe --dirty" would not count a new file,
 // and a new source file is in the jar all the same.
 val changedFiles = providers.exec {
-    commandLine("git", "status", "--porcelain")
+    commandLine("git", "status", "--porcelain", "--untracked-files=all")
     isIgnoreExitValue = true
 }.standardOutput.asText.map { it.trim() }
 
@@ -121,5 +121,10 @@ tasks.register<Exec>("headlessChecks") {
     group = "verification"
     description = "Runs every check in a real server and fails unless the results match expected-results.tsv."
     dependsOn(headlessRun)
-    commandLine("python", file("../check_results.py"), results, file("expected-results.tsv"))
+    val judge = mutableListOf<Any>("python", file("../check_results.py"), results, file("expected-results.tsv"))
+    if (withLongCheck) {
+        // Asked for by name, so that a long run in which it did not run is not taken for a pass.
+        judge += "smelt_45_spruce_logs"
+    }
+    commandLine(judge)
 }

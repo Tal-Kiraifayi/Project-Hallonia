@@ -3,9 +3,7 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.TickGuard;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.logging.Level;
 import java.util.regex.Pattern;
@@ -32,7 +30,8 @@ final class DemoMode implements Listener, CompanionRoster {
     private static final Pattern LOOPBACK_IPV4 = Pattern.compile("127(\\.(25[0-5]|2[0-4]\\d|1?\\d?\\d)){3}");
 
     private final Map<UUID, DemoCompanion> companions = new HashMap<>();
-    private final Set<UUID> madeOperator = new HashSet<>();
+    /** The players this demo made operators, so that it can take exactly those rights back. */
+    private final Map<UUID, Player> madeOperator = new HashMap<>();
     private final TickGuard<UUID> tickGuard = new TickGuard<>(this::logTickTrouble);
     private final RequestScreens requests;
     private final CompanionCommand command;
@@ -84,15 +83,15 @@ final class DemoMode implements Listener, CompanionRoster {
 
     /**
      * True if the server listens on this machine only. {@code serverIp} is the server-ip setting; left
-     * empty, a server listens on every network the machine has. Only an address written out in full counts:
-     * a name that merely starts with 127, such as 127.0.0.1.example.org, is a host name that can resolve to
-     * anywhere.
+     * empty, a server listens on every network the machine has. Only an address written out in full counts.
+     * A name is looked up by the machine before the server binds to it and can resolve to anywhere: that
+     * goes for 127.0.0.1.example.org, and for localhost too, which a hosts file can point at a network card.
      *
      * <p>This cannot see a tunnel or a proxy on this machine that passes other people's connections on to
      * the server. Do not run one beside the demo.
      */
     static boolean listensOnThisMachineOnly(String serverIp) {
-        return serverIp.equals("localhost") || serverIp.equals("::1") || LOOPBACK_IPV4.matcher(serverIp).matches();
+        return serverIp.equals("::1") || LOOPBACK_IPV4.matcher(serverIp).matches();
     }
 
     /** Called by the shield rule: a blocked hit takes no health, so the companion's own log would miss it. */
@@ -106,19 +105,26 @@ final class DemoMode implements Listener, CompanionRoster {
         plugin.getLogger().info("SPIKE|demo|" + DemoCompanion.NAME + "|" + event);
     }
 
+    /**
+     * Called when the plugin stops. A server stops its plugins before it lets its players go, so no quit
+     * event comes for whoever is still online: their companions and their operator rights end here.
+     */
     void removeAll() {
         companions.values().forEach(DemoCompanion::remove);
         companions.clear();
+        madeOperator.values().forEach(player -> player.setOp(false));
+        madeOperator.clear();
     }
 
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
         // Operator rights let the tester use /time, /gamemode and /summon. Only on a server nobody else can
-        // reach, and only for the visit: they are taken back on quit, so they do not outlive a changed setting.
+        // reach, and only for the visit: they are taken back on quit and when the plugin stops, so they do not
+        // outlive a changed setting. A server that is killed takes nothing back: /deop the player then.
         if (testersAreOperators && !player.isOp()) {
             player.setOp(true);
-            madeOperator.add(player.getUniqueId());
+            madeOperator.put(player.getUniqueId(), player);
         }
         companions.put(player.getUniqueId(), new DemoCompanion(new PlayerOwner(player), this::logEvent));
         player.sendMessage(Component.text(DemoCompanion.NAME + " is your companion. " + CompanionCommand.HELP));
@@ -128,7 +134,7 @@ final class DemoMode implements Listener, CompanionRoster {
     public void onQuit(PlayerQuitEvent event) {
         DemoCompanion companion = companions.remove(event.getPlayer().getUniqueId());
         tickGuard.forget(event.getPlayer().getUniqueId());
-        if (madeOperator.remove(event.getPlayer().getUniqueId())) {
+        if (madeOperator.remove(event.getPlayer().getUniqueId()) != null) {
             event.getPlayer().setOp(false);
         }
         if (companion != null) {

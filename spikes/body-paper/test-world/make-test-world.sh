@@ -69,14 +69,14 @@ check_commands() {
     echo "scoreboard objectives add hallonia_ask dummy"
     echo "execute store result score villagers hallonia_ask if entity @e[type=minecraft:villager]"
     echo "scoreboard players get villagers hallonia_ask"
-    echo "execute store result score iron_golems hallonia_ask if entity @e[type=minecraft:iron_golem]"
+    # The golem has to be the town's: counted within 128 blocks of the town centre.
+    echo "execute store result score iron_golems hallonia_ask positioned 0 -60 150 if entity @e[type=minecraft:iron_golem,distance=..128]"
     echo "scoreboard players get iron_golems hallonia_ask"
-    local number=0
-    python "$HERE/town_datapack.py" --yard | cut -d'|' -f1 | while read -r yard_test; do
-        number=$((number + 1))
-        echo "execute store success score yard_$number hallonia_ask ${yard_test#execute }"
-        echo "scoreboard players get yard_$number hallonia_ask"
+    python "$HERE/town_datapack.py" --yard | while IFS='|' read -r yard_test label name; do
+        echo "execute store success score $name hallonia_ask ${yard_test#execute }"
+        echo "scoreboard players get $name hallonia_ask"
     done
+    # The world is new, so the objective is this script's own: nothing else can have made one of this name.
     echo "scoreboard objectives remove hallonia_ask"
 }
 
