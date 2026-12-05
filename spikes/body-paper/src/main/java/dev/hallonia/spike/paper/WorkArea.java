@@ -10,7 +10,7 @@ import org.bukkit.Location;
 final class WorkArea {
     /** Work is looked for this close to the owner. */
     static final double SEARCH_RANGE = 12.0;
-    /** The errand stops when the owner is further from the companion than this. */
+    /** The errand stops, and a fight is dropped, when the owner is further from the companion than this. */
     static final double LEASH = 16.0;
 
     private WorkArea() {

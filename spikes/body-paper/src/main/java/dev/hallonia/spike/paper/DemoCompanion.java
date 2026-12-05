@@ -8,7 +8,6 @@ import java.util.Comparator;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Consumer;
-import net.kyori.adventure.text.Component;
 import org.bukkit.Location;
 import org.bukkit.Tag;
 import org.bukkit.attribute.Attribute;
@@ -35,11 +34,9 @@ final class DemoCompanion {
     private static final double STRIKE_REACH = 3.0;
     private static final double NOTICE_RANGE = 10.0;
     private static final double MELEE_DISTANCE = 1.5;
-    private static final double LEASH = 16.0;
     private static final int TICKS_BETWEEN_STRIKES = 12;
     private static final int RESPAWN_TICKS = 100;
     private static final double RETURN_CLEARANCE = 10.0;
-    private static final double SPAWN_DISTANCE = 2.0;
 
     private final Owner owner;
     private final Consumer<String> events;
@@ -131,7 +128,7 @@ final class DemoCompanion {
     }
 
     void comeToOwner() {
-        body.teleport(besideOwner());
+        body.teleport(CompanionBody.besideOwner(owner));
         hungerUpkeep.forgetMovement();
     }
 
@@ -341,7 +338,7 @@ final class DemoCompanion {
     private boolean ownerWithinLeash() {
         Location at = owner.location();
         return at.getWorld() == body.getWorld()
-                && FollowSteering.horizontalDistance(body.getLocation(), at) <= LEASH;
+                && FollowSteering.horizontalDistance(body.getLocation(), at) <= WorkArea.LEASH;
     }
 
     /** The nearest mob in sight range that is after the companion or its owner. */
@@ -397,7 +394,7 @@ final class DemoCompanion {
     }
 
     private void spawnBody() {
-        body = spawnBody(besideOwner(), skin);
+        body = CompanionBody.spawn(CompanionBody.besideOwner(owner), skin);
         pack.dress(body);
         steering = new FollowSteering(body, hunger::canSprint);
         hungerUpkeep.forgetMovement();
@@ -407,32 +404,8 @@ final class DemoCompanion {
         say("body spawned");
     }
 
-    /**
-     * A named, skinned body that can deal weapon damage and is never saved with the world.
-     *
-     * @platform.paper attack-attribute: registerAttribute(ATTACK_DAMAGE) on each body as it spawns. Tested.
-     * @platform.paper not-saved: setPersistent(false) keeps the body out of the world save. Tested for the flag;
-     *     a restart with a body out has not been tried.
-     * @platform.neoforge not-saved: Not worked out yet.
-     */
+    /** A bare companion body, as {@link CompanionBody#spawn} makes it. The checks build their own bodies with it. */
     static Mannequin spawnBody(Location at, ResolvableProfile skin) {
-        return at.getWorld().spawn(at, Mannequin.class, false, fresh -> {
-            Companions.mark(fresh);
-            fresh.setPersistent(false);
-            fresh.customName(Component.text(NAME));
-            fresh.setCustomNameVisible(true);
-            fresh.setDescription(null);
-            fresh.setProfile(skin);
-            fresh.registerAttribute(Attribute.ATTACK_DAMAGE);
-        });
-    }
-
-    private Location besideOwner() {
-        Location at = owner.location();
-        double radians = Math.toRadians(at.getYaw());
-        at.add(-Math.sin(radians) * SPAWN_DISTANCE, 0.0, Math.cos(radians) * SPAWN_DISTANCE);
-        at.setYaw(at.getYaw() + 180.0F);
-        at.setPitch(0.0F);
-        return at;
+        return CompanionBody.spawn(at, skin);
     }
 }
