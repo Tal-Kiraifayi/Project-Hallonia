@@ -123,6 +123,16 @@ final class DemoCompanion {
         body.remove();
     }
 
+    /** A blocked hit takes no health, so the shield rule reports it. */
+    void noteBlocked(double damage) {
+        say(String.format(Locale.ROOT, "blocked %.1f damage with its shield", damage));
+    }
+
+    /**
+     * One game tick, highest priority first: waiting to return while dead, then damage taken and hunger,
+     * then a fight if something is after it or its owner, otherwise sleep, its errand or following, and a
+     * meal. The pose comes last, from what it ended up doing.
+     */
     void tick() {
         if (body.isDead()) {
             respawn.tick();
@@ -190,11 +200,6 @@ final class DemoCompanion {
         } else if (!steering.tick(owner.location())) {
             comeToOwner();
         }
-    }
-
-    /** A blocked hit takes no health, so the shield rule reports it. */
-    void noteBlocked(double damage) {
-        say(String.format(Locale.ROOT, "blocked %.1f damage with its shield", damage));
     }
 
     private void say(String event) {
