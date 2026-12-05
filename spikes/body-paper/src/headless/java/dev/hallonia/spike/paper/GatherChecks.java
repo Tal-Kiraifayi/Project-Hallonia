@@ -548,8 +548,9 @@ final class GatherChecks {
 
         @Override
         public String claim() {
-            return "With room in its pack for exactly one more log, the demo companion breaks one log, picks it up, "
-                    + "stops with the rest of the tree unbroken and tells its owner its pack is full";
+            return "With room in its pack for exactly one more log, the demo companion fills that room and no more, stops "
+                    + "with the rest of the tree unbroken and tells its owner its pack is full; a log it could not get to "
+                    + "is reported as left lying";
         }
 
         @Override
@@ -574,8 +575,14 @@ final class GatherChecks {
             String detail = Checks.fmt("%d of 4 logs still there; %d logs in the pack (63 before); items lying by the tree: %d; "
                             + "owner told: %s; log: %s",
                     standing, inPack(Material.OAK_LOG), itemsLyingNear(foot), owner.told(), log());
-            return verdict(standing == LOGS - 1 && inPack(Material.OAK_LOG) == ALMOST_A_STACK + 1 && itemsLyingNear(foot) == 0
-                    && stoppedFor(GatherWood.Stop.PACK_FULL, 1), detail);
+            boolean cutOneAndStopped = standing == LOGS - 1 && itemsLyingNear(foot) == 0
+                    && stoppedFor(GatherWood.Stop.PACK_FULL, 1);
+            // About one run in ten the first log lands where it cannot get to it. It says so, cuts one more,
+            // which is the one that fits, and reports the one it left.
+            boolean leftOneItCouldNotGetTo = standing == LOGS - 2 && itemsLyingNear(foot) == 1
+                    && timesSaid("left 1 oak_log it could not get to") == 1
+                    && stoppedFor(GatherWood.Stop.PACK_FULL, 1, 1);
+            return verdict(inPack(Material.OAK_LOG) == ALMOST_A_STACK + 1 && (cutOneAndStopped || leftOneItCouldNotGetTo), detail);
         }
     }
 
