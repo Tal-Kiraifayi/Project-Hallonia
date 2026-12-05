@@ -4,7 +4,7 @@ Rules of thumb for judging a companion as a player would, and for setting up tes
 
 - **Asked for by the owner on 2026-12-05,** after run 1 of the gathering plan: "create a markdown file for yourself of a testing instruction set of heuristics that you develop to compare how actual players would be doing this, because this will also be the foundation for the heuristics that we'll have to have when we have you developed into a feature where you're basically running a session of full driving like you're a player companion." The same day: "you're manifesting the bare items to test without actually considering the way a player or the mobs would actually be interacting with things."
 - **Read it:** before writing or running a manual case, and before designing any companion behaviour.
-- **Version:** 0.3, 2026-12-05. Every heuristic is at status Estimate unless marked otherwise (section 11). L2, L7 and V6 are the owner's. Version 0.2 read L2 as "never break what a player placed"; the owner corrected that the same day, and 0.3 is the corrected reading.
+- **Version:** 0.4, 2026-12-05. Every heuristic is at status Estimate unless marked otherwise (section 11). L2, L7, L8, D5, N7, M5 and V6 are the owner's, and M6 was seen in play. Version 0.2 read L2 as "never break what a player placed"; the owner corrected that the same day, and 0.3 is the corrected reading.
 - **Where it comes from, said plainly:** Claude has not played. The habits here are its account of how the game is commonly played, from general knowledge, not measured and not yet checked by a player. Rules of the game (numbers, timings) are from general knowledge of vanilla Java and were not checked against the 26.3 source for this file: check one before a rule is built on it. The owner plays. Where the owner's way differs, the owner's way wins and is written into section 9.
 
 ## 1. The stance
@@ -50,6 +50,7 @@ Each has an ID so that a case, a finding or a rule can cite it. "Test" says how 
 | L5 | Mobs spawn in the dark, and players light what they own | Check a job done at dusk and one done underground | Do not remove light. Say when it works in the dark |
 | L7 | Care where a block comes from. Materials are taken from what is there to be used, not from a structure someone built for a purpose. The same block is a resource in a wood and a wall in a town: what tells them apart is what it is part of. Status: Owner, 2026-12-05 | Run every gathering case where the same block also stands in a build nearby | Decide what a block is part of before taking it. In a nuanced case, talk back: "are you sure we should do this?" |
 | L6 | Other creatures have their own business. Villagers own beds and job blocks, animals are penned, pets sit where they were told | Run the case with villagers, pets and livestock present | Take no villager's bed or job block, let no animal out, move no pet |
+| L8 | Villagers take any bed that stands free. A player who wants a bed of their own in a village does not fight them for it: they keep setting beds down until every villager has one, and the next bed stays free. Status: Owner, 2026-12-05 | Set a bed in a town and watch who takes it. Count beds against villagers | Never evict a villager. If its owner's party needs a bed and none is free, say so, or set more where there is room for them |
 
 ### 3.2 The day has a shape (D)
 
@@ -59,6 +60,7 @@ Each has an ID so that a case, a finding or a rule can cite it. "Test" says how 
 | D2 | Players sleep as soon as they can: it skips the night, sets where they come back after dying, and keeps phantoms away | Go to bed in the middle of a job, in a real bedroom | Be ready for bed when the owner is. Never be the reason the night is not skipped |
 | D3 | A job that cannot finish before dark is cut short, or lit | Start a long job late in the day | Say how long a job will take when that is longer than the daylight left |
 | D4 | Players run two things at once: start a smelt, go mining, come back | Give an order and leave for five minutes | Carry on alone, and have the result ready and easy to find |
+| D5 | Safe places are made, and a player knows where theirs are: inside walls, lit, roofed, with iron golems about and beds to hand. Outside is the wild. Status: Owner, 2026-12-05 | Run the same case inside the walls and outside them, by day and at dusk | Know the nearest safe place, and treat inside and outside the walls as different ground |
 
 ### 3.3 Kit (K)
 
@@ -132,6 +134,7 @@ Each has an ID so that a case, a finding or a rule can cite it. "Test" says how 
 | N4 | Do not push. Not on a ledge, a scaffold, or beside lava | Work at a height with it following | Keep a block away from an owner at an edge |
 | N5 | On a shared world every build has an owner and every shared farm has rules | Run a session in a town built by several people | Treat everything it did not make as someone's |
 | N6 | A friend says little, and says it in a player's words | Read a whole session's chat as the owner would | One short line when something matters. No log lines in chat |
+| N7 | A base holds a little of everything a player needs: beds, a crafting table, furnaces, chests, a farm. A player uses what the base has before making anything new. Status: Owner, 2026-12-05 | Start sessions at the owner's base and use its own beds, table and furnace | Look for the bed, table or furnace that is already there before asking for one or setting one down |
 
 ### 3.10 Moving (M)
 
@@ -141,6 +144,8 @@ Each has an ID so that a case, a finding or a rule can cite it. "Test" says how 
 | M2 | Take the path, the stairs, the door, the bridge. Not across the crops, not over the roof | Lead it through a town | Prefer what was built for walking |
 | M3 | In the wild a player places a block or two to get somewhere, and takes them away again. In a build they never do | A tree across a gap, a ledge two blocks up | Never dig or place inside a build to get through |
 | M4 | Being stuck is said aloud, and early | Wall it in, or leave it behind a river | Say where it is and what stops it, inside ten seconds |
+| M5 | Players build their own roads. A rail line or a path between two places is the way to go between them, and a junction the owner is still trying out is left as it was found. Status: Owner, 2026-12-05 | Travel between the owner's places by the line they built, with the companion along | Follow the built line, keep up with a minecart or say that it cannot, and never change a switch it was not asked to |
+| M6 | An owner in the air is not standing on ground. Players fly, glide, ride and stand on roofs and scaffolds, and a friend who cannot follow there waits below. Status: Seen, 2026-12-05: beside an owner in creative flight the companion was put in mid-air, fell and died, 17 times in 2 minutes | Join, call it and let it come back from death while flying, on a roof edge and on a tower | Only ever arrive on ground it can stand on. If the owner cannot be reached on foot, wait at the nearest safe ground and say so |
 
 ### 3.11 When it goes wrong (X)
 
@@ -299,7 +304,7 @@ Two things follow at once:
 
 ## 9. House rules
 
-The owner's own way of playing. It overrides anything above. Eight rows are known, all from 2026-12-05. The rest are questions.
+The owner's own way of playing. It overrides anything above. Twelve rows are known, all from 2026-12-05. The rest are questions.
 
 | Subject | The owner's rule | Source |
 |---|---|---|
@@ -311,6 +316,10 @@ The owner's own way of playing. It overrides anything above. Eight rows are know
 | What to discern | "What you should be discerning is whether the structure is likely a structure that you shouldn't grief because somebody else has built it for a purpose." Not who placed a block: "the game doesn't record who placed the log, and even the player sees it that way" | Owner, 2026-12-05 |
 | Nuanced cases | "talking back to the player and going, are you sure we should do this? Because that's also appropriate in, you know, nuanced cases" | Owner, 2026-12-05 |
 | Looking | "you're not actually looking at the image and analyzing it the way a player would. You're looking at it from an acceptance testing point of view." | Owner, 2026-12-05 |
+| Where to test | The house at the world's spawn: "the spawn house has beds in it, and it has other random structures, and it basically has a smattering of all the things that you would need", so "if you're wanting to just do random environmental tests, that is a good space to do it" | Owner, 2026-12-05 |
+| Getting to the city | A rail leaves spawn: "it goes straight until it gets to a roundabout that I've already been experimenting with different types of switches for switching rails. And then it makes a 90-degree turn, and it is a straight run into the main metropolis that I've built" | Owner, 2026-12-05 |
+| Inside the walls | "Once you're inside the walls of the metropolis, it's fairly safe because I have a high density of golems, enclosed structures, and a fair amount of beds" | Owner, 2026-12-05 |
+| Beds and villagers | "if you're in a situation where you have villagers stealing beds, you can continue setting beds until the villagers have been satisfied, and then that way you have the open one for your testing crew". Some buildings in the city "aren't fully filled out yet", and beds may go there | Owner, 2026-12-05 |
 | Trees inside the wall | Open: may a companion fell any, or only outside? | |
 | Whom it defends | Open: villagers, pets, livestock, other players? | |
 | Chests | Open: which may it open, and may it put things away? | |
@@ -318,6 +327,8 @@ The owner's own way of playing. It overrides anything above. Eight rows are know
 | Floating crowns | Open: build up to them, or leave them and say so? | |
 | Night | Open: home by dusk, or stay out when told? | |
 | Chat | Open: how much may it say? | |
+
+**First visit, 2026-12-05.** Claude looked at the owner's world from the air, in creative flight, and walked nothing. The route is as the owner described it: a rail runs west from the spawn house past one small junction to a round plaza with a target-shaped hub, and from there a wide paved track runs north over a causeway into the city. Seen at the city's edge: a long glass-roofed rail hall, a very large glass-walled park, plazas, a row of planted trees along the track and a grove of cherry trees round a red building. Every tree seen inside the city reads as planted scenery (T3, V2). The walls, the golems, the beds and the villagers were not looked at.
 
 ## 10. Standards alignment
 
@@ -337,7 +348,8 @@ The owner's own way of playing. It overrides anything above. Eight rows are know
 ## 11. Keeping this file
 
 1. A heuristic keeps its ID. New ones go at the end of their group.
-2. Each has a status: **Estimate** (Claude's account, unchecked), **Owner** (the owner said so, with the date) or **Seen** (seen in a play session, with the session). At version 0.3 L2, L7 and V6 are Owner and the rest are Estimate.
+2. Each has a status: **Estimate** (Claude's account, unchecked), **Owner** (the owner said so, with the date) or **Seen** (seen in a play session, with the session). At version 0.4 L2, L7, L8, D5, N7, M5 and V6 are Owner, M6 is Seen and the rest are Estimate.
 3. A finding in a test plan cites the heuristic it breaks and its harm level.
 4. A heuristic that becomes a rule in code is linked from here to the rule and its check.
 5. When the owner corrects one, the owner's words are quoted in section 9 and the heuristic is changed to match.
+6. Whenever the owner describes how they play or how their world works, it is written in here in the same session, in their words, and turned into a heuristic if it is one. The owner, 2026-12-05: "these are the types of concepts ... that we're going to want to add into the player heuristics type of markdown notes for our auto mode that we're keeping. That way you can pick up these pieces of knowledge of how a player thinks as I'm describing them to you like this."
