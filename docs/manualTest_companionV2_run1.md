@@ -39,6 +39,13 @@ So, in a result from this way of running:
 - Ranger's position and what it wears are read with `/data get entity @e[type=minecraft:mannequin,limit=1,sort=nearest] Pos` (or `equipment`).
 - A furnace is set down empty with `/setblock <x> <y> <z> minecraft:furnace` and read with `/data get block <x> <y> <z> Items`. What Ranger's pack holds is counted by moving a stack to the player and reading the player's inventory.
 - One call to the tool lasts five minutes at most, so a long wait is split into waits of a minute or two.
+- To throw an item down, press the client's own drop key, which on the owner's client is the comma and not `Q`. Look down at about 60 degrees to land it one block ahead.
+- A tree is placed at fixed coordinates (`/place feature minecraft:oak 46 -60 20`) so that it can be tested and removed by command. `/execute if block 46 -56 20 minecraft:oak_log` tells an oak of 5 or more logs from one of 4: an oak of 4 has its leaves at head height, which hides the work and behaves differently (GTH-12). After a case, `/fill <corner> <corner> minecraft:air replace #minecraft:logs`, the same for `#minecraft:leaves` and `#minecraft:saplings`, and `/kill @e[type=minecraft:item,distance=..30]`. The count each `/fill` reports is how many blocks were still there.
+- Daylight lasts about ten minutes from `/time set 1000`, so the time is set again every few cases.
+- Stand more than a block from where drops land: a player in creative picks them up before Ranger does.
+- A bed is set by command just before it is used (`/setblock` for the head, then the foot), and the player stands within 3 blocks of its head. A bed left free for half a minute is taken by a villager.
+- `/companion mob zombie` puts the zombie 8 blocks ahead of where the player looks. It goes for a villager or a wandering trader before it goes for Ranger, so look away from them, and not at a spot under leaves.
+- With `/tick rate 5` the work is slow enough to see the tool in its hand and to read `equipment.mainhand` while it cuts.
 
 ## Named steps
 
@@ -530,312 +537,350 @@ Peaceful, creative, day. Ranger starts with no axe.
 
 ### Wood: before there is a tree
 
-- [ ] **GTH-17** No tree in range
-  - [ ] Start: any Ranger. Stand on open flat ground more than 12 blocks from any tree.
-  - [ ] `/companion gather wood 4`
-  - [ ] **Check:** a chat line says there is no tree it can cut within 12 blocks of you.
-  - [ ] **Check:** it stays with you.
+- [x] **GTH-17** No tree in range
+  - [x] Start: any Ranger. Stand on open flat ground more than 12 blocks from any tree.
+  - [x] `/companion gather wood 4`
+  - [x] **Check:** a chat line says there is no tree it can cut within 12 blocks of you.
+  - [x] **Check:** it stays with you.
+  - **Run 1, `29e5c8f`: pass.** On open ground: the chat read "Ranger has stopped gathering wood: there is no tree it can cut within 12 blocks of you. It picked up 0 logs." Its position was the same before and after.
 
-- [ ] **GTH-18** It leaves buildings alone
-  - [ ] Start: any Ranger. Open flat ground with no tree within 12 blocks.
-  - [ ] `/give @s oak_log 16`. Build a post of 3 oak logs on grass with no leaves, and beside it a wall of logs (for example 4 wide and 2 high).
-  - [ ] Stand beside them. `/companion gather wood 4`
-  - [ ] **Check:** it cuts neither the post nor the wall.
-  - [ ] **Check:** it says there is no tree.
+- [x] **GTH-18** It leaves buildings alone
+  - [x] Start: any Ranger. Open flat ground with no tree within 12 blocks.
+  - [x] `/give @s oak_log 16`. Build a post of 3 oak logs on grass with no leaves, and beside it a wall of logs (for example 4 wide and 2 high).
+  - [x] Stand beside them. `/companion gather wood 4`
+  - [x] **Check:** it cuts neither the post nor the wall.
+  - [x] **Check:** it says there is no tree.
+  - **Run 1, `29e5c8f`: pass.** The post and the wall set by command: the same line as GTH-17, and all 3 logs of the post and all 8 of the wall still stood (counted when they were removed).
 
 ### Run A: one oak by hand
 
 Set-up for the nine cases below. Each is something to watch in the same run; run it again for any you missed.
 
-- [ ] Fresh Ranger, so it has no axe and no sapling.
-- [ ] Plant an oak: `/place feature minecraft:oak ~4 ~ ~`. For GTH-12 the oak should have 4 logs, with leaves starting at head height; plant another if this one is taller.
-- [ ] Stand within 12 blocks of the oak, to one side of it. Start a recording if you want one.
-- [ ] `/companion gather wood 4`
+- [x] Fresh Ranger, so it has no axe and no sapling.
+- [x] Plant an oak: `/place feature minecraft:oak ~4 ~ ~`. For GTH-12 the oak should have 4 logs, with leaves starting at head height; plant another if this one is taller.
+- [x] Stand within 12 blocks of the oak, to one side of it. Start a recording if you want one.
+- [x] `/companion gather wood 4`
 
-- [ ] **GTH-01** The command starts it
-  - [ ] Start: Run A (Fresh Ranger with no axe and no sapling, an oak within 12 blocks of you, `/companion gather wood 4`).
-  - [ ] **Check:** a chat line says Ranger will gather 4 logs: "Ranger will gather 4 logs from trees within 12 blocks of you. It finishes the tree it starts and replants it. /companion follow calls it back."
-  - [ ] **Check:** Ranger walks to the nearest tree and stops beside the trunk.
+- [x] **GTH-01** The command starts it
+  - [x] Start: Run A (Fresh Ranger with no axe and no sapling, an oak within 12 blocks of you, `/companion gather wood 4`).
+  - [x] **Check:** a chat line says Ranger will gather 4 logs: "Ranger will gather 4 logs from trees within 12 blocks of you. It finishes the tree it starts and replants it. /companion follow calls it back."
+  - [x] **Check:** Ranger walks to the nearest tree and stops beside the trunk.
+  - **Run 1, `29e5c8f`: pass.** The chat line as expected; the server log has `going to the oak tree at 46 -60 20`. On an oak of 5 logs it stood 1.2 blocks from the middle of the trunk while it cut (position read by command). On an oak of 4 logs, whose leaves start at head height, it stops at the edge of the leaves: see GTH-12.
 
 - [ ] **GTH-02** It faces the log and swings
-  - [ ] Start: Run A (Fresh Ranger with no axe and no sapling, an oak within 12 blocks of you, `/companion gather wood 4`).
-  - [ ] Watch it cut, from the side.
-  - [ ] **Check:** its head and body turn to the log it is cutting.
-  - [ ] **Check:** it looks up for the higher logs.
+  - [x] Start: Run A (Fresh Ranger with no axe and no sapling, an oak within 12 blocks of you, `/companion gather wood 4`).
+  - [x] Watch it cut, from the side.
+  - [x] **Check:** its head and body turn to the log it is cutting.
+  - [x] **Check:** it looks up for the higher logs.
   - [ ] **Check:** its arm swings without a pause, as a player's does when mining.
+  - **Run 1, `29e5c8f`: partial.** Seen from the side on an oak of 5 logs: head and body were turned to the log in every still, the head tilted further up for each higher log, and the arm was in a different place in each still (down, forward, raised). Whether it swings without a pause cannot be told from stills.
 
-- [ ] **GTH-03** By hand without an axe
-  - [ ] Start: Run A (Fresh Ranger with no axe and no sapling, an oak within 12 blocks of you, `/companion gather wood 4`).
-  - [ ] Watch its hand, and time one log.
-  - [ ] **Check:** the sword leaves its hand while it cuts; the hand is empty.
-  - [ ] **Check:** one log takes about 3 seconds.
+- [x] **GTH-03** By hand without an axe
+  - [x] Start: Run A (Fresh Ranger with no axe and no sapling, an oak within 12 blocks of you, `/companion gather wood 4`).
+  - [x] Watch its hand, and time one log.
+  - [x] **Check:** the sword leaves its hand while it cuts; the hand is empty.
+  - [x] **Check:** one log takes about 3 seconds.
+  - **Run 1, `29e5c8f`: pass.** Its hand was empty in every still of one tree in which it could be seen, and `/data get entity ... equipment.mainhand` found nothing while it cut. The server log has `broke oak_log by hand in 61 ticks` for every log, 3 to 4 seconds from one to the next.
 
 - [ ] **GTH-05** Cracks, particles and sound
-  - [ ] Start: Run A (Fresh Ranger with no axe and no sapling, an oak within 12 blocks of you, `/companion gather wood 4`).
-  - [ ] Stand close and watch one log while it is cut by hand.
-  - [ ] **Check:** cracks spread over the log as on a block a player mines.
+  - [x] Start: Run A (Fresh Ranger with no axe and no sapling, an oak within 12 blocks of you, `/companion gather wood 4`).
+  - [x] Stand close and watch one log while it is cut by hand.
+  - [x] **Check:** cracks spread over the log as on a block a player mines.
   - [ ] **Check:** the log breaks with the usual particles and sound.
+  - **Run 1, `29e5c8f`: partial.** Seen from 4 blocks: cracks showed on the lowest log and on a higher one, and each broke into the usual particles. The sound was not checked. Claude sees a still every second or so, and hears nothing.
 
-- [ ] **GTH-06** Lowest log first
-  - [ ] Start: Run A (Fresh Ranger with no axe and no sapling, an oak within 12 blocks of you, `/companion gather wood 4`).
-  - [ ] Watch the order in which the logs go.
-  - [ ] **Check:** it cuts from the ground up.
+- [x] **GTH-06** Lowest log first
+  - [x] Start: Run A (Fresh Ranger with no axe and no sapling, an oak within 12 blocks of you, `/companion gather wood 4`).
+  - [x] Watch the order in which the logs go.
+  - [x] **Check:** it cuts from the ground up.
+  - **Run 1, `29e5c8f`: pass.** The log on the ground went first, then the second, then the ones in the leaves, with its head tilting higher each time.
 
 - [ ] **GTH-07** It picks the logs up
-  - [ ] Start: Run A (Fresh Ranger with no axe and no sapling, an oak within 12 blocks of you, `/companion gather wood 4`).
-  - [ ] Watch the dropped logs.
+  - [x] Start: Run A (Fresh Ranger with no axe and no sapling, an oak within 12 blocks of you, `/companion gather wood 4`).
+  - [x] Watch the dropped logs.
   - [ ] **Check:** the logs fly to Ranger as they do to a player.
-  - [ ] When it has finished: `/companion pack`
-  - [ ] **Check:** the logs are in its pack.
+  - [x] When it has finished: `/companion pack`
+  - [x] **Check:** the logs are in its pack.
+  - **Run 1, `29e5c8f`: partial.** The pack held the 4 oak logs it cut, counted by moving the stack to the player. The logs lay at the foot of the trunk while it cut and were gone afterwards; their flight to it was not caught in a still. On a low oak the logs were once left lying: issue 2.
 
 - [ ] **GTH-12** Leaves in the way
-  - [ ] Start: Run A with an oak whose leaves start at head height, a 4-log oak (Fresh Ranger with no axe and no sapling, that oak within 12 blocks of you, `/companion gather wood 4`).
-  - [ ] Watch how it gets to the trunk.
+  - [x] Start: Run A with an oak whose leaves start at head height, a 4-log oak (Fresh Ranger with no axe and no sapling, that oak within 12 blocks of you, `/companion gather wood 4`).
+  - [x] Watch how it gets to the trunk.
   - [ ] **Check:** it breaks the leaf in front of it and walks in to the trunk.
   - [ ] **Check:** it does the same to get to the dropped logs.
+  - **Run 1, `29e5c8f`: fail.** On an oak of 4 logs: it broke one leaf in front of it, then cut all 4 logs from the edge of the leaves, 2.8 blocks from the middle of the trunk (position read by command), and did not walk in to the trunk first. Afterwards it broke 2 leaves and walked in for the logs. In another run on a low oak it left all 4 logs lying. Issues 2 and 4.
 
-- [ ] **GTH-10** It breaks leaves for a sapling
-  - [ ] Start: Run A (Fresh Ranger with no axe and no sapling, an oak within 12 blocks of you, `/companion gather wood 4`).
-  - [ ] Watch what it does after the trunk is gone.
-  - [ ] **Check:** it breaks leaves near it, empty-handed, until a sapling drops, then plants it.
-  - [ ] **Check:** if no sapling drops, it stops when no leaf is in reach and plants nothing. Say which of the two you saw.
+- [x] **GTH-10** It breaks leaves for a sapling
+  - [x] Start: Run A (Fresh Ranger with no axe and no sapling, an oak within 12 blocks of you, `/companion gather wood 4`).
+  - [x] Watch what it does after the trunk is gone.
+  - [x] **Check:** it breaks leaves near it, empty-handed, until a sapling drops, then plants it.
+  - [x] **Check:** if no sapling drops, it stops when no leaf is in reach and plants nothing. Say which of the two you saw.
+  - **Run 1, `29e5c8f`: pass.** Both branches. With no sapling it broke 24 leaves by hand, its hand empty in the stills, picked up the sapling that dropped and planted it. In another run no sapling dropped: it broke leaves for 26 seconds, then the log has `no oak_sapling to replant` and nothing was planted.
 
-- [ ] **GTH-14** Gear back afterwards
-  - [ ] Start: Run A (Fresh Ranger with no axe and no sapling, an oak within 12 blocks of you, `/companion gather wood 4`).
-  - [ ] Watch its hand when it finishes.
-  - [ ] **Check:** it holds its sword again.
-  - [ ] **Check:** it follows you.
+- [x] **GTH-14** Gear back afterwards
+  - [x] Start: Run A (Fresh Ranger with no axe and no sapling, an oak within 12 blocks of you, `/companion gather wood 4`).
+  - [x] Watch its hand when it finishes.
+  - [x] **Check:** it holds its sword again.
+  - [x] **Check:** it follows you.
+  - **Run 1, `29e5c8f`: pass.** The sword was in its hand again in the next still, and it stood 2.7 blocks from the player.
 
 ### Run B: an axe and a sapling
 
 Set-up for the five cases below.
 
-- [ ] Fresh Ranger.
-- [ ] `/give @s iron_axe` and `/give @s oak_sapling 1`. Right-click Ranger, shift-click both, `Esc`.
+- [x] Fresh Ranger.
+- [x] `/give @s iron_axe` and `/give @s oak_sapling 1`. Right-click Ranger, shift-click both, `Esc`.
 - [ ] Press `F3`+`H` so that tooltips show durability. Open the pack, hover over the axe and note its durability.
-- [ ] Plant two oaks within 12 blocks of where you will stand: `/place feature minecraft:oak ~4 ~ ~`, take 6 steps sideways, and the same command again.
-- [ ] `/companion gather wood 8`
+- [x] Plant two oaks within 12 blocks of where you will stand: `/place feature minecraft:oak ~4 ~ ~`, take 6 steps sideways, and the same command again.
+- [x] `/companion gather wood 8`
 
-- [ ] **GTH-04** With an axe from its pack
-  - [ ] Start: Run B (Fresh Ranger with an iron axe and 1 oak sapling in its pack, two oaks within 12 blocks of you, `/companion gather wood 8`).
-  - [ ] Watch its hand, and time one log.
-  - [ ] **Check:** the axe shows in its hand while it cuts.
-  - [ ] **Check:** one log takes about half a second.
+- [x] **GTH-04** With an axe from its pack
+  - [x] Start: Run B (Fresh Ranger with an iron axe and 1 oak sapling in its pack, two oaks within 12 blocks of you, `/companion gather wood 8`).
+  - [x] Watch its hand, and time one log.
+  - [x] **Check:** the axe shows in its hand while it cuts.
+  - [x] **Check:** one log takes about half a second.
+  - **Run 1, `29e5c8f`: pass.** `equipment.mainhand` was the iron axe while it cut (read three times in two runs), the axe was seen raised in its hand in several stills, and the server log has `broke oak_log with iron_axe in 10 ticks` for every log.
 
-- [ ] **GTH-08** The axe wears
-  - [ ] Start: Run B, with the axe's durability noted before the command (Fresh Ranger with an iron axe and 1 oak sapling in its pack, `F3`+`H`, hover over the axe in the pack, two oaks within 12 blocks of you, `/companion gather wood 8`).
-  - [ ] When it has finished, open the pack and hover over the axe again. Count the logs it cut from the chat line or the pack.
-  - [ ] **Check:** after 8 logs it has lost 8 uses: one for each log cut.
+- [x] **GTH-08** The axe wears
+  - [x] Start: Run B, with the axe's durability noted before the command (Fresh Ranger with an iron axe and 1 oak sapling in its pack, `F3`+`H`, hover over the axe in the pack, two oaks within 12 blocks of you, `/companion gather wood 8`).
+  - [x] When it has finished, open the pack and hover over the axe again. Count the logs it cut from the chat line or the pack.
+  - [x] **Check:** after 8 logs it has lost 8 uses: one for each log cut.
+  - **Run 1, `29e5c8f`: pass.** The axe had `minecraft:damage` 9 after 9 logs, read with `/data get` after moving it to the player. Leaves broken by hand cost it nothing. `F3`+`H` was not pressed: the number was read by command instead of from the tooltip.
 
 - [ ] **GTH-09** It replants
-  - [ ] Start: Run B (Fresh Ranger with an iron axe and 1 oak sapling in its pack, two oaks within 12 blocks of you, `/companion gather wood 8`).
-  - [ ] Watch the spot where the first trunk stood when that oak is finished.
-  - [ ] **Check:** a sapling stands where the trunk was.
+  - [x] Start: Run B (Fresh Ranger with an iron axe and 1 oak sapling in its pack, two oaks within 12 blocks of you, `/companion gather wood 8`).
+  - [x] Watch the spot where the first trunk stood when that oak is finished.
+  - [x] **Check:** a sapling stands where the trunk was.
   - [ ] **Check:** its arm swings and the planting sound plays.
+  - **Run 1, `29e5c8f`: partial.** A sapling stood at the foot of both oaks (`/execute if block` passed for each), and the server log has `replanted oak_sapling at` for both. The arm swing and the sound were not checked. Claude sees a still every second or so, and hears nothing.
 
-- [ ] **GTH-11** It keeps the spare saplings and sticks
-  - [ ] Start: Run B has finished two trees (Fresh Ranger with an iron axe and 1 oak sapling in its pack, two oaks within 12 blocks of you, `/companion gather wood 8`, wait for the chat line).
-  - [ ] `/companion pack`
-  - [ ] **Check:** saplings beyond the one planted, and any sticks and apples it walked over, are in the pack.
+- [x] **GTH-11** It keeps the spare saplings and sticks
+  - [x] Start: Run B has finished two trees (Fresh Ranger with an iron axe and 1 oak sapling in its pack, two oaks within 12 blocks of you, `/companion gather wood 8`, wait for the chat line).
+  - [x] `/companion pack`
+  - [x] **Check:** saplings beyond the one planted, and any sticks and apples it walked over, are in the pack.
+  - **Run 1, `29e5c8f`: pass.** After two trees the pack held 9 logs and 1 stick, counted by moving them to the player. It began with 1 sapling, picked up 1 and planted 2, so none was spare. In the run by hand the pack also kept an apple and a stick it had walked over.
 
 - [ ] **GTH-30** A drop resting on a leaf
-  - [ ] Start: Run B, or any felled oak whose leaves are decaying (Fresh Ranger with an iron axe in its pack, an oak within 12 blocks of you, `/companion gather wood 8`).
-  - [ ] Watch the leaves after the trunk is gone: a sapling or stick often lands on a lower leaf.
+  - [x] Start: Run B, or any felled oak whose leaves are decaying (Fresh Ranger with an iron axe in its pack, an oak within 12 blocks of you, `/companion gather wood 8`).
+  - [x] Watch the leaves after the trunk is gone: a sapling or stick often lands on a lower leaf.
   - [ ] **Check:** it breaks the leaf under the drop, the drop falls, and it picks it up. This holds only for a leaf within its reach.
-  - [ ] If no drop landed on a leaf, say "not seen". That is not a fail.
+  - [x] If no drop landed on a leaf, say "not seen". That is not a fail.
+  - **Run 1, `29e5c8f`: partial.** Not seen on screen. The server log has the order once, in the run by hand: `left 1 oak_sapling it could not get to`, a leaf broken, `picked up 1 oak_sapling`.
 
 ### Wood: when it stops
 
-- [ ] **GTH-15** The count is reached
-  - [ ] Start: Fresh Ranger. Two oaks within 12 blocks of you, one nearer to Ranger than the other (`/place feature minecraft:oak ~4 ~ ~`, take 6 steps sideways, the same command again).
-  - [ ] `/companion gather wood 2`
-  - [ ] **Check:** it fells the whole nearer tree, not just 2 logs.
-  - [ ] **Check:** it leaves the other tree.
-  - [ ] **Check:** a chat line says it has the logs you asked for and how many it picked up.
+- [x] **GTH-15** The count is reached
+  - [x] Start: Fresh Ranger. Two oaks within 12 blocks of you, one nearer to Ranger than the other (`/place feature minecraft:oak ~4 ~ ~`, take 6 steps sideways, the same command again).
+  - [x] `/companion gather wood 2`
+  - [x] **Check:** it fells the whole nearer tree, not just 2 logs.
+  - [x] **Check:** it leaves the other tree.
+  - [x] **Check:** a chat line says it has the logs you asked for and how many it picked up.
+  - **Run 1, `29e5c8f`: pass.** Asked for 2, it felled the nearer oak, 5 logs, and the chat read "Ranger has stopped gathering wood: it has the logs you asked for. It picked up 5 logs." The other oak still stood.
 
-- [ ] **GTH-13** Logs it cannot reach stay
-  - [ ] Start: Fresh Ranger. No other tree within 12 blocks.
-  - [ ] `/place feature minecraft:spruce ~4 ~ ~`
-  - [ ] `/companion gather wood 20`
-  - [ ] **Check:** it cuts about the lowest 7 logs and leaves the rest hanging.
-  - [ ] **Check (Claude reads the log):** the log line says how many it left.
+- [x] **GTH-13** Logs it cannot reach stay
+  - [x] Start: Fresh Ranger. No other tree within 12 blocks.
+  - [x] `/place feature minecraft:spruce ~4 ~ ~`
+  - [x] `/companion gather wood 20`
+  - [x] **Check:** it cuts about the lowest 7 logs and leaves the rest hanging.
+  - [x] **Check (Claude reads the log):** the log line says how many it left.
+  - **Run 1, `29e5c8f`: pass.** On a spruce of 8 logs: the server log has `finished the spruce tree at 46 -60 20: cut 7 logs, left 1 out of reach`. The eighth log still stood (`/execute if block` passed for it and failed one higher). It also replanted the spruce from a sapling that dropped.
 
-- [ ] **GTH-26** Birch and spruce
-  - [ ] Start: Fresh Ranger. No other tree within 12 blocks.
-  - [ ] `/give @s birch_sapling 1` and `/give @s spruce_sapling 1`. Right-click Ranger, shift-click both, `Esc`.
-  - [ ] `/place feature minecraft:birch ~4 ~ ~`, take 6 steps sideways, `/place feature minecraft:spruce ~4 ~ ~`.
-  - [ ] `/companion gather wood 20`
-  - [ ] **Check:** each tree is felled as far as it can reach.
-  - [ ] **Check:** each is replanted with its own sapling.
+- [x] **GTH-26** Birch and spruce
+  - [x] Start: Fresh Ranger. No other tree within 12 blocks.
+  - [x] `/give @s birch_sapling 1` and `/give @s spruce_sapling 1`. Right-click Ranger, shift-click both, `Esc`.
+  - [x] `/place feature minecraft:birch ~4 ~ ~`, take 6 steps sideways, `/place feature minecraft:spruce ~4 ~ ~`.
+  - [x] `/companion gather wood 20`
+  - [x] **Check:** each tree is felled as far as it can reach.
+  - [x] **Check:** each is replanted with its own sapling.
+  - **Run 1, `29e5c8f`: pass.** A birch and a spruce sapling in the pack: the server log has `finished the birch tree ... cut 6 logs, left 0 out of reach` and `replanted birch_sapling`, then the same for the spruce with `replanted spruce_sapling`. `/execute if block` passed for each sapling.
 
-- [ ] **GTH-27** Bent and branched trunks
-  - [ ] Start: Fresh Ranger. No other tree within 12 blocks.
-  - [ ] `/place feature minecraft:acacia ~4 ~ ~`, take 8 steps sideways, `/place feature minecraft:fancy_oak ~4 ~ ~`.
-  - [ ] `/companion gather wood 20`
-  - [ ] **Check:** it takes the trunk, the bend, and the branches among the leaves.
-  - [ ] Changed in `64c1f4f`: a branch that leaves a straight trunk below the leaves stays. Not tried on a tree the game grew.
-  - [ ] Say what it leaves.
+- [x] **GTH-27** Bent and branched trunks
+  - [x] Start: Fresh Ranger. No other tree within 12 blocks.
+  - [x] `/place feature minecraft:acacia ~4 ~ ~`, take 8 steps sideways, `/place feature minecraft:fancy_oak ~4 ~ ~`.
+  - [x] `/companion gather wood 20`
+  - [x] **Check:** it takes the trunk, the bend, and the branches among the leaves.
+  - [x] Changed in `64c1f4f`: a branch that leaves a straight trunk below the leaves stays. Not tried on a tree the game grew.
+  - [x] Say what it leaves.
+  - **Run 1, `29e5c8f`: pass.** It left nothing. The acacia gave 9 logs with its bend, the fancy oak 9 with its branches, both with `left 0 out of reach`, and no log stood in either place afterwards (counted by command). Neither tree had a branch below its leaves, so that rule was not tried.
 
-- [ ] **GTH-28** A trunk four logs wide
-  - [ ] Start: Fresh Ranger. No other tree within 12 blocks.
-  - [ ] `/place feature minecraft:dark_oak ~4 ~ ~`. Fallback: four dark oak saplings in a square and bone meal.
-  - [ ] `/companion gather wood 20`
-  - [ ] Changed in `64c1f4f`, read from code and not tried: it now sees the four columns as four trees.
-  - [ ] **Check:** it fells what it can reach of all four columns, one after another.
-  - [ ] **Check:** it plants a sapling at each foot it has a sapling for. Say how many it planted, and whether they grow back as one tree.
+- [x] **GTH-28** A trunk four logs wide
+  - [x] Start: Fresh Ranger. No other tree within 12 blocks.
+  - [x] `/place feature minecraft:dark_oak ~4 ~ ~`. Fallback: four dark oak saplings in a square and bone meal.
+  - [x] `/companion gather wood 20`
+  - [x] Changed in `64c1f4f`, read from code and not tried: it now sees the four columns as four trees.
+  - [x] **Check:** it fells what it can reach of all four columns, one after another.
+  - [x] **Check:** it plants a sapling at each foot it has a sapling for. Say how many it planted, and whether they grow back as one tree.
+  - **Run 1, `29e5c8f`: pass.** It took the four feet as four trees, in two commands because the count of 20 was reached after two: 29 logs from the first foot (the crown joins the columns), then 3, 3 and 3. It planted 1 sapling, the only one it found, and logged `no dark_oak_sapling to replant` at the other three feet; one dark oak sapling does not grow back alone. 2 logs were left hanging and 1 lay on the ground at the end.
 
 - [ ] **GTH-31** Logs built against a tree stay
-  - [ ] Start: Fresh Ranger. No other tree within 12 blocks.
-  - [ ] `/place feature minecraft:oak ~4 ~ ~`
-  - [ ] `/give @s oak_log 6`. Build a wall of oak logs 3 long and 2 high, starting against the foot of the trunk and running away from it.
-  - [ ] `/companion gather wood 20`
-  - [ ] **Check:** it fells the tree.
+  - [x] Start: Fresh Ranger. No other tree within 12 blocks.
+  - [x] `/place feature minecraft:oak ~4 ~ ~`
+  - [x] `/give @s oak_log 6`. Build a wall of oak logs 3 long and 2 high, starting against the foot of the trunk and running away from it.
+  - [x] `/companion gather wood 20`
+  - [x] **Check:** it fells the tree.
   - [ ] **Check:** every log of the wall still stands.
-  - [ ] Known limit: logs built in among the leaves still count as tree.
+  - [x] Known limit: logs built in among the leaves still count as tree.
+  - **Run 1, `29e5c8f`: fail.** The wall set by command, run twice. Beside an oak of 6 logs it cut 4 of the 6 wall logs and planted a sapling at the far end of the wall. Beside an oak of 5 logs it cut all 6. Both trees were felled. Issue 1.
 
 - [ ] **GTH-29** Logs first, and a drop it cannot get to
-  - [ ] Start: Fresh Ranger. Plant an oak: `/place feature minecraft:oak ~4 ~ ~`.
-  - [ ] Dig a hole one block wide and two blocks deep beside the tree.
-  - [ ] `/give @s stick 1`. Look down into the hole and throw the stick in (`Q`).
-  - [ ] `/companion gather wood 4`
+  - [x] Start: Fresh Ranger. Plant an oak: `/place feature minecraft:oak ~4 ~ ~`.
+  - [x] Dig a hole one block wide and two blocks deep beside the tree.
+  - [x] `/give @s stick 1`. Look down into the hole and throw the stick in (`Q`).
+  - [x] `/companion gather wood 4`
   - [ ] **Check:** it picks up every log.
   - [ ] **Check:** it tries for the stick for about 4 seconds, then leaves it.
-  - [ ] **Check:** the chat line counts all the logs.
+  - [x] **Check:** the chat line counts all the logs.
   - [ ] **Check (Claude reads the log):** the log says `left 1 stick it could not get to`.
+  - **Run 1, `29e5c8f`: fail.** The stick thrown into the hole with the drop key. On an oak of 4 logs it cut 4 and picked up none: the chat read "It picked up 0 logs. It cut 4 more that it had to leave lying." and the logs lay at the foot of the trunk. On an oak of 6 logs it picked up and counted all 6. In neither run does the log have a line about the stick, and the stick was still in the hole. Issues 2 and 3.
 
 - [ ] **GTH-32** It takes what you throw down and leaves what another player throws
-  - [ ] Start: Fresh Ranger. Plant an oak: `/place feature minecraft:oak ~4 ~ ~`.
-  - [ ] `/give @s stick 1`. Throw it on the ground beside the tree (`Q`).
-  - [ ] `/companion gather wood 2`
-  - [ ] **Check:** it picks up your stick: it is in the pack afterwards.
+  - [x] Start: Fresh Ranger. Plant an oak: `/place feature minecraft:oak ~4 ~ ~`.
+  - [x] `/give @s stick 1`. Throw it on the ground beside the tree (`Q`).
+  - [x] `/companion gather wood 2`
+  - [x] **Check:** it picks up your stick: it is in the pack afterwards.
   - [ ] The second half needs a second player. They stand beside the tree and throw spruce logs down before the command.
   - [ ] **Check:** the other player's logs stay on the ground.
   - [ ] **Check:** the chat line does not count them.
-  - [ ] With one account, say "second half not run". That is not a fail.
+  - [x] With one account, say "second half not run". That is not a fail.
+  - **Run 1, `29e5c8f`: partial.** First half only: the stick thrown with the drop key lay 3 blocks from the trunk, the server log has `picked up 1 stick` in the second the last log was picked up, and the spot was empty afterwards. The second half was not run: one account.
 
-- [ ] **GTH-19** You walk away
-  - [ ] Start: Fresh Ranger with no axe (added: by hand a tree takes long enough to walk away from). Plant an oak: `/place feature minecraft:oak ~4 ~ ~`.
-  - [ ] `/companion gather wood 4`
-  - [ ] While it cuts, walk more than 16 blocks from it.
-  - [ ] **Check:** it stops.
-  - [ ] **Check:** a chat line says you are more than 16 blocks away, and how many logs it cut and had to leave lying.
-  - [ ] **Check:** it comes after you.
+- [x] **GTH-19** You walk away
+  - [x] Start: Fresh Ranger with no axe (added: by hand a tree takes long enough to walk away from). Plant an oak: `/place feature minecraft:oak ~4 ~ ~`.
+  - [x] `/companion gather wood 4`
+  - [x] While it cuts, walk more than 16 blocks from it.
+  - [x] **Check:** it stops.
+  - [x] **Check:** a chat line says you are more than 16 blocks away, and how many logs it cut and had to leave lying.
+  - [x] **Check:** it comes after you.
+  - **Run 1, `29e5c8f`: pass.** The player moved 26 blocks away by `/tp`: the chat read "Ranger has stopped gathering wood: you are more than 16 blocks away. It picked up 2 logs." No log lay on the ground in this run, so the line had nothing to say about logs left lying. It stood 2 blocks from the player 13 seconds later.
 
-- [ ] **GTH-20** A new order calls it off
-  - [ ] Start: Fresh Ranger with no axe. Plant an oak: `/place feature minecraft:oak ~4 ~ ~`.
-  - [ ] `/companion gather wood 4`
-  - [ ] While it cuts: `/companion follow`
-  - [ ] **Check:** it stops at once.
-  - [ ] **Check:** it holds its sword again and follows.
-  - [ ] **Check (Claude reads the log):** the log says `errand ended early: gather wood`.
+- [x] **GTH-20** A new order calls it off
+  - [x] Start: Fresh Ranger with no axe. Plant an oak: `/place feature minecraft:oak ~4 ~ ~`.
+  - [x] `/companion gather wood 4`
+  - [x] While it cuts: `/companion follow`
+  - [x] **Check:** it stops at once.
+  - [x] **Check:** it holds its sword again and follows.
+  - [x] **Check (Claude reads the log):** the log says `errand ended early: gather wood`.
+  - **Run 1, `29e5c8f`: pass.** The server log has `errand ended early: gather wood` in the second the order was given, its hand held the sword 2 seconds later (read by command), and it stood 2.6 blocks from the player.
 
-- [ ] **GTH-21** A tree it cannot walk to
-  - [ ] Start: Fresh Ranger. Open flat ground.
-  - [ ] Untested helper for the walled tree; or build it by hand, a wall two blocks high all round one tree. Stand where the tree will go and run: `/fill ~-3 ~ ~-3 ~3 ~1 ~-3 minecraft:cobblestone`, `/fill ~-3 ~ ~3 ~3 ~1 ~3 minecraft:cobblestone`, `/fill ~-3 ~ ~-3 ~-3 ~1 ~3 minecraft:cobblestone`, `/fill ~3 ~ ~-3 ~3 ~1 ~3 minecraft:cobblestone`. Then `/place feature minecraft:oak ~ ~ ~` and fly out.
-  - [ ] Plant a second oak in the open, a few blocks outside the wall and farther from Ranger than the walled one: `/place feature minecraft:oak ~4 ~ ~`.
-  - [ ] Stand within 12 blocks of both. `/companion gather wood 4`
-  - [ ] **Check:** it tries for the walled tree for up to 10 seconds.
-  - [ ] **Check:** it goes to the other tree.
-  - [ ] **Check (Claude reads the log):** the log says `cannot get to the oak tree`.
+- [x] **GTH-21** A tree it cannot walk to
+  - [x] Start: Fresh Ranger. Open flat ground.
+  - [x] Untested helper for the walled tree; or build it by hand, a wall two blocks high all round one tree. Stand where the tree will go and run: `/fill ~-3 ~ ~-3 ~3 ~1 ~-3 minecraft:cobblestone`, `/fill ~-3 ~ ~3 ~3 ~1 ~3 minecraft:cobblestone`, `/fill ~-3 ~ ~-3 ~-3 ~1 ~3 minecraft:cobblestone`, `/fill ~3 ~ ~-3 ~3 ~1 ~3 minecraft:cobblestone`. Then `/place feature minecraft:oak ~ ~ ~` and fly out.
+  - [x] Plant a second oak in the open, a few blocks outside the wall and farther from Ranger than the walled one: `/place feature minecraft:oak ~4 ~ ~`.
+  - [x] Stand within 12 blocks of both. `/companion gather wood 4`
+  - [x] **Check:** it tries for the walled tree for up to 10 seconds.
+  - [x] **Check:** it goes to the other tree.
+  - [x] **Check (Claude reads the log):** the log says `cannot get to the oak tree`.
+  - **Run 1, `29e5c8f`: pass.** The wall set by command: it went to the walled oak and jumped at the wall, after 10 seconds the server log has `cannot get to the oak tree at 26 -60 20`, and it felled the oak in the open.
 
-- [ ] **GTH-16** The pack is full
-  - [ ] Start: Fresh Ranger. `/clear @s`.
-  - [ ] `/give @s cobblestone 2240`. Open the pack and shift-click each stack until no slot in the top four rows is free.
-  - [ ] Plant an oak: `/place feature minecraft:oak ~4 ~ ~`.
-  - [ ] `/companion gather wood 4`
-  - [ ] **Check:** it cuts nothing, or stops after the last log that fits.
-  - [ ] **Check:** a chat line says its pack is full.
-  - [ ] `/clear @s`.
+- [x] **GTH-16** The pack is full
+  - [x] Start: Fresh Ranger. `/clear @s`.
+  - [x] `/give @s cobblestone 2240`. Open the pack and shift-click each stack until no slot in the top four rows is free.
+  - [x] Plant an oak: `/place feature minecraft:oak ~4 ~ ~`.
+  - [x] `/companion gather wood 4`
+  - [x] **Check:** it cuts nothing, or stops after the last log that fits.
+  - [x] **Check:** a chat line says its pack is full.
+  - [x] `/clear @s`.
+  - **Run 1, `29e5c8f`: pass.** With 35 stacks of cobblestone and the bread in the pack: it cut nothing, and the chat read "Ranger has stopped gathering wood: its pack is full. It picked up 0 logs."
 
 ### Wood: interruptions
 
 - [ ] **GTH-22** A fight comes first
-  - [ ] Start: Fresh Ranger, creative. `/give @s iron_axe`, right-click Ranger, shift-click the axe, `Esc`.
-  - [ ] Added, for time: plant three oaks within 12 blocks (`/place feature minecraft:oak ~4 ~ ~` from three spots) and ask for 20 logs. With an axe one tree takes only a few seconds (estimate). By hand also works, but then there is no axe to put away.
-  - [ ] Added: run `/companion mob zombie` once beforehand and `/kill @e[type=minecraft:zombie]`, so that the command is in your chat history.
-  - [ ] `/companion gather wood 20`
-  - [ ] While it cuts: `/companion mob zombie`
+  - [x] Start: Fresh Ranger, creative. `/give @s iron_axe`, right-click Ranger, shift-click the axe, `Esc`.
+  - [x] Added, for time: plant three oaks within 12 blocks (`/place feature minecraft:oak ~4 ~ ~` from three spots) and ask for 20 logs. With an axe one tree takes only a few seconds (estimate). By hand also works, but then there is no axe to put away.
+  - [x] Added: run `/companion mob zombie` once beforehand and `/kill @e[type=minecraft:zombie]`, so that the command is in your chat history.
+  - [x] `/companion gather wood 20`
+  - [x] While it cuts: `/companion mob zombie`
   - [ ] **Check:** it puts the axe away.
-  - [ ] **Check:** it fights with its sword and shield.
-  - [ ] **Check:** then it walks back to the tree and goes on.
-  - [ ] `/difficulty peaceful`.
+  - [x] **Check:** it fights with its sword and shield.
+  - [x] **Check:** then it walks back to the tree and goes on.
+  - [x] `/difficulty peaceful`.
+  - **Run 1, `29e5c8f`: partial.** Four runs. In one the zombie reached it on its walk to the tree: it was seen with sword and shield, the server log has four strikes in a second, and it then felled the tree with the axe. In the three runs where the zombie came while it cut, the zombie was not after Ranger (it stood under the leaves, chased a wandering trader, or walked past), the log has no strike, and Ranger kept the axe in its hand. So the change from axe to sword in the middle of cutting was not seen.
 
 - [ ] **GTH-23** A meal comes first
-  - [ ] Start: Fresh Ranger with no axe and its 8 bread. Plant an oak: `/place feature minecraft:oak ~4 ~ ~`.
-  - [ ] Changed from the plan, same expectation. The plan says "hurt it by 11". On this build a meal needs a food level below 20, and on peaceful the food level stays at 20, so that no longer sets a meal off. This is inferred from the eating rule in the code and is unverified. Instead: `/difficulty easy`.
-  - [ ] `/companion gather wood 4`
-  - [ ] While it cuts: `/companion hunger 14`
-  - [ ] **Check:** it stops cutting and eats.
+  - [x] Start: Fresh Ranger with no axe and its 8 bread. Plant an oak: `/place feature minecraft:oak ~4 ~ ~`.
+  - [x] Changed from the plan, same expectation. The plan says "hurt it by 11". On this build a meal needs a food level below 20, and on peaceful the food level stays at 20, so that no longer sets a meal off. This is inferred from the eating rule in the code and is unverified. Instead: `/difficulty easy`.
+  - [x] `/companion gather wood 4`
+  - [x] While it cuts: `/companion hunger 14`
+  - [x] **Check:** it stops cutting and eats.
   - [ ] **Check:** the bread stays in its hand until each piece is eaten.
-  - [ ] **Check:** then it goes on cutting.
-  - [ ] `/difficulty peaceful`.
+  - [x] **Check:** then it goes on cutting.
+  - [x] `/difficulty peaceful`.
+  - **Run 1, `29e5c8f`: partial.** On easy with `/companion hunger 14`: the server log has `eating bread` in the second the command was given and `ate bread: food 19 of 20` a second later, then the other 3 logs. The bread in its hand was not seen: it was watched from behind.
 
-- [ ] **GTH-24** Your bedtime comes first
-  - [ ] Start: Fresh Ranger with no axe. Plant an oak: `/place feature minecraft:oak ~4 ~ ~`.
-  - [ ] `/give @s red_bed 1`. Place the bed within 16 blocks of the tree.
-  - [ ] `/time set night`
-  - [ ] `/companion gather wood 4`. When it has started on the tree, get into the bed.
-  - [ ] **Check:** it leaves the tree and goes to sleep as it does on any night.
-  - [ ] **Check:** in the morning it walks back and goes on.
-  - [ ] `/time set day` if it is not day.
+- [x] **GTH-24** Your bedtime comes first
+  - [x] Start: Fresh Ranger with no axe. Plant an oak: `/place feature minecraft:oak ~4 ~ ~`.
+  - [x] `/give @s red_bed 1`. Place the bed within 16 blocks of the tree.
+  - [x] `/time set night`
+  - [x] `/companion gather wood 4`. When it has started on the tree, get into the bed.
+  - [x] **Check:** it leaves the tree and goes to sleep as it does on any night.
+  - [x] **Check:** in the morning it walks back and goes on.
+  - [x] `/time set day` if it is not day.
+  - **Run 1, `29e5c8f`: pass.** In the second the player got into the bed the server log has `going to lie down by its owner's bed` and `asleep on the floor`; it was seen beside the bed. At morning `woke up`, the next log fell 4 seconds later, and it finished the oak. The bed was set by command just before use: a bed left free for half a minute was taken by a villager.
 
-- [ ] **GTH-25** Dying ends it
-  - [ ] Start: Fresh Ranger with no axe. Plant an oak: `/place feature minecraft:oak ~4 ~ ~`.
-  - [ ] `/companion gather wood 4`
-  - [ ] While it cuts: `/kill @e[type=minecraft:mannequin]`
-  - [ ] **Check:** it comes back after 5 seconds and follows you.
-  - [ ] **Check:** it does not go back to the tree.
+- [x] **GTH-25** Dying ends it
+  - [x] Start: Fresh Ranger with no axe. Plant an oak: `/place feature minecraft:oak ~4 ~ ~`.
+  - [x] `/companion gather wood 4`
+  - [x] While it cuts: `/kill @e[type=minecraft:mannequin]`
+  - [x] **Check:** it comes back after 5 seconds and follows you.
+  - [x] **Check:** it does not go back to the tree.
+  - **Run 1, `29e5c8f`: pass.** The server log has `killed`, then `body spawned` 5 seconds later. It stood 2 blocks from the player 16 and 32 seconds after, the log has no further `going to`, and the upper logs of the oak still stood.
 
 ### Crops
 
-- [ ] **HRV-01** The command starts it
-  - [ ] Start: Fresh Ranger. A field of 8 ripe wheat: stand on grass and run `/fill ~1 ~-1 ~ ~8 ~-1 ~ minecraft:farmland[moisture=7]`, then `/fill ~1 ~ ~ ~8 ~ ~ minecraft:wheat[age=7]` (untested helper; fallback a hoe, seeds and bone meal).
-  - [ ] Stand within 12 blocks of the wheat. `/companion gather crops 4`
-  - [ ] **Check:** a chat line says Ranger will harvest 4 ripe plants: "Ranger will harvest 4 ripe plants within 12 blocks of you. It plants each one again. /companion follow calls it back."
-  - [ ] **Check:** it walks to the nearest ripe plant.
+- [x] **HRV-01** The command starts it
+  - [x] Start: Fresh Ranger. A field of 8 ripe wheat: stand on grass and run `/fill ~1 ~-1 ~ ~8 ~-1 ~ minecraft:farmland[moisture=7]`, then `/fill ~1 ~ ~ ~8 ~ ~ minecraft:wheat[age=7]` (untested helper; fallback a hoe, seeds and bone meal).
+  - [x] Stand within 12 blocks of the wheat. `/companion gather crops 4`
+  - [x] **Check:** a chat line says Ranger will harvest 4 ripe plants: "Ranger will harvest 4 ripe plants within 12 blocks of you. It plants each one again. /companion follow calls it back."
+  - [x] **Check:** it walks to the nearest ripe plant.
+  - **Run 1, `29e5c8f`: pass.** The chat line as expected, and it walked to the plot nearest to it.
 
-- [ ] **HRV-02** Only ripe plants
-  - [ ] Start: Fresh Ranger. A row of ripe wheat and a row of half-grown wheat. Stand on grass and, without moving, run: `/fill ~1 ~-1 ~ ~8 ~-1 ~ minecraft:farmland[moisture=7]`, `/fill ~1 ~ ~ ~8 ~ ~ minecraft:wheat[age=7]`, `/fill ~1 ~-1 ~1 ~8 ~-1 ~1 minecraft:farmland[moisture=7]`, `/fill ~1 ~ ~1 ~8 ~ ~1 minecraft:wheat[age=3]` (untested helper).
-  - [ ] `/companion gather crops 16`
-  - [ ] **Check:** it harvests ripe plants only.
-  - [ ] **Check:** the half-grown ones are untouched.
+- [x] **HRV-02** Only ripe plants
+  - [x] Start: Fresh Ranger. A row of ripe wheat and a row of half-grown wheat. Stand on grass and, without moving, run: `/fill ~1 ~-1 ~ ~8 ~-1 ~ minecraft:farmland[moisture=7]`, `/fill ~1 ~ ~ ~8 ~ ~ minecraft:wheat[age=7]`, `/fill ~1 ~-1 ~1 ~8 ~-1 ~1 minecraft:farmland[moisture=7]`, `/fill ~1 ~ ~1 ~8 ~ ~1 minecraft:wheat[age=3]` (untested helper).
+  - [x] `/companion gather crops 16`
+  - [x] **Check:** it harvests ripe plants only.
+  - [x] **Check:** the half-grown ones are untouched.
+  - **Run 1, `29e5c8f`: pass.** Asked for 16, it harvested the 8 ripe plants and stopped with "there is no ripe crop within 12 blocks of you". All 8 half-grown plants were still at their stage (counted by command).
 
 - [ ] **HRV-03** It plants each plot again
-  - [ ] Start: Fresh Ranger. A field of 8 ripe wheat: stand on grass and run `/fill ~1 ~-1 ~ ~8 ~-1 ~ minecraft:farmland[moisture=7]`, then `/fill ~1 ~ ~ ~8 ~ ~ minecraft:wheat[age=7]`.
-  - [ ] `/companion gather crops 4`. Stand close and watch one plot after it is harvested.
+  - [x] Start: Fresh Ranger. A field of 8 ripe wheat: stand on grass and run `/fill ~1 ~-1 ~ ~8 ~-1 ~ minecraft:farmland[moisture=7]`, then `/fill ~1 ~ ~ ~8 ~ ~ minecraft:wheat[age=7]`.
+  - [x] `/companion gather crops 4`. Stand close and watch one plot after it is harvested.
   - [ ] **Check:** the wheat and seeds fly to it.
-  - [ ] **Check:** then a new sprout stands on the plot.
+  - [x] **Check:** then a new sprout stands on the plot.
   - [ ] **Check:** with an arm swing and the planting sound.
+  - **Run 1, `29e5c8f`: partial.** A sprout stood on each harvested plot in the stills, and the server log has `picked up 1 wheat`, the seeds and `replanted the wheat at` for each. Its arm was raised in one still. The flight of the drops and the sound were not checked. Claude sees a still every second or so, and hears nothing.
 
-- [ ] **HRV-04** The field is not trampled
-  - [ ] Start: Fresh Ranger. A field of 8 ripe wheat: stand on grass and run `/fill ~1 ~-1 ~ ~8 ~-1 ~ minecraft:farmland[moisture=7]`, then `/fill ~1 ~ ~ ~8 ~ ~ minecraft:wheat[age=7]`.
-  - [ ] `/companion gather crops 8`. Wait until it has harvested all 8.
-  - [ ] Look at the farmland.
-  - [ ] **Check:** every plot is still farmland.
+- [x] **HRV-04** The field is not trampled
+  - [x] Start: Fresh Ranger. A field of 8 ripe wheat: stand on grass and run `/fill ~1 ~-1 ~ ~8 ~-1 ~ minecraft:farmland[moisture=7]`, then `/fill ~1 ~ ~ ~8 ~ ~ minecraft:wheat[age=7]`.
+  - [x] `/companion gather crops 8`. Wait until it has harvested all 8.
+  - [x] Look at the farmland.
+  - [x] **Check:** every plot is still farmland.
+  - **Run 1, `29e5c8f`: pass.** After 8 plants all 8 plots were still farmland and all 8 had a sprout (counted by command).
 
-- [ ] **HRV-05** Carrots, potatoes and beetroot
-  - [ ] Start: Fresh Ranger. Three ripe rows. Stand on grass and, without moving, run: `/fill ~1 ~-1 ~ ~8 ~-1 ~2 minecraft:farmland[moisture=7]`, `/fill ~1 ~ ~ ~8 ~ ~ minecraft:carrots[age=7]`, `/fill ~1 ~ ~1 ~8 ~ ~1 minecraft:potatoes[age=7]`, `/fill ~1 ~ ~2 ~8 ~ ~2 minecraft:beetroots[age=3]` (untested helper; fallback a village farm, or plant them and use bone meal).
-  - [ ] `/companion gather crops 24`
-  - [ ] **Check:** each kind is harvested when ripe.
-  - [ ] **Check:** each plot is planted again from what dropped.
+- [x] **HRV-05** Carrots, potatoes and beetroot
+  - [x] Start: Fresh Ranger. Three ripe rows. Stand on grass and, without moving, run: `/fill ~1 ~-1 ~ ~8 ~-1 ~2 minecraft:farmland[moisture=7]`, `/fill ~1 ~ ~ ~8 ~ ~ minecraft:carrots[age=7]`, `/fill ~1 ~ ~1 ~8 ~ ~1 minecraft:potatoes[age=7]`, `/fill ~1 ~ ~2 ~8 ~ ~2 minecraft:beetroots[age=3]` (untested helper; fallback a village farm, or plant them and use bone meal).
+  - [x] `/companion gather crops 24`
+  - [x] **Check:** each kind is harvested when ripe.
+  - [x] **Check:** each plot is planted again from what dropped.
+  - **Run 1, `29e5c8f`: pass.** Three rows set by command: the server log has 8 beetroot, 8 potato and 8 carrot plants broken and a `replanted the ... at` line for each of the 24; three rows of sprouts were seen.
 
-- [ ] **HRV-06** It stops
-  - [ ] Start: Fresh Ranger. A field of 8 ripe wheat: stand on grass and run `/fill ~1 ~-1 ~ ~8 ~-1 ~ minecraft:farmland[moisture=7]`, then `/fill ~1 ~ ~ ~8 ~ ~ minecraft:wheat[age=7]`.
-  - [ ] More than are ripe: `/companion gather crops 20`
-  - [ ] **Check:** after the 8 ripe plants a chat line says there is no ripe crop within 12 blocks of you.
-  - [ ] Full pack: make the row ripe again with `/fill ~1 ~ ~ ~8 ~ ~ minecraft:wheat[age=7]` from the same spot. `/give @s cobblestone 2240`, open the pack, shift-click each stack until no slot in the top four rows is free. `/companion gather crops 4`
-  - [ ] **Check:** a chat line says its pack has no empty slot left.
-  - [ ] Walk away: Fresh Ranger, `/clear @s`. `/companion gather crops 8`, and while it harvests walk more than 16 blocks away.
-  - [ ] **Check:** a chat line says you are more than 16 blocks away.
+- [x] **HRV-06** It stops
+  - [x] Start: Fresh Ranger. A field of 8 ripe wheat: stand on grass and run `/fill ~1 ~-1 ~ ~8 ~-1 ~ minecraft:farmland[moisture=7]`, then `/fill ~1 ~ ~ ~8 ~ ~ minecraft:wheat[age=7]`.
+  - [x] More than are ripe: `/companion gather crops 20`
+  - [x] **Check:** after the 8 ripe plants a chat line says there is no ripe crop within 12 blocks of you.
+  - [x] Full pack: make the row ripe again with `/fill ~1 ~ ~ ~8 ~ ~ minecraft:wheat[age=7]` from the same spot. `/give @s cobblestone 2240`, open the pack, shift-click each stack until no slot in the top four rows is free. `/companion gather crops 4`
+  - [x] **Check:** a chat line says its pack has no empty slot left.
+  - [x] Walk away: Fresh Ranger, `/clear @s`. `/companion gather crops 8`, and while it harvests walk more than 16 blocks away.
+  - [x] **Check:** a chat line says you are more than 16 blocks away.
+  - **Run 1, `29e5c8f`: pass.** All three lines. "Ranger has stopped gathering crops: there is no ripe crop within 12 blocks of you. It harvested 8 plants." With the pack full: "... its pack has no empty slot left. It harvested 0 plants.", and all 8 plants still stood. With the player moved 25 blocks away by `/tp`: "... you are more than 16 blocks away. It harvested 4 plants."
 
-- [ ] **HRV-07** A fight comes first
-  - [ ] Start: Fresh Ranger, creative. A field of 8 ripe wheat: stand on grass and run `/fill ~1 ~-1 ~ ~8 ~-1 ~ minecraft:farmland[moisture=7]`, then `/fill ~1 ~ ~ ~8 ~ ~ minecraft:wheat[age=7]`.
-  - [ ] `/companion gather crops 8`
-  - [ ] While it harvests: `/companion mob zombie`
-  - [ ] **Check:** it fights.
-  - [ ] **Check:** then it goes back to the field.
-  - [ ] `/difficulty peaceful`.
-
+- [x] **HRV-07** A fight comes first
+  - [x] Start: Fresh Ranger, creative. A field of 8 ripe wheat: stand on grass and run `/fill ~1 ~-1 ~ ~8 ~-1 ~ minecraft:farmland[moisture=7]`, then `/fill ~1 ~ ~ ~8 ~ ~ minecraft:wheat[age=7]`.
+  - [x] `/companion gather crops 8`
+  - [x] While it harvests: `/companion mob zombie`
+  - [x] **Check:** it fights.
+  - [x] **Check:** then it goes back to the field.
+  - [x] `/difficulty peaceful`.
+  - **Run 1, `29e5c8f`: pass.** The server log has `opponent ZOMBIE at 2.3 blocks` after the third plant, four strikes in a second, `no opponent`, and then the other 13 plants. The zombie was seen beside it in the field.
 ## Part 5: hunger
 
 Leave peaceful first: on peaceful a food level never drops and refills by itself.
