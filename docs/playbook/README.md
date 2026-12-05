@@ -17,6 +17,31 @@ Status: **Proposed**, 2026-12-05, for the owner's decision. Labels as elsewhere:
 
 Disposition: **Adapt** the Scrum Guide (2020). Scrum has three accountabilities; here the Scrum Master's is split between two sessions, and the Developers are AI sessions with a human-shaped stance.
 
+```mermaid
+flowchart TB
+    PO["Owner<br/>Product Owner and mentor"]
+    RS["Review session<br/>Scrum Master: effectiveness<br/>technical program manager, architect"]
+    ORC["Orchestrator (ORC)<br/>Scrum Master: events<br/>Developers' lead"]
+    subgraph DEV["Developers: role cards"]
+        direction LR
+        RV["reviewer<br/>Sonnet"]
+        RF["refactorer<br/>Sonnet / Opus"]
+        TW["test writer<br/>Sonnet"]
+        DW["doc writer<br/>Sonnet"]
+        RE["researcher<br/>Sonnet"]
+        BU["builder<br/>Opus"]
+    end
+    CK["Checker<br/>Codex, read-only"]
+    PO -- "goal, order, decisions" --> ORC
+    ORC -- "briefs" --> DEV
+    DEV -- "reports" --> ORC
+    ORC -- "merged work" --> CK
+    CK -- "findings" --> ORC
+    RS -. "reviews, retrospectives,<br/>playbook changes" .-> ORC
+    RS -. "insights, questions" .-> PO
+    ORC -- "Increment, questions" --> PO
+```
+
 | Scrum accountability | Who | What they do here |
 |---|---|---|
 | Product Owner | The owner | Owns the Product Goal and the order of the Product Backlog. Decides scope, accepts Increments at Sprint Review, plays the game as the real tester. Decisions are recorded in their own words with a date. |
@@ -48,6 +73,20 @@ Fields the project needs before Sprint 1 (Proposed): **Sprint** (iteration), **T
 
 Disposition: **Adopt** the five Scrum events; **Adapt** their timing to an owner who works around a job and evenings.
 
+```mermaid
+flowchart LR
+    PB[("Product Backlog")] --> SP["Sprint Planning<br/>owner + ORC"]
+    SP --> SB[("Sprint Backlog<br/>+ Sprint Goal")]
+    SB --> WORK["The week's work<br/>dispatch, verify, merge"]
+    WORK --> DS["Daily Scrum<br/>ORC, written"]
+    DS --> WORK
+    WORK --> INC[("Increment<br/>main + test server")]
+    INC --> SR["Sprint Review<br/>owner plays it"]
+    SR --> RETRO["Retrospective<br/>review session"]
+    RETRO -- "actions, Kaizen changes" --> SP
+    SR -- "re-ordered" --> PB
+```
+
 | Event | When (Proposed) | Who | Output |
 |---|---|---|---|
 | Sprint | One week (Confirmed, owner 2026-12-05); start day Open | All | An Increment on `main` and on the test server |
@@ -60,16 +99,21 @@ Between events the review session can append a review entry to the day's file at
 
 ## 4. The flow of one backlog item
 
-```
-Owner orders the backlog
-  -> Planning: item enters the Sprint with a role card and size
-  -> Orchestrator writes the brief (Kaizen section 3) and dispatches by the card
-  -> Developer works in its own worktree, reports: branch, commit, evidence type, what was not seen
-  -> Orchestrator verifies (reads the diff, runs the checks, repeats varying checks)
-  -> Pull request; CI green; merge to main; test server redeployed
-  -> Orchestrator or owner runs the manual cases as a player, in a copy of a played world
-  -> Done only when the definition of done holds
-  -> Dispatch log row in Kaizen section 5
+```mermaid
+flowchart TD
+    A["Owner orders the backlog"] --> B["Sprint Planning: item gets<br/>a role card and a size"]
+    B --> C["ORC writes the brief<br/>Kaizen section 3"]
+    C --> D["Developer works in its own worktree"]
+    D --> E["Report: branch, commit,<br/>evidence type, what was not seen"]
+    E --> F{"ORC verifies:<br/>diff, checks, repeat runs"}
+    F -- "not yet" --> D
+    F -- "holds" --> G["Pull request, CI green,<br/>merge, test server redeployed"]
+    G --> H{"Manual cases<br/>played in a lived-in world"}
+    H -- "fails or partial" --> BUG["Bug on the board"]
+    BUG --> B
+    H -- "passes" --> I{"Definition of done?"}
+    I -- "no" --> D
+    I -- "yes" --> J["Done. Row in the dispatch log"]
 ```
 
 Functional escalation: a worker blocked on a decision sends one question to the orchestrator; the orchestrator asks the owner only for scope, policy or anything irreversible.
@@ -80,7 +124,11 @@ Functional escalation: a worker blocked on a decision sends one question to the 
 - **As a session** (for long builds that run their own server): start the session with the card's `model` and `effort`, in its own worktree, and make the brief's first line "Your role card is `.claude/agents/<name>.md`. Read it first."
 - A kind of work with no card goes to the orchestrator, which decides and adds a row to the Kaizen routing table (escalation, never a silent default).
 
-## 6. Standards alignment
+## 6. Where these notes go
+
+This folder, the role cards, the retrospectives and `CLAUDE.md` are working notes for Hallonia only. Lessons any project can use are copied to the owner's standards repository, `Tal-Kiraifayi/Claude`, at each Sprint Retrospective; at each LTS release the notes are left out of the release and archived there. [Decision 4](../decisions/0004-working-notes-live-here-until-a-release.md) has the diagram and the details.
+
+## 7. Standards alignment
 
 | Element | Standard and term | Disposition | Reason |
 |---|---|---|---|

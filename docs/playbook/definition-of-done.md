@@ -4,6 +4,16 @@ The Scrum commitment for the Increment. A backlog item is done when every line t
 
 Status: **Proposed**, 2026-12-05. Built from what the project already practises (Fact) plus the lessons of the first review ([retrospective 2026-12-05](../retrospectives/2026-12-05.md)).
 
+```mermaid
+flowchart LR
+    E["Every item:<br/>merged, CI green,<br/>evidence typed,<br/>nothing private"] --> C["Code:<br/>principles, core tests,<br/>checks 5 of 5,<br/>platform tags"]
+    C --> P["Player:<br/>pushed first, manual cases<br/>in a lived-in world,<br/>owner accepts"]
+    P --> D["Docs:<br/>links, statuses,<br/>playbook changes<br/>by their own PR"]
+    D --> DONE(("Done"))
+```
+
+Skip a gate that does not apply to the item, and say why in the pull request.
+
 ## Every item
 
 - [ ] Merged to `main` through a pull request, with CI green.

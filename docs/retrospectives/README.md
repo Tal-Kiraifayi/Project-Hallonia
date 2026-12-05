@@ -24,6 +24,31 @@ One file per day on which the team was reviewed, named by date: `YYYY-MM-DD.md` 
 - **Carrying forward:** each new file's first entry lists every action still Open from earlier files, by full ID, with its current status. That makes the newest file the whole open list.
 - **Public repository:** no personal data, local paths, private world or people's names, transcripts or secrets. Counts taken from transcripts are fine; their text is not.
 
+How the pieces relate:
+
+```mermaid
+flowchart LR
+    F["2026-12-05.md<br/>one file per day"] --> E1["E1 · review"]
+    F --> E2["E2 · design"]
+    E1 --> FI["Findings<br/>E1.F1 …"]
+    E1 --> RE["Recommendations<br/>E1.R1 …"]
+    E1 --> AC["Actions<br/>E1.A1 …"]
+    AC -- "still open" --> NEXT["Next day's file:<br/>first entry lists it again"]
+    RE -- "accepted" --> KZ["Kaizen lesson,<br/>playbook change, or ADR"]
+```
+
+An action's life:
+
+```mermaid
+stateDiagram-v2
+    [*] --> Open
+    Open --> Done: commit or pull request named
+    Open --> Dropped: reason recorded
+    Open --> Open: carried into the next day's file
+    Done --> [*]
+    Dropped --> [*]
+```
+
 ## Paging through the history
 
 ```powershell

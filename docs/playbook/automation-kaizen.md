@@ -23,6 +23,27 @@ How Hallonia's orchestrator dispatches work to cheaper models and to code, and w
 
 First row that matches wins. The role card holds the model, effort, tools and turn cap; this table says which card, and why. Effort "default" means unset.
 
+```mermaid
+flowchart TD
+    W["A piece of work"] --> Q1{"Fixed steps,<br/>same every time?"}
+    Q1 -- "yes" --> SC["Script, no model<br/>row 1"]
+    Q1 -- "no" --> Q2{"Read-only?"}
+    Q2 -- "yes" --> Q2b{"Code against principles,<br/>or facts from sources?"}
+    Q2b -- "code" --> RV["reviewer · Sonnet<br/>row 2"]
+    Q2b -- "facts" --> RE["researcher · Sonnet<br/>row 6"]
+    Q2 -- "no" --> Q3{"Behaviour must<br/>not change?"}
+    Q3 -- "yes" --> Q3b{"Needs design<br/>judgement?"}
+    Q3b -- "no" --> RF["refactorer · Sonnet<br/>row 3"]
+    Q3b -- "yes" --> RFO["refactorer · Opus<br/>row 7"]
+    Q3 -- "no" --> Q4{"Tests, docs,<br/>or behaviour?"}
+    Q4 -- "tests" --> TW["test writer · Sonnet<br/>row 4"]
+    Q4 -- "docs" --> DW["doc writer · Sonnet<br/>row 5"]
+    Q4 -- "behaviour or defect" --> BU["builder · Opus high<br/>rows 8, 9"]
+    Q4 -- "none of these" --> ESC["ORC decides,<br/>review session adds a row<br/>row 14"]
+```
+
+Testing as a player (row 11), planning (row 12) and review (row 13) stay with the orchestrator and the review session, not with workers.
+
 | # | Work shape | Role card | Model, effort | Status | Evidence |
 |---|---|---|---|---|---|
 | 1 | Fixed steps: build, deploy, restart a server, rebuild a test world, collect check results | None: a script | No model | Tested | `make-town-server.sh`, build stamp, CI |
@@ -71,6 +92,19 @@ Role card: the card's name and the routing row (section 2). The card sets model 
 ```
 
 ## 4. Lessons register
+
+A lesson's life, by the KCS Evolve Loop:
+
+```mermaid
+stateDiagram-v2
+    [*] --> Open: observed in a dispatch,<br/>a run or a review
+    Open --> Trial: countermeasure chosen
+    Trial --> Adopted: measure improved
+    Trial --> Open: did not help
+    Adopted --> Retired: no longer needed,<br/>reason recorded
+    Adopted --> Standards: not Hallonia-specific,<br/>copied to the standards repo
+    Retired --> [*]
+```
 
 | ID | Date | Observed | Cause | Countermeasure | Status |
 |---|---|---|---|---|---|
