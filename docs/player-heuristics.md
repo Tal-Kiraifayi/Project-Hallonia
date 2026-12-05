@@ -4,7 +4,7 @@ Rules of thumb for judging a companion as a player would, and for setting up tes
 
 - **Asked for by the owner on 2026-12-05,** after run 1 of the gathering plan: "create a markdown file for yourself of a testing instruction set of heuristics that you develop to compare how actual players would be doing this, because this will also be the foundation for the heuristics that we'll have to have when we have you developed into a feature where you're basically running a session of full driving like you're a player companion." The same day: "you're manifesting the bare items to test without actually considering the way a player or the mobs would actually be interacting with things."
 - **Read it:** before writing or running a manual case, and before designing any companion behaviour.
-- **Version:** 0.5, 2026-12-05. Every heuristic is at status Estimate unless marked otherwise (section 11). L2, L7, L8, D5, N7, M5, T1, T2 and V6 are the owner's, and M6 was seen in play. Version 0.2 read L2 as "never break what a player placed"; the owner corrected that the same day, and 0.3 is the corrected reading.
+- **Version:** 0.6, 2026-12-05. Every heuristic is at status Estimate unless marked otherwise (section 11). L2, L7, L8, L9, D5, N7, M5, T1, T2, F2, V6, V8 and the animal group A1 to A4 are the owner's, and M6 was seen in play. Version 0.2 read L2 as "never break what a player placed"; the owner corrected that the same day, and 0.3 is the corrected reading.
 - **Where it comes from, said plainly:** Claude has not played. The habits here are its account of how the game is commonly played, from general knowledge, not measured and not yet checked by a player. Rules of the game (numbers, timings) are from general knowledge of vanilla Java and were not checked against the 26.3 source for this file: check one before a rule is built on it. The owner plays. Where the owner's way differs, the owner's way wins and is written into section 9.
 
 ## 1. The stance
@@ -51,6 +51,7 @@ Each has an ID so that a case, a finding or a rule can cite it. "Test" says how 
 | L7 | Care where a block comes from. Materials are taken from what is there to be used, not from a structure someone built for a purpose. The same block is a resource in a wood and a wall in a town: what tells them apart is what it is part of. Status: Owner, 2026-12-05 | Run every gathering case where the same block also stands in a build nearby | Decide what a block is part of before taking it. In a nuanced case, talk back: "are you sure we should do this?" |
 | L6 | Other creatures have their own business. Villagers own beds and job blocks, animals are penned, pets sit where they were told | Run the case with villagers, pets and livestock present | Take no villager's bed or job block, let no animal out, move no pet |
 | L8 | Villagers take any bed that stands free. A player who wants a bed of their own in a village does not fight them for it: they keep setting beds down until every villager has one, and the next bed stays free. Status: Owner, 2026-12-05 | Set a bed in a town and watch who takes it. Count beds against villagers | Never evict a villager. If its owner's party needs a bed and none is free, say so, or set more where there is room for them |
+| L9 | Harvest so that it grows back. What holds for a tree holds for every planted thing that is used up: take it, put back what makes the next one, then go to the next. Planted resources are never run down. Status: Owner, 2026-12-05 | After any harvest, count what was taken against what was put back | Finish each plot, tree or animal pen in a state that renews itself before moving on |
 
 ### 3.2 The day has a shape (D)
 
@@ -88,7 +89,7 @@ Each has an ID so that a case, a finding or a rule can cite it. "Test" says how 
 | ID | Heuristic | Test | Companion |
 |---|---|---|---|
 | F1 | Never trample. Walking on farmland is safe, jumping or dropping onto it turns it to dirt | Make it reach a field from above and across a ditch | Walk the paths. Never jump in a field |
-| F2 | Take only what is ripe, plant again at once, leave no bare plot | Stop it in the middle of a harvest | Finish the plot in hand before obeying a stop |
+| F2 | Take only what is ripe, plant again at once, leave no bare plot: the seed goes back before the next plant is touched. Status: Owner, 2026-12-05 | Stop it in the middle of a harvest | Finish the plot in hand before obeying a stop |
 | F3 | Close the gate | Use a fenced farm with animals next door | Go through gates, not over fences, and close them |
 | F4 | Some plants are cut, not dug up: take the melon and the pumpkin and leave the stem, leave the bottom block of sugar cane, bamboo, cactus and kelp, pick berries without breaking the bush | A farm with every kind | Know the way each kind is harvested |
 | F5 | A village field feeds the village, and its farmer works it too | Harvest beside a farmer villager | Share. Do not strip the field a village needs |
@@ -169,6 +170,18 @@ Added in 0.3 after the owner's correction: the companion, and Claude as tester, 
 | V5 | Purpose cuts both ways. A tree farm, a field, a quarry and a chest marked for sharing were built to be taken from | Run a case at something built for harvest | Ask what a thing is for, not only whether it was built |
 | V6 | Take the time. Nothing here is real-time play. A companion that looks for ten seconds and leaves the cabin standing is better than one that acts at once. Status: Owner, 2026-12-05 | One still gets full attention before the next command | Looking and reasoning come before speed. Speed is a later engine's job |
 | V7 | Say what you see before you act, in one line: "That is a house wall. I will take the oaks behind it." | Write the line in the notes. It makes the judgement checkable | Tell the owner its reading when the reading decides what it does |
+| V8 | Look as far as a player looks. A player is aware of at least a chunk, 16 blocks, all round at all times, and the owner looks about three chunks, 48 blocks, in every direction when choosing what to do. Twelve blocks is short-sighted. Status: Owner, 2026-12-05 | Ask for something that stands in plain view 20 to 40 blocks away | Notice everything within a chunk, and choose among what can be seen within three. If the thing is in sight but out of working range, say where it is |
+
+### 3.13 Farmed animals (A)
+
+Added in 0.6 from the owner's description. The companion cannot do any of this yet.
+
+| ID | Heuristic | Test | Companion |
+|---|---|---|---|
+| A1 | Animals kept in a paddock, or many of one kind together in one place, are being farmed. Status: Owner, 2026-12-05 | Point at a group of animals and say whether it is a herd someone keeps | Treat a herd as a planted resource (L9), not as wild game |
+| A2 | A small herd is not run down: with fewer than 10 to 20 animals, take no more than half. Status: Owner, 2026-12-05 | Count the herd before and after | Count first. Never take more than half of a herd under 20 |
+| A3 | Breed before culling: if there is food for them, feed the whole herd so that it mates, and only then take any. Status: Owner, 2026-12-05 | Give it the feed and see the order it works in | Feed every adult first when it has the food, then cull |
+| A4 | Never cull the young. Status: Owner, 2026-12-05 | A herd with young in it | Only adults are ever taken |
 
 ## 4. How to judge what was seen
 
@@ -190,7 +203,7 @@ Added in 0.3 after the owner's correction: the companion, and Claude as tester, 
 |---|---|
 | R1 | Start from what the player wants, not from the function. "Wood for a roof", not "gather wood 4". |
 | R2 | Use what is in the world. Record how each thing in the case came to be there: **found** (it was in the world), **made** (a player made it by playing), or **conjured** (set by command). A result on a conjured set-up says what the server does and nothing more. |
-| R3 | Survival, normal difficulty, on foot, unless the case says why not. |
+| R3 | A person testing plays in survival on the world's own difficulty, on foot. Claude's test instance stays on peaceful, by the owner's rule (section 9), until a companion has what it needs to be expected to survive; the case says so. |
 | R4 | Keep the companion. Cases run one after another in a session, with the pack, the hunger and the wear they leave. A fresh companion is for cases about a fresh companion. |
 | R5 | Let the world interfere and write it down. Never remove a mob, a villager or a block to make a case run. |
 | R6 | Vary what a player would vary: the kind and place of the tree, the time of day, the state of the tool, what is in the pack, what the owner is doing. |
@@ -200,6 +213,7 @@ Added in 0.3 after the owner's correction: the companion, and Claude as tester, 
 | R10 | Give each session a tour (below). |
 | R11 | A block set down only so that a test can break it is declared as that in the case, in so many words. Anything else that is placed is a build (L7), in a test as in play. |
 | R13 | Decide what the test is about before choosing how to supply it. A test of harvesting uses the real world, with the intention to maintain and replant. A test of materials and transactions (crafting, smelting, handing over) is supplied by command or from the creative inventory, and then the transaction is tried. Status: Owner, 2026-12-05 |
+| R14 | Every session leaves a record: a markdown file of what was tried and what came of it, with scaled-down stills, under `test-sessions/` at the top of the checkout. That folder is not in git, because a still shows the world and the player's name. The records are what the testing itself is reviewed and improved from. Status: Owner, 2026-12-05 |
 | R12 | Read every still as a player first and as evidence second: where am I, what is this place for, what here should not be touched, what would I do next. Write that reading down before any measurement (V1, V6, V7). |
 
 **Players (personas).**
@@ -305,7 +319,7 @@ Two things follow at once:
 
 ## 9. House rules
 
-The owner's own way of playing. It overrides anything above. Fifteen rows are known, all from 2026-12-05. The rest are questions.
+The owner's own way of playing. It overrides anything above. Twenty rows are known, all from 2026-12-05. The rest are questions.
 
 | Subject | The owner's rule | Source |
 |---|---|---|
@@ -321,9 +335,14 @@ The owner's own way of playing. It overrides anything above. Fifteen rows are kn
 | Getting to the city | A rail leaves spawn: "it goes straight until it gets to a roundabout that I've already been experimenting with different types of switches for switching rails. And then it makes a 90-degree turn, and it is a straight run into the main metropolis that I've built" | Owner, 2026-12-05 |
 | Inside the walls | "Once you're inside the walls of the metropolis, it's fairly safe because I have a high density of golems, enclosed structures, and a fair amount of beds" | Owner, 2026-12-05 |
 | Beds and villagers | "if you're in a situation where you have villagers stealing beds, you can continue setting beds until the villagers have been satisfied, and then that way you have the open one for your testing crew". Some buildings in the city "aren't fully filled out yet", and beds may go there | Owner, 2026-12-05 |
+| Difficulty for Claude's runs | "I play in actual survival as a fully featured player, human being in the loop, but for you, you're going to want to set your testing instance to peaceful until we actually have features where we can expect them to survive." Said after Claude had put the test server on normal | Owner, 2026-12-05 |
+| Records | "We should probably be keeping a series of markdown files of our testing and results, and probably just scaled down or smaller resolution of the PNGs that you're taking as screenshots. That way we can actually have a record of your testing data, and we can then improve and iterate your testing process and heuristics" | Owner, 2026-12-05 |
+| How far to look | "looking only 12 blocks forward is pretty myopic compared to how a player would be looking at the environment and choosing something ... We should probably be able to look at least one chunk all around us at all times and noticing what's around us. I would say that I even look as far out as about 3 chunks on average in all my directions." | Owner, 2026-12-05 |
+| Everything that is harvested | "the tree logic extends to the other harvestable consumables in the game. So for instance, if you're harvesting the wheat, you're going to then replant the seed before you move to the next one. That way you're making sure that you're leaving it to grow back, and we're not depleting the resources planted." | Owner, 2026-12-05 |
+| Farmed animals | "you'll usually see them in paddocks or in large numbers in certain areas. What I generally encourage is if there is less than 10 to 20 of them in that mob, that you don't deplete more than half of them, and that if you have the food for them to be fed to, you know, mate and make new ones, that you actually feed the entire population to do the mating before you do any culling, and that you avoid ever culling the young." | Owner, 2026-12-05 |
 | Planted trees | "if there are planted trees that you're taking down, the rule of thumb is that you will harvest the entire tree, not leave any hanging, and then when you gather the saplings from it, you would replant the sapling for the tree in the spot where the tree sapling originally grew from. And then you would move on." Enough trees taken that way give what is needed | Owner, 2026-12-05 |
 | Supplies in a test | "it is always okay to switch into creative mode, open your inventory, and you can generate directly into your inventory, or you can use the commands to add those items and quantities into your inventory directly as an op without moving modes. But if you're testing harvesting, definitely interact with the real world with the intention to maintain and replant". For materials and transactions: "use op commands to pre-supply yourself and then attempt the transaction" | Owner, 2026-12-05 |
-| Whom it defends | Open: villagers, pets, livestock, other players? | |
+| Whom it defends | Open (and not tested while Claude's runs are on peaceful): villagers, pets, livestock, other players? | |
 | Chests | Open: which may it open, and may it put things away? | |
 | Fuel | Open: what may it burn, and what never? | |
 | Floating crowns | Answered by the rule on planted trees: none is left hanging. How a companion reaches the top is not decided | Owner, 2026-12-05 |
@@ -352,7 +371,7 @@ The owner's own way of playing. It overrides anything above. Fifteen rows are kn
 ## 11. Keeping this file
 
 1. A heuristic keeps its ID. New ones go at the end of their group.
-2. Each has a status: **Estimate** (Claude's account, unchecked), **Owner** (the owner said so, with the date) or **Seen** (seen in a play session, with the session). At version 0.5 L2, L7, L8, D5, N7, M5, T1, T2, V6 and R13 are Owner, M6 is Seen and the rest are Estimate.
+2. Each has a status: **Estimate** (Claude's account, unchecked), **Owner** (the owner said so, with the date) or **Seen** (seen in a play session, with the session). At version 0.6 L2, L7, L8, L9, D5, N7, M5, T1, T2, F2, V6, V8, A1 to A4, R13 and R14 are Owner, M6 is Seen and the rest are Estimate.
 3. A finding in a test plan cites the heuristic it breaks and its harm level.
 4. A heuristic that becomes a rule in code is linked from here to the rule and its check.
 5. When the owner corrects one, the owner's words are quoted in section 9 and the heuristic is changed to match.
