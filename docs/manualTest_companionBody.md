@@ -13,12 +13,12 @@ Latest build with results from a person: `b2de009`. Current build: `7e4e5b3`, no
 
 | Result | Cases |
 |---|---|
-| Pass | 17 |
-| Partial | 6 |
+| Pass | 18 |
+| Partial | 7 |
 | Fail, open | 0 |
 | Fixed, needs retest | 5 |
 | Known gap | 1 |
-| Not run | 49 |
+| Not run | 47 |
 | **Total** | **78** |
 
 ## How to keep this file
@@ -70,8 +70,8 @@ Screenshots show the tester's player name, so they stay on the tester's machine 
 | SES-02 | Help on join | Read chat after joining | One message lists the `/companion` commands | | Pass | b2de009 | |
 | SES-03 | Leaving removes it | Disconnect, rejoin | No Ranger is left behind; rejoining gives a fresh one | B-01 | Partial | b2de009 | A fresh one on rejoin was seen. Nobody checked that the old body was gone. |
 | SES-04 | Not saved with the world | Stop the server with Ranger out, start it, join | Exactly one Ranger, the new one | B-01 | Not run | | The headless check `demo_body` shows the body is flagged as unsaved. |
-| SES-05 | It arrives on the ground | Fly 12 blocks up in creative, then `/companion fresh`. Also join while hovering | Ranger appears on the ground below you, unhurt, not in the air. Over lava or the void it does not appear and a chat line says it is waiting for ground | D-1b | Not run | | New in `d7a187d`. Backed by `demo_join_owner_in_air`, `demo_return_owner_in_air` and `demo_waits_for_ground`. Issue 4. |
-| SES-06 | A fresh companion without rejoining | Put things in its pack, set it an errand, then `/companion fresh` | A chat line says Ranger is as new and that what was in its pack is gone. It stands beside you with its starting kit, 8 bread and nothing else, following | | Not run | | New in `d7a187d`. Backed by `demo_fresh`. A test command, operators only. |
+| SES-05 | It arrives on the ground | Fly 12 blocks up in creative, then `/companion fresh`. Also join while hovering | Ranger appears on the ground below you, unhurt, not in the air. Over lava or the void it does not appear and a chat line says it is waiting for ground | D-1b | Partial | `cb52a1a` | Session D, on the played world: with the player 45 blocks up, `/companion fresh` put Ranger on the ground below (its height read by command), with no damage and no death in the log; the join itself was on the ground. Joining while hovering, the return after death and the wait over lava were not tried by a person. New in `d7a187d`. Backed by `demo_join_owner_in_air`, `demo_return_owner_in_air` and `demo_waits_for_ground`. Issue 4. |
+| SES-06 | A fresh companion without rejoining | Put things in its pack, set it an errand, then `/companion fresh` | A chat line says Ranger is as new and that what was in its pack is gone. It stands beside you with its starting kit, 8 bread and nothing else, following |  | Pass | `cb52a1a` | Session D, on the played world: the reply as expected, the server log has `made fresh`, and its pack went from bread, birch logs, wheat and seeds to the bread alone (two stills). Run twice in one login. New in `d7a187d`. Backed by `demo_fresh`. A test command, operators only. |
 
 ### Appearance
 
