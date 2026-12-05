@@ -1,9 +1,14 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.Article;
+import dev.hallonia.spike.core.Compass;
 import dev.hallonia.spike.core.Plural;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.inventory.ItemStack;
@@ -11,14 +16,19 @@ import org.bukkit.inventory.ItemStack;
 /**
  * The errand "gather wood": fell trees near the owner until the pack holds the logs asked for.
  *
- * <p>One tree at a time, the nearest first. The companion walks to the trunk and breaks the logs it can
- * reach from the ground, lowest first, each in the time a player would need. It then picks up what fell,
- * and plants one sapling where the trunk stood. If it has no sapling of that tree it breaks leaves until
- * one drops. It keeps the other saplings, the sticks and whatever else it walked over: those are fuel.
+ * <p>One tree at a time, the nearest first, and only a tree it can take whole ({@link TreeChoice}): one
+ * with a log it cannot reach from the ground, or with something a player put on it, it leaves standing and
+ * tells its owner why, once. The companion walks to the trunk and breaks the logs, lowest first, each in the
+ * time a player would need. It then picks up what fell, and plants one sapling where the trunk stood. If it
+ * has no sapling of that tree it breaks leaves until one drops, then waits a while for the leaves it cannot
+ * reach to decay and drop one. It keeps the other saplings, the sticks and whatever else it walked over:
+ * those are fuel.
  *
  * <p>It finishes the tree it started, so it can come back with a few logs more than it was asked for.
  * It stops when it has the logs, when the pack cannot take another log, when no tree it can cut is left in
- * range, or when its owner has walked away. Logs above its reach stay where they are.
+ * range, or when its owner has walked away. With no tree in range it tells its owner where the nearest one
+ * it could cut is, if it sees one further off. Its last line to its owner also says how many logs it left
+ * standing in a tree it cut, and which tree it could not replant for want of a sapling.
  *
  * <p>Leaves in its way it breaks ({@link ThroughLeaves}). It fetches the logs before anything else that
  * fell, and leaves a drop it cannot get to ({@link TreeDrops}). When it stops it says how many of the logs it
@@ -53,7 +63,6 @@ final class GatherWood implements Errand {
 
     private enum Step { SEEK, APPROACH, WORK, COLLECT }
 
-    private static final double STAND_DISTANCE = 1.5;
     private static final GatherStop STOPPED = new GatherStop("gather", "gathering wood");
 
     private final int wanted;
@@ -63,6 +72,9 @@ final class GatherWood implements Errand {
     private final TreeDrops drops = new TreeDrops(hands, leaves);
     private final Felling felling = new Felling(hands, drops);
     private final Set<Block> skippedFeet = new HashSet<>();
+    /** Sentences for the owner's last line, about trees it could not finish as it should. */
+    private final List<String> notesForOwner = new ArrayList<>();
+    private int logsLeftStanding;
     private Step step = Step.SEEK;
     private Tree tree;
     private WalkToSpot walk;
@@ -102,13 +114,44 @@ final class GatherWood implements Errand {
     private boolean seek(Worker worker) {
         tree = Tree.nearest(worker.body().getLocation(), worker.owner().location(), WorkArea.SEARCH_RANGE, skippedFeet);
         if (tree == null) {
-            return stop(worker, Stop.NO_TREE);
+            return stop(worker, noTreeInRange(worker));
+        }
+        TreeChoice.Refusal refusal = TreeChoice.refusal(tree, worker.body().getEyeHeight());
+        if (refusal != null) {
+            leaveStanding(worker, refusal);
+            return true;
         }
         hands.newTree(tree);
+        felling.newTree();
         worker.say().accept("going to the " + tree.describe());
-        walk = new WalkToSpot(tree.standPoint(), STAND_DISTANCE, leaves);
+        walk = new WalkToSpot(tree.standPoint(), Tree.STAND_DISTANCE, leaves);
         go(Step.APPROACH);
         return true;
+    }
+
+    /** A tree it may not take is skipped for the rest of the errand, so its owner hears of it once. */
+    private void leaveStanding(Worker worker, TreeChoice.Refusal why) {
+        worker.say().accept("left the " + tree.describe() + " standing: " + why.forLog());
+        worker.owner().tell(DemoCompanion.NAME + " left the " + tree.describeForOwner() + " standing: " + why.forOwner() + ".");
+        skippedFeet.add(tree.foot());
+        tree = null;
+    }
+
+    /** No tree to take in range: the owner also hears where the nearest one it could take is, if it sees one. */
+    private GatherStop.Reason noTreeInRange(Worker worker) {
+        Location owner = worker.owner().location();
+        double eyeHeight = worker.body().getEyeHeight();
+        Tree nearest = Tree.nearest(owner, owner, WorkArea.FAR_SIGHT, skippedFeet,
+                candidate -> TreeChoice.refusal(candidate, eyeHeight) == null);
+        if (nearest == null) {
+            return Stop.NO_TREE.reason;
+        }
+        Location foot = nearest.standPoint();
+        int blocks = (int) Math.round(FollowSteering.horizontalDistance(owner, foot));
+        String way = Compass.way(foot.getX() - owner.getX(), foot.getZ() - owner.getZ());
+        worker.say().accept("nearest tree it could cut: the " + nearest.describe() + ", " + blocks + " blocks " + way + " of its owner");
+        return Stop.NO_TREE.reason.and("The nearest it can see is " + Article.of(nearest.kindForOwner()) + " "
+                + blocks + " blocks to the " + way);
     }
 
     private boolean approach(Worker worker) {
@@ -165,6 +208,8 @@ final class GatherWood implements Errand {
         if (tree.footStands()) {
             skippedFeet.add(tree.foot());
         }
+        logsLeftStanding += logsLeftInTreeInHand();
+        tree = null;
         if (gathered() >= wanted) {
             return stop(worker, Stop.COUNT_REACHED);
         }
@@ -177,19 +222,42 @@ final class GatherWood implements Errand {
         Material sapling = tree.sapling();
         Block foot = tree.foot();
         String name = Toolbelt.name(new ItemStack(sapling));
-        worker.say().accept(switch (Planting.plant(worker, foot, sapling, sapling.createBlockData())) {
+        Planting.Result planted = Planting.plant(worker, foot, sapling, sapling.createBlockData());
+        worker.say().accept(switch (planted) {
             case NOTHING_TO_PLANT -> "no " + name + " to replant";
             case CANNOT_GROW_THERE -> "could not replant where the trunk stood";
             case PLANTED -> "replanted " + name + " at " + foot.getX() + " " + foot.getY() + " " + foot.getZ();
         });
+        if (planted == Planting.Result.NOTHING_TO_PLANT) {
+            notesForOwner.add("It could not replant the " + tree.describeForOwner() + ": no sapling fell.");
+        }
     }
 
     private boolean stop(Worker worker, Stop why) {
+        return stop(worker, why.reason);
+    }
+
+    private boolean stop(Worker worker, GatherStop.Reason why) {
         int logs = gathered();
         int left = Math.max(0, hands.cutInAll() - logs);
-        return STOPPED.report(worker, hands::pause, why.reason,
+        int standing = logsLeftStanding + logsLeftInTreeInHand();
+        List<String> forOwner = new ArrayList<>();
+        forOwner.add("It picked up " + Plural.of(logs, "log") + ".");
+        if (left > 0) {
+            forOwner.add("It cut " + left + " more that it had to leave lying.");
+        }
+        if (standing > 0) {
+            forOwner.add("It left " + Plural.of(standing, "log") + " standing in a tree it cut.");
+        }
+        forOwner.addAll(notesForOwner);
+        return STOPPED.report(worker, hands::pause, why,
                 Plural.of(logs, "log") + " gathered" + (left > 0 ? ", " + left + " left lying" : ""),
-                "It picked up " + Plural.of(logs, "log") + "." + (left > 0 ? " It cut " + left + " more that it had to leave lying." : ""));
+                String.join(" ", forOwner));
+    }
+
+    /** The logs still standing in the tree it is at, if it has cut any of that tree; 0 otherwise. */
+    private int logsLeftInTreeInHand() {
+        return tree != null && hands.cutFromTree() > 0 ? tree.logsStanding() : 0;
     }
 
     private int gathered() {

@@ -37,7 +37,7 @@ final class GatherCommand implements Subcommand {
         String within = " within " + (int) WorkArea.SEARCH_RANGE + " blocks of you. ";
         if (what.equals(WOOD)) {
             companion.start(new GatherWood(count));
-            tell(player, " will gather " + count + " logs from trees" + within + "It finishes the tree it starts and replants it.");
+            tell(player, " will gather " + count + " logs from trees" + within + "It takes only a tree it can take whole, and replants it.");
         } else {
             companion.start(new HarvestCrops(count));
             tell(player, " will harvest " + count + " ripe plants" + within + "It plants each one again.");

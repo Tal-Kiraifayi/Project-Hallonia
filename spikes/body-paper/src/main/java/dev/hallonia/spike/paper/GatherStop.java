@@ -9,6 +9,10 @@ import java.util.function.Consumer;
 final class GatherStop {
     /** Why it stopped: a few words for the log, and the same in a sentence for the owner. */
     record Reason(String forLog, String forOwner) {
+        /** The same reason, with one more sentence for the owner after it. */
+        Reason and(String sentence) {
+            return new Reason(forLog, forOwner + ". " + sentence);
+        }
     }
 
     /** The same for every gathering errand: it does not work further from its owner than the leash. */

@@ -4,11 +4,16 @@ import java.util.List;
 import org.bukkit.Location;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Item;
+import org.bukkit.inventory.ItemStack;
 
 /**
  * The work at the trunk, one tick at a time: the logs it can reach, lowest first, while the pack has room
  * for them; then what fell, once the last drop has landed; then a leaf at a time while it still needs a
- * sapling to replant; then the tree is done.
+ * sapling to replant; then, with no leaf left in reach, it waits at the stump for the leaves higher up to
+ * decay, fetching what falls, until it holds a sapling or a minute has gone; then the tree is done.
+ *
+ * <p>The minute is counted only while it waits at the stump: not while it fetches a drop, and not while a
+ * fight or a meal has paused the errand.
  */
 final class Felling {
     /** What the errand does after this tick. */
@@ -23,12 +28,22 @@ final class Felling {
         TREE_DONE
     }
 
+    /** How long it waits at the stump for a sapling to fall: a minute. */
+    static final int SAPLING_WAIT_TICKS = 1200;
+    private static final int TICKS_PER_SECOND = 20;
+
     private final TreeHands hands;
     private final TreeDrops drops;
+    private int waitedForSapling;
 
     Felling(TreeHands hands, TreeDrops drops) {
         this.hands = hands;
         this.drops = drops;
+    }
+
+    /** At a new tree it has not waited for a sapling yet. */
+    void newTree() {
+        waitedForSapling = 0;
     }
 
     /** Keeps hitting the block in hand, or chooses what to do next. */
@@ -58,12 +73,24 @@ final class Felling {
         if (log != null) {
             return Next.PACK_FULL;
         }
-        Block leaf = needsSapling(worker, tree) ? tree.leafInReach(eye) : null;
-        if (leaf == null) {
+        if (!needsSapling(worker, tree)) {
             return Next.TREE_DONE;
         }
-        hands.start(worker, leaf, false);
-        return Next.WORKING;
+        Block leaf = tree.leafInReach(eye);
+        if (leaf != null) {
+            hands.start(worker, leaf, false);
+            return Next.WORKING;
+        }
+        return waitForSapling(worker, tree) ? Next.WORKING : Next.TREE_DONE;
+    }
+
+    /** True while it stands at the stump for a sapling to fall, and has waited less than the time allowed. */
+    private boolean waitForSapling(Worker worker, Tree tree) {
+        if (waitedForSapling == 0) {
+            worker.say().accept("waiting up to " + SAPLING_WAIT_TICKS / TICKS_PER_SECOND + " seconds for "
+                    + Toolbelt.name(new ItemStack(tree.sapling())) + " to fall");
+        }
+        return waitedForSapling++ < SAPLING_WAIT_TICKS;
     }
 
     private static boolean needsSapling(Worker worker, Tree tree) {
