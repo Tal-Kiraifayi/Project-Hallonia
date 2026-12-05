@@ -3,7 +3,8 @@
 Throwaway code. It repeats the [NeoForge body spike](../body-neoforge/README.md) through the real Paper API, to answer one question: can a vanilla mannequin do what a Hallonia companion needs using only Paper's public API?
 
 - **Run on:** Paper 26.3 build 273 (stable), headless, 2026-12-02. Twelve runs, the last seven on 2026-12-03. Every check gave the same result on each run it was in, except the blaze (no hit landed in 2 runs of 12) and the vex (1 run of 12).
-- **Public API only:** `build.sh` compiles against the API libraries and not the server jar, so any use of server internals fails the build. It built clean.
+- **Public API only:** the Gradle build compiles against `paper-api` and not the server jar, so any use of server internals fails the build. It builds clean.
+- **Three layers, kept apart by the build:** `core` (rules with no game class, compiled with nothing on the classpath), the Paper adapter and demo (`src/main`), and the check harness with the plugin's entry point (`src/headless`). Why, and what is still to come: [decision 1](../../docs/decisions/0001-core-module-now-port-types-later.md).
 - **Not covered by the headless checks:** anything a person has to see (leg animation, arm swing, skin, inventory screen). Since run 12 the demo companion's own rules run headless with a stand-in owner (see [Demo companion with a stand-in owner](#demo-companion-with-a-stand-in-owner)), so what is left for a person is how it looks. The [visual demo](#visual-demo) is for that. The owner has looked (2026-12-03), and the results are kept in the [manual test plan](../../docs/manualTest_companionBody.md). Still open there: smoothness of movement, jumping, catch-up, fighting back, being punched, and the shield, eating, sleep, slime damage and safer return added on 2026-12-03.
 - **V2 behaviours (2026-12-04):** hunger, crafting and smelting, and gathering were built on the branch `feature/v2-behaviours`, merged into `main` the same day (pull request 1), and are Tested headless (61 checks, in [Hunger](#hunger), [Crafting and smelting](#crafting-and-smelting) and [Gathering](#gathering)). None of it has been seen in a client. Each has its own manual test plan: [hunger](../../docs/manualTest_companionHunger.md), [crafting](../../docs/manualTest_companionCrafting.md), [gathering](../../docs/manualTest_companionGathering.md).
 - **Version note:** the NeoForge spike ran on 26.1.2. The numbers still match to two decimal places.
@@ -14,10 +15,22 @@ Throwaway code. It repeats the [NeoForge body spike](../body-neoforge/README.md)
 2. In `server/`, run `java -Dpaperclip.patchonly=true -jar paper-26.3-273.jar` once. Paper downloads Mojang's 26.3 server jar and unpacks its libraries.
 3. Accept the Minecraft EULA: `eula=true` in `server/eula.txt`.
 4. Add the settings files listed below to `server/`.
-5. From Git Bash in this folder: `bash build.sh`.
-6. In `server/`: `java -Xmx2G -jar paper-26.3-273.jar --nogui`.
+5. From Git Bash in this folder: `./gradlew check headlessChecks`.
+
+That one command builds the three layers, runs the core's unit tests, puts the plugin in `server/plugins`, starts the server, and judges the run. It ends with `AS EXPECTED` and exit status 0 only if the results match [expected-results.tsv](expected-results.tsv): every check passes except the known gaps listed there, the known gaps still fail, and the number of checks is as listed. Anything else is listed under `FAILED:` and the command fails.
+
+| Command | What it does | Needs |
+|---|---|---|
+| `./gradlew check` | Builds the three layers and runs the core's unit tests | Java 25. No server. This is what CI runs. |
+| `./gradlew headlessChecks` | The above, then every check in a real server, judged | The `server/` folder from steps 1 to 4, and Python |
+| `./gradlew headlessChecks -PserverDir=<folder>` | The same against another server folder | A second server folder, see below |
+| `./gradlew jar installPlugin` | Builds the plugin and puts it in `server/plugins` without running anything | The server must not be running: Windows locks the jar |
+
+The server's own output of a headless run is in `build/headless-server.log`.
 
 **A second checkout.** In a git worktree, `bash copy-server.sh <an existing server folder> <port>` copies a working `server/` folder into it and gives it a port of its own. Builds and runs there then leave the first folder alone, so a demo server can stay up while the checks run elsewhere.
+
+**Other tests, no server needed:** `python ../test_check_results.py`, `python ../test_platform_notes.py`, and in `test-world/`, `python test_town_report.py` and `python test_town_datapack.py`.
 
 The server binds to `127.0.0.1:25598`, runs every check at once, writes `server/spike-results.tsv`, logs `SPIKE|...` lines and stops itself. One run takes about 30 seconds.
 
@@ -249,14 +262,14 @@ A second mode of the same plugin. Everyone who joins gets one companion, "Ranger
 
 ### How to run
 
-1. Build as above, and set `white-list=false` in `server/server.properties`. The server only listens on this machine.
+1. With the server stopped, `./gradlew jar installPlugin` (or the full `./gradlew check headlessChecks` in a second checkout first). Set `white-list=false` in `server/server.properties`. The server only listens on this machine.
 2. In `server/`, from PowerShell: `java -Xmx2G '-Dhallonia.spike.mode=demo' -jar paper-26.3-273.jar --nogui --world demo`. The quotes matter in PowerShell. `--world demo` keeps the demo out of the world the checks build their arenas in.
 3. In an unmodded Minecraft 26.3 client: Multiplayer, Direct Connection, `localhost:25598`.
 4. Type `stop` in the server window when done.
 
 **The world.** The demo runs in the [standard test world](test-world/README.md): flat ground, a yard at the spawn with a crafting table, a furnace, beds and trees, 13 trade buildings each with its villager, and a town. With the server stopped, `bash test-world/make-test-world.sh server` builds it, checks it and resets it; an older `demo` world is moved aside, not deleted.
 
-In demo mode the plugin makes everyone who joins an operator, so `/time set night` and `/gamemode creative` work. Do not copy that outside a throwaway local server.
+In demo mode the plugin makes everyone who joins an operator, so `/time set night` and `/gamemode creative` work. It does so only while `server-ip` keeps the server on this machine; with any other setting it logs a warning and makes nobody an operator.
 
 The demo world starts on peaceful difficulty every time the server starts, so nothing attacks while you look. `/companion mob <type>` switches it to easy, because peaceful removes monsters as they spawn. `/difficulty peaceful` clears them again, and `/difficulty normal` or `hard` are there for a harder fight.
 
