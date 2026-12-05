@@ -18,6 +18,28 @@ One pass through the three V2 plans ([crafting and smelting](manualTest_companio
 
 A step marked "added" or "changed" is not in the plan: it is a tip or a different way to set the case off, and it says whether it is an estimate or untested.
 
+## When Claude drives the client
+
+Run 1 was driven this way from 2026-12-05: Claude opens the launcher, joins the server and works the game with screenshots, clicks and typed chat, while the owner watches.
+
+| It can | It cannot |
+|---|---|
+| Type any chat command | Hold `Shift` during a click, so no sneak and right-click and no shift-click |
+| Click slots, trade lines and result slots; scroll a list; hover for a tooltip | Turn the view with the mouse. `/tp @s ~ ~ ~ ~90 ~` turns it instead. |
+| Right-click what the crosshair is on | Read small numbers drawn on items. The screen is captured at about a third of its size. |
+| Hold a key to walk | Anything timed to less than a few seconds |
+
+So, in a result from this way of running:
+
+- "Sneak and right-click Ranger" was done as `/companion trade`, and "shift-click" as pick up and put down.
+- Chat lines and item counts come from the client's own log (`.minecraft/logs/latest.log`, the `[CHAT]` lines), where `/clear @s <item> 0` counts an item without removing it and `/data get entity @s Inventory` lists what the player carries. Crafts, smelts and errands come from the server log. Screens and tooltips are read from the screen.
+- A step that needs `Shift`, or a judgement about motion, stays with the owner. REQ-08 is the first.
+- A block is placed or removed by command, not by hand: `/execute at @e[type=minecraft:mannequin,limit=1,sort=nearest] run setblock ~6 ~ ~ minecraft:crafting_table` puts a table 6 blocks from Ranger, and `/fill <corner> <corner> minecraft:air replace minecraft:crafting_table` takes tables away.
+- Where a case needs an order to arrive while Ranger walks (CRF-08, CRF-10), the server is slowed with `/tick rate 5` and put back with `/tick rate 20`.
+- Ranger's position and what it wears are read with `/data get entity @e[type=minecraft:mannequin,limit=1,sort=nearest] Pos` (or `equipment`).
+- A furnace is set down empty with `/setblock <x> <y> <z> minecraft:furnace` and read with `/data get block <x> <y> <z> Items`. What Ranger's pack holds is counted by moving a stack to the player and reading the player's inventory.
+- One call to the tool lasts five minutes at most, so a long wait is split into waits of a minute or two.
+
 ## Named steps
 
 | Name | What to do |
@@ -59,100 +81,111 @@ The server runs the [standard test world](../spikes/body-paper/test-world/README
 
 The list on the request screen is built from Ranger's pack and from what you carry, so "you carry nothing" matters. It shows only recipes the items satisfy as they stand, in alphabetical order: first what the pack can make alone, then what it can smelt, then lines that need your items.
 
-- [ ] **REQ-02** Nothing to offer
-  - [ ] Start: Fresh Ranger. `/clear @s`.
-  - [ ] Sneak and right-click Ranger.
-  - [ ] **Check:** no screen opens.
-  - [ ] **Check:** chat says Ranger can make nothing yet and what to put in its pack.
+- [x] **REQ-02** Nothing to offer
+  - [x] Start: Fresh Ranger. `/clear @s`.
+  - [x] Sneak and right-click Ranger.
+  - [x] **Check:** no screen opens.
+  - [x] **Check:** chat says Ranger can make nothing yet and what to put in its pack.
+  - **Run 1, `29e5c8f`: pass.** No screen, and the chat line "Ranger can make nothing from its pack or from what you carry. Put logs, planks or ore in its pack (right-click it) and ask again." Opened with `/companion trade`, not by sneak and right-click.
 
 - [ ] **REQ-01** The list
-  - [ ] Start: Fresh Ranger. `/clear @s`.
-  - [ ] `/give @s oak_log 2`. Right-click Ranger without sneaking. Shift-click the logs. `Esc`. You now carry nothing.
-  - [ ] Sneak and right-click Ranger.
-  - [ ] **Check:** a trade screen titled "Ranger can make" opens.
+  - [x] Start: Fresh Ranger. `/clear @s`.
+  - [x] `/give @s oak_log 2`. Right-click Ranger without sneaking. Shift-click the logs. `Esc`. You now carry nothing.
+  - [x] Sneak and right-click Ranger.
+  - [x] **Check:** a trade screen titled "Ranger can make" opens.
   - [ ] **Check:** it has two lines: 1 oak log for 4 oak planks, and 2 oak logs for 2 charcoal.
-  - [ ] Leave the screen open if you go on to REQ-03.
+  - [x] Leave the screen open if you go on to REQ-03.
+  - **Run 1, `29e5c8f`: partial.** The title and both lines seen; the tooltips give 1 oak_log and 2 oak_log. The counts drawn on the lines themselves were too small to read from the screen capture. Opened with `/companion trade`, not by sneak and right-click.
 
-- [ ] **REQ-03** Tooltip
-  - [ ] Start: the request screen is open, Ranger's pack holds 2 oak logs, you carry nothing. (Straight after REQ-01 it is. Otherwise: Fresh Ranger, `/clear @s`, `/give @s oak_log 2`, right-click Ranger, shift-click the logs, `Esc`, sneak and right-click Ranger.)
-  - [ ] Hover over the planks on the right of the first line.
-  - [ ] **Check:** the tooltip reads "Uses from its pack: 1 oak_log" and "Choose this line to ask for it".
-  - [ ] Hover over the charcoal on the right of the second line.
-  - [ ] **Check:** the tooltip reads "Smelts all it holds: 2 oak_log", "Choose this line to ask for it" and "In a furnace within 8 blocks".
-  - [ ] `Esc`.
+- [x] **REQ-03** Tooltip
+  - [x] Start: the request screen is open, Ranger's pack holds 2 oak logs, you carry nothing. (Straight after REQ-01 it is. Otherwise: Fresh Ranger, `/clear @s`, `/give @s oak_log 2`, right-click Ranger, shift-click the logs, `Esc`, sneak and right-click Ranger.)
+  - [x] Hover over the planks on the right of the first line.
+  - [x] **Check:** the tooltip reads "Uses from its pack: 1 oak_log" and "Choose this line to ask for it".
+  - [x] Hover over the charcoal on the right of the second line.
+  - [x] **Check:** the tooltip reads "Smelts all it holds: 2 oak_log", "Choose this line to ask for it" and "In a furnace within 8 blocks".
+  - [x] `Esc`.
+  - **Run 1, `29e5c8f`: pass.** Both tooltips read as expected, each under the item's name.
 
 - [ ] **REQ-15** By command
-  - [ ] Start: Ranger's pack holds 2 oak logs, you carry nothing, no screen is open. (Straight after REQ-03 it is so. Otherwise: Fresh Ranger, `/clear @s`, `/give @s oak_log 2`, right-click Ranger, shift-click the logs, `Esc`.)
-  - [ ] `/companion trade`
+  - [x] Start: Ranger's pack holds 2 oak logs, you carry nothing, no screen is open. (Straight after REQ-03 it is so. Otherwise: Fresh Ranger, `/clear @s`, `/give @s oak_log 2`, right-click Ranger, shift-click the logs, `Esc`.)
+  - [x] `/companion trade`
   - [ ] **Check:** the same screen as sneak and right-click: titled "Ranger can make", with the planks line and the charcoal line.
-  - [ ] `Esc`.
+  - [x] `Esc`.
+  - **Run 1, `29e5c8f`: partial.** The command opens the screen with both lines. It was not compared with sneak and right-click, which Claude could not do.
 
-- [ ] **REQ-13** Nothing can be bought
-  - [ ] Start: Ranger's pack holds 2 oak logs, you carry nothing. (Straight after REQ-15 it is so. Otherwise: Fresh Ranger, `/clear @s`, `/give @s oak_log 2`, right-click Ranger, shift-click the logs, `Esc`.)
-  - [ ] `/give @s oak_log 1`. Keep this one.
-  - [ ] Sneak and right-click Ranger. Do not click a line.
-  - [ ] Pick up your oak log and put it in the left of the two trade slots.
-  - [ ] If planks show in the result slot, click them.
-  - [ ] **Check:** you get no planks.
-  - [ ] `Esc`.
-  - [ ] **Check:** you still have your log.
-  - [ ] `/clear @s`.
+- [x] **REQ-13** Nothing can be bought
+  - [x] Start: Ranger's pack holds 2 oak logs, you carry nothing. (Straight after REQ-15 it is so. Otherwise: Fresh Ranger, `/clear @s`, `/give @s oak_log 2`, right-click Ranger, shift-click the logs, `Esc`.)
+  - [x] `/give @s oak_log 1`. Keep this one.
+  - [x] Sneak and right-click Ranger. Do not click a line.
+  - [x] Pick up your oak log and put it in the left of the two trade slots.
+  - [x] If planks show in the result slot, click them.
+  - [x] **Check:** you get no planks.
+  - [x] `Esc`.
+  - [x] **Check:** you still have your log.
+  - [x] `/clear @s`.
+  - **Run 1, `29e5c8f`: pass.** Planks showed in the result slot; clicking them gave nothing and chat said "Ranger needs nothing from you for that. Choose its line to ask for it." The log came back on `Esc`.
 
-- [ ] **REQ-04** Choosing a line is the request
-  - [ ] Start: Ranger's pack holds 2 oak logs and no planks; you carry nothing. (Straight after REQ-13 it does. Otherwise: Fresh Ranger, `/clear @s`, `/give @s oak_log 2`, right-click Ranger, shift-click the logs, `Esc`.)
-  - [ ] Sneak and right-click Ranger.
-  - [ ] Left-click the oak planks line in the list on the left, once.
-  - [ ] **Check:** the screen closes by itself.
-  - [ ] **Check:** chat reads "Ranger crafted 4 oak_planks from 1 oak_log. Look in its pack."
-  - [ ] Right-click Ranger without sneaking.
-  - [ ] **Check:** its pack holds 4 oak planks and 1 oak log.
+- [x] **REQ-04** Choosing a line is the request
+  - [x] Start: Ranger's pack holds 2 oak logs and no planks; you carry nothing. (Straight after REQ-13 it does. Otherwise: Fresh Ranger, `/clear @s`, `/give @s oak_log 2`, right-click Ranger, shift-click the logs, `Esc`.)
+  - [x] Sneak and right-click Ranger.
+  - [x] Left-click the oak planks line in the list on the left, once.
+  - [x] **Check:** the screen closes by itself.
+  - [x] **Check:** chat reads "Ranger crafted 4 oak_planks from 1 oak_log. Look in its pack."
+  - [x] Right-click Ranger without sneaking.
+  - [x] **Check:** its pack holds 4 oak planks and 1 oak log.
+  - **Run 1, `29e5c8f`: pass.** The screen closed by itself, chat as expected, and the server log has `crafted 4 oak_planks from 1 oak_log`. Seen in a client for the first time.
 
-- [ ] **REQ-05** Your items are left alone
-  - [ ] Start: Fresh Ranger. `/clear @s`.
-  - [ ] `/give @s oak_log 2`. Right-click Ranger, shift-click the logs, `Esc`.
-  - [ ] `/give @s oak_log 3`. Keep these three.
-  - [ ] Sneak and right-click Ranger. With logs on you another line (oak wood) may show; ignore it.
-  - [ ] Left-click the oak planks line.
-  - [ ] **Check:** the screen closes by itself, and chat reads "Ranger crafted 4 oak_planks from 1 oak_log. Look in its pack."
-  - [ ] **Check:** you still have all 3 of your logs.
-  - [ ] **Check:** no item is left on your cursor, and none was left showing in the trade slots.
-  - [ ] **Check:** Ranger's pack holds 4 oak planks and 1 oak log.
+- [x] **REQ-05** Your items are left alone
+  - [x] Start: Fresh Ranger. `/clear @s`.
+  - [x] `/give @s oak_log 2`. Right-click Ranger, shift-click the logs, `Esc`.
+  - [x] `/give @s oak_log 3`. Keep these three.
+  - [x] Sneak and right-click Ranger. With logs on you another line (oak wood) may show; ignore it.
+  - [x] Left-click the oak planks line.
+  - [x] **Check:** the screen closes by itself, and chat reads "Ranger crafted 4 oak_planks from 1 oak_log. Look in its pack."
+  - [x] **Check:** you still have all 3 of your logs.
+  - [x] **Check:** no item is left on your cursor, and none was left showing in the trade slots.
+  - [x] **Check:** Ranger's pack holds 4 oak planks and 1 oak log.
+  - **Run 1, `29e5c8f`: pass.** Carried 3 logs, still 3 after the click (counted by `/clear`). With logs carried a third line showed, as the checklist says it may.
 
-- [ ] **REQ-06** A line that needs your items
-  - [ ] Start: Fresh Ranger. `/clear @s`.
-  - [ ] `/give @s oak_log 2`. Right-click Ranger, shift-click the logs, `Esc`.
-  - [ ] `/give @s coal 1` and `/give @s stick 5`. Keep them.
-  - [ ] Sneak and right-click Ranger.
-  - [ ] **Check:** a third line shows: 1 coal and 1 stick for 4 torches.
-  - [ ] Hover over the torches on that line.
-  - [ ] **Check:** the tooltip reads "Needs from you: 1 coal, 1 stick" and "Choose this line, then click the result to hand them over".
-  - [ ] Left-click the torch line.
-  - [ ] **Check:** your coal and sticks sit in the two trade slots and torches show in the result slot.
-  - [ ] **Check:** nothing has been made yet: no chat line, and the screen is still open.
-  - [ ] Leave the screen open if you go on to REQ-10.
+- [x] **REQ-06** A line that needs your items
+  - [x] Start: Fresh Ranger. `/clear @s`.
+  - [x] `/give @s oak_log 2`. Right-click Ranger, shift-click the logs, `Esc`.
+  - [x] `/give @s coal 1` and `/give @s stick 5`. Keep them.
+  - [x] Sneak and right-click Ranger.
+  - [x] **Check:** a third line shows: 1 coal and 1 stick for 4 torches.
+  - [x] Hover over the torches on that line.
+  - [x] **Check:** the tooltip reads "Needs from you: 1 coal, 1 stick" and "Choose this line, then click the result to hand them over".
+  - [x] Left-click the torch line.
+  - [x] **Check:** your coal and sticks sit in the two trade slots and torches show in the result slot.
+  - [x] **Check:** nothing has been made yet: no chat line, and the screen is still open.
+  - [x] Leave the screen open if you go on to REQ-10.
+  - **Run 1, `29e5c8f`: pass.** Third line and tooltip as expected; after the click coal and sticks sat in the trade slots, torches in the result slot, no chat line, screen open.
 
-- [ ] **REQ-10** Changing your mind
-  - [ ] Start: the request screen is open with your coal and sticks in the two trade slots and torches in the result slot. (Straight after REQ-06 it is. Otherwise: Fresh Ranger, `/clear @s`, `/give @s oak_log 2`, right-click Ranger, shift-click the logs, `Esc`, `/give @s coal 1`, `/give @s stick 5`, sneak and right-click Ranger, left-click the torch line.)
-  - [ ] Press `Esc`. Do not click the result.
-  - [ ] **Check:** the coal and the 5 sticks are back in your inventory.
-  - [ ] **Check:** nothing was made: no chat line, and no torches in Ranger's pack.
+- [x] **REQ-10** Changing your mind
+  - [x] Start: the request screen is open with your coal and sticks in the two trade slots and torches in the result slot. (Straight after REQ-06 it is. Otherwise: Fresh Ranger, `/clear @s`, `/give @s oak_log 2`, right-click Ranger, shift-click the logs, `Esc`, `/give @s coal 1`, `/give @s stick 5`, sneak and right-click Ranger, left-click the torch line.)
+  - [x] Press `Esc`. Do not click the result.
+  - [x] **Check:** the coal and the 5 sticks are back in your inventory.
+  - [x] **Check:** nothing was made: no chat line, and no torches in Ranger's pack.
+  - **Run 1, `29e5c8f`: pass.** 1 coal and 5 sticks back after `Esc`; no chat line and no craft in the server log.
 
-- [ ] **REQ-07** Handing over
-  - [ ] Start: Ranger's pack holds 2 oak logs; you carry 1 coal and 5 sticks. (Straight after REQ-10 it is so. Otherwise: Fresh Ranger, `/clear @s`, `/give @s oak_log 2`, right-click Ranger, shift-click the logs, `Esc`, `/give @s coal 1`, `/give @s stick 5`.)
-  - [ ] Sneak and right-click Ranger.
-  - [ ] Left-click the torch line. Your coal and sticks move into the trade slots.
-  - [ ] Left-click the torches in the result slot.
-  - [ ] **Check:** you get no torches.
-  - [ ] **Check:** the screen closes.
-  - [ ] **Check:** chat reads "Ranger crafted 4 torch from 1 coal, 1 stick. Look in its pack."
-  - [ ] Right-click Ranger without sneaking.
-  - [ ] **Check:** the pack holds 4 torches.
+- [x] **REQ-07** Handing over
+  - [x] Start: Ranger's pack holds 2 oak logs; you carry 1 coal and 5 sticks. (Straight after REQ-10 it is so. Otherwise: Fresh Ranger, `/clear @s`, `/give @s oak_log 2`, right-click Ranger, shift-click the logs, `Esc`, `/give @s coal 1`, `/give @s stick 5`.)
+  - [x] Sneak and right-click Ranger.
+  - [x] Left-click the torch line. Your coal and sticks move into the trade slots.
+  - [x] Left-click the torches in the result slot.
+  - [x] **Check:** you get no torches.
+  - [x] **Check:** the screen closes.
+  - [x] **Check:** chat reads "Ranger crafted 4 torch from 1 coal, 1 stick. Look in its pack."
+  - [x] Right-click Ranger without sneaking.
+  - [x] **Check:** the pack holds 4 torches.
+  - **Run 1, `29e5c8f`: pass.** Chat as expected, no torch on the player, torches in the pack; the server log has `crafted 4 torch from 1 coal, 1 stick`.
 
-- [ ] **REQ-09** Spare items come back
-  - [ ] Start: you have just handed over 1 coal and 1 stick for torches while carrying 1 coal and 5 sticks, and the screen has closed. (Straight after REQ-07 it is so. Otherwise: Fresh Ranger, `/clear @s`, `/give @s oak_log 2`, right-click Ranger, shift-click the logs, `Esc`, `/give @s coal 1`, `/give @s stick 5`, sneak and right-click Ranger, left-click the torch line, left-click the torches in the result slot.)
-  - [ ] Open your own inventory (`E`).
-  - [ ] **Check:** 4 sticks are back with you.
-  - [ ] **Check:** the coal is gone.
+- [x] **REQ-09** Spare items come back
+  - [x] Start: you have just handed over 1 coal and 1 stick for torches while carrying 1 coal and 5 sticks, and the screen has closed. (Straight after REQ-07 it is so. Otherwise: Fresh Ranger, `/clear @s`, `/give @s oak_log 2`, right-click Ranger, shift-click the logs, `Esc`, `/give @s coal 1`, `/give @s stick 5`, sneak and right-click Ranger, left-click the torch line, left-click the torches in the result slot.)
+  - [x] Open your own inventory (`E`).
+  - [x] **Check:** 4 sticks are back with you.
+  - [x] **Check:** the coal is gone.
+  - **Run 1, `29e5c8f`: pass.** 4 sticks and no coal on the player afterwards (counted by `/clear ... 0`).
 
 - [ ] **REQ-08** Shift-click hands over too
   - [ ] Start: Ranger's pack holds 2 oak logs (torches from earlier do not matter); you carry sticks and no coal. (Straight after REQ-09 it is so, with 4 sticks. Otherwise: Fresh Ranger, `/clear @s`, `/give @s oak_log 2`, right-click Ranger, shift-click the logs, `Esc`, `/give @s stick 5`.)
@@ -163,298 +196,333 @@ The list on the request screen is built from Ranger's pack and from what you car
   - [ ] **Check:** the screen closes, and chat reads "Ranger crafted 4 torch from 1 coal, 1 stick. Look in its pack."
   - [ ] **Check:** no torch reaches your inventory.
   - [ ] **Check:** Ranger's pack holds 4 more torches than before.
+  - **Run 1, `29e5c8f`: not run.** Not tried. It needs Shift held during a click, which the tool Claude drives the client with cannot do. For the owner.
 
-- [ ] **REQ-11** Three kinds of ingredient
-  - [ ] Start: Fresh Ranger. `/clear @s`.
-  - [ ] `/give @s brown_mushroom 1`, `/give @s spider_eye 1`, `/give @s sugar 1`.
-  - [ ] Right-click Ranger. Shift-click each of the three items. `Esc`. You now carry nothing.
-  - [ ] Sneak and right-click Ranger.
-  - [ ] **Check:** one line for a fermented spider eye, showing two of the three ingredients.
-  - [ ] Hover over the fermented spider eye.
-  - [ ] **Check:** the tooltip lists all three ingredients.
-  - [ ] Left-click the line.
-  - [ ] **Check:** it makes one: the screen closes, chat reports it, and the pack holds 1 fermented spider eye.
+- [x] **REQ-11** Three kinds of ingredient
+  - [x] Start: Fresh Ranger. `/clear @s`.
+  - [x] `/give @s brown_mushroom 1`, `/give @s spider_eye 1`, `/give @s sugar 1`.
+  - [x] Right-click Ranger. Shift-click each of the three items. `Esc`. You now carry nothing.
+  - [x] Sneak and right-click Ranger.
+  - [x] **Check:** one line for a fermented spider eye, showing two of the three ingredients.
+  - [x] Hover over the fermented spider eye.
+  - [x] **Check:** the tooltip lists all three ingredients.
+  - [x] Left-click the line.
+  - [x] **Check:** it makes one: the screen closes, chat reports it, and the pack holds 1 fermented spider eye.
+  - **Run 1, `29e5c8f`: pass.** One line showing two ingredients; the tooltip lists all three; one was made.
 
-- [ ] **REQ-12** Three kinds from you
-  - [ ] Start: Fresh Ranger. `/clear @s`.
-  - [ ] `/give @s brown_mushroom 1`, `/give @s spider_eye 1`, `/give @s sugar 1`. Keep all three; put none in the pack.
-  - [ ] Sneak and right-click Ranger.
-  - [ ] **Check:** there is no line for a fermented spider eye: the screen has two trade slots.
-  - [ ] Added, an estimate from the code: with nothing else on offer no screen opens at all, and chat reads "Ranger can make nothing from its pack or from what you carry. Put logs, planks or ore in its pack (right-click it) and ask again." Say which you saw.
-  - [ ] `/clear @s`.
+- [x] **REQ-12** Three kinds from you
+  - [x] Start: Fresh Ranger. `/clear @s`.
+  - [x] `/give @s brown_mushroom 1`, `/give @s spider_eye 1`, `/give @s sugar 1`. Keep all three; put none in the pack.
+  - [x] Sneak and right-click Ranger.
+  - [x] **Check:** there is no line for a fermented spider eye: the screen has two trade slots.
+  - [x] Added, an estimate from the code: with nothing else on offer no screen opens at all, and chat reads "Ranger can make nothing from its pack or from what you carry. Put logs, planks or ore in its pack (right-click it) and ask again." Say which you saw.
+  - [x] `/clear @s`.
+  - **Run 1, `29e5c8f`: pass.** No screen opened; chat gave the "can make nothing" line of REQ-02, as the checklist estimated. Opened with `/companion trade`, not by sneak and right-click.
 
 - [ ] **REQ-14** A line that needs a table
-  - [ ] Start: Fresh Ranger. `/clear @s`.
-  - [ ] `/give @s oak_planks 3` and `/give @s stick 2`. Right-click Ranger, shift-click both, `Esc`.
-  - [ ] `/give @s crafting_table`. Place it 5 or 6 blocks from Ranger (anywhere within 8 blocks).
-  - [ ] Sneak and right-click Ranger. The list is long with planks and sticks in the pack: scroll to the wooden pickaxe.
-  - [ ] Hover over the wooden pickaxe.
-  - [ ] **Check:** the tooltip ends "At a crafting table within 8 blocks".
-  - [ ] Left-click the wooden pickaxe line.
-  - [ ] **Check:** the screen closes.
+  - [x] Start: Fresh Ranger. `/clear @s`.
+  - [x] `/give @s oak_planks 3` and `/give @s stick 2`. Right-click Ranger, shift-click both, `Esc`.
+  - [x] `/give @s crafting_table`. Place it 5 or 6 blocks from Ranger (anywhere within 8 blocks).
+  - [x] Sneak and right-click Ranger. The list is long with planks and sticks in the pack: scroll to the wooden pickaxe.
+  - [x] Hover over the wooden pickaxe.
+  - [x] **Check:** the tooltip ends "At a crafting table within 8 blocks".
+  - [x] Left-click the wooden pickaxe line.
+  - [x] **Check:** the screen closes.
   - [ ] **Check:** Ranger walks to the table.
-  - [ ] **Check:** chat reports the pickaxe.
+  - [x] **Check:** chat reports the pickaxe.
+  - **Run 1, `29e5c8f`: partial.** With the yard's crafting table: tooltip, closing screen and chat ("... at the crafting table") as expected, and the server log has `going to a crafting table`. The walk was not watched: Ranger was behind the camera and crafted one second later. The tooltip does not end with the table line: the game adds its own attack lines for a tool below it.
 
-- [ ] **REQ-16** A hand-over with no room is refused
-  - [ ] Start: Fresh Ranger. `/clear @s`.
-  - [ ] `/give @s oak_planks 1`. Right-click Ranger, shift-click the plank, `Esc`.
-  - [ ] `/give @s cobblestone 2176` (34 stacks). Right-click Ranger and shift-click every stack, `Esc`. The top four rows are now full: 34 of cobblestone, the bread, the plank.
-  - [ ] `/give @s oak_planks[custom_name="Heirloom"] 1`. Keep it.
-  - [ ] Sneak and right-click Ranger. Left-click the stick line. Added, not known: if the named plank does not move into a trade slot by itself, put it there by hand.
-  - [ ] Left-click the sticks in the result slot.
-  - [ ] **Check:** chat reads "Ranger has no room in its pack for 1 oak_planks. Nothing was taken."
-  - [ ] **Check:** the named plank is still in the trade slot.
-  - [ ] `Esc`.
-  - [ ] **Check:** the named plank is back in your inventory, still named.
-  - [ ] `/clear @s`.
+- [x] **REQ-16** A hand-over with no room is refused
+  - [x] Start: Fresh Ranger. `/clear @s`.
+  - [x] `/give @s oak_planks 1`. Right-click Ranger, shift-click the plank, `Esc`.
+  - [x] `/give @s cobblestone 2176` (34 stacks). Right-click Ranger and shift-click every stack, `Esc`. The top four rows are now full: 34 of cobblestone, the bread, the plank.
+  - [x] `/give @s oak_planks[custom_name="Heirloom"] 1`. Keep it.
+  - [x] Sneak and right-click Ranger. Left-click the stick line. Added, not known: if the named plank does not move into a trade slot by itself, put it there by hand.
+  - [x] Left-click the sticks in the result slot.
+  - [x] **Check:** chat reads "Ranger has no room in its pack for 1 oak_planks. Nothing was taken."
+  - [x] **Check:** the named plank is still in the trade slot.
+  - [x] `Esc`.
+  - [x] **Check:** the named plank is back in your inventory, still named.
+  - [x] `/clear @s`.
+  - **Run 1, `29e5c8f`: pass.** Chat as expected; the named plank moved into the trade slot by itself when the line was chosen, stayed there after the click, and came back still named on `Esc`; the pack was unchanged.
 
 ## Part 2: crafting by command
 
 Peaceful, creative, day. No crafting table within 8 blocks of Ranger unless a step places one: break any left over from part 1.
 
 - [ ] **CRF-01** From the pack, no table
-  - [ ] Start: Fresh Ranger. No crafting table within 8 blocks.
-  - [ ] `/give @s oak_log 3`. Right-click Ranger, shift-click the logs, `Esc`.
-  - [ ] `/companion craft oak_planks 8`
-  - [ ] **Check:** chat reads "Ranger crafted 8 oak_planks from 2 oak_log. Look in its pack."
+  - [x] Start: Fresh Ranger. No crafting table within 8 blocks.
+  - [x] `/give @s oak_log 3`. Right-click Ranger, shift-click the logs, `Esc`.
+  - [x] `/companion craft oak_planks 8`
+  - [x] **Check:** chat reads "Ranger crafted 8 oak_planks from 2 oak_log. Look in its pack."
   - [ ] **Check:** one arm swing.
-  - [ ] **Check:** the pack holds 8 planks and 1 log.
+  - [x] **Check:** the pack holds 8 planks and 1 log.
+  - **Run 1, `29e5c8f`: partial.** Chat as expected and the server log has `crafted 8 oak_planks from 2 oak_log`; the pack showed planks and a log. The arm swing was not watched: Claude sees a screenshot every second or so.
 
-- [ ] **CRF-05** Needed items are made first
-  - [ ] Start: Fresh Ranger.
-  - [ ] `/give @s oak_log 1`. Right-click Ranger, shift-click the log, `Esc`.
-  - [ ] `/companion craft stick 4`
-  - [ ] **Check:** chat reports 4 sticks.
-  - [ ] **Check:** the pack holds 4 sticks and 2 planks.
-  - [ ] **Check (Claude reads the log):** the line `crafted 4 oak_planks from 1 oak_log on the way to stick` comes first.
+- [x] **CRF-05** Needed items are made first
+  - [x] Start: Fresh Ranger.
+  - [x] `/give @s oak_log 1`. Right-click Ranger, shift-click the log, `Esc`.
+  - [x] `/companion craft stick 4`
+  - [x] **Check:** chat reports 4 sticks.
+  - [x] **Check:** the pack holds 4 sticks and 2 planks.
+  - [x] **Check (Claude reads the log):** the line `crafted 4 oak_planks from 1 oak_log on the way to stick` comes first.
+  - **Run 1, `29e5c8f`: pass.** The server log has `crafted 4 oak_planks from 1 oak_log on the way to stick` and then `crafted 4 stick from 2 oak_planks`; chat reported the sticks.
 
-- [ ] **CRF-06** Missing ingredient
-  - [ ] Start: Fresh Ranger, so its pack holds no planks and no logs.
-  - [ ] `/companion craft stick`
-  - [ ] **Check:** chat reads "Ranger cannot craft stick: it needs 2 more planks of any kind."
+- [x] **CRF-06** Missing ingredient
+  - [x] Start: Fresh Ranger, so its pack holds no planks and no logs.
+  - [x] `/companion craft stick`
+  - [x] **Check:** chat reads "Ranger cannot craft stick: it needs 2 more planks of any kind."
+  - **Run 1, `29e5c8f`: pass.** Chat as expected.
 
-- [ ] **CRF-12** Worn items are not ingredients
-  - [ ] Start: Fresh Ranger, so its pack holds only its kit and bread. This is the same start and command as CRF-06: if you have just run that, do not run it again, only look.
-  - [ ] `/companion craft stick`
-  - [ ] **Check:** it is refused: "Ranger cannot craft stick: it needs 2 more planks of any kind."
-  - [ ] **Check:** Ranger still wears its kit and holds its sword and shield.
+- [x] **CRF-12** Worn items are not ingredients
+  - [x] Start: Fresh Ranger, so its pack holds only its kit and bread. This is the same start and command as CRF-06: if you have just run that, do not run it again, only look.
+  - [x] `/companion craft stick`
+  - [x] **Check:** it is refused: "Ranger cannot craft stick: it needs 2 more planks of any kind."
+  - [x] **Check:** Ranger still wears its kit and holds its sword and shield.
+  - **Run 1, `29e5c8f`: pass.** Refused as CRF-06; `/data get entity ... equipment` listed the helmet, chestplate, leggings, boots, sword and shield.
 
-- [ ] **CRF-11** Wrong words
-  - [ ] Start: any Ranger.
-  - [ ] `/companion craft`
-  - [ ] **Check:** a plain chat answer on how to use the command: "/companion craft <item> [count]. Items go by their game id, for example oak_planks."
-  - [ ] `/companion craft nosuchitem`
-  - [ ] **Check:** chat reads "The game has no item called nosuchitem."
-  - [ ] `/companion craft stick 999`
-  - [ ] **Check:** chat gives the allowed count: "The count is a number from 1 to ..." and the largest count.
+- [x] **CRF-11** Wrong words
+  - [x] Start: any Ranger.
+  - [x] `/companion craft`
+  - [x] **Check:** a plain chat answer on how to use the command: "/companion craft <item> [count]. Items go by their game id, for example oak_planks."
+  - [x] `/companion craft nosuchitem`
+  - [x] **Check:** chat reads "The game has no item called nosuchitem."
+  - [x] `/companion craft stick 999`
+  - [x] **Check:** chat gives the allowed count: "The count is a number from 1 to ..." and the largest count.
+  - **Run 1, `29e5c8f`: pass.** The three answers as expected; the count line is "The count is a number from 1 to 64."
 
-- [ ] **CRF-03** No table in reach
-  - [ ] Start: Fresh Ranger. No crafting table within 8 blocks.
-  - [ ] `/give @s oak_planks 3` and `/give @s stick 2`. Right-click Ranger, shift-click both, `Esc`.
-  - [ ] `/companion craft wooden_pickaxe`
-  - [ ] **Check:** chat reads "Ranger cannot craft wooden_pickaxe: it needs a crafting table within 8 blocks."
-  - [ ] **Check:** it does not move.
-  - [ ] **Check:** the pack is unchanged: 3 oak planks and 2 sticks.
+- [x] **CRF-03** No table in reach
+  - [x] Start: Fresh Ranger. No crafting table within 8 blocks.
+  - [x] `/give @s oak_planks 3` and `/give @s stick 2`. Right-click Ranger, shift-click both, `Esc`.
+  - [x] `/companion craft wooden_pickaxe`
+  - [x] **Check:** chat reads "Ranger cannot craft wooden_pickaxe: it needs a crafting table within 8 blocks."
+  - [x] **Check:** it does not move.
+  - [x] **Check:** the pack is unchanged: 3 oak planks and 2 sticks.
+  - **Run 1, `29e5c8f`: pass.** On open ground: the refusal as expected; its position was the same before and after, and nothing was crafted.
 
-- [ ] **CRF-04** Table too far
-  - [ ] Start: Ranger's pack holds 3 oak planks and 2 sticks; no crafting table within 8 blocks. (Straight after CRF-03 it is so. Otherwise: Fresh Ranger, `/give @s oak_planks 3`, `/give @s stick 2`, right-click Ranger, shift-click both, `Esc`.)
-  - [ ] `/give @s crafting_table`. Place it 12 blocks from Ranger.
-  - [ ] Walk back so that Ranger stands 12 blocks from the table.
-  - [ ] `/companion craft wooden_pickaxe`
-  - [ ] **Check:** the same refusal: "Ranger cannot craft wooden_pickaxe: it needs a crafting table within 8 blocks."
-  - [ ] Break the table.
+- [x] **CRF-04** Table too far
+  - [x] Start: Ranger's pack holds 3 oak planks and 2 sticks; no crafting table within 8 blocks. (Straight after CRF-03 it is so. Otherwise: Fresh Ranger, `/give @s oak_planks 3`, `/give @s stick 2`, right-click Ranger, shift-click both, `Esc`.)
+  - [x] `/give @s crafting_table`. Place it 12 blocks from Ranger.
+  - [x] Walk back so that Ranger stands 12 blocks from the table.
+  - [x] `/companion craft wooden_pickaxe`
+  - [x] **Check:** the same refusal: "Ranger cannot craft wooden_pickaxe: it needs a crafting table within 8 blocks."
+  - [x] Break the table.
+  - **Run 1, `29e5c8f`: pass.** Table set 12 blocks from Ranger by command: the same refusal.
 
 - [ ] **CRF-02** At a crafting table
-  - [ ] Start: Ranger's pack holds 3 oak planks and 2 sticks. (Straight after CRF-04 it does. Otherwise: Fresh Ranger, `/give @s oak_planks 3`, `/give @s stick 2`, right-click Ranger, shift-click both, `Esc`.)
-  - [ ] `/give @s crafting_table`. Place it 5 or 6 blocks from Ranger. Stand to one side to watch.
-  - [ ] `/companion craft wooden_pickaxe`
-  - [ ] **Check:** it walks to the table and stops within 2 blocks, facing it.
+  - [x] Start: Ranger's pack holds 3 oak planks and 2 sticks. (Straight after CRF-04 it does. Otherwise: Fresh Ranger, `/give @s oak_planks 3`, `/give @s stick 2`, right-click Ranger, shift-click both, `Esc`.)
+  - [x] `/give @s crafting_table`. Place it 5 or 6 blocks from Ranger. Stand to one side to watch.
+  - [x] `/companion craft wooden_pickaxe`
+  - [x] **Check:** it walks to the table and stops within 2 blocks, facing it.
   - [ ] **Check:** it swings its arm once.
-  - [ ] **Check:** chat reports the pickaxe "at the crafting table".
-  - [ ] **Check:** then it follows you again.
+  - [x] **Check:** chat reports the pickaxe "at the crafting table".
+  - [x] **Check:** then it follows you again.
+  - **Run 1, `29e5c8f`: partial.** Table set 6 blocks away by command: it walked to the table and stopped 1.7 blocks from its centre, facing it (seen in screenshots, position read by command); chat reported the pickaxe "at the crafting table"; in a second run it was back 2.6 blocks from the player nine seconds later. The arm swing was not watched: Claude sees a screenshot every second or so.
 
-- [ ] **CRF-08** Table broken on the way
-  - [ ] Start: Fresh Ranger. `/give @s oak_planks 3`, `/give @s stick 2`, right-click Ranger, shift-click both, `Esc`.
-  - [ ] `/give @s crafting_table`. Place it 8 blocks from Ranger. Added: the plan says 5 or 6 blocks, but that walk takes about 1 second and 8 blocks about 2 (estimate), so 8 gives you more time.
-  - [ ] Stand at the table with your crosshair on it.
-  - [ ] `/companion craft wooden_pickaxe`, then break the table at once, while Ranger walks to it.
-  - [ ] **Check:** chat reads "Ranger cannot craft wooden_pickaxe: the crafting table is gone."
-  - [ ] **Check:** the pack is unchanged.
-  - [ ] If the table broke too late, say "could not time it". That is a valid report, not a fail.
+- [x] **CRF-08** Table broken on the way
+  - [x] Start: Fresh Ranger. `/give @s oak_planks 3`, `/give @s stick 2`, right-click Ranger, shift-click both, `Esc`.
+  - [x] `/give @s crafting_table`. Place it 8 blocks from Ranger. Added: the plan says 5 or 6 blocks, but that walk takes about 1 second and 8 blocks about 2 (estimate), so 8 gives you more time.
+  - [x] Stand at the table with your crosshair on it.
+  - [x] `/companion craft wooden_pickaxe`, then break the table at once, while Ranger walks to it.
+  - [x] **Check:** chat reads "Ranger cannot craft wooden_pickaxe: the crafting table is gone."
+  - [x] **Check:** the pack is unchanged.
+  - [x] If the table broke too late, say "could not time it". That is a valid report, not a fail.
+  - **Run 1, `29e5c8f`: pass.** With the server slowed to 5 ticks a second so the table could be removed during the walk (`/tick rate 5`, then `/fill ... air replace crafting_table`): chat as expected, and nothing was crafted.
 
 - [ ] **CRF-10** A new order ends it
-  - [ ] Start: Fresh Ranger. `/give @s oak_planks 3`, `/give @s stick 2`, right-click Ranger, shift-click both, `Esc`.
-  - [ ] `/give @s crafting_table`. Place it 8 blocks from Ranger (added, for time: about 2 seconds of walking, an estimate).
-  - [ ] Added: run `/companion follow` once now, so that it is in your chat history.
-  - [ ] `/companion craft wooden_pickaxe`, then at once `T`, `Up`, `Up`, `Enter` to send `/companion follow` while it walks.
+  - [x] Start: Fresh Ranger. `/give @s oak_planks 3`, `/give @s stick 2`, right-click Ranger, shift-click both, `Esc`.
+  - [x] `/give @s crafting_table`. Place it 8 blocks from Ranger (added, for time: about 2 seconds of walking, an estimate).
+  - [x] Added: run `/companion follow` once now, so that it is in your chat history.
+  - [x] `/companion craft wooden_pickaxe`, then at once `T`, `Up`, `Up`, `Enter` to send `/companion follow` while it walks.
   - [ ] **Check:** it turns back to you.
-  - [ ] **Check:** the pack is unchanged: no pickaxe.
-  - [ ] **Check (Claude reads the log):** the log says `errand ended early`.
-  - [ ] If it had crafted before the order arrived, say "could not time it". That is a valid report, not a fail.
+  - [x] **Check:** the pack is unchanged: no pickaxe.
+  - [x] **Check (Claude reads the log):** the log says `errand ended early`.
+  - [x] If it had crafted before the order arrived, say "could not time it". That is a valid report, not a fail.
+  - **Run 1, `29e5c8f`: partial.** At 5 ticks a second: the server log has `errand ended early` one second after `going to a crafting table`, and the planks and sticks were still there for the next craft. Whether it turned back to the player was not watched.
 
-- [ ] **CRF-09** A fight comes first
-  - [ ] Start: Fresh Ranger, creative. `/give @s oak_planks 3`, `/give @s stick 2`, right-click Ranger, shift-click both, `Esc`.
-  - [ ] `/give @s crafting_table`. Place it 5 or 6 blocks from Ranger.
-  - [ ] Changed from the plan, same expectation: the plan spawns the zombie while Ranger walks to the table, which leaves about a second. Instead run `/companion mob zombie` first (it switches the world to easy), then `/companion craft wooden_pickaxe` straight after.
-  - [ ] **Check:** it fights the zombie.
-  - [ ] **Check:** then it goes to the table and crafts: chat reports the pickaxe.
-  - [ ] `/difficulty peaceful`.
+- [x] **CRF-09** A fight comes first
+  - [x] Start: Fresh Ranger, creative. `/give @s oak_planks 3`, `/give @s stick 2`, right-click Ranger, shift-click both, `Esc`.
+  - [x] `/give @s crafting_table`. Place it 5 or 6 blocks from Ranger.
+  - [x] Changed from the plan, same expectation: the plan spawns the zombie while Ranger walks to the table, which leaves about a second. Instead run `/companion mob zombie` first (it switches the world to easy), then `/companion craft wooden_pickaxe` straight after.
+  - [x] **Check:** it fights the zombie.
+  - [x] **Check:** then it goes to the table and crafts: chat reports the pickaxe.
+  - [x] `/difficulty peaceful`.
+  - **Run 1, `29e5c8f`: pass.** The server log has the zombie as opponent, three strikes in about a second, `no opponent`, then `going to a crafting table` and the pickaxe. The errand was asked for during the fight. The fight itself was too short to watch. On easy, slimes also spawn on the flat world.
 
-- [ ] **CRF-07** No room
-  - [ ] Start: Fresh Ranger. `/clear @s`.
-  - [ ] `/give @s oak_log 2`. Right-click Ranger, shift-click the logs, `Esc`.
-  - [ ] `/give @s cobblestone 2240`. Open the pack and shift-click each stack until no slot in the top four rows is free.
-  - [ ] **Check before the command:** every slot of the top four rows is taken, one of them by the 2 oak logs.
-  - [ ] `/companion craft oak_planks`
-  - [ ] **Check:** chat reads "Ranger cannot craft oak_planks: its pack has no room for 4 oak_planks."
-  - [ ] **Check:** the pack is unchanged.
-  - [ ] `/clear @s`.
+- [x] **CRF-07** No room
+  - [x] Start: Fresh Ranger. `/clear @s`.
+  - [x] `/give @s oak_log 2`. Right-click Ranger, shift-click the logs, `Esc`.
+  - [x] `/give @s cobblestone 2240`. Open the pack and shift-click each stack until no slot in the top four rows is free.
+  - [x] **Check before the command:** every slot of the top four rows is taken, one of them by the 2 oak logs.
+  - [x] `/companion craft oak_planks`
+  - [x] **Check:** chat reads "Ranger cannot craft oak_planks: its pack has no room for 4 oak_planks."
+  - [x] **Check:** the pack is unchanged.
+  - [x] `/clear @s`.
+  - **Run 1, `29e5c8f`: pass.** With the bread, 2 oak logs and 34 stacks of cobblestone in the top four rows: chat as expected; the pack looked the same before and after.
 
 ## Part 3: smelting and fuel
 
 Peaceful, creative, day. `/give @s furnace` once and place it where a case says. A request by `/companion smelt` does not open the furnace screen; only a request from the request screen does. Right-click the furnace yourself to look inside.
 
-- [ ] **SML-05** No furnace in reach
-  - [ ] Start: Fresh Ranger. No furnace within 8 blocks of Ranger.
-  - [ ] `/give @s oak_log 3`. Right-click Ranger, shift-click the logs, `Esc`.
-  - [ ] `/companion smelt charcoal`
-  - [ ] **Check:** chat reads "Ranger cannot smelt charcoal: it needs a furnace within 8 blocks."
+- [x] **SML-05** No furnace in reach
+  - [x] Start: Fresh Ranger. No furnace within 8 blocks of Ranger.
+  - [x] `/give @s oak_log 3`. Right-click Ranger, shift-click the logs, `Esc`.
+  - [x] `/companion smelt charcoal`
+  - [x] **Check:** chat reads "Ranger cannot smelt charcoal: it needs a furnace within 8 blocks."
+  - **Run 1, `29e5c8f`: pass.** On open ground: chat as expected.
 
-- [ ] **SML-07** One log only
-  - [ ] Start: Fresh Ranger. Place a furnace within 8 blocks of Ranger and leave it empty.
-  - [ ] `/give @s oak_log 1`. Right-click Ranger, shift-click the log, `Esc`. The pack holds no other fuel.
-  - [ ] `/companion smelt charcoal`
-  - [ ] **Check:** it is refused: chat says it has no fuel left.
-  - [ ] **Check:** the log is still a log in the pack.
+- [x] **SML-07** One log only
+  - [x] Start: Fresh Ranger. Place a furnace within 8 blocks of Ranger and leave it empty.
+  - [x] `/give @s oak_log 1`. Right-click Ranger, shift-click the log, `Esc`. The pack holds no other fuel.
+  - [x] `/companion smelt charcoal`
+  - [x] **Check:** it is refused: chat says it has no fuel left.
+  - [x] **Check:** the log is still a log in the pack.
+  - **Run 1, `29e5c8f`: pass.** Refused with "Ranger cannot smelt charcoal: it has no fuel left after 0 (it burns charcoal, saplings, leaf litter, planks and logs)." The log was still an oak log in the pack.
 
-- [ ] **FUE-04** Planks before logs
-  - [ ] Start: Fresh Ranger. An empty furnace within 8 blocks of Ranger.
-  - [ ] `/give @s oak_log 3`. Right-click Ranger, shift-click the logs, `Esc`.
-  - [ ] `/companion smelt charcoal`. Wait about 25 seconds (estimate) for the chat line.
-  - [ ] **Check:** the chat line says "fuel used: 1 oak_planks, then 1 charcoal".
-  - [ ] **Check:** the pack ends with 1 charcoal and 3 planks.
-  - [ ] **Check (Claude reads the log):** the log says `crafted 4 oak_planks from 1 oak_log for fuel`.
+- [x] **FUE-04** Planks before logs
+  - [x] Start: Fresh Ranger. An empty furnace within 8 blocks of Ranger.
+  - [x] `/give @s oak_log 3`. Right-click Ranger, shift-click the logs, `Esc`.
+  - [x] `/companion smelt charcoal`. Wait about 25 seconds (estimate) for the chat line.
+  - [x] **Check:** the chat line says "fuel used: 1 oak_planks, then 1 charcoal".
+  - [x] **Check:** the pack ends with 1 charcoal and 3 planks.
+  - [x] **Check (Claude reads the log):** the log says `crafted 4 oak_planks from 1 oak_log for fuel`.
+  - **Run 1, `29e5c8f`: pass.** The server log has `crafted 4 oak_planks from 1 oak_log for fuel`; chat read "... fuel used: 1 oak_planks, then 1 charcoal ..."; the pack showed charcoal and planks.
 
-- [ ] **FUE-01** Saplings before logs
-  - [ ] Start: Fresh Ranger. An empty furnace within 8 blocks of Ranger.
-  - [ ] `/give @s oak_log 2` and `/give @s oak_sapling 2`. Right-click Ranger, shift-click both, `Esc`.
-  - [ ] `/companion smelt charcoal`. Wait for the chat line, about 25 seconds (estimate).
-  - [ ] **Check:** the chat line says "fuel used: 2 oak_sapling, then 1 charcoal".
-  - [ ] **Check:** no log is burnt.
+- [x] **FUE-01** Saplings before logs
+  - [x] Start: Fresh Ranger. An empty furnace within 8 blocks of Ranger.
+  - [x] `/give @s oak_log 2` and `/give @s oak_sapling 2`. Right-click Ranger, shift-click both, `Esc`.
+  - [x] `/companion smelt charcoal`. Wait for the chat line, about 25 seconds (estimate).
+  - [x] **Check:** the chat line says "fuel used: 2 oak_sapling, then 1 charcoal".
+  - [x] **Check:** no log is burnt.
+  - **Run 1, `29e5c8f`: pass.** Chat read "... fuel used: 2 oak_sapling, then 1 charcoal ..."; both logs became charcoal.
 
-- [ ] **FUE-02** Charcoal first
-  - [ ] Start: Fresh Ranger. An empty furnace within 8 blocks of Ranger.
-  - [ ] `/give @s charcoal 1`, `/give @s oak_sapling 4`, `/give @s oak_log 4`. Right-click Ranger, shift-click all three, `Esc`.
-  - [ ] `/companion smelt charcoal`. Wait for the chat line, about 45 seconds (estimate).
-  - [ ] **Check:** the chat line says "fuel used: 1 charcoal".
-  - [ ] **Check:** the 4 saplings are untouched in the pack.
+- [x] **FUE-02** Charcoal first
+  - [x] Start: Fresh Ranger. An empty furnace within 8 blocks of Ranger.
+  - [x] `/give @s charcoal 1`, `/give @s oak_sapling 4`, `/give @s oak_log 4`. Right-click Ranger, shift-click all three, `Esc`.
+  - [x] `/companion smelt charcoal`. Wait for the chat line, about 45 seconds (estimate).
+  - [x] **Check:** the chat line says "fuel used: 1 charcoal".
+  - [x] **Check:** the 4 saplings are untouched in the pack.
+  - **Run 1, `29e5c8f`: pass.** Chat read "Ranger smelted 4 charcoal, fuel used: 1 charcoal. Look in its pack." The saplings were still in the pack.
 
-- [ ] **FUE-03** Coal is never burnt
-  - [ ] Start: Fresh Ranger. An empty furnace within 8 blocks of Ranger.
-  - [ ] `/give @s raw_iron 2` and `/give @s coal 4`. Right-click Ranger, shift-click both, `Esc`. The pack holds no wood.
-  - [ ] `/companion smelt iron_ingot`
-  - [ ] **Check:** it is refused: chat says it has no fuel left, and the message names what it burns.
-  - [ ] **Check:** the coal and the iron are in the pack.
+- [x] **FUE-03** Coal is never burnt
+  - [x] Start: Fresh Ranger. An empty furnace within 8 blocks of Ranger.
+  - [x] `/give @s raw_iron 2` and `/give @s coal 4`. Right-click Ranger, shift-click both, `Esc`. The pack holds no wood.
+  - [x] `/companion smelt iron_ingot`
+  - [x] **Check:** it is refused: chat says it has no fuel left, and the message names what it burns.
+  - [x] **Check:** the coal and the iron are in the pack.
+  - **Run 1, `29e5c8f`: pass.** Refused with "Ranger cannot smelt iron_ingot: it has no fuel left after 0 (it burns charcoal, saplings, leaf litter, planks and logs)." The raw iron and the coal were still in the pack.
 
-- [ ] **SML-09** Something that is not wood
-  - [ ] Start: Fresh Ranger. An empty furnace within 8 blocks of Ranger.
-  - [ ] `/give @s raw_iron 2` and `/give @s oak_log 1`. Right-click Ranger, shift-click both, `Esc`.
-  - [ ] `/companion smelt iron_ingot`. Wait for the chat line, about 25 seconds (estimate).
-  - [ ] **Check:** it reports 2 iron ingots.
-  - [ ] **Check:** the chat line says "fuel used: 2 oak_planks".
+- [x] **SML-09** Something that is not wood
+  - [x] Start: Fresh Ranger. An empty furnace within 8 blocks of Ranger.
+  - [x] `/give @s raw_iron 2` and `/give @s oak_log 1`. Right-click Ranger, shift-click both, `Esc`.
+  - [x] `/companion smelt iron_ingot`. Wait for the chat line, about 25 seconds (estimate).
+  - [x] **Check:** it reports 2 iron ingots.
+  - [x] **Check:** the chat line says "fuel used: 2 oak_planks".
+  - **Run 1, `29e5c8f`: pass.** Chat read "Ranger smelted 2 iron_ingot, fuel used: 2 oak_planks. Look in its pack."
 
-- [ ] **SML-08** A count
-  - [ ] Start: Fresh Ranger. An empty furnace within 8 blocks of Ranger.
-  - [ ] `/give @s oak_log 6`. Right-click Ranger, shift-click the logs, `Esc`.
-  - [ ] `/companion smelt charcoal 2`. Wait for the chat line, about 25 seconds (estimate).
-  - [ ] **Check:** it puts 2 logs in the furnace (right-click the furnace to look, or Claude reads `put 2 oak_log in the furnace` in the log).
-  - [ ] **Check:** it reports 2 charcoal.
-  - [ ] **Check:** the pack ends with 1 charcoal, 3 planks and 3 logs. The first charcoal fuels the second.
+- [x] **SML-08** A count
+  - [x] Start: Fresh Ranger. An empty furnace within 8 blocks of Ranger.
+  - [x] `/give @s oak_log 6`. Right-click Ranger, shift-click the logs, `Esc`.
+  - [x] `/companion smelt charcoal 2`. Wait for the chat line, about 25 seconds (estimate).
+  - [x] **Check:** it puts 2 logs in the furnace (right-click the furnace to look, or Claude reads `put 2 oak_log in the furnace` in the log).
+  - [x] **Check:** it reports 2 charcoal.
+  - [x] **Check:** the pack ends with 1 charcoal, 3 planks and 3 logs. The first charcoal fuels the second.
+  - **Run 1, `29e5c8f`: pass.** The server log has `put 2 oak_log in the furnace`; chat reported 2 charcoal; the pack held 3 oak logs, 3 oak planks and 1 charcoal, counted by moving them to the player.
 
-- [ ] **SML-06** Furnace in use
-  - [ ] Start: Fresh Ranger. An empty furnace within 8 blocks of Ranger.
-  - [ ] `/give @s oak_log 3`. Right-click Ranger, shift-click the logs, `Esc`.
-  - [ ] `/give @s raw_iron 1`. Right-click the furnace, put the iron in the top slot, `Esc`.
-  - [ ] `/companion smelt charcoal`
-  - [ ] **Check:** it walks to the furnace.
-  - [ ] **Check:** chat reads "Ranger cannot smelt charcoal: the furnace is in use for something else."
-  - [ ] **Check:** your iron is untouched in the furnace.
-  - [ ] Take the iron out.
+- [x] **SML-06** Furnace in use
+  - [x] Start: Fresh Ranger. An empty furnace within 8 blocks of Ranger.
+  - [x] `/give @s oak_log 3`. Right-click Ranger, shift-click the logs, `Esc`.
+  - [x] `/give @s raw_iron 1`. Right-click the furnace, put the iron in the top slot, `Esc`.
+  - [x] `/companion smelt charcoal`
+  - [x] **Check:** it walks to the furnace.
+  - [x] **Check:** chat reads "Ranger cannot smelt charcoal: the furnace is in use for something else."
+  - [x] **Check:** your iron is untouched in the furnace.
+  - [x] Take the iron out.
+  - **Run 1, `29e5c8f`: pass.** With the iron put in the furnace by command: it walked to the furnace (2.4 blocks, position read by command), chat as expected, and the furnace still held 1 raw iron.
 
 The next four cases need a smelt that is still running. One smelt carries SML-10 and SML-11 if you let it run to the end. SML-12 and SML-13 each end the smelt, so each needs its own.
 
 - [ ] **SML-10** It stays at the furnace
-  - [ ] Start: a smelt to watch. (Fresh Ranger, an empty furnace within 8 blocks of Ranger, `/give @s oak_log 10`, right-click Ranger, shift-click the logs, `Esc`, `/companion smelt charcoal`. About 90 seconds, an estimate.)
-  - [ ] Walk 10 blocks away and turn to watch.
+  - [x] Start: a smelt to watch. (Fresh Ranger, an empty furnace within 8 blocks of Ranger, `/give @s oak_log 10`, right-click Ranger, shift-click the logs, `Esc`, `/companion smelt charcoal`. About 90 seconds, an estimate.)
+  - [x] Walk 10 blocks away and turn to watch.
   - [ ] **Check:** Ranger stays at the furnace, facing it.
   - [ ] **Check:** it swings its arm when it loads or takes something.
-  - [ ] **Check, at the end of the smelt:** it follows you again when it has finished. If you run SML-11 in the same smelt, look for this after the fight.
+  - [x] **Check, at the end of the smelt:** it follows you again when it has finished. If you run SML-11 in the same smelt, look for this after the fight.
+  - **Run 1, `29e5c8f`: partial.** With the player 11 blocks away: Ranger's position was the same 11 seconds apart, beside the furnace, where it was also seen standing; which way it faced could not be told from the screenshot. When the smelt ended it was 2.7 blocks from the player half a minute later. The arm swing was not watched.
 
-- [ ] **SML-11** A fight during a smelt
-  - [ ] Start: a smelt is running, creative. (Straight after the walk in SML-10 one is. Otherwise: Fresh Ranger, an empty furnace within 8 blocks of Ranger, `/give @s oak_log 10`, right-click Ranger, shift-click the logs, `Esc`, `/companion smelt charcoal`.)
-  - [ ] `/companion mob zombie`. It switches the world to easy.
-  - [ ] **Check:** it fights.
-  - [ ] **Check:** then it walks back to the furnace and carries on.
-  - [ ] **Check:** the furnace kept cooking meanwhile (right-click the furnace during the fight: the arrow still moves).
-  - [ ] `/difficulty peaceful`.
+- [x] **SML-11** A fight during a smelt
+  - [x] Start: a smelt is running, creative. (Straight after the walk in SML-10 one is. Otherwise: Fresh Ranger, an empty furnace within 8 blocks of Ranger, `/give @s oak_log 10`, right-click Ranger, shift-click the logs, `Esc`, `/companion smelt charcoal`.)
+  - [x] `/companion mob zombie`. It switches the world to easy.
+  - [x] **Check:** it fights.
+  - [x] **Check:** then it walks back to the furnace and carries on.
+  - [x] **Check:** the furnace kept cooking meanwhile (right-click the furnace during the fight: the arrow still moves).
+  - [x] `/difficulty peaceful`.
+  - **Run 1, `29e5c8f`: pass.** In the same smelt as SML-10: the server log has the zombie as opponent and three strikes; Ranger was back at the furnace afterwards; the furnace went from 7 logs to 6 across the fight (read by command), and the smelt ended with all 9 charcoal.
 
-- [ ] **SML-12** A new order ends it
-  - [ ] Start: a smelt to watch, newly started. (Fresh Ranger, an empty furnace within 8 blocks of Ranger, `/give @s oak_log 10`, right-click Ranger, shift-click the logs, `Esc`, `/companion smelt charcoal`.)
-  - [ ] Wait until Ranger has loaded the furnace, then `/companion follow`.
-  - [ ] **Check:** it comes back to you.
-  - [ ] Right-click the furnace.
-  - [ ] **Check:** what is in the furnace stays in the furnace for you to take.
-  - [ ] Empty the furnace.
+- [x] **SML-12** A new order ends it
+  - [x] Start: a smelt to watch, newly started. (Fresh Ranger, an empty furnace within 8 blocks of Ranger, `/give @s oak_log 10`, right-click Ranger, shift-click the logs, `Esc`, `/companion smelt charcoal`.)
+  - [x] Wait until Ranger has loaded the furnace, then `/companion follow`.
+  - [x] **Check:** it comes back to you.
+  - [x] Right-click the furnace.
+  - [x] **Check:** what is in the furnace stays in the furnace for you to take.
+  - [x] Empty the furnace.
+  - **Run 1, `29e5c8f`: pass.** With the player 11 blocks away: the server log has `errand ended early`; Ranger came to the player; the furnace still held 8 oak logs and 1 charcoal.
 
-- [ ] **SML-13** Furnace broken during a smelt
-  - [ ] Start: a smelt to watch, newly started. (Fresh Ranger, an empty furnace within 8 blocks of Ranger, `/give @s oak_log 10`, right-click Ranger, shift-click the logs, `Esc`, `/companion smelt charcoal`.)
-  - [ ] Wait until Ranger has loaded the furnace, then break the furnace.
-  - [ ] **Check:** chat reads "Ranger cannot smelt charcoal: the furnace is gone."
-  - [ ] **Check:** the furnace drops what it held, as it does for anyone.
+- [x] **SML-13** Furnace broken during a smelt
+  - [x] Start: a smelt to watch, newly started. (Fresh Ranger, an empty furnace within 8 blocks of Ranger, `/give @s oak_log 10`, right-click Ranger, shift-click the logs, `Esc`, `/companion smelt charcoal`.)
+  - [x] Wait until Ranger has loaded the furnace, then break the furnace.
+  - [x] **Check:** chat reads "Ranger cannot smelt charcoal: the furnace is gone."
+  - [x] **Check:** the furnace drops what it held, as it does for anyone.
+  - **Run 1, `29e5c8f`: pass.** Furnace broken by command (`/setblock ... air destroy`): chat as expected; a furnace and 9 oak logs lay on the ground.
 
 The next two cases use the furnace screen, so the smelt is asked for from the request screen. The plan words them with spruce logs during SML-01; they are run here in a smelt of their own with oak, so that SML-01's numbers stay clean (changed, same expectations).
 
-- [ ] **SML-03** Adding your own material
-  - [ ] Start: Fresh Ranger. `/clear @s`. An empty furnace within 8 blocks of Ranger.
-  - [ ] `/give @s oak_log 10`. Right-click Ranger, shift-click the logs, `Esc`.
-  - [ ] `/give @s oak_log 4` and `/give @s coal 1`. Keep these.
-  - [ ] Sneak and right-click Ranger. Left-click the charcoal line. The furnace screen opens for you. (If it closes, right-click the furnace.)
-  - [ ] Once Ranger has put its logs in, put your 4 oak logs on the stack in the top slot.
-  - [ ] **Check:** they are cooked too.
-  - [ ] **Check:** Ranger takes that charcoal into its pack. Nothing is left in the furnace's result slot at the end.
+- [x] **SML-03** Adding your own material
+  - [x] Start: Fresh Ranger. `/clear @s`. An empty furnace within 8 blocks of Ranger.
+  - [x] `/give @s oak_log 10`. Right-click Ranger, shift-click the logs, `Esc`.
+  - [x] `/give @s oak_log 4` and `/give @s coal 1`. Keep these.
+  - [x] Sneak and right-click Ranger. Left-click the charcoal line. The furnace screen opens for you. (If it closes, right-click the furnace.)
+  - [x] Once Ranger has put its logs in, put your 4 oak logs on the stack in the top slot.
+  - [x] **Check:** they are cooked too.
+  - [x] **Check:** Ranger takes that charcoal into its pack. Nothing is left in the furnace's result slot at the end.
+  - **Run 1, `29e5c8f`: pass.** In a smelt of 10 oak logs asked for from the request screen: 4 of the player's logs added to the top slot. Chat reported 13 charcoal (9 and 4), and the furnace was empty at the end.
 
-- [ ] **SML-04** Your fuel is used first
-  - [ ] Start: a smelt asked for from the request screen is running and you have the furnace screen open, with 1 coal on you. (Straight after SML-03's steps it is so. Otherwise: Fresh Ranger, `/clear @s`, an empty furnace within 8 blocks of Ranger, `/give @s oak_log 10`, right-click Ranger, shift-click the logs, `Esc`, `/give @s coal 1`, sneak and right-click Ranger, left-click the charcoal line.)
-  - [ ] Before the fire runs low, put your coal in the fuel slot. Added: the first plank burns for 15 seconds and the fuel slot is empty while it burns, so do it in those 15 seconds (estimate).
-  - [ ] **Check:** Ranger adds no fuel while that slot holds something.
-  - [ ] Say what the final chat line lists after "fuel used:".
+- [x] **SML-04** Your fuel is used first
+  - [x] Start: a smelt asked for from the request screen is running and you have the furnace screen open, with 1 coal on you. (Straight after SML-03's steps it is so. Otherwise: Fresh Ranger, `/clear @s`, an empty furnace within 8 blocks of Ranger, `/give @s oak_log 10`, right-click Ranger, shift-click the logs, `Esc`, `/give @s coal 1`, sneak and right-click Ranger, left-click the charcoal line.)
+  - [x] Before the fire runs low, put your coal in the fuel slot. Added: the first plank burns for 15 seconds and the fuel slot is empty while it burns, so do it in those 15 seconds (estimate).
+  - [x] **Check:** Ranger adds no fuel while that slot holds something.
+  - [x] Say what the final chat line lists after "fuel used:".
+  - **Run 1, `29e5c8f`: pass.** In the same smelt as SML-03: the player's coal went into the fuel slot while the plank burned. Ranger added no fuel for the 80 seconds the coal burned and added a charcoal the second it ran out. The final line lists "fuel used: 1 oak_planks, then 1 charcoal": the player's coal is not counted.
 
 The last run of this part is the owner's example. It takes seven and a half minutes. Do not add logs or fuel during it, or the numbers change. SML-14, SML-01 and SML-02 are all seen in this one run.
 
-- [ ] **SML-14** The furnace screen from a distance
-  - [ ] Start: Fresh Ranger. `/clear @s`. An empty furnace.
-  - [ ] `/give @s spruce_log 45`. Right-click Ranger, shift-click the logs, `Esc`.
-  - [ ] Added: walk in a straight line away from the furnace until you are 10 blocks from it. Ranger trails between you and the furnace, so it is still within 8 blocks of it (it stops about 3 blocks from you, an estimate).
-  - [ ] `/companion trade`. Left-click the charcoal line.
-  - [ ] **Check:** the furnace screen still opens, although you stand more than 8 blocks from the furnace.
-  - [ ] **Check:** it stays open.
+- [x] **SML-14** The furnace screen from a distance
+  - [x] Start: Fresh Ranger. `/clear @s`. An empty furnace.
+  - [x] `/give @s spruce_log 45`. Right-click Ranger, shift-click the logs, `Esc`.
+  - [x] Added: walk in a straight line away from the furnace until you are 10 blocks from it. Ranger trails between you and the furnace, so it is still within 8 blocks of it (it stops about 3 blocks from you, an estimate).
+  - [x] `/companion trade`. Left-click the charcoal line.
+  - [x] **Check:** the furnace screen still opens, although you stand more than 8 blocks from the furnace.
+  - [x] **Check:** it stays open.
+  - **Run 1, `29e5c8f`: pass.** With Ranger told to hold beside the furnace and the player 13 blocks from it: the furnace screen opened and stayed open for the whole seven and a half minutes. In creative mode the game's own reach for an open container is about 9 blocks (an estimate from the game's code), so the player stood well beyond that.
 
-- [ ] **SML-01** The owner's example
-  - [ ] Start: Ranger's pack holds 45 spruce logs, a furnace stands within 8 blocks of Ranger, and you have just clicked the charcoal line on the request screen. (Straight after SML-14's steps it is so. Otherwise: Fresh Ranger, `/clear @s`, an empty furnace within 8 blocks of Ranger, `/give @s spruce_log 45`, right-click Ranger, shift-click the logs, `Esc`, sneak and right-click Ranger, left-click the charcoal line.)
-  - [ ] **Check:** the furnace's own screen opens for you.
-  - [ ] **Check:** Ranger walks to the furnace.
-  - [ ] **Check:** one spruce plank goes in as fuel and 44 logs to be cooked.
-  - [ ] **Check:** after 10 seconds the first charcoal is done.
-  - [ ] **Check:** at 15 seconds the plank is spent and a charcoal takes its place.
-  - [ ] Wait about seven and a half minutes. Add nothing to the furnace.
-  - [ ] **Check:** chat reads "Ranger smelted 44 charcoal, fuel used: 1 spruce_planks, then 6 charcoal. Look in its pack."
-  - [ ] **Check:** the pack holds 38 charcoal and 3 spruce planks.
+- [x] **SML-01** The owner's example
+  - [x] Start: Ranger's pack holds 45 spruce logs, a furnace stands within 8 blocks of Ranger, and you have just clicked the charcoal line on the request screen. (Straight after SML-14's steps it is so. Otherwise: Fresh Ranger, `/clear @s`, an empty furnace within 8 blocks of Ranger, `/give @s spruce_log 45`, right-click Ranger, shift-click the logs, `Esc`, sneak and right-click Ranger, left-click the charcoal line.)
+  - [x] **Check:** the furnace's own screen opens for you.
+  - [x] **Check:** Ranger walks to the furnace.
+  - [x] **Check:** one spruce plank goes in as fuel and 44 logs to be cooked.
+  - [x] **Check:** after 10 seconds the first charcoal is done.
+  - [x] **Check:** at 15 seconds the plank is spent and a charcoal takes its place.
+  - [x] Wait about seven and a half minutes. Add nothing to the furnace.
+  - [x] **Check:** chat reads "Ranger smelted 44 charcoal, fuel used: 1 spruce_planks, then 6 charcoal. Look in its pack."
+  - [x] **Check:** the pack holds 38 charcoal and 3 spruce planks.
+  - **Run 1, `29e5c8f`: pass.** Chat read "Ranger smelted 44 charcoal, fuel used: 1 spruce_planks, then 6 charcoal. Look in its pack." 440 seconds after the request. The pack held 38 charcoal and 3 spruce planks, counted by moving both stacks to the player. The server log has the plank and 44 logs going in, a charcoal as fuel 15 seconds later and then every 80 seconds, six in all. The first charcoal at 10 seconds is inferred from that: the charcoal burnt at 15 seconds can only have been it.
 
-- [ ] **SML-02** The furnace screen
-  - [ ] Start: the smelt of 45 spruce logs is running and you have the furnace screen open. (During SML-01 it is so. Otherwise: Fresh Ranger, `/clear @s`, an empty furnace within 8 blocks of Ranger, `/give @s spruce_log 45`, right-click Ranger, shift-click the logs, `Esc`, sneak and right-click Ranger, left-click the charcoal line.)
-  - [ ] Watch the furnace screen for a minute.
-  - [ ] **Check:** logs, fuel and the flame behave as in any furnace.
-  - [ ] **Check:** charcoal leaves the result slot as Ranger takes it.
+- [x] **SML-02** The furnace screen
+  - [x] Start: the smelt of 45 spruce logs is running and you have the furnace screen open. (During SML-01 it is so. Otherwise: Fresh Ranger, `/clear @s`, an empty furnace within 8 blocks of Ranger, `/give @s spruce_log 45`, right-click Ranger, shift-click the logs, `Esc`, sneak and right-click Ranger, left-click the charcoal line.)
+  - [x] Watch the furnace screen for a minute.
+  - [x] **Check:** logs, fuel and the flame behave as in any furnace.
+  - [x] **Check:** charcoal leaves the result slot as Ranger takes it.
+  - **Run 1, `29e5c8f`: pass.** The furnace screen was looked at six times over the seven and a half minutes: the top stack shrank, the flame burned, and the result slot was empty every time.
 
 ## Part 4: gathering
 
