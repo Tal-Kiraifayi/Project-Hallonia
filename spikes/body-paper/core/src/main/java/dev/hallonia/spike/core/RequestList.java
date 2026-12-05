@@ -54,7 +54,8 @@ public final class RequestList {
         }
         List<Offer> all = new ArrayList<>(oncePerItem(fromPack, Set.of()));
         all.addAll(oncePerItem(smeltOffers(smelts, pack), Set.of()));
-        all.addAll(oncePerItem(withOwnersItems, made(fromPack)));
+        // The pack alone comes first: what it can craft or smelt is not offered again for the owner's items.
+        all.addAll(oncePerItem(withOwnersItems, made(all)));
         return all;
     }
 
