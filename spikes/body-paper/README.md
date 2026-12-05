@@ -34,6 +34,8 @@ The server's own output of a headless run is in `build/headless-server.log`.
 
 **A second checkout.** In a git worktree, `bash copy-server.sh <an existing server folder> <port>` copies a working `server/` folder into it and gives it a port of its own. Builds and runs there then leave the first folder alone, so a demo server can stay up while the checks run elsewhere.
 
+**A second server on a played world.** `bash make-town-server.sh <an existing server folder> <a saved world folder> <port>` makes `<server folder>-town` beside the server folder, with a copy of the saved world in `town/`. The save is only read: the server runs the copy. Start it as the [visual demo](#visual-demo) is started, with `--world town`. It is for trying a companion where people have built, by playing ([player heuristics](../../docs/player-heuristics.md)); the flat test world stays for cases that have to be repeatable. The folder is not in git, and a played world never goes into this repository. Demo mode sets it to peaceful at every start: `/difficulty normal` gives it back its nights.
+
 **Other tests, no server needed:** `python ../test_check_results.py`, `python ../test_platform_notes.py`, and in `test-world/`, `python test_town_report.py` and `python test_town_datapack.py`.
 
 The server binds to `127.0.0.1:25598`, runs every check at once, writes `server/spike-results.tsv`, logs `SPIKE|...` lines and stops itself. One run takes about 30 seconds.
