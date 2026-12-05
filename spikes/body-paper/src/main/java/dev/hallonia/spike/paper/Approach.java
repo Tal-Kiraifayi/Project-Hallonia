@@ -24,8 +24,11 @@ final class Approach {
     static final double WORK_DISTANCE = 2.0;
     private static final double STOP_DISTANCE = 1.5;
     private static final double WORK_HEIGHT = 2.5;
-    /** Eight blocks take about 40 ticks at a walk, so this is a generous allowance for a detour or a jump. */
-    private static final int MOST_WALKING_TICKS = 200;
+    /**
+     * Eight blocks take about 40 ticks at a walk, so this is a generous allowance for a detour or a jump.
+     * {@link WalkToSpot} allows the same.
+     */
+    static final int MOST_WALKING_TICKS = 200;
 
     private final Block block;
     private final Material type;

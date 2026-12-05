@@ -56,7 +56,6 @@ final class HarvestCrops implements Errand {
     private static final double STAND_DISTANCE = 1.5;
     private static final double PICKUP_DISTANCE = 0.5;
     private static final double COLLECT_RADIUS = 2.5;
-    private static final int APPROACH_BUDGET = 200;
     private static final int COLLECT_BUDGET = 60;
 
     private final int wanted;
@@ -67,6 +66,7 @@ final class HarvestCrops implements Errand {
     private Step step = Step.SEEK;
     private int stepTicks;
     private Block plot;
+    private WalkToSpot walk;
     private Material crop;
     private int harvested;
 
@@ -99,6 +99,7 @@ final class HarvestCrops implements Errand {
     public void pause(Worker worker) {
         breaker.pause(worker);
         if (step == Step.HARVEST) {
+            walk.restartClock();
             go(Step.APPROACH);
         }
     }
@@ -115,18 +116,19 @@ final class HarvestCrops implements Errand {
             return stop(worker, Stop.NO_CROP);
         }
         crop = plot.getType();
+        walk = new WalkToSpot(middleOf(plot), STAND_DISTANCE, WalkToSpot.STEERING);
         go(Step.APPROACH);
         return true;
     }
 
     private boolean approach(Worker worker) {
-        boolean canWalkThere = worker.steering().closeIn(middleOf(plot), STAND_DISTANCE);
-        if (!canWalkThere || stepTicks > APPROACH_BUDGET) {
-            worker.say().accept("cannot get to the " + describe());
-            return giveUpOnPlot();
-        }
-        if (!worker.steering().isWalking()) {
-            go(Step.HARVEST);
+        switch (walk.tick(worker)) {
+            case NO_WAY -> {
+                worker.say().accept("cannot get to the " + describe());
+                return giveUpOnPlot();
+            }
+            case THERE -> go(Step.HARVEST);
+            case WALKING, GONE -> { }
         }
         return true;
     }

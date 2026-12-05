@@ -68,7 +68,6 @@ final class GatherWood implements Errand {
     private static final double STAND_DISTANCE = 1.5;
     private static final double PICKUP_DISTANCE = 0.5;
     private static final double COLLECT_RADIUS = 4.0;
-    private static final int APPROACH_BUDGET = 200;
     private static final int COLLECT_BUDGET = 80;
     private static final double FALL_HEIGHT = 12.0;
     private static final int FALL_BUDGET = 40;
@@ -85,6 +84,7 @@ final class GatherWood implements Errand {
     private Step step = Step.SEEK;
     private int stepTicks;
     private Tree tree;
+    private WalkToSpot walk;
     private int cutFromTree;
     private int cutInAll;
     private UUID collecting;
@@ -123,7 +123,7 @@ final class GatherWood implements Errand {
     public void pause(Worker worker) {
         breaker.pause(worker);
         if (step == Step.WORK) {
-            go(Step.APPROACH);
+            walkBack();
         }
     }
 
@@ -135,20 +135,27 @@ final class GatherWood implements Errand {
         cutFromTree = 0;
         refused = false;
         worker.say().accept("going to the " + tree.describe());
+        walk = new WalkToSpot(tree.standPoint(), STAND_DISTANCE, this::walkTo);
         go(Step.APPROACH);
         return true;
     }
 
     private boolean approach(Worker worker) {
-        boolean canWalkThere = walkTo(worker, tree.standPoint(), STAND_DISTANCE);
-        if (!canWalkThere || stepTicks > APPROACH_BUDGET) {
+        Approach.State state = walk.tick(worker);
+        if (state == Approach.State.NO_WAY) {
             worker.say().accept("cannot get to the " + tree.describe());
             return leaveTree(worker);
         }
-        if (!worker.steering().isWalking() && !breaker.isBusy()) {
+        if (state == Approach.State.THERE && !breaker.isBusy()) {
             go(Step.WORK);
         }
         return true;
+    }
+
+    /** Back to the trunk, with a fresh allowance for the walk. */
+    private void walkBack() {
+        walk.restartClock();
+        go(Step.APPROACH);
     }
 
     /**
@@ -248,6 +255,7 @@ final class GatherWood implements Errand {
         } else if (result == BlockBreaker.Result.BROKE) {
             // A leaf out of the way is headway: the time allowed for the walk or the drop starts again.
             stepTicks = 0;
+            walk.restartClock();
         } else if (result == BlockBreaker.Result.REFUSED) {
             refused = true;
             worker.say().accept("not allowed to cut the " + tree.describe());
@@ -292,7 +300,7 @@ final class GatherWood implements Errand {
         if (perch != null) {
             startOn(worker, perch, false);
         } else if (!dropsAreFalling(worker) || waitedForDrops++ >= FALL_BUDGET) {
-            go(Step.APPROACH);
+            walkBack();
         }
         return true;
     }
