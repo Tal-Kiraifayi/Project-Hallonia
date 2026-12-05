@@ -4,7 +4,7 @@ Rules of thumb for judging a companion as a player would, and for setting up tes
 
 - **Asked for by the owner on 2026-12-05,** after run 1 of the gathering plan: "create a markdown file for yourself of a testing instruction set of heuristics that you develop to compare how actual players would be doing this, because this will also be the foundation for the heuristics that we'll have to have when we have you developed into a feature where you're basically running a session of full driving like you're a player companion." The same day: "you're manifesting the bare items to test without actually considering the way a player or the mobs would actually be interacting with things."
 - **Read it:** before writing or running a manual case, and before designing any companion behaviour.
-- **Version:** 0.6, 2026-12-05. Every heuristic is at status Estimate unless marked otherwise (section 11). L2, L7, L8, L9, D5, N7, M5, T1, T2, F2, V6, V8 and the animal group A1 to A4 are the owner's, and M6 was seen in play. Version 0.2 read L2 as "never break what a player placed"; the owner corrected that the same day, and 0.3 is the corrected reading.
+- **Version:** 0.7, 2026-12-05. Every heuristic is at status Estimate unless marked otherwise (section 11). L2, L7, L8, L9, D5, N7, M5, T1, T2, F2, V6, V8 and the animal group A1 to A4 are the owner's, and M6 was seen in play. Version 0.2 read L2 as "never break what a player placed"; the owner corrected that the same day, and 0.3 is the corrected reading.
 - **Where it comes from, said plainly:** Claude has not played. The habits here are its account of how the game is commonly played, from general knowledge, not measured and not yet checked by a player. Rules of the game (numbers, timings) are from general knowledge of vanilla Java and were not checked against the 26.3 source for this file: check one before a rule is built on it. The owner plays. Where the owner's way differs, the owner's way wins and is written into section 9.
 
 ## 1. The stance
@@ -216,6 +216,26 @@ Added in 0.6 from the owner's description. The companion cannot do any of this y
 | R14 | Every session leaves a record: a markdown file of what was tried and what came of it, with scaled-down stills, under `test-sessions/` at the top of the checkout. That folder is not in git, because a still shows the world and the player's name. The records are what the testing itself is reviewed and improved from. Status: Owner, 2026-12-05 |
 | R12 | Read every still as a player first and as evidence second: where am I, what is this place for, what here should not be touched, what would I do next. Write that reading down before any measurement (V1, V6, V7). |
 
+### 5.1 Batteries: one login, many checks
+
+Run 1 spent much of its time getting back to where it already was. The server log of that day has 59 joins: a disconnect and a join before most cases, only to have a fresh companion, and the same trees, fields and kit set up again for case after case. The owner, 2026-12-05: "between like test blocks, you actually log out and back in, even though we have the same version up for the same set of tests ... you're logging in and you're doing X battery of tests, because that will actually save a lot of tokens and cycles", and "you're not excessively burning tokens, repeating steps to initialize when you're already back at that sort of starting point to just go."
+
+A **battery** is a set of checks that share a build, a place and a starting state, run in one login, in an order where each leaves what the next one needs.
+
+| ID | Rule |
+|---|---|
+| B1 | One login for a battery. Join again only when joining is the thing under test, after the server has been redeployed, or when the session is lost. |
+| B2 | Reset the least that the next check needs, by the cheapest means: nothing at all if the state already fits; one command for the companion (`/companion fresh`, from the build that has it); one command for a supply (R13). Never a rejoin for a reset. |
+| B3 | Set a place up once. Choose where the battery runs, read it once (R12), and reuse it. What one check leaves behind is the next check's start: the logs it gathered are the logs it crafts with, the tree it felled is the stump it replants. |
+| B4 | Order by state, not by case number. Walk the checks in the order a player's errand would take them: gather, then craft from it, then smelt, then eat, then sleep. |
+| B5 | List the key points before starting: every check the battery must settle, each with the one piece of evidence that settles it. The battery is done when the list is, however many old cases that merges. Nothing is dropped silently: a key point not reached is written down as not reached. |
+| B6 | Evidence is gathered once. Note the time before the battery, read the server log and the chat once at the end, and tie each key point to its lines by the time. Take a still only where the check is about what a client draws, at reduced size, and keep it (R14). |
+| B7 | Do not test again what this build has already shown, unless the code behind it changed. A rerun is chosen by what changed. |
+| B8 | Give the battery a budget before it starts, in minutes and in tool calls, and say afterwards what it took. A battery that has used twice its budget stops and is replanned. |
+| B9 | Send commands in one batch where the outcome of one is not needed to choose the next. Look only when something on screen has to be read. |
+
+A battery is written on the charter of section 6, with two more fields: its key points, and its budget against what it took.
+
 **Players (personas).**
 
 | Player | Cares about | Typical moment |
@@ -252,6 +272,8 @@ Sessions follow session-based test management: a charter, a time box, notes, a d
 | Heuristics in play | The IDs this session is most likely to stress |
 | Time box | 30 to 45 minutes |
 | Evidence | Server log always, plus a recording or the player's word where R8 asks |
+| Key points | For a battery (5.1): each check to settle and the evidence that settles it |
+| Budget | Minutes and tool calls allowed, and afterwards what it took |
 | Debrief | What was seen, each finding with a heuristic ID and a harm level, and what the session did not get to |
 
 **Who does what, while Claude drives through screenshots.** Claude cannot hold `Shift`, cannot turn the view with the mouse, sees about one still a second and hears nothing. That slowness is not a reason to look less. The owner, 2026-12-05: "because of the speed constraints, it actually means there's no excuse for you not to take the extra time to do the extra reasoning, because we're not trying to execute real-time play." Real-time play is the manual tester's part now and an engine's later. So:
@@ -319,7 +341,7 @@ Two things follow at once:
 
 ## 9. House rules
 
-The owner's own way of playing. It overrides anything above. Twenty rows are known, all from 2026-12-05. The rest are questions.
+The owner's own way of playing. It overrides anything above. Twenty-one rows are known, all from 2026-12-05. The rest are questions.
 
 | Subject | The owner's rule | Source |
 |---|---|---|
@@ -340,6 +362,7 @@ The owner's own way of playing. It overrides anything above. Twenty rows are kno
 | How far to look | "looking only 12 blocks forward is pretty myopic compared to how a player would be looking at the environment and choosing something ... We should probably be able to look at least one chunk all around us at all times and noticing what's around us. I would say that I even look as far out as about 3 chunks on average in all my directions." | Owner, 2026-12-05 |
 | Everything that is harvested | "the tree logic extends to the other harvestable consumables in the game. So for instance, if you're harvesting the wheat, you're going to then replant the seed before you move to the next one. That way you're making sure that you're leaving it to grow back, and we're not depleting the resources planted." | Owner, 2026-12-05 |
 | Farmed animals | "you'll usually see them in paddocks or in large numbers in certain areas. What I generally encourage is if there is less than 10 to 20 of them in that mob, that you don't deplete more than half of them, and that if you have the food for them to be fed to, you know, mate and make new ones, that you actually feed the entire population to do the mating before you do any culling, and that you avoid ever culling the young." | Owner, 2026-12-05 |
+| How a test sitting is run | One login and a battery of tests, without repeating the set-up "when you're already back at that sort of starting point to just go" (rules B1 to B9) | Owner, 2026-12-05 |
 | Planted trees | "if there are planted trees that you're taking down, the rule of thumb is that you will harvest the entire tree, not leave any hanging, and then when you gather the saplings from it, you would replant the sapling for the tree in the spot where the tree sapling originally grew from. And then you would move on." Enough trees taken that way give what is needed | Owner, 2026-12-05 |
 | Supplies in a test | "it is always okay to switch into creative mode, open your inventory, and you can generate directly into your inventory, or you can use the commands to add those items and quantities into your inventory directly as an op without moving modes. But if you're testing harvesting, definitely interact with the real world with the intention to maintain and replant". For materials and transactions: "use op commands to pre-supply yourself and then attempt the transaction" | Owner, 2026-12-05 |
 | Whom it defends | Open (and not tested while Claude's runs are on peaceful): villagers, pets, livestock, other players? | |
@@ -371,7 +394,7 @@ The owner's own way of playing. It overrides anything above. Twenty rows are kno
 ## 11. Keeping this file
 
 1. A heuristic keeps its ID. New ones go at the end of their group.
-2. Each has a status: **Estimate** (Claude's account, unchecked), **Owner** (the owner said so, with the date) or **Seen** (seen in a play session, with the session). At version 0.6 L2, L7, L8, L9, D5, N7, M5, T1, T2, F2, V6, V8, A1 to A4, R13 and R14 are Owner, M6 is Seen and the rest are Estimate.
+2. Each has a status: **Estimate** (Claude's account, unchecked), **Owner** (the owner said so, with the date) or **Seen** (seen in a play session, with the session). At version 0.6 L2, L7, L8, L9, D5, N7, M5, T1, T2, F2, V6, V8, A1 to A4, R13, R14 and the battery rules B1 to B9 are Owner, M6 is Seen and the rest are Estimate.
 3. A finding in a test plan cites the heuristic it breaks and its harm level.
 4. A heuristic that becomes a rule in code is linked from here to the rule and its check.
 5. When the owner corrects one, the owner's words are quoted in section 9 and the heuristic is changed to match.
