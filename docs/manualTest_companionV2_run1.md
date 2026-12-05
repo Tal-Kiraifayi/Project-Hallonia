@@ -34,6 +34,9 @@ So, in a result from this way of running:
 - "Sneak and right-click Ranger" was done as `/companion trade`, and "shift-click" as pick up and put down.
 - Chat lines and item counts come from the client's own log (`.minecraft/logs/latest.log`, the `[CHAT]` lines), where `/clear @s <item> 0` counts an item without removing it and `/data get entity @s Inventory` lists what the player carries. Crafts, smelts and errands come from the server log. Screens and tooltips are read from the screen.
 - A step that needs `Shift`, or a judgement about motion, stays with the owner. REQ-08 is the first.
+- A block is placed or removed by command, not by hand: `/execute at @e[type=minecraft:mannequin,limit=1,sort=nearest] run setblock ~6 ~ ~ minecraft:crafting_table` puts a table 6 blocks from Ranger, and `/fill <corner> <corner> minecraft:air replace minecraft:crafting_table` takes tables away.
+- Where a case needs an order to arrive while Ranger walks (CRF-08, CRF-10), the server is slowed with `/tick rate 5` and put back with `/tick rate 20`.
+- Ranger's position and what it wears are read with `/data get entity @e[type=minecraft:mannequin,limit=1,sort=nearest] Pos` (or `equipment`).
 
 ## Named steps
 
@@ -246,102 +249,114 @@ The list on the request screen is built from Ranger's pack and from what you car
 Peaceful, creative, day. No crafting table within 8 blocks of Ranger unless a step places one: break any left over from part 1.
 
 - [ ] **CRF-01** From the pack, no table
-  - [ ] Start: Fresh Ranger. No crafting table within 8 blocks.
-  - [ ] `/give @s oak_log 3`. Right-click Ranger, shift-click the logs, `Esc`.
-  - [ ] `/companion craft oak_planks 8`
-  - [ ] **Check:** chat reads "Ranger crafted 8 oak_planks from 2 oak_log. Look in its pack."
+  - [x] Start: Fresh Ranger. No crafting table within 8 blocks.
+  - [x] `/give @s oak_log 3`. Right-click Ranger, shift-click the logs, `Esc`.
+  - [x] `/companion craft oak_planks 8`
+  - [x] **Check:** chat reads "Ranger crafted 8 oak_planks from 2 oak_log. Look in its pack."
   - [ ] **Check:** one arm swing.
-  - [ ] **Check:** the pack holds 8 planks and 1 log.
+  - [x] **Check:** the pack holds 8 planks and 1 log.
+  - **Run 1, `29e5c8f`: partial.** Chat as expected and the server log has `crafted 8 oak_planks from 2 oak_log`; the pack showed planks and a log. The arm swing was not watched: Claude sees a screenshot every second or so.
 
-- [ ] **CRF-05** Needed items are made first
-  - [ ] Start: Fresh Ranger.
-  - [ ] `/give @s oak_log 1`. Right-click Ranger, shift-click the log, `Esc`.
-  - [ ] `/companion craft stick 4`
-  - [ ] **Check:** chat reports 4 sticks.
-  - [ ] **Check:** the pack holds 4 sticks and 2 planks.
-  - [ ] **Check (Claude reads the log):** the line `crafted 4 oak_planks from 1 oak_log on the way to stick` comes first.
+- [x] **CRF-05** Needed items are made first
+  - [x] Start: Fresh Ranger.
+  - [x] `/give @s oak_log 1`. Right-click Ranger, shift-click the log, `Esc`.
+  - [x] `/companion craft stick 4`
+  - [x] **Check:** chat reports 4 sticks.
+  - [x] **Check:** the pack holds 4 sticks and 2 planks.
+  - [x] **Check (Claude reads the log):** the line `crafted 4 oak_planks from 1 oak_log on the way to stick` comes first.
+  - **Run 1, `29e5c8f`: pass.** The server log has `crafted 4 oak_planks from 1 oak_log on the way to stick` and then `crafted 4 stick from 2 oak_planks`; chat reported the sticks.
 
-- [ ] **CRF-06** Missing ingredient
-  - [ ] Start: Fresh Ranger, so its pack holds no planks and no logs.
-  - [ ] `/companion craft stick`
-  - [ ] **Check:** chat reads "Ranger cannot craft stick: it needs 2 more planks of any kind."
+- [x] **CRF-06** Missing ingredient
+  - [x] Start: Fresh Ranger, so its pack holds no planks and no logs.
+  - [x] `/companion craft stick`
+  - [x] **Check:** chat reads "Ranger cannot craft stick: it needs 2 more planks of any kind."
+  - **Run 1, `29e5c8f`: pass.** Chat as expected.
 
-- [ ] **CRF-12** Worn items are not ingredients
-  - [ ] Start: Fresh Ranger, so its pack holds only its kit and bread. This is the same start and command as CRF-06: if you have just run that, do not run it again, only look.
-  - [ ] `/companion craft stick`
-  - [ ] **Check:** it is refused: "Ranger cannot craft stick: it needs 2 more planks of any kind."
-  - [ ] **Check:** Ranger still wears its kit and holds its sword and shield.
+- [x] **CRF-12** Worn items are not ingredients
+  - [x] Start: Fresh Ranger, so its pack holds only its kit and bread. This is the same start and command as CRF-06: if you have just run that, do not run it again, only look.
+  - [x] `/companion craft stick`
+  - [x] **Check:** it is refused: "Ranger cannot craft stick: it needs 2 more planks of any kind."
+  - [x] **Check:** Ranger still wears its kit and holds its sword and shield.
+  - **Run 1, `29e5c8f`: pass.** Refused as CRF-06; `/data get entity ... equipment` listed the helmet, chestplate, leggings, boots, sword and shield.
 
-- [ ] **CRF-11** Wrong words
-  - [ ] Start: any Ranger.
-  - [ ] `/companion craft`
-  - [ ] **Check:** a plain chat answer on how to use the command: "/companion craft <item> [count]. Items go by their game id, for example oak_planks."
-  - [ ] `/companion craft nosuchitem`
-  - [ ] **Check:** chat reads "The game has no item called nosuchitem."
-  - [ ] `/companion craft stick 999`
-  - [ ] **Check:** chat gives the allowed count: "The count is a number from 1 to ..." and the largest count.
+- [x] **CRF-11** Wrong words
+  - [x] Start: any Ranger.
+  - [x] `/companion craft`
+  - [x] **Check:** a plain chat answer on how to use the command: "/companion craft <item> [count]. Items go by their game id, for example oak_planks."
+  - [x] `/companion craft nosuchitem`
+  - [x] **Check:** chat reads "The game has no item called nosuchitem."
+  - [x] `/companion craft stick 999`
+  - [x] **Check:** chat gives the allowed count: "The count is a number from 1 to ..." and the largest count.
+  - **Run 1, `29e5c8f`: pass.** The three answers as expected; the count line is "The count is a number from 1 to 64."
 
-- [ ] **CRF-03** No table in reach
-  - [ ] Start: Fresh Ranger. No crafting table within 8 blocks.
-  - [ ] `/give @s oak_planks 3` and `/give @s stick 2`. Right-click Ranger, shift-click both, `Esc`.
-  - [ ] `/companion craft wooden_pickaxe`
-  - [ ] **Check:** chat reads "Ranger cannot craft wooden_pickaxe: it needs a crafting table within 8 blocks."
-  - [ ] **Check:** it does not move.
-  - [ ] **Check:** the pack is unchanged: 3 oak planks and 2 sticks.
+- [x] **CRF-03** No table in reach
+  - [x] Start: Fresh Ranger. No crafting table within 8 blocks.
+  - [x] `/give @s oak_planks 3` and `/give @s stick 2`. Right-click Ranger, shift-click both, `Esc`.
+  - [x] `/companion craft wooden_pickaxe`
+  - [x] **Check:** chat reads "Ranger cannot craft wooden_pickaxe: it needs a crafting table within 8 blocks."
+  - [x] **Check:** it does not move.
+  - [x] **Check:** the pack is unchanged: 3 oak planks and 2 sticks.
+  - **Run 1, `29e5c8f`: pass.** On open ground: the refusal as expected; its position was the same before and after, and nothing was crafted.
 
-- [ ] **CRF-04** Table too far
-  - [ ] Start: Ranger's pack holds 3 oak planks and 2 sticks; no crafting table within 8 blocks. (Straight after CRF-03 it is so. Otherwise: Fresh Ranger, `/give @s oak_planks 3`, `/give @s stick 2`, right-click Ranger, shift-click both, `Esc`.)
-  - [ ] `/give @s crafting_table`. Place it 12 blocks from Ranger.
-  - [ ] Walk back so that Ranger stands 12 blocks from the table.
-  - [ ] `/companion craft wooden_pickaxe`
-  - [ ] **Check:** the same refusal: "Ranger cannot craft wooden_pickaxe: it needs a crafting table within 8 blocks."
-  - [ ] Break the table.
+- [x] **CRF-04** Table too far
+  - [x] Start: Ranger's pack holds 3 oak planks and 2 sticks; no crafting table within 8 blocks. (Straight after CRF-03 it is so. Otherwise: Fresh Ranger, `/give @s oak_planks 3`, `/give @s stick 2`, right-click Ranger, shift-click both, `Esc`.)
+  - [x] `/give @s crafting_table`. Place it 12 blocks from Ranger.
+  - [x] Walk back so that Ranger stands 12 blocks from the table.
+  - [x] `/companion craft wooden_pickaxe`
+  - [x] **Check:** the same refusal: "Ranger cannot craft wooden_pickaxe: it needs a crafting table within 8 blocks."
+  - [x] Break the table.
+  - **Run 1, `29e5c8f`: pass.** Table set 12 blocks from Ranger by command: the same refusal.
 
 - [ ] **CRF-02** At a crafting table
-  - [ ] Start: Ranger's pack holds 3 oak planks and 2 sticks. (Straight after CRF-04 it does. Otherwise: Fresh Ranger, `/give @s oak_planks 3`, `/give @s stick 2`, right-click Ranger, shift-click both, `Esc`.)
-  - [ ] `/give @s crafting_table`. Place it 5 or 6 blocks from Ranger. Stand to one side to watch.
-  - [ ] `/companion craft wooden_pickaxe`
-  - [ ] **Check:** it walks to the table and stops within 2 blocks, facing it.
+  - [x] Start: Ranger's pack holds 3 oak planks and 2 sticks. (Straight after CRF-04 it does. Otherwise: Fresh Ranger, `/give @s oak_planks 3`, `/give @s stick 2`, right-click Ranger, shift-click both, `Esc`.)
+  - [x] `/give @s crafting_table`. Place it 5 or 6 blocks from Ranger. Stand to one side to watch.
+  - [x] `/companion craft wooden_pickaxe`
+  - [x] **Check:** it walks to the table and stops within 2 blocks, facing it.
   - [ ] **Check:** it swings its arm once.
-  - [ ] **Check:** chat reports the pickaxe "at the crafting table".
-  - [ ] **Check:** then it follows you again.
+  - [x] **Check:** chat reports the pickaxe "at the crafting table".
+  - [x] **Check:** then it follows you again.
+  - **Run 1, `29e5c8f`: partial.** Table set 6 blocks away by command: it walked to the table and stopped 1.7 blocks from its centre, facing it (seen in screenshots, position read by command); chat reported the pickaxe "at the crafting table"; in a second run it was back 2.6 blocks from the player nine seconds later. The arm swing was not watched: Claude sees a screenshot every second or so.
 
-- [ ] **CRF-08** Table broken on the way
-  - [ ] Start: Fresh Ranger. `/give @s oak_planks 3`, `/give @s stick 2`, right-click Ranger, shift-click both, `Esc`.
-  - [ ] `/give @s crafting_table`. Place it 8 blocks from Ranger. Added: the plan says 5 or 6 blocks, but that walk takes about 1 second and 8 blocks about 2 (estimate), so 8 gives you more time.
-  - [ ] Stand at the table with your crosshair on it.
-  - [ ] `/companion craft wooden_pickaxe`, then break the table at once, while Ranger walks to it.
-  - [ ] **Check:** chat reads "Ranger cannot craft wooden_pickaxe: the crafting table is gone."
-  - [ ] **Check:** the pack is unchanged.
-  - [ ] If the table broke too late, say "could not time it". That is a valid report, not a fail.
+- [x] **CRF-08** Table broken on the way
+  - [x] Start: Fresh Ranger. `/give @s oak_planks 3`, `/give @s stick 2`, right-click Ranger, shift-click both, `Esc`.
+  - [x] `/give @s crafting_table`. Place it 8 blocks from Ranger. Added: the plan says 5 or 6 blocks, but that walk takes about 1 second and 8 blocks about 2 (estimate), so 8 gives you more time.
+  - [x] Stand at the table with your crosshair on it.
+  - [x] `/companion craft wooden_pickaxe`, then break the table at once, while Ranger walks to it.
+  - [x] **Check:** chat reads "Ranger cannot craft wooden_pickaxe: the crafting table is gone."
+  - [x] **Check:** the pack is unchanged.
+  - [x] If the table broke too late, say "could not time it". That is a valid report, not a fail.
+  - **Run 1, `29e5c8f`: pass.** With the server slowed to 5 ticks a second so the table could be removed during the walk (`/tick rate 5`, then `/fill ... air replace crafting_table`): chat as expected, and nothing was crafted.
 
 - [ ] **CRF-10** A new order ends it
-  - [ ] Start: Fresh Ranger. `/give @s oak_planks 3`, `/give @s stick 2`, right-click Ranger, shift-click both, `Esc`.
-  - [ ] `/give @s crafting_table`. Place it 8 blocks from Ranger (added, for time: about 2 seconds of walking, an estimate).
-  - [ ] Added: run `/companion follow` once now, so that it is in your chat history.
-  - [ ] `/companion craft wooden_pickaxe`, then at once `T`, `Up`, `Up`, `Enter` to send `/companion follow` while it walks.
+  - [x] Start: Fresh Ranger. `/give @s oak_planks 3`, `/give @s stick 2`, right-click Ranger, shift-click both, `Esc`.
+  - [x] `/give @s crafting_table`. Place it 8 blocks from Ranger (added, for time: about 2 seconds of walking, an estimate).
+  - [x] Added: run `/companion follow` once now, so that it is in your chat history.
+  - [x] `/companion craft wooden_pickaxe`, then at once `T`, `Up`, `Up`, `Enter` to send `/companion follow` while it walks.
   - [ ] **Check:** it turns back to you.
-  - [ ] **Check:** the pack is unchanged: no pickaxe.
-  - [ ] **Check (Claude reads the log):** the log says `errand ended early`.
-  - [ ] If it had crafted before the order arrived, say "could not time it". That is a valid report, not a fail.
+  - [x] **Check:** the pack is unchanged: no pickaxe.
+  - [x] **Check (Claude reads the log):** the log says `errand ended early`.
+  - [x] If it had crafted before the order arrived, say "could not time it". That is a valid report, not a fail.
+  - **Run 1, `29e5c8f`: partial.** At 5 ticks a second: the server log has `errand ended early` one second after `going to a crafting table`, and the planks and sticks were still there for the next craft. Whether it turned back to the player was not watched.
 
-- [ ] **CRF-09** A fight comes first
-  - [ ] Start: Fresh Ranger, creative. `/give @s oak_planks 3`, `/give @s stick 2`, right-click Ranger, shift-click both, `Esc`.
-  - [ ] `/give @s crafting_table`. Place it 5 or 6 blocks from Ranger.
-  - [ ] Changed from the plan, same expectation: the plan spawns the zombie while Ranger walks to the table, which leaves about a second. Instead run `/companion mob zombie` first (it switches the world to easy), then `/companion craft wooden_pickaxe` straight after.
-  - [ ] **Check:** it fights the zombie.
-  - [ ] **Check:** then it goes to the table and crafts: chat reports the pickaxe.
-  - [ ] `/difficulty peaceful`.
+- [x] **CRF-09** A fight comes first
+  - [x] Start: Fresh Ranger, creative. `/give @s oak_planks 3`, `/give @s stick 2`, right-click Ranger, shift-click both, `Esc`.
+  - [x] `/give @s crafting_table`. Place it 5 or 6 blocks from Ranger.
+  - [x] Changed from the plan, same expectation: the plan spawns the zombie while Ranger walks to the table, which leaves about a second. Instead run `/companion mob zombie` first (it switches the world to easy), then `/companion craft wooden_pickaxe` straight after.
+  - [x] **Check:** it fights the zombie.
+  - [x] **Check:** then it goes to the table and crafts: chat reports the pickaxe.
+  - [x] `/difficulty peaceful`.
+  - **Run 1, `29e5c8f`: pass.** The server log has the zombie as opponent, three strikes in about a second, `no opponent`, then `going to a crafting table` and the pickaxe. The errand was asked for during the fight. The fight itself was too short to watch. On easy, slimes also spawn on the flat world.
 
-- [ ] **CRF-07** No room
-  - [ ] Start: Fresh Ranger. `/clear @s`.
-  - [ ] `/give @s oak_log 2`. Right-click Ranger, shift-click the logs, `Esc`.
-  - [ ] `/give @s cobblestone 2240`. Open the pack and shift-click each stack until no slot in the top four rows is free.
-  - [ ] **Check before the command:** every slot of the top four rows is taken, one of them by the 2 oak logs.
-  - [ ] `/companion craft oak_planks`
-  - [ ] **Check:** chat reads "Ranger cannot craft oak_planks: its pack has no room for 4 oak_planks."
-  - [ ] **Check:** the pack is unchanged.
-  - [ ] `/clear @s`.
+- [x] **CRF-07** No room
+  - [x] Start: Fresh Ranger. `/clear @s`.
+  - [x] `/give @s oak_log 2`. Right-click Ranger, shift-click the logs, `Esc`.
+  - [x] `/give @s cobblestone 2240`. Open the pack and shift-click each stack until no slot in the top four rows is free.
+  - [x] **Check before the command:** every slot of the top four rows is taken, one of them by the 2 oak logs.
+  - [x] `/companion craft oak_planks`
+  - [x] **Check:** chat reads "Ranger cannot craft oak_planks: its pack has no room for 4 oak_planks."
+  - [x] **Check:** the pack is unchanged.
+  - [x] `/clear @s`.
+  - **Run 1, `29e5c8f`: pass.** With the bread, 2 oak logs and 34 stacks of cobblestone in the top four rows: chat as expected; the pack looked the same before and after.
 
 ## Part 3: smelting and fuel
 

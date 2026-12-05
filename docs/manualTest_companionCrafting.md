@@ -9,14 +9,14 @@ What a person has to check by joining a server with an unmodded Minecraft client
 
 ## Where it stands
 
-Current build: `29e5c8f`, on `main`. Run 1 began on 2026-12-05 with the request screen: Claude drove the owner's unmodded 26.3 client on the test server while the owner watched. How that is done, and what it cannot do, is in [the run 1 checklist](manualTest_companionV2_run1.md#when-claude-drives-the-client).
+Current build: `29e5c8f`, on `main`. Run 1 began on 2026-12-05 with the request screen and crafting by command: Claude drove the owner's unmodded 26.3 client on the test server while the owner watched. How that is done, and what it cannot do, is in [the run 1 checklist](manualTest_companionV2_run1.md#when-claude-drives-the-client).
 
 | Result | Cases |
 |---|---|
-| Pass | 12 |
-| Partial | 3 |
-| Not run | 30 |
-| **Total** | **45** |
+| Pass | 21 |
+| Partial | 6 |
+| Not run | 19 |
+| **Total** | **46** |
 
 **The cases that need a person most** are REQ-04 to REQ-10: how a click on the request screen reaches the server was worked out by reading Paper's code and could not be run without a client. In run 1, REQ-04 to REQ-07, REQ-09 and REQ-10 passed; REQ-08 is still to do. If REQ-04 or REQ-07 fails, every other case can still be run with the `/companion craft` and `/companion smelt` commands.
 
@@ -94,18 +94,18 @@ Evidence: the server log records every step as `SPIKE|demo|Ranger|...` lines, fo
 
 | ID | Case | Steps | Expected | Req | Result | Build | Note |
 |---|---|---|---|---|---|---|---|
-| CRF-01 | From the pack, no table | Pack: 3 oak logs. No crafting table near. `/companion craft oak_planks 8` | Chat: "Ranger crafted 8 oak_planks from 2 oak_log. Look in its pack." One arm swing. The pack holds 8 planks and 1 log. | D-12 | Not run | | |
-| CRF-02 | At a crafting table | Pack: 3 oak planks, 2 sticks. Place a table 5 or 6 blocks from Ranger. `/companion craft wooden_pickaxe` | It walks to the table, stops within 2 blocks facing it, swings its arm once, and chat reports the pickaxe "at the crafting table". Then it follows you again. | D-12 | Not run | | How the walk and the swing look is the part nobody has seen. |
-| CRF-03 | No table in reach | As CRF-02 with no table placed | Chat: "Ranger cannot craft wooden_pickaxe: it needs a crafting table within 8 blocks." It does not move. The pack is unchanged. | D-12 | Not run | | |
-| CRF-04 | Table too far | As CRF-02 with the table 12 blocks away | The same refusal as CRF-03 | D-12 | Not run | | The reach is 8 blocks, as for a bed. Proposed, for the owner to confirm. |
-| CRF-05 | Needed items are made first | Pack: 1 oak log. `/companion craft stick 4` | The log line `crafted 4 oak_planks from 1 oak_log on the way to stick`, then chat reports 4 sticks. The pack holds 4 sticks and 2 planks. | D-12 | Not run | | |
-| CRF-06 | Missing ingredient | Pack: no planks or logs. `/companion craft stick` | Chat: "Ranger cannot craft stick: it needs 2 more planks of any kind." | D-12 | Not run | | |
-| CRF-07 | No room | Fill every slot of the top four rows, one of them with 2 oak logs. `/companion craft oak_planks` | Chat: "Ranger cannot craft oak_planks: its pack has no room for 4 oak_planks." The pack is unchanged. | D-12 | Not run | | |
-| CRF-08 | Table broken on the way | As CRF-02, and break the table while Ranger walks to it | Chat: "Ranger cannot craft wooden_pickaxe: the crafting table is gone." The pack is unchanged. | | Not run | | |
-| CRF-09 | A fight comes first | As CRF-02 on easy difficulty, with `/companion mob zombie` while it walks | It fights the zombie, then goes back to the table and crafts | | Not run | | An errand is paused, not ended, by a fight. |
-| CRF-10 | A new order ends it | As CRF-02, and `/companion follow` while it walks | It turns back to you. The log says `errand ended early`. The pack is unchanged. | | Not run | | |
-| CRF-11 | Wrong words | `/companion craft`, `/companion craft nosuchitem`, `/companion craft stick 999` | Three plain chat answers: how to use the command, "The game has no item called nosuchitem.", and the allowed count | | Not run | | |
-| CRF-12 | Worn items are not ingredients | Pack: only its kit and bread. `/companion craft stick` | Refused as CRF-06. It still wears its kit and holds its sword and shield. | D-12 | Not run | | It crafts from the top four rows only. |
+| CRF-01 | From the pack, no table | Pack: 3 oak logs. No crafting table near. `/companion craft oak_planks 8` | Chat: "Ranger crafted 8 oak_planks from 2 oak_log. Look in its pack." One arm swing. The pack holds 8 planks and 1 log. | D-12 | Partial | `29e5c8f` | Run 1: chat as expected and the server log has `crafted 8 oak_planks from 2 oak_log`; the pack showed planks and a log. The arm swing was not watched: Claude sees a screenshot every second or so. |
+| CRF-02 | At a crafting table | Pack: 3 oak planks, 2 sticks. Place a table 5 or 6 blocks from Ranger. `/companion craft wooden_pickaxe` | It walks to the table, stops within 2 blocks facing it, swings its arm once, and chat reports the pickaxe "at the crafting table". Then it follows you again. | D-12 | Partial | `29e5c8f` | Run 1, table set 6 blocks away by command: it walked to the table and stopped 1.7 blocks from its centre, facing it (seen in screenshots, position read by command); chat reported the pickaxe "at the crafting table"; in a second run it was back 2.6 blocks from the player nine seconds later. The arm swing was not watched: Claude sees a screenshot every second or so. How the walk and the swing look is the part nobody has seen. |
+| CRF-03 | No table in reach | As CRF-02 with no table placed | Chat: "Ranger cannot craft wooden_pickaxe: it needs a crafting table within 8 blocks." It does not move. The pack is unchanged. | D-12 | Pass | `29e5c8f` | Run 1, on open ground: the refusal as expected; its position was the same before and after, and nothing was crafted. |
+| CRF-04 | Table too far | As CRF-02 with the table 12 blocks away | The same refusal as CRF-03 | D-12 | Pass | `29e5c8f` | Run 1, table set 12 blocks from Ranger by command: the same refusal. The reach is 8 blocks, as for a bed. Proposed, for the owner to confirm. |
+| CRF-05 | Needed items are made first | Pack: 1 oak log. `/companion craft stick 4` | The log line `crafted 4 oak_planks from 1 oak_log on the way to stick`, then chat reports 4 sticks. The pack holds 4 sticks and 2 planks. | D-12 | Pass | `29e5c8f` | Run 1: the server log has `crafted 4 oak_planks from 1 oak_log on the way to stick` and then `crafted 4 stick from 2 oak_planks`; chat reported the sticks. |
+| CRF-06 | Missing ingredient | Pack: no planks or logs. `/companion craft stick` | Chat: "Ranger cannot craft stick: it needs 2 more planks of any kind." | D-12 | Pass | `29e5c8f` | Run 1: chat as expected. |
+| CRF-07 | No room | Fill every slot of the top four rows, one of them with 2 oak logs. `/companion craft oak_planks` | Chat: "Ranger cannot craft oak_planks: its pack has no room for 4 oak_planks." The pack is unchanged. | D-12 | Pass | `29e5c8f` | Run 1, with the bread, 2 oak logs and 34 stacks of cobblestone in the top four rows: chat as expected; the pack looked the same before and after. |
+| CRF-08 | Table broken on the way | As CRF-02, and break the table while Ranger walks to it | Chat: "Ranger cannot craft wooden_pickaxe: the crafting table is gone." The pack is unchanged. | | Pass | `29e5c8f` | Run 1, with the server slowed to 5 ticks a second so the table could be removed during the walk (`/tick rate 5`, then `/fill ... air replace crafting_table`): chat as expected, and nothing was crafted. |
+| CRF-09 | A fight comes first | As CRF-02 on easy difficulty, with `/companion mob zombie` while it walks | It fights the zombie, then goes back to the table and crafts | | Pass | `29e5c8f` | Run 1: the server log has the zombie as opponent, three strikes in about a second, `no opponent`, then `going to a crafting table` and the pickaxe. The errand was asked for during the fight. The fight itself was too short to watch. On easy, slimes also spawn on the flat world. An errand is paused, not ended, by a fight. |
+| CRF-10 | A new order ends it | As CRF-02, and `/companion follow` while it walks | It turns back to you. The log says `errand ended early`. The pack is unchanged. | | Partial | `29e5c8f` | Run 1, at 5 ticks a second: the server log has `errand ended early` one second after `going to a crafting table`, and the planks and sticks were still there for the next craft. Whether it turned back to the player was not watched. |
+| CRF-11 | Wrong words | `/companion craft`, `/companion craft nosuchitem`, `/companion craft stick 999` | Three plain chat answers: how to use the command, "The game has no item called nosuchitem.", and the allowed count | | Pass | `29e5c8f` | Run 1: the three answers as expected; the count line is "The count is a number from 1 to 64." |
+| CRF-12 | Worn items are not ingredients | Pack: only its kit and bread. `/companion craft stick` | Refused as CRF-06. It still wears its kit and holds its sword and shield. | D-12 | Pass | `29e5c8f` | Run 1: refused as CRF-06; `/data get entity ... equipment` listed the helmet, chestplate, leggings, boots, sword and shield. It crafts from the top four rows only. |
 
 ### Smelting
 
@@ -139,11 +139,11 @@ Evidence: the server log records every step as `SPIKE|demo|Ranger|...` lines, fo
 
 No case has failed. Two things seen in run 1 that are not failures:
 
-- **A warning on rejoining.** The server logged `moved too quickly!` for the player at 4 of the 5 rejoins, 5 lines in all, on `29e5c8f`. Nothing was seen to go wrong in the client. Cause not looked into.
+- **A warning on rejoining.** The server logged `moved too quickly!` for the player at most rejoins, 16 lines over 12 joins, on `29e5c8f`. Nothing was seen to go wrong in the client. Cause not looked into.
 - **REQ-14's wording.** The tooltip of a tool does not end with the crafting table line: the game adds its own attack damage and speed lines below it. The expectation should say "has the line".
 
 ## Run log
 
 | # | Date | Build | Tester | What was run | Outcome |
 |---|---|---|---|---|---|
-| 1 | 2026-12-05 | `29e5c8f` | Claude driving the owner's client, the owner watching | The request screen: REQ-01 to REQ-07 and REQ-09 to REQ-16, from [the run 1 checklist](manualTest_companionV2_run1.md). REQ-08 left for the owner. Chat lines and item counts were read from the client's own log, crafts from the server log, screens and tooltips from the screen. | 12 pass, 3 partial, 1 not run. No failure. |
+| 1 | 2026-12-05 | `29e5c8f` | Claude driving the owner's client, the owner watching | The request screen (REQ-01 to REQ-07 and REQ-09 to REQ-16) and crafting by command (CRF-01 to CRF-12), from [the run 1 checklist](manualTest_companionV2_run1.md). REQ-08 left for the owner. Chat lines and item counts were read from the client's own log, crafts from the server log, screens and tooltips from the screen. | Request screen: 12 pass, 3 partial, 1 not run. Crafting: 9 pass, 3 partial. No failure. The partials are checks about motion or small numbers that could not be read this way. |
