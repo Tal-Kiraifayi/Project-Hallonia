@@ -31,6 +31,7 @@ final class DemoCompanion {
     private final HungerUpkeep hungerUpkeep;
     private final Meal meal = new Meal(pack, hunger, this::say);
     private final Sleep sleep = new Sleep(this::say);
+    private final Posture posture;
     private final Fight fight;
     private final HealthWatch healthWatch;
     private final CurrentErrand errand = new CurrentErrand(this::say);
@@ -40,7 +41,6 @@ final class DemoCompanion {
     private Mannequin body;
     private FollowSteering steering;
     private Worker worker;
-    private Pose askedPose;
 
     DemoCompanion(Owner owner, Consumer<String> events) {
         this.owner = owner;
@@ -48,6 +48,7 @@ final class DemoCompanion {
         this.hungerUpkeep = new HungerUpkeep(hunger, this::say, owner::tell);
         this.fight = new Fight(owner, hunger, this::say);
         this.healthWatch = new HealthWatch(this::say, hungerUpkeep);
+        this.posture = new Posture(owner, sleep, this::say);
         this.respawn = new Respawn(owner, hunger, this::say, this::letGo, this::spawnBody);
         pack.giveIronKit();
         pack.giveRations();
@@ -95,9 +96,9 @@ final class DemoCompanion {
         body.setProfile(newSkin);
     }
 
-    /** A pose asked for by command lasts only while the companion stands idle; see {@link #updatePose}. */
+    /** A pose asked for by command lasts only while the companion stands idle; see {@link Posture}. */
     void pose(Pose pose) {
-        askedPose = pose;
+        posture.ask(pose);
     }
 
     /**
@@ -145,7 +146,7 @@ final class DemoCompanion {
             ShieldArm.lower(body);
             restOrFollow();
         }
-        updatePose(attacker != null);
+        posture.update(body, attacker != null, steering.isWalking());
     }
 
     /**
@@ -189,38 +190,6 @@ final class DemoCompanion {
         } else if (!steering.tick(owner.location())) {
             comeToOwner();
         }
-    }
-
-    /**
-     * The pose follows from what the companion is doing, so nobody has to set it: upright in a fight,
-     * lying down while asleep, crouched while its owner sneaks, upright otherwise. A pose asked for by
-     * command is dropped as soon as the companion has to walk or fight.
-     *
-     * @platform.paper pose: setPose(Pose), limited to Mannequin.validPoses(). Seen in a client for two poses.
-     * @platform.neoforge pose: The game's setPose. Tested server side for the sleeping pose on 26.1.2.
-     */
-    private void updatePose(boolean fighting) {
-        if (fighting || steering.isWalking()) {
-            askedPose = null;
-        }
-        Pose wanted = poseFor(fighting);
-        if (body.getPose() != wanted) {
-            body.setPose(wanted);
-            say("pose " + wanted.name().toLowerCase(Locale.ROOT));
-        }
-    }
-
-    private Pose poseFor(boolean fighting) {
-        if (fighting) {
-            return Pose.STANDING;
-        }
-        if (sleep.isAsleep()) {
-            return Pose.SLEEPING;
-        }
-        if (askedPose != null) {
-            return askedPose;
-        }
-        return owner.isSneaking() ? Pose.SNEAKING : Pose.STANDING;
     }
 
     /** A blocked hit takes no health, so the shield rule reports it. */
