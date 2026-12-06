@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.Plural;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -75,6 +76,31 @@ final class HarvestCrops implements Errand {
     @Override
     public String name() {
         return "gather crops";
+    }
+
+    @Override
+    public String orderWord() {
+        return "gather";
+    }
+
+    @Override
+    public String doing() {
+        return "gathering crops";
+    }
+
+    @Override
+    public String progress() {
+        return harvested + " of " + Plural.of(wanted, "plant");
+    }
+
+    /** A plot it has harvested and not yet planted again: from the break until the replanting after the pickup. */
+    @Override
+    public Optional<PartDone> partDone() {
+        if (step != Step.COLLECT) {
+            return Optional.empty();
+        }
+        return Optional.of(new PartDone("the " + describe().replace(" at ", " plot at "), "is harvested and not planted again",
+                middleOf(plot)));
     }
 
     @Override

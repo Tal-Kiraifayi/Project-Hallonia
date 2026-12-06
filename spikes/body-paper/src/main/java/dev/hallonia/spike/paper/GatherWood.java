@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -89,6 +90,31 @@ final class GatherWood implements Errand {
     }
 
     @Override
+    public String orderWord() {
+        return "gather";
+    }
+
+    @Override
+    public String doing() {
+        return "gathering wood";
+    }
+
+    @Override
+    public String progress() {
+        return gathered() + " of " + Plural.of(wanted, "log");
+    }
+
+    /** A tree it has cut a log of and not yet finished: felled whole and replanted. */
+    @Override
+    public Optional<PartDone> partDone() {
+        if (tree == null || hands.cutFromTree() == 0) {
+            return Optional.empty();
+        }
+        String state = tree.logsStanding() > 0 ? "is part cut" : "is down and not yet replanted";
+        return Optional.of(new PartDone("the " + tree.describeForOwner(), state, tree.standPoint()));
+    }
+
+    @Override
     public boolean tick(Worker worker) {
         pickup.tick(worker);
         if (WorkArea.ownerIsFar(worker)) {
@@ -102,12 +128,17 @@ final class GatherWood implements Errand {
         };
     }
 
-    /** Whatever interrupted it may have walked it away from the tree, so it walks back before it goes on. */
+    /**
+     * Whatever interrupted it, or set it aside, may have walked it away from the tree, so it walks back before it
+     * goes on, with a fresh allowance for the walk.
+     */
     @Override
     public void pause(Worker worker) {
         hands.pause(worker);
         if (step == Step.WORK) {
             walkBack();
+        } else if (step == Step.APPROACH) {
+            walk.restartClock();
         }
     }
 

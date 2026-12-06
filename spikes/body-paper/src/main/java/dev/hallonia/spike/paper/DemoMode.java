@@ -130,12 +130,11 @@ final class DemoMode implements Listener, CompanionRoster {
         player.sendMessage(Component.text(DemoCompanion.NAME + " is your companion. " + CompanionCommand.HELP));
     }
 
-    /** A new order ends the old companion's errand, as any new order does; the new one is made as on joining. */
+    /** The old companion's errand ends early and its backlog is forgotten; the new one is made as on joining. */
     @Override
     public DemoCompanion makeFresh(Player owner) {
         DemoCompanion old = companions.get(owner.getUniqueId());
         if (old != null) {
-            old.order(DemoCompanion.Order.FOLLOW);
             old.remove();
         }
         DemoCompanion fresh = giveCompanion(owner);

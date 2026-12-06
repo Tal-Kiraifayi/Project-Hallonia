@@ -27,7 +27,8 @@ import org.bukkit.entity.Zombie;
 /** The /companion command: its subcommands, their help and their tab completion. */
 final class CompanionCommand implements TabExecutor {
     private static final List<String> SUBCOMMANDS =
-            List.of("follow", "hold", "come", "swing", "pose", "skin", "kit", "pack", "trade", "mob", "fresh");
+            List.of("follow", "hold", "come", "swing", "pose", "skin", "kit", "pack", "trade", "mob", "backlog", "resume",
+                    "drop", "fresh");
     private static final Map<String, Class<? extends Mob>> MOBS = Map.of(
             "zombie", Zombie.class,
             "skeleton", Skeleton.class,
@@ -47,8 +48,9 @@ final class CompanionCommand implements TabExecutor {
             "smelt", new SmeltCommand(),
             "gather", new GatherCommand());
     static final String HELP = "/companion follow | hold | come | swing | pose <pose> | skin <own, built-in or player name>"
-            + " | kit | pack | trade | mob <type> | fresh. Right-click the companion for its pack, sneak and right-click to ask"
-            + " it to make something."
+            + " | kit | pack | trade | mob <type> | backlog | resume | drop | fresh. Right-click the companion for its pack, sneak"
+            + " and right-click to ask it to make something. A new order is weighed against the job in hand: follow and hold"
+            + " set the job aside, backlog lists what waits, resume sends it back, drop forgets it."
             + " The world starts peaceful; mob <type> switches it to easy. fresh makes it as new, as joining does: what"
             + " was in its pack is gone. Also: "
             + String.join(" | ", BEHAVIOUR_COMMANDS.values().stream().map(Subcommand::usage).sorted().toList()) + ".";
@@ -99,6 +101,9 @@ final class CompanionCommand implements TabExecutor {
             }
             case "pack" -> player.openInventory(companion.pack().getInventory());
             case "trade" -> requests.open(player, companion);
+            case "backlog" -> companion.tellBacklog();
+            case "resume" -> companion.resume();
+            case "drop" -> companion.dropBacklog();
             case "mob" -> {
                 // It switches the world off peaceful, for everyone on the server, so it takes an operator.
                 if (player.isOp()) {

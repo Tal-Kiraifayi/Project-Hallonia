@@ -1,20 +1,59 @@
 package dev.hallonia.spike.paper;
 
+import java.util.Optional;
+import org.bukkit.Location;
+
 /**
  * Work a companion does on its own while nothing more urgent is going on: gathering, crafting, a task.
- * A companion has at most one errand. A fight, a meal, or its owner going to bed comes first: the errand
- * is paused and picked up again afterwards. A follow or hold order, a new errand, or the companion's
- * death ends it.
+ * A companion has at most one errand in hand. A fight, a meal, or its owner going to bed comes first: the
+ * errand is paused and picked up again afterwards. A new order is weighed against it ({@link Workload}): the
+ * errand may be set aside on the backlog, as it is, and taken up again later, carrying on from where it was.
+ * The companion's death ends it.
+ *
+ * <p>An errand that is never in the middle of a piece of work it must finish (crafting, smelting) keeps the
+ * default answers for {@link #progress()} and {@link #partDone()}.
  */
 interface Errand {
-    /** A few words for the log, for example "gather logs". */
+    /** A piece of work begun and not yet finished, which the house rules say must be finished. */
+    record PartDone(String what, String state, Location place) {
+        /** For example "the oak at 104 101 8, which is part cut". */
+        String described() {
+            return what + ", which " + state;
+        }
+    }
+
+    /** A few words for the log, for example "gather wood". Also how the owner hears what it will do next. */
     String name();
+
+    /**
+     * The word of the order that gave it, for example "gather". How urgent and important the errand is
+     * comes from this word ({@link dev.hallonia.spike.core.Triage}).
+     */
+    String orderWord();
+
+    /** What it is doing, for the owner, for example "gathering wood". */
+    default String doing() {
+        return name();
+    }
+
+    /** How far it has got, for the owner, for example "3 of 8 logs"; empty if there is nothing to count. */
+    default String progress() {
+        return "";
+    }
+
+    /**
+     * The piece of work it is in the middle of, if setting it aside now would leave it half done: a tree cut
+     * into and not yet down and replanted, a plot harvested and not yet planted again.
+     */
+    default Optional<PartDone> partDone() {
+        return Optional.empty();
+    }
 
     /** Called every tick the companion is free to work. Returns false once the errand is finished. */
     boolean tick(Worker worker);
 
     /**
-     * Called when the errand is paused or ended early, and possibly on several ticks in a row.
+     * Called when the errand is paused, set aside or ended early, and possibly on several ticks in a row.
      * Puts away whatever the errand put in the companion's hands.
      */
     default void pause(Worker worker) {

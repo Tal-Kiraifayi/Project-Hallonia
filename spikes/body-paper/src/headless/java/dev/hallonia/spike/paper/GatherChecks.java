@@ -89,7 +89,7 @@ final class GatherChecks {
      * Sends the companion on a gathering errand at tick 5, wood unless the subclass says otherwise, and judges
      * it once the errand has finished. A subclass builds the scene, may watch every tick, and gives the verdict.
      */
-    private abstract static class GatherCheck extends ScriptedCompanionCheck {
+    abstract static class GatherCheck extends ScriptedCompanionCheck {
         static final int TREE_DX = 2;
         private static final double ARENA_REACH = 24.0;
         private static final int START_AT = 5;
@@ -254,7 +254,7 @@ final class GatherChecks {
             return standing;
         }
 
-        private static void removeItems(Arena arena) {
+        static void removeItems(Arena arena) {
             arena.world.getNearbyEntitiesByType(Item.class, arena.at(0, 0, 0.0F), ARENA_REACH).forEach(Item::remove);
         }
 
@@ -1972,6 +1972,12 @@ final class GatherChecks {
                 return "break one block";
             }
 
+            /** A stand-in for an errand the owner gave, weighed as one: important, not urgent. */
+            @Override
+            public String orderWord() {
+                return "gather";
+            }
+
             @Override
             public boolean tick(Worker worker) {
                 ticks++;
@@ -2057,7 +2063,7 @@ final class GatherChecks {
     }
 
     /** Shared by the crop checks: a row of wheat on watered farmland under open sky, and what became of it. */
-    private abstract static class HarvestCheck extends GatherCheck {
+    abstract static class HarvestCheck extends GatherCheck {
         static final int FIRST_PLOT_DX = 1;
         private static final int ROOF_DY = 5;
         private static final int WATER_DZ = -1;
@@ -2072,20 +2078,30 @@ final class GatherChecks {
          * water is near, and wheat needs light to be planted, so the row gets a water block and a gap in the roof.
          */
         static List<Block> plantWheat(Arena arena, int... ages) {
+            return plantWheatRow(arena, 0, ages);
+        }
+
+        /** The same row, {@code dz} blocks to the side, with its water one block further along -Z. */
+        static List<Block> plantWheatRow(Arena arena, int dz, int... ages) {
             List<Block> plots = new ArrayList<>();
             for (int i = 0; i < ages.length; i++) {
                 int dx = FIRST_PLOT_DX + i;
-                arena.block(dx, 0, 0, Material.FARMLAND);
-                arena.block(dx, ROOF_DY, 0, Material.AIR);
-                Block plot = blockAt(arena, dx, 1, 0);
+                arena.block(dx, 0, dz, Material.FARMLAND);
+                arena.block(dx, ROOF_DY, dz, Material.AIR);
+                Block plot = blockAt(arena, dx, 1, dz);
                 Ageable wheat = (Ageable) Material.WHEAT.createBlockData();
                 wheat.setAge(ages[i]);
                 plot.setBlockData(wheat, false);
                 plots.add(plot);
             }
-            arena.block(FIRST_PLOT_DX, -1, WATER_DZ, Material.STONE);
-            arena.block(FIRST_PLOT_DX, 0, WATER_DZ, Material.WATER);
+            arena.block(FIRST_PLOT_DX, -1, dz + WATER_DZ, Material.STONE);
+            arena.block(FIRST_PLOT_DX, 0, dz + WATER_DZ, Material.WATER);
             return plots;
+        }
+
+        /** The water of a row goes back to stone, so that it is not left to flow when the arena is next rebuilt. */
+        static void drainWheatRow(Arena arena, int dz) {
+            arena.block(FIRST_PLOT_DX, 0, dz + WATER_DZ, Material.STONE);
         }
 
         static int ageOf(Block plot) {
@@ -2102,10 +2118,9 @@ final class GatherChecks {
                     && owner.told().size() == 1;
         }
 
-        /** The water goes back to stone, so that it is not left to flow when the arena is next rebuilt. */
         @Override
         void tidyUp(Arena arena) {
-            arena.block(FIRST_PLOT_DX, 0, WATER_DZ, Material.STONE);
+            drainWheatRow(arena, 0);
         }
     }
 

@@ -641,9 +641,10 @@ final class DemoChecks {
             expect(!player.isOperator(), "quitting left the operator rights that joining gave");
             expect(demo.of(player.id()) == null, "quitting left the companion with the demo");
             return verdict("joined: a companion, operator rights, the greeting; no word, a wrong word, hunger 6, pose with a"
-                    + " wrong name, skin with no name, pack, trade, craft and kit each did their job or answered; mob was"
+                    + " wrong name, skin with no name, pack, trade, craft and kit each did their job or answered; backlog,"
+                    + " resume and drop said nothing waits; mob was"
                     + " refused without operator rights; quitting took the rights back; tab completion"
-                    + " offered pose, sneaking and give; the console was told to join; hold kept it in place while its owner"
+                    + " offered pose, sneaking, give, resume, backlog and drop; the console was told to join; hold kept it in place while its owner"
                     + " walked 12 blocks off, follow brought it, pose sneaking showed, come put it beside its owner; quitting"
                     + " removed it; " + player.heard().size() + " chat lines heard");
         }
@@ -676,6 +677,10 @@ final class DemoChecks {
             run("kit");
             expect(companion.body().getEquipment().getItemInMainHand().getType() == org.bukkit.Material.IRON_SWORD,
                     "after kit it does not hold its sword");
+            for (String word : List.of("backlog", "resume", "drop")) {
+                run(word);
+                expect(lastHeard().equals(TriageLines.NOTHING_WAITS), word + " with nothing waiting answered " + lastHeard());
+            }
             player.asPlayer().setOp(false);
             run("mob", "zombie");
             expect(lastHeard().startsWith("Only an operator can spawn a mob"), "mob obeyed a player who is not an operator");
@@ -688,6 +693,10 @@ final class DemoChecks {
             expect(complete("po").equals(List.of("pose")), "tab after po offered " + complete("po"));
             expect(complete("pose", "sn").contains("sneaking"), "tab after pose sn offered " + complete("pose", "sn"));
             expect(complete("hunger", "g").equals(List.of("give")), "tab after hunger g offered " + complete("hunger", "g"));
+            expect(complete("re").equals(List.of("resume")), "tab after re offered " + complete("re"));
+            expect(complete("ba").equals(List.of("backlog")), "tab after ba offered " + complete("ba"));
+            expect(complete("dr").equals(List.of("drop")), "tab after dr offered " + complete("dr"));
+            expect(CompanionCommand.HELP.contains("| backlog | resume | drop |"), "the help does not name backlog, resume and drop");
         }
 
         private void run(String... words) {
@@ -738,6 +747,12 @@ final class DemoChecks {
             @Override
             public String name() {
                 return "chores";
+            }
+
+            /** A stand-in for an errand the owner gave, weighed as one: important, not urgent. */
+            @Override
+            public String orderWord() {
+                return "gather";
             }
 
             @Override
@@ -959,6 +974,12 @@ final class DemoChecks {
                 return "watch";
             }
 
+            /** A stand-in for an errand the owner gave, weighed as one: important, not urgent. */
+            @Override
+            public String orderWord() {
+                return "gather";
+            }
+
             @Override
             public boolean tick(Worker worker) {
                 worked++;
@@ -1053,16 +1074,23 @@ final class DemoChecks {
         }
     }
 
-    /** An errand runs when the companion is free, finishes by itself, and is ended by a new order. */
+    /**
+     * An errand runs when the companion is free and finishes by itself. A follow order sets the next one aside,
+     * as it is, and nothing takes it up again until the owner sends it back; it then carries on where it was.
+     */
     private static final class ErrandRuns extends ScriptedCompanionCheck {
         private static final int WORK_TICKS = 10;
         private static final int FIRST_AT = 5;
         private static final int SECOND_AT = 30;
         private static final int ORDER_AT = 35;
-        private static final int VERDICT_AT = 40;
+        private static final int RESUME_AT = 45;
+        private static final int VERDICT_AT = 60;
         private final Counting first = new Counting();
         private final Counting second = new Counting();
         private boolean busyBetween;
+        private boolean busyWhileSetAside;
+        private int waitingWhileSetAside;
+        private int workedWhileSetAside;
 
         /** Finishes after a set number of working ticks, and counts what the companion asked of it. */
         private static final class Counting implements Errand {
@@ -1072,6 +1100,12 @@ final class DemoChecks {
             @Override
             public String name() {
                 return "count";
+            }
+
+            /** A stand-in for an errand the owner gave, weighed as one: important, not urgent. */
+            @Override
+            public String orderWord() {
+                return "gather";
             }
 
             @Override
@@ -1093,7 +1127,8 @@ final class DemoChecks {
 
         @Override
         public String claim() {
-            return "The demo companion works on an errand until it is finished, and a new order ends one early";
+            return "The demo companion works on an errand until it is finished; a follow order sets the next one aside,"
+                    + " which waits until the owner says resume and then carries on to its end";
         }
 
         @Override
@@ -1120,18 +1155,27 @@ final class DemoChecks {
             if (tick == ORDER_AT) {
                 companion.order(DemoCompanion.Order.FOLLOW);
             }
+            if (tick == RESUME_AT) {
+                busyWhileSetAside = companion.isOnErrand();
+                waitingWhileSetAside = companion.waitingJobs();
+                workedWhileSetAside = second.worked;
+                companion.resume();
+            }
             if (tick < VERDICT_AT) {
                 return null;
             }
-            String detail = Checks.fmt("first errand: worked %d ticks, paused %d times; second: worked %d, paused %d;"
-                            + " on an errand at the end: %b; log: %s",
-                    first.worked, first.paused, second.worked, second.paused, companion.isOnErrand(), log());
-            boolean firstRanOut = first.worked == WORK_TICKS && first.paused == 0 && !busyBetween
-                    && timesSaid("errand finished: count") == 1;
-            boolean secondCutShort = second.worked == ORDER_AT - SECOND_AT && second.paused == 1
-                    && timesSaid("errand ended early: count") == 1;
-            return verdict(firstRanOut && secondCutShort && timesSaid("errand started: count") == 2
-                    && !companion.isOnErrand(), detail);
+            String detail = Checks.fmt("first errand: worked %d ticks, paused %d times; second: worked %d before it was"
+                            + " sent back, paused %d, %d in all; while set aside: on an errand %b, %d waiting; on an errand at"
+                            + " the end: %b, %d waiting; owner told: %s; log: %s",
+                    first.worked, first.paused, workedWhileSetAside, second.paused, second.worked, busyWhileSetAside,
+                    waitingWhileSetAside, companion.isOnErrand(), companion.waitingJobs(), owner.told(), log());
+            boolean firstRanOut = first.worked == WORK_TICKS && first.paused == 0 && !busyBetween;
+            boolean secondSetAside = workedWhileSetAside == ORDER_AT - SECOND_AT && second.paused == 1
+                    && timesSaid("errand shelved: count") == 1 && !busyWhileSetAside && waitingWhileSetAside == 1;
+            boolean secondTakenUp = second.worked == WORK_TICKS && timesSaid("errand taken up again: count") == 1;
+            return verdict(firstRanOut && secondSetAside && secondTakenUp && timesSaid("errand started: count") == 2
+                    && timesSaid("errand finished: count") == 2 && timesSaid("errand ended early") == 0
+                    && !companion.isOnErrand() && companion.waitingJobs() == 0, detail);
         }
     }
 }
