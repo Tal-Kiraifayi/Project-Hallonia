@@ -51,11 +51,15 @@ final class Checks {
         return entity.isDead() || (max != null && entity.getHealth() < max.getValue());
     }
 
-    /** True if the entity's box overlaps the collision shape of any block: it is inside it, at least in part. */
+    /**
+     * True if the entity's box overlaps the collision shape of any block: it is inside it, at least in part. The block
+     * under its lowest is asked too: a fence, a wall or a closed gate reaches half a block into the block above it.
+     * Its box is taken in a little each way, so that standing on a block, or against one, is not being inside it.
+     */
     static boolean isInsideABlock(LivingEntity entity) {
         BoundingBox box = entity.getBoundingBox();
         for (int x = (int) Math.floor(box.getMinX()); x < box.getMaxX(); x++) {
-            for (int y = (int) Math.floor(box.getMinY()); y < box.getMaxY(); y++) {
+            for (int y = (int) Math.floor(box.getMinY()) - 1; y < box.getMaxY(); y++) {
                 for (int z = (int) Math.floor(box.getMinZ()); z < box.getMaxZ(); z++) {
                     BoundingBox local = box.clone().shift(-x, -y, -z).expand(-1.0E-4);
                     if (entity.getWorld().getBlockAt(x, y, z).getCollisionShape().overlaps(local)) {

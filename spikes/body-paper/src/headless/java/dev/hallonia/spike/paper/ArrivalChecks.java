@@ -5,6 +5,7 @@ import java.util.List;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
+import org.bukkit.entity.Mannequin;
 
 /**
  * Where the demo companion's body is put: on ground it can stand on, never in the air or inside a block, and not at
@@ -24,12 +25,68 @@ final class ArrivalChecks {
                 new FacingAWall(false),
                 new FacingAWall(true),
                 new ReturnsAtRespawnPointAndWalks(),
-                new UnloadedBodyWaitsWhereItStood());
+                new UnloadedBodyWaitsWhereItStood(),
+                new InsideAFenceSeenFromAbove());
     }
 
     /** A spot 40 blocks over the arena's middle, in open air on the flat world: no standing place within 3 across and 2 up or down. */
     static Location inTheAir(Arena arena) {
         return arena.at(0, 0, 0.0F).add(0.0, 40.0, 0.0);
+    }
+
+    /**
+     * The checks' own test for being inside a block ({@link Checks#isInsideABlock}), which the checks above rely on: a
+     * fence's post reaches half a block into the block above it, so a body whose feet are a quarter block into that
+     * block, over the post, is inside the fence, and one standing on the post's top is not. The fence is conjured by
+     * command on the arena's floor; the body is a bare one with no gravity, put there by the check.
+     */
+    private static final class InsideAFenceSeenFromAbove implements Check {
+        private Mannequin into;
+        private Mannequin onTop;
+
+        @Override
+        public String id() {
+            return "inside_a_block_sees_a_fence_below";
+        }
+
+        @Override
+        public String claim() {
+            return "A body a quarter block down into the top of a fence post, its feet in the block above the fence, is found"
+                    + " inside a block; one standing on the post's top is not";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 10;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            arena.block(-4, 1, 0, Material.OAK_FENCE);
+            arena.block(4, 1, 0, Material.OAK_FENCE);
+            into = overThePost(arena, -4, 1.25);
+            onTop = overThePost(arena, 4, 1.5);
+        }
+
+        /** A bare body over the fence post at dx, its feet this far above the post's base. */
+        private static Mannequin overThePost(Arena arena, int dx, double feetAbove) {
+            Mannequin body = arena.mannequin(dx, 0);
+            body.setGravity(false);
+            body.teleport(arena.at(dx, 0, Arena.FACING_PLUS_X).add(0.0, feetAbove, 0.0));
+            return body;
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            if (tick < 2) {
+                return null;
+            }
+            boolean intoFound = Checks.isInsideABlock(into);
+            boolean onTopFound = Checks.isInsideABlock(onTop);
+            String detail = Checks.fmt("feet %.2f above the post's base: inside a block %b; feet %.2f above it: inside a block %b",
+                    into.getY() - (Arena.FLOOR_Y + 1), intoFound, onTop.getY() - (Arena.FLOOR_Y + 1), onTopFound);
+            return intoFound && !onTopFound ? Outcome.pass(detail) : Outcome.fail(detail);
+        }
     }
 
     /**
