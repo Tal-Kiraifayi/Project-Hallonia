@@ -15,8 +15,9 @@ import org.bukkit.entity.Mannequin;
  * <p>Following finds a way round. Closing in on a spot or an attacker ({@link #closeIn}) walks straight and
  * jumps whenever it is blocked, as before, and gives up beyond 24 blocks.
  *
- * @platform.paper jump-when-blocked: The API has no collision flag, so no forward progress for 5 ticks
- *     stands in for "blocked". Tested.
+ * @platform.paper jump-when-blocked: The API has no collision flag, so one tick of no forward progress (under
+ *     0.003 blocks across), once it has walked more than 5 ticks since it last stood still, stands in for
+ *     "blocked". Tested.
  * @platform.paper way-round: A mannequin is not a Mob, so Paper's Pathfinder (Mob#getPathfinder) does not
  *     apply; the way is found by Hallonia's own search over the blocks ({@link BlockTerrain}). Tested headless.
  * @platform.neoforge way-round: A mannequin is not a Mob there either, so the game's PathNavigation does not
