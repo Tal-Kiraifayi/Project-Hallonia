@@ -137,7 +137,7 @@ Owner, 2026-12-06: "turn section 7 into backlog items". Each change is now an is
 
 | Change | Type | Backlog item |
 |---|---|---|
-| Reframe the `E-06` spike: for each event, decide tier 0 or 1, or escalation. Its output is the first tier 1 table. | Spike scope | [#22](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/22) |
+| Reframe the `E-06` spike: for each event, decide tier 0 or 1, or escalation. Its output is the first tier 1 table. | Spike scope | [#22](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/22); result: [spike-e06-decision-events.md](spike-e06-decision-events.md) |
 | The `A-06` epic delivers tier 1 tables and shift-left curation. | Epic scope | [#20](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/20) |
 | Spike: can Codex and Copilot run a sub-agent on a cheaper model? Claude Code can (the sub-agent `model` setting). | New spike | [#23](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/23) |
 | Spike: build tier 0 on the vanilla brain (Adopt), or keep the spike's own code (Deviate, with a decision record). | New spike | [#24](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/24) |
