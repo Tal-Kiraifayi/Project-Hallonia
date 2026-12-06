@@ -133,18 +133,18 @@ Checked against Microsoft's [operational standards for AI agents](https://learn.
 
 ## 7. Proposed planning changes
 
-For the owner's decision. Nothing here is changed in the requirements yet.
+Owner, 2026-12-06: "turn section 7 into backlog items". Each change is now an issue on the [Hallonia project](https://github.com/users/Tal-Kiraifayi/projects/1), status Todo. The requirements themselves are not changed yet.
 
-| Change | Type |
-|---|---|
-| Reframe the `E-06` spike: for each event, decide tier 0 or 1, or escalation. Its output is the first tier 1 table. | Spike scope |
-| The `A-06` epic delivers tier 1 tables and shift-left curation. | Epic scope |
-| Spike: can Codex and Copilot run a sub-agent on a cheaper model? Claude Code can (the sub-agent `model` setting). | New spike |
-| Spike: build tier 0 on the vanilla brain (Adopt), or keep the spike's own code (Deviate, with a decision record). | New spike |
-| Evaluate RFC 8628 for the link code before a custom pairing flow is designed. | New spike |
-| Measures: shift-left rate; escalation rate per build; tokens per completed goal. | Open, unmeasured |
-| Extend CI to build the NeoForge spike. Server checks stay out of CI by decision 3, so tier 1 rows are tested in `core`. | New task |
-| Close the section 6 gaps marked Open; each becomes a task with its test, in the epic that owns it. | Planning |
+| Change | Type | Backlog item |
+|---|---|---|
+| Reframe the `E-06` spike: for each event, decide tier 0 or 1, or escalation. Its output is the first tier 1 table. | Spike scope | [#22](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/22) |
+| The `A-06` epic delivers tier 1 tables and shift-left curation. | Epic scope | [#20](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/20) |
+| Spike: can Codex and Copilot run a sub-agent on a cheaper model? Claude Code can (the sub-agent `model` setting). | New spike | [#23](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/23) |
+| Spike: build tier 0 on the vanilla brain (Adopt), or keep the spike's own code (Deviate, with a decision record). | New spike | [#24](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/24) |
+| Evaluate RFC 8628 for the link code before a custom pairing flow is designed. | New spike | [#25](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/25) |
+| Measures: shift-left rate; escalation rate per build; tokens per completed goal. | Open, unmeasured | [#21](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/21), under [#20](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/20) |
+| Extend CI to build the NeoForge spike. Server checks stay out of CI by decision 3, so tier 1 rows are tested in `core`. | New task | [#26](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/26), tests [#27](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/27) and [#28](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/28) |
+| Close the section 6 gaps marked Open; each becomes a task with its test, in the epic that owns it. | Planning | [#29](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/29) |
 
 ## 8. Risks
 
