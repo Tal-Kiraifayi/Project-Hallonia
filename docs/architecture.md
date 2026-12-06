@@ -1017,7 +1017,7 @@ Core has no `@platform` tag: it holds no game class, so it has nothing that diff
 
 ## 5. In review, not on main (pull requests 7 and 10)
 
-Status: Proposed. This section describes open pull requests, read on the branch tip at commit 1a53ec8. Nothing here is on main. The class files named below exist on that branch only, so they carry no links. Names and lines can change before the merge.
+Status: Proposed. This section describes open pull requests, read on the branch tip at commit 1a53ec8, with the tables updated to ce81a8e. Nothing here is on main. The class files named below exist on that branch only, so they carry no links. Names and lines can change before the merge.
 
 ### What the branches add
 
@@ -1030,8 +1030,17 @@ Status: Proposed. This section describes open pull requests, read on the branch 
 | `TreeChoice` | paper | decides whether the companion takes a tree: only a tree it can take whole, and not one a player has put something on |
 | `PlayerFixtures` | paper | finds what a player put on a tree: torch, lantern, sign, ladder, bee nest, beehive, item frame |
 | `ArrivalChecks` | paper headless | three checks of arrival on ground, registered in `Checks.all()` |
+| `Triage` | core | weighs a new order against the job in hand, using the Eisenhower matrix (urgent and important) |
+| `Backlog` | core | the jobs a companion has set aside and not yet gone back to |
+| `KeptTrees` | core | which trees a companion leaves standing because of their size |
+| `Workload` | paper | everything a companion has been asked to do and has not done: the errand in hand, a new errand waiting, the backlog |
+| `WaitingJob` | paper | an errand set aside on the backlog, with where it waits |
+| `TriageLines` | paper | what the owner is told when an order is weighed against the job in hand, and about the backlog |
+| `TriageChecks` | paper headless | checks of order triage and the backlog |
 
 `PlayerFixtures` is in the paper main source folder on the branch, not in headless.
+
+The diagram below was drawn at commit 1a53ec8. The triage classes (the last seven rows of the table above) were added at ce81a8e and are not in it.
 
 ### What the branches change
 
@@ -1049,7 +1058,10 @@ Status: Proposed. This section describes open pull requests, read on the branch 
 | `DemoMode` | implements `makeFresh`: ends the old companion and gives a new one as joining does |
 | `CompanionCommand` | adds `/companion fresh` (operator only), and tells the owner it is waiting when `hasArrived()` is false |
 | `GatherStop` | its `Reason` gains an `and` method that adds a sentence for the owner |
-| `Checks` | adds `ArrivalChecks.all()` |
+| `Checks` | adds `ArrivalChecks.all()` and `TriageChecks` |
+| `Errand` | gains `orderWord`, and defaults for `doing`, `progress` and `partDone` |
+| `CurrentErrand` | gains `setAside` and `takeUp`, so an errand can wait on the backlog and come back |
+| `DemoCompanion` | holds a `Workload` |
 
 ```mermaid
 classDiagram
