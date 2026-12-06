@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.Steps;
 import java.util.ArrayList;
 import java.util.List;
 import org.bukkit.Location;
@@ -43,7 +44,8 @@ final class WayRoundChecks {
                 new SearchesLessOftenWithNoWay(),
                 new FenceLineOnABaseAtASlant(),
                 new PutInAFenceCell(),
-                new DownASlabDropUnhurt());
+                new DownASlabDropUnhurt(),
+                new DownTwoDropsOnAWayRound());
     }
 
     /** True if the block the body's middle is in, at its feet, is a fence: its middle has gone into a fence's cell. */
@@ -1032,6 +1034,132 @@ final class WayRoundChecks {
                     arrivedAt - OWNER_MOVES_AT, watched(), log());
             return verdict(Math.abs(fell - FALL) < 0.01 && body().getHealth() == startHealth && timesSaid("took") == 0
                     && !walkedBack, detail);
+        }
+    }
+
+    /**
+     * Two drops of three in a row on a way round: off a platform six blocks high onto a step one block wide and three
+     * high along its east edge, then off the step to the arena floor. A fence across the platform, open at one end,
+     * puts the companion on a way round before it reaches the edge, so it takes both drops as legs of a route. Each
+     * drop costs nothing; carried past the step before it lands, it falls six at once and takes 3. A body walking off
+     * an edge keeps moving across while it falls ({@link Walker}), so it must keep aiming at the step until it is down
+     * on it. The platform, the fence and the step are conjured by command on the arena's stone floor, with the arena's
+     * roof taken off over them; the stand-in owner is moved by the check in one step.
+     *
+     * <pre>
+     *   platform  stone at dy 1 to 6, dx -13 to -6, dz -3 to 3: floor at 7
+     *   fence     oak fences at dy 7 along dx -10, dz -3 to 2: a gap at dz 3
+     *   step      stone at dy 1 to 3, dx -5, dz -3 to 3: floor at 4
+     *   owner     moved from (-13, -2) on the platform to (5, -2) on the arena floor; the companion starts at (-11, -2)
+     * </pre>
+     */
+    private static final class DownTwoDropsOnAWayRound extends Following {
+        private static final double PLATFORM_ABOVE = 6.0;
+        /** The step is one block wide: walking off the platform, a body carried on towards the next leg passes it. */
+        private static final int STEP_DX = -5;
+        private static final int ARRIVE_WITHIN = 300;
+        private static final int WATCH_FROM_TICK = 5;
+        private double startHealth = -1.0;
+        private double longestFall;
+        private double fallFrom = Double.NaN;
+        private double groundFeet;
+        private String groundWhere = "";
+        private String leftAt = "";
+        private final List<String> fallen = new ArrayList<>();
+
+        @Override
+        public String id() {
+            return "follow_down_two_drops_on_a_way_round";
+        }
+
+        @Override
+        public String claim() {
+            return "Going round to its owner by two drops of three in a row, off a platform onto a step and off the step, the"
+                    + " demo companion lands on the step before it takes the second, takes no damage and stands within the stop"
+                    + " distance of its owner";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return OWNER_MOVES_AT + ARRIVE_WITHIN;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            for (int dx = -14; dx <= 0; dx++) {
+                for (int dz = -5; dz <= 5; dz++) {
+                    arena.block(dx, 5, dz, Material.AIR);
+                }
+            }
+            for (int dx = -13; dx <= -6; dx++) {
+                for (int dz = -3; dz <= 3; dz++) {
+                    for (int dy = 1; dy <= 6; dy++) {
+                        arena.block(dx, dy, dz, Material.STONE);
+                    }
+                }
+            }
+            for (int dz = -3; dz <= 2; dz++) {
+                arena.block(-10, 7, dz, Material.OAK_FENCE);
+            }
+            for (int dz = -3; dz <= 3; dz++) {
+                for (int dy = 1; dy <= 3; dy++) {
+                    arena.block(STEP_DX, dy, dz, Material.STONE);
+                }
+            }
+            startCompanion(arena.at(-13, -2, Arena.FACING_PLUS_X).add(0.0, PLATFORM_ABOVE, 0.0));
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == WATCH_FROM_TICK) {
+                startHealth = body().getHealth();
+            }
+            if (tick == OWNER_MOVES_AT) {
+                owner.moveTo(arena.at(5, -2, 90.0F));
+            }
+            watch(arena, tick);
+            if (tick >= WATCH_FROM_TICK) {
+                noteFall(arena);
+            }
+            noteArrival(tick, OWNER_MOVES_AT);
+            if (arrivedAt < 0) {
+                return null;
+            }
+            String detail = Checks.fmt("falls over half a block: %s; health %.1f before, %.1f after; arrived %d ticks after"
+                            + " its owner moved, %.2f blocks from them; %s; trail: %s; log: %s", fallen, startHealth,
+                    body().getHealth(), arrivedAt - OWNER_MOVES_AT, distanceToOwner(), watched(), trail(), log());
+            return verdict(longestFall <= Steps.SAFE_DROP + 0.01 && body().getHealth() == startHealth && timesSaid("took") == 0
+                    && wentRound && owner.told().isEmpty(), detail);
+        }
+
+        /**
+         * A fall is measured from the highest its feet were since it last stood on the ground to where it lands. Each one
+         * over half a block is kept for the detail: where it left the ground, and where it landed.
+         */
+        private void noteFall(Arena arena) {
+            double feet = body().getLocation().getY();
+            if (!body().isOnGround()) {
+                if (Double.isNaN(fallFrom)) {
+                    fallFrom = groundFeet;
+                    leftAt = groundWhere;
+                }
+                fallFrom = Math.max(fallFrom, feet);
+                return;
+            }
+            if (!Double.isNaN(fallFrom) && fallFrom - feet > 0.5) {
+                fallen.add(Checks.fmt("%.3f from %s to %s", fallFrom - feet, leftAt, where(arena)));
+                longestFall = Math.max(longestFall, fallFrom - feet);
+            }
+            fallFrom = Double.NaN;
+            groundFeet = feet;
+            groundWhere = where(arena);
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return Outcome.fail(Checks.fmt("timed out at %s, %.2f blocks from its owner; falls over half a block: %s; health"
+                            + " %.1f before, %.1f now; %s; trail: %s; log: %s", where(arena), distanceToOwner(), fallen,
+                    startHealth, body().getHealth(), watched(), trail(), log()));
         }
     }
 }

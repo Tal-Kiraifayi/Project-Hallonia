@@ -24,7 +24,8 @@ import org.bukkit.entity.Mannequin;
  * route's legs answer; if not, it searches at once. When it makes no headway it looks at the step ahead: one it can
  * jump, it jumps, as the plain steering always did. Anything else, it finds a way ({@link WayFinder}) to a cell
  * within the stop distance of its leader and no more than a block above or below them, and walks it cell to cell,
- * jumping only where the floor ahead rises more than a step. A leader beyond the search's reach is gone towards leg
+ * jumping only where the floor ahead rises more than a step; a cell is reached when its middle is near across and,
+ * after a drop, once it is down there ({@link Step#isDownAt}). A leader beyond the search's reach is gone towards leg
  * by leg ({@link Route.Outcome#TOWARDS}), searching again at the end of each. With no way it stands, and looks again.
  *
  * <p>A search starts where a body can stand. It remembers the last cell its middle stood in ({@link LastStanding}).
@@ -213,7 +214,7 @@ final class WayRound {
             return search(new BlockTerrain(body.getWorld()), leader, stopDistance);
         }
         Location here = body.getLocation();
-        while (nextLeg < legs.size() && FollowSteering.horizontalDistance(here, middleOf(legs.get(nextLeg).cell())) < AT_CELL) {
+        while (nextLeg < legs.size() && isAt(legs.get(nextLeg), here)) {
             nextLeg++;
             ticksOnLeg = 0;
         }
@@ -224,6 +225,15 @@ final class WayRound {
             return searchAfterStuck(legs.get(nextLeg).step(), leader, stopDistance);
         }
         return strideOnto(legs.get(nextLeg), here, blocked);
+    }
+
+    /**
+     * True once the body is at the end of a leg: within {@link #AT_CELL} of its cell's middle across, and, after a drop,
+     * down at that cell ({@link Step#isDownAt}). Falling, it is carried across; were the next leg taken while it is
+     * still high over a narrow step, it would be carried past the step and fall the next drop too, as one fall.
+     */
+    private boolean isAt(Leg leg, Location here) {
+        return FollowSteering.horizontalDistance(here, middleOf(leg.cell())) < AT_CELL && leg.step().isDownAt(here.getY());
     }
 
     /** At the end of a way to its leader it walks straight again, asking each stride; at the end of a leg towards them it looks again. */
