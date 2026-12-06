@@ -1,4 +1,5 @@
-# What a machine checks on every change. The checks that need a Minecraft server are not here:
+# What a machine checks on every change: the Paper and NeoForge builds, unit tests and script tests.
+# The checks that need a Minecraft server are not here:
 # see docs/decisions/0003-server-checks-stay-out-of-ci.md.
 name: Checks
 
@@ -37,3 +38,20 @@ jobs:
 
       - name: Platform notes, every tag well formed and every topic on both platforms
         run: python3 spikes/platform_notes.py spikes/body-paper/src spikes/body-paper/core/src spikes/body-neoforge/src > /dev/null
+
+  # A separate job, so a NeoForge failure shows as its own check. It builds the mod only:
+  # its checks need a server (decision 3). The first run downloads and sets up Minecraft.
+  neoforge-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
+      - name: NeoForge spike, compile the mod and build its jar
+        working-directory: spikes/body-neoforge
+        run: ./gradlew build
