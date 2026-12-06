@@ -1,6 +1,6 @@
 # Hallonia V1 Companion: Proposed Solution
 
-Date: 2026-12-02, test statuses updated 2026-12-03. Status: draft for the owner's review. The server-side mechanics have been run on headless servers on both platforms (section 9). The owner has looked at a companion in a client on Paper (section 9): how it looks passed, how smoothly it moves is still unjudged.
+Date: 2026-12-02, test statuses updated 2026-12-04. Status: draft for the owner's review. The server-side mechanics have been run on headless servers on both platforms (section 9). The owner has looked at a companion in a client on Paper (section 9): how it looks passed, how smoothly it moves is still unjudged.
 
 This file proposes how companions work in V1, from the AI app plugin to the character in the world, starting from a single companion and growing to the confirmed limits. It builds on [the refined requirements](hallonia-refined-requirements.md) and uses the same requirement IDs (for example B-03, AI-05).
 
@@ -13,7 +13,7 @@ Each claim carries one of these labels:
 | Confirmed | The owner said it. |
 | Verified | Read directly from source code or vendor documentation on 2026-12-02. |
 | Proposed | A recommendation the owner has not confirmed. |
-| Tested | Passed in an automated run on a headless server (section 9): Paper 26.3, NeoForge 26.1.2. Not yet seen in a client. |
+| Tested | Passed in an automated run on a headless server (section 9): Paper 26.3, NeoForge 26.3. Not yet seen in a client. |
 | Hypothesis | Expected from reading the code, but not yet seen working in a game. |
 | Open | Needs a decision or a spike. |
 
@@ -36,7 +36,7 @@ Terms used here:
 - **Main risks (Open):**
   - Whether a companion moves smoothly in a client is unjudged, and that decides the Paper walking route. Looks passed: skin, name, gear, the pack and trade screens, two poses and walking legs look right in screenshots from the owner's client (Paper, 2026-12-03).
   - The extra target rule cannot make the breeze or the creaking attack on either platform, or the hoglin on Paper. Phantom, slime, magma cube, ghast and ender dragon are unchecked.
-  - The NeoForge run was on 26.1.2, not 26.3.
+  - ~~The NeoForge run was on 26.1.2, not 26.3.~~ Done 2026-12-04: repeated on 26.3, same results.
   - The server cost of the extra target rule on a few hundred mobs is unmeasured.
   - AI usage per hour of play is unmeasured.
 
@@ -114,9 +114,9 @@ What a companion can do, as the owner set it out on 2026-12-03. V1 and V2 are in
 | Pose | Worked out by the game (decision 7). | | Built in the Paper demo. |
 | Fight | Fights what attacks it or its owner. | | Built in the Paper demo. Three fixes and the shield await a look in a client. |
 | Sleep | In a nearby empty bed, or on the floor next to the owner's bed while it is in use. | | Built in the Paper demo on 2026-12-03. Where it lies and the bed's state are Tested headless. How it looks is not yet seen in a client. |
-| Eat | The item is shown being used, then is consumed from the inventory. | Hunger that runs down with movement and actions, as a player's hunger bar does. Consumables give their benefits. | The V1 part is Tested headless on Paper, and not yet seen in a client. V2 hunger was built in the Paper demo on 2026-12-04 and Tested headless (20 checks); not yet seen in a client. |
-| Craft | | At a crafting table, for requested or needed items. | Built in the Paper demo on 2026-12-04, with smelting. Tested headless in a real crafting grid and a real furnace (15 checks). The request screen's clicks are not yet run in a client. |
-| Gather, farm, task | | Starts here. | Wood and crops are built in the Paper demo as errands (2026-12-04) and Tested headless (18 checks). Not yet seen in a client. "Task" is not started. The scope is Proposed (section 4.3). |
+| Eat | The item is shown being used, then is consumed from the inventory. | Hunger that runs down with movement and actions, as a player's hunger bar does. Consumables give their benefits. | The V1 part is Tested headless on Paper, and not yet seen in a client. V2 hunger was built in the Paper demo on 2026-12-04 and Tested headless (24 checks: 23 hunger checks plus gather_costs_hunger); not yet seen in a client. |
+| Craft | | At a crafting table, for requested or needed items. | Built in the Paper demo on 2026-12-04, with smelting. Tested headless in a real crafting grid and a real furnace (17 checks). The request screen's clicks are not yet run in a client. |
+| Gather, farm, task | | Starts here. | Wood and crops are built in the Paper demo as errands (2026-12-04) and Tested headless (23 checks). Not yet seen in a client. "Task" is not started. The scope is Proposed (section 4.3). |
 
 All four V1 behaviours are now built in the Paper demo. V1 as section 8 defines it needs more than these: the AI side has not been started, and NeoForge has no demo.
 
@@ -354,7 +354,7 @@ Each activity is one small class with a `tick()` that the game calls 20 times a 
 
 | Mob group | Examples | NeoForge | Paper | Status |
 |---|---|---|---|---|
-| Goal-based hunters, about 17 hostile classes plus their subclasses | Zombie, skeleton, creeper, spider, witch, pillager, vindicator, evoker, ravager, drowned, blaze, ghast, slime, vex | Add vanilla's own `NearestAttackableTargetGoal` to the mob's `targetSelector`. NeoForge makes that field public. | Add a Hallonia goal through the public `MobGoals` API, which calls `setTarget`. | Tested for 14 types. On both platforms 12 passed every run; the blaze and the vex targeted every run but did not always land a hit inside the arena (on Paper each missed 1 run in 7). Slimes target a companion but cannot damage it: their contact damage applies only to players and iron golems, so Hallonia has to deal it. The Paper spike does (Tested for a slime, 2026-12-03; magma cube unchecked). Ghast is unchecked. |
+| Goal-based hunters, about 17 hostile classes plus their subclasses | Zombie, skeleton, creeper, spider, witch, pillager, vindicator, evoker, ravager, drowned, blaze, ghast, slime, vex | Add vanilla's own `NearestAttackableTargetGoal` to the mob's `targetSelector`. NeoForge makes that field public. | Add a Hallonia goal through the public `MobGoals` API, which calls `setTarget`. | Tested for 14 types. On both platforms 12 passed every run; the blaze and the vex targeted every run but did not always land a hit inside the arena (on Paper the blaze landed a hit in 10 of 12 runs and the vex in 11 of 12; both are marked EITHER in `expected-results.tsv`). Slimes target a companion but cannot damage it: their contact damage applies only to players and iron golems, so Hallonia has to deal it. The Paper spike does (Tested for a slime, 2026-12-03; magma cube unchecked). Ghast is unchecked. |
 | Brain-based hunters that accept a set target | Piglin, piglin brute, hoglin | Set the mob's anger or attack-target memory, which is public vanilla code. Passed in the spike for piglin and hoglin. | The public anger memory works for the piglin (passed in the spike). The hoglin has no public route: `setTarget` is cleared (failed in the spike). | Hoglin is a gap on Paper |
 | Brain-based hunters hard-coded to players | Breeze, creaking | Not possible without changing game classes (spike result). | Same | Gap |
 | Warden | | Raise its anger and set its target with its own public methods. Passed in the spike. | `Warden#setAnger`. Passed in the spike. | Passed on both |
@@ -475,7 +475,7 @@ The owner's direction is that a companion looks like a player, operates like a v
 | Armour reducing damage | Yes (Tested on both: a 10-damage hit took 6.0 in full iron). A mannequin has the armour attributes. | Free | Free |
 | Backpack inventory | Yes | Vanilla `SimpleContainer`, the class villagers use | `Bukkit.createInventory` |
 | Inventory screen for the owner | Yes, as a vanilla chest screen laid out like a player's 41 slots (36, 4 armour, off hand). The real player inventory screen belongs to players only. (Proposed) | Vanilla chest menu | Same inventory object |
-| Using items: eat, raise a shield, draw a bow | Partly. `startUsingItem` is on every living entity and starts both (Tested on Paper, 2026-12-03). Eating: the game runs the meal and uses the food up but feeds only players, so Hallonia restores the health. Shield: the game blocks for any living entity, but wears a shield down and lets an axe knock it aside for players only. Bow: unchecked. | Vanilla method. Untested. | Active-item API. Paper's damage event drops a shield block for anything that is not a player, so the Paper adapter applies the block itself from the shield's own data ([finding 7](../spikes/body-paper/README.md#findings)). |
+| Using items: eat, raise a shield, draw a bow | Partly. `startUsingItem` is on every living entity and starts both (Tested on Paper, 2026-12-03). Eating: the game runs the meal and uses the food up but feeds only players, so Hallonia runs hunger; a meal gives food and saturation only, and healing comes from being well fed (H4). Shield: the game blocks for any living entity, but wears a shield down and lets an axe knock it aside for players only. Bow: unchecked. | Vanilla method. Untested. | Active-item API. Paper's damage event drops a shield block for anything that is not a player, so the Paper adapter applies the block itself from the shield's own data ([finding 7](../spikes/body-paper/README.md#findings)). |
 | Weapon damage from the held item | Yes, once the attribute is added. A mannequin has no attack-damage attribute by default. Tested on both: 2.0 bare-handed, 7.0 with an iron sword. | Add the attribute with `EntityAttributeModificationEvent` | `registerAttribute` |
 | Trade or exchange screen | Yes. `Merchant` is separate from the villager entity. | Implement vanilla `Merchant` | `Bukkit.createMerchant` |
 | Mobs targeting | Yes | Section 6.4 | Section 6.4 |
@@ -566,7 +566,7 @@ Where each spike stands:
 | 12 | Recorded: a vanilla brain works only if it replaces the entity's own protected brain field. |
 | 8, 9, 10, 13 | Not started. |
 
-The NeoForge run used Minecraft 26.1.2, because that build was already on the machine. It has to be repeated on 26.3.
+The NeoForge run used Minecraft 26.1.2, because that build was already on the machine. ~~It has to be repeated on 26.3.~~ Repeated on 26.3 on 2026-12-04, same results ([NeoForge spike README](../spikes/body-neoforge/README.md)).
 
 | # | Spike | Passes when |
 |---|---|---|
@@ -595,7 +595,7 @@ If spike 4 fails, the mannequin body cannot meet the mob requirement and option 
 5. **AI app closed mid-play:** the companion keeps its last order until logout (recommended, and consistent with X-04), or leaves?
 6. **Mob coverage for V1:** must every mob type in section 6.4 be covered before V1, or can the brain-based and special mobs follow in a later version if spike 5 finds gaps on Paper?
 7. **Epic 0:** does it gate the other epics (decision 1 in the requirements)?
-8. **Healing in V1:** decision 11 says V1 eating shows the item and consumes it, and hunger comes in V2. The game restores nothing when a companion eats. Does eating restore health in V1? The demo's placeholder is one health point per point of the food's nutrition. Recommended: keep it for V1 as it is, because without it a V1 companion has no way to recover, and replace it with hunger-driven healing in V2. The swap is about 5 lines of the eating code (estimate), and since V1 is internal (decision 13) nobody outside sees the healing pace change.
+8. **Resolved for V2 by H4; see section 10 item 14.** **Healing in V1:** decision 11 says V1 eating shows the item and consumes it, and hunger comes in V2. The game restores nothing when a companion eats. Does eating restore health in V1? The demo's placeholder is one health point per point of the food's nutrition. Recommended: keep it for V1 as it is, because without it a V1 companion has no way to recover, and replace it with hunger-driven healing in V2. The swap is about 5 lines of the eating code (estimate), and since V1 is internal (decision 13) nobody outside sees the healing pace change.
 9. **Guard:** B-05 lists guard beside follow and hold, and it is not in the owner's V1 list (section 4.1). V1 or later?
 10. **Return after death:** where and when does a companion come back? The demo's placeholder: beside its owner, 5 seconds after dying or later, once its owner is alive and no monster is within 10 blocks of them.
 11. **Tier abilities (deferred by the owner, decision 14):** which features, capabilities and roles each tier's configuration profile opens, and what a companion keeps when it changes tier (section 6.5). Who sets the profiles is answered by decisions 15 and 16. Not needed until the first Cohort-only capability is built.

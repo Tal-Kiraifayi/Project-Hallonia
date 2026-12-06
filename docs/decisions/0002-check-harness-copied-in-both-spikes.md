@@ -6,7 +6,7 @@
 
 ## Context
 
-The Paper spike and the NeoForge spike each have their own `Check`, `SpikeRun` and `Arena`: about 240 lines that are the same in idea. `Check.java` is identical in both. A review listed this as duplication.
+The Paper spike and the NeoForge spike each have their own `Check`, `SpikeRun` and `Arena`: about 250 lines that are the same in idea. `Check.java` is identical in both. A review listed this as duplication.
 
 ## Decision
 
@@ -14,7 +14,7 @@ Leave the two copies. Share only what is the same without any game type: the ver
 
 ## Why the standard does not fit here
 
-- **Fit failure:** the two spikes are separate Gradle builds with different toolchains (ModDevGradle and the plain Java plugin), against two different sets of game types (Mojang's own names on NeoForge, the Bukkit API on Paper). `SpikeRun` and `Arena` are written against each platform's own world and scheduler types. A shared module would need a third build, a generic `Check<Arena>` and an adapter on each side, to save about 240 lines of throwaway code.
+- **Fit failure:** the two spikes are separate Gradle builds with different toolchains (ModDevGradle and the plain Java plugin), against two different sets of game types (Mojang's own names on NeoForge, the Bukkit API on Paper). `SpikeRun` and `Arena` are written against each platform's own world and scheduler types. A shared module would need a third build, a generic `Check<Arena>` and an adapter on each side, to save about 250 lines of throwaway code.
 - **Both are spikes.** They answer "can it be done on this platform" and are not the product. The product gets one harness, written once against the ports.
 
 ## Consequences

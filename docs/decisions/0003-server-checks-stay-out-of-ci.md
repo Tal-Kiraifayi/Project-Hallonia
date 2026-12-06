@@ -11,7 +11,7 @@ The repository had no CI, and a headless run of the checks ended with exit statu
 | Kind | Needs | Time |
 |---|---|---|
 | Unit tests of the core, tests of the Python scripts, a compile of all three layers against the Paper API | Java and Python | Seconds |
-| The headless checks: 113 on Paper, 35 on NeoForge | A real Minecraft server | About 40 seconds on Paper |
+| The headless checks: 119 on Paper, 35 on NeoForge | A real Minecraft server | About 30 seconds on Paper |
 
 ## Decision
 
@@ -27,5 +27,5 @@ The repository had no CI, and a headless run of the checks ended with exit statu
 
 - A change that breaks a rule in the core, a script, or the build is caught by CI.
 - A change that breaks behaviour in the server is caught only if someone runs `gradlew headlessChecks`. The rule that goes with this: no build is deployed for testing unless that command said "AS EXPECTED" on its commit.
-- **Risk:** the command is skipped. Visible, because the README's run log names the commit of each run.
+- **Risk:** the command is skipped. Visible, because the README's run log names the commit of some runs.
 - **Revisit when:** the owner decides whether a CI machine may accept the EULA. If yes, the Paper checks move into CI with one more job.

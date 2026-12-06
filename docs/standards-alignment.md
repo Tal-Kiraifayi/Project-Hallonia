@@ -23,7 +23,7 @@ Which established standard each part of the spike code follows, and where it doe
 | Manual test cases | Acceptance test (ISTQB); a test plan with case ids, steps, expected result, result, build | Adopt | `docs/manualTest_<name>.md` |
 | Continuous integration | CI: every change built and tested by a machine | Adapt | Build, unit tests and script tests in GitHub Actions. Server checks run on a workstation. [Decision 3](decisions/0003-server-checks-stay-out-of-ci.md) |
 | Decisions | Architecture decision record (Nygard; MADR) | Adopt | `docs/decisions/` |
-| Review of the work | Maker-checker (Azure orchestration patterns): the checker is not the maker | Adopt | On 2026-12-04 a second model family reviewed `main` with the brief to prove the claims wrong. Its 22 findings, and the 13 points of a second pass on the fixes alone, were each checked against the code before any change: the spike README, "Adversarial review". |
+| Review of the work | Maker-checker (Azure orchestration patterns): the checker is not the maker | Adopt | On 2026-12-04 a second model family reviewed `main` with the brief to prove the claims wrong. Its 22 findings, and the 14 points of a second pass on the fixes alone, were each checked against the code before any change: the spike README, "Adversarial review". |
 | Errands | Strategy (Gang of Four) | Adopt | `Errand` is the strategy; a companion holds one at a time |
 | A scripted check | Template Method (Gang of Four) | Adopt | `ScriptedCompanionCheck.tick` is the template; `observe` is the step a check fills in |
 | The recipe book | Singleton (Gang of Four), which the foundation says to avoid | Deviate, open | `RecipeBook.ofServer()` is a lazy static. Not fixed in this round: it is read-only server data, built once. To be passed in when the errands move behind a port (decision 1's revisit). |
@@ -44,6 +44,6 @@ The owner's definition of done for any design, applied to the spikes. Items abou
 | Standards alignment table present; every Deviate has a decision record | This page. One Deviate is marked open and has no record yet: the recipe book singleton. |
 | Invariants enforced in code, not in comments | Operator rights only on a local server; a refused hand-over moves nothing; the core cannot import a game class |
 | Tests: unit tests for fixed logic | 280 core unit tests; 82 script tests; 119 and 35 headless checks |
-| Measures named, with where the data comes from | Share of production lines in core (count the two source folders); headless results against `expected-results.tsv`; manual cases run of 127 |
+| Measures named, with where the data comes from | Share of production lines in core (count the two source folders); headless results against `expected-results.tsv`; V2 manual cases run, of 127 (the body plan has 71 more live cases) |
 | Change authority on outward-facing steps | A merge into `main` needs the owner's say each time |
 | Total cost of ownership: what will need rework | The port types, when NeoForge V2 is built. The check harness, when the product's own is started. Both are recorded. |
