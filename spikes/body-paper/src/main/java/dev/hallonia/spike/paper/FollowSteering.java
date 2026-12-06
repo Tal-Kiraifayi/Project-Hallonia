@@ -191,6 +191,11 @@ final class FollowSteering {
         return walking && wayRound.mode() == WayRound.Mode.ON_ROUTE;
     }
 
+    /** How many way-finding searches it has made since its body appeared, for the checks. */
+    int searches() {
+        return wayRound.searches();
+    }
+
     /** Why it has no way, or is left behind: what its last search came to, or where its leader is. */
     String reason() {
         return wayRound.reason();

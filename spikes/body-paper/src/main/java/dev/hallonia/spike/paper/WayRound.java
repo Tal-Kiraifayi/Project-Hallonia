@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.Cell;
 import dev.hallonia.spike.core.Destination;
 import dev.hallonia.spike.core.Route;
+import dev.hallonia.spike.core.SearchBackoff;
 import dev.hallonia.spike.core.Step;
 import dev.hallonia.spike.core.Steps;
 import dev.hallonia.spike.core.StuckSteps;
@@ -20,11 +21,14 @@ import org.bukkit.util.BoundingBox;
  * nothing to say. When the body makes no headway it looks at the step ahead: one it can jump, it jumps, as the
  * plain steering always did. Anything else, it finds a way ({@link WayFinder}) to a cell within the stop
  * distance of its leader and no more than a block above or below them, and walks it cell to cell, jumping only
- * where the floor ahead rises more than a step. With no way it stands, and looks again.
+ * where the floor ahead rises more than a step. A leader beyond the search's reach is gone towards leg by leg
+ * ({@link Route.Outcome#TOWARDS}), searching again at the end of each. With no way it stands, and looks again.
  *
- * <p>Hallonia's own rules: it searches again when its leader has moved more than {@link #LEADER_MOVED} blocks
- * since the last search, when it has not reached the next cell within {@link #RECHECK_TICKS} ticks, and, while
- * it has no way, every {@link #RECHECK_TICKS} ticks. A step it was stuck on is left out of its searches for
+ * <p>Hallonia's own rules: on a route it searches again when its leader has moved more than {@link #LEADER_MOVED}
+ * blocks since the last search, and when it has not reached the next cell within {@link #RECHECK_TICKS} ticks.
+ * While it has no way it searches again when the wait is up ({@link SearchBackoff}: 40 ticks, doubling after each
+ * search in a row that finds nothing, up to 400, and back to 40 when its leader has moved more than
+ * {@link #LEADER_MOVED} blocks or a search finds a way). A step it was stuck on is left out of its searches for
  * {@link StuckSteps#FORGET_AFTER_TICKS} ticks, so the next search goes another way if there is one. It says it
  * has no way when a search finds none, or when {@link #MOST_STUCK_ROUTES} routes in a row each got it stuck; the
  * log then names the step it was last stuck on.
@@ -80,12 +84,14 @@ final class WayRound {
 
     private final Mannequin body;
     private final StuckSteps stuckSteps = new StuckSteps();
+    private final SearchBackoff backoff = new SearchBackoff();
     private Mode mode = Mode.STRAIGHT;
     private List<Leg> legs = List.of();
     private int nextLeg;
     private int ticksOnLeg;
     private int ticksSinceSearch;
     private int stuckRoutes;
+    private int searches;
     private Step lastStuck;
     private Location searchedFor;
     private String reason = "";
@@ -100,6 +106,11 @@ final class WayRound {
 
     Mode mode() {
         return mode;
+    }
+
+    /** How many searches it has made, for the checks: one costs up to 2,000 cells. */
+    int searches() {
+        return searches;
     }
 
     /** Why it has no way, or cannot keep up, for the log: what the last search came to, or where its leader is. */
@@ -195,14 +206,22 @@ final class WayRound {
         return new Stride(aim, jump);
     }
 
+    /**
+     * Standing with no way, it looks again when the wait since its last search is up ({@link SearchBackoff}): the
+     * wait doubles after each search in a row that found nothing, and starts over when its leader has moved.
+     */
     private Stride waiting(Location leader, double stopDistance) {
-        if (++ticksSinceSearch >= RECHECK_TICKS || hasMoved(leader)) {
+        if (hasMoved(leader)) {
+            backoff.startOver();
+        }
+        if (++ticksSinceSearch >= backoff.waitTicks()) {
             return search(new BlockTerrain(body.getWorld()), leader, stopDistance);
         }
         return Stride.stand();
     }
 
     private Stride search(BlockTerrain terrain, Location leader, double stopDistance) {
+        searches++;
         Cell start = cellOf(terrain);
         double radius = Math.max(stopDistance - AT_CELL, AT_CELL);
         Route route = WayFinder.find(terrain, start, Destination.near(leader.getX(), leader.getY(), leader.getZ(), radius, HEIGHT_SLACK),
@@ -210,12 +229,15 @@ final class WayRound {
         searchedFor = leader.clone();
         ticksSinceSearch = 0;
         if (route.outcome() == Route.Outcome.TOWARDS && !route.getsNearer()) {
+            backoff.foundNothing();
             return standBehind(Mode.BEHIND, String.format(Locale.ROOT, "no way nearer after looking at %d cells", route.expanded()));
         }
         if (!route.isFound() && !route.getsNearer()) {
+            backoff.foundNothing();
             return standBehind(Mode.NO_WAY, String.format(Locale.ROOT, "%s after looking at %d cells",
                     route.outcome().name().toLowerCase(Locale.ROOT).replace('_', ' '), route.expanded()));
         }
+        backoff.startOver();
         towards = !route.isFound();
         if (route.steps().isEmpty()) {
             mode = Mode.STRAIGHT;

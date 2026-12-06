@@ -37,7 +37,8 @@ final class WayRoundChecks {
                 new OpenGroundSameWalk(),
                 new RoundTrapdoorYard(),
                 new RoundLowWallYard(Material.GLASS_PANE, "follow_round_pane_yard", "glass panes"),
-                new RoundLowWallYard(Material.IRON_BARS, "follow_round_bars_yard", "iron bars"));
+                new RoundLowWallYard(Material.IRON_BARS, "follow_round_bars_yard", "iron bars"),
+                new SearchesLessOftenWithNoWay());
     }
 
     /**
@@ -244,7 +245,7 @@ final class WayRoundChecks {
         }
 
         /** Fences in the eight blocks round one, conjured by command. */
-        private static void penAround(Arena arena, int centreDx, int centreDz) {
+        static void penAround(Arena arena, int centreDx, int centreDz) {
             for (int dx = -1; dx <= 1; dx++) {
                 for (int dz = -1; dz <= 1; dz++) {
                     if (dx != 0 || dz != 0) {
@@ -673,6 +674,60 @@ final class WayRoundChecks {
         public Outcome onTimeout(Arena arena) {
             return Outcome.fail(Checks.fmt("timed out at %s, %.2f blocks from its owner; ticks inside a block: %d; %s; trail: %s;"
                     + " log: %s", where(arena), distanceToOwner(), ticksInsideABlock, watched(), trail(), log()));
+        }
+    }
+
+    /**
+     * Issue 9 in the body test plan: with no way to its owner for a long while, it searches less and less often. Fenced
+     * in on all sides by command, its owner standing still 8 blocks off, every search finds no route; the waits
+     * between them double from 40 ticks to 400. Over 800 ticks from its first search that makes 5 searches (at 0,
+     * 40, 120, 280 and 600), where a search every 40 ticks would make 21. Its owner is told once.
+     */
+    private static final class SearchesLessOftenWithNoWay extends Following {
+        private static final int PEN_DX = -5;
+        private static final int WATCH_FOR = 800;
+        private int firstNoWayAt = -1;
+        private int searchesBefore;
+
+        @Override
+        public String id() {
+            return "follow_searches_less_often_with_no_way";
+        }
+
+        @Override
+        public String claim() {
+            return "Fenced in with its owner out of reach, the demo companion searches 5 times in 800 ticks, its waits doubling from"
+                    + " 40 ticks to 400, and its owner is told once";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return OWNER_MOVES_AT + 100 + WATCH_FOR;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            NoWayWaits.penAround(arena, PEN_DX, 0);
+            startCompanion(arena, OWNER_START_DX, 0);
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == OWNER_MOVES_AT) {
+                owner.moveTo(arena.at(PEN_DX + 8, 0, 90.0F));
+            }
+            watch(arena, tick);
+            if (firstNoWayAt < 0 && companion.steering().hasNoWay()) {
+                firstNoWayAt = tick;
+                searchesBefore = companion.steering().searches() - 1;
+            }
+            if (firstNoWayAt < 0 || tick < firstNoWayAt + WATCH_FOR) {
+                return null;
+            }
+            int searches = companion.steering().searches() - searchesBefore;
+            String detail = Checks.fmt("%d searches in the %d ticks from its first; owner told: %s; log: %s", searches, WATCH_FOR,
+                    owner.told(), log());
+            return verdict(searches == 5 && owner.told().equals(List.of(DemoCompanion.NAME + NoWayNotice.NO_WAY)) && jumps == 0, detail);
         }
     }
 
