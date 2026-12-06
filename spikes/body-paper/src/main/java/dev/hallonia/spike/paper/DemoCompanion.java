@@ -375,11 +375,19 @@ final class DemoCompanion {
         return !body.isValid() && body.getHealth() > 0.0;
     }
 
-    /** It has not gone anywhere: it is not dead, and its next body goes where this one stood, once that is loaded again. */
+    /**
+     * It has not gone anywhere: it is not dead, and its next body goes where this one stood, once that is loaded again.
+     * If it was following an owner now out of its reach, its owner is told once that it cannot keep up, and where it
+     * waits: its steering may have had no tick to say so, and no body comes to say it while the chunk stays unloaded.
+     * Any other unload says nothing.
+     */
     private void lostWithItsChunk() {
         stoodWhenUnloaded = body.getLocation();
         say(String.format(Locale.ROOT, "unloaded with its chunk: waits at %d %d %d until that is loaded again",
                 stoodWhenUnloaded.getBlockX(), stoodWhenUnloaded.getBlockY(), stoodWhenUnloaded.getBlockZ()));
+        if (order == Order.FOLLOW && !work.hasErrand()) {
+            steering.whyOutOfReach(owner.location()).ifPresent(why -> noWay.leftBehind(stoodWhenUnloaded, why));
+        }
         meal.interrupt(body);
         work.pause(worker);
         body = null;

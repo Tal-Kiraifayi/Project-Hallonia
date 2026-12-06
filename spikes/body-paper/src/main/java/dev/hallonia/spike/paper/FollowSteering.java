@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import java.util.Locale;
+import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import org.bukkit.Location;
 import org.bukkit.entity.Mannequin;
@@ -76,19 +77,26 @@ final class FollowSteering {
      * ({@link #keepUpReach}), it cannot get nearer: it stands, and {@link #isLeftBehind} says so.
      */
     void tick(Location leader) {
-        Location here = mannequin.getLocation();
         wayRound.noteWhereItStands();
-        if (leader.getWorld() != here.getWorld()) {
-            standBehind(leader, "its owner is in another world");
+        Optional<String> outOfReach = whyOutOfReach(leader);
+        if (outOfReach.isPresent()) {
+            standBehind(leader, outOfReach.get());
             return;
+        }
+        steer(leader, STOP_DISTANCE, RESUME_DISTANCE, keepUpReach(), wayRound::stride);
+    }
+
+    /** Why it cannot get nearer a leader in another world, or further than {@link #keepUpReach}; empty while it can. */
+    Optional<String> whyOutOfReach(Location leader) {
+        Location here = mannequin.getLocation();
+        if (leader.getWorld() != here.getWorld()) {
+            return Optional.of("its owner is in another world");
         }
         double distance = horizontalDistance(here, leader);
         double reach = keepUpReach();
-        if (distance > reach) {
-            standBehind(leader, String.format(Locale.ROOT, "its owner is %.0f blocks away, beyond %.0f", distance, reach));
-            return;
-        }
-        steer(leader, STOP_DISTANCE, RESUME_DISTANCE, reach, wayRound::stride);
+        return distance > reach
+                ? Optional.of(String.format(Locale.ROOT, "its owner is %.0f blocks away, beyond %.0f", distance, reach))
+                : Optional.empty();
     }
 
     /**

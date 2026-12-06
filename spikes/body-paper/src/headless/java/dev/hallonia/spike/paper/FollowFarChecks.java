@@ -24,7 +24,64 @@ final class FollowFarChecks {
     }
 
     static List<Check> all() {
-        return List.of(new LongWalk(false), new LongWalk(true), new CannotKeepUp());
+        return List.of(new LongWalk(false), new LongWalk(true), new CannotKeepUp(), new UnloadedBeforeItsNextTick());
+    }
+
+    /**
+     * Its owner gone 200 blocks off, and its body unloaded with its chunk in that same tick, before its steering has had
+     * a tick to see them gone (here by Entity#remove, its chunk staying loaded, as the arrival checks stand in for an
+     * unloaded chunk). In the game the chunk stays unloaded and no new body comes to say anything, so its owner is told
+     * that it cannot keep up, and where it waits, on the tick its body goes; and only once, though here a new body
+     * stands there at once.
+     */
+    private static final class UnloadedBeforeItsNextTick extends WayRoundChecks.Following {
+        private static final int GONE_AT = 20;
+        private static final int VERDICT_AT = 60;
+        private Location stood;
+        private int toldAt = -1;
+        private int unloadedAt = -1;
+
+        @Override
+        public String id() {
+            return "follow_unloaded_as_its_owner_went_says_it_cannot_keep_up";
+        }
+
+        @Override
+        public String claim() {
+            return "Its body unloaded with its chunk in the tick its owner went 200 blocks off, the demo companion's owner is told"
+                    + " once, on that tick, that it cannot keep up and where it waits";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return VERDICT_AT + 10;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            startCompanion(arena, -8, 0);
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (unloadedAt < 0 && fresh.stream().anyMatch(line -> line.startsWith("unloaded with its chunk"))) {
+                unloadedAt = tick;
+            }
+            if (toldAt < 0 && !owner.told().isEmpty()) {
+                toldAt = tick;
+            }
+            if (tick == GONE_AT) {
+                stood = body().getLocation();
+                owner.moveTo(arena.at(200, 0, 90.0F));
+                body().remove();
+            }
+            if (tick < VERDICT_AT) {
+                return null;
+            }
+            String detail = Checks.fmt("unloaded at tick %d, its owner told at tick %d: %s; log: %s", unloadedAt, toldAt, owner.told(), log());
+            return verdict(unloadedAt > GONE_AT && toldAt == unloadedAt && owner.told().equals(List.of(NoWayNotice.cannotKeepUp(stood))),
+                    detail);
+        }
     }
 
     /** The stone strip, conjured by command at the arena's floor height, with room over it. */

@@ -37,20 +37,34 @@ final class NoWayNotice {
             toldNoWay = true;
             log("no way to its owner", steering, bodyAt);
             owner.tell(DemoCompanion.NAME + NO_WAY);
-        } else if (steering.isLeftBehind() && !toldBehind) {
-            toldBehind = true;
-            log("cannot keep up", steering, bodyAt);
-            owner.tell(cannotKeepUp(bodyAt));
+        } else if (steering.isLeftBehind()) {
+            leftBehind(bodyAt, steering.reason());
         } else if (!steering.isWalking()) {
             toldNoWay = false;
             toldBehind = false;
         }
     }
 
+    /**
+     * It cannot keep up, standing at this place, for this reason: said once, as above. Its body unloaded with its
+     * chunk while it followed an owner out of its reach says it here, since no tick of its steering may come to say it.
+     */
+    void leftBehind(Location bodyAt, String why) {
+        if (!toldBehind) {
+            toldBehind = true;
+            log("cannot keep up", bodyAt, why);
+            owner.tell(cannotKeepUp(bodyAt));
+        }
+    }
+
     private void log(String what, FollowSteering steering, Location bodyAt) {
+        log(what, bodyAt, steering.reason());
+    }
+
+    private void log(String what, Location bodyAt, String why) {
         Location ownerAt = owner.location();
         say.accept(String.format(Locale.ROOT, "%s: waits at %d %d %d, owner at %d %d %d; %s", what,
                 bodyAt.getBlockX(), bodyAt.getBlockY(), bodyAt.getBlockZ(),
-                ownerAt.getBlockX(), ownerAt.getBlockY(), ownerAt.getBlockZ(), steering.reason()));
+                ownerAt.getBlockX(), ownerAt.getBlockY(), ownerAt.getBlockZ(), why));
     }
 }
