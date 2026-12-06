@@ -45,7 +45,99 @@ final class WayRoundChecks {
                 new FenceLineOnABaseAtASlant(),
                 new PutInAFenceCell(),
                 new DownASlabDropUnhurt(),
-                new DownTwoDropsOnAWayRound());
+                new DownTwoDropsOnAWayRound(),
+                new ClosingInLeavesTheWayRound());
+    }
+
+    /**
+     * Going round the fenced yard of {@link RoundFencedYard}, it is pulled off its way for 20 ticks by a straight walk
+     * towards a spot by the house wall 7 blocks west of where it started, further than it gets in that time, as a fight
+     * closes in on an attacker ({@link FollowSteering#closeIn}),
+     * and then follows again. The way it had is from where it was: it never walks it again, and any way round it
+     * takes after is from a search made since. A bare body and steering, with no companion round them, so that the
+     * check alone says when it closes in; its owner is a place in the yard. The house and fences are conjured by
+     * command on the arena's stone floor.
+     */
+    private static final class ClosingInLeavesTheWayRound implements Check {
+        private static final int CLOSE_IN_FOR = 20;
+        private static final int ON_ROUTE_FOR = 10;
+        private static final int ARRIVE_WITHIN = 400;
+        private Mannequin body;
+        private FollowSteering steering;
+        private Location ownerAt;
+        private int onRouteSince = -1;
+        private int closeInFrom = -1;
+        private int searchesWhenFollowingAgain = -1;
+        private int ticksOnTheOldWay;
+        private int searchedAgainAt = -1;
+
+        @Override
+        public String id() {
+            return "follow_after_closing_in_leaves_its_old_way";
+        }
+
+        @Override
+        public String claim() {
+            return "Pulled off its way round a fenced yard by a straight walk elsewhere, the companion's steering does not walk"
+                    + " that way again when it follows on: it searches from where it is, and gets to its owner";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return ARRIVE_WITHIN;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            RoundFencedYard.buildYard(arena);
+            body = arena.track(DemoCompanion.spawnBody(arena.at(-5, RoundFencedYard.YARD_DZ, Arena.FACING_PLUS_X),
+                    Skins.builtIn(Skins.DEFAULT_BUILT_IN)));
+            steering = new FollowSteering(body);
+            ownerAt = arena.at(0, RoundFencedYard.YARD_DZ, 90.0F);
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            if (closeInFrom < 0) {
+                steering.tick(ownerAt);
+                if (onRouteSince < 0 && steering.isGoingRound()) {
+                    onRouteSince = tick;
+                }
+                if (onRouteSince >= 0 && tick >= onRouteSince + ON_ROUTE_FOR) {
+                    closeInFrom = tick + 1;
+                }
+                return null;
+            }
+            if (tick < closeInFrom + CLOSE_IN_FOR) {
+                steering.closeIn(arena.at(-12, RoundFencedYard.YARD_DZ, 0.0F), 0.5);
+                return null;
+            }
+            if (searchesWhenFollowingAgain < 0) {
+                searchesWhenFollowingAgain = steering.searches();
+            }
+            steering.tick(ownerAt);
+            if (steering.isGoingRound() && steering.searches() == searchesWhenFollowingAgain) {
+                ticksOnTheOldWay++;
+            }
+            if (searchedAgainAt < 0 && steering.searches() > searchesWhenFollowingAgain) {
+                searchedAgainAt = tick;
+            }
+            double distance = FollowSteering.horizontalDistance(body.getLocation(), ownerAt);
+            if (distance > FollowSteering.STOP_DISTANCE) {
+                return null;
+            }
+            String detail = Checks.fmt("on its way round from tick %d, pulled off it at tick %d for %d ticks; following again, ticks"
+                    + " on its old way: %d; searched again at tick %d; with its owner at tick %d, %.2f blocks off", onRouteSince,
+                    closeInFrom, CLOSE_IN_FOR, ticksOnTheOldWay, searchedAgainAt, tick, distance);
+            return ticksOnTheOldWay == 0 && searchedAgainAt > 0 ? Outcome.pass(detail) : Outcome.fail(detail);
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return Outcome.fail(Checks.fmt("timed out %.2f blocks from its owner; on its way round from tick %d, pulled off at tick"
+                    + " %d; ticks on its old way: %d; searched again at tick %d", FollowSteering.horizontalDistance(body.getLocation(),
+                    ownerAt), onRouteSince, closeInFrom, ticksOnTheOldWay, searchedAgainAt));
+        }
     }
 
     /** True if the block the body's middle is in, at its feet, is a fence: its middle has gone into a fence's cell. */

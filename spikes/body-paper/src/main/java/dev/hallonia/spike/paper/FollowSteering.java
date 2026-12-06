@@ -128,9 +128,12 @@ final class FollowSteering {
     /**
      * Walks up to a target and faces it, stopping at the given distance: to work at a block or a spot, to
      * close with an attacker, to lie down. It walks straight, as before way-finding: going round on these walks
-     * changed what a gathering check found (an oak sapling left that it used to reach), so it is not used here.
+     * changed what a gathering check found (an oak sapling left that it used to reach), so it is not used here. A way
+     * round it had while following is from where it was before this walk, so it is forgotten: following again, it
+     * looks afresh from where it is.
      */
     boolean closeIn(Location target, double stopDistance) {
+        wayRound.forget();
         return steer(target, stopDistance, stopDistance + CLOSE_IN_SLACK, OUT_OF_REACH_DISTANCE, STRAIGHT);
     }
 
