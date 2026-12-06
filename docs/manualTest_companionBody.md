@@ -9,14 +9,14 @@ What a person has to check by joining a server with an unmodded Minecraft client
 
 ## Where it stands
 
-Latest build with results from a person: `0520886` (session H, 2026-12-06, on a played world). Current build: `fcac741` and the fixes after it (the last two paragraphs before the counts), not yet run by a person. The counts below are from the Result column of each case.
+Latest build with results from a person: `99941b4` (session I, 2026-12-06, on a played world), the code that was merged. It holds the fixes made after `fcac741` (the last two paragraphs before the counts); session I ran the retest battery on it, and each case's row is the record of what a person has seen. The counts below are from the Result column of each case.
 
 Going round (issue 5) came first: following, the companion goes round a fence, a wall or a closed gate instead of jumping at it, and says once when it finds no way (MOV-11 to MOV-13). Session F retested it on a played world on `8f55b30` and found issues 6, 7 and 9, and the owner ruled on issue 8: "Ranger should not be teleporting to me", and, asked which arrivals may still place it beside them, "Only on /companion come".
 
-The fixes for issues 6 to 9 (in `5f01a7f`) were played on a played world in session G, and the fix for issue 10, found in that session (in `0520886`), in session H. What the rows record:
+The fixes for issues 6 to 9 (in `5f01a7f`) were played on a played world in session G, the fix for issue 10, found in that session (in `0520886`), in session H, and the code that was merged (`99941b4`) in session I. What the rows record:
 
-- **Pass:** walking a long way on foot (MOV-14) and saying once that it cannot keep up (MOV-16), both on `5f01a7f`; appearing where it stood when its owner left (SES-07) and walking round a fence on a raised base, issue 10 (MOV-17), both on `0520886`.
-- **Partial:** going round the fenced yard (MOV-11, on `0520886`): it reached its owner each time with no line about having no way, but whether it hopped was not watched between stills. The first join at the owner's bed (SES-01, on `5f01a7f`): the join with no bed was not tried.
+- **Pass:** walking a long way on foot (MOV-14), appearing where it stood when its owner left (SES-07) and walking round a fence on a raised base, issue 10 (MOV-17), all three on `99941b4`; saying once that it cannot keep up (MOV-16), on `5f01a7f`.
+- **Partial:** going round the fenced yard (MOV-11, on `99941b4`): it reached its owner each time with no line about having no way, but whether it hopped was not watched between stills. The first join at the owner's bed (SES-01, on `5f01a7f`): the join with no bed was not tried.
 - **Fixed, needs retest:** no way, and searching less often while there is none (MOV-12, issues 6 and 9): its last result is session F's on `8f55b30`.
 - **Not run:** leaving while it is dead (SES-08, new), the trapdoor yard (MOV-15), gates (MOV-13), a walk across open ground (MOV-07), the return after death (CMB-09; issue 8's note records a return at the bed seen on `5f01a7f`), and MOV-03, MOV-05 and MOV-06, which touch the same steering. MOV-01 passed on `b2de009`, before the steering changed, and is worth a rerun.
 
