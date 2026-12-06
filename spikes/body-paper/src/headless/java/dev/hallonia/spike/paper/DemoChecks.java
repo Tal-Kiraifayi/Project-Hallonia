@@ -59,7 +59,66 @@ final class DemoChecks {
                 new DeadBodyDoesNoWork(),
                 new JoinsWhereItStood(),
                 new FirstJoinAtBed(),
-                new FirstJoinAtWorldSpawn());
+                new FirstJoinAtWorldSpawn(),
+                new JoinsWhereItStoodWhenUnloadedJustBefore());
+    }
+
+    /**
+     * As {@link JoinsWhereItStood}, but its body goes with its chunk in the same tick as its owner leaves, before the
+     * companion's next tick has seen it go (here by Entity#remove, as {@code ArrivalChecks} stands in for an unloaded
+     * chunk). It appears where it stood all the same, not at its owner's bed.
+     */
+    private static final class JoinsWhereItStoodWhenUnloadedJustBefore extends DemoWithStandInPlayer {
+        private static final int OWNER_WALKS_AT = 5;
+        private static final int QUIT_AT = 80;
+        private static final int REJOIN_AT = 85;
+        private Location stood;
+
+        @Override
+        public String id() {
+            return "demo_join_where_it_stood_unloaded_as_its_owner_left";
+        }
+
+        @Override
+        public String claim() {
+            return "Its body unloaded with its chunk in the tick its owner left, the demo companion appears where it stood when"
+                    + " they join again, not at their bed";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return REJOIN_AT + 5;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            join(arena);
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            demo.tick();
+            if (tick == OWNER_WALKS_AT) {
+                player.moveTo(arena.at(8, 2, Arena.FACING_PLUS_X));
+            }
+            if (tick == QUIT_AT) {
+                stood = companion.body().getLocation();
+                companion.body().remove();
+                quit();
+                player.moveTo(arena.at(8 - 30, 2, Arena.FACING_PLUS_X));
+            }
+            if (tick < REJOIN_AT) {
+                return null;
+            }
+            rejoin();
+            double fromWhereItStood = FollowSteering.horizontalDistance(companion.body().getLocation(), stood);
+            expect(fromWhereItStood < 0.75, Checks.fmt("it appeared %.2f blocks from where it stood", fromWhereItStood));
+            String done = Checks.fmt("stood %.1f blocks from the bed when its body went and its owner left; on joining again it"
+                    + " appeared %.2f blocks from there", stood.distance(arena.at(ScriptedCompanionCheck.OWNER_DX + 2, 0, 0.0F)),
+                    fromWhereItStood);
+            demo.removeAll();
+            return verdict(done);
+        }
     }
 
     /**

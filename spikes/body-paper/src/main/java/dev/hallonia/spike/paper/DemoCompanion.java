@@ -88,11 +88,12 @@ final class DemoCompanion {
     }
 
     /**
-     * Where its body stands now, or where it stood when its chunk was unloaded; null while it is dead or has not
-     * appeared. Its owner's leaving keeps this, so that it appears here when they join again.
+     * Where its body stands now, or where it stood when its chunk was unloaded, even if its own tick has not yet seen
+     * it go; null while it is dead or has not appeared. Its owner's leaving keeps this, so that it appears here when
+     * they join again.
      */
     Location lastPlace() {
-        if (body != null && body.isValid() && !body.isDead()) {
+        if (body != null && (wasUnloaded(body) || body.isValid() && !body.isDead())) {
             return body.getLocation();
         }
         return body == null ? stoodWhenUnloaded : null;
