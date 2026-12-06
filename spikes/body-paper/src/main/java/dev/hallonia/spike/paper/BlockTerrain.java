@@ -11,41 +11,57 @@ import org.bukkit.block.data.Openable;
 import org.bukkit.util.BoundingBox;
 
 /**
- * The world as the way-finding sees it ({@link Terrain}), for a body 0.6 wide and 1.8 tall: the game's own
- * walk-node rules for a mob, restated over the shapes the Paper API can read. Made fresh for each search,
- * since blocks change between searches.
+ * The world as the way-finding sees it ({@link Terrain}), for a body 0.6 wide and 1.8 tall standing at the middle
+ * of a cell: the game's own walk-node rules for a mob, restated over the collision shapes the Paper API can read.
+ * Made fresh for each search, since blocks change between searches. {@link StandingPlace} asks it too, so that
+ * where a body is put and where it walks follow one rule.
  *
- * <p>Where a body stands, following {@code WalkNodeEvaluator} in the 26.1.2 source:
+ * <p><b>Where a body stands</b> (one rule, stated once). A body stands on a surface only if that surface holds
+ * it: the top of a collision box that lies under its footprint, the 0.6 by 0.6 square about the cell's middle,
+ * by at least half the body's width each way ({@link #HOLDING}); and only if the 1.8 above that surface, over the
+ * footprint, is free of collision. Which box that is follows from the collision boxes, not from a block's name:
  * <ul>
- *   <li>On the top of what it would collide with in the block below ({@code getFloorLevel}: the block below's
- *       collision shape, its highest point). A fence, a wall or a closed fence gate is 1.5 tall, so the cell over
- *       one is 0.5 higher than a jump from the ground clears.</li>
- *   <li>On something low inside its own block, such as a carpet, a slab or a snow layer: the game finds these
- *       pathfindable ({@code BlockBehaviour.isPathfindable} for land is true for any shape that is not a full
- *       block, and {@code SlabBlock}, {@code StairBlock} and others say otherwise for themselves). Restated
- *       here as: anything in the cell whose top is lower than the cell's top is stood on. A stair is as tall as
- *       its block, so its cell is not stood in, and the cell above it is, as in the game.</li>
- *   <li>Only where the body's own space, from that floor up 1.8, is free of collision.</li>
+ *   <li>A slab, a carpet, a snow layer, a trapdoor lying flat, a stair's lower step: under the whole footprint,
+ *       stood on.</li>
+ *   <li>The top of a stair, a wall post: under at least half the footprint each way, stood on. A wall is 1.5
+ *       tall, so its top is still out of a jump's reach.</li>
+ *   <li>A lantern standing on the ground: its body holds, but the knob on top, narrower than that, is in the room
+ *       over it. Neither stood on nor walked through.</li>
+ *   <li>A trapdoor set upright, a pane, iron bars, a fence post and its arms, an open gate's leaves: thinner than
+ *       half the body, or at the edge of the cell away from the footprint. Not a floor. If it is in the footprint
+ *       the body has no room there either, so a pane or bars one block high is neither stood in nor climbed; if
+ *       it is at the cell's edge, the body stands on the ground inside that cell, and crossing the edge is
+ *       {@link #hasRoomAcross}'s to answer.</li>
+ * </ul>
+ * The game's rule is close to this and is followed where it holds: {@code WalkNodeEvaluator.getFloorLevel} takes
+ * the highest point of the collision shape below, and {@code findAcceptedNode} never jumps onto a fence, a wall, a
+ * closed gate ({@code FENCE}) or a trapdoor ({@code TRAPDOOR}). It does let a mob jump onto a pane or bars; that it
+ * is not climbed here is Hallonia's own, from player heuristic M7: a wall is gone round, not hopped.
+ *
+ * <p>The rest, following {@code WalkNodeEvaluator} in the 26.1.2 source:
+ * <ul>
+ *   <li>A floor in the body's own block (a carpet, a slab, a snow layer, a lantern) is stood on there; a cell
+ *       whose block holds the footprint to its top is not stood in, and the cell above it is.</li>
  *   <li>Floating in water whose surface is in this cell, at half a block up ({@code getFloorLevel} for a mob that
  *       can float). Not under water.</li>
  *   <li>Not in or on anything harmful, by {@link StandingPlace}'s list.</li>
- *   <li>Fences and walls stop it by their shape, as {@code getPathTypeFromState} marks them {@code FENCE} and a
- *       walking mob does not jump them. An open fence gate has no shape and is passed. A door is thin, so its
- *       shape alone would let a body through a closed one: a closed door is a wall here, as the game marks
- *       {@code DOOR_WOOD_CLOSED} and {@code DOOR_IRON_CLOSED} unpassable for a mob that does not open doors.
- *       An open door is passed ({@code DOOR_OPEN}).</li>
+ *   <li>A door is thin, so its shape alone would let a body through a closed one: a closed door is a wall here,
+ *       as the game marks {@code DOOR_WOOD_CLOSED} and {@code DOOR_IRON_CLOSED} unpassable for a mob that does not
+ *       open doors. An open door is passed ({@code DOOR_OPEN}).</li>
  * </ul>
  *
- * <p>Left out of the game's rules: the extra cost of water and of cells beside fire or harm, rails, honey,
- * trapdoors and lily pads as their own kinds, and big mobs. A chunk that is not loaded is neither stood in nor
- * passed.
+ * <p>Left out of the game's rules: the extra cost of water and of cells beside fire or harm, rails, honey, lily
+ * pads as their own kinds, and big mobs. A chunk that is not loaded is neither stood in nor passed. A shape the
+ * API gives as several boxes, each thinner than half the body, is not taken as a floor even where together they
+ * would hold it.
  *
- * @platform.paper way-terrain: Block#getCollisionShape with VoxelShape#overlaps for the body's room, Tag.DOORS with
- *     Openable for a closed door, World#isChunkLoaded before a block is read. The API has no pathfinding type
- *     for a block. Tested headless.
- * @platform.neoforge way-terrain: BlockState.getCollisionShape(level, pos), and the game's own
- *     WalkNodeEvaluator.getPathTypeStatic and BlockState.isPathfindable(PathComputationType.LAND), which would let
- *     it follow the game's rules more closely. Not built.
+ * @platform.paper way-terrain: Block#getCollisionShape with VoxelShape#getBoundingBoxes for the floor and
+ *     VoxelShape#overlaps for the body's room and its sweep across an edge, Tag.DOORS with Openable for a closed
+ *     door, World#isChunkLoaded before a block is read. The API has no pathfinding type for a block. Tested
+ *     headless.
+ * @platform.neoforge way-terrain: BlockState.getCollisionShape(level, pos) and its toAabbs(), Shapes.joinIsNotEmpty
+ *     for the room and the sweep, and the game's own WalkNodeEvaluator.getPathTypeStatic, which would let it
+ *     follow the game's rules more closely. Not built.
  */
 final class BlockTerrain implements Terrain {
     private static final double HALF_WIDTH = 0.3;
@@ -57,6 +73,11 @@ final class BlockTerrain implements Terrain {
      * Hallonia's reading of "room to pass": below it is floor to step on, above it is in the way.
      */
     private static final double STEP_HEIGHT = 0.6;
+    /**
+     * Hallonia's own: a box holds a body standing over it when it lies under the body's footprint by at least
+     * this much across and along: half the body's width.
+     */
+    private static final double HOLDING = HALF_WIDTH;
 
     private final World world;
 
@@ -82,18 +103,76 @@ final class BlockTerrain implements Terrain {
         return isLoaded(x, z) && isFree(x, z, y + STEP_HEIGHT, y + BODY_HEIGHT);
     }
 
+    /**
+     * The body's box swept from the middle of one column to the middle of the next, from {@code feet} up 1.8,
+     * against every collision box in its way, and any closed door. Across a side the sweep is one box: the two
+     * footprints and the space between. Across a corner it is a six-sided prism, the hull of the two footprints;
+     * a box meets it when they overlap across, along, and across the line of the step (the separating axis
+     * theorem, with the prism's three edge directions).
+     */
+    @Override
+    public boolean hasRoomAcross(int x, int z, int dx, int dz, double feet) {
+        if (!isLoaded(x, z) || !isLoaded(x + dx, z + dz)) {
+            return false;
+        }
+        double fromX = x + 0.5;
+        double fromZ = z + 0.5;
+        BoundingBox hull = new BoundingBox(fromX - HALF_WIDTH + Math.min(dx, 0), feet + TOUCHING, fromZ - HALF_WIDTH + Math.min(dz, 0),
+                fromX + HALF_WIDTH + Math.max(dx, 0), feet + BODY_HEIGHT, fromZ + HALF_WIDTH + Math.max(dz, 0));
+        BoundingBox footprint = new BoundingBox(fromX - HALF_WIDTH, hull.getMinY(), fromZ - HALF_WIDTH,
+                fromX + HALF_WIDTH, hull.getMaxY(), fromZ + HALF_WIDTH);
+        for (int bx = (int) Math.floor(hull.getMinX()); bx < hull.getMaxX(); bx++) {
+            for (int by = (int) Math.floor(hull.getMinY()); by < hull.getMaxY(); by++) {
+                for (int bz = (int) Math.floor(hull.getMinZ()); bz < hull.getMaxZ(); bz++) {
+                    Block block = world.getBlockAt(bx, by, bz);
+                    if (isClosedDoor(block)) {
+                        return false;
+                    }
+                    for (BoundingBox local : block.getCollisionShape().getBoundingBoxes()) {
+                        if (isInSweep(local.clone().shift(bx, by, bz), hull, footprint, dx, dz)) {
+                            return false;
+                        }
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    /**
+     * True if a box meets the sweep. Across a corner the third axis runs across the line of the step, where the
+     * sweep spans no more than one footprint does.
+     */
+    private static boolean isInSweep(BoundingBox box, BoundingBox hull, BoundingBox footprint, int dx, int dz) {
+        if (!box.overlaps(hull)) {
+            return false;
+        }
+        if (dx == 0 || dz == 0) {
+            return true;
+        }
+        double slant = -dx * dz;
+        return acrossTheLine(box, slant, true) < acrossTheLine(footprint, slant, false) - TOUCHING
+                && acrossTheLine(footprint, slant, true) < acrossTheLine(box, slant, false) - TOUCHING;
+    }
+
+    /** The least, or the most, of x + slant * z over a box: its shadow on the axis across a diagonal step. */
+    private static double acrossTheLine(BoundingBox box, double slant, boolean least) {
+        double alongZ = least ? Math.min(slant * box.getMinZ(), slant * box.getMaxZ()) : Math.max(slant * box.getMinZ(), slant * box.getMaxZ());
+        return (least ? box.getMinX() : box.getMaxX()) + alongZ;
+    }
+
     /** Swimming: the surface is in this cell when the block over it is not water too. */
     private static OptionalDouble surfaceOf(Block water) {
         Block above = water.getRelative(0, 1, 0);
         return above.getType() == Material.WATER ? OptionalDouble.empty() : OptionalDouble.of(water.getY() + 0.5);
     }
 
-    /** The floor a body in this block stands on: something low in it, or the top of the block below it. */
+    /** The floor a body in this block stands on: something low in it that holds it, or the top of the block below. */
     private static OptionalDouble floorFor(Block here) {
         if (StandingPlace.isHarmful(here) || isClosedDoor(here)) {
             return OptionalDouble.empty();
         }
-        double inHere = topOf(here);
+        double inHere = holdingTop(here);
         if (inHere >= 1.0) {
             return OptionalDouble.empty();
         }
@@ -101,20 +180,33 @@ final class BlockTerrain implements Terrain {
             return OptionalDouble.of(here.getY() + inHere);
         }
         Block below = here.getRelative(0, -1, 0);
-        double belowTop = topOf(below);
+        double belowTop = holdingTop(below);
         if (belowTop < 1.0 || StandingPlace.isHarmful(below)) {
             return OptionalDouble.empty();
         }
         return OptionalDouble.of(below.getY() + belowTop);
     }
 
-    /** The highest point of what a body collides with in this block, from its bottom; 0 if nothing. */
-    private static double topOf(Block block) {
+    /** The highest top, from the block's bottom, of what in this block holds a body standing at its middle; 0 if nothing. */
+    private static double holdingTop(Block block) {
         double top = 0.0;
         for (BoundingBox box : block.getCollisionShape().getBoundingBoxes()) {
-            top = Math.max(top, box.getMaxY());
+            if (holds(box)) {
+                top = Math.max(top, box.getMaxY());
+            }
         }
         return top;
+    }
+
+    /** True if this box, in its block, lies under the footprint by at least {@link #HOLDING} across and along. */
+    private static boolean holds(BoundingBox box) {
+        return underFootprint(box.getMinX(), box.getMaxX()) >= HOLDING - TOUCHING
+                && underFootprint(box.getMinZ(), box.getMaxZ()) >= HOLDING - TOUCHING;
+    }
+
+    /** How much of the footprint's width, 0.2 to 0.8 of its block, the span from {@code min} to {@code max} lies under. */
+    private static double underFootprint(double min, double max) {
+        return Math.max(0.0, Math.min(max, 0.5 + HALF_WIDTH) - Math.max(min, 0.5 - HALF_WIDTH));
     }
 
     /** True if a body standing in this column has nothing it collides with, and nothing harmful, between the two heights. */

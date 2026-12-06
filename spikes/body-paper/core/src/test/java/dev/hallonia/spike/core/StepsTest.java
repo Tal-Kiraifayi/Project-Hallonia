@@ -83,6 +83,44 @@ class StepsTest {
     }
 
     @Test
+    void aBoardOnTheEdgeAheadIsNoStepAtAll() {
+        BlockWorld world = new BlockWorld().floor(-1, -1, 2, 1).board(1, 1, 0, -1, 0);
+        assertEquals(Optional.empty(), Steps.next(world, HERE, 1, 0));
+        assertEquals(Optional.empty(), Steps.next(world, new Cell(1, 1, 0), -1, 0));
+    }
+
+    @Test
+    void aBoardAlongsideIsWalkedPast() {
+        BlockWorld world = new BlockWorld().floor(-1, -1, 2, 1).boards(0, 0, 1, 0, 1, 0, 1);
+        assertEquals(Optional.of(new Cell(1, 1, 0)), Steps.next(world, HERE, 1, 0));
+    }
+
+    @Test
+    void aCornerIsNotCutPastTheEndOfABoard() {
+        BlockWorld world = new BlockWorld().floor(-1, -1, 2, 2).board(1, 1, 0, 0, 1);
+        assertEquals(Optional.empty(), Steps.next(world, HERE, 1, 1));
+        assertEquals(Optional.of(new Cell(1, 1, -1)), Steps.next(world, HERE, 1, -1));
+    }
+
+    @Test
+    void aBoardUnderTheFloorDoesNotStopAStep() {
+        BlockWorld world = new BlockWorld().floor(-1, -1, 2, 1).board(0, 0, 0, 1, 0);
+        assertEquals(Optional.of(new Cell(1, 1, 0)), Steps.next(world, HERE, 1, 0));
+    }
+
+    @Test
+    void aJumpOntoABlockIsNotTakenAcrossABoardAtThatHeight() {
+        BlockWorld world = new BlockWorld().floor(-1, -1, 2, 1).solid(1, 1, 0).board(0, 2, 0, 1, 0);
+        assertEquals(Optional.empty(), Steps.next(world, HERE, 1, 0));
+    }
+
+    @Test
+    void aDropIsNotTakenAcrossABoard() {
+        BlockWorld world = new BlockWorld().floor(-1, -1, 0, 1).fill(1, -2, -1, 1, -2, 1).board(0, 1, 0, 1, 0);
+        assertEquals(Optional.empty(), Steps.next(world, HERE, 1, 0));
+    }
+
+    @Test
     void aBodyHalfWayUpAJumpIsTakenToBeOnItsFloor() {
         BlockWorld world = new BlockWorld().floor(-1, -1, 2, 1).solid(1, 1, 0);
         assertEquals(2.0, Steps.floorOf(world, new Cell(1, 2, 0)));

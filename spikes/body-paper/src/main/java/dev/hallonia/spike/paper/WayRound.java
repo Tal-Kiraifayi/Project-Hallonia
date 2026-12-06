@@ -3,7 +3,9 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.Cell;
 import dev.hallonia.spike.core.Destination;
 import dev.hallonia.spike.core.Route;
+import dev.hallonia.spike.core.Step;
 import dev.hallonia.spike.core.Steps;
+import dev.hallonia.spike.core.StuckSteps;
 import dev.hallonia.spike.core.WayFinder;
 import java.util.ArrayList;
 import java.util.List;
@@ -20,10 +22,15 @@ import org.bukkit.util.BoundingBox;
  * distance of its leader and no more than a block above or below them, and walks it cell to cell, jumping only
  * where the floor ahead rises more than a step. With no way it stands, and looks again.
  *
- * <p>Hallonia's own rules, from the design of this change: it searches again when its leader has moved more
- * than {@link #LEADER_MOVED} blocks since the last search, when it has not reached the next cell within
- * {@link #RECHECK_TICKS} ticks, and, while it has no way, every {@link #RECHECK_TICKS} ticks. A route it keeps
- * getting stuck on is given up as no way ({@link #MOST_STUCK_SEARCHES}).
+ * <p>Hallonia's own rules: it searches again when its leader has moved more than {@link #LEADER_MOVED} blocks
+ * since the last search, when it has not reached the next cell within {@link #RECHECK_TICKS} ticks, and, while
+ * it has no way, every {@link #RECHECK_TICKS} ticks. A step it was stuck on is left out of its searches for
+ * {@link StuckSteps#FORGET_AFTER_TICKS} ticks, so the next search goes another way if there is one. It says it
+ * has no way when a search finds none, or when {@link #MOST_STUCK_ROUTES} routes in a row each got it stuck; the
+ * log then names the step it was last stuck on.
+ *
+ * @platform.paper stuck-clock: World#getGameTime times how long a step is left out. Tested headless.
+ * @platform.neoforge stuck-clock: Level.getGameTime(). Not built.
  */
 final class WayRound {
     static final int RECHECK_TICKS = 40;
@@ -32,8 +39,8 @@ final class WayRound {
     private static final double AT_CELL = 0.5;
     /** Hallonia's own: this close to the middle of a higher cell it jumps for it; pressed against its face it is 0.8. */
     private static final double JUMP_FROM = 1.2;
-    /** Hallonia's own: searches in a row that end stuck on the route, before it says it has no way. */
-    private static final int MOST_STUCK_SEARCHES = 3;
+    /** Hallonia's own: routes in a row that each got it stuck, before it says it has no way. */
+    static final int MOST_STUCK_ROUTES = 5;
     /** The destination is a block's height above or below the leader, at most, as the design asks. */
     private static final int HEIGHT_SLACK = 1;
 
@@ -62,17 +69,22 @@ final class WayRound {
         }
     }
 
-    /** One cell of a route, and whether the step onto it takes a jump. */
-    private record Leg(Cell cell, boolean jump) {
+    /** One step of a route, onto its next cell, and whether it takes a jump. */
+    private record Leg(Step step, boolean jump) {
+        Cell cell() {
+            return step.to();
+        }
     }
 
     private final Mannequin body;
+    private final StuckSteps stuckSteps = new StuckSteps();
     private Mode mode = Mode.STRAIGHT;
     private List<Leg> legs = List.of();
     private int nextLeg;
     private int ticksOnLeg;
     private int ticksSinceSearch;
-    private int stuckSearches;
+    private int stuckRoutes;
+    private Step lastStuck;
     private Location searchedFor;
     private String noWayReason = "";
 
@@ -93,7 +105,8 @@ final class WayRound {
     void forget() {
         mode = Mode.STRAIGHT;
         legs = List.of();
-        stuckSearches = 0;
+        stuckRoutes = 0;
+        lastStuck = null;
         searchedFor = null;
     }
 
@@ -128,21 +141,23 @@ final class WayRound {
         while (nextLeg < legs.size() && FollowSteering.horizontalDistance(here, middleOf(legs.get(nextLeg).cell())) < AT_CELL) {
             nextLeg++;
             ticksOnLeg = 0;
-            stuckSearches = 0;
         }
         if (nextLeg == legs.size()) {
             forget();
             return Stride.straight(leader, false);
         }
         if (++ticksOnLeg > RECHECK_TICKS) {
-            return searchAfterStuck(leader, stopDistance);
+            return searchAfterStuck(legs.get(nextLeg).step(), leader, stopDistance);
         }
         return strideOnto(legs.get(nextLeg), here, blocked);
     }
 
-    private Stride searchAfterStuck(Location leader, double stopDistance) {
-        if (++stuckSearches >= MOST_STUCK_SEARCHES) {
-            return noWay(String.format(Locale.ROOT, "stuck on its route %d times", stuckSearches));
+    /** Stuck on a step: it is left out of the searches for a while, and a route that keeps doing this is given up. */
+    private Stride searchAfterStuck(Step stuckOn, Location leader, double stopDistance) {
+        stuckSteps.remember(stuckOn, body.getWorld().getGameTime());
+        lastStuck = stuckOn;
+        if (++stuckRoutes >= MOST_STUCK_ROUTES) {
+            return noWay(String.format(Locale.ROOT, "stuck on %d routes in a row", stuckRoutes));
         }
         return search(new BlockTerrain(body.getWorld()), leader, stopDistance);
     }
@@ -163,7 +178,8 @@ final class WayRound {
     private Stride search(BlockTerrain terrain, Location leader, double stopDistance) {
         Cell start = cellOf(terrain);
         double radius = Math.max(stopDistance - AT_CELL, AT_CELL);
-        Route route = WayFinder.find(terrain, start, Destination.near(leader.getX(), leader.getY(), leader.getZ(), radius, HEIGHT_SLACK));
+        Route route = WayFinder.find(terrain, start, Destination.near(leader.getX(), leader.getY(), leader.getZ(), radius, HEIGHT_SLACK),
+                stuckSteps.leftOutAt(body.getWorld().getGameTime()));
         searchedFor = leader.clone();
         ticksSinceSearch = 0;
         if (!route.isFound()) {
@@ -182,11 +198,12 @@ final class WayRound {
         return strideOnto(legs.get(0), body.getLocation(), false);
     }
 
+    /** It stands. The log's reason names the step it was last stuck on, if any, so the cause can be read. */
     private Stride noWay(String reason) {
         mode = Mode.NO_WAY;
         legs = List.of();
         ticksSinceSearch = 0;
-        noWayReason = reason;
+        noWayReason = lastStuck == null ? reason : reason + "; last stuck on the step from " + lastStuck.describe();
         return Stride.stand();
     }
 
@@ -194,7 +211,7 @@ final class WayRound {
         List<Leg> legs = new ArrayList<>();
         Cell from = start;
         for (Cell step : steps) {
-            legs.add(new Leg(step, Steps.needsJump(terrain, from, step)));
+            legs.add(new Leg(new Step(from, step), Steps.needsJump(terrain, from, step)));
             from = step;
         }
         return legs;

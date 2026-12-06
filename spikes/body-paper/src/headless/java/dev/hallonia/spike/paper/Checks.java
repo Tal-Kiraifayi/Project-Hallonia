@@ -37,6 +37,7 @@ final class Checks {
         checks.addAll(TriageChecks.all());
         checks.addAll(ArrivalChecks.all());
         checks.addAll(WayRoundChecks.all());
+        checks.addAll(WayTerrainChecks.all());
         return checks;
     }
 

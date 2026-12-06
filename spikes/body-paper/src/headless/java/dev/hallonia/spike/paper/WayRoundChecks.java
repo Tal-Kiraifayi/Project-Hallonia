@@ -35,7 +35,9 @@ final class WayRoundChecks {
                 new OpenGateNotClosed(),
                 new OwnerMovesOnTheWay(),
                 new OpenGroundSameWalk(),
-                new RoundTrapdoorYard());
+                new RoundTrapdoorYard(),
+                new RoundLowWallYard(Material.GLASS_PANE, "follow_round_pane_yard", "glass panes"),
+                new RoundLowWallYard(Material.IRON_BARS, "follow_round_bars_yard", "iron bars"));
     }
 
     /**
@@ -671,6 +673,42 @@ final class WayRoundChecks {
         public Outcome onTimeout(Arena arena) {
             return Outcome.fail(Checks.fmt("timed out at %s, %.2f blocks from its owner; ticks inside a block: %d; %s; trail: %s;"
                     + " log: %s", where(arena), distanceToOwner(), ticksInsideABlock, watched(), trail(), log()));
+        }
+    }
+
+    /**
+     * The yard of {@link RoundTrapdoorYard} with its two sides a low wall of thin blocks one block high, panes or
+     * bars, conjured by command. The top of one is a strip an eighth of a block wide: on the code before this
+     * change the companion jumped onto it and over the wall (2 jumps), as the game would let a mob. It is a wall to
+     * go round (player heuristic M7), so it goes round to the gap.
+     */
+    private static final class RoundLowWallYard extends RoundTrapdoorYard {
+        private final Material wall;
+        private final String id;
+        private final String what;
+
+        RoundLowWallYard(Material wall, String id, String what) {
+            this.wall = wall;
+            this.id = id;
+            this.what = what;
+        }
+
+        @Override
+        public String id() {
+            return id;
+        }
+
+        @Override
+        public String claim() {
+            return "Its owner on the path by the house in a yard walled at the sides with " + what + " one block high, the demo"
+                    + " companion outside goes round to the gap and stands within the stop distance of its owner, on the ground,"
+                    + " never inside a block, never jumping and saying nothing";
+        }
+
+        @Override
+        void buildSides(Arena arena, int dz) {
+            arena.block(-5, 1, dz, wall);
+            arena.block(4, 1, dz, wall);
         }
     }
 }

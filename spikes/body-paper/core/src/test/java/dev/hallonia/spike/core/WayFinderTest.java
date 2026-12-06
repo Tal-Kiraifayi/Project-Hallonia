@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -162,6 +163,44 @@ class WayFinderTest {
     void theSameWorldGivesTheSameRoute() {
         BlockWorld world = new BlockWorld().floor(-2, -6, 12, 6).wall(5, -3, 5, 3);
         assertEquals(WayFinder.find(world, START, cell(10, 1, 0)), WayFinder.find(world, START, cell(10, 1, 0)));
+    }
+
+    /**
+     * A low wall of upright boards along x = 5, from z -4 to 4, with a gap at z 2: the route goes through the gap,
+     * and no step of it crosses a board or cuts past a board's end.
+     */
+    @Test
+    void roundAWallOfBoardsByItsGap() {
+        BlockWorld world = new BlockWorld().floor(-2, -6, 12, 6).boards(5, -4, 5, 1, 1, 1, 0).boards(5, 3, 5, 4, 1, 1, 0);
+        Route route = WayFinder.find(world, START, cell(10, 1, 0));
+        assertTrue(route.isFound());
+        assertTrue(route.steps().contains(new Cell(5, 1, 2)) && route.steps().contains(new Cell(6, 1, 2)), route.steps().toString());
+        Cell from = START;
+        for (Cell step : route.steps()) {
+            assertTrue(world.hasRoomAcross(from.x(), from.z(), step.x() - from.x(), step.z() - from.z(), 1.0), from + " to " + step);
+            from = step;
+        }
+    }
+
+    @Test
+    void aStepLeftOutIsNotTaken() {
+        BlockWorld world = new BlockWorld().floor(-2, -2, 12, 2);
+        Step leftOut = new Step(new Cell(4, 1, 0), new Cell(5, 1, 0));
+        Route route = WayFinder.find(world, START, cell(10, 1, 0), Set.of(leftOut));
+        assertTrue(route.isFound());
+        assertEquals(8.0 + 2.0 * Math.sqrt(2.0), length(START, route.steps()), 1e-9);
+        Cell from = START;
+        for (Cell step : route.steps()) {
+            assertFalse(new Step(from, step).equals(leftOut));
+            from = step;
+        }
+    }
+
+    @Test
+    void withItsOnlyStepLeftOutThereIsNoRoute() {
+        BlockWorld world = new BlockWorld().floor(0, 0, 10, 0);
+        Route route = WayFinder.find(world, START, cell(8, 1, 0), Set.of(new Step(new Cell(3, 1, 0), new Cell(4, 1, 0))));
+        assertEquals(Route.Outcome.NO_ROUTE, route.outcome());
     }
 
     @Test

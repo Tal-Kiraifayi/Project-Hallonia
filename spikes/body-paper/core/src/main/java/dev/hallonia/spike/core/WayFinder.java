@@ -32,7 +32,12 @@ public final class WayFinder {
     }
 
     public static Route find(Terrain terrain, Cell start, Destination destination) {
-        return new Search(terrain, start, destination).run();
+        return find(terrain, start, destination, Set.of());
+    }
+
+    /** As {@link #find(Terrain, Cell, Destination)}, never taking any of the steps left out ({@link StuckSteps}). */
+    public static Route find(Terrain terrain, Cell start, Destination destination, Set<Step> leftOut) {
+        return new Search(terrain, start, destination, leftOut).run();
     }
 
     private record Open(Cell cell, double walked, double estimate, long order) {
@@ -49,16 +54,18 @@ public final class WayFinder {
         private final Terrain terrain;
         private final Cell start;
         private final Destination destination;
+        private final Set<Step> leftOut;
         private final PriorityQueue<Open> open = new PriorityQueue<>(SHORTEST_FIRST);
         private final Map<Cell, Double> shortest = new HashMap<>();
         private final Map<Cell, Cell> cameFrom = new HashMap<>();
         private final Set<Cell> done = new HashSet<>();
         private long order;
 
-        Search(Terrain terrain, Cell start, Destination destination) {
+        Search(Terrain terrain, Cell start, Destination destination, Set<Step> leftOut) {
             this.terrain = terrain;
             this.start = start;
             this.destination = destination;
+            this.leftOut = leftOut;
         }
 
         Route run() {
@@ -83,7 +90,8 @@ public final class WayFinder {
         private void expand(Open from) {
             for (int[] direction : Steps.DIRECTIONS) {
                 Optional<Cell> step = Steps.next(terrain, from.cell(), direction[0], direction[1]);
-                if (step.isEmpty() || done.contains(step.get()) || !isWithinReach(step.get())) {
+                if (step.isEmpty() || done.contains(step.get()) || !isWithinReach(step.get())
+                        || leftOut.contains(new Step(from.cell(), step.get()))) {
                     continue;
                 }
                 double walked = from.walked() + from.cell().distanceTo(step.get());

@@ -21,6 +21,13 @@ import java.util.OptionalDouble;
  *       at this height.</li>
  * </ul>
  * Left out: a mob with a target may drop further when it has health to spare; this body never does.
+ *
+ * <p>Hallonia's own, where the game's rule lets a mob plan what it cannot walk: every step is also asked whether
+ * the body can cross the edge between the two cells ({@link Terrain#hasRoomAcross}), at the height it crosses
+ * at: the higher of the two floors for a level step or a rise, the floor it lands on for a jump, its own floor
+ * for a drop (it moves across, then falls). The game checks a mob's box along a step only when it starts beside a
+ * fence or a closed door ({@code canReachWithoutCollision}), so it plans across the board of a trapdoor set
+ * upright and past the end of one on a corner, where a body is then stuck.
  */
 public final class Steps {
     /** The game's jump height for a walking mob: {@code WalkNodeEvaluator.DEFAULT_MOB_JUMP_HEIGHT}. */
@@ -49,10 +56,15 @@ public final class Steps {
         Cell level = from.offset(dx, 0, dz);
         OptionalDouble levelFloor = terrain.standingHeight(level);
         if (levelFloor.isPresent()) {
-            return canRiseTo(terrain, from, floorHere, levelFloor.getAsDouble()) ? Optional.of(level) : Optional.empty();
+            double floorThere = levelFloor.getAsDouble();
+            boolean canCross = terrain.hasRoomAcross(from.x(), from.z(), dx, dz, Math.max(floorHere, floorThere));
+            return canCross && canRiseTo(terrain, from, floorHere, floorThere) ? Optional.of(level) : Optional.empty();
         }
         if (!terrain.hasRoom(level)) {
             return jumpOnto(terrain, from, floorHere, level.above(), diagonal, dx, dz);
+        }
+        if (!terrain.hasRoomAcross(from.x(), from.z(), dx, dz, floorHere)) {
+            return Optional.empty();
         }
         return dropFrom(terrain, level);
     }
@@ -85,7 +97,8 @@ public final class Steps {
             return Optional.empty();
         }
         OptionalDouble upFloor = terrain.standingHeight(up);
-        if (upFloor.isEmpty() || upFloor.getAsDouble() - floorHere > JUMP_HEIGHT) {
+        if (upFloor.isEmpty() || upFloor.getAsDouble() - floorHere > JUMP_HEIGHT
+                || !terrain.hasRoomAcross(from.x(), from.z(), dx, dz, upFloor.getAsDouble())) {
             return Optional.empty();
         }
         return Optional.of(up);
