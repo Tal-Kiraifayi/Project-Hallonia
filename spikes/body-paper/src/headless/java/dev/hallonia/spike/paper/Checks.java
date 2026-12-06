@@ -33,6 +33,7 @@ final class Checks {
         checks.addAll(HungerChecks.all());
         checks.addAll(CraftChecks.all());
         checks.addAll(GatherChecks.all());
+        checks.addAll(TriageChecks.all());
         checks.addAll(ArrivalChecks.all());
         return checks;
     }
