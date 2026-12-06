@@ -20,7 +20,10 @@ abstract class ScriptedCompanionCheck implements Check {
         startCompanion(arena.at(ownerDx, ownerDz, Arena.FACING_PLUS_X));
     }
 
-    /** The owner stands, or hovers, exactly here when the companion joins. */
+    /**
+     * The owner stands, or hovers, exactly here when the companion is made. It is made as {@code /companion fresh}
+     * makes one, so it appears beside its owner; a companion that joins is not put there.
+     */
     void startCompanion(Location ownerAt) {
         owner = new StandInOwner(ownerAt);
         companion = new DemoCompanion(owner, said::add);
