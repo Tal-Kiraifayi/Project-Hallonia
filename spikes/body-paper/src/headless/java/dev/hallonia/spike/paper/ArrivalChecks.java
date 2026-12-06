@@ -30,7 +30,8 @@ final class ArrivalChecks {
                 new InsideAFenceSeenFromAbove(),
                 new WaitingNamesTheBedItTries(),
                 new ComeWhileDeadKeepsTheReturnNotice(),
-                new PackTidiedWithNoBody());
+                new PackTidiedWithNoBody(),
+                new ComeNotUnderAFloodedRoof());
     }
 
     /** A spot 40 blocks over the arena's middle, in open air on the flat world: no standing place within 3 across and 2 up or down. */
@@ -216,6 +217,67 @@ final class ArrivalChecks {
         public Outcome onTimeout(Arena arena) {
             built.forEach(block -> block.setType(Material.AIR));
             return Outcome.fail("timed out; thrown: " + thrown + "; log: " + log());
+        }
+    }
+
+    /**
+     * Its owner swimming in a tunnel of water one block high, roofed with stone, as under a dock or in a flooded
+     * passage: called with {@code /companion come}, there is no place there with room for its body, so it is not put
+     * there, into the roof, and its owner is told it is waiting. It was on hold 14 blocks off, and stays there. The
+     * tunnel (water at dx -9 to -1 along dz 0, stone round it and over it) is conjured by command on the arena's floor.
+     */
+    private static final class ComeNotUnderAFloodedRoof extends ScriptedCompanionCheck {
+        private static final int HELD_AT = 5;
+        private static final int CALLED_AT = 10;
+        private Location heldAt;
+
+        @Override
+        public String id() {
+            return "demo_come_not_under_a_flooded_roof";
+        }
+
+        @Override
+        public String claim() {
+            return "Called with /companion come by an owner swimming in a water tunnel one block high, the demo companion is not put"
+                    + " there inside the roof; it stays where it was and its owner is told it is waiting";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return CALLED_AT + 10;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            for (int dx = -10; dx <= 0; dx++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    boolean water = dz == 0 && dx > -10 && dx < 0;
+                    arena.block(dx, 1, dz, water ? Material.WATER : Material.STONE);
+                    arena.block(dx, 2, dz, Material.STONE);
+                }
+            }
+            startCompanion(arena, 6, 0);
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == HELD_AT) {
+                companion.order(DemoCompanion.Order.HOLD);
+            }
+            if (tick == CALLED_AT) {
+                heldAt = body().getLocation();
+                owner.moveTo(arena.at(OWNER_DX, 0, Arena.FACING_PLUS_X));
+                companion.comeToOwner();
+            }
+            if (tick < CALLED_AT + 1) {
+                return null;
+            }
+            double moved = body().getLocation().distance(heldAt);
+            boolean inside = Checks.isInsideABlock(body());
+            String detail = Checks.fmt("moved %.2f blocks when called, to %.2f %.2f %.2f; inside a block: %b; owner told: %s; log: %s",
+                    moved, body().getX() - arena.x(0), body().getY() - Arena.FLOOR_Y, body().getZ() - arena.z(0), inside, owner.told(),
+                    log());
+            return verdict(moved < 0.5 && !inside && owner.told().equals(List.of(DemoCompanion.NAME + Arrival.WAITING)), detail);
         }
     }
 

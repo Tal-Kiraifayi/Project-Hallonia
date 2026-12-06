@@ -101,10 +101,19 @@ final class BlockTerrain implements Terrain {
         }
         Block here = world.getBlockAt(x, y, z);
         OptionalDouble floor = here.getType() == Material.WATER ? surfaceOf(here) : floorFor(here);
-        if (floor.isEmpty() || !isFree(x, z, floor.getAsDouble() + TOUCHING, floor.getAsDouble() + BODY_HEIGHT)) {
+        if (floor.isEmpty() || !hasRoomAt(x, z, floor.getAsDouble())) {
             return OptionalDouble.empty();
         }
         return floor;
+    }
+
+    /**
+     * True if a body with its feet at this height, in the middle of this column, has nothing it collides with and
+     * nothing harmful over its whole height: the room a standing place has over its floor. {@link StandingPlace} asks
+     * it too, for a body floated under a water surface.
+     */
+    boolean hasRoomAt(int x, int z, double feet) {
+        return isLoaded(x, z) && isFree(x, z, feet + TOUCHING, feet + BODY_HEIGHT);
     }
 
     @Override

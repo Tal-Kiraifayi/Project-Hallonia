@@ -67,7 +67,8 @@ final class StandingPlace {
      * The first standing place straight down from the spot, in the middle of its block; null if the first thing
      * a body falling there would land on or in is no standing place, or is harmful. Whether a body can stand is
      * the way-finding's rule ({@link BlockTerrain#standingHeight}), so a body is never put where it could not walk.
-     * Water under its surface is floated in, half a block up, as the game floats a mob.
+     * Water under its surface is floated in, half a block up, as the game floats a mob, where the body has room there
+     * as a standing place has ({@link BlockTerrain#hasRoomAt}); under a roof lower than that, it is not put there.
      */
     static Location groundBelow(Location spot) {
         World world = spot.getWorld();
@@ -80,7 +81,7 @@ final class StandingPlace {
                 return atMiddle(spot, x, floor.getAsDouble(), z);
             }
             Block block = world.getBlockAt(x, y, z);
-            if (block.getType() == Material.WATER) {
+            if (block.getType() == Material.WATER && terrain.hasRoomAt(x, z, y + 0.5)) {
                 return atMiddle(spot, x, y + 0.5, z);
             }
             if (isHarmful(block) || terrain.isInTheWay(x, y, z)) {
