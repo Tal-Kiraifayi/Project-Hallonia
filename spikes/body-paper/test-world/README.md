@@ -1,5 +1,7 @@
 # Standard test world
 
+**Retired as the test server's world.** In short, the owner retired the flat standard test world as the test server's world on 2026-12-05: "I don't want us to keep the old stripped down one any longer, now that we have a real world to test with." The test server now runs a copy of a played world: see the spike's [README](../README.md#how-to-run). What follows describes the flat world and the scripts that build it, which are kept until someone removes them.
+
 One world, built the same way every time, for testing a companion by hand: a town with a building and a villager for every profession, and a yard with the things the test cases use.
 
 The owner asked for it on 2026-12-04: "testing world should be standardized. Make sure the village has all profession building types and corresponding villagers like a larger village/town to allow better testing for interactive bugs."
