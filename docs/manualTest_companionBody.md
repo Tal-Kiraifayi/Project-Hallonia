@@ -13,12 +13,13 @@ Latest build with results from a person: `b2de009`. Current build: `7e4e5b3`, no
 
 | Result | Cases |
 |---|---|
-| Pass | 18 |
+| Pass | 17 |
 | Partial | 7 |
 | Fail, open | 0 |
 | Fixed, needs retest | 5 |
 | Known gap | 1 |
-| Not run | 47 |
+| Not run | 43 |
+| Retired | 5 |
 | **Total** | **78** |
 
 ## How to keep this file
