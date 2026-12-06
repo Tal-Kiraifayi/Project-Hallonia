@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.Cell;
 import dev.hallonia.spike.core.Terrain;
 import java.util.OptionalDouble;
 import org.bukkit.Material;
@@ -56,7 +57,7 @@ import org.bukkit.util.BoundingBox;
  * would hold it.
  *
  * @platform.paper way-terrain: Block#getCollisionShape with VoxelShape#getBoundingBoxes for the floor and
- *     VoxelShape#overlaps for the body's room and its sweep across an edge, Tag.DOORS with Openable for a closed
+ *     VoxelShape#overlaps for the body's room, and the boxes for its sweep across an edge or from where it stands, Tag.DOORS with Openable for a closed
  *     door, World#isChunkLoaded before a block is read. The API has no pathfinding type for a block. Tested
  *     headless.
  * @platform.neoforge way-terrain: BlockState.getCollisionShape(level, pos) and its toAabbs(), Shapes.joinIsNotEmpty
@@ -123,12 +124,28 @@ final class BlockTerrain implements Terrain {
         if (!isLoaded(x, z) || !isLoaded(x + dx, z + dz)) {
             return false;
         }
-        double fromX = x + 0.5;
-        double fromZ = z + 0.5;
-        BoundingBox hull = new BoundingBox(fromX - HALF_WIDTH + Math.min(dx, 0), feet + TOUCHING, fromZ - HALF_WIDTH + Math.min(dz, 0),
-                fromX + HALF_WIDTH + Math.max(dx, 0), feet + BODY_HEIGHT, fromZ + HALF_WIDTH + Math.max(dz, 0));
-        BoundingBox footprint = new BoundingBox(fromX - HALF_WIDTH, hull.getMinY(), fromZ - HALF_WIDTH,
-                fromX + HALF_WIDTH, hull.getMaxY(), fromZ + HALF_WIDTH);
+        return isClearBetween(x + 0.5, z + 0.5, x + dx + 0.5, z + dz + 0.5, feet, HALF_WIDTH);
+    }
+
+    /**
+     * True if a body standing where it is, its middle at (x, z) and its feet at {@code feet}, can move straight across
+     * to the middle of the cell's column touching nothing it would collide with: the sweep of {@link #hasRoomAcross},
+     * from the body's own place rather than a cell's middle. Its sides are taken in by {@link #TOUCHING}, so that a
+     * rail the body is pressed against, and moves away from, does not count. For {@link StandingPlace}.
+     */
+    boolean hasRoomFrom(double x, double z, Cell to, double feet) {
+        if (!isLoaded((int) Math.floor(x), (int) Math.floor(z)) || !isLoaded(to.x(), to.z())) {
+            return false;
+        }
+        return isClearBetween(x, z, to.middleX(), to.middleZ(), feet, HALF_WIDTH - TOUCHING);
+    }
+
+    /** The body's box, {@code halfWidth} each side of its middle and 1.8 tall from its feet, swept from one point to another. */
+    private boolean isClearBetween(double fromX, double fromZ, double toX, double toZ, double feet, double halfWidth) {
+        BoundingBox footprint = new BoundingBox(fromX - halfWidth, feet + TOUCHING, fromZ - halfWidth,
+                fromX + halfWidth, feet + BODY_HEIGHT, fromZ + halfWidth);
+        BoundingBox hull = footprint.clone().union(new BoundingBox(toX - halfWidth, feet + TOUCHING, toZ - halfWidth,
+                toX + halfWidth, feet + BODY_HEIGHT, toZ + halfWidth));
         for (int bx = (int) Math.floor(hull.getMinX()); bx < hull.getMaxX(); bx++) {
             for (int by = (int) Math.floor(hull.getMinY()); by < hull.getMaxY(); by++) {
                 for (int bz = (int) Math.floor(hull.getMinZ()); bz < hull.getMaxZ(); bz++) {
@@ -137,7 +154,7 @@ final class BlockTerrain implements Terrain {
                         return false;
                     }
                     for (BoundingBox local : block.getCollisionShape().getBoundingBoxes()) {
-                        if (isInSweep(local.clone().shift(bx, by, bz), hull, footprint, dx, dz)) {
+                        if (isInSweep(local.clone().shift(bx, by, bz), hull, footprint, toX - fromX, toZ - fromZ)) {
                             return false;
                         }
                     }
@@ -148,25 +165,30 @@ final class BlockTerrain implements Terrain {
     }
 
     /**
-     * True if a box meets the sweep. Across a corner the third axis runs across the line of the step, where the
-     * sweep spans no more than one footprint does.
+     * True if a box meets the sweep. On a slant the third axis runs across the line of the move, where the sweep
+     * spans no more than one footprint does. It is scaled so that its larger part is 1 and its x part is not
+     * negative: across a corner, x + z or x - z, as for a step from one cell to the next.
      */
-    private static boolean isInSweep(BoundingBox box, BoundingBox hull, BoundingBox footprint, int dx, int dz) {
+    private static boolean isInSweep(BoundingBox box, BoundingBox hull, BoundingBox footprint, double moveX, double moveZ) {
         if (!box.overlaps(hull)) {
             return false;
         }
-        if (dx == 0 || dz == 0) {
+        if (moveX == 0.0 || moveZ == 0.0) {
             return true;
         }
-        double slant = -dx * dz;
-        return acrossTheLine(box, slant, true) < acrossTheLine(footprint, slant, false) - TOUCHING
-                && acrossTheLine(footprint, slant, true) < acrossTheLine(box, slant, false) - TOUCHING;
+        double sign = moveZ > 0.0 ? 1.0 : -1.0;
+        double scale = Math.max(Math.abs(moveX), Math.abs(moveZ));
+        double acrossX = sign * moveZ / scale;
+        double acrossZ = -sign * moveX / scale;
+        return acrossTheLine(box, acrossX, acrossZ, true) < acrossTheLine(footprint, acrossX, acrossZ, false) - TOUCHING
+                && acrossTheLine(footprint, acrossX, acrossZ, true) < acrossTheLine(box, acrossX, acrossZ, false) - TOUCHING;
     }
 
-    /** The least, or the most, of x + slant * z over a box: its shadow on the axis across a diagonal step. */
-    private static double acrossTheLine(BoundingBox box, double slant, boolean least) {
-        double alongZ = least ? Math.min(slant * box.getMinZ(), slant * box.getMaxZ()) : Math.max(slant * box.getMinZ(), slant * box.getMaxZ());
-        return (least ? box.getMinX() : box.getMaxX()) + alongZ;
+    /** The least, or the most, of acrossX * x + acrossZ * z over a box: its shadow on the axis across the line of a move. */
+    private static double acrossTheLine(BoundingBox box, double acrossX, double acrossZ, boolean least) {
+        double alongX = least ? Math.min(acrossX * box.getMinX(), acrossX * box.getMaxX()) : Math.max(acrossX * box.getMinX(), acrossX * box.getMaxX());
+        double alongZ = least ? Math.min(acrossZ * box.getMinZ(), acrossZ * box.getMaxZ()) : Math.max(acrossZ * box.getMinZ(), acrossZ * box.getMaxZ());
+        return alongX + alongZ;
     }
 
     /** Swimming: the surface is in this cell when the block over it is not water too. */

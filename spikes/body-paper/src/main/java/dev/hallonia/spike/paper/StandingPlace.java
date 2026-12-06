@@ -2,10 +2,13 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Cell;
 import dev.hallonia.spike.core.NearbyCells;
+import dev.hallonia.spike.core.Steps;
 import java.util.Comparator;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.Set;
+import java.util.function.BiPredicate;
 import java.util.stream.Stream;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -100,13 +103,40 @@ final class StandingPlace {
         World world = spot.getWorld();
         world.getChunkAt(spot.getBlockX() >> 4, spot.getBlockZ() >> 4);
         BlockTerrain terrain = new BlockTerrain(world);
+        return firstAround(terrain, spot, (cell, floor) -> true)
+                .map(cell -> atMiddle(spot, cell.x(), terrain.standingHeight(cell).getAsDouble(), cell.z()))
+                .orElse(null);
+    }
+
+    /**
+     * The nearest standing place, by {@link #nearest}'s order, that a body standing at {@code at} can get to in one
+     * straight walk: no more than a jump above its feet or a safe drop below them ({@link Steps}), with nothing in the
+     * way of its body between ({@link BlockTerrain#hasRoomFrom}, at the higher of the two floors). For a body whose
+     * middle is where it cannot stand and that has nowhere it remembers standing (issue 10 in the body test plan).
+     * Hallonia's own: without the last test the nearest can be on the far side of the fence it is pressed against.
+     *
+     * @platform.paper standing-reach: BlockTerrain's sweep from the body's own place, over Block#getCollisionShape.
+     *     Tested headless.
+     * @platform.neoforge standing-reach: The same sweep over BlockState.getCollisionShape(level, pos). Not built.
+     */
+    static Optional<Cell> nearestItCanGetTo(Location at) {
+        BlockTerrain terrain = new BlockTerrain(at.getWorld());
+        return firstAround(terrain, at, (cell, floor) -> {
+            double rise = floor - at.getY();
+            return rise <= Steps.JUMP_HEIGHT && -rise <= Steps.SAFE_DROP
+                    && terrain.hasRoomFrom(at.getX(), at.getZ(), cell, Math.max(at.getY(), floor));
+        });
+    }
+
+    /** The spot's own block, then the blocks round it, nearest first ({@link NearbyCells}): the first standing place {@code fits}. */
+    private static Optional<Cell> firstAround(BlockTerrain terrain, Location spot, BiPredicate<Cell, Double> fits) {
         for (Cell cell : NearbyCells.around(new Cell(spot.getBlockX(), spot.getBlockY(), spot.getBlockZ()))) {
             OptionalDouble floor = terrain.standingHeight(cell);
-            if (floor.isPresent()) {
-                return atMiddle(spot, cell.x(), floor.getAsDouble(), cell.z());
+            if (floor.isPresent() && fits.test(cell, floor.getAsDouble())) {
+                return Optional.of(cell);
             }
         }
-        return null;
+        return Optional.empty();
     }
 
     /**

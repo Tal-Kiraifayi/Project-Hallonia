@@ -7,8 +7,8 @@ import org.bukkit.entity.Mannequin;
 
 /**
  * Walks a mannequin after a leader the way a pet follows: stop when close, walk when further, sprint when
- * far, float in water. Blocked, it jumps a step it can clear and goes round anything else ({@link WayRound}),
- * or stands and says it has no way. However far its leader, it follows on foot, leg by leg; it is never put
+ * far, float in water. It walks straight only onto steps it can take; blocked, it jumps a step it can clear and
+ * goes round anything else ({@link WayRound}), or stands and says it has no way. However far its leader, it follows on foot, leg by leg; it is never put
  * beside them. Out of every reach it stands, and says it cannot keep up. Whether it may sprint is asked each
  * tick, so a hungry companion walks; and it says whether it is sprinting or jumping, because both cost hunger.
  *
@@ -76,6 +76,7 @@ final class FollowSteering {
      */
     void tick(Location leader) {
         Location here = mannequin.getLocation();
+        wayRound.noteWhereItStands();
         if (leader.getWorld() != here.getWorld()) {
             standBehind(leader, "its owner is in another world");
             return;
@@ -189,6 +190,11 @@ final class FollowSteering {
     /** True while it walks a way round, not straight at its leader. */
     boolean isGoingRound() {
         return walking && wayRound.mode() == WayRound.Mode.ON_ROUTE;
+    }
+
+    /** True while its middle is where it cannot stand and it walks back to where it can, before it searches. */
+    boolean isWalkingBack() {
+        return walking && wayRound.mode() == WayRound.Mode.BACK;
     }
 
     /** How many way-finding searches it has made since its body appeared, for the checks. */

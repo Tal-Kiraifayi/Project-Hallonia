@@ -8,8 +8,6 @@ total	161
 hoglin_set_target_only	FAIL	A hoglin picks its target through its brain; the public API has no route (finding in the README)
 breeze_set_target_only	FAIL	A breeze attacks players only in the game's own code
 creaking_set_target_only	FAIL	A creaking attacks players only in the game's own code
-follow_fence_line_on_a_base_at_a_slant	FAIL	Issue 10 in the body test plan: walking straight at its owner it slides along the fence with its middle in the fence's cell; fixed in the next commit
-follow_from_inside_a_fence_cell	FAIL	Issue 10 in the body test plan: a search from a fence's cell takes no step, and it says it has no way; fixed in the next commit
 shield_alone_blocks	FAIL	A raised shield does not block for a mannequin by itself; ShieldRule does the blocking
 blaze_hunt_goal	EITHER	Targets at tick 1 but lands no hit in time about one run in ten
 vex_hunt_goal	EITHER	The same, seen once in 20 runs

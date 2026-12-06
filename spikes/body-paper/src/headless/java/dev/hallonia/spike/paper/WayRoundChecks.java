@@ -374,8 +374,8 @@ final class WayRoundChecks {
 
     /**
      * A pen of fences with a closed gate on the near side, in the straight line to its owner inside, and an open
-     * gate on the far side. It walks straight into the closed gate first, as it does any fence, then goes round
-     * and in at the open one. A body cannot pass a closed gate, so a route planned through it would end stuck,
+     * gate on the far side. It does not walk into the closed gate, as it walks into no fence: the step into it is
+     * one it cannot take, so it goes round and in at the open one. A body cannot pass a closed gate, so a route planned through it would end stuck,
      * with no way said; this one arrives with neither.
      *
      * <pre>
@@ -881,6 +881,7 @@ final class WayRoundChecks {
         /** The body's middle this far into the fence's cell from its west edge: its east side then touches the rail. */
         private static final double INTO_THE_FENCE = 0.075;
         private boolean putInAFence;
+        private boolean walkedBack;
 
         @Override
         public String id() {
@@ -922,21 +923,22 @@ final class WayRoundChecks {
                 putInAFence = middleIsInAFence(body());
             }
             watch(arena, tick);
+            walkedBack |= companion.steering().isWalkingBack();
             noteArrival(tick, PUT_AT);
             if (arrivedAt < 0) {
                 return null;
             }
-            String detail = Checks.fmt("put with its middle in a fence's cell: %b; arrived %d ticks after, %.2f blocks from its"
-                    + " owner; logged no way %d time(s); %s; trail: %s; log: %s", putInAFence, arrivedAt - PUT_AT, distanceToOwner(),
-                    timesSaid("no way to its owner"), watched(), trail(), log());
+            String detail = Checks.fmt("put with its middle in a fence's cell: %b; walked back to where it can stand: %b; arrived"
+                    + " %d ticks after, %.2f blocks from its owner; logged no way %d time(s); %s; trail: %s; log: %s", putInAFence,
+                    walkedBack, arrivedAt - PUT_AT, distanceToOwner(), timesSaid("no way to its owner"), watched(), trail(), log());
             return verdict(putInAFence && timesSaid("no way to its owner") == 0 && owner.told().isEmpty(), detail);
         }
 
         @Override
         public Outcome onTimeout(Arena arena) {
             return Outcome.fail(Checks.fmt("timed out at %s, %.2f blocks from its owner; put with its middle in a fence's cell: %b;"
-                            + " logged no way %d time(s); %s; trail: %s; log: %s", where(arena), distanceToOwner(), putInAFence,
-                    timesSaid("no way to its owner"), watched(), trail(), log()));
+                            + " walked back to where it can stand: %b; logged no way %d time(s); %s; trail: %s; log: %s", where(arena),
+                    distanceToOwner(), putInAFence, walkedBack, timesSaid("no way to its owner"), watched(), trail(), log()));
         }
     }
 }
