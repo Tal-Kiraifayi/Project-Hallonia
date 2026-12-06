@@ -235,7 +235,7 @@ Not run at all: a click on the request screen. A trade view needs a player, and 
 
 ### Triage and the backlog
 
-7 checks, added on 2026-12-05 with the owner's rule "If interrupted, they would use Eisenhower matrix style triage until all backlog hanging tasks are cleared." The trees and fields are conjured by command in the headless arena. Run once before the triage was built, on `c8535a9`: the four that compile against that code failed, each with `errand ended early: gather wood` and the tree left part cut or the count never reached; the ninth-job and drop checks need the backlog and have no earlier form. `triage_owner_far_mid_tree` came last, with the rule that walking away in the middle of a tree sets the job aside; run first on the code without that rule, it failed with "It left 3 logs standing in a tree it cut".
+7 checks, added on 2026-12-05 with the owner's rule "If interrupted, they would use Eisenhower matrix style triage until all backlog hanging tasks are cleared." The trees and fields are conjured by command in the headless arena. Run once before the triage was built, on `40fe1f8`: the four that compile against that code failed, each with `errand ended early: gather wood` and the tree left part cut or the count never reached; the ninth-job and drop checks need the backlog and have no earlier form. `triage_owner_far_mid_tree` came last, with the rule that walking away in the middle of a tree sets the job aside; run first on the code without that rule, it failed with "It left 3 logs standing in a tree it cut".
 
 | Check | Result |
 |---|---|
