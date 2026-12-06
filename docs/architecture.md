@@ -1071,7 +1071,8 @@ sequenceDiagram
     loop every server tick
         DM->>DC: tick() through TickGuard
         DC->>DC: restOrFollow()
-        DC->>CE: work(worker)
+        DC->>W: work(worker)
+        W->>CE: work(worker)
         CE->>GW: tick(worker)
         GW->>GW: pickup.tick, then WorkArea.ownerIsFar
         alt owner too far, or no tree in range when seeking
@@ -1081,6 +1082,7 @@ sequenceDiagram
             GW-->>CE: false
             CE->>CE: say "errand finished: gather wood"
         else seek, approach, work or collect
+            GW->>GW: when seeking, TreeChoice.refusal(tree, eyeHeight) before it walks
             GW->>F: tick(worker, tree)
             F->>TH: start(worker, log, true) or hit(worker)
             opt count reached
