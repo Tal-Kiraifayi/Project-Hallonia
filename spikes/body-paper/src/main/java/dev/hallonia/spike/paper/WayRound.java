@@ -45,7 +45,11 @@ import org.bukkit.entity.Mannequin;
  * has not got there in {@link #RECHECK_TICKS} ticks is given up.
  *
  * @platform.paper stuck-clock: World#getGameTime times how long a step is left out. Tested headless.
- * @platform.neoforge stuck-clock: Level.getGameTime(). Not built. * @platform.paper in-the-air: Entity#isOnGround tells a body in the air, half way up a jump or falling, from one
+ * @platform.neoforge stuck-clock: Level.getGameTime(). Not built.
+ * @platform.paper stuck-world: World#getName names the world a step was stuck in, so that a body brought to another
+ *     world by {@code /companion come} does not leave out the same cells there. Unit tested in core.
+ * @platform.neoforge stuck-world: Level.dimension().location().toString(). Not built.
+ * @platform.paper in-the-air: Entity#isOnGround tells a body in the air, half way up a jump or falling, from one
  *     standing where it cannot stand. Tested headless.
  * @platform.neoforge in-the-air: Entity.onGround(). Not built.
  */
@@ -260,7 +264,7 @@ final class WayRound {
      * once it stands where a body can stand.
      */
     private Stride searchAfterStuck(Step stuckOn, Location leader, double stopDistance) {
-        stuckSteps.remember(stuckOn, body.getWorld().getGameTime());
+        stuckSteps.remember(body.getWorld().getName(), stuckOn, body.getWorld().getGameTime());
         lastStuck = stuckOn;
         BlockTerrain terrain = new BlockTerrain(body.getWorld());
         Optional<Cell> here = standingCell(terrain);
@@ -303,7 +307,7 @@ final class WayRound {
         Cell start = here.get();
         double radius = Math.max(stopDistance - AT_CELL, AT_CELL);
         Route route = WayFinder.find(terrain, start, Destination.near(leader.getX(), leader.getY(), leader.getZ(), radius, HEIGHT_SLACK),
-                stuckSteps.leftOutAt(body.getWorld().getGameTime()));
+                stuckSteps.leftOutAt(body.getWorld().getName(), body.getWorld().getGameTime()));
         searchedFor = leader.clone();
         ticksSinceSearch = 0;
         if (route.outcome() == Route.Outcome.TOWARDS && !route.getsNearer()) {
