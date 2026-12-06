@@ -12,8 +12,10 @@ interface CompanionRoster {
     Collection<DemoCompanion> all();
 
     /**
-     * Ends this player's companion, errand and all, and gives them a new one exactly as joining does, with
-     * nothing of the old pack. Returns the new one.
+     * Ends this player's companion, errand and all, and gives them a new one with nothing of the old pack. The
+     * new one is put beside its owner. Joining differs: it aims at where the body last stood, or the nearest
+     * standing place to it, and with none at its owner's respawn point or the world's spawn ({@link Arrival}).
+     * Returns the new one.
      */
     DemoCompanion makeFresh(Player owner);
 }
