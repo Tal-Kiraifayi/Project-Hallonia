@@ -1,5 +1,7 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.Cell;
+import dev.hallonia.spike.core.NearbyCells;
 import java.util.Comparator;
 import java.util.Objects;
 import java.util.OptionalDouble;
@@ -11,9 +13,12 @@ import org.bukkit.World;
 import org.bukkit.block.Block;
 
 /**
- * Where a companion's body may be put beside its owner: on ground it can stand on, never in the air and never
- * inside a block. Every placement of the body goes through here: joining, coming back after death,
- * {@code /companion come} and {@code /companion fresh}. Following never places it: it walks.
+ * Where a companion's body may be put: on ground it can stand on, never in the air and never inside a block.
+ * Every placement of the body goes through here. Beside its owner ({@link #besideOwner}) only for
+ * {@code /companion come} and {@code /companion fresh} (owner, 2026-12-05, asked which arrivals may still place
+ * it beside them: "Only on /companion come"; fresh is an operator's test command). Joining and coming back after
+ * death put it at a place of its own ({@link #nearest}): where it last stood, its owner's respawn point or the
+ * world's spawn. Following never places it: it walks.
  *
  * <p>The usual spot is just in front of the owner ({@link CompanionBody#besideOwner}). Under it, and under the
  * owner, it looks straight down for the first standing place, as far as the bottom of the world, and takes the
@@ -77,6 +82,28 @@ final class StandingPlace {
             }
             if (isHarmful(block) || terrain.isInTheWay(x, y, z)) {
                 return null;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The nearest standing place to a spot that is not at the owner's side: where its body last stood, its owner's
+     * bed, the world's spawn. The spot's own block first, then the blocks round it, nearest first
+     * ({@link NearbyCells}); null if none within that is one. The chunk is loaded to look, as a player's arrival
+     * there would load it.
+     *
+     * @platform.paper standing-near: World#getChunkAt loads the chunk before BlockTerrain reads it. Tested headless.
+     * @platform.neoforge standing-near: ServerLevel.getChunk(x, z) loads it. Not built.
+     */
+    static Location nearest(Location spot) {
+        World world = spot.getWorld();
+        world.getChunkAt(spot.getBlockX() >> 4, spot.getBlockZ() >> 4);
+        BlockTerrain terrain = new BlockTerrain(world);
+        for (Cell cell : NearbyCells.around(new Cell(spot.getBlockX(), spot.getBlockY(), spot.getBlockZ()))) {
+            OptionalDouble floor = terrain.standingHeight(cell);
+            if (floor.isPresent()) {
+                return atMiddle(spot, cell.x(), floor.getAsDouble(), cell.z());
             }
         }
         return null;

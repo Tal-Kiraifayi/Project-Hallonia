@@ -9,8 +9,8 @@ import org.bukkit.Location;
 import org.bukkit.entity.Enemy;
 
 /**
- * What happens while a companion is dead: it lets go of what it was doing, waits, and comes back beside its
- * owner once that is safe, fed as a respawned player is. What letting go and coming back mean for the rest
+ * What happens while a companion is dead: it lets go of what it was doing, waits, and comes back at its owner's
+ * respawn point or the world's spawn once that is safe, fed as a respawned player is. What letting go and coming back mean for the rest
  * of the companion is passed in, so this class holds only the countdown and its rules.
  */
 final class Respawn {
@@ -39,9 +39,10 @@ final class Respawn {
     }
 
     /**
-     * Call every tick the body is dead. It comes back beside its owner 5 seconds after dying, or later: not
-     * while its owner is dead, and not while a monster is close enough to put it straight back into the
-     * fight that killed it, and not until there is ground beside its owner to put it on.
+     * Call every tick the body is dead. It comes back at its owner's respawn point, or the world's spawn
+     * ({@link Home}), 5 seconds after dying, or later: not while its owner is dead, not while a monster is close
+     * enough to that place to put it straight into a fight, and not until there is ground there to put it on.
+     * Then it follows on foot, as at any other time.
      */
     void tick() {
         if (countdown == 0) {
@@ -49,8 +50,7 @@ final class Respawn {
             returnDelayed = false;
             letGo.run();
             say.accept("killed");
-            owner.tell(DemoCompanion.NAME + " was killed. It comes back after 5 seconds, once no monster is within "
-                    + (int) RETURN_CLEARANCE + " blocks of you.");
+            owner.tell(killedLine(Home.of(owner)));
             return;
         }
         if (countdown > 1) {
@@ -63,15 +63,21 @@ final class Respawn {
         }
     }
 
+    /** What its owner is told when it is killed: where it comes back, and on what condition. */
+    static String killedLine(Home home) {
+        return DemoCompanion.NAME + " was killed. It comes back at " + home.called() + " in 5 seconds, once no monster is within "
+                + (int) RETURN_CLEARANCE + " blocks there.";
+    }
+
     private void sayDelayedOnce() {
         if (!returnDelayed) {
             returnDelayed = true;
-            say.accept("return delayed: its owner is dead or a monster is near");
+            say.accept("return delayed: its owner is dead or a monster is near where it comes back");
         }
     }
 
     private boolean safeToReturn() {
-        Location at = owner.location();
+        Location at = Home.of(owner).at();
         return !owner.isDead() && at.getWorld().getNearbyEntities(at, RETURN_CLEARANCE, RETURN_CLEARANCE, RETURN_CLEARANCE).stream()
                 .noneMatch(near -> near instanceof Enemy && !near.isDead());
     }

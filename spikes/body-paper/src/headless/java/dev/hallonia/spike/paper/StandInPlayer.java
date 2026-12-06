@@ -40,6 +40,8 @@ final class StandInPlayer implements InvocationHandler {
     private boolean sneaking;
     private boolean operator;
     private int tradeScreensOpened;
+    private Location respawnAt;
+    private Location respawnBlock;
 
     StandInPlayer(Location at) {
         this.at = at;
@@ -65,6 +67,12 @@ final class StandInPlayer implements InvocationHandler {
 
     void sneak(boolean nowSneaking) {
         sneaking = nowSneaking;
+    }
+
+    /** As a player who slept in the bed whose block is given: the game would stand them up at {@code standAt}. */
+    void sleptIn(Location bedBlock, Location standAt) {
+        respawnBlock = bedBlock;
+        respawnAt = standAt;
     }
 
     /** Every chat line sent to this player, as plain text, oldest first. */
@@ -100,6 +108,10 @@ final class StandInPlayer implements InvocationHandler {
                 return at.clone();
             case "getWorld":
                 return at.getWorld();
+            case "getRespawnLocation":
+                return respawnAt == null ? null : respawnAt.clone();
+            case "getPotentialRespawnLocation":
+                return respawnBlock == null ? null : respawnBlock.clone();
             case "isSneaking":
                 return sneaking;
             case "isOp":

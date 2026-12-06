@@ -10,6 +10,7 @@ import java.util.regex.Pattern;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Difficulty;
+import org.bukkit.Location;
 import org.bukkit.command.TabExecutor;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
@@ -30,6 +31,11 @@ final class DemoMode implements Listener, CompanionRoster {
     private static final Pattern LOOPBACK_IPV4 = Pattern.compile("127(\\.(25[0-5]|2[0-4]\\d|1?\\d?\\d)){3}");
 
     private final Map<UUID, DemoCompanion> companions = new HashMap<>();
+    /**
+     * Where each owner's companion stood when they left, so that it appears there when they join again. In memory
+     * only: a restart forgets it, and the first join after one is at the owner's respawn point or the world's spawn.
+     */
+    private final Map<UUID, Location> lastPlaces = new HashMap<>();
     /** The players this demo made operators, so that it can take exactly those rights back. */
     private final Map<UUID, Player> madeOperator = new HashMap<>();
     private final TickGuard<UUID> tickGuard = new TickGuard<>(this::logTickTrouble);
@@ -126,25 +132,24 @@ final class DemoMode implements Listener, CompanionRoster {
             player.setOp(true);
             madeOperator.put(player.getUniqueId(), player);
         }
-        giveCompanion(player);
+        keep(player, DemoCompanion.joining(new PlayerOwner(player), this::logEvent, lastPlaces.get(player.getUniqueId())));
         player.sendMessage(Component.text(DemoCompanion.NAME + " is your companion. " + CompanionCommand.HELP));
     }
 
-    /** The old companion's errand ends early and its backlog is forgotten; the new one is made as on joining. */
+    /** The old companion's errand ends early and its backlog is forgotten; the new one is made beside its owner. */
     @Override
     public DemoCompanion makeFresh(Player owner) {
         DemoCompanion old = companions.get(owner.getUniqueId());
         if (old != null) {
             old.remove();
         }
-        DemoCompanion fresh = giveCompanion(owner);
+        DemoCompanion fresh = keep(owner, new DemoCompanion(new PlayerOwner(owner), this::logEvent));
         logEvent("made fresh");
         return fresh;
     }
 
-    /** The one way a player gets a companion: on joining, and when it is made fresh. */
-    private DemoCompanion giveCompanion(Player player) {
-        DemoCompanion companion = new DemoCompanion(new PlayerOwner(player), this::logEvent);
+    /** The one way a player has a companion: made on joining, or made fresh. */
+    private DemoCompanion keep(Player player, DemoCompanion companion) {
         companions.put(player.getUniqueId(), companion);
         tickGuard.forget(player.getUniqueId());
         return companion;
@@ -158,6 +163,10 @@ final class DemoMode implements Listener, CompanionRoster {
             event.getPlayer().setOp(false);
         }
         if (companion != null) {
+            Location stood = companion.lastPlace();
+            if (stood != null) {
+                lastPlaces.put(event.getPlayer().getUniqueId(), stood);
+            }
             companion.remove();
         }
     }

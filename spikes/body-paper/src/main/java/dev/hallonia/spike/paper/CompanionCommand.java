@@ -49,9 +49,10 @@ final class CompanionCommand implements TabExecutor {
             "gather", new GatherCommand());
     static final String HELP = "/companion follow | hold | come | swing | pose <pose> | skin <own, built-in or player name>"
             + " | kit | pack | trade | mob <type> | backlog | resume | drop | fresh. Right-click the companion for its pack, sneak"
-            + " and right-click to ask it to make something. A new order is weighed against the job in hand: follow and hold"
+            + " and right-click to ask it to make something. It follows on foot; come fetches it when it cannot keep up."
+            + " A new order is weighed against the job in hand: follow and hold"
             + " set the job aside, backlog lists what waits, resume sends it back, drop forgets it."
-            + " The world starts peaceful; mob <type> switches it to easy. fresh makes it as new, as joining does: what"
+            + " The world starts peaceful; mob <type> switches it to easy. fresh makes it as new beside you: what"
             + " was in its pack is gone. Also: "
             + String.join(" | ", BEHAVIOUR_COMMANDS.values().stream().map(Subcommand::usage).sorted().toList()) + ".";
 
@@ -83,6 +84,11 @@ final class CompanionCommand implements TabExecutor {
             makeFresh(player);
             return true;
         }
+        if (word.equals("come")) {
+            // Before the wait below: with its body unloaded far off, come is how its owner fetches it.
+            companion.comeToOwner();
+            return true;
+        }
         if (!companion.hasArrived()) {
             player.sendMessage(Component.text(DemoCompanion.NAME + Arrival.WAITING));
             return true;
@@ -90,7 +96,6 @@ final class CompanionCommand implements TabExecutor {
         switch (word) {
             case "follow" -> companion.order(DemoCompanion.Order.FOLLOW);
             case "hold" -> companion.order(DemoCompanion.Order.HOLD);
-            case "come" -> companion.comeToOwner();
             case "swing" -> companion.swing();
             case "pose" -> pose(player, companion, argument);
             case "skin" -> skin(player, companion, argument);

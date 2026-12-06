@@ -7,8 +7,10 @@ import org.bukkit.Material;
 import org.bukkit.block.Block;
 
 /**
- * Where the demo companion's body is put beside its owner: on ground it can stand on, never in the air, and
- * not at all while there is none. They prove what the server does with a stand-in owner, not what a client draws.
+ * Where the demo companion's body is put: on ground it can stand on, never in the air or inside a block, and not at
+ * all while there is none. Beside its owner only when made fresh (as {@link ScriptedCompanionCheck} makes it) and on
+ * {@code /companion come}; after dying, at its owner's respawn point. They prove what the server does with a
+ * stand-in owner, not what a client draws.
  */
 final class ArrivalChecks {
     private ArrivalChecks() {
@@ -20,7 +22,9 @@ final class ArrivalChecks {
                 new ReturnsOnGroundAfterKill(),
                 new WaitsForGround(),
                 new FacingAWall(false),
-                new FacingAWall(true));
+                new FacingAWall(true),
+                new ReturnsAtRespawnPointAndWalks(),
+                new UnloadedBodyWaitsWhereItStood());
     }
 
     /**
@@ -29,7 +33,8 @@ final class ArrivalChecks {
      * them. Where in its block the owner stood is kept from what was seen (0.43 across, 0.83 along, facing +Z), so
      * that the usual spot is in the last block before the wall, 0.17 from the wall's face: closer than half a
      * body's width. The wall (dirt two high) and the lattice (an oak fence over it) are conjured by command on the
-     * arena's stone floor. Joining puts the body there; so does {@code /companion come}, from 10 blocks away.
+     * arena's stone floor. Being made fresh puts the body there; so does {@code /companion come}, from 10 blocks
+     * away. (Until joining stopped placing it beside its owner, the first of these was a join.)
      */
     private static final class FacingAWall extends ScriptedCompanionCheck {
         private static final int WALL_DZ = 3;
@@ -47,12 +52,12 @@ final class ArrivalChecks {
 
         @Override
         public String id() {
-            return called ? "demo_come_facing_wall" : "demo_join_facing_wall";
+            return called ? "demo_come_facing_wall" : "demo_fresh_facing_wall";
         }
 
         @Override
         public String claim() {
-            return (called ? "Called with /companion come" : "Joining") + " beside an owner who faces a wall 2 blocks ahead, the"
+            return (called ? "Called with /companion come" : "Made fresh") + " beside an owner who faces a wall 2 blocks ahead, the"
                     + " demo companion is put where it takes no damage for 100 ticks and is never inside a block";
         }
 
@@ -142,19 +147,22 @@ final class ArrivalChecks {
         }
     }
 
-    /** Joining beside a hovering owner: on the floor below, unhurt, and still there 100 ticks on. */
+    /**
+     * Made fresh beside a hovering owner, as {@code /companion fresh} does: on the floor below, unhurt, and still there
+     * 100 ticks on. Until joining stopped placing it beside its owner, this was the join.
+     */
     private static final class JoinsOnGroundUnderHoveringOwner extends HoveringOwner {
         private static final int VERDICT_AT = 100;
         private boolean onFloorAtFirst;
 
         @Override
         public String id() {
-            return "demo_join_owner_in_air";
+            return "demo_fresh_owner_in_air";
         }
 
         @Override
         public String claim() {
-            return "Joining beside an owner who hovers 20 blocks over the ground, the demo companion is put on the ground below,"
+            return "Made fresh beside an owner who hovers 20 blocks over the ground, the demo companion is put on the ground below,"
                     + " not in the air, takes no damage and is still alive 100 ticks later";
         }
 
@@ -181,7 +189,11 @@ final class ArrivalChecks {
         }
     }
 
-    /** Killed beside a hovering owner: it comes back on the floor below and does not die again. */
+    /**
+     * Killed beside a hovering owner who slept in a bed on the floor 3 blocks along: it comes back there, on the
+     * floor, not beside them in the air, and does not die again. Until it came back at the respawn point, it came
+     * back on the floor below them.
+     */
     private static final class ReturnsOnGroundAfterKill extends HoveringOwner {
         private static final int KILLED_AT = 5;
         private static final int VERDICT_AT = 220;
@@ -194,7 +206,7 @@ final class ArrivalChecks {
         @Override
         public String claim() {
             return "Killed beside an owner who hovers 20 blocks over the ground, the demo companion comes back after 5 seconds"
-                    + " on the ground below, not in the air, and does not die again";
+                    + " at its owner's bed on the ground, not in the air, and does not die again";
         }
 
         @Override
@@ -202,10 +214,23 @@ final class ArrivalChecks {
             return VERDICT_AT + 10;
         }
 
+        private Location bedSide;
+        private double cameBackFromBed = -1.0;
+
+        @Override
+        public void start(Arena arena) {
+            super.start(arena);
+            bedSide = arena.at(OWNER_DX + 3, 0, 0.0F);
+            owner.sleptIn(bedSide);
+        }
+
         @Override
         Outcome observe(Arena arena, int tick, List<String> fresh) {
             if (tick == KILLED_AT) {
                 body().setHealth(0.0);
+            }
+            if (fresh.contains("body spawned") && tick > KILLED_AT) {
+                cameBackFromBed = body().getLocation().distance(bedSide);
             }
             if (tick > KILLED_AT && timesSaid("body spawned") == 2) {
                 watchHealth();
@@ -213,12 +238,13 @@ final class ArrivalChecks {
             if (tick < VERDICT_AT) {
                 return null;
             }
-            String detail = Checks.fmt("killed at tick %d; came back: %b; at tick %d alive: %b, %.2f above the floor, lowest"
-                            + " health since it came back %.1f; deaths: %d; log: %s",
-                    KILLED_AT, timesSaid("body spawned") == 2, VERDICT_AT, !body().isDead(), body().getY() - floorY,
-                    lowestHealth, timesSaid("killed"), log());
-            return verdict(timesSaid("body spawned") == 2 && onTheFloor() && lowestHealth == 20.0
-                    && timesSaid("killed") == 1, detail);
+            String detail = Checks.fmt("killed at tick %d; came back: %b, %.2f blocks from its owner's bed; at tick %d alive: %b,"
+                            + " %.2f above the floor, lowest health since it came back %.1f; deaths: %d; owner told: %s; log: %s",
+                    KILLED_AT, timesSaid("body spawned") == 2, cameBackFromBed, VERDICT_AT, !body().isDead(), body().getY() - floorY,
+                    lowestHealth, timesSaid("killed"), owner.told(), log());
+            return verdict(timesSaid("body spawned") == 2 && cameBackFromBed >= 0.0 && cameBackFromBed < 0.01 && onTheFloor()
+                    && lowestHealth == 20.0 && timesSaid("killed") == 1
+                    && owner.told().equals(List.of(Respawn.killedLine(Home.of(owner)))), detail);
         }
     }
 
@@ -303,6 +329,126 @@ final class ArrivalChecks {
         public Outcome onTimeout(Arena arena) {
             built.forEach(block -> block.setType(Material.AIR));
             return Outcome.fail("timed out; log: " + log());
+        }
+    }
+
+    /**
+     * Killed beside its owner, who slept in a bed 20 blocks away along the arena: after 5 seconds it comes back at
+     * the bed, not beside them, and walks to them on foot, never moving more than a block in a tick. The bed is
+     * the stand-in owner's word; no bed block is set down.
+     */
+    private static final class ReturnsAtRespawnPointAndWalks extends ScriptedCompanionCheck {
+        private static final int KILLED_AT = 5;
+        private static final int BED_DX = -12;
+        private static final int OWNER_AT_DX = 8;
+        private static final int ARRIVE_WITHIN = 300;
+        private Location bedSide;
+        private int backAt = -1;
+        private double cameBackFromBed = -1.0;
+        private Location last;
+        private double mostInOneTick;
+        private int arrivedAt = -1;
+
+        @Override
+        public String id() {
+            return "demo_return_at_respawn_point";
+        }
+
+        @Override
+        public String claim() {
+            return "Killed beside its owner, the demo companion comes back at their bed 20 blocks away, not beside them, its owner"
+                    + " told so, and walks to them on foot";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return KILLED_AT + 120 + ARRIVE_WITHIN;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            startCompanion(arena, OWNER_AT_DX, 0);
+            bedSide = arena.at(BED_DX, 0, 0.0F);
+            owner.sleptIn(bedSide);
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == KILLED_AT) {
+                body().setHealth(0.0);
+            }
+            if (backAt < 0 && tick > KILLED_AT && fresh.contains("body spawned")) {
+                backAt = tick;
+                cameBackFromBed = body().getLocation().distance(bedSide);
+                last = body().getLocation();
+            }
+            if (backAt < 0) {
+                return null;
+            }
+            mostInOneTick = Math.max(mostInOneTick, body().getLocation().distance(last));
+            last = body().getLocation();
+            if (arrivedAt < 0 && FollowSteering.horizontalDistance(body().getLocation(), owner.location()) <= FollowSteering.STOP_DISTANCE) {
+                arrivedAt = tick;
+            }
+            if (arrivedAt < 0) {
+                return null;
+            }
+            String detail = Checks.fmt("back at tick %d, %.2f blocks from its owner's bed and %.1f from them; walked to them in %d"
+                            + " ticks; most moved in one tick %.3f; owner told: %s; log: %s", backAt, cameBackFromBed,
+                    bedSide.distance(owner.location()), arrivedAt - backAt, mostInOneTick, owner.told(), log());
+            return verdict(cameBackFromBed >= 0.0 && cameBackFromBed < 0.01 && mostInOneTick <= 1.0 && arrivedAt - backAt <= ARRIVE_WITHIN
+                    && owner.told().equals(List.of(Respawn.killedLine(Home.of(owner)))) && timesSaid("body spawned") == 2, detail);
+        }
+    }
+
+    /**
+     * Its body taken out of the world without being killed, as a chunk with no player near unloads a body that is not
+     * saved with the world (here by Entity#remove, the chunk staying loaded): it is not dead, its owner is told
+     * nothing, and its next body stands where this one stood as soon as that place is loaded, here at once.
+     */
+    private static final class UnloadedBodyWaitsWhereItStood extends ScriptedCompanionCheck {
+        private static final int UNLOADED_AT = 10;
+        private static final int VERDICT_AT = 40;
+        private Location stood;
+        private double backFromWhereItStood = -1.0;
+
+        @Override
+        public String id() {
+            return "demo_unloaded_body_comes_back_where_it_stood";
+        }
+
+        @Override
+        public String claim() {
+            return "Its body unloaded with its chunk, the demo companion is not taken for dead, its owner is told nothing, and its"
+                    + " next body stands where it stood once that is loaded";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return VERDICT_AT + 10;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            startCompanion(arena, OWNER_DX, 0);
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == UNLOADED_AT) {
+                stood = body().getLocation();
+                body().remove();
+            }
+            if (stood != null && backFromWhereItStood < 0.0 && fresh.contains("body spawned")) {
+                backFromWhereItStood = FollowSteering.horizontalDistance(body().getLocation(), stood);
+            }
+            if (tick < VERDICT_AT) {
+                return null;
+            }
+            String detail = Checks.fmt("back %.2f blocks from where it stood; killed: %d; unloaded: %d; owner told: %s; log: %s",
+                    backFromWhereItStood, timesSaid("killed"), timesSaid("unloaded with its chunk"), owner.told(), log());
+            return verdict(backFromWhereItStood >= 0.0 && backFromWhereItStood < 0.75 && timesSaid("killed") == 0
+                    && timesSaid("unloaded with its chunk") == 1 && timesSaid("body spawned") == 2 && owner.told().isEmpty(), detail);
         }
     }
 }
