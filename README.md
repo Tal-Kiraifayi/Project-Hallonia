@@ -1,12 +1,55 @@
 # Hallonia
 
-AI-directed companion bots for Minecraft: Java Edition (Paper plugin and NeoForge mod on one shared Java core), driven from the owner's own AI app (Claude Code first, then Codex, then Copilot).
+AI-directed companion bots for Minecraft: Java Edition, driven from the owner's own AI app (Claude Code first, then Codex, then Copilot).
+
+The plan is a Paper plugin and a NeoForge mod on one shared Java core. Today there are two spikes: Paper (companion body, V2 behaviours and a demo) and NeoForge (body checks only).
 
 ## Start here
 
-- [Refined requirements (2026-12-02)](docs/hallonia-refined-requirements.md): the planning baseline. Every requirement is marked Confirmed, Proposed, Verified or Open. Section 12 lists open decisions; section 10 lists the proposed V1 epics.
-- [AI decision design (Proposed)](docs/ai-decision-design.md): which tier makes each bot decision (game code, curated tables, a cheaper model, a planner model), how the tables are curated (ITIL problem management), and a standards alignment table marking each element Adopt, Adapt or Deviate.
+- [Refined requirements (2026-12-02)](docs/hallonia-refined-requirements.md): the planning baseline. Every requirement is marked Confirmed, Proposed, Verified or Open. Section 12 lists open decisions; section 10 lists the proposed V1 epics. Owner decisions of 2026-12-03 are recorded in the V1 proposal until the requirements are updated.
+
+## What exists today
+
+Built in the [Paper spike](spikes/body-paper/README.md) and Tested headless. None of it is a release.
+
+| Behaviour | Where it is described |
+|---|---|
+| Body and skins | [Demo code](spikes/body-paper/README.md#demo-code) |
+| Follow | [Demo code](spikes/body-paper/README.md#demo-code) |
+| Hold | [Pose and fighting rules](spikes/body-paper/README.md#pose-and-fighting-rules) |
+| Fight back and shield | [Shield and eating rules](spikes/body-paper/README.md#shield-and-eating-rules) |
+| Eat and hunger | [Hunger](spikes/body-paper/README.md#hunger) |
+| Sleep | [Sleep and return rules](spikes/body-paper/README.md#sleep-and-return-rules) |
+| Safe return (respawn) | [Sleep and return rules](spikes/body-paper/README.md#sleep-and-return-rules) |
+| Craft and smelt | [Crafting and smelting](spikes/body-paper/README.md#crafting-and-smelting) |
+| Gather wood and crops | [Gathering](spikes/body-paper/README.md#gathering) |
+| Request screen | [Crafting and smelting rules](spikes/body-paper/README.md#crafting-and-smelting-rules) |
+| Demo mode | [Visual demo](spikes/body-paper/README.md#visual-demo) |
+| Build stamp | [Visual demo](spikes/body-paper/README.md#visual-demo) |
+
+`/companion` has 14 subcommands: follow, hold, come, swing, pose, skin, kit, pack, trade, mob, hunger, craft, smelt and gather. `mob` is for operators only. What each does: [command table](spikes/body-paper/README.md#commands).
+
+## Build and check
+
+From `spikes/body-paper`, run `./gradlew check headlessChecks`. Steps and prerequisites: [How to run](spikes/body-paper/README.md#how-to-run).
+
+CI (`.github/workflows/checks.yml`) runs the build, the unit tests and the script tests. It does not run the server checks: [decision 3](docs/decisions/0003-server-checks-stay-out-of-ci.md).
+
+## Documents
+
+- [CLAUDE.md](CLAUDE.md): working rules for the repository
+- [Architecture and class diagrams](docs/architecture.md)
+- [Refined requirements](docs/hallonia-refined-requirements.md)
+- [V1 companion proposal](docs/v1-companion-proposal.md)
+- [Standards alignment](docs/standards-alignment.md)
+- [AI decision design (Proposed)](docs/ai-decision-design.md): which tier makes each bot decision (game code, curated tables, a cheaper model, a planner model), and how the tables are curated
+- [Decision records](docs/decisions/)
+- Manual test plans: [body](docs/manualTest_companionBody.md), [body, run 3](docs/manualTest_companionBody_run3.md), [hunger](docs/manualTest_companionHunger.md), [crafting](docs/manualTest_companionCrafting.md), [gathering](docs/manualTest_companionGathering.md), [V2 run 1](docs/manualTest_companionV2_run1.md)
 
 ## Work tracking
 
 Hierarchy: Version > Epic > Feature > User Story > Work item (Task, Test, Bug). Work is managed in the linked GitHub Project.
+
+## Licence
+
+[MIT](LICENSE). Hallonia is not an official Minecraft product and is not approved by or associated with Mojang or Microsoft.

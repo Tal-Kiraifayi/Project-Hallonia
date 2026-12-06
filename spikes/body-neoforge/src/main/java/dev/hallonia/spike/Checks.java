@@ -5,6 +5,7 @@ import java.util.Locale;
 import java.util.Optional;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -18,6 +19,7 @@ import net.minecraft.world.entity.decoration.Mannequin;
 import net.minecraft.world.entity.monster.hoglin.Hoglin;
 import net.minecraft.world.entity.monster.piglin.Piglin;
 import net.minecraft.world.entity.monster.warden.Warden;
+import net.minecraft.world.item.component.SwingAnimation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -33,22 +35,22 @@ final class Checks {
     static List<Check> all() {
         return List.of(
                 new BaselineIgnored(),
-                new TargetGoal("zombie_target_goal", EntityType.ZOMBIE, 5, null),
-                new TargetGoal("skeleton_target_goal", EntityType.SKELETON, 8, Items.BOW),
-                new TargetGoal("creeper_target_goal", EntityType.CREEPER, 5, null),
-                new TargetGoal("spider_target_goal", EntityType.SPIDER, 5, null),
-                new TargetGoal("witch_target_goal", EntityType.WITCH, 8, null),
-                new TargetGoal("pillager_target_goal", EntityType.PILLAGER, 8, Items.CROSSBOW),
-                new TargetGoal("vindicator_target_goal", EntityType.VINDICATOR, 5, null),
-                new TargetGoal("evoker_target_goal", EntityType.EVOKER, 8, null),
-                new TargetGoal("ravager_target_goal", EntityType.RAVAGER, 6, null),
-                new TargetGoal("drowned_target_goal", EntityType.DROWNED, 5, null),
-                new TargetGoal("blaze_target_goal", EntityType.BLAZE, 8, null),
-                new TargetGoal("vex_target_goal", EntityType.VEX, 5, null),
-                new TargetGoal("endermite_target_goal", EntityType.ENDERMITE, 4, null),
-                new TargetGoal("silverfish_target_goal", EntityType.SILVERFISH, 4, null),
-                new SetTargetOnly("zombie_set_target_only", EntityType.ZOMBIE),
-                new SetTargetOnly("enderman_set_target_only", EntityType.ENDERMAN),
+                new TargetGoal("zombie_hunt_goal", EntityTypes.ZOMBIE, 5, null),
+                new TargetGoal("skeleton_hunt_goal", EntityTypes.SKELETON, 8, Items.BOW),
+                new TargetGoal("creeper_hunt_goal", EntityTypes.CREEPER, 5, null),
+                new TargetGoal("spider_hunt_goal", EntityTypes.SPIDER, 5, null),
+                new TargetGoal("witch_hunt_goal", EntityTypes.WITCH, 8, null),
+                new TargetGoal("pillager_hunt_goal", EntityTypes.PILLAGER, 8, Items.CROSSBOW),
+                new TargetGoal("vindicator_hunt_goal", EntityTypes.VINDICATOR, 5, null),
+                new TargetGoal("evoker_hunt_goal", EntityTypes.EVOKER, 8, null),
+                new TargetGoal("ravager_hunt_goal", EntityTypes.RAVAGER, 6, null),
+                new TargetGoal("drowned_hunt_goal", EntityTypes.DROWNED, 5, null),
+                new TargetGoal("blaze_hunt_goal", EntityTypes.BLAZE, 8, null),
+                new TargetGoal("vex_hunt_goal", EntityTypes.VEX, 5, null),
+                new TargetGoal("endermite_hunt_goal", EntityTypes.ENDERMITE, 4, null),
+                new TargetGoal("silverfish_hunt_goal", EntityTypes.SILVERFISH, 4, null),
+                new SetTargetOnly("zombie_set_target_only", EntityTypes.ZOMBIE),
+                new SetTargetOnly("enderman_set_target_only", EntityTypes.ENDERMAN),
                 new Walk("walk_by_input", Drive.INPUT),
                 new Walk("walk_by_velocity", Drive.VELOCITY),
                 new WalkParity("walk_parity_ice", Surface.ICE),
@@ -62,10 +64,10 @@ final class Checks {
                 new ArmorReduces(),
                 new BrainAttach(),
                 new PiglinAngryAt(),
-                new BrainTarget("hoglin_attack_target_memory", EntityType.HOGLIN),
-                new BrainTarget("breeze_attack_target_memory", EntityType.BREEZE),
-                new BrainTarget("creaking_attack_target_memory", EntityType.CREAKING),
-                new BrainTarget("warden_attack_target", EntityType.WARDEN),
+                new BrainTarget("hoglin_attack_target_memory", EntityTypes.HOGLIN),
+                new BrainTarget("breeze_attack_target_memory", EntityTypes.BREEZE),
+                new BrainTarget("creaking_attack_target_memory", EntityTypes.CREAKING),
+                new BrainTarget("warden_attack_target", EntityTypes.WARDEN),
                 new SwingAndPose());
     }
 
@@ -91,7 +93,7 @@ final class Checks {
                 double acceleration = vanillaAcceleration(mannequin) * 0.98;
                 Vec3 velocity = mannequin.getDeltaMovement();
                 mannequin.setDeltaMovement(velocity.x + acceleration, velocity.y, velocity.z);
-                mannequin.hurtMarked = true;
+                mannequin.needsSync = true;
             }
         };
 
@@ -157,7 +159,7 @@ final class Checks {
         @Override
         public void start(Arena arena) {
             mannequin = arena.mannequin(0, 0, Arena.FACING_PLUS_X);
-            zombie = arena.mob(EntityType.ZOMBIE, 5, 0);
+            zombie = arena.mob(EntityTypes.ZOMBIE, 5, 0);
         }
 
         @Override
@@ -211,7 +213,7 @@ final class Checks {
 
         @Override
         public void start(Arena arena) {
-            if (type == EntityType.DROWNED) {
+            if (type == EntityTypes.DROWNED) {
                 // Vanilla rule: by day a drowned only attacks targets that are in water, players included.
                 flood(arena);
             }
@@ -523,7 +525,7 @@ final class Checks {
             face(mannequin, Arena.FACING_PLUS_X);
             drive.push(mannequin);
             if (tick == 20) {
-                mannequin.knockback(1.0, 0.0, -1.0);
+                mannequin.knockback(1.0, 0.0, -1.0, mannequin.damageSources().generic(), 0.0F);
             }
             maxSideways = Math.max(maxSideways, Math.abs(mannequin.getZ() - arena.z(0)));
             if (tick < 50) {
@@ -563,7 +565,7 @@ final class Checks {
         @Override
         public void start(Arena arena) {
             mannequin = arena.mannequin(0, 0, Arena.FACING_PLUS_X);
-            zombie = arena.mob(EntityType.ZOMBIE, 4, 0);
+            zombie = arena.mob(EntityTypes.ZOMBIE, 4, 0);
         }
 
         @Override
@@ -715,7 +717,7 @@ final class Checks {
         @Override
         public void start(Arena arena) {
             mannequin = arena.mannequin(0, 0, Arena.FACING_PLUS_X);
-            zombie = arena.mob(EntityType.ZOMBIE, 3, 0);
+            zombie = arena.mob(EntityTypes.ZOMBIE, 3, 0);
             zombie.setNoAi(true);
             // Sensors do not register the memories they write, so the memory list has to be given.
             brain = Brain.<Mannequin>provider(
@@ -779,7 +781,7 @@ final class Checks {
         @Override
         public void start(Arena arena) {
             mannequin = arena.mannequin(0, 0, Arena.FACING_PLUS_X);
-            piglin = arena.mob(EntityType.PIGLIN, 5, 0);
+            piglin = arena.mob(EntityTypes.PIGLIN, 5, 0);
             piglin.setImmuneToZombification(true);
             piglin.getBrain().setMemoryWithExpiry(MemoryModuleType.ANGRY_AT, mannequin.getUUID(), 600L);
         }
@@ -879,8 +881,8 @@ final class Checks {
         @Override
         public Outcome tick(Arena arena, int tick) {
             if (tick == 1) {
-                mannequin.swing(InteractionHand.MAIN_HAND);
-                swingStarted = mannequin.swinging;
+                mannequin.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
+                swingStarted = mannequin.isSwinging();
                 mannequin.setPose(Pose.SLEEPING);
                 return null;
             }

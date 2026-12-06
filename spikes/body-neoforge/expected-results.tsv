@@ -1,0 +1,11 @@
+# What a headless run of this spike is expected to give. Read by ../check_results.py.
+# total: how many checks a run has. A check that goes missing is then noticed.
+# FAIL:  a known gap. It fails every run; if it passes, take it off this list.
+# EITHER: a check known to fail now and then. Both results are accepted.
+# OPTIONAL: a check that only runs when asked for. It is not counted in the total; when it runs it must pass.
+# Every check not listed here must pass. A result of ERROR, which is a check that threw, is never accepted.
+total	35
+breeze_attack_target_memory	FAIL	A breeze attacks players only in the game's own code
+creaking_attack_target_memory	FAIL	A creaking attacks players only in the game's own code
+blaze_hunt_goal	EITHER	Targets every run, but no fireball hit within 400 ticks in 1 run of 4
+vex_hunt_goal	EITHER	Targets every run, but flies through walls and did not return to hit in 2 runs of 4

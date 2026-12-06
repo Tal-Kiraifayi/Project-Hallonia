@@ -1,3 +1,8 @@
-server/
+.gradle/
 build/
+core/build/
+server/
+server-town/
+# make-town-server.sh names its result <server folder>-town, whatever the server folder is called.
+*-town/
 run-output.log

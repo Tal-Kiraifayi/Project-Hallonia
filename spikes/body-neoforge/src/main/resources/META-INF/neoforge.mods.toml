@@ -11,13 +11,13 @@ description = "Throwaway spike. Adds no registry entries and no network payloads
 [[dependencies.hallonia_spike]]
 modId = "neoforge"
 type = "required"
-versionRange = "[26.1,26.2)"
+versionRange = "[26.3,26.4)"
 ordering = "NONE"
 side = "SERVER"
 
 [[dependencies.hallonia_spike]]
 modId = "minecraft"
 type = "required"
-versionRange = "[26.1,26.2)"
+versionRange = "[26.3,26.4)"
 ordering = "NONE"
 side = "SERVER"

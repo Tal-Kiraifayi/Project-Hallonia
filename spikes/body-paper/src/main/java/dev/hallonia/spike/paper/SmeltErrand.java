@@ -1,0 +1,275 @@
+package dev.hallonia.spike.paper;
+
+import dev.hallonia.spike.core.CraftPlan;
+import dev.hallonia.spike.core.Formula;
+import dev.hallonia.spike.core.FuelRule;
+import dev.hallonia.spike.core.Smelting;
+import dev.hallonia.spike.core.Stock;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import org.bukkit.Material;
+import org.bukkit.block.Block;
+import org.bukkit.block.Furnace;
+import org.bukkit.inventory.FurnaceInventory;
+import org.bukkit.inventory.ItemStack;
+
+/**
+ * Smelts what the pack holds in a furnace that is already in the world. The companion walks to the nearest
+ * one in reach, puts in what is to be cooked, feeds the fire, and takes out what is done until nothing is
+ * left to cook. The furnace is the game's own, so the cooking, its timing and the fuel values are the
+ * game's; anyone can open that furnace and add to it while the companion works.
+ *
+ * <p>Fuel goes in one piece at a time, as the fire is about to go out, and the {@link FuelRule} is asked
+ * afresh for every piece. That is how "logs until the first charcoal is made" comes about: once the first
+ * charcoal is out of the furnace and in the pack, it is the next piece of fuel.
+ *
+ * <p>A fight, a meal or its owner's bedtime leaves the furnace running on what is in it. If the errand is
+ * ended early, what is in the furnace stays there.
+ *
+ * @platform.paper furnace: The block's state as org.bukkit.block.Furnace: getInventory() for the three live
+ *     slots and getBurnTime() for how long the fire has left. Tested.
+ * @platform.neoforge furnace: The AbstractFurnaceBlockEntity at the block: getItem and setItem on slots 0 to
+ *     2. Its remaining burn time is not public, so it needs an access transformer or the menu's data. Not built.
+ * @platform.both furnace-experience: Taking the result out through the block's inventory gives no
+ *     experience; the game hands that out when a player takes from the result slot. Read from code.
+ */
+final class SmeltErrand implements Errand {
+    /** As many as the pack has the makings of. */
+    static final int ALL = Integer.MAX_VALUE;
+    /** The furnace lights the next piece in the same tick the last one burns out, so one tick ahead is in time. */
+    private static final int FEED_WHEN_TICKS_LEFT = 1;
+
+    private final String wanted;
+    private final int count;
+    private final RecipeBook book;
+    private final FuelRule rule;
+    private final List<String> fuelUsed = new ArrayList<>();
+    private Smelting smelting;
+    private Approach furnace;
+    private boolean decided;
+    private boolean lookedInside;
+    private int toLoad;
+    private int smelted;
+
+    SmeltErrand(String wanted, int count, RecipeBook book, FuelRule rule) {
+        this.wanted = wanted;
+        this.count = count;
+        this.book = book;
+        this.rule = rule;
+    }
+
+    @Override
+    public String name() {
+        return "smelt " + (count == ALL ? "" : count + " ") + wanted;
+    }
+
+    @Override
+    public String orderWord() {
+        return "smelt";
+    }
+
+    @Override
+    public String doing() {
+        return "smelting " + (count == ALL ? "" : count + " ") + wanted;
+    }
+
+    @Override
+    public boolean tick(Worker worker) {
+        if (!decided) {
+            decided = true;
+            if (!decide(worker)) {
+                return false;
+            }
+        }
+        return switch (furnace.tick(worker)) {
+            case WALKING -> true;
+            case THERE -> tend(worker);
+            case GONE -> refuse(worker, "the furnace is gone");
+            case NO_WAY -> refuse(worker, "it cannot get to the furnace");
+        };
+    }
+
+    /** Refuses at once what cannot be smelted, before any walking. Returns false if it refused. */
+    private boolean decide(Worker worker) {
+        Optional<Smelting> known = book.smeltingInto(wanted);
+        if (known.isEmpty()) {
+            return refuse(worker, "nothing smelts into it in a furnace");
+        }
+        smelting = known.get();
+        int held = inputsIn(PackStore.of(worker.pack()).stock()).total();
+        if (held == 0) {
+            return refuse(worker, "it holds nothing that smelts into it (" + Formula.describe(smelting.accepts()) + ")");
+        }
+        Block nearest = Workplaces.nearest(worker.body().getLocation(), Material.FURNACE);
+        if (nearest == null) {
+            return refuse(worker, "it needs a furnace within " + Workplaces.SEARCH_RADIUS + " blocks");
+        }
+        furnace = new Approach(nearest);
+        toLoad = Math.min(count, held);
+        worker.say().accept("going to a furnace for " + wanted);
+        return true;
+    }
+
+    /** One tick at the furnace: take out what is done, feed the fire if it is about to go out, put more in. */
+    private boolean tend(Worker worker) {
+        Furnace state = (Furnace) furnace.block().getState(false);
+        FurnaceInventory slots = state.getInventory();
+        PackStore store = PackStore.of(worker.pack());
+        if (!lookedInside) {
+            lookedInside = true;
+            if (isInUse(slots)) {
+                return refuse(worker, "the furnace is in use for something else");
+            }
+        }
+        if (!collect(worker, slots, store)) {
+            return refuse(worker, "its pack has no room; the rest is in the furnace");
+        }
+        boolean cooking = !Items.isNothing(slots.getSmelting());
+        if (!cooking && (toLoad == 0 || inputsIn(store.stock()).isEmpty())) {
+            return finish(worker);
+        }
+        boolean fireGoingOut = Items.isNothing(slots.getFuel()) && state.getBurnTime() <= FEED_WHEN_TICKS_LEFT;
+        if (fireGoingOut && !feed(worker, slots, store) && state.getBurnTime() == 0) {
+            return runOutOfFuel(worker, slots, store);
+        }
+        load(worker, slots, store);
+        return true;
+    }
+
+    private boolean isInUse(FurnaceInventory slots) {
+        ItemStack cooking = slots.getSmelting();
+        ItemStack done = slots.getResult();
+        return !Items.isNothing(cooking) && !smelting.accepts().contains(Items.id(cooking.getType()))
+                || !Items.isNothing(done) && !Items.id(done.getType()).equals(wanted);
+    }
+
+    /** Moves what is done into the pack. Returns false if the pack could not take it all. */
+    private boolean collect(Worker worker, FurnaceInventory slots, PackStore store) {
+        ItemStack done = slots.getResult();
+        if (Items.isNothing(done) || !Items.id(done.getType()).equals(wanted)) {
+            return true;
+        }
+        int noRoomFor = store.add(done.clone());
+        smelted += done.getAmount() - noRoomFor;
+        slots.setResult(noRoomFor == 0 ? null : done.asQuantity(noRoomFor));
+        worker.body().swingMainHand();
+        return noRoomFor == 0;
+    }
+
+    /**
+     * Puts in the one piece of fuel the rule picks. If the pack holds no fuel but what is cooking would
+     * burn, one piece of that comes back out to be the fuel. Returns false if there is nothing to burn.
+     */
+    private boolean feed(Worker worker, FurnaceInventory slots, PackStore store) {
+        Optional<FuelRule.Fuel> pick = rule.next(PackFuel.kindsIn(store.stock()));
+        if (pick.isEmpty() && takeBackOneToBurn(slots, store)) {
+            pick = rule.next(PackFuel.kindsIn(store.stock()));
+        }
+        if (pick.isEmpty() || wouldBurnTheLastInput(pick.get(), slots, store)) {
+            return false;
+        }
+        if (rule.makesPlanksFirst(pick.get()) && makePlanks(worker, store)) {
+            pick = rule.next(PackFuel.kindsIn(store.stock()));
+        }
+        Material fuel = PackFuel.firstOf(store.stock(), pick.get());
+        store.take(fuel, 1);
+        slots.setFuel(new ItemStack(fuel));
+        fuelUsed.add(Items.id(fuel));
+        worker.say().accept("fuel: 1 " + Items.id(fuel));
+        worker.body().swingMainHand();
+        return true;
+    }
+
+    private static boolean takeBackOneToBurn(FurnaceInventory slots, PackStore store) {
+        ItemStack cooking = slots.getSmelting();
+        if (Items.isNothing(cooking) || PackFuel.kindOf(cooking.getType()).isEmpty()
+                || store.add(cooking.getType(), 1) > 0) {
+            return false;
+        }
+        slots.setSmelting(cooking.getAmount() == 1 ? null : cooking.asQuantity(cooking.getAmount() - 1));
+        return true;
+    }
+
+    /** One log cannot be both the fuel and the charcoal: burning the last thing to cook would cook nothing. */
+    private boolean wouldBurnTheLastInput(FuelRule.Fuel pick, FurnaceInventory slots, PackStore store) {
+        Stock held = store.stock();
+        boolean fuelIsAnInput = smelting.accepts().contains(Items.id(PackFuel.firstOf(held, pick)));
+        int cooking = Items.isNothing(slots.getSmelting()) ? 0 : slots.getSmelting().getAmount();
+        return fuelIsAnInput && cooking + inputsIn(held).total() <= 1;
+    }
+
+    /** Crafts one log in the pack into planks, whichever kind of log it has. Returns false if it could not. */
+    private boolean makePlanks(Worker worker, PackStore store) {
+        for (String planks : PackFuel.kindsOfPlanks()) {
+            CraftPlan plan = book.planner().planDirect(planks, 1, store.stock());
+            if (PackCrafter.craft(plan, store, worker.body().getWorld()) == null) {
+                CraftPlan.Step step = plan.steps().getLast();
+                worker.say().accept("crafted " + step.made() + " " + step.formula().makes() + " from " + step.uses() + " for fuel");
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Tops up the slot for what is to be cooked, with one kind of item at a time as the slot demands. */
+    private void load(Worker worker, FurnaceInventory slots, PackStore store) {
+        ItemStack cooking = slots.getSmelting();
+        Material type = Items.isNothing(cooking) ? firstInputIn(store.stock()) : cooking.getType();
+        if (toLoad == 0 || type == null || !smelting.accepts().contains(Items.id(type))) {
+            return;
+        }
+        int already = Items.isNothing(cooking) ? 0 : cooking.getAmount();
+        int moved = store.take(type, Math.min(toLoad, type.getMaxStackSize() - already));
+        if (moved == 0) {
+            return;
+        }
+        slots.setSmelting(new ItemStack(type, already + moved));
+        toLoad -= moved;
+        worker.say().accept("put " + moved + " " + Items.id(type) + " in the furnace");
+        worker.body().swingMainHand();
+    }
+
+    private boolean finish(Worker worker) {
+        Report.done(worker, "smelted " + smelted + " " + wanted + ", fuel used: " + fuelSummary());
+        return false;
+    }
+
+    /** With nothing left to burn, what has not been cooked comes back to the pack. */
+    private boolean runOutOfFuel(Worker worker, FurnaceInventory slots, PackStore store) {
+        ItemStack uncooked = slots.getSmelting();
+        if (!Items.isNothing(uncooked)) {
+            int noRoomFor = store.add(uncooked.clone());
+            slots.setSmelting(noRoomFor == 0 ? null : uncooked.asQuantity(noRoomFor));
+        }
+        return refuse(worker, "it has no fuel left after " + smelted + " (it burns charcoal, saplings, leaf litter, planks and logs)");
+    }
+
+    private Stock inputsIn(Stock stock) {
+        Stock inputs = new Stock();
+        stock.copy().takeAny(smelting.accepts(), Integer.MAX_VALUE, inputs);
+        return inputs;
+    }
+
+    private Material firstInputIn(Stock stock) {
+        return inputsIn(stock).ids().stream().findFirst().map(Items::material).orElse(null);
+    }
+
+    /** The fuel in the order it went in, with repeats counted: "1 oak_planks, then 6 charcoal". */
+    private String fuelSummary() {
+        List<String> runs = new ArrayList<>();
+        for (int from = 0; from < fuelUsed.size(); ) {
+            int to = from;
+            while (to < fuelUsed.size() && fuelUsed.get(to).equals(fuelUsed.get(from))) {
+                to++;
+            }
+            runs.add((to - from) + " " + fuelUsed.get(from));
+            from = to;
+        }
+        return runs.isEmpty() ? "none of its own" : String.join(", then ", runs);
+    }
+
+    private boolean refuse(Worker worker, String reason) {
+        return Report.refuse(worker, "smelt " + wanted, reason);
+    }
+}

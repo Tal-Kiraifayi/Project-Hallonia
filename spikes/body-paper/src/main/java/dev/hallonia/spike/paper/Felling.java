@@ -1,0 +1,99 @@
+package dev.hallonia.spike.paper;
+
+import java.util.List;
+import org.bukkit.Location;
+import org.bukkit.block.Block;
+import org.bukkit.entity.Item;
+import org.bukkit.inventory.ItemStack;
+
+/**
+ * The work at the trunk, one tick at a time: the logs it can reach, lowest first, while the pack has room
+ * for them; then what fell, once the last drop has landed; then a leaf at a time while it still needs a
+ * sapling to replant; then, with no leaf left in reach, it waits at the stump for the leaves higher up to
+ * decay, fetching what falls, until it holds a sapling or a minute has gone; then the tree is done.
+ *
+ * <p>The minute is counted only while it waits at the stump: not while it fetches a drop, and not while a
+ * fight or a meal has paused the errand.
+ */
+final class Felling {
+    /** What the errand does after this tick. */
+    enum Next {
+        /** Still at the trunk: hitting, waiting for drops, or just started on a block. */
+        WORKING,
+        /** Something lies on the ground or rests on a leaf to be fetched. */
+        FETCH,
+        /** A log is in reach but the pack has no room for it. */
+        PACK_FULL,
+        /** Nothing more to do at this tree, or it was not allowed to cut it. */
+        TREE_DONE
+    }
+
+    /** How long it waits at the stump for a sapling to fall: a minute. */
+    static final int SAPLING_WAIT_TICKS = 1200;
+    private static final int TICKS_PER_SECOND = 20;
+
+    private final TreeHands hands;
+    private final TreeDrops drops;
+    private int waitedForSapling;
+
+    Felling(TreeHands hands, TreeDrops drops) {
+        this.hands = hands;
+        this.drops = drops;
+    }
+
+    /** At a new tree it has not waited for a sapling yet. */
+    void newTree() {
+        waitedForSapling = 0;
+    }
+
+    /** Keeps hitting the block in hand, or chooses what to do next. */
+    Next tick(Worker worker, Tree tree) {
+        if (hands.isBusy()) {
+            hands.hit(worker);
+            return Next.WORKING;
+        }
+        worker.steering().stop();
+        return hands.refused() ? Next.TREE_DONE : choose(worker, tree);
+    }
+
+    private Next choose(Worker worker, Tree tree) {
+        Location eye = worker.body().getEyeLocation();
+        Block log = tree.lowestLogInReach(eye);
+        List<Item> lying = drops.lyingAround(worker, tree);
+        if (log != null && drops.hasRoomForOneMoreLog(worker, tree, lying)) {
+            hands.start(worker, log, true);
+            return Next.WORKING;
+        }
+        if (drops.waitForFalling(worker, tree)) {
+            return Next.WORKING;
+        }
+        if (drops.anyToFetch(worker, tree, lying)) {
+            return Next.FETCH;
+        }
+        if (log != null) {
+            return Next.PACK_FULL;
+        }
+        if (!needsSapling(worker, tree)) {
+            return Next.TREE_DONE;
+        }
+        Block leaf = tree.leafInReach(eye);
+        if (leaf != null) {
+            hands.start(worker, leaf, false);
+            return Next.WORKING;
+        }
+        return waitForSapling(worker, tree) ? Next.WORKING : Next.TREE_DONE;
+    }
+
+    /** True while it stands at the stump for a sapling to fall, and has waited less than the time allowed. */
+    private boolean waitForSapling(Worker worker, Tree tree) {
+        if (waitedForSapling == 0) {
+            worker.say().accept("waiting up to " + SAPLING_WAIT_TICKS / TICKS_PER_SECOND + " seconds for "
+                    + Toolbelt.name(new ItemStack(tree.sapling())) + " to fall");
+        }
+        return waitedForSapling++ < SAPLING_WAIT_TICKS;
+    }
+
+    private static boolean needsSapling(Worker worker, Tree tree) {
+        return !tree.footStands() && !worker.pack().getInventory().contains(tree.sapling());
+    }
+}

@@ -1,0 +1,164 @@
+package dev.hallonia.spike.paper;
+
+import dev.hallonia.spike.core.TickGuard;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import java.util.logging.Level;
+import java.util.regex.Pattern;
+import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
+import org.bukkit.Difficulty;
+import org.bukkit.command.TabExecutor;
+import org.bukkit.entity.Mannequin;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.plugin.Plugin;
+
+/**
+ * The visual demo: everyone who joins gets one companion to look at. It exists because the headless checks
+ * cannot say what an unmodded client draws (legs, arm swing, skin, name, pack and trade screens).
+ * Constructing it changes nothing on the server; {@link #start()} wires it in.
+ */
+final class DemoMode implements Listener, CompanionRoster {
+    private final Plugin plugin;
+    /** 127.0.0.0 to 127.255.255.255, written out in full: the addresses that never leave the machine. */
+    private static final Pattern LOOPBACK_IPV4 = Pattern.compile("127(\\.(25[0-5]|2[0-4]\\d|1?\\d?\\d)){3}");
+
+    private final Map<UUID, DemoCompanion> companions = new HashMap<>();
+    /** The players this demo made operators, so that it can take exactly those rights back. */
+    private final Map<UUID, Player> madeOperator = new HashMap<>();
+    private final TickGuard<UUID> tickGuard = new TickGuard<>(this::logTickTrouble);
+    private final RequestScreens requests;
+    private final CompanionCommand command;
+    private final boolean testersAreOperators;
+
+    DemoMode(Plugin plugin) {
+        this.plugin = plugin;
+        this.requests = new RequestScreens(plugin);
+        this.command = new CompanionCommand(this, requests);
+        this.testersAreOperators = listensOnThisMachineOnly(Bukkit.getIp());
+    }
+
+    /** Registers the demo's listeners and makes every world peaceful. */
+    void start() {
+        if (!testersAreOperators) {
+            plugin.getLogger().warning("SPIKE|demo|server-ip is not this machine only, so players are not made operators");
+        }
+        Bukkit.getPluginManager().registerEvents(requests, plugin);
+        // Looking needs no monsters. The mob command raises the difficulty when a fight is wanted.
+        Bukkit.getWorlds().forEach(world -> world.setDifficulty(Difficulty.PEACEFUL));
+        Bukkit.getPluginManager().registerEvents(this, plugin);
+        Bukkit.getPluginManager().registerEvents(new PackScreens(plugin, this, requests), plugin);
+        Bukkit.getPluginManager().registerEvents(new MobHunting(), plugin);
+    }
+
+    /** The executor for /companion; the plugin entry point attaches it, because only it can look the command up. */
+    TabExecutor command() {
+        return command;
+    }
+
+    @Override
+    public DemoCompanion of(UUID ownerId) {
+        return companions.get(ownerId);
+    }
+
+    @Override
+    public Collection<DemoCompanion> all() {
+        return companions.values();
+    }
+
+    void tick() {
+        companions.forEach((ownerId, companion) -> tickGuard.tick(ownerId, companion::tick));
+    }
+
+    private void logTickTrouble(UUID ownerId, RuntimeException trouble) {
+        plugin.getLogger().log(Level.SEVERE, "SPIKE|demo|" + DemoCompanion.NAME
+                + "|its tick threw; the other companions carry on, and this is not logged again while it lasts", trouble);
+    }
+
+    /**
+     * True if the server listens on this machine only. {@code serverIp} is the server-ip setting; left
+     * empty, a server listens on every network the machine has. Only an address written out in full counts.
+     * A name is looked up by the machine before the server binds to it and can resolve to anywhere: that
+     * goes for 127.0.0.1.example.org, and for localhost too, which a hosts file can point at a network card.
+     *
+     * <p>This cannot see a tunnel or a proxy on this machine that passes other people's connections on to
+     * the server. Do not run one beside the demo.
+     */
+    static boolean listensOnThisMachineOnly(String serverIp) {
+        return serverIp.equals("::1") || LOOPBACK_IPV4.matcher(serverIp).matches();
+    }
+
+    /** Called by the shield rule: a blocked hit takes no health, so the companion's own log would miss it. */
+    void noteBlocked(Mannequin body, double damage) {
+        companions.values().stream()
+                .filter(companion -> companion.hasBody(body))
+                .forEach(companion -> companion.noteBlocked(damage));
+    }
+
+    private void logEvent(String event) {
+        plugin.getLogger().info("SPIKE|demo|" + DemoCompanion.NAME + "|" + event);
+    }
+
+    /**
+     * Called when the plugin stops. A server stops its plugins before it lets its players go, so no quit
+     * event comes for whoever is still online: their companions and their operator rights end here.
+     */
+    void removeAll() {
+        companions.values().forEach(DemoCompanion::remove);
+        companions.clear();
+        madeOperator.values().forEach(player -> player.setOp(false));
+        madeOperator.clear();
+    }
+
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        Player player = event.getPlayer();
+        // Operator rights let the tester use /time, /gamemode and /summon. Only on a server nobody else can
+        // reach, and only for the visit: they are taken back on quit and when the plugin stops, so they do not
+        // outlive a changed setting. A server that is killed takes nothing back: /deop the player then.
+        if (testersAreOperators && !player.isOp()) {
+            player.setOp(true);
+            madeOperator.put(player.getUniqueId(), player);
+        }
+        giveCompanion(player);
+        player.sendMessage(Component.text(DemoCompanion.NAME + " is your companion. " + CompanionCommand.HELP));
+    }
+
+    /** The old companion's errand ends early and its backlog is forgotten; the new one is made as on joining. */
+    @Override
+    public DemoCompanion makeFresh(Player owner) {
+        DemoCompanion old = companions.get(owner.getUniqueId());
+        if (old != null) {
+            old.remove();
+        }
+        DemoCompanion fresh = giveCompanion(owner);
+        logEvent("made fresh");
+        return fresh;
+    }
+
+    /** The one way a player gets a companion: on joining, and when it is made fresh. */
+    private DemoCompanion giveCompanion(Player player) {
+        DemoCompanion companion = new DemoCompanion(new PlayerOwner(player), this::logEvent);
+        companions.put(player.getUniqueId(), companion);
+        tickGuard.forget(player.getUniqueId());
+        return companion;
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        DemoCompanion companion = companions.remove(event.getPlayer().getUniqueId());
+        tickGuard.forget(event.getPlayer().getUniqueId());
+        if (madeOperator.remove(event.getPlayer().getUniqueId()) != null) {
+            event.getPlayer().setOp(false);
+        }
+        if (companion != null) {
+            companion.remove();
+        }
+    }
+}

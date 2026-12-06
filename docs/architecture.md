@@ -1,0 +1,1155 @@
+# Architecture of the companion
+
+Describes main at bb5fa51.
+
+## Purpose
+
+This page shows how the companion is built today. It gives the modules, the class hierarchies and the links between classes, one feature area at a time. A new contributor can find the classes behind a feature, see how they fit together and open the code.
+
+It is a description. It does not judge the design. It covers the spikes only: the Paper plugin (`spikes/body-paper`) and the NeoForge mod (`spikes/body-neoforge`). Nothing here is the finished product.
+
+Status labels used by the project: Confirmed, Proposed, Verified, Tested, Open, Hypothesis. Everything here describes code that is on main. Where a feature area says Tested or Seen in a client, it gives the status of the behaviours it describes.
+
+Related reading: [README](../README.md), [Paper spike README](../spikes/body-paper/README.md), [V1 companion proposal](v1-companion-proposal.md), [decision 0001](decisions/0001-core-module-now-port-types-later.md), [decision 0002](decisions/0002-check-harness-copied-in-both-spikes.md).
+
+### How to read the diagrams
+
+Every arrow is backed by a line in a source file. Each diagram has one sentence under it that says what to notice.
+
+| Arrow | Means |
+|---|---|
+| `A <\|-- B` | B extends A |
+| `A <\|.. B` | B implements A |
+| `A *-- B` | A creates B and holds it in a field |
+| `A o-- B` | A holds B (or a collection of B) in a field |
+| `A --> B` | A holds a reference to B that it was given |
+| `A ..> B` | A calls B or creates a B (dependency) |
+
+Method lists are short on purpose. They show the key methods, not all of them.
+
+## 1. Module map
+
+```mermaid
+flowchart LR
+    paperapi["Paper API (compileOnly)"]
+    neoapi["NeoForge and Minecraft (ModDevGradle)"]
+    core["core: rules with no game class"]
+    paper["paper main: adapter and demo"]
+    headless["paper headless: checks and plugin entry point"]
+    neo["NeoForge spike: mod and checks"]
+    paperapi --> paper
+    core -->|"implementation project core"| paper
+    paper -->|"compiled against main output"| headless
+    core -.->|"seen through main compile classpath"| headless
+    neoapi --> neo
+```
+
+The NeoForge spike has no arrow to core: it does not use it. The Paper jar holds all three Paper layers (`jar` takes `headless` and `core` output).
+
+| Module | Gradle project | Source folder | Package | Classes on main |
+|---|---|---|---|---|
+| core | `:core` of `spikes/body-paper` | [core/src/main](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core) | `dev.hallonia.spike.core` | 21 |
+| paper main | `spikes/body-paper` | [src/main](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper) | `dev.hallonia.spike.paper` | 71 |
+| paper headless | same project, source set `headless` | [src/headless](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper) | `dev.hallonia.spike.paper` | 20 |
+| NeoForge spike | `spikes/body-neoforge` | [src/main](../spikes/body-neoforge/src/main/java/dev/hallonia/spike) | `dev.hallonia.spike` | 5 |
+
+Build files: [paper](../spikes/body-paper/build.gradle.kts), [core](../spikes/body-paper/core/build.gradle.kts), [NeoForge](../spikes/body-neoforge/build.gradle.kts).
+
+**Core holds no game classes.** Decision 0001 moved the rules that need no game into their own Gradle project. It is compiled with nothing on its classpath, so a Bukkit, Paper or Minecraft class in it fails the build. Its tests are plain unit tests under `core/src/test`. The port types (`Owner`, `Worker`, `Errand`) stay in the paper adapter for now and still use Paper types. That is the dispensation in decision 0001, with its revisit trigger.
+
+The three Paper layers each compile against the ones before them. Production code cannot reach the checks.
+
+## 2. Feature areas
+
+Class names are the names in the code. All paper classes are package-private except `SpikePlugin`.
+
+### 2.1 Companion body, owner and roster
+
+`DemoCompanion` is the companion. It holds the parts (pack, hunger, fight, errand and so on) and runs one `tick()` per game tick. It knows its owner only as an `Owner`, so the checks can run it with a stand-in. `CompanionBody` makes the mannequin. `Companions` tags the body so the rules can tell it from other mannequins. `DemoMode` gives each joining player one companion and is the `CompanionRoster` the command and the screens ask. `makeFresh(Player)` on the roster ends a player's companion, errand and all, and gives them a new one as joining does.
+
+The body is put only on ground it can stand on, never in the air. `StandingPlace` finds that ground beside the owner: the usual spot in front of the owner or the spot under the owner, whichever of the two has a standing place nearer the usual spot, and none if the first thing below is the void or something that harms, or if the body would not fit there: a block in the two blocks above the floor that cannot be walked through, or that harms. `Arrival` asks `StandingPlace`. With no standing place it tells the owner once and asks again every second. A new companion has no body until there is ground (`hasArrived()` is false), and commands to it other than `fresh` are answered with the wait. Joining, coming back after death, `/companion come`, the catch-up when the owner is out of walking reach and `/companion fresh` all place the body through `Arrival`.
+
+Status: Tested headless (three arrival checks, see 2.10). Seen in a client on a played world on 2026-12-05: arrival on ground under an owner in the air, and `/companion fresh`. Not seen in a client: joining while the owner hovers.
+
+`tick()` runs in this order, highest priority first: placing a body if it has none, waiting to return while dead, damage taken and hunger, then a fight if something is after it or its owner and the owner is within the leash (`WorkArea.LEASH`; beyond it `attacker` is null and the companion does not fight), otherwise sleep, the errand or following, and a meal. The pose comes last.
+
+```mermaid
+classDiagram
+    class Owner {
+        <<interface>>
+        +location() Location
+        +isSleeping() boolean
+        +tell(String) void
+    }
+    class PlayerOwner {
+        <<record>>
+    }
+    class CompanionRoster {
+        <<interface>>
+        +of(UUID) DemoCompanion
+        +all() Collection
+        +makeFresh(Player) DemoCompanion
+    }
+    class DemoMode {
+        +start() void
+        +tick() void
+        +onJoin(PlayerJoinEvent) void
+        +makeFresh(Player) DemoCompanion
+    }
+    class DemoCompanion {
+        +NAME String
+        +tick() void
+        +order(Order) void
+        +start(Errand) boolean
+        +hasArrived() boolean
+    }
+    class Arrival {
+        +place() Location
+        +placeNow() Location
+    }
+    class StandingPlace {
+        +besideOwner(Owner) Location
+        +groundBelow(Location) Location
+    }
+    class CompanionBody {
+        +spawn(Location, ResolvableProfile) Mannequin
+        +besideOwner(Owner) Location
+    }
+    class Companions {
+        +mark(Entity) void
+        +isCompanion(Entity) boolean
+    }
+    class Skins
+    class TickGuard {
+        +tick(K, Runnable) void
+        +forget(K) void
+    }
+    PlayerOwner ..|> Owner
+    DemoMode ..|> CompanionRoster
+    DemoMode o-- DemoCompanion
+    DemoMode *-- TickGuard
+    DemoMode ..> PlayerOwner
+    CompanionRoster ..> DemoCompanion
+    DemoCompanion --> Owner
+    DemoCompanion ..> CompanionBody
+    DemoCompanion ..> Skins
+    DemoCompanion *-- Arrival
+    Arrival --> Owner
+    Arrival ..> StandingPlace
+    StandingPlace ..> CompanionBody
+    StandingPlace ..> Owner
+    CompanionBody ..> Companions
+    CompanionBody ..> Owner
+```
+
+Notice that `DemoCompanion` depends on the `Owner` interface and never on `PlayerOwner`: only `DemoMode` creates the player-backed owner. `StandingPlace` is the one way a body is placed beside its owner, and `Arrival` is the only class that calls it, which keeps the wait-and-retry rule in one place.
+
+Code: [Arrival](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Arrival.java), [StandingPlace](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/StandingPlace.java), [DemoCompanion](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/DemoCompanion.java), [DemoMode](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/DemoMode.java), [CompanionBody](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CompanionBody.java), [Companions](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Companions.java), [Owner](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Owner.java), [PlayerOwner](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/PlayerOwner.java), [CompanionRoster](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CompanionRoster.java), [Skins](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Skins.java), [TickGuard](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/TickGuard.java).
+
+### 2.2 Errands and the worker
+
+An errand is work the companion does on its own. A companion has at most one in hand. `Workload` holds everything the companion has been asked to do and has not done: the errand in hand, a new errand waiting for the piece of work in hand to be finished, and the backlog of errands set aside. `CurrentErrand` holds the one in hand and logs its start, its being set aside and taken up again, its early end and its finish; a pause is passed to the errand without a log line. `Worker` is what an errand works with: the body, the steering, the pack, the hunger, the owner and the log. A companion that returns after dying has a new body, so a new `Worker`. `Report` ends crafting and smelting errands with a log line and a chat line. `GatherStop` does the same for the gathering errands; its `Reason` can carry one more sentence for the owner (`and`).
+
+A new order is weighed against the job in hand by `Triage` in core, which is the Eisenhower matrix (urgent and important) as a decision table. Each order word has a quadrant, the job in hand is none, tidy or mid-unit (a tree cut into and not yet down and replanted, a plot harvested and not yet planted again), and each pair has one answer. `Workload` carries the answer out. A case the table does not cover, and an order word it does not know, is put to the owner (`ASK_OWNER`), never guessed at.
+
+| Order word | Quadrant | No job in hand | Job in hand, tidy | Job in hand, mid-unit |
+|---|---|---|---|---|
+| `follow`, `hold` | Do | obey now | obey now, job set aside as it is | obey now, job set aside as it is |
+| `gather`, `craft`, `smelt` | Schedule | start now | start now, job set aside | finish the unit, set the job aside, then start |
+
+The set-aside jobs wait on a `Backlog` (core), oldest first, at most 8 (`Backlog.MOST_WAITING`). Each is a `WaitingJob`: the errand and the place it waits, which is the place of the piece of work it left half done or else where the companion stood. A job is taken up again only when that place is within `WorkArea.SEARCH_RANGE` of the owner. Whenever an errand ends, the oldest waiting job near the owner is taken up, until none is left; a follow or hold order stops that until `/companion resume`, or until another errand ends. The owner walking more than the leash away in the middle of a tree or a plot sets the errand aside like a follow order. With the backlog full, the errand ends early as it did before triage. `TriageLines` holds what the owner is told, and `/companion backlog`, `resume` and `drop` list, send back and forget the waiting jobs.
+
+Status: Tested headless (seven triage checks, see 2.10). Seen in a client on a played world on 2026-12-05: an errand waiting for the tree in hand, follow setting a job aside, backlog, resume and drop. Not seen in a client: the ninth waiting job refused, a waiting job out of range, walking away in the middle of a tree.
+
+```mermaid
+classDiagram
+    class Errand {
+        <<interface>>
+        +name() String
+        +orderWord() String
+        +partDone() Optional
+        +tick(Worker) boolean
+        +pause(Worker) void
+    }
+    class Workload {
+        +schedule(Errand, Worker) boolean
+        +obey(String, Worker) boolean
+        +work(Worker) void
+        +resume(Worker) void
+        +drop() void
+    }
+    class CurrentErrand {
+        +start(Errand, Worker) void
+        +takeUp(Errand, Worker) void
+        +work(Worker) boolean
+        +pause(Worker) void
+        +setAside(Worker) Errand
+        +endEarly(Worker) void
+    }
+    class Triage {
+        +decide(String, JobInHand) Decision
+    }
+    class Backlog {
+        +add(J) boolean
+        +takeOldest(Predicate) Optional
+        +hasRoomFor(int) boolean
+    }
+    class WaitingJob {
+        +errand() Errand
+        +isNear(Owner) boolean
+    }
+    class TriageLines
+    class Compass
+    class Worker {
+        <<record>>
+        +body Mannequin
+        +say Consumer
+    }
+    class Report {
+        +refuse(Worker, String, String) boolean
+        +done(Worker, String) void
+    }
+    class GatherStop {
+        +report(Worker, Consumer, Reason, String, String) boolean
+    }
+    class CraftErrand
+    class SmeltErrand
+    class GatherWood
+    class HarvestCrops
+    class DemoCompanion
+    class Owner {
+        <<interface>>
+    }
+    class FollowSteering
+    class CompanionPack
+    class Hunger
+    DemoCompanion *-- Workload
+    DemoCompanion *-- Worker
+    Workload *-- CurrentErrand
+    Workload *-- Backlog
+    Workload --> Owner
+    Workload --> Errand
+    Workload ..> Triage
+    Workload ..> TriageLines
+    Workload ..> WaitingJob
+    Workload ..> Worker
+    CurrentErrand ..> Triage
+    WaitingJob --> Errand
+    WaitingJob ..> Owner
+    TriageLines ..> Errand
+    TriageLines ..> WaitingJob
+    TriageLines ..> Backlog
+    TriageLines ..> Compass
+    WaitingJob ..> FollowSteering
+    TriageLines ..> FollowSteering
+    DemoCompanion --> Owner
+    DemoCompanion *-- CompanionPack
+    DemoCompanion *-- Hunger
+    DemoCompanion *-- FollowSteering
+    DemoCompanion ..> Errand
+    CurrentErrand --> Errand
+    Errand ..> Worker
+    Errand <|.. CraftErrand
+    Errand <|.. SmeltErrand
+    Errand <|.. GatherWood
+    Errand <|.. HarvestCrops
+    Worker --> FollowSteering
+    Worker --> CompanionPack
+    Worker --> Hunger
+    Worker --> Owner
+    CraftErrand ..> Report
+    SmeltErrand ..> Report
+    Report ..> Worker
+    GatherWood *-- GatherStop
+    HarvestCrops *-- GatherStop
+    GatherStop ..> Worker
+```
+
+Notice that every errand type implements the same `Errand` interface, whose only required methods are `name`, `orderWord` and `tick` (`pause`, `doing`, `progress` and `partDone` have defaults), that `CurrentErrand` is the class that calls `tick` and `pause` on it, and that `Workload` is the class that decides what is in hand.
+
+The errand lifecycle, from the `Errand` comment: a fight, a meal or the owner going to bed pauses the errand and it is picked up again afterwards. A new order is weighed against it (`Workload`): the errand may be set aside on the backlog, as it is, and taken up again later, carrying on from where it was. The companion's death ends it and forgets what waited.
+
+Code: [Errand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Errand.java), [CurrentErrand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CurrentErrand.java), [Workload](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Workload.java), [WaitingJob](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/WaitingJob.java), [TriageLines](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/TriageLines.java), [Triage](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/Triage.java), [Backlog](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/Backlog.java), [Worker](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Worker.java), [Report](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Report.java), [GatherStop](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/GatherStop.java).
+
+### 2.3 Movement
+
+`FollowSteering` walks the body after a leader: stop when close, walk when further, sprint when far, jump when blocked, float in water. It reports when the leader is out of reach and leaves "catch up" to the caller. `Walker` walks the body by adding to its velocity each tick. `Approach` and `WalkToSpot` walk to a block or a spot for work. `ThroughLeaves` is a `WalkToSpot.Stride` that breaks leaves in the way. `Sleep` and `Posture` are the movement-related states: lying in a bed, and the pose that follows from what the companion does.
+
+```mermaid
+classDiagram
+    class FollowSteering {
+        +tick(Location) boolean
+        +closeIn(Location, double) boolean
+        +stop() void
+        +isWalking() boolean
+    }
+    class Walker {
+        +step(Mannequin, float, float) void
+    }
+    class Approach {
+        +tick(Worker) State
+    }
+    class ApproachState["Approach.State"] {
+        <<enumeration>>
+        WALKING
+        THERE
+        GONE
+        NO_WAY
+    }
+    class WalkToSpot {
+        +tick(Worker) State
+        +restartClock() void
+    }
+    class Stride["WalkToSpot.Stride"] {
+        <<interface>>
+        +towards(Worker, Location, double) boolean
+    }
+    class ThroughLeaves {
+        +towards(Worker, Location, double) boolean
+    }
+    class TreeHands
+    class Sleep {
+        +tick(Mannequin, FollowSteering, Block) void
+        +wake(Mannequin) void
+    }
+    class Posture {
+        +ask(Pose) void
+        +update(Mannequin, boolean, boolean) void
+    }
+    class Workplaces
+    class Worker {
+        <<record>>
+    }
+    class Owner {
+        <<interface>>
+    }
+    FollowSteering ..> Walker
+    Approach ..> ApproachState
+    Approach ..> Workplaces
+    Approach ..> FollowSteering
+    WalkToSpot ..> ApproachState
+    WalkToSpot --> Stride
+    Stride <|.. ThroughLeaves
+    ThroughLeaves --> TreeHands
+    ThroughLeaves ..> FollowSteering
+    Sleep ..> FollowSteering
+    Posture --> Sleep
+    Posture --> Owner
+    Worker --> FollowSteering
+    Approach ..> Worker
+    WalkToSpot ..> Worker
+```
+
+Notice that `WalkToSpot` is not an `Approach`: it reports in `Approach`'s states but has its own rule for being there, and the stride (plain steering or `ThroughLeaves`) is passed in.
+
+Code: [FollowSteering](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/FollowSteering.java), [Walker](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Walker.java), [Approach](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Approach.java), [WalkToSpot](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/WalkToSpot.java), [ThroughLeaves](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/ThroughLeaves.java), [Sleep](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Sleep.java), [Posture](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Posture.java), [Workplaces](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Workplaces.java).
+
+### 2.4 Combat and safety
+
+`Fight` picks the nearest attacker, closes in and strikes. It raises and lowers the shield through `ShieldArm`. `ShieldRule` is a Paper listener that applies a raised shield's block, because Paper's damage event keeps a shield block only for players. `MobHunting` gives hostile mobs `HuntCompanionGoal`, which makes them pick the companion as a target. `CubeMobTouch` gives slimes and magma cubes their touch damage against the body. `HealthWatch` notices lost health. `Respawn` holds the countdown while the body is dead and brings it back once it is safe and there is ground beside the owner to put it on. Its new body is made by a `BooleanSupplier` that says false when there is no ground, and it is tried again on a later tick.
+
+```mermaid
+classDiagram
+    class DemoCompanion
+    class Fight {
+        +coolDown() void
+        +nearestAttacker(Mannequin) Mob
+        +engage(Mannequin, FollowSteering, Mob, boolean) void
+    }
+    class ShieldArm {
+        +raise(Mannequin) void
+        +lower(Mannequin) void
+        +isRaised(Mannequin) boolean
+    }
+    class ShieldRule {
+        +onHit(EntityDamageEvent) void
+    }
+    class MobHunting {
+        +onMobEntersWorld(EntityAddToWorldEvent) void
+    }
+    class HuntCompanionGoal {
+        +attachTo(Mob) void
+    }
+    class CubeMobTouch {
+        +tick(Mannequin) void
+    }
+    class HealthWatch {
+        +noteDamageTaken(Mannequin) void
+        +noteHealing(Mannequin) void
+    }
+    class Respawn {
+        +tick() void
+    }
+    class Companions
+    class HungerUpkeep
+    class Hunger
+    class Owner {
+        <<interface>>
+    }
+    class DemoMode
+    DemoCompanion *-- Fight
+    DemoCompanion *-- HealthWatch
+    DemoCompanion *-- Respawn
+    DemoCompanion ..> ShieldArm
+    DemoCompanion ..> CubeMobTouch
+    DemoCompanion *-- Hunger
+    DemoCompanion *-- HungerUpkeep
+    DemoCompanion --> Owner
+    Fight --> Owner
+    Fight --> Hunger
+    Fight ..> ShieldArm
+    HealthWatch --> HungerUpkeep
+    Respawn --> Owner
+    Respawn --> Hunger
+    ShieldRule ..> ShieldArm
+    ShieldRule ..> Companions
+    HuntCompanionGoal ..> Companions
+    MobHunting ..> HuntCompanionGoal
+    DemoMode ..> MobHunting
+```
+
+Notice that `ShieldRule` and `MobHunting` are event listeners, not parts of `DemoCompanion`: `SpikePlugin` registers `ShieldRule` in both modes and `DemoMode` registers `MobHunting`: they find companion bodies through the `Companions` tag.
+
+Code: [Fight](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Fight.java), [ShieldArm](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/ShieldArm.java), [ShieldRule](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/ShieldRule.java), [MobHunting](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/MobHunting.java), [HuntCompanionGoal](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/HuntCompanionGoal.java), [CubeMobTouch](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CubeMobTouch.java), [HealthWatch](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/HealthWatch.java), [Respawn](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Respawn.java).
+
+### 2.5 Pack, items and screens
+
+`CompanionPack` is the companion's inventory and an `InventoryHolder`. `PackStore` reads and writes its storage rows and turns them into a core `Stock`. `Items` converts between Bukkit items and `Stock` ids. `PackScreens` handles clicks and closes on the pack screen. `RequestScreens` opens the "ask it to make something" trade screen and `RequestMenu` builds its offers from the core `RequestList`.
+
+```mermaid
+classDiagram
+    class CompanionPack {
+        +getInventory() Inventory
+        +dress(Mannequin) void
+        +giveIronKit() void
+        +showHunger(int, float, boolean) void
+    }
+    class InventoryHolder {
+        <<interface>>
+    }
+    class PackStore {
+        +of(CompanionPack) PackStore
+        +stock() Stock
+        +hasRoomFor(Stock) boolean
+    }
+    class Items {
+        +stockOf(slots) Stock
+    }
+    class Stock {
+        +add(String, int) void
+        +take(String, int) int
+    }
+    class PackScreens
+    class RequestScreens {
+        +open(Player, DemoCompanion) void
+    }
+    class RequestMenu {
+        +of(CompanionPack, Stock, RecipeBook) RequestMenu
+        +choose(int) Optional
+    }
+    class RequestList {
+        +of(Collection, Collection, Stock, Stock, Predicate) List
+    }
+    class RecipeBook
+    class CompanionRoster {
+        <<interface>>
+    }
+    class DemoCompanion
+    InventoryHolder <|.. CompanionPack
+    PackStore ..> CompanionPack
+    PackStore ..> Stock
+    PackStore ..> Items
+    Items ..> Stock
+    Items ..> CompanionPack
+    PackScreens --> CompanionRoster
+    PackScreens --> RequestScreens
+    PackScreens ..> CompanionPack
+    PackScreens ..> DemoCompanion
+    RequestScreens ..> RequestMenu
+    RequestScreens ..> RecipeBook
+    RequestScreens ..> DemoCompanion
+    RequestMenu --> RecipeBook
+    RequestMenu ..> RequestList
+    RequestMenu ..> CompanionPack
+    RequestMenu ..> Stock
+    DemoCompanion *-- CompanionPack
+    RequestMenu ..> PackStore
+    RequestList ..> Stock
+```
+
+Notice that the pack is turned into a `Stock` (plain ids and counts) before any rule sees it, so the rules in core never touch a Bukkit item.
+
+Code: [CompanionPack](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CompanionPack.java), [PackStore](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/PackStore.java), [Items](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Items.java), [PackScreens](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/PackScreens.java), [RequestScreens](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/RequestScreens.java), [RequestMenu](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/RequestMenu.java), [Stock](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/Stock.java), [RequestList](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/RequestList.java).
+
+### 2.6 Crafting and smelting
+
+The decision of what to craft is in core: `CraftPlanner` turns a wanted item, a count and a `Stock` into a `CraftPlan`, or a refusal with a reason. `FuelRule` says which fuel to use next. The paper side reads the server's recipes into a `RecipeBook` of core `Formula` and `Smelting` values, then carries the plan out in the pack (`PackCrafter`) or in a furnace (`SmeltErrand`).
+
+```mermaid
+classDiagram
+    class Errand {
+        <<interface>>
+    }
+    class CraftErrand {
+        +tick(Worker) boolean
+    }
+    class SmeltErrand {
+        +tick(Worker) boolean
+    }
+    class RecipeBook {
+        +ofServer() RecipeBook
+        +planner() CraftPlanner
+        +smeltingInto(String) Optional
+    }
+    class PackCrafter {
+        +craft(CraftPlan, PackStore, World) String
+        +refusalFor(CraftPlan, PackStore, World) String
+    }
+    class PackFuel {
+        +kindOf(Material) Optional
+        +kindsIn(Stock) Set
+    }
+    class PackStore
+    class Approach
+    class Report
+    class CraftPlanner {
+        +plan(String, int, Stock) CraftPlan
+        +planDirect(String, int, Stock) CraftPlan
+    }
+    class CraftPlan {
+        +steps List~Step~
+        +refusal String
+    }
+    class Formula {
+        <<record>>
+    }
+    class Smelting {
+        <<record>>
+    }
+    class FuelRule {
+        +next(Set) Optional
+    }
+    Errand <|.. CraftErrand
+    Errand <|.. SmeltErrand
+    CraftErrand --> RecipeBook
+    CraftErrand *-- Approach
+    CraftErrand ..> PackStore
+    CraftErrand ..> PackCrafter
+    CraftErrand ..> CraftPlan
+    CraftErrand ..> Report
+    SmeltErrand --> RecipeBook
+    SmeltErrand --> FuelRule
+    SmeltErrand --> Smelting
+    SmeltErrand *-- Approach
+    SmeltErrand ..> PackStore
+    SmeltErrand ..> PackFuel
+    SmeltErrand ..> PackCrafter
+    SmeltErrand ..> Report
+    RecipeBook ..> CraftPlanner
+    RecipeBook o-- Formula
+    RecipeBook ..> Smelting
+    CraftPlanner --> Formula
+    CraftPlanner ..> CraftPlan
+    CraftPlan ..> Formula
+    PackCrafter ..> CraftPlan
+    PackCrafter ..> PackStore
+    PackCrafter ..> Formula
+    PackFuel ..> FuelRule
+```
+
+Notice that `CraftPlanner` is handed a function that returns formulas for an item (`RecipeBook.formulasFor`), so core never reads the server's recipes itself.
+
+Code: [CraftErrand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CraftErrand.java), [SmeltErrand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/SmeltErrand.java), [RecipeBook](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/RecipeBook.java), [PackCrafter](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/PackCrafter.java), [PackFuel](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/PackFuel.java), [CraftPlanner](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/CraftPlanner.java), [CraftPlan](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/CraftPlan.java), [Formula](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/Formula.java), [Smelting](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/Smelting.java), [FuelRule](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/FuelRule.java).
+
+### 2.7 Gathering wood and crops
+
+`GatherWood` and `HarvestCrops` are errands that work near the owner (`WorkArea`: a search range of 16 blocks, and a far sight of 48 blocks that is used only to tell the owner where the nearest tree is when none is in range). Each has a step loop. `GatherWood` goes SEEK, APPROACH, WORK, COLLECT. It builds its own helpers: `TreeHands` (the hand on the block), `ThroughLeaves` (walking among leaves), `TreeDrops` (what fell), `Felling` (what to do at the trunk) and `Pickup` (what it picked up). `HarvestCrops` works on one plot at a time and replants.
+
+In SEEK, `GatherWood` takes the nearest tree and asks `TreeChoice` before it walks there. It takes a tree whole or not at all. `TreeChoice` leaves a tree standing, in this order, when a player has put something on it (`PlayerFixtures`: torch, lantern, sign, ladder, bee nest, beehive, item frame), when its trunk is tall enough to be kept (`KeptTrees` in core: 7 logs or more), and when it has a log that cannot be cut from the ground, such as a high branch. The owner is told why, once. With no tree it may take in range, the owner is also told where the nearest one it could take is, if it sees one within the far sight, using `Compass` and `Article`. At the stump `Felling` waits up to a minute (`SAPLING_WAIT_TICKS`) for a sapling to drop from leaves it cannot reach. `Tree` also gives the trunk height, the number of logs reachable from the ground, and the owner's word for the kind of tree, and it reads only loaded chunks.
+
+Status: Tested headless (server checks and unit tests). Seen in a client on a played world on 2026-12-05: whole-tree felling and replanting, a tree with a player's fixture left, a tall tree kept, and the nearest-tree line.
+
+Wood:
+
+```mermaid
+classDiagram
+    class GatherWood {
+        +name() String
+        +tick(Worker) boolean
+        +pause(Worker) void
+    }
+    class Pickup {
+        +tick(Worker) void
+        +taken(Predicate) int
+    }
+    class TreeHands {
+        +start(Worker, Block, boolean) void
+        +hit(Worker) void
+    }
+    class ThroughLeaves
+    class TreeDrops {
+        +fetch(Worker, Tree) boolean
+    }
+    class Felling {
+        +tick(Worker, Tree) Next
+        +newTree() void
+    }
+    class Tree {
+        <<record>>
+        +nearest(Location, Location, double, Set) Tree
+        +logsInReachFromGround(double) int
+        +trunkHeight() int
+        +kindForOwner() String
+    }
+    class TreeChoice {
+        +refusal(Tree, double) Refusal
+    }
+    class PlayerFixtures {
+        +firstOn(Tree) String
+    }
+    class KeptTrees {
+        +isKept(int) boolean
+    }
+    class Article {
+        +of(String) String
+    }
+    class Compass {
+        +way(double, double) String
+    }
+    class WalkToSpot
+    class GatherStop
+    class WorkArea {
+        +SEARCH_RANGE double
+        +FAR_SIGHT double
+        +ownerIsFar(Worker) boolean
+    }
+    class Planting {
+        +plant(Worker, Block, Material, BlockData) Result
+    }
+    class BlockBreaker {
+        +start(Worker, Block) Result
+        +tick(Worker) Result
+    }
+    class NearbyDrops
+    class Reach {
+        +covers(eye, block) boolean
+        +coversFromAnywhereWithin(radius, eye, block) boolean
+    }
+    class Plural
+    GatherWood *-- Pickup
+    GatherWood *-- TreeHands
+    GatherWood *-- ThroughLeaves
+    GatherWood *-- TreeDrops
+    GatherWood *-- Felling
+    GatherWood --> Tree
+    GatherWood *-- WalkToSpot
+    GatherWood *-- GatherStop
+    GatherWood ..> WorkArea
+    GatherWood ..> Planting
+    GatherWood ..> Plural
+    GatherWood ..> TreeChoice
+    GatherWood ..> Compass
+    GatherWood ..> Article
+    TreeChoice ..> PlayerFixtures
+    TreeChoice ..> KeptTrees
+    TreeChoice ..> Article
+    TreeChoice ..> Plural
+    TreeChoice ..> Tree
+    PlayerFixtures ..> Tree
+    Felling --> TreeHands
+    Felling --> TreeDrops
+    Felling ..> Tree
+    TreeDrops --> TreeHands
+    TreeDrops --> ThroughLeaves
+    TreeDrops *-- NearbyDrops
+    TreeDrops ..> Pickup
+    ThroughLeaves --> TreeHands
+    TreeHands *-- BlockBreaker
+    TreeHands --> Tree
+    TreeHands ..> Reach
+    Tree ..> Reach
+    NearbyDrops ..> Pickup
+```
+
+Notice that `GatherWood` creates every helper itself and passes `TreeHands` to the three that need it, so one hand is shared by walking, felling and fetching. The choice of tree is made once, in `TreeChoice`, before the walk.
+
+Crops and the shared hand:
+
+```mermaid
+classDiagram
+    class HarvestCrops {
+        +name() String
+        +tick(Worker) boolean
+        +pause(Worker) void
+    }
+    class Crops {
+        +nearestRipe(Location, Location, double, Set) Block
+        +isRipe(Block) boolean
+        +seedFor(Material) Material
+    }
+    class Planting
+    class BlockBreaker {
+        +isBusy() boolean
+        +start(Worker, Block) Result
+        +tick(Worker) Result
+    }
+    class ToolHand {
+        +hold(Worker, ItemStack) void
+        +putAway(Worker) void
+    }
+    class Toolbelt {
+        +bestFor(CompanionPack, Block) ItemStack
+        +wear(Worker, ItemStack, float) void
+    }
+    class BlockChanges {
+        +allowed(Mannequin, Block, BlockData) boolean
+    }
+    class BreakTime {
+        +damagePerTick(hardness, toolSpeed, flags) float
+        +ticks(float) int
+    }
+    class HungerExertion {
+        <<enumeration>>
+    }
+    class Pickup
+    class NearbyDrops
+    class WalkToSpot
+    class GatherStop
+    class WorkArea
+    HarvestCrops *-- BlockBreaker
+    HarvestCrops *-- Pickup
+    HarvestCrops *-- NearbyDrops
+    HarvestCrops *-- WalkToSpot
+    HarvestCrops *-- GatherStop
+    HarvestCrops ..> Crops
+    HarvestCrops ..> Planting
+    HarvestCrops ..> Toolbelt
+    HarvestCrops ..> WorkArea
+    BlockBreaker *-- ToolHand
+    BlockBreaker ..> BreakTime
+    BlockBreaker ..> Toolbelt
+    BlockBreaker ..> BlockChanges
+    BlockBreaker ..> HungerExertion
+    Planting ..> BlockChanges
+    NearbyDrops ..> Pickup
+    Pickup ..> Toolbelt
+```
+
+Notice that `BlockBreaker` is the one place where a block is broken: it asks core `BreakTime` how long it takes, asks `BlockChanges` whether it is allowed, and charges hunger.
+
+Code: [GatherWood](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/GatherWood.java), [HarvestCrops](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/HarvestCrops.java), [Felling](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Felling.java), [Tree](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Tree.java), [TreeChoice](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/TreeChoice.java), [PlayerFixtures](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/PlayerFixtures.java), [TreeHands](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/TreeHands.java), [TreeDrops](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/TreeDrops.java), [BlockBreaker](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/BlockBreaker.java), [Pickup](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Pickup.java), [NearbyDrops](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/NearbyDrops.java), [Planting](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Planting.java), [Crops](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Crops.java), [WorkArea](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/WorkArea.java), [Reach](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/Reach.java), [KeptTrees](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/KeptTrees.java), [BreakTime](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/BreakTime.java).
+
+### 2.8 Hunger
+
+The hunger rules are in core and follow the game's rules for a player: `Hunger` holds food level, saturation and exhaustion and has a `tick`. `HungerRules` holds the constants, `HungerExertion` the cost of each action, `HungerDifficulty` the starvation limit per difficulty, `HungerAppetite` when to eat. The paper side feeds the rules: `HungerUpkeep` charges the body's movement, jumps and hits and applies healing and starvation to its health. `Meal` eats from the pack. `CompanionPack.showHunger` draws the food level into the pack screen.
+
+```mermaid
+classDiagram
+    class Hunger {
+        +foodLevel() int
+        +exert(HungerExertion) void
+        +eat(int, float) void
+        +tick(HungerDifficulty, boolean, float, float) HealthChange
+    }
+    class HungerRules {
+        +MAX_FOOD int
+        +SPRINT_LEVEL int
+    }
+    class HungerExertion {
+        <<enumeration>>
+    }
+    class HungerDifficulty {
+        <<enumeration>>
+    }
+    class HungerAppetite {
+        +wantsFood(int, int, boolean) boolean
+        +wantsMedicine(float, float, boolean) boolean
+    }
+    class HungerUpkeep {
+        +tick(Mannequin, FollowSteering) void
+        +chargeHit(Mannequin) void
+        +describe(Hunger, Mannequin) String
+    }
+    class Meal {
+        +tick(Mannequin) void
+        +interrupt(Mannequin) void
+        +isEating() boolean
+    }
+    class HealthWatch
+    class HungerCommand
+    class Subcommand {
+        <<interface>>
+    }
+    class CompanionPack
+    class FollowSteering
+    class DemoCompanion
+    Hunger ..> HungerRules
+    Hunger ..> HungerExertion
+    Hunger ..> HungerDifficulty
+    HungerAppetite ..> HungerRules
+    HungerUpkeep --> Hunger
+    HungerUpkeep ..> HungerDifficulty
+    HungerUpkeep ..> HungerExertion
+    HungerUpkeep ..> HungerRules
+    HungerUpkeep ..> FollowSteering
+    Meal --> Hunger
+    Meal --> CompanionPack
+    Meal ..> HungerAppetite
+    HealthWatch --> HungerUpkeep
+    Subcommand <|.. HungerCommand
+    HungerCommand ..> Hunger
+    HungerCommand ..> HungerUpkeep
+    CompanionPack ..> HungerRules
+    DemoCompanion *-- Hunger
+    DemoCompanion *-- HungerUpkeep
+    DemoCompanion *-- Meal
+    DemoCompanion *-- HealthWatch
+    DemoCompanion *-- CompanionPack
+    DemoCompanion *-- FollowSteering
+```
+
+Notice that `Hunger` knows nothing about Minecraft: `HungerUpkeep` maps the world's difficulty to `HungerDifficulty` and applies the returned health change to the body.
+
+Code: [Hunger](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/Hunger.java), [HungerRules](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/HungerRules.java), [HungerExertion](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/HungerExertion.java), [HungerDifficulty](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/HungerDifficulty.java), [HungerAppetite](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/HungerAppetite.java), [HungerUpkeep](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/HungerUpkeep.java), [Meal](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Meal.java), [HungerCommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/HungerCommand.java).
+
+### 2.9 Commands
+
+`CompanionCommand` is the `/companion` executor. It handles the body commands itself (follow, hold, come, swing, pose, skin, kit, pack, trade, mob) and the commands for the backlog (backlog, resume, drop), which `DemoCompanion` passes on to `Workload`. `fresh` asks the roster to end the companion and give the player a new one; it takes an operator, like `mob`. Until the companion has a body (`hasArrived()` is false) every command but `fresh` is answered with the wait, which is `Arrival.WAITING`. Each behaviour brings its own command as a `Subcommand` in a file of its own: hunger, craft, smelt, gather. `CompanionCommand` keeps them in a map, shows their usage in the help, and offers their options for tab completion.
+
+```mermaid
+classDiagram
+    class CompanionCommand {
+        +onCommand(sender, command, label, args) boolean
+        +onTabComplete(sender, command, alias, args) List
+    }
+    class TabExecutor {
+        <<interface>>
+    }
+    class Subcommand {
+        <<interface>>
+        +usage() String
+        +run(Player, DemoCompanion, List) void
+        +options() List
+    }
+    class HungerCommand
+    class CraftCommand
+    class SmeltCommand
+    class GatherCommand
+    class ItemWords {
+        <<record>>
+        +read(Player, List, int, String) ItemWords
+    }
+    class CompanionRoster {
+        <<interface>>
+    }
+    class RequestScreens
+    class DemoCompanion
+    class Arrival
+    class GatherWood
+    class HarvestCrops
+    class CraftErrand
+    class SmeltErrand
+    TabExecutor <|.. CompanionCommand
+    CompanionCommand ..> Arrival
+    CompanionCommand --> CompanionRoster
+    CompanionCommand --> RequestScreens
+    CompanionCommand --> Subcommand
+    CompanionCommand ..> DemoCompanion
+    CompanionCommand ..> HungerCommand
+    CompanionCommand ..> CraftCommand
+    CompanionCommand ..> SmeltCommand
+    CompanionCommand ..> GatherCommand
+    Subcommand <|.. HungerCommand
+    Subcommand <|.. CraftCommand
+    Subcommand <|.. SmeltCommand
+    Subcommand <|.. GatherCommand
+    Subcommand ..> DemoCompanion
+    CraftCommand ..> ItemWords
+    CraftCommand ..> CraftErrand
+    SmeltCommand ..> ItemWords
+    SmeltCommand ..> SmeltErrand
+    GatherCommand ..> GatherWood
+    GatherCommand ..> HarvestCrops
+```
+
+Notice that a new behaviour adds one `Subcommand` class and one entry in `CompanionCommand`'s map, and the command class itself does not change shape.
+
+Code: [CompanionCommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CompanionCommand.java), [Subcommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Subcommand.java), [CraftCommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CraftCommand.java), [SmeltCommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/SmeltCommand.java), [GatherCommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/GatherCommand.java), [HungerCommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/HungerCommand.java), [ItemWords](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/ItemWords.java).
+
+### 2.10 The headless check harness
+
+The harness lives in `src/headless`. It is compiled after main and holds the plugin entry point. `SpikePlugin` reads the system property `hallonia.spike.mode`. In `demo` mode it registers `ShieldRule` and starts `DemoMode`. In `checks` mode it registers `ShieldRule`, builds a `SpikeRun` over `Checks.all()` and runs it every tick. `SpikeRun` gives each `Check` its own `Arena`, runs all of them at once, writes `spike-results.tsv` and stops the server. A Gradle task (`headlessChecks`) then compares the results with `expected-results.tsv`.
+
+```mermaid
+classDiagram
+    class SpikePlugin {
+        +onEnable() void
+        +onDisable() void
+    }
+    class JavaPlugin
+    class SpikeRun {
+        +tick() void
+    }
+    class Check {
+        <<interface>>
+        +id() String
+        +claim() String
+        +start(Arena) void
+        +tick(Arena, int) Outcome
+    }
+    class Checks {
+        +all() List~Check~
+    }
+    class Arena {
+        +build() void
+        +cleanup() void
+    }
+    class DemoMode
+    class ShieldRule
+    class CraftChecks
+    class GatherChecks
+    class DemoChecks
+    class TriageChecks
+    class ArrivalChecks
+    JavaPlugin <|-- SpikePlugin
+    SpikePlugin ..> SpikeRun
+    SpikePlugin ..> Checks
+    SpikePlugin *-- DemoMode
+    SpikePlugin ..> ShieldRule
+    SpikeRun o-- Check
+    SpikeRun *-- Arena
+    Checks ..> Check
+    Checks ..> CraftChecks
+    Checks ..> GatherChecks
+    Checks ..> DemoChecks
+    Checks ..> TriageChecks
+    Checks ..> ArrivalChecks
+```
+
+Notice that `Checks.all()` is the one registry: each group class adds its checks there, in the order each gets its arena.
+
+Checks that need a companion run it beside scripted stand-ins, so no player has to be online:
+
+```mermaid
+classDiagram
+    class Check {
+        <<interface>>
+    }
+    class ScriptedCompanionCheck {
+        <<abstract>>
+        +startCompanion(Arena, double, double) void
+        +observe(Arena, int, List) Outcome
+    }
+    class StandInOwner {
+        +moveTo(Location) void
+        +lieIn(Block) void
+        +told() List
+    }
+    class StandInPlayer {
+        +asPlayer() Player
+    }
+    class Owner {
+        <<interface>>
+    }
+    class DemoCompanion
+    class CraftChecks
+    class GatherChecks
+    class DemoChecks
+    class TriageChecks
+    class ArrivalChecks
+    Check <|.. ScriptedCompanionCheck
+    Owner <|.. StandInOwner
+    ScriptedCompanionCheck *-- StandInOwner
+    ScriptedCompanionCheck *-- DemoCompanion
+    CraftChecks ..> ScriptedCompanionCheck
+    GatherChecks ..> ScriptedCompanionCheck
+    DemoChecks ..> ScriptedCompanionCheck
+    TriageChecks ..> ScriptedCompanionCheck
+    TriageChecks ..> GatherChecks
+    ArrivalChecks ..> ScriptedCompanionCheck
+    DemoChecks ..> StandInPlayer
+```
+
+The check groups are drawn as depending on `ScriptedCompanionCheck` because their private nested check classes extend it; the outer classes do not. Notice that `StandInOwner` implements the production `Owner` interface, which is why `DemoCompanion` runs unchanged under test.
+
+The other check groups, each a class with a static `all()` that `Checks.all()` adds:
+
+| Group | What it checks (read from the names of its checks) | File |
+|---|---|---|
+| `TargetingChecks` | how mobs pick the companion as a target | [TargetingChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/TargetingChecks.java) |
+| `MovementChecks` | walking, obstacles, knockback | [MovementChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/MovementChecks.java) |
+| `CombatChecks` | damage and retaliation, attack attribute, armour | [CombatChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/CombatChecks.java) |
+| `DemoBodyChecks` | swing, pose, screens, follow over a wall, the worn pack row | [DemoBodyChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/DemoBodyChecks.java) |
+| `ItemUseChecks` | shield and eating | [ItemUseChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/ItemUseChecks.java) |
+| `PluginRuleChecks` | the plugin's own rules: meal, sleep spot, slime touch | [PluginRuleChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/PluginRuleChecks.java) |
+| `DemoChecks` | fight, sleep, safe return, pose, errand runs | [DemoChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/DemoChecks.java) |
+| `HungerChecks` | hunger scenarios | [HungerChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/HungerChecks.java) |
+| `CraftChecks` | crafting, smelting, fuel order, the request menu | [CraftChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/CraftChecks.java) |
+| `GatherChecks` | gathering wood and crops | [GatherChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/GatherChecks.java) |
+| `TriageChecks` | order triage and the backlog: seven checks, built in the arena (conjured by command in the headless arena) | [TriageChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/TriageChecks.java) |
+| `ArrivalChecks` | arrival on ground: `JoinsOnGroundUnderHoveringOwner`, `ReturnsOnGroundAfterKill` (both on a base class `HoveringOwner`) and `WaitsForGround` | [ArrivalChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/ArrivalChecks.java) |
+
+Other files: [Check](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/Check.java), [Checks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/Checks.java), [SpikeRun](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/SpikeRun.java), [Arena](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/Arena.java), [SpikePlugin](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/SpikePlugin.java), [ScriptedCompanionCheck](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/ScriptedCompanionCheck.java), [StandInOwner](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/StandInOwner.java), [StandInPlayer](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/StandInPlayer.java).
+
+The unit tests of core are separate: plain JUnit tests under [core/src/test](../spikes/body-paper/core/src/test/java/dev/hallonia/spike/core), run by `gradlew check` with no server.
+
+### 2.11 The NeoForge spike
+
+The NeoForge spike proves the companion body claims on a headless NeoForge server. It is a mod (`SpikeMod`) that runs `Checks.all()` through a `SpikeRun` on a server tick event. It has its own copies of `Check`, `SpikeRun` and `Arena`, written against Minecraft's own types. Decision 0002 records why they are copied and not shared. It does not use core or the Paper adapter.
+
+```mermaid
+classDiagram
+    class SpikeMod {
+        +SpikeMod(IEventBus)
+    }
+    class SpikeRun {
+        +tick() void
+    }
+    class Checks {
+        +all() List~Check~
+    }
+    class Check {
+        <<interface>>
+        +id() String
+        +claim() String
+        +tick(Arena, int) Outcome
+    }
+    class Arena
+    SpikeMod *-- SpikeRun
+    SpikeMod ..> Checks
+    SpikeRun ..> Check
+    SpikeRun ..> Arena
+    Checks ..> Check
+```
+
+Notice that the structure copies the Paper harness (`SpikeMod` plays the part of `SpikePlugin`), but the NeoForge spike holds checks only, with no companion behaviours.
+
+Code: [SpikeMod](../spikes/body-neoforge/src/main/java/dev/hallonia/spike/SpikeMod.java), [SpikeRun](../spikes/body-neoforge/src/main/java/dev/hallonia/spike/SpikeRun.java), [Checks](../spikes/body-neoforge/src/main/java/dev/hallonia/spike/Checks.java), [Check](../spikes/body-neoforge/src/main/java/dev/hallonia/spike/Check.java), [Arena](../spikes/body-neoforge/src/main/java/dev/hallonia/spike/Arena.java).
+
+### Small helpers
+
+Classes that sit in no diagram of their own, or are used by many:
+
+| Class | Where | What it does |
+|---|---|---|
+| [Plural](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/Plural.java) | core | "1 log", "2 logs" for chat lines (used by `GatherWood`, `HarvestCrops`, `TreeChoice`, `TriageLines`) |
+| [Article](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/Article.java) | core | puts "a" or "an" in front of a noun for chat lines (used by `GatherWood`, `TreeChoice`) |
+| [Compass](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/Compass.java) | core | the way from one place to another as one of eight compass words (used by `GatherWood`, `TriageLines`) |
+| [Items](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Items.java) | paper | item and material ids, `Stock` of a slot array |
+| [Skins](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Skins.java) | paper | built-in and player skins for the body |
+| [Workplaces](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Workplaces.java) | paper | finds the nearest crafting table or furnace, and the middle of a block |
+| [BlockChanges](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/BlockChanges.java) | paper | asks whether a block may be changed |
+| [ItemWords](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/ItemWords.java) | paper | an item name and a count read from a command |
+
+## 3. One flow end to end: gather wood, up to the companion's report
+
+A player types `/companion gather wood 8`. The command finds `GatherCommand` in its map, which starts a `GatherWood` errand. From then on the server's per-tick timer drives it through `DemoMode.tick()`, until the count is reached and the errand reports to the owner.
+
+```mermaid
+sequenceDiagram
+    participant Player
+    participant CC as CompanionCommand
+    participant GC as GatherCommand
+    participant DC as DemoCompanion
+    participant W as Workload
+    participant CE as CurrentErrand
+    participant DM as DemoMode
+    participant GW as GatherWood
+    participant F as Felling
+    participant TH as TreeHands
+    participant GS as GatherStop
+    participant Owner
+    Player->>CC: /companion gather wood 8
+    CC->>CC: onCommand then runBehaviourCommand
+    CC->>GC: run(player, companion, words)
+    GC->>GW: new GatherWood(count)
+    GC->>DC: start(errand)
+    DC->>W: schedule(newErrand, worker)
+    W->>CE: start(newErrand, worker)
+    CE->>GW: name()
+    GC->>Player: sendMessage "Ranger will gather 8 logs"
+    loop every server tick
+        DM->>DC: tick() through TickGuard
+        DC->>DC: restOrFollow()
+        DC->>W: work(worker)
+        W->>CE: work(worker)
+        CE->>GW: tick(worker)
+        GW->>GW: pickup.tick, then WorkArea.ownerIsFar
+        alt owner too far, or no tree in range when seeking
+            GW->>GS: report(worker, putAway, reason, tallyForLog, tallyForOwner)
+            GS->>Owner: tell("Ranger has stopped gathering wood ...")
+            GS-->>GW: false
+            GW-->>CE: false
+            CE->>CE: say "errand finished: gather wood"
+        else seek, approach, work or collect
+            GW->>GW: when seeking, TreeChoice.refusal(tree, eyeHeight) before it walks
+            GW->>F: tick(worker, tree)
+            F->>TH: start(worker, log, true) or hit(worker)
+            opt count reached
+                GW->>GS: report(worker, putAway, reason, tallyForLog, tallyForOwner)
+                GS-->>GW: false
+                GW-->>CE: false
+            end
+        end
+    end
+```
+
+Notice that `CurrentErrand.work` drops the errand when `tick` returns false, and that `GatherStop.report` always returns false, so reporting is what ends the errand.
+
+Methods and lines, from the code:
+
+| Step | Method | File |
+|---|---|---|
+| Command is looked up | `CompanionCommand.runBehaviourCommand` calls `subcommand.run` | [CompanionCommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CompanionCommand.java) |
+| Errand is started | `GatherCommand.run` calls `companion.start(new GatherWood(count))` | [GatherCommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/GatherCommand.java) |
+| Errand is weighed and held | `DemoCompanion.start` calls `Workload.schedule`, which asks `Triage` and, for a free hand, calls `CurrentErrand.start` | [DemoCompanion](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/DemoCompanion.java), [Workload](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Workload.java), [CurrentErrand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CurrentErrand.java) |
+| Per tick | `DemoMode.tick` calls `tickGuard.tick(ownerId, companion::tick)` | [DemoMode](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/DemoMode.java) |
+| Per tick | `SpikePlugin.startDemo` schedules `demo::tick` every tick | [SpikePlugin](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/SpikePlugin.java) |
+| Tree choice | `GatherWood.seek` calls `TreeChoice.refusal` before it walks to a tree | [TreeChoice](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/TreeChoice.java) |
+| Work step | `GatherWood.tick` switches on SEEK, APPROACH, WORK, COLLECT | [GatherWood](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/GatherWood.java) |
+| At the trunk | `Felling.tick` calls `TreeHands.start` or `hit` | [Felling](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Felling.java), [TreeHands](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/TreeHands.java) |
+| Report | `GatherWood.stop` calls `GatherStop.report` | [GatherStop](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/GatherStop.java) |
+
+## 4. Platform differences
+
+Every place where Paper and NeoForge differ carries a tag in the comment beside the code, in both spikes. The tags are written to be collected by a script.
+
+```
+@platform.paper <topic>: what the Paper adapter does or needs
+@platform.neoforge <topic>: what the NeoForge adapter does or needs
+@platform.both <topic>: a game behaviour that both adapters have to handle
+```
+
+Rules, from the [Paper spike README](../spikes/body-paper/README.md#platform-notes-in-the-code):
+
+- The topic is lower-case words joined by hyphens, for example `shield-block`. The Paper note and the NeoForge note for one difference use the same topic. That pairs them.
+- A tag sits beside the code that does the thing. Where only one platform has that code so far, both tags go beside it.
+- Each note ends with how far it is proven: Tested, Seen in a client, Read from code, Untested, or Not built.
+- A change that adds or alters a difference updates its tags in the same commit.
+
+The script [platform_notes.py](../spikes/platform_notes.py) collects the tags and reports a topic that has a note for only one platform. It exits 1 on a malformed tag or a one-sided topic, and CI runs it. Run it as the README says:
+
+```
+python spikes/platform_notes.py spikes/body-paper/src spikes/body-paper/core/src spikes/body-neoforge/src > platform-notes.md
+```
+
+Where the tags are on main (each cell is the number of lines in the file that carry an `@platform` tag; examples are topics seen in those files):
+
+| File | Tagged lines | Example topics |
+|---|---|---|
+| `CompanionBody`, `Companions` | 3, 2 | `attack-attribute`, `not-saved`, `companion-tag` |
+| `StandingPlace`, `PlayerFixtures` | 2, 2 | `standing-place`, `tree-fixtures` (NeoForge: Not built for both) |
+| `FollowSteering`, `Walker`, `Posture`, `Sleep` | 4, 1, 2, 3 | `jump-when-blocked`, `turn`, `sprint`, `walk`, `pose`, `sleep` |
+| `ShieldArm`, `ShieldRule` | 3, 2 | `shield-raise`, `shield-wear`, `shield-block` |
+| `HuntCompanionGoal`, `MobHunting`, `CubeMobTouch` | 1, 4, 3 | `mob-targeting`, `mob-enters-world`, `brain-mobs`, `slime-touch` |
+| `DemoCompanion` | 2 | `arm-swing` |
+| `Fight` | 2 | `strike` |
+| `Pickup` | 5 | `item-pickup`, `item-thrower` |
+| `BlockBreaker`, `BlockChanges`, `Crops`, `Planting`, `Tree`, `Workplaces` | 7, 2, 2, 4, 4, 2 | `tree-search`, `tree-sight` (Tree; NeoForge: Not built), see the tags in each file |
+| `HungerUpkeep`, `Meal`, `PackCrafter`, `PackFuel` | 14, 7, 2, 2 | see the tags in each file |
+| `CompanionPack`, `PlayerOwner`, `RecipeBook`, `RequestMenu`, `RequestScreens`, `Skins`, `SmeltErrand`, `Toolbelt` | 8, 2, 2, 2, 4, 2, 3, 5 | see the tags in each file |
+| `SpikePlugin`, `SpikeRun`, `StandInPlayer` (paper headless) | 1, 2, 2 | `per-tick`, `headless-freeze`, `stand-in-player` |
+| `SpikeMod`, `Checks` (NeoForge) | 2, 7 | `attack-attribute`, `per-tick` |
+
+Core has no `@platform` tag: it holds no game class, so it has nothing that differs. At 194f121 the script reported 62 topics and 123 notes, none one-sided. On main at bb5fa51 a count of the tagged lines gives 129 in the two spikes, six more, from `StandingPlace`, `PlayerFixtures` and `Tree`; the script was not re-run for this page, so its topic count at bb5fa51 is Not verified.
+

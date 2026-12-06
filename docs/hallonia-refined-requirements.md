@@ -1,6 +1,14 @@
 # Project Hallonia: Refined Requirements
 
 **Date:** 2 December 2026
+
+**Note (2026-12-05):** owner decisions 14 to 21 of 2026-12-03 are in the [V1 proposal](v1-companion-proposal.md), section 11. They change G-03, O-10, X-04, C-01 and P-04, and add the V3 player whitelist. The proposal is still a draft for the owner's review, and its section 11 applies only if the proposal is accepted. Until that acceptance is recorded, this document stays authoritative; section 11 shows the intended changes.
+
+**Open conflicts** (stated, not resolved; for the owner):
+
+- AI-09 and section 7.1 say "whether a plugin can pre-approve its own tools was not verified". The proposal, section 5.1, says a plugin cannot approve its own tools. Open.
+- "V2" means the mode roadmap here (section 9). In the proposal it means the behaviour version: crafting, gathering and hunger (decision 8, section 4.1). Open.
+
 **Purpose of this file:** a self-contained handover of everything decided, proposed, verified and still open for Hallonia, so a fresh session can build the project management structure (epics, features, user stories, work items) from it.
 
 ## How to read this file
@@ -99,7 +107,7 @@ The modes are modelled on Guild Wars.
 | ID | Requirement | Status |
 |---|---|---|
 | B-01 | Minion and Cohort bots are NPCs that live inside the server. They are not Minecraft accounts and not network clients. | Confirmed |
-| B-02 | Bots are player-shaped and use Minecraft's built-in default skins in V1 to V3. Custom skins come in V4. | Confirmed (at risk, see section 6) |
+| B-02 | Bots are player-shaped and use Minecraft's built-in default skins in V1 to V3. Custom skins come in V4. | Confirmed. Nine built-in skins (`Skins.BUILT_IN`) are built. The default skin, "sunny", was seen in a client on 2026-12-03 (manual case APP-01). Changing skin (APP-02) is not run yet. |
 | B-03 | Bots follow the rules of ordinary NPCs, with adjustments suited to their role. | Confirmed |
 | B-04 | Bots carry custom items suited to their role. | Confirmed |
 | B-05 | Bots walk, follow, hold a position, guard and fight hostile mobs without an AI call. They keep working when the AI is slow or the owner's allowance has run out. | Proposed |
@@ -259,12 +267,12 @@ An earlier assumption was that in-server bots get movement and combat from the g
 
 | # | Option | For | Against |
 |---|---|---|---|
-| 1 | Mannequin, with Hallonia's own movement and combat logic in the shared core | Public tools only. Same logic on both platforms. | The most new code. Untested whether it animates walking or whether hostile mobs attack it. |
+| 1 | Mannequin, with Hallonia's own movement and combat logic in the shared core | Public tools only. Same logic on both platforms. | The most new code. Tested headless on both platforms: hostile mobs target it (14 goal-based mob types) and it fights back. Legs seen moving in a client; smoothness not yet judged. |
 | 2 | A hidden ordinary mob does the walking and fighting, with the mannequin kept on top of it | Reuses the game's pathfinding. | A workaround. Untested. |
 | 3 | Game internals, as Citizens does | Proven on Paper. | A rebuild for every Minecraft release on both platforms. No NeoForge equivalent found. |
 | 4 | Not player-shaped in V1: an ordinary mob with a name tag | Movement and combat work immediately on both platforms. | Changes the confirmed default-skins requirement (B-02). |
 
-**Recommendation (Proposed):** test options 1 and 2 in the proof epic, keep option 4 as the fallback, and avoid option 3 for V1.
+**Recommendation (Proposed):** option 1, now built and tested in the proof epic. Option 2 was rejected (proposal section 6.2, option D) and is not planned. Keep option 4 as the fallback, and avoid option 3 for V1.
 
 ## 7. Verified constraints and evidence
 
@@ -340,7 +348,7 @@ The official Paper, NeoForge and Minecraft sites were blocked from the planning 
 
 ## 8. Unverified items and risks
 
-- Whether the mannequin animates walking, and whether hostile mobs attack it.
+- ~~Whether the mannequin animates walking, and whether hostile mobs attack it.~~ Resolved: see section 6.
 - The full Minecraft EULA and usage guidelines.
 - Copilot's current capabilities and billing.
 - Plain `http://` connections to a remote tool server in either app.
@@ -349,7 +357,7 @@ The official Paper, NeoForge and Minecraft sites were blocked from the planning 
 - Long play sessions against "ordinary, individual usage" limits. The rule that bots leave when the owner logs out reduces this risk.
 - Decisions take seconds. They suit orders, not reactions.
 - Minecraft ships several releases a year, so both adapters need regular updates.
-- No requirement has been tested in a running game yet.
+- ~~No requirement has been tested in a running game yet.~~ Resolved: see section 6.
 
 ## 9. Version roadmap
 
@@ -370,7 +378,7 @@ All Proposed. The owner has not confirmed this list.
 
 | # | Epic | Contents |
 |---|---|---|
-| 0 | **Proof of direction** | Two proofs that gate the rest. (1) An AI app drives a bot through the wait-for-event loop, in Claude Code and in Codex. (2) A player-shaped bot walks, follows and fights on both Paper and NeoForge, visible to unmodded players. First spike: body options 1 and 2 from section 6. |
+| 0 | **Proof of direction** | Two proofs that gate the rest. (1) An AI app drives a bot through the wait-for-event loop, in Claude Code and in Codex. (2) A player-shaped bot walks, follows and fights on both Paper and NeoForge, visible to unmodded players. First spike: body option 1 from section 6, done on Paper (see the V1 proposal); option 2 was rejected. |
 | 1 | **Game-side core and platforms** | Shared Java core. Paper plugin. NeoForge server-only mod. Spike: pin the Minecraft version. Tests: server starts and core reports ready on each platform; an unmodded client can join; the same core test passes on both. |
 | 2 | **Tool endpoint** | The tool list. The wait-for-event tool. Each call tied to an owner. |
 | 3 | **Owner link** | In-game command and link code. Owner stored by permanent ID. Tests: the link survives a Minecraft name change; bots start only after the owner's verified join; bots leave on logout. |
@@ -440,6 +448,8 @@ All Confirmed unless marked.
 
 1. **Proof first:** does Epic 0 gate everything, so other epics are only detailed after it passes?
 2. **Bot body:** which options to test, and whether option 4 (not player-shaped) is an acceptable fallback.
+   - **Answered 2026-12-05:** option 4 is an acceptable fallback ("yes to both").
+   - How closely companions copy a player's rules is set in [decision 4](decisions/0004-mechanics-fidelity-by-what-a-player-sees.md).
 3. **The dashboard:** dropped entirely, or deferred to a later version?
 4. **V1 reach:** only the owner's own server, or shared servers too?
 5. **Which AI apps:** command-line and desktop coding apps only in V1?

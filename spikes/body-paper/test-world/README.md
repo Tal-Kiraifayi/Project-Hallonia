@@ -1,12 +1,14 @@
 # Standard test world
 
+**Retired as the test server's world.** In short, the owner retired the flat standard test world as the test server's world on 2026-12-05: "I don't want us to keep the old stripped down one any longer, now that we have a real world to test with." The test server now runs a copy of a played world: see the spike's [README](../README.md#how-to-run). What follows describes the flat world and the scripts that build it, which are kept until someone removes them.
+
 One world, built the same way every time, for testing a companion by hand: a town with a building and a villager for every profession, and a yard with the things the test cases use.
 
 The owner asked for it on 2026-12-04: "testing world should be standardized. Make sure the village has all profession building types and corresponding villagers like a larger village/town to allow better testing for interactive bugs."
 
 - **Built by:** `make-test-world.sh`, from the tables in `town_datapack.py`. Nothing is built by hand.
 - **Made of:** the game's own plains village buildings, placed by the game's own commands. No game files are in this repository.
-- **Checked by:** the same script, every time it builds. It fails if a profession has no building, no job block on its lot or no villager, if the town has no bell, bed or iron golem or fewer villagers than professions, if anything is missing from the yard, or if the console did not answer every question it was asked.
+- **Checked by:** the same script, every time it builds. It fails if a profession has no building, no job block on its lot or no villager, if the town has no bell, bed or iron golem or fewer villagers than professions, if anything is missing from the yard, or if the console did not answer every question it was asked. Each test's result is stored under a name of its own and read back by that name, so an answer cannot be taken for another test's.
 - **Not checked:** how it looks. Nobody has walked through it in a client yet.
 
 ## What the standard is
@@ -102,7 +104,8 @@ Which way each trades building faces is the game's choice too, but it is the sam
 | [town_datapack.py](town_datapack.py) | The tables: professions, buildings, lots, yard, paths. Writes the data pack. |
 | [make-test-world.sh](make-test-world.sh) | Moves an old world aside, writes the pack, starts the server once, types the build and check commands at its console, stops it |
 | [town_report.py](town_report.py) | Reads the log of that run and prints the report |
-| [test_town_report.py](test_town_report.py) | 11 tests of what the report passes and fails. `python test_town_report.py`, no server needed. |
+| [test_town_datapack.py](test_town_datapack.py) | 24 tests of the tables and of the pack they write. `python test_town_datapack.py`, no server needed. |
+| [test_town_report.py](test_town_report.py) | 13 tests of what the report passes and fails. `python test_town_report.py`, no server needed. |
 
 The data pack it writes holds one single-building pool for each profession (so that `/place jigsaw` can pick only that building), one structure (`hallonia:test_town`, the plains village with more street depth and reach), and three functions an operator can also run by hand: `hallonia:town/prepare`, `hallonia:town/build`, `hallonia:town/release`.
 
