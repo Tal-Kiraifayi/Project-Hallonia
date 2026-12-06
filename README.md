@@ -42,6 +42,7 @@ CI (`.github/workflows/checks.yml`) runs the build, the unit tests and the scrip
 - [Refined requirements](docs/hallonia-refined-requirements.md)
 - [V1 companion proposal](docs/v1-companion-proposal.md)
 - [Standards alignment](docs/standards-alignment.md)
+- [AI decision design (Proposed)](docs/ai-decision-design.md): which tier makes each bot decision (game code, curated tables, a cheaper model, a planner model), and how the tables are curated
 - [Decision records](docs/decisions/)
 - Manual test plans: [body](docs/manualTest_companionBody.md), [body, run 3](docs/manualTest_companionBody_run3.md), [hunger](docs/manualTest_companionHunger.md), [crafting](docs/manualTest_companionCrafting.md), [gathering](docs/manualTest_companionGathering.md), [V2 run 1](docs/manualTest_companionV2_run1.md)
 
