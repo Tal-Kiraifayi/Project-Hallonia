@@ -36,6 +36,14 @@ final class FollowSteering {
     private static final double NO_PROGRESS = 0.003;
     private static final int TICKS_BEFORE_BLOCKED = 5;
 
+    /** How the body picks each stride towards its target. */
+    private interface Pace {
+        WayRound.Stride towards(Location target, double stopDistance, boolean blocked);
+    }
+
+    /** The plain steering's pace: straight at the target, jumping whenever it makes no headway. */
+    private static final Pace STRAIGHT = (target, stopDistance, blocked) -> WayRound.Stride.straight(target, blocked);
+
     private final Mannequin mannequin;
     private final BooleanSupplier maySprint;
     private final WayRound wayRound;
@@ -59,15 +67,19 @@ final class FollowSteering {
 
     /** Returns false when the leader is in another world or too far to walk to. */
     boolean tick(Location leader) {
-        return steer(leader, STOP_DISTANCE, RESUME_DISTANCE, true);
+        return steer(leader, STOP_DISTANCE, RESUME_DISTANCE, wayRound::stride);
     }
 
-    /** Walks up to a target and faces it, stopping at the given distance. Used to close with an attacker. */
+    /**
+     * Walks up to a target and faces it, stopping at the given distance: to work at a block or a spot, to
+     * close with an attacker, to lie down. It walks straight, as before way-finding: going round on these walks
+     * changed what a gathering check found (an oak sapling left that it used to reach), so it is not used here.
+     */
     boolean closeIn(Location target, double stopDistance) {
-        return steer(target, stopDistance, stopDistance + CLOSE_IN_SLACK, false);
+        return steer(target, stopDistance, stopDistance + CLOSE_IN_SLACK, STRAIGHT);
     }
 
-    private boolean steer(Location leader, double stopDistance, double resumeDistance, boolean findsAWay) {
+    private boolean steer(Location leader, double stopDistance, double resumeDistance, Pace pace) {
         Location here = mannequin.getLocation();
         if (leader.getWorld() != here.getWorld() || horizontalDistance(here, leader) > OUT_OF_REACH_DISTANCE) {
             stop();
@@ -78,10 +90,7 @@ final class FollowSteering {
         if (walking) {
             walkingTicks++;
             boolean blocked = walkingTicks > TICKS_BEFORE_BLOCKED && horizontalDistance(here, lastPosition) < NO_PROGRESS;
-            WayRound.Stride stride = findsAWay
-                    ? wayRound.stride(leader, stopDistance, blocked)
-                    : WayRound.Stride.straight(leader, blocked);
-            take(stride, here, leader, distance);
+            take(pace.towards(leader, stopDistance, blocked), here, leader, distance);
         } else {
             wayRound.forget();
             mannequin.setRotation(yawTowards(here, leader), pitchTowards(here, leader));
