@@ -1,0 +1,102 @@
+package dev.hallonia.spike.core;
+
+import java.util.Optional;
+import java.util.OptionalDouble;
+
+/**
+ * Where one step takes a body from a cell, in one of the eight directions across: level, up by a jump, or down
+ * a drop it can take unhurt. Both the search and the steering ask this, so a step the steering jumps is a step
+ * the search would plan, and no other.
+ *
+ * <p>The game's own rules for a walking mob, read from the 26.1.2 source ({@code WalkNodeEvaluator}):
+ * <ul>
+ *   <li>Up: {@code findAcceptedNode} turns a neighbour away when its floor is more than
+ *       {@code getMobJumpHeight()} above the floor here, which is {@code DEFAULT_MOB_JUMP_HEIGHT}, 1.125, for a
+ *       mob with the default step height. A full block (1.0) is jumped; a fence or a wall (1.5) is not.</li>
+ *   <li>A jump needs room overhead: {@code getNeighbors} allows a jump only when the cell above the mob is
+ *       passable.</li>
+ *   <li>Down: {@code tryFindFirstGroundNodeBelow} looks no further down than {@code getMaxFallDistance()},
+ *       which is 3 for a mob with no target ({@code LivingEntity.getComfortableFallDistance(0)}).</li>
+ *   <li>No cutting corners: {@code isDiagonalValid} allows a diagonal only when both cells beside it are open
+ *       at this height.</li>
+ * </ul>
+ * Left out: a mob with a target may drop further when it has health to spare; this body never does.
+ */
+public final class Steps {
+    /** The game's jump height for a walking mob: {@code WalkNodeEvaluator.DEFAULT_MOB_JUMP_HEIGHT}. */
+    public static final double JUMP_HEIGHT = 1.125;
+    /** The game's default step height ({@code Attributes.STEP_HEIGHT}, 0.6): a rise walked up with no jump. */
+    public static final double STEP_HEIGHT = 0.6;
+    /** The game's safe drop for a mob with no target: {@code LivingEntity.getMaxFallDistance()}, 3. */
+    public static final int SAFE_DROP = 3;
+
+    /** The eight directions across, as (dx, dz): the four sides first, then the four corners. */
+    static final int[][] DIRECTIONS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}};
+
+    private Steps() {
+    }
+
+    /**
+     * The cell one step from {@code from} lands in, in the direction (dx, dz), each of -1, 0 or 1 and not both
+     * 0; empty if the body cannot take that step.
+     */
+    public static Optional<Cell> next(Terrain terrain, Cell from, int dx, int dz) {
+        double floorHere = floorOf(terrain, from);
+        boolean diagonal = dx != 0 && dz != 0;
+        if (diagonal && !cornerIsOpen(terrain, from, dx, dz, from.y())) {
+            return Optional.empty();
+        }
+        Cell level = from.offset(dx, 0, dz);
+        OptionalDouble levelFloor = terrain.standingHeight(level);
+        if (levelFloor.isPresent()) {
+            return canRiseTo(terrain, from, floorHere, levelFloor.getAsDouble()) ? Optional.of(level) : Optional.empty();
+        }
+        if (!terrain.hasRoom(level)) {
+            return jumpOnto(terrain, from, floorHere, level.above(), diagonal, dx, dz);
+        }
+        return dropFrom(terrain, level);
+    }
+
+    /** True if the step lands one block higher: the body has to jump it. */
+    public static boolean isClimb(Cell from, Cell to) {
+        return to.y() > from.y();
+    }
+
+    /** Where a body in this cell stands. A body that is where it cannot stand (half way up a jump) is taken to be on its floor. */
+    static double floorOf(Terrain terrain, Cell cell) {
+        return terrain.standingHeight(cell).orElse(cell.y());
+    }
+
+    private static boolean canRiseTo(Terrain terrain, Cell from, double floorHere, double floorThere) {
+        double rise = floorThere - floorHere;
+        return rise <= STEP_HEIGHT || (rise <= JUMP_HEIGHT && terrain.hasRoom(from.above()));
+    }
+
+    private static Optional<Cell> jumpOnto(Terrain terrain, Cell from, double floorHere, Cell up, boolean diagonal, int dx, int dz) {
+        if (!terrain.hasRoom(from.above()) || (diagonal && !cornerIsOpen(terrain, from, dx, dz, up.y()))) {
+            return Optional.empty();
+        }
+        OptionalDouble upFloor = terrain.standingHeight(up);
+        if (upFloor.isEmpty() || upFloor.getAsDouble() - floorHere > JUMP_HEIGHT) {
+            return Optional.empty();
+        }
+        return Optional.of(up);
+    }
+
+    private static Optional<Cell> dropFrom(Terrain terrain, Cell over) {
+        for (int depth = 1; depth <= SAFE_DROP; depth++) {
+            Cell below = over.offset(0, -depth, 0);
+            if (terrain.standingHeight(below).isPresent()) {
+                return Optional.of(below);
+            }
+            if (!terrain.hasRoom(below)) {
+                return Optional.empty();
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static boolean cornerIsOpen(Terrain terrain, Cell from, int dx, int dz, int y) {
+        return terrain.hasRoom(from.x() + dx, y, from.z()) && terrain.hasRoom(from.x(), y, from.z() + dz);
+    }
+}

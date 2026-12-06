@@ -1,0 +1,72 @@
+package dev.hallonia.spike.core;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
+/** Expectations: the game's numbers in {@link Steps} (jump 1.125, step 0.6, safe drop 3) and its corner rule. */
+class StepsTest {
+    private static final Cell HERE = new Cell(0, 1, 0);
+
+    @Test
+    void theGamesNumbers() {
+        assertEquals(1.125, Steps.JUMP_HEIGHT);
+        assertEquals(0.6, Steps.STEP_HEIGHT);
+        assertEquals(3, Steps.SAFE_DROP);
+    }
+
+    @Test
+    void aLevelStepStaysLevel() {
+        BlockWorld world = new BlockWorld().floor(-1, -1, 1, 1);
+        assertEquals(Optional.of(new Cell(1, 1, 0)), Steps.next(world, HERE, 1, 0));
+    }
+
+    @Test
+    void aBlockAheadIsAClimb() {
+        BlockWorld world = new BlockWorld().floor(-1, -1, 2, 1).solid(1, 1, 0);
+        Optional<Cell> ahead = Steps.next(world, HERE, 1, 0);
+        assertEquals(Optional.of(new Cell(1, 2, 0)), ahead);
+        assertTrue(Steps.isClimb(HERE, ahead.orElseThrow()));
+    }
+
+    @Test
+    void aFenceAheadIsNoStepAtAll() {
+        BlockWorld world = new BlockWorld().floor(-1, -1, 2, 1).block(1, 1, 0, BlockWorld.FENCE);
+        assertEquals(Optional.empty(), Steps.next(world, HERE, 1, 0));
+    }
+
+    @Test
+    void aWallTwoHighAheadIsNoStepAtAll() {
+        BlockWorld world = new BlockWorld().floor(-1, -1, 2, 1).wall(1, 0, 1, 0);
+        assertEquals(Optional.empty(), Steps.next(world, HERE, 1, 0));
+    }
+
+    @Test
+    void aLevelStepIsNoClimb() {
+        assertFalse(Steps.isClimb(HERE, new Cell(1, 1, 0)));
+        assertFalse(Steps.isClimb(HERE, new Cell(1, 0, 0)));
+    }
+
+    @Test
+    void aCornerIsNotCutPastABlockOnEitherSide() {
+        BlockWorld world = new BlockWorld().floor(-1, -1, 1, 1).wall(0, 1, 0, 1);
+        assertEquals(Optional.empty(), Steps.next(world, HERE, 1, 1));
+        assertEquals(Optional.of(new Cell(1, 1, -1)), Steps.next(world, HERE, 1, -1));
+    }
+
+    @Test
+    void aDropIsTakenToTheFirstFloorBelow() {
+        BlockWorld world = new BlockWorld().floor(-1, -1, 0, 1).fill(1, -2, -1, 1, -2, 1);
+        assertEquals(Optional.of(new Cell(1, -1, 0)), Steps.next(world, HERE, 1, 0));
+    }
+
+    @Test
+    void aBodyHalfWayUpAJumpIsTakenToBeOnItsFloor() {
+        BlockWorld world = new BlockWorld().floor(-1, -1, 2, 1).solid(1, 1, 0);
+        assertEquals(2.0, Steps.floorOf(world, new Cell(1, 2, 0)));
+        assertEquals(2.0, Steps.floorOf(world, new Cell(0, 2, 0)));
+    }
+}
