@@ -38,6 +38,13 @@ final class TriageLines {
         return DemoCompanion.NAME + " has put " + aside.doing() + " aside" + state + ". " + RESUME_OR_DROP;
     }
 
+    /** "Ranger has put gathering wood aside: you are more than 16 blocks away, and the oak at 3 101 8 is part cut. ..." */
+    static String setAsideOwnerFar(Errand aside) {
+        String unit = aside.partDone().map(done -> ", and " + done.what() + " " + done.state()).orElse("");
+        return DemoCompanion.NAME + " has put " + aside.doing() + " aside: you are more than " + (int) WorkArea.LEASH
+                + " blocks away" + unit + ". " + RESUME_OR_DROP;
+    }
+
     /** The backlog was full when a follow or hold order came, so the job in hand was stopped for good. */
     static String stoppedForGood(Errand stopped) {
         String unfinished = stopped.partDone().map(unit -> ": nothing will finish " + unit.described()).orElse("");

@@ -685,7 +685,11 @@ final class GatherChecks {
         }
     }
 
-    /** Its owner walks off while it works: it stops, holds its sword again and follows. */
+    /**
+     * Its owner walks off while it walks to the tree, before it has cut anything: with nothing half done it stops,
+     * holds its sword again and follows. In the middle of a tree it would set the job aside instead
+     * ({@code triage_owner_far_mid_tree}).
+     */
     private static final class StopsWhenOwnerLeaves extends GatherCheck {
         private static final int LOGS = 4;
         private static final double OWNER_STARTS_DX = -2.0;
@@ -694,6 +698,7 @@ final class GatherChecks {
         private Block foot;
         private double fromOwnerAtStop = -1.0;
         private int stoppedLogs = -1;
+        private boolean left;
 
         @Override
         public String id() {
@@ -702,8 +707,8 @@ final class GatherChecks {
 
         @Override
         public String claim() {
-            return "When its owner walks more than 16 blocks away while it is felling a tree, the demo companion stops, "
-                    + "tells its owner, holds its sword again and follows";
+            return "When its owner walks more than 16 blocks away while it walks to a tree and has cut nothing, the demo"
+                    + " companion stops, tells its owner, holds its sword again and follows";
         }
 
         @Override
@@ -724,7 +729,8 @@ final class GatherChecks {
 
         @Override
         void watch(Arena arena, int tick, List<String> fresh) {
-            if (!breakTicks(fresh, "oak_log").isEmpty() && timesSaid("broke oak_log") == 1) {
+            if (!left && fresh.stream().anyMatch(line -> line.startsWith("going to the oak tree"))) {
+                left = true;
                 owner.moveTo(arena.at(OWNER_LEAVES_TO_DX, 0, Arena.FACING_PLUS_X));
             }
             if (fresh.stream().anyMatch(line -> line.startsWith("gather stopped"))) {
@@ -739,9 +745,9 @@ final class GatherChecks {
             String detail = Checks.fmt("stopped %.1f blocks from its owner with %d of 4 logs still there; 20 ticks later %.1f blocks "
                             + "from its owner, holding %s; owner told: %s; log: %s",
                     fromOwnerAtStop, stoppedLogs, fromOwnerNow, inHand(), owner.told(), log());
-            return verdict(fromOwnerAtStop > WorkArea.LEASH && stoppedLogs == LOGS - 1 && logsStanding(foot, LOGS) == LOGS - 1
+            return verdict(fromOwnerAtStop > WorkArea.LEASH && stoppedLogs == LOGS && logsStanding(foot, LOGS) == LOGS
                     && fromOwnerNow < fromOwnerAtStop - 1.0 && inHand() == Material.IRON_SWORD
-                    && stoppedFor(GatherWood.Stop.OWNER_FAR, 0, 1), detail);
+                    && timesSaid("errand shelved") == 0 && stoppedFor(GatherWood.Stop.OWNER_FAR, 0, 0), detail);
         }
     }
 
@@ -1782,10 +1788,18 @@ final class GatherChecks {
     }
 
     /** Its owner walks off while it waits at the stump: the wait ends as the rest of the errand would. */
+    /**
+     * The stump is not yet replanted, so the tree is half done: when its owner walks off it sets the job aside on
+     * the next tick rather than dropping it. Sent back with a sapling now in its pack (put there by command, as a
+     * player would hand one over), it replants the stump. The tree is conjured by command in the headless arena.
+     */
     private static final class StopsWaitingWhenOwnerLeaves extends SaplingWaitCheck {
         private static final int LEAVE_AFTER = 40;
+        private static final int BACK_AFTER = 40;
         private static final double OWNER_LEAVES_TO_DX = -24.0;
-        private int stoppedAfter = -1;
+        private int setAsideAfter = -1;
+        private Material footWhenSetAside;
+        private int waitingWhenSetAside = -1;
 
         @Override
         public String id() {
@@ -1795,7 +1809,8 @@ final class GatherChecks {
         @Override
         public String claim() {
             return "When its owner walks more than 16 blocks away while it waits at the stump for a sapling, the demo "
-                    + "companion stops waiting at once and tells its owner, as it would at any other point of the errand";
+                    + "companion stops waiting on the next tick and sets the job aside, the stump not yet replanted, and "
+                    + "tells its owner; sent back with a sapling, it replants the stump";
         }
 
         @Override
@@ -1803,18 +1818,31 @@ final class GatherChecks {
             if (waited == LEAVE_AFTER) {
                 owner.moveTo(arena.at(OWNER_LEAVES_TO_DX, 0, Arena.FACING_PLUS_X));
             }
-            if (stoppedAfter < 0 && said.stream().anyMatch(line -> line.startsWith("gather stopped"))) {
-                stoppedAfter = waited;
+            if (setAsideAfter < 0 && said.contains("errand shelved: gather wood")) {
+                setAsideAfter = waited;
+                footWhenSetAside = foot.getType();
+                waitingWhenSetAside = companion.waitingJobs();
+            }
+            if (waited == LEAVE_AFTER + BACK_AFTER) {
+                owner.moveTo(arena.at(OWNER_DX, 0, Arena.FACING_PLUS_X));
+                give(Material.OAK_SAPLING, 1);
+                companion.resume();
             }
         }
 
         @Override
         Outcome judge(Arena arena) {
-            String detail = Checks.fmt("owner left %d ticks into the wait; it stopped %d ticks into it; foot now %s; owner told: %s;"
-                            + " log: %s", LEAVE_AFTER, stoppedAfter, foot.getType(), owner.told(), log());
-            return verdict(stoppedAfter >= LEAVE_AFTER && stoppedAfter <= LEAVE_AFTER + 1 && timesSaid("no oak_sapling") == 0
-                    && owner.told().size() == 1 && !lastTold().contains("could not replant")
-                    && timesSaid("gather stopped: " + GatherWood.Stop.OWNER_FAR.forLog()) == 1, detail);
+            String setAside = DemoCompanion.NAME + " has put gathering wood aside: you are more than 16 blocks away, and"
+                    + " the oak at " + place(foot) + " is down and not yet replanted. /companion resume sends it back,"
+                    + " /companion drop forgets it.";
+            String detail = Checks.fmt("owner left %d ticks into the wait; set aside %d ticks into it, foot then %s, %d waiting;"
+                            + " foot now %s; owner told: %s; log: %s", LEAVE_AFTER, setAsideAfter, footWhenSetAside,
+                    waitingWhenSetAside, foot.getType(), owner.told(), log());
+            return verdict(setAsideAfter >= LEAVE_AFTER && setAsideAfter <= LEAVE_AFTER + 1 && timesSaid("no oak_sapling") == 0
+                    && footWhenSetAside == Material.AIR && waitingWhenSetAside == 1
+                    && !owner.told().isEmpty() && owner.told().getFirst().equals(setAside)
+                    && timesSaid("errand taken up again: gather wood") == 1 && foot.getType() == Material.OAK_SAPLING
+                    && timesSaid("gather stopped: " + GatherWood.Stop.OWNER_FAR.forLog()) == 0, detail);
         }
     }
 

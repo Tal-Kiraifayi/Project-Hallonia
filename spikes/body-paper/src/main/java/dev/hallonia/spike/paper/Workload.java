@@ -16,6 +16,10 @@ import java.util.function.Function;
  * errand ends, the oldest waiting errand near the owner is taken up again, until none is left; a follow or
  * hold order stops that until the owner sends it back ({@link #resume}) or another errand ends.
  *
+ * <p>Its owner walking more than the leash away in the middle of a tree or a plot is treated like a follow
+ * order: the errand is set aside as it is, and not taken up again by itself, rather than dropped with the work
+ * half done. With nothing half done, or no room on the backlog, the errand stops as it always did.
+ *
  * <p>Each path carries out only the answers that belong to its kind of order; any other answer, and an order
  * the table does not know, is put to the owner (functional escalation), never guessed at.
  *
@@ -101,7 +105,11 @@ final class Workload {
 
     /** One tick of work on the errand in hand. Call only with one in hand. */
     void work(Worker worker) {
-        if (!current.work(worker)) {
+        if (ownerLeftMidUnit(worker)) {
+            setAsideOrStop(worker, TriageLines::setAsideOwnerFar);
+            setAsideNext(worker);
+            workingOffBacklog = false;
+        } else if (!current.work(worker)) {
             afterAnErrandEnded(worker);
         } else if (next != null && current.jobInHand() != JobInHand.MID_UNIT) {
             setAsideOrStop(worker, TriageLines::setAsideForAnErrand);
@@ -169,6 +177,11 @@ final class Workload {
         if (!forgotten.isEmpty()) {
             say.accept("backlog cleared: " + forgotten.size() + " waiting");
         }
+    }
+
+    /** Hallonia's own rule, beside the triage table: walking away is not an order, but it is the owner's to make. */
+    private boolean ownerLeftMidUnit(Worker worker) {
+        return current.jobInHand() == JobInHand.MID_UNIT && WorkArea.ownerIsFar(worker) && backlog.hasRoomFor(1);
     }
 
     private void afterAnErrandEnded(Worker worker) {

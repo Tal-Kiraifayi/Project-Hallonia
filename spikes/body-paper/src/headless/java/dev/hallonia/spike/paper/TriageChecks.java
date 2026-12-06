@@ -23,7 +23,8 @@ final class TriageChecks {
                 new ScheduleWithTidyJob(),
                 new NinthJobRefused(),
                 new DropNamesTheTree(),
-                new WaitsOutOfRange());
+                new WaitsOutOfRange(),
+                new OwnerWalksOffMidTree());
     }
 
     /** The owner's line when a follow or hold order sets aside a tree it has cut into. */
@@ -474,6 +475,102 @@ final class TriageChecks {
                     && timesSaid("errand taken up again") == 0 && !companion.isOnErrand()
                     && told.equals(List.of(setAsideMidTree(foot), dropped, TriageLines.NOTHING_WAITS, TriageLines.NOTHING_WAITS)),
                     detail);
+        }
+    }
+
+    /**
+     * Its owner walks 20 blocks off on the tick the first log of an oak breaks. The oak is half done, so the job is
+     * set aside on the next tick, not dropped, and it follows. It does not go back by itself, even when its owner
+     * comes back; resume sends it back, and it fells the rest and replants.
+     */
+    private static final class OwnerWalksOffMidTree extends GatherChecks.GatherCheck {
+        private static final int LOGS = 4;
+        private static final int TREE_AT_DX = 8;
+        private static final double OWNER_STARTS_DX = -2.0;
+        private static final double OWNER_LEAVES_TO_DX = -12.0;
+        private static final double OWNER_COMES_BACK_TO_DX = 0.0;
+        private static final int BACK_AFTER = 80;
+        private static final int RESUME_AFTER = 110;
+        private Block foot;
+        private int leftAt = -1;
+        private int setAsideAt = -1;
+        private int standingWhenSetAside = -1;
+        private double fromOwnerWhenSetAside = -1.0;
+        private double fromOwnerBeforeBack = -1.0;
+        private Material handBeforeBack;
+        private int takenUpBeforeResume = -1;
+
+        @Override
+        public String id() {
+            return "triage_owner_far_mid_tree";
+        }
+
+        @Override
+        public String claim() {
+            return "When its owner walks more than 16 blocks away after the first log of an oak, the demo companion sets the"
+                    + " job aside on the next tick instead of dropping it, follows, does not go back by itself, and finishes"
+                    + " the oak when sent back";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 900;
+        }
+
+        @Override
+        int wanted() {
+            return LOGS;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            foot = plantTree(arena, TREE_AT_DX, 0, LOGS);
+            startCompanion(arena, OWNER_STARTS_DX, 0);
+            give(Material.IRON_AXE, 1);
+            give(Material.OAK_SAPLING, 1);
+        }
+
+        @Override
+        void watch(Arena arena, int tick, List<String> fresh) {
+            if (leftAt < 0 && !breakTicks(fresh, "oak_log").isEmpty()) {
+                leftAt = tick;
+                owner.moveTo(arena.at(OWNER_LEAVES_TO_DX, 0, Arena.FACING_PLUS_X));
+                return;
+            }
+            if (leftAt < 0) {
+                return;
+            }
+            if (setAsideAt < 0 && fresh.contains("errand shelved: gather wood")) {
+                setAsideAt = tick;
+                standingWhenSetAside = logsStanding(foot, LOGS);
+                fromOwnerWhenSetAside = FollowSteering.horizontalDistance(body().getLocation(), owner.location());
+            }
+            if (tick == leftAt + BACK_AFTER) {
+                fromOwnerBeforeBack = FollowSteering.horizontalDistance(body().getLocation(), owner.location());
+                handBeforeBack = inHand();
+                owner.moveTo(arena.at(OWNER_COMES_BACK_TO_DX, 0, Arena.FACING_PLUS_X));
+            }
+            if (tick == leftAt + RESUME_AFTER) {
+                takenUpBeforeResume = timesSaid("errand taken up again");
+                companion.resume();
+            }
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            String setAside = DemoCompanion.NAME + " has put gathering wood aside: you are more than 16 blocks away, and the"
+                    + " oak at " + place(foot) + " is part cut. /companion resume sends it back, /companion drop forgets it.";
+            String detail = Checks.fmt("owner left at tick %d; set aside at tick %d, %.1f blocks from its owner, %d of %d logs"
+                            + " standing; %.1f blocks from its owner %d ticks later, holding %s; taken up before resume: %d;"
+                            + " oak now %d standing, foot %s; owner told: %s; log: %s",
+                    leftAt, setAsideAt, fromOwnerWhenSetAside, standingWhenSetAside, LOGS, fromOwnerBeforeBack, BACK_AFTER,
+                    handBeforeBack, takenUpBeforeResume, logsStanding(foot, LOGS), foot.getType(), owner.told(), log());
+            return verdict(setAsideAt == leftAt + 1 && fromOwnerWhenSetAside > WorkArea.LEASH
+                    && standingWhenSetAside == LOGS - 1 && fromOwnerBeforeBack <= 4.0 && handBeforeBack == Material.IRON_SWORD
+                    && takenUpBeforeResume == 0 && timesSaid("gather stopped: owner too far") == 0
+                    && !owner.told().isEmpty() && owner.told().getFirst().equals(setAside)
+                    && owner.told().contains(BACK_TO_WOOD) && logsStanding(foot, LOGS) == 0
+                    && foot.getType() == Material.OAK_SAPLING, detail);
         }
     }
 

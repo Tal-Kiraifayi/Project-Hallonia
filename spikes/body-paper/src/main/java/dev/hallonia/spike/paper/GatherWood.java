@@ -27,7 +27,8 @@ import org.bukkit.inventory.ItemStack;
  *
  * <p>It finishes the tree it started, so it can come back with a few logs more than it was asked for.
  * It stops when it has the logs, when the pack cannot take another log, when no tree it can cut is left in
- * range, or when its owner has walked away. With no tree in range it tells its owner where the nearest one
+ * range, or when its owner has walked away; in the middle of a tree, its owner walking away sets the errand
+ * aside instead, to be finished later ({@link Workload}). With no tree in range it tells its owner where the nearest one
  * it could cut is, if it sees one further off. Its last line to its owner also says how many logs it left
  * standing in a tree it cut, and which tree it could not replant for want of a sapling.
  *

@@ -19,7 +19,8 @@ import org.bukkit.inventory.ItemStack;
  * carries. It never touches a plant that is not fully grown, so the field keeps growing.
  *
  * <p>It stops when it has harvested the plants asked for, when its pack has no empty slot left, when no
- * ripe crop is left in range, or when its owner has walked away.
+ * ripe crop is left in range, or when its owner has walked away; between harvesting a plot and planting it
+ * again, its owner walking away sets the errand aside instead, to be finished later ({@link Workload}).
  *
  * <p>Known limits: it walks in a straight line across the field; a jump onto farmland can trample it, as
  * any mob's can. Wheat sometimes drops no seed, and then that plot stays empty unless the pack had a seed.
