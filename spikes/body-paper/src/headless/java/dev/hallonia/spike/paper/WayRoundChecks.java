@@ -1,11 +1,15 @@
 package dev.hallonia.spike.paper;
 
+import java.util.ArrayList;
 import java.util.List;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
+import org.bukkit.block.data.Bisected;
 import org.bukkit.block.data.type.Gate;
+import org.bukkit.block.data.type.TrapDoor;
+import org.bukkit.util.BoundingBox;
 
 /**
  * Following its owner round what it cannot cross: a fence is gone round, not hopped. The demo companion is
@@ -30,7 +34,8 @@ final class WayRoundChecks {
                 new StillJumpsAStep(),
                 new OpenGateNotClosed(),
                 new OwnerMovesOnTheWay(),
-                new OpenGroundSameWalk());
+                new OpenGroundSameWalk(),
+                new RoundTrapdoorYard());
     }
 
     /**
@@ -45,8 +50,15 @@ final class WayRoundChecks {
         int noWayTicks;
         int arrivedAt = -1;
         private boolean wasOnGround = true;
+        /** The blocks its feet were in, in the order it first stood in each, as (dx, dz) from the arena's middle. */
+        private final List<String> trail = new ArrayList<>();
 
         void watch(Arena arena, int tick) {
+            Location at = body().getLocation();
+            String cell = Checks.fmt("(%d, %d)", (int) Math.floor(at.getX() - arena.x(0) + 0.5), (int) Math.floor(at.getZ() - arena.z(0) + 0.5));
+            if (trail.isEmpty() || !trail.get(trail.size() - 1).equals(cell)) {
+                trail.add(cell);
+            }
             if (tick < WATCH_FROM) {
                 return;
             }
@@ -82,6 +94,11 @@ final class WayRoundChecks {
         String watched() {
             return Checks.fmt("jumps: %d (the first at tick %d at %s); went round: %b; ticks with no way: %d; owner told: %s",
                     jumps, firstJumpAt, firstJumpWhere, wentRound, noWayTicks, owner.told());
+        }
+
+        /** The blocks it walked through, for a detail line; the last 40 at most. */
+        String trail() {
+            return String.join(" ", trail.subList(Math.max(0, trail.size() - 40), trail.size()));
         }
 
         @Override
@@ -514,6 +531,146 @@ final class WayRoundChecks {
                     watched());
             return verdict(arrivedAt - OWNER_MOVES_AT == ARRIVED_BEFORE && Math.abs(distance - DISTANCE_BEFORE) < 0.0005
                     && drift < 0.01 && jumps == 0 && !wentRound && noWayTicks == 0, detail);
+        }
+    }
+
+    /**
+     * Issue 6 in the body test plan, the yard where it said it had no way while there was one. A front yard 8 blocks
+     * wide and 2 deep against a house wall, walled one block high with trapdoors set upright (open): along the front
+     * their boards are on the outer edge of their blocks, along the two sides on the inner edge, so that a body can
+     * walk into a side wall's block from outside and meets the board on the far side of it. The front has a gap one
+     * block wide. A path of trapdoors laid flat in the ground, flush with it, runs from the gap to the house, and two
+     * lanterns stand in the yard. The companion stands outside the east side, by the house; its owner is moved onto
+     * the path by the house, 5 blocks west of it across the side wall, and 2.8 blocks from the gap, as in play.
+     * What the played world's east side was made of was not read: of the side walls tried on the code before this
+     * change (cobblestone walls, panes, bars, upright trapdoors with their boards on either edge), these are the
+     * ones on which it said it had no way, as it did there. Every block is conjured by command on the arena's stone
+     * floor.
+     *
+     * <pre>
+     *   dz -5..-3   house: stone, dx -9 to 9
+     *   dz -2..-1   yard, dx -4 to 3; lanterns at (-3, -1) and (2, -1)
+     *   dz 0        front: upright trapdoors dx -4 to 3, boards on their south edge; the gap at dx -2
+     *   dx -5, 4    sides: upright trapdoors from dz -2 to 0, boards on the edge towards the yard
+     *   path        flat trapdoors in the floor at (-2, 0), (-2, -1), (-2, -2), (-1, -2), (0, -2)
+     *   companion at (5, -2); owner moved from (7, -2) to (0, -2)
+     * </pre>
+     */
+    static class RoundTrapdoorYard extends Following {
+        static final int GAP_DX = -2;
+        private static final int ARRIVE_WITHIN = 300;
+        private static final int STAYS_FOR = 20;
+        private int ticksInsideABlock;
+
+        @Override
+        public String id() {
+            return "follow_round_trapdoor_yard";
+        }
+
+        @Override
+        public String claim() {
+            return "Its owner on the path by the house in a yard walled with upright trapdoors, the demo companion outside the"
+                    + " yard's side goes round to the gap and stands within the stop distance of its owner, on the ground, never"
+                    + " inside a block, never jumping and saying nothing";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return OWNER_MOVES_AT + ARRIVE_WITHIN + STAYS_FOR;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            for (int dx = -9; dx <= 9; dx++) {
+                for (int dz = -5; dz <= -3; dz++) {
+                    for (int dy = 1; dy <= 4; dy++) {
+                        arena.block(dx, dy, dz, Material.STONE);
+                    }
+                }
+            }
+            for (int dz = -2; dz <= 0; dz++) {
+                buildSides(arena, dz);
+            }
+            for (int dx = -4; dx <= 3; dx++) {
+                if (dx != GAP_DX) {
+                    upright(arena, dx, 0, BlockFace.SOUTH);
+                }
+            }
+            for (int[] cell : new int[][] {{GAP_DX, 0}, {GAP_DX, -1}, {GAP_DX, -2}, {-1, -2}, {0, -2}}) {
+                flatInTheGround(arena, cell[0], cell[1]);
+            }
+            arena.block(-3, 1, -1, Material.LANTERN);
+            arena.block(2, 1, -1, Material.LANTERN);
+            startCompanion(arena.at(7, -2, 90.0F));
+        }
+
+        /** The block of each side wall at this dz: an upright trapdoor, its board towards the yard. */
+        void buildSides(Arena arena, int dz) {
+            upright(arena, -5, dz, BlockFace.EAST);
+            upright(arena, 4, dz, BlockFace.WEST);
+        }
+
+        /** An oak trapdoor set upright (open) where a body stands, its board on the given edge of its block. */
+        static void upright(Arena arena, int dx, int dz, BlockFace boardOn) {
+            Block block = arena.at(dx, dz, 0.0F).getBlock();
+            for (BlockFace facing : List.of(BlockFace.NORTH, BlockFace.SOUTH, BlockFace.EAST, BlockFace.WEST)) {
+                TrapDoor trapdoor = (TrapDoor) Material.OAK_TRAPDOOR.createBlockData();
+                trapdoor.setFacing(facing);
+                trapdoor.setOpen(true);
+                block.setBlockData(trapdoor, false);
+                BoundingBox board = block.getCollisionShape().getBoundingBoxes().iterator().next();
+                boolean onEdgeX = Math.abs(board.getCenterX() - 0.5 - boardOn.getModX() * (0.5 - board.getWidthX() / 2.0)) < 1.0E-6;
+                boolean onEdgeZ = Math.abs(board.getCenterZ() - 0.5 - boardOn.getModZ() * (0.5 - board.getWidthZ() / 2.0)) < 1.0E-6;
+                if (onEdgeX && onEdgeZ) {
+                    return;
+                }
+            }
+            throw new IllegalStateException("no facing puts a trapdoor's board on its " + boardOn + " edge");
+        }
+
+        /** An oak trapdoor laid flat in the floor block, closed on the block's top half: its top is flush with the floor. */
+        static void flatInTheGround(Arena arena, int dx, int dz) {
+            TrapDoor trapdoor = (TrapDoor) Material.OAK_TRAPDOOR.createBlockData();
+            trapdoor.setHalf(Bisected.Half.TOP);
+            trapdoor.setOpen(false);
+            arena.at(dx, dz, 0.0F).getBlock().getRelative(0, -1, 0).setBlockData(trapdoor, false);
+        }
+
+        /** True if the body is in the yard: between the side walls and behind the line of the front. */
+        static boolean isInYard(Arena arena, Location at) {
+            double dx = at.getX() - arena.x(0);
+            double dz = at.getZ() - arena.z(0);
+            return dx > -4.5 && dx < 3.5 && dz > -2.5 && dz < 0.5;
+        }
+
+        /** True if it stands on the ground, or on the path flush with it: not up on a wall. */
+        boolean onTheFloor(Arena arena) {
+            return Math.abs(body().getLocation().getY() - arena.at(0, 0, 0.0F).getY()) < 0.01;
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == OWNER_MOVES_AT) {
+                owner.moveTo(arena.at(0, -2, 90.0F));
+            }
+            watch(arena, tick);
+            ticksInsideABlock += Checks.isInsideABlock(body()) ? 1 : 0;
+            noteArrival(tick, OWNER_MOVES_AT);
+            if (arrivedAt < 0 || tick < arrivedAt + STAYS_FOR) {
+                return null;
+            }
+            double distance = distanceToOwner();
+            String detail = Checks.fmt("arrived %d ticks after its owner moved, %.2f blocks from them %d ticks later, in the yard: %b,"
+                    + " on the ground: %b, ticks inside a block: %d; %s; trail: %s; log: %s", arrivedAt - OWNER_MOVES_AT, distance, STAYS_FOR,
+                    isInYard(arena, body().getLocation()), onTheFloor(arena), ticksInsideABlock, watched(), trail(), log());
+            return verdict(arrivedAt - OWNER_MOVES_AT <= ARRIVE_WITHIN && distance <= FollowSteering.STOP_DISTANCE + 0.5
+                    && onTheFloor(arena) && ticksInsideABlock == 0 && jumps == 0 && noWayTicks == 0 && owner.told().isEmpty(), detail);
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return Outcome.fail(Checks.fmt("timed out at %s, %.2f blocks from its owner; ticks inside a block: %d; %s; trail: %s;"
+                    + " log: %s", where(arena), distanceToOwner(), ticksInsideABlock, watched(), trail(), log()));
         }
     }
 }

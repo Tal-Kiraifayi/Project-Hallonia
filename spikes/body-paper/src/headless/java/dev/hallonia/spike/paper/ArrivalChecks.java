@@ -18,7 +18,93 @@ final class ArrivalChecks {
         return List.of(
                 new JoinsOnGroundUnderHoveringOwner(),
                 new ReturnsOnGroundAfterKill(),
-                new WaitsForGround());
+                new WaitsForGround(),
+                new FacingAWall(false),
+                new FacingAWall(true));
+    }
+
+    /**
+     * Issue 7 in the body test plan, as it was seen on the played world: the owner stands facing a dirt wall about
+     * 2 blocks ahead, with a lattice over it, and the companion is put at the usual spot 2 blocks in front of
+     * them. Where in its block the owner stood is kept from what was seen (0.43 across, 0.83 along, facing +Z), so
+     * that the usual spot is in the last block before the wall, 0.17 from the wall's face: closer than half a
+     * body's width. The wall (dirt two high) and the lattice (an oak fence over it) are conjured by command on the
+     * arena's stone floor. Joining puts the body there; so does {@code /companion come}, from 10 blocks away.
+     */
+    private static final class FacingAWall extends ScriptedCompanionCheck {
+        private static final int WALL_DZ = 3;
+        private static final int CALLED_AT = 5;
+        private static final int WATCH_FOR = 100;
+        private final boolean called;
+        private int placedAt = -1;
+        private double lowestHealth = Double.MAX_VALUE;
+        private int ticksInsideABlock;
+        private String placedWhere = "";
+
+        FacingAWall(boolean called) {
+            this.called = called;
+        }
+
+        @Override
+        public String id() {
+            return called ? "demo_come_facing_wall" : "demo_join_facing_wall";
+        }
+
+        @Override
+        public String claim() {
+            return (called ? "Called with /companion come" : "Joining") + " beside an owner who faces a wall 2 blocks ahead, the"
+                    + " demo companion is put where it takes no damage for 100 ticks and is never inside a block";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return CALLED_AT + WATCH_FOR + 10;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            for (int dx = -4; dx <= 4; dx++) {
+                arena.block(dx, 1, WALL_DZ, Material.DIRT);
+                arena.block(dx, 2, WALL_DZ, Material.DIRT);
+                arena.block(dx, 3, WALL_DZ, Material.OAK_FENCE);
+            }
+            if (called) {
+                startCompanion(arena.at(-10, -4, 0.0F));
+            } else {
+                startCompanion(facingTheWall(arena));
+                placedAt = 0;
+            }
+        }
+
+        /** Where the owner stood, in its block as seen: 0.43 across and 0.83 along, facing +Z (yaw 0). */
+        private static Location facingTheWall(Arena arena) {
+            return arena.at(-0.07, 0.33, 0.0F);
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (called && tick == CALLED_AT) {
+                owner.moveTo(facingTheWall(arena));
+                companion.comeToOwner();
+                placedAt = tick;
+            }
+            if (placedAt < 0) {
+                return null;
+            }
+            if (tick == placedAt || placedWhere.isEmpty()) {
+                Location at = body().getLocation();
+                placedWhere = Checks.fmt("(%.2f, %.2f, %.2f)", at.getX() - arena.x(0), at.getY() - arena.at(0, 0, 0.0F).getY(),
+                        at.getZ() - arena.z(0));
+            }
+            lowestHealth = Math.min(lowestHealth, body().isDead() ? 0.0 : body().getHealth());
+            ticksInsideABlock += Checks.isInsideABlock(body()) ? 1 : 0;
+            if (tick < placedAt + WATCH_FOR) {
+                return null;
+            }
+            String detail = Checks.fmt("put at %s from the owner's block; over %d ticks: lowest health %.1f, ticks inside a block %d,"
+                    + " deaths %d; log: %s", placedWhere, WATCH_FOR, lowestHealth, ticksInsideABlock, timesSaid("killed"), log());
+            return verdict(lowestHealth == 20.0 && ticksInsideABlock == 0 && timesSaid("took") == 0, detail);
+        }
     }
 
     /**

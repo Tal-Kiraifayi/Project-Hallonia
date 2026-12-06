@@ -15,6 +15,7 @@ import org.bukkit.damage.DamageType;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.event.Listener;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.util.BoundingBox;
 
 /** The registry of every check, in the order each gets its arena, and the helpers more than one group of checks uses. */
 final class Checks {
@@ -46,6 +47,22 @@ final class Checks {
     static boolean isHurt(LivingEntity entity) {
         AttributeInstance max = entity.getAttribute(Attribute.MAX_HEALTH);
         return entity.isDead() || (max != null && entity.getHealth() < max.getValue());
+    }
+
+    /** True if the entity's box overlaps the collision shape of any block: it is inside it, at least in part. */
+    static boolean isInsideABlock(LivingEntity entity) {
+        BoundingBox box = entity.getBoundingBox();
+        for (int x = (int) Math.floor(box.getMinX()); x < box.getMaxX(); x++) {
+            for (int y = (int) Math.floor(box.getMinY()); y < box.getMaxY(); y++) {
+                for (int z = (int) Math.floor(box.getMinZ()); z < box.getMaxZ(); z++) {
+                    BoundingBox local = box.clone().shift(-x, -y, -z).expand(-1.0E-4);
+                    if (entity.getWorld().getBlockAt(x, y, z).getCollisionShape().overlaps(local)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     static DamageSource attackBy(LivingEntity attacker) {
