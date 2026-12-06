@@ -6,7 +6,7 @@
   - whether a decision record should set how closely companions copy the player's rules;
   - whether option 4 of the requirements, section 6, is an acceptable fallback.
 - **Owner's principle, 2026-11-30:** bots must act and look right, and they may not need the fidelity of the manual (player) path.
-- **Standard:** level of detail for AI, a game-AI practice: simulate only as much as an observer can perceive. *Not verified:* no primary source has been checked for this record. The owner accepted the decision on its own terms; the researcher role still checks a primary source for the standard's name.
+- **Standard:** AI level of detail (LOD), measured by what the player notices. Verified 2026-12-05 in Ben Sunshine-Hill, "Phenomenal AI Level-of-Detail Control with the LOD Trader", *Game AI Pro*, chapter 14, 2013 (http://www.gameaipro.com/GameAIPro/GameAIPro_Chapter14_Phenomenal_AI_Level-of-Detail_Control_with_the_LOD_Trader.pdf). It picks each AI feature's detail level "to minimize the probability that the player will notice an issue", and calls a noticed issue a Break in Realism. LOD for AI as a named practice is also in Mahdi et al., "Level of Detail based AI Adaptation for Agents in Video Games", ICAART 2013 (https://scitepress.org/Papers/2013/42615), which grades detail by an agent's role to hold the frame rate. Hallonia adapts it: the trade-off is the cost of re-checking copied rules each release, not CPU time, and fairness is an extra reason to keep full detail.
 - **Disposition:** Adapt.
 
 ## Context
