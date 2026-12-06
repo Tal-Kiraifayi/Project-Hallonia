@@ -9,7 +9,7 @@ What a person has to check by joining a server with an unmodded Minecraft client
 
 ## Where it stands
 
-Current build: `29e5c8f`, on `main`. Run 1 began on 2026-12-05 and covered the request screen, crafting by command, and smelting and fuel: Claude drove the owner's unmodded 26.3 client on the test server while the owner watched. How that is done, and what it cannot do, is in [the run 1 checklist](manualTest_companionV2_run1.md#when-claude-drives-the-client).
+Current build: `bb5fa51`, on `main` since 2026-12-05. Since run 1 one thing changed for this plan: a follow or hold order sets a craft or a smelt aside where it used to end it (CRF-10 and SML-12, not run on the new build). Run 1 was on `29e5c8f`: it began on 2026-12-05 and covered the request screen, crafting by command, and smelting and fuel: Claude drove the owner's unmodded 26.3 client on the test server while the owner watched. How that is done, and what it cannot do, is in [the run 1 checklist](manualTest_companionV2_run1.md#when-claude-drives-the-client).
 
 | Result | Cases |
 |---|---|

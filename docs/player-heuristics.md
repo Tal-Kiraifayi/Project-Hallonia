@@ -324,7 +324,7 @@ By this reading the order of work is the wall, then the floating crowns, which r
 
 ## 8. From test heuristics to companion behaviour
 
-This section is Proposed. Nothing in it is decided.
+This section is Proposed, except item 3 below (the triage of a new order), which the owner decided on 2026-12-05 and which is built.
 
 When a companion plays a session, these heuristics stop being a tester's questions and become its own conduct. Under the owner's agentic standards they do not go into a prompt. Each one is sorted into the tier that can carry it.
 
