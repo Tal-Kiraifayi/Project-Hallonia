@@ -4,7 +4,7 @@ Rules of thumb for judging a companion as a player would, and for setting up tes
 
 - **Asked for by the owner on 2026-12-05,** after run 1 of the gathering plan: "create a markdown file for yourself of a testing instruction set of heuristics that you develop to compare how actual players would be doing this, because this will also be the foundation for the heuristics that we'll have to have when we have you developed into a feature where you're basically running a session of full driving like you're a player companion." The same day: "you're manifesting the bare items to test without actually considering the way a player or the mobs would actually be interacting with things."
 - **Read it:** before writing or running a manual case, and before designing any companion behaviour.
-- **Version:** 0.7, 2026-12-05. Every heuristic is at status Estimate unless marked otherwise (section 11). L2, L7, L8, L9, D5, N7, M5, T1, T2, F2, V6, V8 and the animal group A1 to A4 are the owner's, and M6 was seen in play. Version 0.2 read L2 as "never break what a player placed"; the owner corrected that the same day, and 0.3 is the corrected reading.
+- **Version:** 0.9, 2026-12-05. Every heuristic is at status Estimate unless marked otherwise (section 11). L2, L7, L8, L9, D5, N7, M5, T1, T2, T7, F2, V6, V8, X5 and the animal group A1 to A4 are the owner's, and M6 was seen in play. Version 0.2 read L2 as "never break what a player placed"; the owner corrected that the same day, and 0.3 is the corrected reading.
 - **Where it comes from, said plainly:** Claude has not played. The habits here are its account of how the game is commonly played, from general knowledge, not measured and not yet checked by a player. Rules of the game (numbers, timings) are from general knowledge of vanilla Java and were not checked against the 26.3 source for this file: check one before a rule is built on it. The owner plays. Where the owner's way differs, the owner's way wins and is written into section 9.
 
 ## 1. The stance
@@ -77,12 +77,13 @@ Each has an ID so that a case, a finding or a rule can cite it. "Test" says how 
 
 | ID | Heuristic | Test | Companion |
 |---|---|---|---|
-| T1 | Take the whole tree. A crown left floating is the mark of a careless player. Status: Owner, 2026-12-05: "harvest the entire tree, not leave any hanging" | Tall spruce, big oak, jungle tree. Look up afterwards | Get the top by building up to it, or say what it left and why |
+| T1 | Take the whole tree. A crown left floating is the mark of a careless player. Status: Owner, 2026-12-05: "harvest the entire tree, not leave any hanging" | A small oak or birch. Look up afterwards | Take every log. A tree it would not finish it does not start, and the giant ones are not for felling at all (T7). A tree it has started it finishes before it takes an order that is not urgent (X5) |
 | T2 | Replant where it stood, with a sapling the tree itself gave, then move on to the next tree. A dark oak, a big spruce and a big jungle tree each need four saplings in a square. Status: Owner, 2026-12-05 | Fell each kind, then come back a day later | Replant in the pattern that grows. Keep spare saplings. Do not waste one where it cannot grow |
 | T3 | Not every tree is wood. The one in the garden, the one holding the treehouse and the one in the avenue are scenery. In the owner's world a planted tree may still be taken, on one condition: the whole tree, and a sapling back in its place (section 9) | Ask for wood while standing in a town with planted trees | Prefer wild trees. Ask before felling a tree that stands among builds |
 | T4 | Drops are part of the job: logs, saplings, sticks, apples. Items lie for 5 minutes, then they are gone | Fell on a slope and beside water | Fetch what fell, or say what it could not reach |
 | T5 | Leaves fall by themselves once the logs are gone. Players wait for that, they do not punch leaves | Watch what it does after the trunk is down | Do not spend 20 seconds breaking leaves for a sapling that will drop anyway |
 | T6 | A number of logs is a means. "Enough for the roof" is the end | Ask in the words a player would use | Turn a purpose into a count, and take whole trees |
+| T7 | Leave the giant trees. In the owner's world they are the ones the game generated, and they are kept. Wood comes from the small ones. Status: Owner, 2026-12-05: "Actually I leave the giant trees. They are the generated ones I like to keep. We cull the ones that are smaller than 6 or 7 blocks tall." | Ask for wood beside a big oak or a tall spruce, with a small tree further off | Walk past the giant to a small tree, and say so. Never build up to a top. The line is the trunk's height. Status: Owner, 2026-12-05: "Wood logs for trunk height 6 ok to take 7 you leave." A trunk 6 logs tall or less is taken; one of 7 or more is left. The height is the tallest unbroken column of logs standing on the tree's foot; for a trunk four logs wide, the tallest of its columns. In code: [KeptTrees](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/KeptTrees.java), check `gather_keeps_tall_trees` |
 
 ### 3.5 Farming (F)
 
@@ -155,7 +156,8 @@ Each has an ID so that a case, a finding or a rule can cite it. "Test" says how 
 | X1 | Death loses things. Dropped items last 5 minutes | Let it die with the owner's goods in its pack | The owner's goods survive its death, or the owner is told where they lie |
 | X2 | A player wants one plain sentence about what happened | Read each stop message with the log closed | Say what happened, what is left undone and what it needs |
 | X3 | When unsure, do the thing that can be undone, or ask. Breaking a placed block, crafting, burning, eating something rare and killing cannot be undone | Give it an order with two readings | Ask once, briefly, when the cost of a wrong guess cannot be undone |
-| X4 | A stopped job leaves a tidy place | Stop every job half way | Put the tool away, plant what it dug up, pick up what it dropped, then obey |
+| X4 | A stopped job leaves a tidy place | Stop every job half way | Put the tool away, plant what it dug up, pick up what it dropped, then obey. Since X5 this holds for an order that is not urgent; an urgent one is obeyed first and the mess waits on the backlog |
+| X5 | An interruption is sorted, not only obeyed: how urgent is it, how important (the Eisenhower matrix). What is set aside is a hanging task, and hanging tasks are worked off until none is left. Status: Owner, 2026-12-05: "If interrupted, they would use Eisenhower matrix style triage until all backlog hanging tasks are cleared." | Give a second order in the middle of a tree, a field and a smelt | Weigh the new order against the job in hand, keep a list of what it left hanging, and go back until the list is empty. Say what is still open when asked. In code: [Triage](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/Triage.java) and [Backlog](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/Backlog.java), checks in [TriageChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/TriageChecks.java) |
 
 ### 3.12 Looking (V)
 
@@ -338,10 +340,22 @@ Two things follow at once:
 
 1. **L2 and L7 are a judgement, not a lookup.** The companion's present logic looks for a log and does not ask where the log comes from. Version 0.2 of this file answered that with a record of who placed each block. The owner corrected it: the game keeps no such record, "and even the player sees it that way". A player decides by looking at what a thing is part of and what it is for, and asks when it is not clear. So the companion needs a reading of the scene and a way to ask, not a ledger. Because a judgement can be wrong, cheap rules in code should still stand under it as a net, for example never taking a worked block such as a plank or a stripped log as wood. Issue 1 of run 1 is this gap.
 2. **The harm ladder is the risk classification.** Level 1 acts need a guard, level 2 a table, and levels 3 and 4 are tidy-up rules and manners.
+3. **An interruption is a triage, and what it sets aside is a backlog (X5).** The owner's rule names the model. This one is built, on Paper, and Tested headless on 2026-12-05 (not yet seen in a client): a tier 1 table held as data in [Triage](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/Triage.java), with one unit test for each row and for no match. The quadrants carry the matrix's own names.
+
+| Quadrant | Orders in it | The job in hand | The companion |
+|---|---|---|---|
+| Do (urgent and important) | follow, hold | None | Obeys at once |
+| Do | follow, hold | Any | Obeys at once. The job goes on the backlog as it is, with its place and what is left of it |
+| Schedule (important, not urgent) | gather, craft, smelt | None | Starts it |
+| Schedule | gather, craft, smelt | Can be put down cleanly | Starts it. The job in hand goes on the backlog |
+| Schedule | gather, craft, smelt | Leaves a mess if dropped now (a tree part cut, a plot not planted again) | Finishes this tree or plot, puts the rest on the backlog, then starts the new errand. Says so once |
+| Delegate, Delete, or an order nobody has placed | none yet | Any | Does nothing and asks the owner (functional escalation) |
+
+Whenever an errand ends, it takes up the oldest waiting job that is within 16 blocks of its owner, until none is left. After follow or hold it takes up nothing until `/companion resume`. `/companion backlog` lists what waits and `/companion drop` forgets it, naming any tree or plot nothing will now finish. At most 8 jobs wait, a number of Hallonia's own: a ninth errand is refused, and a follow or hold with 8 waiting ends the job in hand for good and says what is left unfinished. Its owner walking more than 16 blocks away in the middle of a tree or plot is treated like follow. Which orders are urgent, the cap of 8, and whether a job set aside by walking away should be taken up by itself when the owner comes back are Claude's estimate and the owner's to change.
 
 ## 9. House rules
 
-The owner's own way of playing. It overrides anything above. Twenty-one rows are known, all from 2026-12-05. The rest are questions.
+The owner's own way of playing. It overrides anything above. Twenty-three rows are known, all from 2026-12-05. The rest are questions.
 
 | Subject | The owner's rule | Source |
 |---|---|---|
@@ -368,7 +382,9 @@ The owner's own way of playing. It overrides anything above. Twenty-one rows are
 | Whom it defends | Open (and not tested while Claude's runs are on peaceful): villagers, pets, livestock, other players? | |
 | Chests | Open: which may it open, and may it put things away? | |
 | Fuel | Open: what may it burn, and what never? | |
-| Floating crowns | Answered by the rule on planted trees: none is left hanging. How a companion reaches the top is not decided | Owner, 2026-12-05 |
+| Floating crowns | Answered by the rule on planted trees: none is left hanging. A companion does not need to reach a high top: the tall trees are kept (next row) | Owner, 2026-12-05 |
+| Giant trees | "Actually I leave the giant trees. They are the generated ones I like to keep. We cull the ones that are smaller than 6 or 7 blocks tall." And, asked which: "Wood logs for trunk height 6 ok to take 7 you leave." | Owner, 2026-12-05 |
+| Interruptions | "If interrupted, they would use Eisenhower matrix style triage until all backlog hanging tasks are cleared." | Owner, 2026-12-05 |
 | Night | Open: home by dusk, or stay out when told? | |
 | Chat | Open: how much may it say? | |
 
@@ -394,7 +410,7 @@ The owner's own way of playing. It overrides anything above. Twenty-one rows are
 ## 11. Keeping this file
 
 1. A heuristic keeps its ID. New ones go at the end of their group.
-2. Each has a status: **Estimate** (Claude's account, unchecked), **Owner** (the owner said so, with the date) or **Seen** (seen in a play session, with the session). At version 0.6 L2, L7, L8, L9, D5, N7, M5, T1, T2, F2, V6, V8, A1 to A4, R13, R14 and the battery rules B1 to B9 are Owner, M6 is Seen and the rest are Estimate.
+2. Each has a status: **Estimate** (Claude's account, unchecked), **Owner** (the owner said so, with the date) or **Seen** (seen in a play session, with the session). At version 0.9 L2, L7, L8, L9, D5, N7, M5, T1, T2, T7, F2, V6, V8, X5, A1 to A4, R13, R14 and the battery rules B1 to B9 are Owner, M6 is Seen and the rest are Estimate.
 3. A finding in a test plan cites the heuristic it breaks and its harm level.
 4. A heuristic that becomes a rule in code is linked from here to the rule and its check.
 5. When the owner corrects one, the owner's words are quoted in section 9 and the heuristic is changed to match.

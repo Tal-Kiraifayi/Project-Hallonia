@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.HungerRules;
 import java.util.Locale;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import org.bukkit.Location;
 import org.bukkit.entity.Enemy;
@@ -20,15 +21,16 @@ final class Respawn {
     private final Hunger hunger;
     private final Consumer<String> say;
     private final Runnable letGo;
-    private final Runnable newBody;
+    private final BooleanSupplier newBody;
     private int countdown;
     private boolean returnDelayed;
 
     /**
      * @param letGo runs once, on the first tick dead, before the death is reported
-     * @param newBody runs once, when it is safe to come back, and spawns the new body
+     * @param newBody runs when it is safe to come back and spawns the new body; false if there was no ground
+     *     to put it on, and it is run again on a later tick
      */
-    Respawn(Owner owner, Hunger hunger, Consumer<String> say, Runnable letGo, Runnable newBody) {
+    Respawn(Owner owner, Hunger hunger, Consumer<String> say, Runnable letGo, BooleanSupplier newBody) {
         this.owner = owner;
         this.hunger = hunger;
         this.say = say;
@@ -39,7 +41,7 @@ final class Respawn {
     /**
      * Call every tick the body is dead. It comes back beside its owner 5 seconds after dying, or later: not
      * while its owner is dead, and not while a monster is close enough to put it straight back into the
-     * fight that killed it.
+     * fight that killed it, and not until there is ground beside its owner to put it on.
      */
     void tick() {
         if (countdown == 0) {
@@ -53,11 +55,16 @@ final class Respawn {
         }
         if (countdown > 1) {
             countdown--;
-        } else if (safeToReturn()) {
+        } else if (!safeToReturn()) {
+            sayDelayedOnce();
+        } else if (newBody.getAsBoolean()) {
             countdown = 0;
-            newBody.run();
             returnFed();
-        } else if (!returnDelayed) {
+        }
+    }
+
+    private void sayDelayedOnce() {
+        if (!returnDelayed) {
             returnDelayed = true;
             say.accept("return delayed: its owner is dead or a monster is near");
         }

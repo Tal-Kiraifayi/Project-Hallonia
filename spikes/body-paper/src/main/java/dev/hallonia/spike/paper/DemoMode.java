@@ -126,8 +126,28 @@ final class DemoMode implements Listener, CompanionRoster {
             player.setOp(true);
             madeOperator.put(player.getUniqueId(), player);
         }
-        companions.put(player.getUniqueId(), new DemoCompanion(new PlayerOwner(player), this::logEvent));
+        giveCompanion(player);
         player.sendMessage(Component.text(DemoCompanion.NAME + " is your companion. " + CompanionCommand.HELP));
+    }
+
+    /** The old companion's errand ends early and its backlog is forgotten; the new one is made as on joining. */
+    @Override
+    public DemoCompanion makeFresh(Player owner) {
+        DemoCompanion old = companions.get(owner.getUniqueId());
+        if (old != null) {
+            old.remove();
+        }
+        DemoCompanion fresh = giveCompanion(owner);
+        logEvent("made fresh");
+        return fresh;
+    }
+
+    /** The one way a player gets a companion: on joining, and when it is made fresh. */
+    private DemoCompanion giveCompanion(Player player) {
+        DemoCompanion companion = new DemoCompanion(new PlayerOwner(player), this::logEvent);
+        companions.put(player.getUniqueId(), companion);
+        tickGuard.forget(player.getUniqueId());
+        return companion;
     }
 
     @EventHandler

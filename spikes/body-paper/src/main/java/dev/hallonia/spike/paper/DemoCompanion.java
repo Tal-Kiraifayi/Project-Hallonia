@@ -18,9 +18,19 @@ import org.bukkit.potion.PotionEffectType;
  * The body is never saved with the world; it exists only while this object does. What it does is reported
  * as events, which the demo writes to the server log, so a fight can be checked without a screenshot.
  * It knows its owner only as an {@link Owner}, so the headless checks can run it with a stand-in.
+ *
+ * <p>Its body is put only on ground it can stand on ({@link Arrival}). Until there is some beside its owner,
+ * a new companion has no body at all, and commands to it are answered with the wait.
  */
 final class DemoCompanion {
-    enum Order { FOLLOW, HOLD }
+    enum Order {
+        FOLLOW, HOLD;
+
+        /** The word the owner gives it by, which the triage table knows it by. */
+        String word() {
+            return name().toLowerCase(Locale.ROOT);
+        }
+    }
 
     static final String NAME = "Ranger";
 
@@ -34,8 +44,9 @@ final class DemoCompanion {
     private final Posture posture;
     private final Fight fight;
     private final HealthWatch healthWatch;
-    private final CurrentErrand errand = new CurrentErrand(this::say);
+    private final Workload work;
     private final Respawn respawn;
+    private final Arrival arrival;
     private ResolvableProfile skin = Skins.builtIn(Skins.DEFAULT_BUILT_IN);
     private Order order = Order.FOLLOW;
     private Mannequin body;
@@ -49,10 +60,21 @@ final class DemoCompanion {
         this.fight = new Fight(owner, hunger, this::say);
         this.healthWatch = new HealthWatch(this::say, hungerUpkeep);
         this.posture = new Posture(owner, sleep, this::say);
+        this.arrival = new Arrival(owner, this::say);
         this.respawn = new Respawn(owner, hunger, this::say, this::letGo, this::spawnBody);
+        this.work = new Workload(owner, this::say);
         pack.giveIronKit();
         pack.giveRations();
         spawnBody();
+    }
+
+    /** False until its first body has been put beside its owner: there was no ground to put it on yet. */
+    boolean hasArrived() {
+        return body != null;
+    }
+
+    Order order() {
+        return order;
     }
 
     CompanionPack pack() {
@@ -71,24 +93,51 @@ final class DemoCompanion {
         return candidate.equals(body);
     }
 
-    /** The current body. A new one replaces it each time the companion returns after dying. */
+    /** The current body, or null before it has arrived. A new one replaces it each time it returns after dying. */
     Mannequin body() {
         return body;
     }
 
-    /** A new order ends any errand: the owner has said what they want instead. */
+    /**
+     * Follow or hold, obeyed at once: the owner has said what they want now. An errand in hand is set aside on
+     * the backlog as it is ({@link Workload}), and nothing waiting is taken up again until the owner says so.
+     */
     void order(Order newOrder) {
-        errand.endEarly(worker);
-        order = newOrder;
+        if (work.obey(newOrder.word(), worker)) {
+            order = newOrder;
+        }
     }
 
-    /** Gives the companion work to do on its own. It replaces any errand already running. */
-    void start(Errand newErrand) {
-        errand.start(newErrand, worker);
+    /**
+     * Gives the companion work to do on its own, weighed against the job in hand ({@link Workload}). False if
+     * it did not take the errand on; its owner has been told why.
+     */
+    boolean start(Errand newErrand) {
+        return work.schedule(newErrand, worker);
     }
 
     boolean isOnErrand() {
-        return !errand.isEmpty();
+        return work.hasErrand();
+    }
+
+    /** How many errands wait on its backlog. */
+    int waitingJobs() {
+        return work.waitingJobs();
+    }
+
+    /** {@code /companion backlog}. */
+    void tellBacklog() {
+        work.tellBacklog();
+    }
+
+    /** {@code /companion resume}. */
+    void resume() {
+        work.resume(worker);
+    }
+
+    /** {@code /companion drop}. */
+    void dropBacklog() {
+        work.drop();
     }
 
     void skin(ResolvableProfile newSkin) {
@@ -118,14 +167,18 @@ final class DemoCompanion {
         pack.dress(body);
     }
 
+    /** At its owner's word: brought beside them at once, if there is ground there to stand on. */
     void comeToOwner() {
-        body.teleport(CompanionBody.besideOwner(owner));
-        hungerUpkeep.forgetMovement();
+        moveTo(arrival.placeNow());
     }
 
+    /** The companion is gone: its owner left, it was made fresh, or the plugin stopped. Its work goes with it. */
     void remove() {
-        sleep.wake(body);
-        body.remove();
+        work.forgetAll(worker);
+        if (body != null) {
+            sleep.wake(body);
+            body.remove();
+        }
     }
 
     /** A blocked hit takes no health, so the shield rule reports it. */
@@ -139,6 +192,10 @@ final class DemoCompanion {
      * meal. The pose comes last, from what it ended up doing.
      */
     void tick() {
+        if (body == null) {
+            spawnBody();
+            return;
+        }
         if (body.isDead()) {
             respawn.tick();
             return;
@@ -157,7 +214,7 @@ final class DemoCompanion {
         Mob attacker = ownerWithinLeash() ? fight.nearestAttacker(body) : null;
         fight.noteOpponent(attacker, body);
         if (attacker != null) {
-            errand.pause(worker);
+            work.pause(worker);
             meal.interrupt(body);
             sleep.wake(body);
             fight.engage(body, steering, attacker, order == Order.FOLLOW);
@@ -180,25 +237,28 @@ final class DemoCompanion {
 
     /**
      * With nothing to fight: while its owner is in bed and it is following, it goes to sleep too.
-     * Otherwise it works on its errand if it has one, or follows or holds, and eats if it is hungry. On hold
-     * it stays at its post, awake.
+     * Otherwise it works on its errand if it has one, or takes up a waiting one, or follows or holds, and eats
+     * if it is hungry. On hold it stays at its post, awake.
      */
     private void restOrFollow() {
         Block ownerBed = owner.location().getBlock();
         if (order == Order.FOLLOW && owner.isSleeping() && ownerWithinLeash() && Tag.BEDS.isTagged(ownerBed.getType())) {
-            errand.pause(worker);
+            work.pause(worker);
             sleep.tick(body, steering, ownerBed);
             return;
         }
         sleep.wake(body);
-        if (errand.isEmpty()) {
+        if (!work.hasErrand()) {
+            work.idle(worker);
+        }
+        if (!work.hasErrand()) {
             followOrHold();
         } else if (meal.isEating()) {
             // An errand waits while the companion eats: its hands are full.
-            errand.pause(worker);
+            work.pause(worker);
             steering.stop();
         } else {
-            errand.work(worker);
+            work.work(worker);
         }
         meal.tick(body);
     }
@@ -207,7 +267,15 @@ final class DemoCompanion {
         if (order == Order.HOLD) {
             steering.stop();
         } else if (!steering.tick(owner.location())) {
-            comeToOwner();
+            moveTo(arrival.place());
+        }
+    }
+
+    /** Brought to a standing place beside its owner; with none, it stays where it is. */
+    private void moveTo(Location place) {
+        if (place != null) {
+            body.teleport(place);
+            hungerUpkeep.forgetMovement();
         }
     }
 
@@ -222,15 +290,20 @@ final class DemoCompanion {
                 && FollowSteering.horizontalDistance(body.getLocation(), at) <= WorkArea.LEASH;
     }
 
-    /** On death it drops what it was doing: a dead body neither sleeps, eats nor works. */
+    /** On death it drops what it was doing, and forgets what waited: a dead body neither sleeps, eats nor works. */
     private void letGo() {
         sleep.wake(body);
         meal.interrupt(body);
-        errand.endEarly(worker);
+        work.forgetAll(worker);
     }
 
-    private void spawnBody() {
-        body = CompanionBody.spawn(CompanionBody.besideOwner(owner), skin);
+    /** A new body beside its owner. False, and no body, while there is no ground there to stand on. */
+    private boolean spawnBody() {
+        Location place = arrival.place();
+        if (place == null) {
+            return false;
+        }
+        body = CompanionBody.spawn(place, skin);
         pack.dress(body);
         steering = new FollowSteering(body, hunger::canSprint);
         hungerUpkeep.forgetMovement();
@@ -238,6 +311,7 @@ final class DemoCompanion {
         fight.forgetOpponent();
         healthWatch.watch(body);
         say("body spawned");
+        return true;
     }
 
     /** A bare companion body, as {@link CompanionBody#spawn} makes it. The checks build their own bodies with it. */

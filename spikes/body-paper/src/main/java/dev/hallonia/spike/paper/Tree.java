@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Tag;
@@ -37,11 +38,18 @@ import org.bukkit.block.data.type.Leaves;
  * search stop there, so the trunk above the bend is left. A branch
  * that leaves a straight trunk below the crown is left standing. A trunk four logs wide is seen as four
  * trees, one for each log of its foot, felled one after another; whether the four saplings then grow back
- * as one tree has not been tried.
+ * as one tree has not been tried. For its height, two trees of the same kind that grew side by side, with
+ * their crowns joined, count as one trunk four logs wide.
+ *
+ * <p>It looks only where the world is loaded: a block in a chunk that is not loaded is not read, so a search
+ * never makes the server load or generate land.
  *
  * @platform.paper tree-search: Block#getType with the DIRT tag for soil, and Leaves#isPersistent on the block
  *     data for grown leaves. Tested with trees built in the arena, not with a tree the game grew.
  * @platform.neoforge tree-search: BlockState.is(BlockTags.DIRT) and the LeavesBlock.PERSISTENT property. Not built.
+ * @platform.paper tree-sight: World#isChunkLoaded(chunkX, chunkZ) before a column is read. Tested only where
+ *     the chunks are loaded.
+ * @platform.neoforge tree-sight: LevelReader.hasChunk(chunkX, chunkZ) before a column is read. Not built.
  */
 record Tree(Block foot, Material trunk, List<Block> logs) {
     /** Each trunk the companion knows, and the sapling that grows that tree again. */
@@ -63,6 +71,8 @@ record Tree(Block foot, Material trunk, List<Block> logs) {
     private static final int CROWN_HEIGHT = 9;
     /** How close a grown leaf has to be for a log to count as in the crown. */
     private static final int CROWN_NEAR = 2;
+    /** The companion stops this close, sideways, to the middle of the foot to work at a tree. */
+    static final double STAND_DISTANCE = 1.5;
 
     static boolean isTrunk(Material material) {
         return SAPLING_BY_TRUNK.containsKey(material);
@@ -73,12 +83,17 @@ record Tree(Block foot, Material trunk, List<Block> logs) {
      * of {@code centre} and not in {@code skip}. Null if there is none.
      */
     static Tree nearest(Location from, Location centre, double range, Set<Block> skip) {
+        return nearest(from, centre, range, skip, tree -> true);
+    }
+
+    /** The same, among the trees that are also {@code wanted}. */
+    static Tree nearest(Location from, Location centre, double range, Set<Block> skip, Predicate<Tree> wanted) {
         List<Block> feet = feetAround(centre.getBlock(), range);
         feet.removeAll(skip);
         feet.sort(Comparator.comparingDouble(foot -> middle(foot).distanceSquared(from)));
         for (Block foot : feet) {
             Tree tree = growFrom(foot);
-            if (tree.hasGrownLeaves()) {
+            if (tree.hasGrownLeaves() && wanted.test(tree)) {
                 return tree;
             }
         }
@@ -101,6 +116,60 @@ record Tree(Block foot, Material trunk, List<Block> logs) {
     /** How many of its logs are still there. */
     int logsStanding() {
         return (int) logs.stream().filter(log -> log.getType() == trunk).count();
+    }
+
+    /**
+     * How many of its logs the companion can cut from the ground: from anywhere it may stop to work, within
+     * {@link #STAND_DISTANCE} of the stand point, with eyes this high over the foot's level. It is the reach
+     * rule the cutting uses, made safe for any of those spots, so it may count a log short but never one over.
+     * Not counted in: ground around the trunk that is higher or lower than the foot.
+     */
+    int logsInReachFromGround(double eyeHeight) {
+        Location stand = standPoint();
+        return (int) logs.stream()
+                .filter(log -> Reach.coversFromAnywhereWithin(STAND_DISTANCE, stand.getX(), foot.getY() + eyeHeight,
+                        stand.getZ(), log.getX(), log.getY(), log.getZ()))
+                .count();
+    }
+
+    /**
+     * How tall its trunk is, in logs: the tallest unbroken column of logs standing on its foot. For a trunk four
+     * logs wide, a column beside the foot, on soil at the foot's level and joined to this tree higher up, counts
+     * too, and the tallest of them is the height. A log wall built against the foot is not joined to the tree
+     * (see the class comment), so it does not count. Branches and the crown do not count.
+     */
+    int trunkHeight() {
+        int tallest = columnHeight(foot);
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                Block beside = foot.getRelative(dx, 0, dz);
+                if ((dx != 0 || dz != 0) && standsOnSoil(beside) && joinsThisTree(beside)) {
+                    tallest = Math.max(tallest, columnHeight(beside));
+                }
+            }
+        }
+        return tallest;
+    }
+
+    private int columnHeight(Block bottom) {
+        int height = 0;
+        while (height < MOST_LOGS && bottom.getRelative(0, height, 0).getType() == trunk) {
+            height++;
+        }
+        return height;
+    }
+
+    private boolean standsOnSoil(Block bottom) {
+        return bottom.getType() == trunk && Tag.DIRT.isTagged(bottom.getRelative(0, -1, 0).getType());
+    }
+
+    private boolean joinsThisTree(Block bottom) {
+        for (int dy = 0; dy < columnHeight(bottom); dy++) {
+            if (logs.contains(bottom.getRelative(0, dy, 0))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The lowest log still standing that these eyes can reach, the nearest of them first. Null if none. */
@@ -133,8 +202,26 @@ record Tree(Block foot, Material trunk, List<Block> logs) {
 
     /** For the log, for example "oak tree at 104 101 8". */
     String describe() {
-        String kind = trunk.name().toLowerCase(Locale.ROOT).replace("_log", "").replace('_', ' ');
-        return kind + " tree at " + foot.getX() + " " + foot.getY() + " " + foot.getZ();
+        return kind() + " tree at " + place();
+    }
+
+    /** For the owner, for example "oak at 104 101 8". */
+    String describeForOwner() {
+        return kindForOwner() + " at " + place();
+    }
+
+    /** What the owner calls a tree of this kind: "oak", "dark oak", and "jungle tree", since "a jungle" is not one. */
+    String kindForOwner() {
+        String kind = kind();
+        return kind.equals("jungle") ? "jungle tree" : kind;
+    }
+
+    private String kind() {
+        return trunk.name().toLowerCase(Locale.ROOT).replace("_log", "").replace('_', ' ');
+    }
+
+    private String place() {
+        return foot.getX() + " " + foot.getY() + " " + foot.getZ();
     }
 
     private static boolean inReach(Location eye, Block block) {
@@ -146,7 +233,7 @@ record Tree(Block foot, Material trunk, List<Block> logs) {
         int reach = (int) Math.ceil(range);
         for (int dx = -reach; dx <= reach; dx++) {
             for (int dz = -reach; dz <= reach; dz++) {
-                if (Math.hypot(dx, dz) > range) {
+                if (Math.hypot(dx, dz) > range || !isLoaded(centre.getRelative(dx, 0, dz))) {
                     continue;
                 }
                 for (int dy = -SEARCH_UP_AND_DOWN; dy <= SEARCH_UP_AND_DOWN; dy++) {
@@ -158,6 +245,10 @@ record Tree(Block foot, Material trunk, List<Block> logs) {
             }
         }
         return feet;
+    }
+
+    private static boolean isLoaded(Block column) {
+        return column.getWorld().isChunkLoaded(column.getX() >> 4, column.getZ() >> 4);
     }
 
     /** The logs of the foot's kind that belong to its tree, lowest first. See the class comment for the rule. */

@@ -1,8 +1,13 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.HungerRules;
 import dev.hallonia.spike.core.TickGuard;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
+import java.util.logging.Handler;
+import java.util.logging.LogRecord;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -20,7 +25,11 @@ import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.Material;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.inventory.EntityEquipment;
 import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
@@ -46,6 +55,7 @@ final class DemoChecks {
                 new OperatorsOnLocalServerOnly(),
                 new JoinCommandsQuit(),
                 new RightClickOpensScreens(),
+                new MadeFresh(),
                 new DeadBodyDoesNoWork());
     }
 
@@ -631,9 +641,10 @@ final class DemoChecks {
             expect(!player.isOperator(), "quitting left the operator rights that joining gave");
             expect(demo.of(player.id()) == null, "quitting left the companion with the demo");
             return verdict("joined: a companion, operator rights, the greeting; no word, a wrong word, hunger 6, pose with a"
-                    + " wrong name, skin with no name, pack, trade, craft and kit each did their job or answered; mob was"
+                    + " wrong name, skin with no name, pack, trade, craft and kit each did their job or answered; backlog,"
+                    + " resume and drop said nothing waits; mob was"
                     + " refused without operator rights; quitting took the rights back; tab completion"
-                    + " offered pose, sneaking and give; the console was told to join; hold kept it in place while its owner"
+                    + " offered pose, sneaking, give, resume, backlog and drop; the console was told to join; hold kept it in place while its owner"
                     + " walked 12 blocks off, follow brought it, pose sneaking showed, come put it beside its owner; quitting"
                     + " removed it; " + player.heard().size() + " chat lines heard");
         }
@@ -666,6 +677,10 @@ final class DemoChecks {
             run("kit");
             expect(companion.body().getEquipment().getItemInMainHand().getType() == org.bukkit.Material.IRON_SWORD,
                     "after kit it does not hold its sword");
+            for (String word : List.of("backlog", "resume", "drop")) {
+                run(word);
+                expect(lastHeard().equals(TriageLines.NOTHING_WAITS), word + " with nothing waiting answered " + lastHeard());
+            }
             player.asPlayer().setOp(false);
             run("mob", "zombie");
             expect(lastHeard().startsWith("Only an operator can spawn a mob"), "mob obeyed a player who is not an operator");
@@ -678,6 +693,10 @@ final class DemoChecks {
             expect(complete("po").equals(List.of("pose")), "tab after po offered " + complete("po"));
             expect(complete("pose", "sn").contains("sneaking"), "tab after pose sn offered " + complete("pose", "sn"));
             expect(complete("hunger", "g").equals(List.of("give")), "tab after hunger g offered " + complete("hunger", "g"));
+            expect(complete("re").equals(List.of("resume")), "tab after re offered " + complete("re"));
+            expect(complete("ba").equals(List.of("backlog")), "tab after ba offered " + complete("ba"));
+            expect(complete("dr").equals(List.of("drop")), "tab after dr offered " + complete("dr"));
+            expect(CompanionCommand.HELP.contains("| backlog | resume | drop |"), "the help does not name backlog, resume and drop");
         }
 
         private void run(String... words) {
@@ -690,6 +709,182 @@ final class DemoChecks {
 
         private double distanceToOwner() {
             return FollowSteering.horizontalDistance(companion.body().getLocation(), player.asPlayer().getLocation());
+        }
+    }
+
+    /**
+     * {@code /companion fresh} on a companion that has been given things, hurt, made hungry, put on hold and
+     * sent on an errand: the errand ends as a new order ends it, and the companion is as a join makes it.
+     */
+    private static final class MadeFresh extends DemoWithStandInPlayer {
+        private static final int FRESH_AT = 10;
+        private static final int VERDICT_AT = 15;
+        private static final String LOG_LINE = "SPIKE|demo|" + DemoCompanion.NAME + "|";
+        private final List<String> logged = new ArrayList<>();
+        private final Handler capture = new Handler() {
+            @Override
+            public void publish(LogRecord entry) {
+                String message = entry.getMessage();
+                int at = message == null ? -1 : message.indexOf(LOG_LINE);
+                if (at >= 0) {
+                    logged.add(message.substring(at + LOG_LINE.length()));
+                }
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        private DemoCompanion old;
+        private Mannequin oldBody;
+
+        /** Never finishes on its own. */
+        private static final class Chores implements Errand {
+            @Override
+            public String name() {
+                return "chores";
+            }
+
+            /** A stand-in for an errand the owner gave, weighed as one: important, not urgent. */
+            @Override
+            public String orderWord() {
+                return "gather";
+            }
+
+            @Override
+            public boolean tick(Worker worker) {
+                return true;
+            }
+        }
+
+        @Override
+        public String id() {
+            return "demo_fresh";
+        }
+
+        @Override
+        public String claim() {
+            return "/companion fresh, from an operator only, ends the companion's errand and leaves it as a join does: its"
+                    + " kit worn and held, 8 bread and nothing else in its pack, full health, food 20 with a new companion's"
+                    + " saturation, following, on the ground beside its owner; the owner is told what was lost";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return VERDICT_AT + 10;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            JavaPlugin.getPlugin(SpikePlugin.class).getLogger().addHandler(capture);
+            join(arena);
+            if (companion == null) {
+                return;
+            }
+            companion.pack().getInventory().addItem(new ItemStack(Material.COBBLESTONE, 64), new ItemStack(Material.DIAMOND, 3));
+            companion.hunger().set(5, 0.0F);
+            companion.body().setHealth(8.0);
+            run("hold");
+            companion.start(new Chores());
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            if (companion == null) {
+                return verdict("");
+            }
+            demo.tick();
+            if (tick == FRESH_AT) {
+                List<String> offered = demo.command().onTabComplete(player.asPlayer(), null, "companion", new String[] {"fr"});
+                expect(offered.equals(List.of("fresh")), "tab after fr offered " + offered);
+                expect(CompanionCommand.HELP.contains("| fresh."), "the help does not name fresh");
+                old = companion;
+                oldBody = companion.body();
+                player.asPlayer().setOp(false);
+                run("fresh");
+                expect(demo.of(player.id()) == old && lastHeard().startsWith("Only an operator"),
+                        "fresh obeyed a player who is not an operator");
+                player.asPlayer().setOp(true);
+                run("fresh");
+                companion = demo.of(player.id());
+                arena.track(companion.body());
+            }
+            if (tick < VERDICT_AT) {
+                return null;
+            }
+            judge(arena);
+            JavaPlugin.getPlugin(SpikePlugin.class).getLogger().removeHandler(capture);
+            quit();
+            return verdict("as new after fresh: " + packContents(companion) + ", worn and held " + worn(companion)
+                    + Checks.fmt(", health %.1f, food %d, saturation %.1f, order %s, %.1f blocks from its owner at height %.2f;",
+                    companion.body().getHealth(), companion.hunger().foodLevel(), companion.hunger().saturation(),
+                    companion.order(), distanceToOwner(), companion.body().getY() - arena.at(0, 0, 0.0F).getY())
+                    + " the owner heard: " + lastHeard() + "; logged: " + logged);
+        }
+
+        private void judge(Arena arena) {
+            expect(companion != old, "fresh kept the old companion");
+            expect(!oldBody.isValid(), "the old body is still in the world");
+            expect(!old.isOnErrand() && !companion.isOnErrand(), "an errand is still running");
+            int ended = logged.indexOf("errand ended early: chores");
+            int fresh = logged.indexOf("made fresh");
+            expect(ended >= 0 && fresh > ended, "the log did not say the errand ended and then made fresh: " + logged);
+            expect(packContents(companion).equals(Map.of(Material.IRON_HELMET, 1, Material.IRON_CHESTPLATE, 1,
+                            Material.IRON_LEGGINGS, 1, Material.IRON_BOOTS, 1, Material.IRON_SWORD, 1, Material.SHIELD, 1,
+                            Material.BREAD, 8)),
+                    "the pack holds " + packContents(companion));
+            expect(worn(companion).equals(Map.of(EquipmentSlot.HEAD, Material.IRON_HELMET, EquipmentSlot.CHEST,
+                            Material.IRON_CHESTPLATE, EquipmentSlot.LEGS, Material.IRON_LEGGINGS, EquipmentSlot.FEET,
+                            Material.IRON_BOOTS, EquipmentSlot.HAND, Material.IRON_SWORD, EquipmentSlot.OFF_HAND, Material.SHIELD)),
+                    "it wears and holds " + worn(companion));
+            expect(companion.body().getHealth() == companion.body().getAttribute(Attribute.MAX_HEALTH).getValue(),
+                    "health is " + companion.body().getHealth());
+            expect(companion.hunger().foodLevel() == HungerRules.MAX_FOOD
+                    && companion.hunger().saturation() == HungerRules.START_SATURATION && companion.hunger().exhaustion() == 0.0F,
+                    "hunger is " + companion.hunger().foodLevel() + " and " + companion.hunger().saturation());
+            expect(companion.order() == DemoCompanion.Order.FOLLOW, "the order is " + companion.order());
+            expect(distanceToOwner() <= 2.5 && companion.body().getY() == arena.at(0, 0, 0.0F).getY(),
+                    "it is not on the ground beside its owner");
+            expect(lastHeard().equals(CompanionCommand.FRESH_REPLY), "the owner heard " + lastHeard());
+        }
+
+        /** Every real item in the pack, by kind, the worn row included; the row's markers and the hunger gauge left out. */
+        private static Map<Material, Integer> packContents(DemoCompanion companion) {
+            Map<Material, Integer> held = new EnumMap<>(Material.class);
+            for (ItemStack item : companion.pack().getInventory().getContents()) {
+                if (item != null && !CompanionPack.isMarker(item)) {
+                    held.merge(item.getType(), item.getAmount(), Integer::sum);
+                }
+            }
+            return held;
+        }
+
+        private static Map<EquipmentSlot, Material> worn(DemoCompanion companion) {
+            Map<EquipmentSlot, Material> worn = new EnumMap<>(EquipmentSlot.class);
+            EntityEquipment equipment = companion.body().getEquipment();
+            for (EquipmentSlot slot : List.of(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET,
+                    EquipmentSlot.HAND, EquipmentSlot.OFF_HAND)) {
+                worn.put(slot, equipment.getItem(slot).getType());
+            }
+            return worn;
+        }
+
+        private void run(String... words) {
+            demo.command().onCommand(player.asPlayer(), null, "companion", words);
+        }
+
+        private double distanceToOwner() {
+            return FollowSteering.horizontalDistance(companion.body().getLocation(), player.asPlayer().getLocation());
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            JavaPlugin.getPlugin(SpikePlugin.class).getLogger().removeHandler(capture);
+            return super.onTimeout(arena);
         }
     }
 
@@ -777,6 +972,12 @@ final class DemoChecks {
             @Override
             public String name() {
                 return "watch";
+            }
+
+            /** A stand-in for an errand the owner gave, weighed as one: important, not urgent. */
+            @Override
+            public String orderWord() {
+                return "gather";
             }
 
             @Override
@@ -873,16 +1074,23 @@ final class DemoChecks {
         }
     }
 
-    /** An errand runs when the companion is free, finishes by itself, and is ended by a new order. */
+    /**
+     * An errand runs when the companion is free and finishes by itself. A follow order sets the next one aside,
+     * as it is, and nothing takes it up again until the owner sends it back; it then carries on where it was.
+     */
     private static final class ErrandRuns extends ScriptedCompanionCheck {
         private static final int WORK_TICKS = 10;
         private static final int FIRST_AT = 5;
         private static final int SECOND_AT = 30;
         private static final int ORDER_AT = 35;
-        private static final int VERDICT_AT = 40;
+        private static final int RESUME_AT = 45;
+        private static final int VERDICT_AT = 60;
         private final Counting first = new Counting();
         private final Counting second = new Counting();
         private boolean busyBetween;
+        private boolean busyWhileSetAside;
+        private int waitingWhileSetAside;
+        private int workedWhileSetAside;
 
         /** Finishes after a set number of working ticks, and counts what the companion asked of it. */
         private static final class Counting implements Errand {
@@ -892,6 +1100,12 @@ final class DemoChecks {
             @Override
             public String name() {
                 return "count";
+            }
+
+            /** A stand-in for an errand the owner gave, weighed as one: important, not urgent. */
+            @Override
+            public String orderWord() {
+                return "gather";
             }
 
             @Override
@@ -913,7 +1127,8 @@ final class DemoChecks {
 
         @Override
         public String claim() {
-            return "The demo companion works on an errand until it is finished, and a new order ends one early";
+            return "The demo companion works on an errand until it is finished; a follow order sets the next one aside,"
+                    + " which waits until the owner says resume and then carries on to its end";
         }
 
         @Override
@@ -940,18 +1155,27 @@ final class DemoChecks {
             if (tick == ORDER_AT) {
                 companion.order(DemoCompanion.Order.FOLLOW);
             }
+            if (tick == RESUME_AT) {
+                busyWhileSetAside = companion.isOnErrand();
+                waitingWhileSetAside = companion.waitingJobs();
+                workedWhileSetAside = second.worked;
+                companion.resume();
+            }
             if (tick < VERDICT_AT) {
                 return null;
             }
-            String detail = Checks.fmt("first errand: worked %d ticks, paused %d times; second: worked %d, paused %d;"
-                            + " on an errand at the end: %b; log: %s",
-                    first.worked, first.paused, second.worked, second.paused, companion.isOnErrand(), log());
-            boolean firstRanOut = first.worked == WORK_TICKS && first.paused == 0 && !busyBetween
-                    && timesSaid("errand finished: count") == 1;
-            boolean secondCutShort = second.worked == ORDER_AT - SECOND_AT && second.paused == 1
-                    && timesSaid("errand ended early: count") == 1;
-            return verdict(firstRanOut && secondCutShort && timesSaid("errand started: count") == 2
-                    && !companion.isOnErrand(), detail);
+            String detail = Checks.fmt("first errand: worked %d ticks, paused %d times; second: worked %d before it was"
+                            + " sent back, paused %d, %d in all; while set aside: on an errand %b, %d waiting; on an errand at"
+                            + " the end: %b, %d waiting; owner told: %s; log: %s",
+                    first.worked, first.paused, workedWhileSetAside, second.paused, second.worked, busyWhileSetAside,
+                    waitingWhileSetAside, companion.isOnErrand(), companion.waitingJobs(), owner.told(), log());
+            boolean firstRanOut = first.worked == WORK_TICKS && first.paused == 0 && !busyBetween;
+            boolean secondSetAside = workedWhileSetAside == ORDER_AT - SECOND_AT && second.paused == 1
+                    && timesSaid("errand shelved: count") == 1 && !busyWhileSetAside && waitingWhileSetAside == 1;
+            boolean secondTakenUp = second.worked == WORK_TICKS && timesSaid("errand taken up again: count") == 1;
+            return verdict(firstRanOut && secondSetAside && secondTakenUp && timesSaid("errand started: count") == 2
+                    && timesSaid("errand finished: count") == 2 && timesSaid("errand ended early") == 0
+                    && !companion.isOnErrand() && companion.waitingJobs() == 0, detail);
         }
     }
 }

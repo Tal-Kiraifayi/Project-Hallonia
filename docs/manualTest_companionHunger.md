@@ -9,13 +9,13 @@ What a person has to check about a companion's hunger by joining a server with a
 
 ## Where it stands
 
-Current build: `9dfb129` (branch `claude/v2-hunger-585e2e`), not yet run by a person. Headless on that build: 65 of 69 checks pass, the 4 failures being the known gaps from before. 19 of the checks are new and are about hunger.
+Current build: `9dfb129`, since merged into `main`, not yet run by a person. Headless on that build: 65 of 69 checks pass, the 4 failures being the known gaps from before. 19 of the checks are new and are about hunger.
 
 | Result | Cases |
 |---|---|
 | Pass | 0 |
-| Not run | 40 |
-| **Total** | **40** |
+| Not run | 42 |
+| **Total** | **42** |
 
 **Three cases in the body plan change with this build.** EAT-02, EAT-03 and EAT-06 expect a meal to give health back straight away ("ate bread, 5.0 health back"). From this build a meal gives food level and saturation, and health comes back afterwards from being well fed. HUN-20, HUN-22 and HUN-32 replace them, and HUN-23 and HUN-40 cover where the health now comes from.
 

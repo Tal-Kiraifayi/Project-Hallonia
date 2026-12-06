@@ -14,12 +14,13 @@ Latest build with results from a person: `b2de009`. Current build: `7e4e5b3`, no
 | Result | Cases |
 |---|---|
 | Pass | 17 |
-| Partial | 6 |
+| Partial | 7 |
 | Fail, open | 0 |
 | Fixed, needs retest | 5 |
 | Known gap | 1 |
-| Not run | 47 |
-| **Total** | **76** |
+| Not run | 43 |
+| Retired | 5 |
+| **Total** | **78** |
 
 ## How to keep this file
 
@@ -70,6 +71,8 @@ Screenshots show the tester's player name, so they stay on the tester's machine 
 | SES-02 | Help on join | Read chat after joining | One message lists the `/companion` commands | | Pass | b2de009 | |
 | SES-03 | Leaving removes it | Disconnect, rejoin | No Ranger is left behind; rejoining gives a fresh one | B-01 | Partial | b2de009 | A fresh one on rejoin was seen. Nobody checked that the old body was gone. |
 | SES-04 | Not saved with the world | Stop the server with Ranger out, start it, join | Exactly one Ranger, the new one | B-01 | Not run | | The headless check `demo_body` shows the body is flagged as unsaved. |
+| SES-05 | It arrives on the ground | Fly 12 blocks up in creative, then `/companion fresh`. Also join while hovering | Ranger appears on the ground below you, unhurt, not in the air. Over lava or the void it does not appear and a chat line says it is waiting for ground | D-1b | Partial | `cb52a1a` | Session D, on the played world: with the player 45 blocks up, `/companion fresh` put Ranger on the ground below (its height read by command), with no damage and no death in the log; the join itself was on the ground. Joining while hovering, the return after death and the wait over lava were not tried by a person. New in `d7a187d`. Backed by `demo_join_owner_in_air`, `demo_return_owner_in_air` and `demo_waits_for_ground`. Issue 4. |
+| SES-06 | A fresh companion without rejoining | Put things in its pack, set it an errand, then `/companion fresh` | A chat line says Ranger is as new and that what was in its pack is gone. It stands beside you with its starting kit, 8 bread and nothing else, following |  | Pass | `cb52a1a` | Session D, on the played world: the reply as expected, the server log has `made fresh`, and its pack went from bread, birch logs, wheat and seeds to the bread alone (two stills). Run twice in one login. New in `d7a187d`. Backed by `demo_fresh`. A test command, operators only. Since `2e4e60b` it also forgets any jobs set aside on its backlog (the log has `backlog cleared: N waiting`); not yet seen by a person. |
 
 ### Appearance
 
@@ -212,7 +215,7 @@ The V2 plans: [hunger](manualTest_companionHunger.md) (42 cases), [crafting and 
 | 1 | After dying, the companion returned beside its owner after 5 seconds whatever was standing there, so it could die again at once | CMB-10 | 8dbe890 | Changed in 1a2a877, needs retest. The new rule is a placeholder: where and when a companion returns after death is still a product decision. |
 | 2 | Slimes, and by the same game code the other cube mobs, chase a companion but cannot damage it. Their contact damage applies only to players and iron golems (read from the 26.3 game jar). | CMB-12 | b2de009 | Changed in 1a2a877 for slimes, needs retest: a touching slime now makes its own attack. Magma cubes use the same rule and are unchecked. |
 | 3 | A companion's shield never wears down, and an axe does not knock it aside. The game does both for players only (read from the game code, not seen by a person). | SHD-08 | 9a361f8 | Open. Hallonia would have to add both. A product decision: should a companion's gear wear out? |
-| 4 | Beside an owner who is in the air, the companion is put in the air too, falls, and after dying is put back in the same place 5 seconds later. On joining a world where the owner was hovering 11 blocks up it fell and took 7.0 damage. While the owner flew at 40 to 90 blocks up it died 17 times in 2 minutes 8 seconds. Telling it to hold did not help: it is the return after death that places it. The same family as issue 1. See [player heuristics](player-heuristics.md), M6. | none: seen while looking round a played world | `29e5c8f` | Open. |
+| 4 | Beside an owner who is in the air, the companion is put in the air too, falls, and after dying is put back in the same place 5 seconds later. On joining a world where the owner was hovering 11 blocks up it fell and took 7.0 damage. While the owner flew at 40 to 90 blocks up it died 17 times in 2 minutes 8 seconds. Telling it to hold did not help: it is the return after death that places it. The same family as issue 1. See [player heuristics](player-heuristics.md), M6. | SES-05 | `29e5c8f` | Fixed in `d7a187d`, needs retest: every placement of the body goes through one rule that only uses ground it can stand on. |
 
 Fixed and waiting for a retest:
 

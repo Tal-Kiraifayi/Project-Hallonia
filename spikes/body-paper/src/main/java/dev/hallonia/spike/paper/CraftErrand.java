@@ -32,6 +32,16 @@ final class CraftErrand implements Errand {
     }
 
     @Override
+    public String orderWord() {
+        return "craft";
+    }
+
+    @Override
+    public String doing() {
+        return "crafting " + count + " " + wanted;
+    }
+
+    @Override
     public boolean tick(Worker worker) {
         if (!decided) {
             decided = true;

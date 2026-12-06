@@ -65,6 +65,16 @@ final class SmeltErrand implements Errand {
     }
 
     @Override
+    public String orderWord() {
+        return "smelt";
+    }
+
+    @Override
+    public String doing() {
+        return "smelting " + (count == ALL ? "" : count + " ") + wanted;
+    }
+
+    @Override
     public boolean tick(Worker worker) {
         if (!decided) {
             decided = true;
