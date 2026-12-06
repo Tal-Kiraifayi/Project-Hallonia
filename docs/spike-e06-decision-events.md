@@ -1,6 +1,6 @@
 # Spike E-06: which events need a decision, and at which tier
 
-Status: **Proposed**, 2026-12-06, for the owner's review. Backlog item [#22](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/22). It settles nothing until the owner accepts it; section 8 lists the decisions it asks for.
+Status: **Accepted**, 2026-12-06. Owner, 2026-12-06: "Accept all as proposed", answering the eight decisions in section 8. Backlog item [#22](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/22).
 
 ## 1. Question
 
@@ -96,7 +96,7 @@ Two rules sit beside the table in [Workload.java](../spikes/body-paper/src/main/
 
 ## 5. The first tier 1 table: companion events
 
-Proposed. Hit policy **First**. Rows marked Built exist in the spike today, partly as code beside Triage; Proposed rows are new. Numbers are early values for settings (`PT-11`); limits not yet measured are marked **deferred**, as requirements section 11 asks.
+Accepted, 2026-12-06. Hit policy **First**. Rows marked Built exist in the spike today, partly as code beside Triage; Proposed rows are new. Numbers are early values for settings (`PT-11`); limits not yet measured are marked **deferred**, as requirements section 11 asks.
 
 **Escalation target** (the last column's "escalate"): the AI, as an event through the wait tool, when an AI session drives the bot; the owner, in chat, when none does (commands only, AI app closed, allowance gone). Today's `ASK_OWNER` is the second case.
 
@@ -152,20 +152,22 @@ Outside this spike's question; listed so they are not lost.
 
 ## 8. Decisions for the owner
 
-1. **Tiers:** accept the placement in section 4?
-2. **Escalation target:** the AI when one drives the bot, else the owner (section 5)?
-3. **The table:** accept section 5 as the first tier 1 table, with the deferred limits held in settings until testing sets them?
-4. **Triage and Workload:** fold Workload's two side rules into the table as rows 2 and 3? That is a code change for a later task.
-5. **Order list:** the AI's order list is the typed command words (one path, proposal 6.3), the same for Minion and Cohort, with `NO_CHANGE` added and `GUARD_HERE` left out until guard is defined?
-6. **`FOLLOW`:** keep it as "come back and set the job aside", since following itself is automatic?
-7. **Section 4.4:** night, defending others, return after death, and AI app closed. Each needs your ruling, or a spike of its own.
-8. **Section 7:** fix the four document disagreements as one documentation task?
+All eight accepted as proposed. Owner, 2026-12-06: "Accept all as proposed". Follow-up items are named beside each.
+
+1. **Tiers:** the placement in section 4. Accepted.
+2. **Escalation target:** the AI when one drives the bot, else the owner (section 5). Accepted.
+3. **The table:** section 5 is the first tier 1 table, with the deferred limits held in settings until testing sets them. Accepted. The Proposed rows are built in the epic that owns them.
+4. **Triage and Workload:** fold Workload's two side rules into the table as rows 2 and 3. Accepted: [#38](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/38), test [#39](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/39).
+5. **Order list:** the AI's order list is the typed command words (one path, proposal 6.3), the same for Minion and Cohort, with `NO_CHANGE` added and `GUARD_HERE` left out until guard is defined. Accepted. Auto has none (`A-07`).
+6. **`FOLLOW`:** means "come back and set the job aside", since following itself is automatic. Accepted.
+7. **Section 4.4:** night, defending others, return after death, and AI app closed each get the owner's ruling, or a spike of their own. Accepted: [#40](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/40).
+8. **Section 7:** fix the four document disagreements as one documentation task. Accepted: [#41](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/41).
 
 ## 9. Done when (from #22)
 
 - [x] Every event in scope has a tier or escalation, with the reason (section 4)
 - [x] The table ends in escalation for cases it does not cover (section 5, row 14)
-- [ ] The owner has reviewed the result (confirm via human in the loop)
+- [x] The owner has reviewed the result (confirm via human in the loop): accepted 2026-12-06
 
 ## Standards alignment
 

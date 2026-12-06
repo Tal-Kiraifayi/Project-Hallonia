@@ -174,7 +174,7 @@ The owner's model is "Cylons": there are bot types, like model numbers, and many
 | E-03 | The game asks for a decision on events, not only on the owner's requests. Examples: path blocked, bot badly hurt, goal finished, a set time passed. | Proposed |
 | E-04 | Each decision is based on a snapshot of the situation that the game provides. | Proposed |
 | E-05 | A reply that arrives after a newer order was given is discarded. | Proposed |
-| E-06 | Which events trigger a decision, and the order list for each mode, need spikes. | Open |
+| E-06 | Which events trigger a decision, and the order list for each mode, need spikes. Answered by the [E-06 spike](spike-e06-decision-events.md): each event placed at tier 0, tier 1 or escalation; the first tier 1 table; the order list is the typed command words, the same for Minion and Cohort. Owner, 2026-12-06: "Accept all as proposed". | Confirmed |
 
 ### 5.7 AI app plugin
 
