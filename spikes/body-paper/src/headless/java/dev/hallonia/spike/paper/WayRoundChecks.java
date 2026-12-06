@@ -4,11 +4,13 @@ import java.util.ArrayList;
 import java.util.List;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.Tag;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.data.Bisected;
 import org.bukkit.block.data.type.Gate;
 import org.bukkit.block.data.type.TrapDoor;
+import org.bukkit.entity.Mannequin;
 import org.bukkit.util.BoundingBox;
 
 /**
@@ -38,7 +40,15 @@ final class WayRoundChecks {
                 new RoundTrapdoorYard(),
                 new RoundLowWallYard(Material.GLASS_PANE, "follow_round_pane_yard", "glass panes"),
                 new RoundLowWallYard(Material.IRON_BARS, "follow_round_bars_yard", "iron bars"),
-                new SearchesLessOftenWithNoWay());
+                new SearchesLessOftenWithNoWay(),
+                new FenceLineOnABaseAtASlant(),
+                new PutInAFenceCell());
+    }
+
+    /** True if the block the body's middle is in, at its feet, is a fence: its middle has gone into a fence's cell. */
+    static boolean middleIsInAFence(Mannequin body) {
+        Location at = body.getLocation();
+        return Tag.FENCES.isTagged(at.getWorld().getBlockAt(at.getBlockX(), at.getBlockY(), at.getBlockZ()).getType());
     }
 
     /**
@@ -764,6 +774,169 @@ final class WayRoundChecks {
         void buildSides(Arena arena, int dz) {
             arena.block(-5, 1, dz, wall);
             arena.block(4, 1, dz, wall);
+        }
+    }
+
+    /**
+     * Issue 10 in the body test plan, as it walked there: a line of fences on the edge of a base one block high, the
+     * companion on the base, its owner beyond the fence and below, at a slant of 17 degrees to the fence's normal,
+     * less than half of 45 degrees, so the nearest of the eight directions towards them runs along the fence, not
+     * into it. Walking straight at them, a body meets the fence's rail with its middle 0.075 inside the fence's
+     * cell (the rail is 0.375 into it, the body 0.3 wide each side) and slides along it. The fence ends a block
+     * short of the base's two ends, so there is a way round within reach. Every block is conjured by command on the
+     * arena's stone floor; the stand-in owner is moved by the check in one step.
+     *
+     * <pre>
+     *   base     stone at dy 1, dx -13 to 0, dz -5 to 5: its top is the floor the companion walks on
+     *   fence    oak fences at dy 2 along dx 0, dz -5 to 5, on the base's east edge
+     *   owner    moved from (-10, -2) on the base to (12, 4) on the arena floor; the companion starts at (-8, -2)
+     * </pre>
+     */
+    private static final class FenceLineOnABaseAtASlant extends Following {
+        private static final int ARRIVE_WITHIN = 400;
+        private int ticksInAFence;
+        private int firstInAFenceAt = -1;
+        private String firstInAFenceWhere = "";
+
+        @Override
+        public String id() {
+            return "follow_fence_line_on_a_base_at_a_slant";
+        }
+
+        @Override
+        public String claim() {
+            return "On a base one block high with its owner beyond a line of fences on the base's edge, at a slant, the demo"
+                    + " companion goes round the fence's end and stands within the stop distance of its owner, its middle never"
+                    + " in a fence's cell, saying nothing";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return OWNER_MOVES_AT + ARRIVE_WITHIN;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            for (int dx = -13; dx <= 0; dx++) {
+                for (int dz = -5; dz <= 5; dz++) {
+                    arena.block(dx, 1, dz, Material.STONE);
+                }
+            }
+            for (int dz = -5; dz <= 5; dz++) {
+                arena.block(0, 2, dz, Material.OAK_FENCE);
+            }
+            startCompanion(arena.at(-10, -2, Arena.FACING_PLUS_X).add(0.0, 1.0, 0.0));
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == OWNER_MOVES_AT) {
+                owner.moveTo(arena.at(12, 4, 90.0F));
+            }
+            watch(arena, tick);
+            if (middleIsInAFence(body())) {
+                ticksInAFence++;
+                if (firstInAFenceAt < 0) {
+                    firstInAFenceAt = tick;
+                    firstInAFenceWhere = where(arena);
+                }
+            }
+            noteArrival(tick, OWNER_MOVES_AT);
+            if (arrivedAt < 0) {
+                return null;
+            }
+            String detail = Checks.fmt("arrived %d ticks after its owner moved, %.2f blocks from them; ticks with its middle in a"
+                            + " fence's cell: %d (the first at tick %d at %s); %s; trail: %s; log: %s", arrivedAt - OWNER_MOVES_AT,
+                    distanceToOwner(), ticksInAFence, firstInAFenceAt, firstInAFenceWhere, watched(), trail(), log());
+            return verdict(ticksInAFence == 0 && noWayTicks == 0 && owner.told().isEmpty(), detail);
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return Outcome.fail(Checks.fmt("timed out at %s, %.2f blocks from its owner; ticks with its middle in a fence's cell: %d"
+                            + " (the first at tick %d at %s); %s; trail: %s; log: %s", where(arena), distanceToOwner(), ticksInAFence,
+                    firstInAFenceAt, firstInAFenceWhere, watched(), trail(), log()));
+        }
+    }
+
+    /**
+     * Issue 10 in the body test plan, where it was left: its body's middle inside a fence's cell, on the base the fence
+     * stands on, pressed against the rail, with nowhere to stand on either side at its own height. The base is a curb
+     * one block high with a ditch one block deep along its near side, so the ground there is two below the curb's
+     * top, as the played world's was below the base; beyond the fence the ground is one below. Its owner is 15
+     * blocks off, straight beyond the fence, with a way round the fence's end. The companion appears beside its owner
+     * on the far side of the ditch, as on joining; then the check puts its body on the curb with its middle 0.075
+     * inside the fence's cell, as it was found in play, and moves its owner. Every block is conjured by command on
+     * the arena's stone floor, the ditch's floor one below it.
+     *
+     * <pre>
+     *   curb     stone bricks at dy 1 along dx 0, dz -5 to 5, oak fences on it at dy 2
+     *   ditch    dx -1, dz -5 to 5: the arena floor taken out, stone one block lower
+     *   body     put at (-0.425, 0) on the curb's top; owner moved from (-8, -3) to (14, 0)
+     * </pre>
+     */
+    private static final class PutInAFenceCell extends Following {
+        private static final int PUT_AT = 10;
+        private static final int ARRIVE_WITHIN = 400;
+        /** The body's middle this far into the fence's cell from its west edge: its east side then touches the rail. */
+        private static final double INTO_THE_FENCE = 0.075;
+        private boolean putInAFence;
+
+        @Override
+        public String id() {
+            return "follow_from_inside_a_fence_cell";
+        }
+
+        @Override
+        public String claim() {
+            return "Its body's middle put inside a fence's cell on a curb, nowhere to stand at its height, its owner 15 blocks off"
+                    + " beyond the fence with a way round, the demo companion gets back to where it can stand, goes round and"
+                    + " stands within the stop distance of its owner, and never says it has no way";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return PUT_AT + ARRIVE_WITHIN;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            for (int dz = -5; dz <= 5; dz++) {
+                arena.block(0, 1, dz, Material.STONE_BRICKS);
+                arena.block(0, 2, dz, Material.OAK_FENCE);
+                arena.block(-1, 0, dz, Material.AIR);
+                arena.block(-1, -1, dz, Material.STONE);
+            }
+            startCompanion(arena, -8, -3);
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == PUT_AT) {
+                Location inTheFence = new Location(arena.world, arena.x(-0.5 + INTO_THE_FENCE), Arena.FLOOR_Y + 2.0, arena.z(0),
+                        Arena.FACING_PLUS_X, 0.0F);
+                body().teleport(inTheFence);
+                owner.moveTo(arena.at(14, 0, 90.0F));
+            }
+            if (tick == PUT_AT + 1) {
+                putInAFence = middleIsInAFence(body());
+            }
+            watch(arena, tick);
+            noteArrival(tick, PUT_AT);
+            if (arrivedAt < 0) {
+                return null;
+            }
+            String detail = Checks.fmt("put with its middle in a fence's cell: %b; arrived %d ticks after, %.2f blocks from its"
+                    + " owner; logged no way %d time(s); %s; trail: %s; log: %s", putInAFence, arrivedAt - PUT_AT, distanceToOwner(),
+                    timesSaid("no way to its owner"), watched(), trail(), log());
+            return verdict(putInAFence && timesSaid("no way to its owner") == 0 && owner.told().isEmpty(), detail);
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return Outcome.fail(Checks.fmt("timed out at %s, %.2f blocks from its owner; put with its middle in a fence's cell: %b;"
+                            + " logged no way %d time(s); %s; trail: %s; log: %s", where(arena), distanceToOwner(), putInAFence,
+                    timesSaid("no way to its owner"), watched(), trail(), log()));
         }
     }
 }
