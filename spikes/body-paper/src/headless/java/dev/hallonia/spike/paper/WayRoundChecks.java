@@ -46,7 +46,8 @@ final class WayRoundChecks {
                 new PutInAFenceCell(),
                 new DownASlabDropUnhurt(),
                 new DownTwoDropsOnAWayRound(),
-                new ClosingInLeavesTheWayRound());
+                new ClosingInLeavesTheWayRound(),
+                new SearchesSoonAfterItsOwnerCameClose());
     }
 
     /**
@@ -137,6 +138,72 @@ final class WayRoundChecks {
             return Outcome.fail(Checks.fmt("timed out %.2f blocks from its owner; on its way round from tick %d, pulled off at tick"
                     + " %d; ticks on its old way: %d; searched again at tick %d", FollowSteering.horizontalDistance(body.getLocation(),
                     ownerAt), onRouteSince, closeInFrom, ticksOnTheOldWay, searchedAgainAt));
+        }
+    }
+
+    /**
+     * Fenced in with its owner 4.5 blocks off: it has no way, and searches less often, 40, then 80, then 160 ticks
+     * apart. Its owner steps 1.6 blocks nearer, within the stop distance, so that it stops following; then walks 5
+     * blocks the other way, out of its reach again. That is a new time of following: its first wait is 40 ticks
+     * again, so it searches twice in the next 100 ticks, not once. The pen is conjured by command on the arena's
+     * floor; the stand-in owner is moved by the check in one step at a time.
+     */
+    private static final class SearchesSoonAfterItsOwnerCameClose extends Following {
+        private static final int PEN_DX = -5;
+        private static final int OWNER_STEPS_IN_AT = 150;
+        private static final int OWNER_WALKS_OFF_AT = 160;
+        private static final int WATCH_FOR = 100;
+        private int searchesBeforeIn;
+        private int searchesWhenOff;
+        private boolean stoppedWhenIn;
+
+        @Override
+        public String id() {
+            return "follow_searches_soon_after_its_owner_came_close";
+        }
+
+        @Override
+        public String claim() {
+            return "Fenced in, its waits between searches grown to 160 ticks, its owner having come within the stop distance and"
+                    + " gone again, the demo companion searches twice in the next 100 ticks";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return OWNER_WALKS_OFF_AT + WATCH_FOR + 10;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            NoWayWaits.penAround(arena, PEN_DX, 0);
+            startCompanion(arena, OWNER_START_DX, 0);
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == OWNER_MOVES_AT) {
+                owner.moveTo(arena.at(PEN_DX + 4.5, 0, 90.0F));
+            }
+            if (tick == OWNER_STEPS_IN_AT) {
+                searchesBeforeIn = companion.steering().searches();
+                owner.moveTo(arena.at(PEN_DX + 2.9, 0, 90.0F));
+            }
+            if (tick == OWNER_STEPS_IN_AT + 1) {
+                stoppedWhenIn = !companion.steering().isWalking();
+            }
+            if (tick == OWNER_WALKS_OFF_AT) {
+                searchesWhenOff = companion.steering().searches();
+                owner.moveTo(arena.at(PEN_DX + 8, 0, 90.0F));
+            }
+            watch(arena, tick);
+            if (tick < OWNER_WALKS_OFF_AT + WATCH_FOR) {
+                return null;
+            }
+            int searches = companion.steering().searches() - searchesWhenOff;
+            String detail = Checks.fmt("%d searches before its owner came close; stopped following then: %b; %d searches in the %d"
+                    + " ticks after its owner walked off; owner told: %s; log: %s", searchesBeforeIn, stoppedWhenIn, searches, WATCH_FOR,
+                    owner.told(), log());
+            return verdict(searchesBeforeIn == 3 && stoppedWhenIn && searches == 2 && jumps == 0, detail);
         }
     }
 

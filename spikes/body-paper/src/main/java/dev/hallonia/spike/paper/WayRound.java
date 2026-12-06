@@ -45,8 +45,7 @@ import org.bukkit.entity.Mannequin;
  * has not got there in {@link #RECHECK_TICKS} ticks is given up.
  *
  * @platform.paper stuck-clock: World#getGameTime times how long a step is left out. Tested headless.
- * @platform.neoforge stuck-clock: Level.getGameTime(). Not built.
- * @platform.paper in-the-air: Entity#isOnGround tells a body in the air, half way up a jump or falling, from one
+ * @platform.neoforge stuck-clock: Level.getGameTime(). Not built. * @platform.paper in-the-air: Entity#isOnGround tells a body in the air, half way up a jump or falling, from one
  *     standing where it cannot stand. Tested headless.
  * @platform.neoforge in-the-air: Entity.onGround(). Not built.
  */
@@ -159,8 +158,12 @@ final class WayRound {
         forget();
     }
 
-    /** The leader is close enough, or the steering was stopped: whatever route it had is done with. */
+    /**
+     * The leader is close enough, or the steering was stopped: whatever route it had is done with, and so is the wait
+     * between searches that found nothing. Following again is a new time of following, and its first wait the first.
+     */
     void forget() {
+        backoff.startOver();
         mode = Mode.STRAIGHT;
         legs = List.of();
         stuckRoutes = 0;
