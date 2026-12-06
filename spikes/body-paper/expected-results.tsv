@@ -4,7 +4,7 @@
 # EITHER: a check known to fail now and then. Both results are accepted.
 # OPTIONAL: a check that only runs when asked for. It is not counted in the total; when it runs it must pass.
 # Every check not listed here must pass. A result of ERROR, which is a check that threw, is never accepted.
-total	138
+total	139
 hoglin_set_target_only	FAIL	A hoglin picks its target through its brain; the public API has no route (finding in the README)
 breeze_set_target_only	FAIL	A breeze attacks players only in the game's own code
 creaking_set_target_only	FAIL	A creaking attacks players only in the game's own code
@@ -12,3 +12,4 @@ shield_alone_blocks	FAIL	A raised shield does not block for a mannequin by itsel
 blaze_hunt_goal	EITHER	Targets at tick 1 but lands no hit in time about one run in ten
 vex_hunt_goal	EITHER	The same, seen once in 20 runs
 smelt_45_spruce_logs	OPTIONAL	Takes seven and a half minutes; asked for with -Plong
+follow_round_fenced_yard	FAIL	Issue 5: following walks straight at its owner and jumps at a fence it cannot clear; taken off this list in the change that fixes it
