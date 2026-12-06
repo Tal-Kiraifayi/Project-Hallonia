@@ -64,6 +64,24 @@ class StepsTest {
     }
 
     @Test
+    void aDropOfThreeBlocksCountedByBlockButMoreFromFloorToFloorIsNotTaken() {
+        BlockWorld world = new BlockWorld().block(0, 0, 0, 1.5).solid(1, -3, 0);
+        assertEquals(Optional.empty(), Steps.next(world, HERE, 1, 0));
+    }
+
+    @Test
+    void aDropOfExactlyThreeFromFloorToFloorIsTakenFromARaisedFloor() {
+        BlockWorld world = new BlockWorld().block(0, 0, 0, 1.5).block(1, -3, 0, 1.5);
+        assertEquals(Optional.of(new Cell(1, -2, 0)), Steps.next(world, HERE, 1, 0));
+    }
+
+    @Test
+    void aDropOfExactlyThreeFromFloorToFloorIsTaken() {
+        BlockWorld world = new BlockWorld().floor(-1, -1, 0, 1).fill(1, -3, -1, 1, -3, 1);
+        assertEquals(Optional.of(new Cell(1, -2, 0)), Steps.next(world, HERE, 1, 0));
+    }
+
+    @Test
     void aBlockHigherIsAJump() {
         BlockWorld world = new BlockWorld().floor(-1, -1, 2, 1).solid(1, 1, 0);
         assertTrue(Steps.needsJump(world, HERE, new Cell(1, 2, 0)));

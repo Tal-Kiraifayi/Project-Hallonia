@@ -30,13 +30,21 @@ import java.util.OptionalDouble;
  * upright and past the end of one on a corner, where a body is then stuck. Also Hallonia's own: a diagonal step
  * that takes a jump, onto a block or up a rise of more than a step in the same cell, needs both cells beside it open
  * one block up too, where the jump carries the body; the game's {@code isDiagonalValid} asks only at this height.
+ * And a drop is judged by the fall from floor to floor as well as by blocks: no more than {@link #SAFE_DROP}, the
+ * game's safe fall distance ({@code Attributes.SAFE_FALL_DISTANCE}, 3.0; fall damage is the fall less that, rounded
+ * down, {@code LivingEntity.calculateFallDamage}, 26.3). Counted by blocks only, as the game counts, a drop off a
+ * slab or a path is up to a block longer (3.5, 3.9375), which costs nothing only by that rounding, with nothing
+ * to spare for the height of a jump or a landing a little lower.
  */
 public final class Steps {
     /** The game's jump height for a walking mob: {@code WalkNodeEvaluator.DEFAULT_MOB_JUMP_HEIGHT}. */
     public static final double JUMP_HEIGHT = 1.125;
     /** The game's default step height ({@code Attributes.STEP_HEIGHT}, 0.6): a rise walked up with no jump. */
     public static final double STEP_HEIGHT = 0.6;
-    /** The game's safe drop for a mob with no target: {@code LivingEntity.getMaxFallDistance()}, 3. */
+    /**
+     * The game's safe drop for a mob with no target, in blocks ({@code LivingEntity.getMaxFallDistance()}, 3), and,
+     * by Hallonia's own rule above, the most a drop may fall from floor to floor.
+     */
     public static final int SAFE_DROP = 3;
 
     /** The eight directions across, as (dx, dz): the four sides first, then the four corners. */
@@ -70,7 +78,7 @@ public final class Steps {
         if (!terrain.hasRoomAcross(from.x(), from.z(), dx, dz, floorHere)) {
             return Optional.empty();
         }
-        return dropFrom(terrain, level);
+        return dropFrom(terrain, level, floorHere);
     }
 
     /** True if the step lands one block higher. Whether it takes a jump is {@link #needsJump}'s call. */
@@ -108,11 +116,13 @@ public final class Steps {
         return Optional.of(up);
     }
 
-    private static Optional<Cell> dropFrom(Terrain terrain, Cell over) {
+    /** The first floor below, if the fall onto it from {@code floorHere} is no more than {@link #SAFE_DROP}. */
+    private static Optional<Cell> dropFrom(Terrain terrain, Cell over, double floorHere) {
         for (int depth = 1; depth <= SAFE_DROP; depth++) {
             Cell below = over.offset(0, -depth, 0);
-            if (terrain.standingHeight(below).isPresent()) {
-                return Optional.of(below);
+            OptionalDouble landing = terrain.standingHeight(below);
+            if (landing.isPresent()) {
+                return floorHere - landing.getAsDouble() <= SAFE_DROP ? Optional.of(below) : Optional.empty();
             }
             if (!terrain.hasRoom(below)) {
                 return Optional.empty();
