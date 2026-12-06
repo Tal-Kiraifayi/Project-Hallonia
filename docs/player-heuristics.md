@@ -83,7 +83,7 @@ Each has an ID so that a case, a finding or a rule can cite it. "Test" says how 
 | T4 | Drops are part of the job: logs, saplings, sticks, apples. Items lie for 5 minutes, then they are gone | Fell on a slope and beside water | Fetch what fell, or say what it could not reach |
 | T5 | Leaves fall by themselves once the logs are gone. Players wait for that, they do not punch leaves | Watch what it does after the trunk is down | Do not spend 20 seconds breaking leaves for a sapling that will drop anyway |
 | T6 | A number of logs is a means. "Enough for the roof" is the end | Ask in the words a player would use | Turn a purpose into a count, and take whole trees |
-| T7 | Leave the giant trees. In the owner's world they are the ones the game generated, and they are kept. Wood comes from the small ones. Status: Owner, 2026-12-05: "Actually I leave the giant trees. They are the generated ones I like to keep. We cull the ones that are smaller than 6 or 7 blocks tall." | Ask for wood beside a big oak or a tall spruce, with a small tree further off | Walk past the giant to a small tree, and say so. Never build up to a top. Which of 6 and 7 is the line, and whether it counts the trunk or the whole tree, is not settled: until it is, a trunk of 7 logs or more is left |
+| T7 | Leave the giant trees. In the owner's world they are the ones the game generated, and they are kept. Wood comes from the small ones. Status: Owner, 2026-12-05: "Actually I leave the giant trees. They are the generated ones I like to keep. We cull the ones that are smaller than 6 or 7 blocks tall." | Ask for wood beside a big oak or a tall spruce, with a small tree further off | Walk past the giant to a small tree, and say so. Never build up to a top. The line is the trunk's height. Status: Owner, 2026-12-05: "Wood logs for trunk height 6 ok to take 7 you leave." A trunk 6 logs tall or less is taken; one of 7 or more is left |
 
 ### 3.5 Farming (F)
 
@@ -381,7 +381,7 @@ The owner's own way of playing. It overrides anything above. Twenty-three rows a
 | Chests | Open: which may it open, and may it put things away? | |
 | Fuel | Open: what may it burn, and what never? | |
 | Floating crowns | Answered by the rule on planted trees: none is left hanging. A companion does not need to reach a high top: the tall trees are kept (next row) | Owner, 2026-12-05 |
-| Giant trees | "Actually I leave the giant trees. They are the generated ones I like to keep. We cull the ones that are smaller than 6 or 7 blocks tall." | Owner, 2026-12-05 |
+| Giant trees | "Actually I leave the giant trees. They are the generated ones I like to keep. We cull the ones that are smaller than 6 or 7 blocks tall." And, asked which: "Wood logs for trunk height 6 ok to take 7 you leave." | Owner, 2026-12-05 |
 | Interruptions | "If interrupted, they would use Eisenhower matrix style triage until all backlog hanging tasks are cleared." | Owner, 2026-12-05 |
 | Night | Open: home by dusk, or stay out when told? | |
 | Chat | Open: how much may it say? | |
