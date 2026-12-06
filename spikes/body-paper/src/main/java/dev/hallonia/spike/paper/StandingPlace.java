@@ -41,6 +41,11 @@ final class StandingPlace {
     private StandingPlace() {
     }
 
+    /** True if this block hurts a body standing on it or in it. The way-finding keeps out of it too ({@link BlockTerrain}). */
+    static boolean isHarmful(Block block) {
+        return HARMFUL.contains(block.getType());
+    }
+
     /** Where to put the body beside its owner, facing them; null if there is no standing place. */
     static Location besideOwner(Owner owner) {
         Location usual = CompanionBody.besideOwner(owner);
@@ -58,7 +63,7 @@ final class StandingPlace {
         World world = spot.getWorld();
         for (int y = spot.getBlockY(); y >= world.getMinHeight(); y--) {
             Block block = world.getBlockAt(spot.getBlockX(), y, spot.getBlockZ());
-            if (HARMFUL.contains(block.getType())) {
+            if (isHarmful(block)) {
                 return null;
             }
             Double top = topOf(block);
@@ -86,7 +91,7 @@ final class StandingPlace {
         int highest = (int) Math.floor(top + BODY_HEIGHT);
         for (int y = floor.getY() + 1; y <= highest; y++) {
             Block space = floor.getWorld().getBlockAt(floor.getX(), y, floor.getZ());
-            if (!space.isPassable() || HARMFUL.contains(space.getType())) {
+            if (!space.isPassable() || isHarmful(space)) {
                 return false;
             }
         }

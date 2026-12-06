@@ -64,6 +64,25 @@ class StepsTest {
     }
 
     @Test
+    void aBlockHigherIsAJump() {
+        BlockWorld world = new BlockWorld().floor(-1, -1, 2, 1).solid(1, 1, 0);
+        assertTrue(Steps.needsJump(world, HERE, new Cell(1, 2, 0)));
+    }
+
+    @Test
+    void aRiseNoHigherThanAStepIsNoJump() {
+        BlockWorld world = new BlockWorld().floor(-1, -1, 2, 1).block(1, 0, 0, 1.5).block(2, 0, 0, 1.75);
+        assertFalse(Steps.needsJump(world, HERE, new Cell(1, 1, 0)));
+        assertTrue(Steps.needsJump(world, HERE, new Cell(2, 1, 0)));
+    }
+
+    @Test
+    void aStepDownIsNoJump() {
+        BlockWorld world = new BlockWorld().floor(-1, -1, 2, 1).fill(1, -1, 0, 1, -1, 0).remove(1, 0, 0);
+        assertFalse(Steps.needsJump(world, HERE, new Cell(1, 0, 0)));
+    }
+
+    @Test
     void aBodyHalfWayUpAJumpIsTakenToBeOnItsFloor() {
         BlockWorld world = new BlockWorld().floor(-1, -1, 2, 1).solid(1, 1, 0);
         assertEquals(2.0, Steps.floorOf(world, new Cell(1, 2, 0)));

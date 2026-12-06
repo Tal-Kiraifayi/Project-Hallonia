@@ -6,12 +6,20 @@ import org.bukkit.entity.Mannequin;
 
 /**
  * Walks a mannequin after a leader the way a pet follows: stop when close, walk when further, sprint when
- * far, jump when blocked, float in water. It reports when the leader is out of reach instead of teleporting,
+ * far, float in water. Blocked, it jumps a step it can clear and goes round anything else ({@link WayRound}),
+ * or stands and says it has no way. It reports when the leader is out of reach instead of teleporting,
  * so the caller decides what "catch up" means. Whether it may sprint is asked each tick, so a hungry
  * companion walks; and it says whether it is sprinting or jumping, because both cost hunger.
  *
+ * <p>Following finds a way round. Closing in on a spot or an attacker ({@link #closeIn}) walks straight and
+ * jumps whenever it is blocked, as before.
+ *
  * @platform.paper jump-when-blocked: The API has no collision flag, so no forward progress for 5 ticks
  *     stands in for "blocked". Tested.
+ * @platform.paper way-round: A mannequin is not a Mob, so Paper's Pathfinder (Mob#getPathfinder) does not
+ *     apply; the way is found by Hallonia's own search over the blocks ({@link BlockTerrain}). Tested headless.
+ * @platform.neoforge way-round: A mannequin is not a Mob there either, so the game's PathNavigation does not
+ *     apply as it is. Not built.
  * @platform.paper turn: setRotation turns the yaw and the head together; the body is turned with setBodyYaw.
  *     Seen in a client.
  * @platform.neoforge turn: setYRot, setYHeadRot and yBodyRot are set separately. Untested beyond walking.
@@ -30,6 +38,7 @@ final class FollowSteering {
 
     private final Mannequin mannequin;
     private final BooleanSupplier maySprint;
+    private final WayRound wayRound;
     private boolean walking;
     private boolean sprinting;
     private boolean jumpingObstacle;
@@ -44,20 +53,21 @@ final class FollowSteering {
     FollowSteering(Mannequin mannequin, BooleanSupplier maySprint) {
         this.mannequin = mannequin;
         this.maySprint = maySprint;
+        this.wayRound = new WayRound(mannequin);
         this.lastPosition = mannequin.getLocation();
     }
 
     /** Returns false when the leader is in another world or too far to walk to. */
     boolean tick(Location leader) {
-        return steer(leader, STOP_DISTANCE, RESUME_DISTANCE);
+        return steer(leader, STOP_DISTANCE, RESUME_DISTANCE, true);
     }
 
     /** Walks up to a target and faces it, stopping at the given distance. Used to close with an attacker. */
     boolean closeIn(Location target, double stopDistance) {
-        return steer(target, stopDistance, stopDistance + CLOSE_IN_SLACK);
+        return steer(target, stopDistance, stopDistance + CLOSE_IN_SLACK, false);
     }
 
-    private boolean steer(Location leader, double stopDistance, double resumeDistance) {
+    private boolean steer(Location leader, double stopDistance, double resumeDistance, boolean findsAWay) {
         Location here = mannequin.getLocation();
         if (leader.getWorld() != here.getWorld() || horizontalDistance(here, leader) > OUT_OF_REACH_DISTANCE) {
             stop();
@@ -65,21 +75,37 @@ final class FollowSteering {
         }
         double distance = horizontalDistance(here, leader);
         walking = walking ? distance > stopDistance : distance > resumeDistance;
-        float yaw = yawTowards(here, leader);
-        mannequin.setRotation(yaw, pitchTowards(here, leader));
         if (walking) {
             walkingTicks++;
             boolean blocked = walkingTicks > TICKS_BEFORE_BLOCKED && horizontalDistance(here, lastPosition) < NO_PROGRESS;
-            jumpingObstacle = blocked && !mannequin.isInWater();
-            sprinting = distance > SPRINT_DISTANCE && maySprint.getAsBoolean();
-            mannequin.setJumping(blocked || mannequin.isInWater());
-            Walker.step(mannequin, yaw, sprinting ? Walker.SPRINT_SPEED : Walker.WALK_SPEED);
+            WayRound.Stride stride = findsAWay
+                    ? wayRound.stride(leader, stopDistance, blocked)
+                    : WayRound.Stride.straight(leader, blocked);
+            take(stride, here, leader, distance);
         } else {
+            wayRound.forget();
+            mannequin.setRotation(yawTowards(here, leader), pitchTowards(here, leader));
             standStill();
             mannequin.setJumping(mannequin.isInWater());
         }
         lastPosition = here;
         return true;
+    }
+
+    /** Walks the stride, facing where it goes; or stands facing the leader. */
+    private void take(WayRound.Stride stride, Location here, Location leader, double distance) {
+        if (stride.stands()) {
+            mannequin.setRotation(yawTowards(here, leader), pitchTowards(here, leader));
+            standStill();
+            mannequin.setJumping(mannequin.isInWater());
+            return;
+        }
+        float yaw = yawTowards(here, stride.aim());
+        mannequin.setRotation(yaw, pitchTowards(here, stride.aim()));
+        jumpingObstacle = stride.jump() && !mannequin.isInWater();
+        sprinting = distance > SPRINT_DISTANCE && maySprint.getAsBoolean();
+        mannequin.setJumping(stride.jump() || mannequin.isInWater());
+        Walker.step(mannequin, yaw, sprinting ? Walker.SPRINT_SPEED : Walker.WALK_SPEED);
     }
 
     boolean isWalking() {
@@ -96,9 +122,25 @@ final class FollowSteering {
         return jumpingObstacle;
     }
 
-    /** Stands still; friction does the braking. */
+    /** True while it wants to be nearer its leader and has found no way there: it stands and looks again. */
+    boolean hasNoWay() {
+        return walking && wayRound.mode() == WayRound.Mode.NO_WAY;
+    }
+
+    /** True while it walks a way round, not straight at its leader. */
+    boolean isGoingRound() {
+        return walking && wayRound.mode() == WayRound.Mode.ON_ROUTE;
+    }
+
+    /** Why it has no way: what its last search came to. */
+    String noWayReason() {
+        return wayRound.noWayReason();
+    }
+
+    /** Stands still; friction does the braking. Any way round it had is forgotten. */
     void stop() {
         walking = false;
+        wayRound.forget();
         standStill();
         mannequin.setJumping(mannequin.isInWater());
         lastPosition = mannequin.getLocation();

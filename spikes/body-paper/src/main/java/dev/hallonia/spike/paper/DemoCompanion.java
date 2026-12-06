@@ -47,6 +47,7 @@ final class DemoCompanion {
     private final Workload work;
     private final Respawn respawn;
     private final Arrival arrival;
+    private final NoWayNotice noWay;
     private ResolvableProfile skin = Skins.builtIn(Skins.DEFAULT_BUILT_IN);
     private Order order = Order.FOLLOW;
     private Mannequin body;
@@ -61,6 +62,7 @@ final class DemoCompanion {
         this.healthWatch = new HealthWatch(this::say, hungerUpkeep);
         this.posture = new Posture(owner, sleep, this::say);
         this.arrival = new Arrival(owner, this::say);
+        this.noWay = new NoWayNotice(owner, this::say);
         this.respawn = new Respawn(owner, hunger, this::say, this::letGo, this::spawnBody);
         this.work = new Workload(owner, this::say);
         pack.giveIronKit();
@@ -263,11 +265,14 @@ final class DemoCompanion {
         meal.tick(body);
     }
 
+    /** Following, it goes round what it cannot cross, and says once when it has found no way. */
     private void followOrHold() {
         if (order == Order.HOLD) {
             steering.stop();
         } else if (!steering.tick(owner.location())) {
             moveTo(arrival.place());
+        } else {
+            noWay.update(steering, body.getLocation());
         }
     }
 

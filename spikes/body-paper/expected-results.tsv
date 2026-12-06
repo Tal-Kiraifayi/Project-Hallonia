@@ -12,4 +12,3 @@ shield_alone_blocks	FAIL	A raised shield does not block for a mannequin by itsel
 blaze_hunt_goal	EITHER	Targets at tick 1 but lands no hit in time about one run in ten
 vex_hunt_goal	EITHER	The same, seen once in 20 runs
 smelt_45_spruce_logs	OPTIONAL	Takes seven and a half minutes; asked for with -Plong
-follow_round_fenced_yard	FAIL	Issue 5: following walks straight at its owner and jumps at a fence it cannot clear; taken off this list in the change that fixes it

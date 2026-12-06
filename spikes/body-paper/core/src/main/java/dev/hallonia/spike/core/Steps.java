@@ -57,9 +57,17 @@ public final class Steps {
         return dropFrom(terrain, level);
     }
 
-    /** True if the step lands one block higher: the body has to jump it. */
+    /** True if the step lands one block higher. Whether it takes a jump is {@link #needsJump}'s call. */
     public static boolean isClimb(Cell from, Cell to) {
         return to.y() > from.y();
+    }
+
+    /**
+     * True if the floor there is higher than a body walks up without jumping ({@link #STEP_HEIGHT}). From a
+     * field's farmland onto the grass beside it is a block higher by cell, but not by a jump.
+     */
+    public static boolean needsJump(Terrain terrain, Cell from, Cell to) {
+        return floorOf(terrain, to) - floorOf(terrain, from) > STEP_HEIGHT;
     }
 
     /** Where a body in this cell stands. A body that is where it cannot stand (half way up a jump) is taken to be on its floor. */
