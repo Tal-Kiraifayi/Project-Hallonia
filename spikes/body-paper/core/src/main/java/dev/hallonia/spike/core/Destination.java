@@ -12,8 +12,11 @@ public interface Destination {
 
     /**
      * Any cell whose middle is within {@code radius} blocks across of a point, and no more than
-     * {@code heightSlack} whole blocks above or below the block that point is in. The estimate is the distance
-     * across to that circle: every step walks at least as far across as it moves, so it is never too much.
+     * {@code heightSlack} whole blocks above or below the block that point is in. The estimate is the straight line
+     * to the nearest such a cell could be: what is left across to that circle and what is left up or down to those
+     * heights, together. A walk there is never shorter than that line, so it is never too much; and it is measured
+     * as {@link WayFinder}'s reach is, so a destination high above is not taken to be within reach when no cell of
+     * it is.
      */
     static Destination near(double x, double y, double z, double radius, int heightSlack) {
         int pointY = (int) Math.floor(y);
@@ -25,7 +28,7 @@ public interface Destination {
 
             @Override
             public double estimateFrom(Cell cell) {
-                return Math.max(0.0, across(cell) - radius);
+                return Math.hypot(Math.max(0.0, across(cell) - radius), Math.max(0, Math.abs(cell.y() - pointY) - heightSlack));
             }
 
             private double across(Cell cell) {

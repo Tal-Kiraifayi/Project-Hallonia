@@ -165,6 +165,29 @@ class WayFinderTest {
         assertTrue(leader.isReachedAt(last));
     }
 
+    /**
+     * A stair one block up for each block across, its leader 30 blocks across and 30 up: 27.5 across from the circle
+     * round them, but every cell near them more than 40 blocks from the start, beyond reach. It goes up the stair, leg
+     * by leg, and never waits as if there were no way.
+     */
+    @Test
+    void aLeaderHighUpAStairBeyondReachIsApproachedUpTheStair() {
+        BlockWorld world = new BlockWorld();
+        for (int k = 0; k <= 34; k++) {
+            world.solid(k, k, 0);
+        }
+        Destination leader = Destination.near(30.5, 31.0, 0.5, 2.5, 1);
+        Route first = WayFinder.find(world, START, leader);
+        assertEquals(Route.Outcome.TOWARDS, first.outcome());
+        assertTrue(first.getsNearer());
+        Cell end = first.steps().get(first.steps().size() - 1);
+        assertEquals(end.x() + 1, end.y(), end.toString());
+        assertTrue(START.distanceTo(end) <= WayFinder.FURTHEST, end.toString());
+        assertTrue(end.x() >= 20, end.toString());
+        Route second = WayFinder.find(world, end, leader);
+        assertTrue(second.isFound(), second.outcome().toString());
+    }
+
     @Test
     void aLeaderBeyondAWallWithAGapInsideReachIsReached() {
         BlockWorld world = new BlockWorld().floor(-2, -12, 30, 12).wall(10, -12, 10, 12);

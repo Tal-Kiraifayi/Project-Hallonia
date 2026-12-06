@@ -53,4 +53,36 @@ class DestinationTest {
             }
         }
     }
+
+    /** Up or down beyond the slack is walked too: a leader 30 blocks across and 30 up is 27.5 across and 29 up from the nearest cell that is there. */
+    @Test
+    void theEstimateCountsTheHeightLeftBeyondTheSlack() {
+        Destination highUp = Destination.near(30.5, 31.0, 0.5, 2.5, 1);
+        assertEquals(Math.hypot(27.5, 29.0), highUp.estimateFrom(new Cell(0, 1, 0)), 1e-9);
+        assertEquals(27.5, highUp.estimateFrom(new Cell(0, 30, 0)), 1e-9);
+    }
+
+    /** Admissible with height: from every cell, never more than the straight line to the nearest cell that is there. */
+    @Test
+    void theEstimateIsNeverMoreThanTheStraightLineToAnyCellThatIsThere() {
+        for (int x = -8; x <= 8; x++) {
+            for (int y = -6; y <= 8; y++) {
+                for (int z = -8; z <= 8; z++) {
+                    Cell from = new Cell(x, y, z);
+                    double nearest = Double.MAX_VALUE;
+                    for (int tx = -4; tx <= 4; tx++) {
+                        for (int ty = -1; ty <= 3; ty++) {
+                            for (int tz = -4; tz <= 4; tz++) {
+                                Cell there = new Cell(tx, ty, tz);
+                                if (nearLeader.isReachedAt(there)) {
+                                    nearest = Math.min(nearest, from.distanceTo(there));
+                                }
+                            }
+                        }
+                    }
+                    assertTrue(nearLeader.estimateFrom(from) <= nearest + 1e-9, "from " + from);
+                }
+            }
+        }
+    }
 }

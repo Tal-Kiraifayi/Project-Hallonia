@@ -23,7 +23,8 @@ import java.util.Set;
  * gives the same route.
  *
  * <p>A destination beyond reach (its estimate from the start is more than {@link #FURTHEST}) cannot be found by
- * any route within it. Then the search answers with a route towards it: to the cell it looked at that is nearest
+ * any route within it. The estimate counts height as the reach does, so a leader high up a stair is beyond reach,
+ * and gone towards up the stair, when every cell near them is. Then the search answers with a route towards it: to the cell it looked at that is nearest
  * the destination by the estimate. It stops as soon as it has looked at a cell within {@link #NEAR_ENOUGH} of the
  * nearest any cell within reach could be, or at its budget, or when it has looked at every cell it can reach. A
  * body walks such a leg and searches again from its end.
