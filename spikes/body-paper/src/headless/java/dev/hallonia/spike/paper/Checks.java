@@ -15,6 +15,7 @@ import org.bukkit.damage.DamageType;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.event.Listener;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.util.BoundingBox;
 
 /** The registry of every check, in the order each gets its arena, and the helpers more than one group of checks uses. */
 final class Checks {
@@ -35,6 +36,9 @@ final class Checks {
         checks.addAll(GatherChecks.all());
         checks.addAll(TriageChecks.all());
         checks.addAll(ArrivalChecks.all());
+        checks.addAll(WayRoundChecks.all());
+        checks.addAll(WayTerrainChecks.all());
+        checks.addAll(FollowFarChecks.all());
         return checks;
     }
 
@@ -45,6 +49,26 @@ final class Checks {
     static boolean isHurt(LivingEntity entity) {
         AttributeInstance max = entity.getAttribute(Attribute.MAX_HEALTH);
         return entity.isDead() || (max != null && entity.getHealth() < max.getValue());
+    }
+
+    /**
+     * True if the entity's box overlaps the collision shape of any block: it is inside it, at least in part. The block
+     * under its lowest is asked too: a fence, a wall or a closed gate reaches half a block into the block above it.
+     * Its box is taken in a little each way, so that standing on a block, or against one, is not being inside it.
+     */
+    static boolean isInsideABlock(LivingEntity entity) {
+        BoundingBox box = entity.getBoundingBox();
+        for (int x = (int) Math.floor(box.getMinX()); x < box.getMaxX(); x++) {
+            for (int y = (int) Math.floor(box.getMinY()) - 1; y < box.getMaxY(); y++) {
+                for (int z = (int) Math.floor(box.getMinZ()); z < box.getMaxZ(); z++) {
+                    BoundingBox local = box.clone().shift(-x, -y, -z).expand(-1.0E-4);
+                    if (entity.getWorld().getBlockAt(x, y, z).getCollisionShape().overlaps(local)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     static DamageSource attackBy(LivingEntity attacker) {

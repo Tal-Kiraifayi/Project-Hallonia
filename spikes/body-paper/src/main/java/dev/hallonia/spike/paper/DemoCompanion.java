@@ -47,13 +47,30 @@ final class DemoCompanion {
     private final Workload work;
     private final Respawn respawn;
     private final Arrival arrival;
+    private final NoWayNotice noWay;
     private ResolvableProfile skin = Skins.builtIn(Skins.DEFAULT_BUILT_IN);
     private Order order = Order.FOLLOW;
     private Mannequin body;
     private FollowSteering steering;
     private Worker worker;
+    /** Where its body stood when its chunk was unloaded with it; null otherwise. */
+    private Location stoodWhenUnloaded;
 
+    /** A companion made beside its owner, as {@code /companion fresh} makes one. */
     DemoCompanion(Owner owner, Consumer<String> events) {
+        this(owner, events, Arrival::aimBesideOwner);
+    }
+
+    /**
+     * A companion for an owner who has just joined: it appears where its body last stood when they left, or with
+     * no such place (the first join since the server started) at their respawn point or the world's spawn. It
+     * is a new companion, with its starting kit; only the place is remembered.
+     */
+    static DemoCompanion joining(Owner owner, Consumer<String> events, Location lastPlace) {
+        return new DemoCompanion(owner, events, arrival -> arrival.aimAtLastPlace(lastPlace));
+    }
+
+    private DemoCompanion(Owner owner, Consumer<String> events, Consumer<Arrival> firstPlace) {
         this.owner = owner;
         this.events = events;
         this.hungerUpkeep = new HungerUpkeep(hunger, this::say, owner::tell);
@@ -61,11 +78,25 @@ final class DemoCompanion {
         this.healthWatch = new HealthWatch(this::say, hungerUpkeep);
         this.posture = new Posture(owner, sleep, this::say);
         this.arrival = new Arrival(owner, this::say);
+        this.noWay = new NoWayNotice(owner, this::say);
         this.respawn = new Respawn(owner, hunger, this::say, this::letGo, this::spawnBody);
         this.work = new Workload(owner, this::say);
         pack.giveIronKit();
         pack.giveRations();
+        firstPlace.accept(arrival);
         spawnBody();
+    }
+
+    /**
+     * Where its body stands now, or where it stood when its chunk was unloaded, even if its own tick has not yet seen
+     * it go; null while it is dead or has not appeared. Its owner's leaving keeps this, so that it appears here when
+     * they join again.
+     */
+    Location lastPlace() {
+        if (body != null && (wasUnloaded(body) || body.isValid() && !body.isDead())) {
+            return body.getLocation();
+        }
+        return body == null ? stoodWhenUnloaded : null;
     }
 
     /** False until its first body has been put beside its owner: there was no ground to put it on yet. */
@@ -79,6 +110,11 @@ final class DemoCompanion {
 
     CompanionPack pack() {
         return pack;
+    }
+
+    /** The current body's steering, or null before it has arrived. The checks read what it is doing. */
+    FollowSteering steering() {
+        return steering;
     }
 
     /**
@@ -160,16 +196,33 @@ final class DemoCompanion {
 
     /**
      * Puts in its hands and on its body what the pack says. That would end a meal behind the meal's back, and
-     * with an empty main-hand slot the meal would be taken for eaten, so a meal is stopped first.
+     * with an empty main-hand slot the meal would be taken for eaten, so a meal is stopped first. With no body (gone
+     * with its chunk, or not yet put anywhere) there is nothing to dress: its next body is dressed from the pack.
      */
     void dress() {
+        if (body == null) {
+            return;
+        }
         meal.interrupt(body);
         pack.dress(body);
     }
 
-    /** At its owner's word: brought beside them at once, if there is ground there to stand on. */
+    /**
+     * At its owner's word: brought beside them at once, if there is ground there to stand on. The one way, with
+     * {@code /companion fresh}, that it is put beside them (owner, 2026-12-05: "Only on /companion come"). With
+     * no body, its last one unloaded with a chunk far off, a body is made beside them.
+     */
     void comeToOwner() {
-        moveTo(arrival.placeNow());
+        Location place = arrival.placeNow();
+        if (place == null) {
+            return;
+        }
+        if (body == null) {
+            stoodWhenUnloaded = null;
+            spawnBodyAt(place);
+        } else {
+            moveTo(place);
+        }
     }
 
     /** The companion is gone: its owner left, it was made fresh, or the plugin stopped. Its work goes with it. */
@@ -192,6 +245,9 @@ final class DemoCompanion {
      * meal. The pose comes last, from what it ended up doing.
      */
     void tick() {
+        if (body != null && wasUnloaded(body)) {
+            lostWithItsChunk();
+        }
         if (body == null) {
             spawnBody();
             return;
@@ -263,18 +319,24 @@ final class DemoCompanion {
         meal.tick(body);
     }
 
+    /**
+     * Following, it walks however far its owner is, goes round what it cannot cross, and says once when it has
+     * found no way or cannot keep up. It is never put beside its owner while it follows (owner, 2026-12-05:
+     * "Ranger should not be teleporting to me").
+     */
     private void followOrHold() {
         if (order == Order.HOLD) {
             steering.stop();
-        } else if (!steering.tick(owner.location())) {
-            moveTo(arrival.place());
+        } else {
+            steering.tick(owner.location());
+            noWay.update(steering, body.getLocation());
         }
     }
 
     /** Brought to a standing place beside its owner; with none, it stays where it is. */
     private void moveTo(Location place) {
         if (place != null) {
-            body.teleport(place);
+            steering.putAt(place);
             hungerUpkeep.forgetMovement();
         }
     }
@@ -290,19 +352,60 @@ final class DemoCompanion {
                 && FollowSteering.horizontalDistance(body.getLocation(), at) <= WorkArea.LEASH;
     }
 
-    /** On death it drops what it was doing, and forgets what waited: a dead body neither sleeps, eats nor works. */
+    /**
+     * On death it drops what it was doing, and forgets what waited: a dead body neither sleeps, eats nor works.
+     * It comes back at its owner's respawn point, or the world's spawn.
+     */
     private void letGo() {
         sleep.wake(body);
         meal.interrupt(body);
         work.forgetAll(worker);
+        arrival.aimHome();
     }
 
-    /** A new body beside its owner. False, and no body, while there is no ground there to stand on. */
+    /**
+     * True if the body is gone from the world without being killed: a body is never saved with the world, so when
+     * the chunk it stands in is unloaded (no player near), it goes with it.
+     *
+     * @platform.paper unloaded-body: Entity#isValid is false and its health above 0 once a body not saved with the
+     *     world (setPersistent(false)) is unloaded with its chunk. Tested headless with Entity#remove standing in.
+     * @platform.neoforge unloaded-body: Entity.isRemoved() with getRemovalReason() UNLOADED_TO_CHUNK. Not built.
+     */
+    private static boolean wasUnloaded(Mannequin body) {
+        return !body.isValid() && body.getHealth() > 0.0;
+    }
+
+    /**
+     * It has not gone anywhere: it is not dead, and its next body goes where this one stood, once that is loaded again.
+     * If it was following an owner now out of its reach, its owner is told once that it cannot keep up, and where it
+     * waits: its steering may have had no tick to say so, and no body comes to say it while the chunk stays unloaded.
+     * Any other unload says nothing.
+     */
+    private void lostWithItsChunk() {
+        stoodWhenUnloaded = body.getLocation();
+        say(String.format(Locale.ROOT, "unloaded with its chunk: waits at %d %d %d until that is loaded again",
+                stoodWhenUnloaded.getBlockX(), stoodWhenUnloaded.getBlockY(), stoodWhenUnloaded.getBlockZ()));
+        if (order == Order.FOLLOW && !work.hasErrand()) {
+            steering.whyOutOfReach(owner.location()).ifPresent(why -> noWay.leftBehind(stoodWhenUnloaded, why));
+        }
+        meal.interrupt(body);
+        work.pause(worker);
+        body = null;
+        arrival.aimWhereItStood(stoodWhenUnloaded);
+    }
+
+    /** A new body where it is aimed ({@link Arrival}). False, and no body, while there is no ground there to stand on. */
     private boolean spawnBody() {
         Location place = arrival.place();
         if (place == null) {
             return false;
         }
+        stoodWhenUnloaded = null;
+        spawnBodyAt(place);
+        return true;
+    }
+
+    private void spawnBodyAt(Location place) {
         body = CompanionBody.spawn(place, skin);
         pack.dress(body);
         steering = new FollowSteering(body, hunger::canSprint);
@@ -311,7 +414,6 @@ final class DemoCompanion {
         fight.forgetOpponent();
         healthWatch.watch(body);
         say("body spawned");
-        return true;
     }
 
     /** A bare companion body, as {@link CompanionBody#spawn} makes it. The checks build their own bodies with it. */

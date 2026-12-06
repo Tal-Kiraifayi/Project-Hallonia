@@ -91,7 +91,7 @@ final class Sleep {
         steering.stop();
         body.setVelocity(new Vector());
         body.setGravity(false);
-        body.teleport(spot.lyingAt);
+        steering.putAt(spot.lyingAt);
         asleep = true;
         ticks = 0;
         stayPut(body);

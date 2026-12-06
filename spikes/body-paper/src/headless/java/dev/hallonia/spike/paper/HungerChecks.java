@@ -1134,9 +1134,11 @@ final class HungerChecks {
             return VERDICT_AT + 10;
         }
 
+        /** The owner slept in a bed 2 blocks in front of where they stand, so it comes back where it was. */
         @Override
         public void start(Arena arena) {
             startCompanion(arena, OWNER_DX, 0);
+            owner.sleptIn(arena.at(OWNER_DX + 2, 0, 0.0F));
         }
 
         @Override

@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.bukkit.Location;
 import org.bukkit.block.Block;
@@ -15,9 +16,20 @@ final class StandInOwner implements Owner {
     private boolean sleeping;
     private boolean sneaking;
     private boolean dead;
+    private RespawnPoint respawnPoint;
 
     StandInOwner(Location at) {
         this.at = at;
+    }
+
+    /** As a player who slept in a bed there: where they, and their companion, come back after dying. */
+    void sleptIn(Location bedSide) {
+        respawnPoint = new RespawnPoint(bedSide, RespawnPoint.BED);
+    }
+
+    @Override
+    public Optional<RespawnPoint> respawnPoint() {
+        return Optional.ofNullable(respawnPoint);
     }
 
     void sneak(boolean nowSneaking) {

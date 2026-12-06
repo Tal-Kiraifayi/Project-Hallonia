@@ -1,0 +1,296 @@
+package dev.hallonia.spike.paper;
+
+import dev.hallonia.spike.core.Cell;
+import dev.hallonia.spike.core.Terrain;
+import java.util.OptionalDouble;
+import org.bukkit.Material;
+import org.bukkit.Tag;
+import org.bukkit.World;
+import org.bukkit.block.Block;
+import org.bukkit.block.data.BlockData;
+import org.bukkit.block.data.Openable;
+import org.bukkit.util.BoundingBox;
+
+/**
+ * The world as the way-finding sees it ({@link Terrain}), for a body 0.6 wide and 1.8 tall standing at the middle
+ * of a cell: the game's own walk-node rules for a mob, restated over the collision shapes the Paper API can read.
+ * Made fresh for each search, since blocks change between searches. {@link StandingPlace} asks it too, so that
+ * where a body is put and where it walks follow one rule.
+ *
+ * <p><b>Where a body stands</b> (one rule, stated once). A body stands on a surface only if that surface holds
+ * it: the top of a collision box that lies under its footprint, the 0.6 by 0.6 square about the cell's middle,
+ * by at least half the body's width each way ({@link #HOLDING}); and only if the 1.8 above that surface, over the
+ * footprint, is free of collision. Which box that is follows from the collision boxes, not from a block's name:
+ * <ul>
+ *   <li>A slab, a carpet, a snow layer, a trapdoor lying flat, a stair's lower step: under the whole footprint,
+ *       stood on.</li>
+ *   <li>The top of a stair, a wall post: under at least half the footprint each way, stood on. A wall is 1.5
+ *       tall, so its top is still out of a jump's reach.</li>
+ *   <li>A lantern standing on the ground: its body holds, but the knob on top, narrower than that, is in the room
+ *       over it. Neither stood on nor walked through.</li>
+ *   <li>A trapdoor set upright, a pane, iron bars, a fence post and its arms, an open gate's leaves: thinner than
+ *       half the body, or at the edge of the cell away from the footprint. Not a floor. If it is in the footprint
+ *       the body has no room there either, so a pane or bars one block high is neither stood in nor climbed; if
+ *       it is at the cell's edge, the body stands on the ground inside that cell, and crossing the edge is
+ *       {@link #hasRoomAcross}'s to answer.</li>
+ * </ul>
+ * The game's rule is close to this and is followed where it holds: {@code WalkNodeEvaluator.getFloorLevel} takes
+ * the highest point of the collision shape below, and {@code findAcceptedNode} never jumps onto a fence, a wall, a
+ * closed gate ({@code FENCE}) or a trapdoor ({@code TRAPDOOR}). It does let a mob jump onto a pane or bars; that it
+ * is not climbed here is Hallonia's own, from player heuristic M7: a wall is gone round, not hopped.
+ *
+ * <p>The rest, following {@code WalkNodeEvaluator} in the 26.1.2 source:
+ * <ul>
+ *   <li>A floor in the body's own block (a carpet, a slab, a snow layer, a lantern) is stood on there; a cell
+ *       whose block holds the footprint to its top is not stood in, and the cell above it is. A block below that
+ *       reaches up into this one counts too: on a carpet laid on a wall a body stands on the wall's top, and on a
+ *       carpet laid on a fence not at all, since the fence post is in its footprint.</li>
+ *   <li>Floating in water whose surface is in this cell, at half a block up ({@code getFloorLevel} for a mob that
+ *       can float). Not under water.</li>
+ *   <li>Not in or on anything harmful, by {@link StandingPlace}'s list.</li>
+ *   <li>A door is thin, so its shape alone would let a body through a closed one: a closed door is a wall here,
+ *       as the game marks {@code DOOR_WOOD_CLOSED} and {@code DOOR_IRON_CLOSED} unpassable for a mob that does not
+ *       open doors. An open door is passed ({@code DOOR_OPEN}).</li>
+ * </ul>
+ *
+ * <p>Left out of the game's rules: the extra cost of water and of cells beside fire or harm, rails, honey, lily
+ * pads as their own kinds, and big mobs. A chunk that is not loaded is neither stood in nor passed. A shape the
+ * API gives as several boxes, each thinner than half the body, is not taken as a floor even where together they
+ * would hold it.
+ *
+ * @platform.paper way-terrain: Block#getCollisionShape with VoxelShape#getBoundingBoxes for the floor and
+ *     VoxelShape#overlaps for the body's room, and the boxes for its sweep across an edge or from where it stands, Tag.DOORS with Openable for a closed
+ *     door, World#isChunkLoaded before a block is read. The API has no pathfinding type for a block. Tested
+ *     headless.
+ * @platform.neoforge way-terrain: BlockState.getCollisionShape(level, pos) and its toAabbs(), Shapes.joinIsNotEmpty
+ *     for the room and the sweep, and the game's own WalkNodeEvaluator.getPathTypeStatic, which would let it
+ *     follow the game's rules more closely. Not built.
+ */
+final class BlockTerrain implements Terrain {
+    private static final double HALF_WIDTH = 0.3;
+    private static final double BODY_HEIGHT = 1.8;
+    /** A floor this close under the body is under it, not in it. */
+    private static final double TOUCHING = 1.0E-3;
+    /**
+     * Passing through a cell, the body rises over what is lower than this without a jump: the game's step height.
+     * Hallonia's reading of "room to pass": below it is floor to step on, above it is in the way.
+     */
+    private static final double STEP_HEIGHT = 0.6;
+    /**
+     * Hallonia's own: a box holds a body standing over it when it lies under the body's footprint by at least
+     * this much across and along: half the body's width.
+     */
+    private static final double HOLDING = HALF_WIDTH;
+    /**
+     * The most a block's collision reaches above its own block: a fence, a wall or a closed gate is 1.5 tall (24
+     * sixteenths in the game's {@code FenceBlock}, {@code WallBlock} and {@code FenceGateBlock} collision shapes, 26.1.2
+     * source), half a block into the one above.
+     */
+    private static final double REACH_ABOVE = 0.5;
+
+    private final World world;
+
+    BlockTerrain(World world) {
+        this.world = world;
+    }
+
+    @Override
+    public OptionalDouble standingHeight(int x, int y, int z) {
+        if (!isLoaded(x, z)) {
+            return OptionalDouble.empty();
+        }
+        Block here = world.getBlockAt(x, y, z);
+        OptionalDouble floor = here.getType() == Material.WATER ? surfaceOf(here) : floorFor(here);
+        if (floor.isEmpty() || !hasRoomAt(x, z, floor.getAsDouble())) {
+            return OptionalDouble.empty();
+        }
+        return floor;
+    }
+
+    /**
+     * True if a body with its feet at this height, in the middle of this column, has nothing it collides with and
+     * nothing harmful over its whole height: the room a standing place has over its floor. {@link StandingPlace} asks
+     * it too, for a body floated under a water surface.
+     */
+    boolean hasRoomAt(int x, int z, double feet) {
+        return isLoaded(x, z) && isFree(x, z, feet + TOUCHING, feet + BODY_HEIGHT);
+    }
+
+    @Override
+    public boolean hasRoom(int x, int y, int z) {
+        return isLoaded(x, z) && isFree(x, z, y + STEP_HEIGHT, y + BODY_HEIGHT);
+    }
+
+    /**
+     * True if a body at the middle of this block, anywhere in its height, would collide with something in it: a body
+     * falling down this column lands on it or in it. For {@link StandingPlace}, which looks down a column.
+     */
+    boolean isInTheWay(int x, int y, int z) {
+        return !isLoaded(x, z) || collides(world.getBlockAt(x, y, z), y, y + 1.0);
+    }
+
+    /**
+     * The body's box swept from the middle of one column to the middle of the next, from {@code feet} up 1.8,
+     * against every collision box in its way, and any closed door. Across a side the sweep is one box: the two
+     * footprints and the space between. Across a corner it is a six-sided prism, the hull of the two footprints;
+     * a box meets it when they overlap across, along, and across the line of the step (the separating axis
+     * theorem, with the prism's three edge directions).
+     */
+    @Override
+    public boolean hasRoomAcross(int x, int z, int dx, int dz, double feet) {
+        if (!isLoaded(x, z) || !isLoaded(x + dx, z + dz)) {
+            return false;
+        }
+        return isClearBetween(x + 0.5, z + 0.5, x + dx + 0.5, z + dz + 0.5, feet, HALF_WIDTH);
+    }
+
+    /**
+     * True if a body standing where it is, its middle at (x, z) and its feet at {@code feet}, can move straight across
+     * to the middle of the cell's column touching nothing it would collide with: the sweep of {@link #hasRoomAcross},
+     * from the body's own place rather than a cell's middle. Its sides are taken in by {@link #TOUCHING}, so that a
+     * rail the body is pressed against, and moves away from, does not count. For {@link StandingPlace}.
+     */
+    boolean hasRoomFrom(double x, double z, Cell to, double feet) {
+        if (!isLoaded((int) Math.floor(x), (int) Math.floor(z)) || !isLoaded(to.x(), to.z())) {
+            return false;
+        }
+        return isClearBetween(x, z, to.middleX(), to.middleZ(), feet, HALF_WIDTH - TOUCHING);
+    }
+
+    /** The body's box, {@code halfWidth} each side of its middle and 1.8 tall from its feet, swept from one point to another. */
+    private boolean isClearBetween(double fromX, double fromZ, double toX, double toZ, double feet, double halfWidth) {
+        BoundingBox footprint = new BoundingBox(fromX - halfWidth, feet + TOUCHING, fromZ - halfWidth,
+                fromX + halfWidth, feet + BODY_HEIGHT, fromZ + halfWidth);
+        BoundingBox hull = footprint.clone().union(new BoundingBox(toX - halfWidth, feet + TOUCHING, toZ - halfWidth,
+                toX + halfWidth, feet + BODY_HEIGHT, toZ + halfWidth));
+        for (int bx = (int) Math.floor(hull.getMinX()); bx < hull.getMaxX(); bx++) {
+            for (int by = (int) Math.floor(hull.getMinY()); by < hull.getMaxY(); by++) {
+                for (int bz = (int) Math.floor(hull.getMinZ()); bz < hull.getMaxZ(); bz++) {
+                    Block block = world.getBlockAt(bx, by, bz);
+                    if (isClosedDoor(block)) {
+                        return false;
+                    }
+                    for (BoundingBox local : block.getCollisionShape().getBoundingBoxes()) {
+                        if (isInSweep(local.clone().shift(bx, by, bz), hull, footprint, toX - fromX, toZ - fromZ)) {
+                            return false;
+                        }
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    /**
+     * True if a box meets the sweep. On a slant the third axis runs across the line of the move, where the sweep
+     * spans no more than one footprint does. It is scaled so that its larger part is 1 and its x part is not
+     * negative: across a corner, x + z or x - z, as for a step from one cell to the next.
+     */
+    private static boolean isInSweep(BoundingBox box, BoundingBox hull, BoundingBox footprint, double moveX, double moveZ) {
+        if (!box.overlaps(hull)) {
+            return false;
+        }
+        if (moveX == 0.0 || moveZ == 0.0) {
+            return true;
+        }
+        double sign = moveZ > 0.0 ? 1.0 : -1.0;
+        double scale = Math.max(Math.abs(moveX), Math.abs(moveZ));
+        double acrossX = sign * moveZ / scale;
+        double acrossZ = -sign * moveX / scale;
+        return acrossTheLine(box, acrossX, acrossZ, true) < acrossTheLine(footprint, acrossX, acrossZ, false) - TOUCHING
+                && acrossTheLine(footprint, acrossX, acrossZ, true) < acrossTheLine(box, acrossX, acrossZ, false) - TOUCHING;
+    }
+
+    /** The least, or the most, of acrossX * x + acrossZ * z over a box: its shadow on the axis across the line of a move. */
+    private static double acrossTheLine(BoundingBox box, double acrossX, double acrossZ, boolean least) {
+        double alongX = least ? Math.min(acrossX * box.getMinX(), acrossX * box.getMaxX()) : Math.max(acrossX * box.getMinX(), acrossX * box.getMaxX());
+        double alongZ = least ? Math.min(acrossZ * box.getMinZ(), acrossZ * box.getMaxZ()) : Math.max(acrossZ * box.getMinZ(), acrossZ * box.getMaxZ());
+        return alongX + alongZ;
+    }
+
+    /** Swimming: the surface is in this cell when the block over it is not water too. */
+    private static OptionalDouble surfaceOf(Block water) {
+        Block above = water.getRelative(0, 1, 0);
+        return above.getType() == Material.WATER ? OptionalDouble.empty() : OptionalDouble.of(water.getY() + 0.5);
+    }
+
+    /**
+     * The floor a body in this block stands on: the higher of something low in it that holds it and the top of the
+     * block below, which reaches up into this block when it is a wall (1.5 tall) and holds a carpet on top of it.
+     */
+    private static OptionalDouble floorFor(Block here) {
+        if (StandingPlace.isHarmful(here) || isClosedDoor(here)) {
+            return OptionalDouble.empty();
+        }
+        double inHere = holdingTop(here);
+        if (inHere >= 1.0) {
+            return OptionalDouble.empty();
+        }
+        Block below = here.getRelative(0, -1, 0);
+        double belowTop = holdingTop(below);
+        OptionalDouble fromBelow = belowTop < 1.0 || StandingPlace.isHarmful(below)
+                ? OptionalDouble.empty() : OptionalDouble.of(below.getY() + belowTop);
+        if (inHere == 0.0) {
+            return fromBelow;
+        }
+        double fromHere = here.getY() + inHere;
+        return OptionalDouble.of(Math.max(fromHere, fromBelow.orElse(fromHere)));
+    }
+
+    /** The highest top, from the block's bottom, of what in this block holds a body standing at its middle; 0 if nothing. */
+    private static double holdingTop(Block block) {
+        double top = 0.0;
+        for (BoundingBox box : block.getCollisionShape().getBoundingBoxes()) {
+            if (holds(box)) {
+                top = Math.max(top, box.getMaxY());
+            }
+        }
+        return top;
+    }
+
+    /** True if this box, in its block, lies under the footprint by at least {@link #HOLDING} across and along. */
+    private static boolean holds(BoundingBox box) {
+        return underFootprint(box.getMinX(), box.getMaxX()) >= HOLDING - TOUCHING
+                && underFootprint(box.getMinZ(), box.getMaxZ()) >= HOLDING - TOUCHING;
+    }
+
+    /** How much of the footprint's width, 0.2 to 0.8 of its block, the span from {@code min} to {@code max} lies under. */
+    private static double underFootprint(double min, double max) {
+        return Math.max(0.0, Math.min(max, 0.5 + HALF_WIDTH) - Math.max(min, 0.5 - HALF_WIDTH));
+    }
+
+    /**
+     * True if a body standing in this column has nothing it collides with, and nothing harmful, between the two heights.
+     * The block under the lowest is asked too, for its collision only, when what it is can reach that high: a fence or
+     * a wall under a carpet.
+     */
+    private boolean isFree(int x, int z, double bottom, double top) {
+        int lowest = (int) Math.floor(bottom);
+        if (bottom - lowest < REACH_ABOVE && collides(world.getBlockAt(x, lowest - 1, z), bottom, top)) {
+            return false;
+        }
+        for (int y = lowest; y < top; y++) {
+            Block block = world.getBlockAt(x, y, z);
+            if (StandingPlace.isHarmful(block) || isClosedDoor(block) || collides(block, bottom, top)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** The body's box, as seen from inside this block, against the block's own collision shape. */
+    private static boolean collides(Block block, double bottom, double top) {
+        BoundingBox body = new BoundingBox(0.5 - HALF_WIDTH, bottom - block.getY(), 0.5 - HALF_WIDTH,
+                0.5 + HALF_WIDTH, top - block.getY(), 0.5 + HALF_WIDTH);
+        return block.getCollisionShape().overlaps(body);
+    }
+
+    private static boolean isClosedDoor(Block block) {
+        BlockData data = block.getBlockData();
+        return Tag.DOORS.isTagged(block.getType()) && data instanceof Openable door && !door.isOpen();
+    }
+
+    private boolean isLoaded(int x, int z) {
+        return world.isChunkLoaded(x >> 4, z >> 4);
+    }
+}

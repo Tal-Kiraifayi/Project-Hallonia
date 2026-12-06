@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import java.util.Optional;
 import java.util.UUID;
 import org.bukkit.Location;
 import org.bukkit.entity.Mob;
@@ -18,6 +19,9 @@ interface Owner {
     boolean isSneaking();
 
     boolean isDead();
+
+    /** Their bed or respawn anchor, where they would come back after dying; empty if they have none. */
+    Optional<RespawnPoint> respawnPoint();
 
     /**
      * True if this is the id the game knows the owner by. A companion uses it to tell what its owner threw

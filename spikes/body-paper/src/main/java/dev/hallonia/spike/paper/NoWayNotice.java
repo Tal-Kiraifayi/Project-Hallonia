@@ -1,0 +1,70 @@
+package dev.hallonia.spike.paper;
+
+import java.util.Locale;
+import java.util.function.Consumer;
+import org.bukkit.Location;
+
+/**
+ * Saying, once, that a following companion cannot get to its owner (player heuristics M4 and X2: being stuck is
+ * said aloud and early, in one plain sentence; M8: when it cannot keep up, it stays and says where it is). Two
+ * cases, each said once: it has found no way to an owner within its search's reach; or it cannot get nearer at
+ * all, its owner being out of every reach or beyond its search with no way nearer. The log gets where it stands
+ * and why; the owner gets the sentence. Each is said again only after it has reached its owner since.
+ */
+final class NoWayNotice {
+    static final String NO_WAY = " cannot find a way to you. It waits here.";
+    /** Filled with where it waits, as whole-block coordinates. */
+    static final String CANNOT_KEEP_UP = " cannot keep up with you. It waits at %d %d %d.";
+
+    private final Owner owner;
+    private final Consumer<String> say;
+    private boolean toldNoWay;
+    private boolean toldBehind;
+
+    NoWayNotice(Owner owner, Consumer<String> say) {
+        this.owner = owner;
+        this.say = say;
+    }
+
+    /** The sentence its owner gets when it cannot keep up, standing at this place. */
+    static String cannotKeepUp(Location at) {
+        return DemoCompanion.NAME + String.format(Locale.ROOT, CANNOT_KEEP_UP, at.getBlockX(), at.getBlockY(), at.getBlockZ());
+    }
+
+    /** Call each tick it follows, after the steering has had its tick. */
+    void update(FollowSteering steering, Location bodyAt) {
+        if (steering.hasNoWay() && !toldNoWay) {
+            toldNoWay = true;
+            log("no way to its owner", steering, bodyAt);
+            owner.tell(DemoCompanion.NAME + NO_WAY);
+        } else if (steering.isLeftBehind()) {
+            leftBehind(bodyAt, steering.reason());
+        } else if (!steering.isWalking()) {
+            toldNoWay = false;
+            toldBehind = false;
+        }
+    }
+
+    /**
+     * It cannot keep up, standing at this place, for this reason: said once, as above. Its body unloaded with its
+     * chunk while it followed an owner out of its reach says it here, since no tick of its steering may come to say it.
+     */
+    void leftBehind(Location bodyAt, String why) {
+        if (!toldBehind) {
+            toldBehind = true;
+            log("cannot keep up", bodyAt, why);
+            owner.tell(cannotKeepUp(bodyAt));
+        }
+    }
+
+    private void log(String what, FollowSteering steering, Location bodyAt) {
+        log(what, bodyAt, steering.reason());
+    }
+
+    private void log(String what, Location bodyAt, String why) {
+        Location ownerAt = owner.location();
+        say.accept(String.format(Locale.ROOT, "%s: waits at %d %d %d, owner at %d %d %d; %s", what,
+                bodyAt.getBlockX(), bodyAt.getBlockY(), bodyAt.getBlockZ(),
+                ownerAt.getBlockX(), ownerAt.getBlockY(), ownerAt.getBlockZ(), why));
+    }
+}

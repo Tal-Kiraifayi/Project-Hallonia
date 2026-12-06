@@ -1,8 +1,11 @@
 package dev.hallonia.spike.paper;
 
+import java.util.Optional;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.Tag;
 import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
 
@@ -34,6 +37,25 @@ record PlayerOwner(Player player) implements Owner {
     @Override
     public boolean isDead() {
         return player.isDead();
+    }
+
+    /**
+     * @platform.paper respawn-point: Player#getRespawnLocation (checked, where the player would stand up) and
+     *     getPotentialRespawnLocation (the bed or anchor block) for what it is called. Tested with a stand-in only.
+     * @platform.neoforge respawn-point: ServerPlayer.getRespawnConfig() and its position, and
+     *     ServerPlayer.findRespawnAndUseSpawnBlock for where they would stand. Not built.
+     */
+    @Override
+    public Optional<RespawnPoint> respawnPoint() {
+        Location at = player.getRespawnLocation();
+        if (at == null) {
+            return Optional.empty();
+        }
+        Location block = player.getPotentialRespawnLocation();
+        Material type = block == null ? Material.AIR : block.getBlock().getType();
+        String called = Tag.BEDS.isTagged(type) ? RespawnPoint.BED
+                : type == Material.RESPAWN_ANCHOR ? RespawnPoint.ANCHOR : RespawnPoint.OTHER;
+        return Optional.of(new RespawnPoint(at, called));
     }
 
     @Override

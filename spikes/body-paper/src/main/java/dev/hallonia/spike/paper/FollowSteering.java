@@ -1,17 +1,28 @@
 package dev.hallonia.spike.paper;
 
+import java.util.Locale;
+import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import org.bukkit.Location;
 import org.bukkit.entity.Mannequin;
 
 /**
  * Walks a mannequin after a leader the way a pet follows: stop when close, walk when further, sprint when
- * far, jump when blocked, float in water. It reports when the leader is out of reach instead of teleporting,
- * so the caller decides what "catch up" means. Whether it may sprint is asked each tick, so a hungry
- * companion walks; and it says whether it is sprinting or jumping, because both cost hunger.
+ * far, float in water. It walks straight only onto steps it can take; blocked, it jumps a step it can clear and
+ * goes round anything else ({@link WayRound}), or stands and says it has no way. However far its leader, it follows on foot, leg by leg; it is never put
+ * beside them. Out of every reach it stands, and says it cannot keep up. Whether it may sprint is asked each
+ * tick, so a hungry companion walks; and it says whether it is sprinting or jumping, because both cost hunger.
  *
- * @platform.paper jump-when-blocked: The API has no collision flag, so no forward progress for 5 ticks
- *     stands in for "blocked". Tested.
+ * <p>Following finds a way round. Closing in on a spot or an attacker ({@link #closeIn}) walks straight and
+ * jumps whenever it is blocked, as before, and gives up beyond 24 blocks.
+ *
+ * @platform.paper jump-when-blocked: The API has no collision flag, so one tick of no forward progress (under
+ *     0.003 blocks across), once it has walked more than 5 ticks since it last stood still, stands in for
+ *     "blocked". Tested.
+ * @platform.paper way-round: A mannequin is not a Mob, so Paper's Pathfinder (Mob#getPathfinder) does not
+ *     apply; the way is found by Hallonia's own search over the blocks ({@link BlockTerrain}). Tested headless.
+ * @platform.neoforge way-round: A mannequin is not a Mob there either, so the game's PathNavigation does not
+ *     apply as it is. Not built.
  * @platform.paper turn: setRotation turns the yaw and the head together; the body is turned with setBodyYaw.
  *     Seen in a client.
  * @platform.neoforge turn: setYRot, setYHeadRot and yBodyRot are set separately. Untested beyond walking.
@@ -24,12 +35,24 @@ final class FollowSteering {
     private static final double RESUME_DISTANCE = 4.0;
     private static final double CLOSE_IN_SLACK = 0.5;
     private static final double SPRINT_DISTANCE = 8.0;
+    /** How far a walk to work or to an attacker goes; beyond it {@link #closeIn} gives up. Following has no such limit. */
     private static final double OUT_OF_REACH_DISTANCE = 24.0;
     private static final double NO_PROGRESS = 0.003;
     private static final int TICKS_BEFORE_BLOCKED = 5;
+    private static final int CHUNKS_SHORT_OF_TICKING = 2;
+    private static final int BLOCKS_PER_CHUNK = 16;
+
+    /** How the body picks each stride towards its target. */
+    private interface Pace {
+        WayRound.Stride towards(Location target, double stopDistance, boolean blocked);
+    }
+
+    /** The plain steering's pace: straight at the target, jumping whenever it makes no headway. */
+    private static final Pace STRAIGHT = (target, stopDistance, blocked) -> WayRound.Stride.straight(target, blocked);
 
     private final Mannequin mannequin;
     private final BooleanSupplier maySprint;
+    private final WayRound wayRound;
     private boolean walking;
     private boolean sprinting;
     private boolean jumpingObstacle;
@@ -44,42 +67,112 @@ final class FollowSteering {
     FollowSteering(Mannequin mannequin, BooleanSupplier maySprint) {
         this.mannequin = mannequin;
         this.maySprint = maySprint;
+        this.wayRound = new WayRound(mannequin);
         this.lastPosition = mannequin.getLocation();
     }
 
-    /** Returns false when the leader is in another world or too far to walk to. */
-    boolean tick(Location leader) {
-        return steer(leader, STOP_DISTANCE, RESUME_DISTANCE);
+    /**
+     * One tick of following, on foot however far: it is never put beside its leader (owner, 2026-12-05: "Ranger
+     * should not be teleporting to me"). A leader in another world, or further than the server keeps it moving
+     * ({@link #keepUpReach}), it cannot get nearer: it stands, and {@link #isLeftBehind} says so.
+     */
+    void tick(Location leader) {
+        wayRound.noteWhereItStands();
+        Optional<String> outOfReach = whyOutOfReach(leader);
+        if (outOfReach.isPresent()) {
+            standBehind(leader, outOfReach.get());
+            return;
+        }
+        steer(leader, STOP_DISTANCE, RESUME_DISTANCE, keepUpReach(), wayRound::stride);
     }
 
-    /** Walks up to a target and faces it, stopping at the given distance. Used to close with an attacker. */
-    boolean closeIn(Location target, double stopDistance) {
-        return steer(target, stopDistance, stopDistance + CLOSE_IN_SLACK);
-    }
-
-    private boolean steer(Location leader, double stopDistance, double resumeDistance) {
+    /** Why it cannot get nearer a leader in another world, or further than {@link #keepUpReach}; empty while it can. */
+    Optional<String> whyOutOfReach(Location leader) {
         Location here = mannequin.getLocation();
-        if (leader.getWorld() != here.getWorld() || horizontalDistance(here, leader) > OUT_OF_REACH_DISTANCE) {
+        if (leader.getWorld() != here.getWorld()) {
+            return Optional.of("its owner is in another world");
+        }
+        double distance = horizontalDistance(here, leader);
+        double reach = keepUpReach();
+        return distance > reach
+                ? Optional.of(String.format(Locale.ROOT, "its owner is %.0f blocks away, beyond %.0f", distance, reach))
+                : Optional.empty();
+    }
+
+    /**
+     * How far from its owner the body can be and still be moved. The server ticks an entity only in chunks within
+     * its simulation distance of a player (in the game's DistanceManager a player's ticket reaches entity-ticking
+     * level that many chunks round them): 10 chunks, 160 blocks, on the default settings. Hallonia's own: two
+     * chunks short of that, so the body stops while it is still ticking, whatever block of its chunk its owner is
+     * in. 128 blocks on the default.
+     *
+     * @platform.paper keep-up-reach: World#getSimulationDistance. Tested headless at the default, 10.
+     * @platform.neoforge keep-up-reach: ServerLevel.getServer().getPlayerList().getSimulationDistance(). Not built.
+     */
+    double keepUpReach() {
+        return Math.max(mannequin.getWorld().getSimulationDistance() - CHUNKS_SHORT_OF_TICKING, 1) * BLOCKS_PER_CHUNK;
+    }
+
+    private void standBehind(Location leader, String why) {
+        Location here = mannequin.getLocation();
+        walking = true;
+        wayRound.leftBehind(why);
+        if (leader.getWorld() == here.getWorld()) {
+            mannequin.setRotation(yawTowards(here, leader), pitchTowards(here, leader));
+        }
+        standStill();
+        mannequin.setJumping(mannequin.isInWater());
+        lastPosition = here;
+    }
+
+    /**
+     * Walks up to a target and faces it, stopping at the given distance: to work at a block or a spot, to
+     * close with an attacker, to lie down. It walks straight, as before way-finding: going round on these walks
+     * changed what a gathering check found (an oak sapling left that it used to reach), so it is not used here. A way
+     * round it had while following is from where it was before this walk, so it is forgotten: following again, it
+     * looks afresh from where it is.
+     */
+    boolean closeIn(Location target, double stopDistance) {
+        wayRound.forget();
+        return steer(target, stopDistance, stopDistance + CLOSE_IN_SLACK, OUT_OF_REACH_DISTANCE, STRAIGHT);
+    }
+
+    private boolean steer(Location leader, double stopDistance, double resumeDistance, double reach, Pace pace) {
+        Location here = mannequin.getLocation();
+        if (leader.getWorld() != here.getWorld() || horizontalDistance(here, leader) > reach) {
             stop();
             return false;
         }
         double distance = horizontalDistance(here, leader);
         walking = walking ? distance > stopDistance : distance > resumeDistance;
-        float yaw = yawTowards(here, leader);
-        mannequin.setRotation(yaw, pitchTowards(here, leader));
         if (walking) {
             walkingTicks++;
             boolean blocked = walkingTicks > TICKS_BEFORE_BLOCKED && horizontalDistance(here, lastPosition) < NO_PROGRESS;
-            jumpingObstacle = blocked && !mannequin.isInWater();
-            sprinting = distance > SPRINT_DISTANCE && maySprint.getAsBoolean();
-            mannequin.setJumping(blocked || mannequin.isInWater());
-            Walker.step(mannequin, yaw, sprinting ? Walker.SPRINT_SPEED : Walker.WALK_SPEED);
+            take(pace.towards(leader, stopDistance, blocked), here, leader, distance);
         } else {
+            wayRound.forget();
+            mannequin.setRotation(yawTowards(here, leader), pitchTowards(here, leader));
             standStill();
             mannequin.setJumping(mannequin.isInWater());
         }
         lastPosition = here;
         return true;
+    }
+
+    /** Walks the stride, facing where it goes; or stands facing the leader. */
+    private void take(WayRound.Stride stride, Location here, Location leader, double distance) {
+        if (stride.stands()) {
+            mannequin.setRotation(yawTowards(here, leader), pitchTowards(here, leader));
+            standStill();
+            mannequin.setJumping(mannequin.isInWater());
+            return;
+        }
+        float yaw = yawTowards(here, stride.aim());
+        mannequin.setRotation(yaw, pitchTowards(here, stride.aim()));
+        jumpingObstacle = stride.jump() && !mannequin.isInWater();
+        sprinting = distance > SPRINT_DISTANCE && maySprint.getAsBoolean();
+        mannequin.setJumping(stride.jump() || mannequin.isInWater());
+        Walker.step(mannequin, yaw, sprinting ? Walker.SPRINT_SPEED : Walker.WALK_SPEED);
     }
 
     boolean isWalking() {
@@ -96,9 +189,52 @@ final class FollowSteering {
         return jumpingObstacle;
     }
 
-    /** Stands still; friction does the braking. */
+    /** True while it wants to be nearer its leader and has found no way there: it stands and looks again. */
+    boolean hasNoWay() {
+        return walking && wayRound.mode() == WayRound.Mode.NO_WAY;
+    }
+
+    /** True while it cannot get nearer its leader: out of every reach, or no way nearer one beyond its search. */
+    boolean isLeftBehind() {
+        return walking && wayRound.mode() == WayRound.Mode.BEHIND;
+    }
+
+    /** True while it walks a way round, not straight at its leader. */
+    boolean isGoingRound() {
+        return walking && wayRound.mode() == WayRound.Mode.ON_ROUTE;
+    }
+
+    /** True while its middle is where it cannot stand and it walks back to where it can, before it searches. */
+    boolean isWalkingBack() {
+        return walking && wayRound.mode() == WayRound.Mode.BACK;
+    }
+
+    /** How many way-finding searches it has made since its body appeared, for the checks. */
+    int searches() {
+        return wayRound.searches();
+    }
+
+    /** Why it has no way, or is left behind: what its last search came to, or where its leader is. */
+    String reason() {
+        return wayRound.reason();
+    }
+
+    /**
+     * Puts its body at a place, as {@code /companion come} and lying down in a bed do: everything that moves the body
+     * other than walking goes through here, so that the way-finding knows it was put there ({@link WayRound#put}).
+     *
+     * @platform.paper put-body: Entity#teleport, to any world. Tested headless.
+     * @platform.neoforge put-body: Entity.teleportTo(ServerLevel, x, y, z, relatives, yaw, pitch, true). Not built.
+     */
+    void putAt(Location place) {
+        mannequin.teleport(place);
+        wayRound.put();
+    }
+
+    /** Stands still; friction does the braking. Any way round it had is forgotten. */
     void stop() {
         walking = false;
+        wayRound.forget();
         standStill();
         mannequin.setJumping(mannequin.isInWater());
         lastPosition = mannequin.getLocation();
