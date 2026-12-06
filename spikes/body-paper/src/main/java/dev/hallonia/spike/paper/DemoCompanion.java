@@ -196,9 +196,13 @@ final class DemoCompanion {
 
     /**
      * Puts in its hands and on its body what the pack says. That would end a meal behind the meal's back, and
-     * with an empty main-hand slot the meal would be taken for eaten, so a meal is stopped first.
+     * with an empty main-hand slot the meal would be taken for eaten, so a meal is stopped first. With no body (gone
+     * with its chunk, or not yet put anywhere) there is nothing to dress: its next body is dressed from the pack.
      */
     void dress() {
+        if (body == null) {
+            return;
+        }
         meal.interrupt(body);
         pack.dress(body);
     }

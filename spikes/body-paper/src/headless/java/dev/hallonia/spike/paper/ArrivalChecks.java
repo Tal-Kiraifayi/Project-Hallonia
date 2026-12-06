@@ -6,6 +6,7 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Mannequin;
+import org.bukkit.inventory.ItemStack;
 
 /**
  * Where the demo companion's body is put: on ground it can stand on, never in the air or inside a block, and not at
@@ -28,7 +29,8 @@ final class ArrivalChecks {
                 new UnloadedBodyWaitsWhereItStood(),
                 new InsideAFenceSeenFromAbove(),
                 new WaitingNamesTheBedItTries(),
-                new ComeWhileDeadKeepsTheReturnNotice());
+                new ComeWhileDeadKeepsTheReturnNotice(),
+                new PackTidiedWithNoBody());
     }
 
     /** A spot 40 blocks over the arena's middle, in open air on the flat world: no standing place within 3 across and 2 up or down. */
@@ -144,6 +146,76 @@ final class ArrivalChecks {
         public Outcome onTimeout(Arena arena) {
             built.forEach(block -> block.setType(Material.AIR));
             return Outcome.fail("timed out; owner told: " + owner.told() + "; log: " + log());
+        }
+    }
+
+    /**
+     * Its pack tidied while it has no body, as the pack screen does when it is closed one tick after its body has gone
+     * with its chunk. The harness cannot keep a chunk unloaded, so the body is absent the other way it can be: its
+     * owner over the lava pit, it has not yet been put anywhere. A diamond helmet is put in the pack's helmet slot by
+     * the check, and the pack tidied. Nothing is thrown; once the lava has turned to stone it is put there wearing the
+     * diamond helmet.
+     */
+    private static final class PackTidiedWithNoBody extends ScriptedCompanionCheck {
+        private static final int TIDIED_AT = 5;
+        private static final int GROUND_AT = 10;
+        private static final int VERDICT_AT = 40;
+        private static final int HELMET_SLOT = 36;
+        private final List<Block> built = new ArrayList<>();
+        private String thrown = "nothing";
+        private boolean absentWhenTidied;
+
+        @Override
+        public String id() {
+            return "demo_pack_tidied_with_no_body";
+        }
+
+        @Override
+        public String claim() {
+            return "Its pack tidied while it has no body, the demo companion throws nothing, and the body it is put in later wears"
+                    + " what the pack says";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return VERDICT_AT + 10;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            built.addAll(WaitsForGround.lavaPit(arena));
+            startCompanion(WaitsForGround.overThePit(arena));
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == TIDIED_AT) {
+                absentWhenTidied = !companion.hasArrived();
+                companion.pack().getInventory().setItem(HELMET_SLOT, new ItemStack(Material.DIAMOND_HELMET));
+                try {
+                    companion.dress();
+                } catch (RuntimeException trouble) {
+                    thrown = trouble.toString();
+                }
+            }
+            if (tick == GROUND_AT) {
+                built.stream().filter(block -> block.getType() == Material.LAVA).forEach(block -> block.setType(Material.STONE));
+            }
+            if (tick < VERDICT_AT) {
+                return null;
+            }
+            built.forEach(block -> block.setType(Material.AIR));
+            ItemStack helmet = companion.hasArrived() ? body().getEquipment().getHelmet() : null;
+            String detail = Checks.fmt("no body when tidied: %b; thrown: %s; put somewhere since: %b; wears on its head: %s; log: %s",
+                    absentWhenTidied, thrown, companion.hasArrived(), helmet == null ? "nothing" : helmet.getType(), log());
+            return verdict(absentWhenTidied && thrown.equals("nothing") && helmet != null && helmet.getType() == Material.DIAMOND_HELMET,
+                    detail);
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            built.forEach(block -> block.setType(Material.AIR));
+            return Outcome.fail("timed out; thrown: " + thrown + "; log: " + log());
         }
     }
 
