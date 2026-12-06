@@ -112,7 +112,7 @@ classDiagram
     PlayerOwner ..|> Owner
     DemoMode ..|> CompanionRoster
     DemoMode o-- DemoCompanion
-    DemoMode --> TickGuard
+    DemoMode *-- TickGuard
     DemoMode ..> PlayerOwner
     CompanionRoster ..> DemoCompanion
     DemoCompanion --> Owner
@@ -128,7 +128,7 @@ Code: [DemoCompanion](../spikes/body-paper/src/main/java/dev/hallonia/spike/pape
 
 ### 2.2 Errands and the worker
 
-An errand is work the companion does on its own. A companion has at most one. `CurrentErrand` holds it and logs its start, pause, early end and finish. `Worker` is what an errand works with: the body, the steering, the pack, the hunger, the owner and the log. A companion that returns after dying has a new body, so a new `Worker`. `Report` ends crafting and smelting errands with a log line and a chat line. `GatherStop` does the same for the gathering errands.
+An errand is work the companion does on its own. A companion has at most one. `CurrentErrand` holds it and logs its start, early end and finish; a pause is passed to the errand without a log line. `Worker` is what an errand works with: the body, the steering, the pack, the hunger, the owner and the log. A companion that returns after dying has a new body, so a new `Worker`. `Report` ends crafting and smelting errands with a log line and a chat line. `GatherStop` does the same for the gathering errands.
 
 ```mermaid
 classDiagram
@@ -168,7 +168,11 @@ classDiagram
     class CompanionPack
     class Hunger
     DemoCompanion *-- CurrentErrand
-    DemoCompanion --> Worker
+    DemoCompanion *-- Worker
+    DemoCompanion --> Owner
+    DemoCompanion *-- CompanionPack
+    DemoCompanion *-- Hunger
+    DemoCompanion *-- FollowSteering
     DemoCompanion ..> Errand
     CurrentErrand --> Errand
     Errand ..> Worker
@@ -183,8 +187,8 @@ classDiagram
     CraftErrand ..> Report
     SmeltErrand ..> Report
     Report ..> Worker
-    GatherWood ..> GatherStop
-    HarvestCrops ..> GatherStop
+    GatherWood *-- GatherStop
+    HarvestCrops *-- GatherStop
     GatherStop ..> Worker
 ```
 
@@ -259,6 +263,8 @@ classDiagram
     Posture --> Sleep
     Posture --> Owner
     Worker --> FollowSteering
+    Approach ..> Worker
+    WalkToSpot ..> Worker
 ```
 
 Notice that `WalkToSpot` is not an `Approach`: it reports in `Approach`'s states but has its own rule for being there, and the stride (plain steering or `ThroughLeaves`) is passed in.
@@ -313,6 +319,9 @@ classDiagram
     DemoCompanion *-- Respawn
     DemoCompanion ..> ShieldArm
     DemoCompanion ..> CubeMobTouch
+    DemoCompanion *-- Hunger
+    DemoCompanion *-- HungerUpkeep
+    DemoCompanion --> Owner
     Fight --> Owner
     Fight --> Hunger
     Fight ..> ShieldArm
@@ -326,7 +335,7 @@ classDiagram
     DemoMode ..> MobHunting
 ```
 
-Notice that `ShieldRule` and `MobHunting` are event listeners registered by the plugin or the demo, not parts of `DemoCompanion`: they find companion bodies through the `Companions` tag.
+Notice that `ShieldRule` and `MobHunting` are event listeners, not parts of `DemoCompanion`: `SpikePlugin` registers `ShieldRule` in both modes and `DemoMode` registers `MobHunting`: they find companion bodies through the `Companions` tag.
 
 Code: [Fight](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Fight.java), [ShieldArm](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/ShieldArm.java), [ShieldRule](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/ShieldRule.java), [MobHunting](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/MobHunting.java), [HuntCompanionGoal](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/HuntCompanionGoal.java), [CubeMobTouch](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CubeMobTouch.java), [HealthWatch](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/HealthWatch.java), [Respawn](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Respawn.java).
 
@@ -387,7 +396,10 @@ classDiagram
     RequestScreens ..> RecipeBook
     RequestScreens ..> DemoCompanion
     RequestMenu --> RecipeBook
-    RequestMenu --> RequestList
+    RequestMenu ..> RequestList
+    RequestMenu ..> CompanionPack
+    RequestMenu ..> Stock
+    DemoCompanion *-- CompanionPack
     RequestMenu ..> PackStore
     RequestList ..> Stock
 ```
@@ -447,7 +459,7 @@ classDiagram
     Errand <|.. CraftErrand
     Errand <|.. SmeltErrand
     CraftErrand --> RecipeBook
-    CraftErrand --> Approach
+    CraftErrand *-- Approach
     CraftErrand ..> PackStore
     CraftErrand ..> PackCrafter
     CraftErrand ..> CraftPlan
@@ -455,7 +467,7 @@ classDiagram
     SmeltErrand --> RecipeBook
     SmeltErrand --> FuelRule
     SmeltErrand --> Smelting
-    SmeltErrand --> Approach
+    SmeltErrand *-- Approach
     SmeltErrand ..> PackStore
     SmeltErrand ..> PackFuel
     SmeltErrand ..> PackCrafter
@@ -531,8 +543,8 @@ classDiagram
     GatherWood *-- TreeDrops
     GatherWood *-- Felling
     GatherWood --> Tree
-    GatherWood --> WalkToSpot
-    GatherWood ..> GatherStop
+    GatherWood *-- WalkToSpot
+    GatherWood *-- GatherStop
     GatherWood ..> WorkArea
     GatherWood ..> Planting
     GatherWood ..> Plural
@@ -599,8 +611,8 @@ classDiagram
     HarvestCrops *-- BlockBreaker
     HarvestCrops *-- Pickup
     HarvestCrops *-- NearbyDrops
-    HarvestCrops --> WalkToSpot
-    HarvestCrops ..> GatherStop
+    HarvestCrops *-- WalkToSpot
+    HarvestCrops *-- GatherStop
     HarvestCrops ..> Crops
     HarvestCrops ..> Planting
     HarvestCrops ..> Toolbelt
@@ -684,6 +696,8 @@ classDiagram
     DemoCompanion *-- HungerUpkeep
     DemoCompanion *-- Meal
     DemoCompanion *-- HealthWatch
+    DemoCompanion *-- CompanionPack
+    DemoCompanion *-- FollowSteering
 ```
 
 Notice that `Hunger` knows nothing about Minecraft: `HungerUpkeep` maps the world's difficulty to `HungerDifficulty` and applies the returned health change to the body.
@@ -754,7 +768,7 @@ Code: [CompanionCommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/p
 
 ### 2.10 The headless check harness
 
-The harness lives in `src/headless`. It is compiled after main and holds the plugin entry point. `SpikePlugin` reads the system property `hallonia.spike.mode`. In `demo` mode it starts `DemoMode`. In `checks` mode it registers `ShieldRule`, builds a `SpikeRun` over `Checks.all()` and runs it every tick. `SpikeRun` gives each `Check` its own `Arena`, runs all of them at once, writes `spike-results.tsv` and stops the server. A Gradle task (`headlessChecks`) then compares the results with `expected-results.tsv`.
+The harness lives in `src/headless`. It is compiled after main and holds the plugin entry point. `SpikePlugin` reads the system property `hallonia.spike.mode`. In `demo` mode it registers `ShieldRule` and starts `DemoMode`. In `checks` mode it registers `ShieldRule`, builds a `SpikeRun` over `Checks.all()` and runs it every tick. `SpikeRun` gives each `Check` its own `Arena`, runs all of them at once, writes `spike-results.tsv` and stops the server. A Gradle task (`headlessChecks`) then compares the results with `expected-results.tsv`.
 
 ```mermaid
 classDiagram
@@ -788,10 +802,10 @@ classDiagram
     JavaPlugin <|-- SpikePlugin
     SpikePlugin ..> SpikeRun
     SpikePlugin ..> Checks
-    SpikePlugin ..> DemoMode
+    SpikePlugin *-- DemoMode
     SpikePlugin ..> ShieldRule
-    SpikeRun ..> Check
-    SpikeRun ..> Arena
+    SpikeRun o-- Check
+    SpikeRun *-- Arena
     Checks ..> Check
     Checks ..> CraftChecks
     Checks ..> GatherChecks
@@ -829,15 +843,15 @@ classDiagram
     class DemoChecks
     Check <|.. ScriptedCompanionCheck
     Owner <|.. StandInOwner
-    ScriptedCompanionCheck --> StandInOwner
-    ScriptedCompanionCheck --> DemoCompanion
+    ScriptedCompanionCheck *-- StandInOwner
+    ScriptedCompanionCheck *-- DemoCompanion
     CraftChecks ..> ScriptedCompanionCheck
     GatherChecks ..> ScriptedCompanionCheck
     DemoChecks ..> ScriptedCompanionCheck
     DemoChecks ..> StandInPlayer
 ```
 
-Notice that `StandInOwner` implements the production `Owner` interface, which is why `DemoCompanion` runs unchanged under test.
+The check groups are drawn as depending on `ScriptedCompanionCheck` because their private nested check classes extend it; the outer classes do not. Notice that `StandInOwner` implements the production `Owner` interface, which is why `DemoCompanion` runs unchanged under test.
 
 The other check groups, each a class with a static `all()` that `Checks.all()` adds:
 
@@ -880,7 +894,7 @@ classDiagram
         +tick(Arena, int) Outcome
     }
     class Arena
-    SpikeMod ..> SpikeRun
+    SpikeMod *-- SpikeRun
     SpikeMod ..> Checks
     SpikeRun ..> Check
     SpikeRun ..> Arena
@@ -991,6 +1005,7 @@ Where the tags are on main (each cell is the number of lines in the file that ca
 | `ShieldArm`, `ShieldRule` | 3, 2 | `shield-raise`, `shield-wear`, `shield-block` |
 | `HuntCompanionGoal`, `MobHunting`, `CubeMobTouch` | 1, 4, 3 | `mob-targeting`, `mob-enters-world`, `brain-mobs`, `slime-touch` |
 | `DemoCompanion` | 2 | `arm-swing` |
+| `Fight` | 2 | `strike` |
 | `Pickup` | 5 | `item-pickup`, `item-thrower` |
 | `BlockBreaker`, `BlockChanges`, `Crops`, `Planting`, `Tree`, `Workplaces` | 7, 2, 2, 4, 2, 2 | see the tags in each file |
 | `HungerUpkeep`, `Meal`, `PackCrafter`, `PackFuel` | 14, 7, 2, 2 | see the tags in each file |
@@ -1023,7 +1038,9 @@ Status: Proposed. This section describes open pull requests, read on the branch 
 | Class | Change seen on the branch |
 |---|---|
 | `Reach` | adds `coversFromAnywhereWithin` |
-| `Tree` | adds `logsInReachFromGround`, `kindForOwner`, and a `nearest` overload that takes a predicate |
+| `Tree` | adds `logsInReachFromGround`, `kindForOwner`, a `nearest` overload that takes a predicate, `STAND_DISTANCE`, and a loaded-chunk check before a column is read |
+| `Felling` | waits for a sapling to drop (`SAPLING_WAIT_TICKS`) and adds `newTree()` |
+| `GatherCommand` | changed text only |
 | `GatherWood` | asks `TreeChoice` before walking to a tree, says why it left one standing, and tells the owner where the nearest tree it could take is, using `Compass` and `Article` |
 | `WorkArea` | search range 16 blocks (12 on main), and a new `FAR_SIGHT` of 48 blocks |
 | `DemoCompanion` | holds an `Arrival`, places the body through it, has no body until there is ground, adds `hasArrived()` |
@@ -1101,4 +1118,4 @@ Notice that `StandingPlace` is now the one way a body is placed beside its owner
 
 `ArrivalChecks` has three checks: `JoinsOnGroundUnderHoveringOwner`, `ReturnsOnGroundAfterKill` (both on a base class `HoveringOwner`) and `WaitsForGround`. All extend `ScriptedCompanionCheck`.
 
-New platform tags: `StandingPlace` carries `standing-place` for Paper and NeoForge (NeoForge: Not built). `PlayerFixtures` carries `tree-fixtures` for both (NeoForge: Not built).
+New platform tags: `StandingPlace` carries `standing-place` for Paper and NeoForge (NeoForge: Not built). `PlayerFixtures` carries `tree-fixtures` for both (NeoForge: Not built). `Tree` adds `tree-sight`, a loaded-chunk check before a column is read, for both (NeoForge: Not built).
