@@ -88,12 +88,12 @@ Until 2026-12-05 the server ran the [standard test world](../spikes/body-paper/t
 
 The list on the request screen is built from Ranger's pack and from what you carry, so "you carry nothing" matters. It shows only recipes the items satisfy as they stand, in alphabetical order: first what the pack can make alone, then what it can smelt, then lines that need your items.
 
-- [x] **REQ-02** Nothing to offer
+- [ ] **REQ-02** Nothing to offer
   - [x] Start: Fresh Ranger. `/clear @s`.
-  - [x] Sneak and right-click Ranger.
+  - [ ] Sneak and right-click Ranger.
   - [x] **Check:** no screen opens.
   - [x] **Check:** chat says Ranger can make nothing yet and what to put in its pack.
-  - **Run 1, `29e5c8f`: pass.** No screen, and the chat line "Ranger can make nothing from its pack or from what you carry. Put logs, planks or ore in its pack (right-click it) and ask again." Opened with `/companion trade`, not by sneak and right-click.
+  - **Run 1, `29e5c8f`: partial.** No screen, and the chat line "Ranger can make nothing from its pack or from what you carry. Put logs, planks or ore in its pack (right-click it) and ask again." Opened with `/companion trade`, not by sneak and right-click. The sneak and right-click part of the case was not checked.
 
 - [ ] **REQ-01** The list
   - [x] Start: Fresh Ranger. `/clear @s`.
@@ -232,12 +232,12 @@ The list on the request screen is built from Ranger's pack and from what you car
   - [x] `/give @s crafting_table`. Place it 5 or 6 blocks from Ranger (anywhere within 8 blocks).
   - [x] Sneak and right-click Ranger. The list is long with planks and sticks in the pack: scroll to the wooden pickaxe.
   - [x] Hover over the wooden pickaxe.
-  - [x] **Check:** the tooltip ends "At a crafting table within 8 blocks".
+  - [x] **Check:** the tooltip contains the line "At a crafting table within 8 blocks".
   - [x] Left-click the wooden pickaxe line.
   - [x] **Check:** the screen closes.
   - [ ] **Check:** Ranger walks to the table.
   - [x] **Check:** chat reports the pickaxe.
-  - **Run 1, `29e5c8f`: partial.** With the yard's crafting table: tooltip, closing screen and chat ("... at the crafting table") as expected, and the server log has `going to a crafting table`. The walk was not watched: Ranger was behind the camera and crafted one second later. The tooltip does not end with the table line: the game adds its own attack lines for a tool below it.
+  - **Run 1, `29e5c8f`: partial.** With the yard's crafting table: tooltip, closing screen and chat ("... at the crafting table") as expected, and the server log has `going to a crafting table`. The walk was not watched: Ranger was behind the camera and crafted one second later. The tooltip does not end with the table line: the game adds its own attack lines for a tool below it. The tooltip does contain the line, and the check now says so.
 
 - [x] **REQ-16** A hand-over with no room is refused
   - [x] Start: Fresh Ranger. `/clear @s`.
@@ -347,14 +347,15 @@ Peaceful, creative, day. No crafting table within 8 blocks of Ranger unless a st
   - [x] If it had crafted before the order arrived, say "could not time it". That is a valid report, not a fail.
   - **Run 1, `29e5c8f`: partial.** At 5 ticks a second: the server log has `errand ended early` one second after `going to a crafting table`, and the planks and sticks were still there for the next craft. Whether it turned back to the player was not watched.
 
-- [x] **CRF-09** A fight comes first
+- [ ] **CRF-09** A fight comes first
   - [x] Start: Fresh Ranger, creative. `/give @s oak_planks 3`, `/give @s stick 2`, right-click Ranger, shift-click both, `Esc`.
   - [x] `/give @s crafting_table`. Place it 5 or 6 blocks from Ranger.
-  - [x] Changed from the plan, same expectation: the plan spawns the zombie while Ranger walks to the table, which leaves about a second. Instead run `/companion mob zombie` first (it switches the world to easy), then `/companion craft wooden_pickaxe` straight after.
+  - [x] Changed from the plan: the plan spawns the zombie while Ranger walks to the table, which leaves about a second. Instead run `/companion mob zombie` first (it switches the world to easy), then `/companion craft wooden_pickaxe` straight after. This gives the order during a fight already going, so it does not test a fight that interrupts an errand in hand.
   - [x] **Check:** it fights the zombie.
   - [x] **Check:** then it goes to the table and crafts: chat reports the pickaxe.
+  - [ ] **Check:** a fight that starts while it walks to the table interrupts the errand, and it goes on afterwards. Not tested.
   - [x] `/difficulty peaceful`.
-  - **Run 1, `29e5c8f`: pass.** The server log has the zombie as opponent, three strikes in about a second, `no opponent`, then `going to a crafting table` and the pickaxe. The errand was asked for during the fight. The fight itself was too short to watch. On easy, slimes also spawn on the flat world.
+  - **Run 1, `29e5c8f`: partial.** The server log has the zombie as opponent, three strikes in about a second, `no opponent`, then `going to a crafting table` and the pickaxe. The errand was asked for during the fight. The fight itself was too short to watch. On easy, slimes also spawn on the flat world. Not checked: a fight starting while Ranger walks to the table.
 
 - [x] **CRF-07** No room
   - [x] Start: Fresh Ranger. `/clear @s`.
@@ -654,11 +655,11 @@ Set-up for the five cases below.
   - [ ] **Check:** its arm swings and the planting sound plays.
   - **Run 1, `29e5c8f`: partial.** A sapling stood at the foot of both oaks (`/execute if block` passed for each), and the server log has `replanted oak_sapling at` for both. The arm swing and the sound were not checked. Claude sees a still every second or so, and hears nothing.
 
-- [x] **GTH-11** It keeps the spare saplings and sticks
+- [ ] **GTH-11** It keeps the spare saplings and sticks
   - [x] Start: Run B has finished two trees (Fresh Ranger with an iron axe and 1 oak sapling in its pack, two oaks within 12 blocks of you, `/companion gather wood 8`, wait for the chat line).
   - [x] `/companion pack`
-  - [x] **Check:** saplings beyond the one planted, and any sticks and apples it walked over, are in the pack.
-  - **Run 1, `29e5c8f`: pass.** After two trees the pack held 9 logs and 1 stick, counted by moving them to the player. It began with 1 sapling, picked up 1 and planted 2, so none was spare. In the run by hand the pack also kept an apple and a stick it had walked over.
+  - [ ] **Check:** saplings beyond the one planted, and any sticks and apples it walked over, are in the pack.
+  - **Run 1, `29e5c8f`: partial.** After two trees the pack held 9 logs and 1 stick, counted by moving them to the player. It began with 1 sapling, picked up 1 and planted 2, so none was spare. In the run by hand the pack also kept an apple and a stick it had walked over. The sticks and apples were seen; a spare sapling was not, so that part was not checked.
 
 - [ ] **GTH-30** A drop resting on a leaf
   - [x] Start: Run B, or any felled oak whose leaves are decaying (Fresh Ranger with an iron axe in its pack, an oak within 12 blocks of you, `/companion gather wood 8`).
@@ -694,14 +695,14 @@ Set-up for the five cases below.
   - [x] **Check:** each is replanted with its own sapling.
   - **Run 1, `29e5c8f`: pass.** A birch and a spruce sapling in the pack: the server log has `finished the birch tree ... cut 6 logs, left 0 out of reach` and `replanted birch_sapling`, then the same for the spruce with `replanted spruce_sapling`. `/execute if block` passed for each sapling.
 
-- [x] **GTH-27** Bent and branched trunks
+- [ ] **GTH-27** Bent and branched trunks
   - [x] Start: Fresh Ranger. No other tree within 12 blocks.
   - [x] `/place feature minecraft:acacia ~4 ~ ~`, take 8 steps sideways, `/place feature minecraft:fancy_oak ~4 ~ ~`.
   - [x] `/companion gather wood 20`
   - [x] **Check:** it takes the trunk, the bend, and the branches among the leaves.
-  - [x] Changed in `64c1f4f`: a branch that leaves a straight trunk below the leaves stays. Not tried on a tree the game grew.
+  - [ ] **Check:** a branch that leaves a straight trunk below the leaves stays (changed in `64c1f4f`). Not tried on a tree the game grew.
   - [x] Say what it leaves.
-  - **Run 1, `29e5c8f`: pass.** It left nothing. The acacia gave 9 logs with its bend, the fancy oak 9 with its branches, both with `left 0 out of reach`, and no log stood in either place afterwards (counted by command). Neither tree had a branch below its leaves, so that rule was not tried.
+  - **Run 1, `29e5c8f`: partial.** It left nothing. The acacia gave 9 logs with its bend, the fancy oak 9 with its branches, both with `left 0 out of reach`, and no log stood in either place afterwards (counted by command). Neither tree had a branch below its leaves, so that rule was not checked.
 
 - [x] **GTH-28** A trunk four logs wide
   - [x] Start: Fresh Ranger. No other tree within 12 blocks.
@@ -719,7 +720,7 @@ Set-up for the five cases below.
   - [x] `/companion gather wood 20`
   - [x] **Check:** it fells the tree.
   - [ ] **Check:** every log of the wall still stands.
-  - [x] Known limit: logs built in among the leaves still count as tree.
+  - [x] Known defect, not a limit: logs built in among the leaves still count as tree. By the owner's rule a companion never takes materials from a structure (issue 1).
   - **Run 1, `29e5c8f`: fail.** The wall set by command, run twice. Beside an oak of 6 logs it cut 4 of the 6 wall logs and planted a sapling at the far end of the wall. Beside an oak of 5 logs it cut all 6. Both trees were felled. Issue 1.
 
 - [ ] **GTH-29** Logs first, and a drop it cannot get to
@@ -874,7 +875,7 @@ Set-up for the five cases below.
   - **Run 1, `29e5c8f`: pass.** All three lines. "Ranger has stopped gathering crops: there is no ripe crop within 12 blocks of you. It harvested 8 plants." With the pack full: "... its pack has no empty slot left. It harvested 0 plants.", and all 8 plants still stood. With the player moved 25 blocks away by `/tp`: "... you are more than 16 blocks away. It harvested 4 plants."
 
 - [x] **HRV-07** A fight comes first
-  - [x] Start: Fresh Ranger, creative. A field of 8 ripe wheat: stand on grass and run `/fill ~1 ~-1 ~ ~8 ~-1 ~ minecraft:farmland[moisture=7]`, then `/fill ~1 ~ ~ ~8 ~ ~ minecraft:wheat[age=7]`.
+  - [x] Start: Fresh Ranger, creative. A field of 8 ripe wheat: stand on grass and run `/fill ~1 ~-1 ~ ~8 ~-1 ~ minecraft:farmland[moisture=7]`, then `/fill ~1 ~ ~ ~8 ~ ~ minecraft:wheat[age=7]`. (The note below records 3 plants before the fight and 13 after, 16 in all, so run 1 had more than these 8 ripe. How is not recorded.)
   - [x] `/companion gather crops 8`
   - [x] While it harvests: `/companion mob zombie`
   - [x] **Check:** it fights.
