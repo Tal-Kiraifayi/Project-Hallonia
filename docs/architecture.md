@@ -948,15 +948,21 @@ sequenceDiagram
         DC->>DC: restOrFollow()
         DC->>CE: work(worker)
         CE->>GW: tick(worker)
-        GW->>GW: pickup.tick, WorkArea.ownerIsFar, then seek, approach, work or collect
-        GW->>F: tick(worker, tree)
-        F->>TH: start(worker, log, true) or hit(worker)
-        opt last tick: count reached, or a reason to stop
+        GW->>GW: pickup.tick, then WorkArea.ownerIsFar
+        alt owner too far, or no tree in range when seeking
             GW->>GS: report(worker, putAway, reason, tallyForLog, tallyForOwner)
             GS->>Owner: tell("Ranger has stopped gathering wood ...")
             GS-->>GW: false
             GW-->>CE: false
             CE->>CE: say "errand finished: gather wood"
+        else seek, approach, work or collect
+            GW->>F: tick(worker, tree)
+            F->>TH: start(worker, log, true) or hit(worker)
+            opt count reached
+                GW->>GS: report(worker, putAway, reason, tallyForLog, tallyForOwner)
+                GS-->>GW: false
+                GW-->>CE: false
+            end
         end
     end
 ```
