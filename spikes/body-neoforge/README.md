@@ -50,7 +50,7 @@ The V2 behaviours (hunger, crafting and smelting, gathering) and the demo compan
 
 ## Results
 
-35 checks. 32 passed on every run. Two are mob types that cannot be made to attack. Two flying mobs target every time but do not always land a hit inside the arena.
+35 checks. 31 passed on every run. Two are mob types that cannot be made to attack. Two flying mobs target every time but do not always land a hit inside the arena.
 
 ### Mob targeting
 
@@ -123,5 +123,5 @@ Places where NeoForge and Paper differ are tagged in the code comments with `@pl
 | Step | Needs |
 |---|---|
 | Look at it: legs, arm swing, skin, inventory screen, on an unmodded client | The Paper spike has a [visual demo](../body-paper/README.md#visual-demo). This mod has none yet; it would show the input route instead of the velocity route. |
-| Repeat on the pinned Minecraft version | NeoForge and Minecraft downloads for that version |
+| ~~Repeat on the pinned Minecraft version~~ | Done 2026-12-04: see "Run on" at the top |
 | Server cost of the extra target goal on a few hundred mobs | A load check |
