@@ -11,16 +11,16 @@ What a person has to check by joining a server with an unmodded Minecraft client
 
 Latest build with results from a person: `b2de009`. Current build: `7e4e5b3`, not yet run by a person. Since `1a2a877` one thing changed in the code: the companion reaches its owner through a small interface, so that six new headless checks can run the whole companion with a stand-in owner. No behaviour change is intended, and headless run 12 passed 45 of 49 (the 4 known gaps). Cases those checks back say so in their notes; a headless pass shows what the server does and does not change a case's result, which still needs a person. It holds everything since `b2de009`: the three fixes in `360227a`, the shield and food in `9a361f8`, and sleep, slime damage and the safer return in `1a2a877`.
 
-This change fixes issue 5: following, the companion goes round a fence, a wall or a closed gate instead of jumping at it, and says once when it finds no way. Three new cases, MOV-11 to MOV-13, are for a person to see it; nobody has yet. MOV-01, MOV-03, MOV-05 and MOV-06 touch the same steering and are worth a rerun with them.
+This change fixes issue 5: following, the companion goes round a fence, a wall or a closed gate instead of jumping at it, and says once when it finds no way. Three new cases, MOV-11 to MOV-13, are for a person to see it; nobody has yet. MOV-11 is the fault the owner saw, so it stands as fixed and needing a retest. MOV-01, MOV-03, MOV-05 and MOV-06 touch the same steering and are worth a rerun with them.
 
 | Result | Cases |
 |---|---|
 | Pass | 17 |
 | Partial | 7 |
 | Fail, open | 0 |
-| Fixed, needs retest | 5 |
+| Fixed, needs retest | 6 |
 | Known gap | 1 |
-| Not run | 46 |
+| Not run | 45 |
 | Retired | 5 |
 | **Total** | **81** |
 
@@ -99,7 +99,7 @@ Screenshots show the tester's player name, so they stay on the tester's machine 
 | MOV-08 | Doors | Walk through an open door into a house and out | It follows in and out | B-05 | Pass | b2de009 | |
 | MOV-09 | Water | Lead it across water two blocks deep | It stays afloat and keeps following | B-05 | Not run | | |
 | MOV-10 | Orders | `/companion hold`, walk away; `/companion follow`; `/companion come` | It stays; it follows again; it appears beside you | B-05 | Not run | | |
-| MOV-11 | Round a fence | With Ranger beside you outside a fenced yard that is open on another side (the owner's own case: from the side of the house, round the fenced front and in), walk round the fence and in at the opening, and stand 3 to 4 blocks from it with the fence between you. Then do it again, walking on inside the yard while it is on its way | It walks round the fence, by the way you took or another open one, and stops about 3 blocks from you. It never hops at the fence. No chat line | B-05 | Not run | | Issue 5, seen in play on `bb5fa51`; this is the case for that fault. New in this change. Backed by `follow_round_fenced_yard` and `follow_round_moving_owner`. Watch whether it walks across crops on the way: nothing stops it yet. |
+| MOV-11 | Round a fence | With Ranger beside you outside a fenced yard that is open on another side (the owner's own case: from the side of the house, round the fenced front and in), walk round the fence and in at the opening, and stand 3 to 4 blocks from it with the fence between you. Then do it again, walking on inside the yard while it is on its way | It walks round the fence, by the way you took or another open one, and stops about 3 blocks from you. It never hops at the fence. No chat line | B-05 | Fixed, needs retest | | Issue 5, seen in play on `bb5fa51`; this is the case for that fault. New in this change. Backed by `follow_round_fenced_yard` and `follow_round_moving_owner`. Watch whether it walks across crops on the way: nothing stops it yet. |
 | MOV-12 | No way | Shut Ranger in: fence it round, or walk into a pen and close the gate behind you, and walk 6 to 20 blocks off. Wait 10 seconds, walk 3 blocks more. Then open a way: break a fence or open the gate | It stands still facing you and does not hop. Within a second one chat line: "Ranger cannot find a way to you. It waits here." Nothing more while you wait or move. Once there is a way it comes, within about 2 seconds. The server log has one `no way to its owner` line saying where it stands | B-05 | Not run | | New in this change. Backed by `follow_no_way_waits`. It opens no gate or door itself. Further than 24 blocks it is brought to you, as before (MOV-07). |
 | MOV-13 | Gates | Stand in a fenced pen with a closed gate on Ranger's side and an open gate on the far side | It goes round to the open gate and in. It does not open the closed gate, and does not hop at it for long | B-05 | Not run | | New in this change. Backed by `follow_open_gate_not_closed`. It walks into the closed gate first, as into any fence, until it makes no headway. |
 
