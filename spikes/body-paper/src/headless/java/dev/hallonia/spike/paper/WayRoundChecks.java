@@ -42,7 +42,8 @@ final class WayRoundChecks {
                 new RoundLowWallYard(Material.IRON_BARS, "follow_round_bars_yard", "iron bars"),
                 new SearchesLessOftenWithNoWay(),
                 new FenceLineOnABaseAtASlant(),
-                new PutInAFenceCell());
+                new PutInAFenceCell(),
+                new DownASlabDropUnhurt());
     }
 
     /** True if the block the body's middle is in, at its feet, is a fence: its middle has gone into a fence's cell. */
@@ -778,18 +779,18 @@ final class WayRoundChecks {
     }
 
     /**
-     * Issue 10 in the body test plan, as it walked there: a line of fences on the edge of a base one block high, the
-     * companion on the base, its owner beyond the fence and below, at a slant of 17 degrees to the fence's normal,
-     * less than half of 45 degrees, so the nearest of the eight directions towards them runs along the fence, not
-     * into it. Walking straight at them, a body meets the fence's rail with its middle 0.075 inside the fence's
-     * cell (the rail is 0.375 into it, the body 0.3 wide each side) and slides along it. The fence ends a block
-     * short of the base's two ends, so there is a way round within reach. Every block is conjured by command on the
-     * arena's stone floor; the stand-in owner is moved by the check in one step.
+     * Issue 10 in the body test plan, as it walked there: a line of fences on a base one block high, the companion on
+     * the base, its owner beyond the fence and below, at a slant of 14 degrees to the fence's line, less than half of
+     * 45 degrees, so the nearest of the eight directions towards them runs along the fence, not into it. Walking
+     * straight at them, a body meets the fence's rail with its middle 0.075 inside the fence's cell (the rail is
+     * 0.375 into it, the body 0.3 wide each side) and slides along it. The fence ends three blocks short of the
+     * arena's east end, so there is a way round within reach. Every block is conjured by command on the arena's
+     * stone floor; the stand-in owner is moved by the check in one step.
      *
      * <pre>
-     *   base     stone at dy 1, dx -13 to 0, dz -5 to 5: its top is the floor the companion walks on
-     *   fence    oak fences at dy 2 along dx 0, dz -5 to 5, on the base's east edge
-     *   owner    moved from (-10, -2) on the base to (12, 4) on the arena floor; the companion starts at (-8, -2)
+     *   base     stone at dy 1, dx -15 to 12, dz -5 to 0: its top is the floor the companion walks on
+     *   fence    oak fences at dy 2 along dz 0, dx -15 to 12, on the base's south edge
+     *   owner    moved from (-14, -2) on the base to (12, 4) on the arena floor; the companion starts at (-12, -2)
      * </pre>
      */
     private static final class FenceLineOnABaseAtASlant extends Following {
@@ -805,9 +806,9 @@ final class WayRoundChecks {
 
         @Override
         public String claim() {
-            return "On a base one block high with its owner beyond a line of fences on the base's edge, at a slant, the demo"
-                    + " companion goes round the fence's end and stands within the stop distance of its owner, its middle never"
-                    + " in a fence's cell, saying nothing";
+            return "On a base one block high with its owner beyond a line of fences on the base's edge, at a slant of 14 degrees"
+                    + " to the fence, the demo companion goes round the fence's end and stands within the stop distance of its"
+                    + " owner, its middle never in a fence's cell, saying nothing";
         }
 
         @Override
@@ -817,15 +818,13 @@ final class WayRoundChecks {
 
         @Override
         public void start(Arena arena) {
-            for (int dx = -13; dx <= 0; dx++) {
-                for (int dz = -5; dz <= 5; dz++) {
+            for (int dx = -15; dx <= 12; dx++) {
+                for (int dz = -5; dz <= 0; dz++) {
                     arena.block(dx, 1, dz, Material.STONE);
                 }
+                arena.block(dx, 2, 0, Material.OAK_FENCE);
             }
-            for (int dz = -5; dz <= 5; dz++) {
-                arena.block(0, 2, dz, Material.OAK_FENCE);
-            }
-            startCompanion(arena.at(-10, -2, Arena.FACING_PLUS_X).add(0.0, 1.0, 0.0));
+            startCompanion(arena.at(-14, -2, Arena.FACING_PLUS_X).add(0.0, 1.0, 0.0));
         }
 
         @Override
@@ -939,6 +938,93 @@ final class WayRoundChecks {
             return Outcome.fail(Checks.fmt("timed out at %s, %.2f blocks from its owner; put with its middle in a fence's cell: %b;"
                             + " walked back to where it can stand: %b; logged no way %d time(s); %s; trail: %s; log: %s", where(arena),
                     distanceToOwner(), putInAFence, walkedBack, timesSaid("no way to its owner"), watched(), trail(), log()));
+        }
+    }
+
+    /**
+     * A drop the walk rules allow by counting cells, three, where the fall from floor to floor is 3.5: off a stone
+     * slab on a platform three blocks high. The game's fall damage is a whole number, rounded down: the fall less the
+     * safe fall distance of 3 ({@code LivingEntity.calculateFallDamage} with {@code Mth.floor}, 26.3), so a fall of
+     * 3.5 costs nothing and one of 4 costs 1. This check was made to prove or refute the hypothesis that a drop judged
+     * by cells gave the single hits of 0.5 seen in play; it refutes it, so the drop rule is left as it is. At the edge,
+     * its middle out over the drop while it still stands on the slab, it steps off: it does not take that for a cell it
+     * cannot stand in and walk back. The platform
+     * and its slabs are conjured by command on the arena's stone floor, with the arena's roof taken off over it; the
+     * stand-in owner is moved by the check in one step.
+     *
+     * <pre>
+     *   platform  stone at dy 1 to 3, a stone slab (its lower half) at dy 4, dx -13 to -6, dz -3 to 3: floor at 4.5
+     *   owner     moved from (-11, 0) on the platform to (4, 0) on the arena floor; the companion starts at (-9, 0)
+     * </pre>
+     */
+    private static final class DownASlabDropUnhurt extends Following {
+        private static final double FLOOR_ABOVE = 3.5;
+        private static final int ARRIVE_WITHIN = 200;
+        private static final int WATCH_FROM_TICK = 5;
+        private double startHealth = -1.0;
+        private double highest = -Double.MAX_VALUE;
+        private double lowest = Double.MAX_VALUE;
+        private boolean walkedBack;
+
+        @Override
+        public String id() {
+            return "follow_down_a_slab_drop_unhurt";
+        }
+
+        @Override
+        public String claim() {
+            return "Following its owner down off a slab, a fall of 3.5 from floor to floor that the walk rules take for a drop of"
+                    + " three, the demo companion walks off without turning back, takes no damage and stands within the stop distance"
+                    + " of its owner";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return OWNER_MOVES_AT + ARRIVE_WITHIN;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            for (int dx = -14; dx <= -4; dx++) {
+                for (int dz = -4; dz <= 4; dz++) {
+                    arena.block(dx, 5, dz, Material.AIR);
+                }
+            }
+            for (int dx = -13; dx <= -6; dx++) {
+                for (int dz = -3; dz <= 3; dz++) {
+                    for (int dy = 1; dy <= 3; dy++) {
+                        arena.block(dx, dy, dz, Material.STONE);
+                    }
+                    arena.block(dx, 4, dz, Material.STONE_SLAB);
+                }
+            }
+            startCompanion(arena.at(-11, 0, Arena.FACING_PLUS_X).add(0.0, FLOOR_ABOVE, 0.0));
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == WATCH_FROM_TICK) {
+                startHealth = body().getHealth();
+            }
+            if (tick == OWNER_MOVES_AT) {
+                owner.moveTo(arena.at(4, 0, 90.0F));
+            }
+            watch(arena, tick);
+            walkedBack |= companion.steering().isWalkingBack();
+            if (tick >= WATCH_FROM_TICK) {
+                highest = Math.max(highest, body().getLocation().getY());
+                lowest = Math.min(lowest, body().getLocation().getY());
+            }
+            noteArrival(tick, OWNER_MOVES_AT);
+            if (arrivedAt < 0) {
+                return null;
+            }
+            double fell = highest - lowest;
+            String detail = Checks.fmt("fell %.3f blocks from floor to floor; health %.1f before, %.1f after; walked back: %b; arrived"
+                    + " %d ticks after its owner moved; %s; log: %s", fell, startHealth, body().getHealth(), walkedBack,
+                    arrivedAt - OWNER_MOVES_AT, watched(), log());
+            return verdict(Math.abs(fell - FLOOR_ABOVE) < 0.01 && body().getHealth() == startHealth && timesSaid("took") == 0
+                    && !walkedBack, detail);
         }
     }
 }

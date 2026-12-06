@@ -380,25 +380,27 @@ final class WayRound {
     }
 
     /**
-     * The cell it stands in: the cell its middle is in, or the one under it half way up a jump, if a body can stand
-     * there; in the air over neither, the cell it lands in, no more than a safe drop below. Empty when its middle is
-     * where it cannot stand while it is on the ground, as pressed into a fence's cell on the fence's base (issue 10):
-     * a search from there can take no step. The game starts a mob's path from a cell under a corner of its body
-     * ({@code WalkNodeEvaluator.getStart}); this walks back to where it stood instead.
+     * The cell it stands in: the cell its middle is in, if a body can stand there. Otherwise the cell it lands in: in
+     * the air, half way up a jump or falling, no more than a safe drop and a block below its middle; and on the ground
+     * with its middle out over open air at the top of a drop, stepping off, no more than a safe drop below. Empty when
+     * its middle is on the ground in a cell where its body has no room, as pressed into a fence's cell on the fence's
+     * base (issue 10): a search from there can take no step. The game starts a mob's path from a cell under a corner
+     * of its body ({@code WalkNodeEvaluator.getStart}); this walks back to where it stood instead.
      */
     private Optional<Cell> standingCell(BlockTerrain terrain) {
         Cell middle = middleCell();
-        for (Cell candidate : List.of(middle, middle.below())) {
-            if (terrain.standingHeight(candidate).isPresent()) {
-                return Optional.of(candidate);
-            }
+        if (terrain.standingHeight(middle).isPresent()) {
+            return Optional.of(middle);
         }
-        return isInTheAir() ? landingBelow(terrain, middle.below()) : Optional.empty();
+        if (isInTheAir()) {
+            return landingBelow(terrain, middle, Steps.SAFE_DROP + 1);
+        }
+        return terrain.hasRoom(middle) ? landingBelow(terrain, middle, Steps.SAFE_DROP) : Optional.empty();
     }
 
-    /** The first cell under this one a body can stand in, no more than a safe drop down, with room on the way. */
-    private static Optional<Cell> landingBelow(BlockTerrain terrain, Cell over) {
-        for (int depth = 1; depth <= Steps.SAFE_DROP; depth++) {
+    /** The first cell under this one a body can stand in, no more than {@code deepest} cells down, with room on the way. */
+    private static Optional<Cell> landingBelow(BlockTerrain terrain, Cell over, int deepest) {
+        for (int depth = 1; depth <= deepest; depth++) {
             Cell below = over.offset(0, -depth, 0);
             if (terrain.standingHeight(below).isPresent()) {
                 return Optional.of(below);
