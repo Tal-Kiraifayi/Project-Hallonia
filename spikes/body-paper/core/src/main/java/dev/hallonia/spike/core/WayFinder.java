@@ -21,12 +21,23 @@ import java.util.Set;
  * and never at a cell more than {@link #FURTHEST} blocks from the start. Past either it answers that there is
  * no route it can vouch for, never a part of one. Ties are broken the same way every time, so the same world
  * gives the same route.
+ *
+ * <p>A destination beyond reach (its estimate from the start is more than {@link #FURTHEST}) cannot be found by
+ * any route within it. Then the search answers with a route towards it: to the cell it looked at that is nearest
+ * the destination by the estimate. It stops as soon as it has looked at a cell within {@link #NEAR_ENOUGH} of the
+ * nearest any cell within reach could be, or at its budget, or when it has looked at every cell it can reach. A
+ * body walks such a leg and searches again from its end.
  */
 public final class WayFinder {
     /** Hallonia's own budget: the most cells one search looks beyond. */
     public static final int MOST_EXPANDED = 2_000;
     /** Hallonia's own reach: no cell further than this from the start, in blocks, is looked at. */
     public static final int FURTHEST = 32;
+    /**
+     * Hallonia's own: a leg towards a destination beyond reach ends at a cell no more than this many blocks further
+     * from it than the nearest a cell within reach could be.
+     */
+    public static final double NEAR_ENOUGH = 1.0;
 
     private WayFinder() {
     }
@@ -69,6 +80,10 @@ public final class WayFinder {
         }
 
         Route run() {
+            double fromStart = destination.estimateFrom(start);
+            boolean beyondReach = fromStart > FURTHEST;
+            double nearEnough = fromStart - FURTHEST + NEAR_ENOUGH;
+            Open nearest = new Open(start, 0.0, fromStart, -1);
             offer(start, 0.0);
             while (!open.isEmpty()) {
                 Open next = open.poll();
@@ -78,13 +93,20 @@ public final class WayFinder {
                 if (destination.isReachedAt(next.cell())) {
                     return Route.found(stepsTo(next.cell()), done.size());
                 }
+                if (beyondReach && next.estimate() < nearest.estimate()) {
+                    nearest = next;
+                }
+                if (beyondReach && nearest.estimate() <= nearEnough) {
+                    return Route.towards(stepsTo(nearest.cell()), done.size());
+                }
                 if (done.size() == MOST_EXPANDED) {
-                    return Route.none(Route.Outcome.OUT_OF_BUDGET, done.size());
+                    return beyondReach ? Route.towards(stepsTo(nearest.cell()), done.size())
+                            : Route.none(Route.Outcome.OUT_OF_BUDGET, done.size());
                 }
                 done.add(next.cell());
                 expand(next);
             }
-            return Route.none(Route.Outcome.NO_ROUTE, done.size());
+            return beyondReach ? Route.towards(stepsTo(nearest.cell()), done.size()) : Route.none(Route.Outcome.NO_ROUTE, done.size());
         }
 
         private void expand(Open from) {

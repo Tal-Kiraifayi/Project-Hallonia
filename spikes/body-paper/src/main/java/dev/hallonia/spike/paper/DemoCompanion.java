@@ -270,13 +270,16 @@ final class DemoCompanion {
         meal.tick(body);
     }
 
-    /** Following, it goes round what it cannot cross, and says once when it has found no way. */
+    /**
+     * Following, it walks however far its owner is, goes round what it cannot cross, and says once when it has
+     * found no way or cannot keep up. It is never put beside its owner while it follows (owner, 2026-12-05:
+     * "Ranger should not be teleporting to me").
+     */
     private void followOrHold() {
         if (order == Order.HOLD) {
             steering.stop();
-        } else if (!steering.tick(owner.location())) {
-            moveTo(arrival.place());
         } else {
+            steering.tick(owner.location());
             noWay.update(steering, body.getLocation());
         }
     }

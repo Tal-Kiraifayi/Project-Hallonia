@@ -50,7 +50,9 @@ final class WayRound {
         /** Walking a route, cell by cell. */
         ON_ROUTE,
         /** No way found: it stands and looks again. */
-        NO_WAY
+        NO_WAY,
+        /** It cannot get nearer a leader beyond its reach, or out of every reach: it stands and looks again. */
+        BEHIND
     }
 
     /** What the body does this tick: walk towards a point, jumping or not, or stand where it is. */
@@ -86,7 +88,11 @@ final class WayRound {
     private int stuckRoutes;
     private Step lastStuck;
     private Location searchedFor;
-    private String noWayReason = "";
+    private String reason = "";
+    /** True while the route it walks is a leg towards a leader beyond its reach, not the way to them. */
+    private boolean towards;
+    /** True while it is behind because its leader is out of every reach, not because a search found no way nearer. */
+    private boolean outOfReach;
 
     WayRound(Mannequin body) {
         this.body = body;
@@ -96,9 +102,9 @@ final class WayRound {
         return mode;
     }
 
-    /** Why it has no way, for the log: what the last search came to. */
-    String noWayReason() {
-        return noWayReason;
+    /** Why it has no way, or cannot keep up, for the log: what the last search came to, or where its leader is. */
+    String reason() {
+        return reason;
     }
 
     /** The leader is close enough, or the steering was stopped: whatever route it had is done with. */
@@ -108,14 +114,26 @@ final class WayRound {
         stuckRoutes = 0;
         lastStuck = null;
         searchedFor = null;
+        outOfReach = false;
     }
 
-    /** One tick of walking towards a leader that is further than {@code stopDistance}. */
+    /** Its leader is out of every reach (another world, or further than it can be kept moving): it stands. */
+    void leftBehind(String why) {
+        mode = Mode.BEHIND;
+        legs = List.of();
+        outOfReach = true;
+        reason = why;
+    }
+
+    /** One tick of walking towards a leader that is further than {@code stopDistance}, and within reach. */
     Stride stride(Location leader, double stopDistance, boolean blocked) {
+        if (outOfReach) {
+            forget();
+        }
         return switch (mode) {
             case STRAIGHT -> straight(leader, stopDistance, blocked);
             case ON_ROUTE -> alongRoute(leader, stopDistance, blocked);
-            case NO_WAY -> waiting(leader, stopDistance);
+            case NO_WAY, BEHIND -> waiting(leader, stopDistance);
         };
     }
 
@@ -143,13 +161,22 @@ final class WayRound {
             ticksOnLeg = 0;
         }
         if (nextLeg == legs.size()) {
-            forget();
-            return Stride.straight(leader, false);
+            return endOfRoute(leader, stopDistance);
         }
         if (++ticksOnLeg > RECHECK_TICKS) {
             return searchAfterStuck(legs.get(nextLeg).step(), leader, stopDistance);
         }
         return strideOnto(legs.get(nextLeg), here, blocked);
+    }
+
+    /** At the end of a way to its leader it walks straight again; at the end of a leg towards them it looks again. */
+    private Stride endOfRoute(Location leader, double stopDistance) {
+        if (towards) {
+            stuckRoutes = 0;
+            return search(new BlockTerrain(body.getWorld()), leader, stopDistance);
+        }
+        forget();
+        return Stride.straight(leader, false);
     }
 
     /** Stuck on a step: it is left out of the searches for a while, and a route that keeps doing this is given up. */
@@ -182,10 +209,14 @@ final class WayRound {
                 stuckSteps.leftOutAt(body.getWorld().getGameTime()));
         searchedFor = leader.clone();
         ticksSinceSearch = 0;
-        if (!route.isFound()) {
-            return noWay(String.format(Locale.ROOT, "%s after looking at %d cells", route.outcome().name().toLowerCase(Locale.ROOT).replace('_', ' '),
-                    route.expanded()));
+        if (route.outcome() == Route.Outcome.TOWARDS && !route.getsNearer()) {
+            return standBehind(Mode.BEHIND, String.format(Locale.ROOT, "no way nearer after looking at %d cells", route.expanded()));
         }
+        if (!route.isFound() && !route.getsNearer()) {
+            return standBehind(Mode.NO_WAY, String.format(Locale.ROOT, "%s after looking at %d cells",
+                    route.outcome().name().toLowerCase(Locale.ROOT).replace('_', ' '), route.expanded()));
+        }
+        towards = !route.isFound();
         if (route.steps().isEmpty()) {
             mode = Mode.STRAIGHT;
             legs = List.of();
@@ -198,12 +229,17 @@ final class WayRound {
         return strideOnto(legs.get(0), body.getLocation(), false);
     }
 
+    /** Stuck on routes or with no way found: it stands, and says so once ({@link NoWayNotice}). */
+    private Stride noWay(String why) {
+        return standBehind(Mode.NO_WAY, why);
+    }
+
     /** It stands. The log's reason names the step it was last stuck on, if any, so the cause can be read. */
-    private Stride noWay(String reason) {
-        mode = Mode.NO_WAY;
+    private Stride standBehind(Mode standing, String why) {
+        mode = standing;
         legs = List.of();
         ticksSinceSearch = 0;
-        noWayReason = lastStuck == null ? reason : reason + "; last stuck on the step from " + lastStuck.describe();
+        reason = lastStuck == null ? why : why + "; last stuck on the step from " + lastStuck.describe();
         return Stride.stand();
     }
 

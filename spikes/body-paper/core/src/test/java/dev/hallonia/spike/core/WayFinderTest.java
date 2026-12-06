@@ -141,8 +141,63 @@ class WayFinderTest {
     void noCellFurtherThanThirtyTwoBlocksIsLookedAt() {
         BlockWorld world = new BlockWorld().floor(0, 0, 50, 0);
         Route route = WayFinder.find(world, START, cell(40, 1, 0));
-        assertEquals(Route.Outcome.NO_ROUTE, route.outcome());
-        assertEquals(WayFinder.FURTHEST + 1, route.expanded());
+        assertEquals(Route.Outcome.TOWARDS, route.outcome());
+        Cell end = route.steps().get(route.steps().size() - 1);
+        assertTrue(end.x() >= WayFinder.FURTHEST - WayFinder.NEAR_ENOUGH && end.x() <= WayFinder.FURTHEST, end.toString());
+        assertTrue(route.expanded() <= WayFinder.FURTHEST + 1);
+    }
+
+    /** Open ground, a leader 60 blocks off: one leg to the edge of reach, then from its end the rest of the way. */
+    @Test
+    void aLeaderSixtyBlocksOffIsApproachedLegByLeg() {
+        BlockWorld world = new BlockWorld().floor(-2, -3, 70, 3);
+        Destination leader = Destination.near(60.5, 1.0, 0.5, 2.5, 1);
+        Route first = WayFinder.find(world, START, leader);
+        assertEquals(Route.Outcome.TOWARDS, first.outcome());
+        assertFalse(first.isFound());
+        assertTrue(first.getsNearer());
+        Cell end = first.steps().get(first.steps().size() - 1);
+        assertTrue(end.x() >= WayFinder.FURTHEST - 1, end.toString());
+        assertTrue(first.expanded() < 100, "looked at " + first.expanded());
+        Route second = WayFinder.find(world, end, leader);
+        assertTrue(second.isFound(), second.outcome().toString());
+        Cell last = second.steps().get(second.steps().size() - 1);
+        assertTrue(leader.isReachedAt(last));
+    }
+
+    @Test
+    void aLeaderBeyondAWallWithAGapInsideReachIsReached() {
+        BlockWorld world = new BlockWorld().floor(-2, -12, 30, 12).wall(10, -12, 10, 12);
+        world.remove(10, 1, 8).remove(10, 2, 8);
+        Route route = WayFinder.find(world, START, Destination.near(20.5, 1.0, 0.5, 2.5, 1));
+        assertTrue(route.isFound());
+        assertTrue(route.steps().contains(new Cell(10, 1, 8)));
+    }
+
+    @Test
+    void aRouteTowardsIsNeverReportedAsFound() {
+        BlockWorld world = new BlockWorld().floor(-2, -2, 50, 2);
+        Route route = WayFinder.find(world, START, cell(45, 1, 0));
+        assertEquals(Route.Outcome.TOWARDS, route.outcome());
+        assertFalse(route.isFound());
+        assertFalse(route.steps().isEmpty());
+    }
+
+    @Test
+    void walledInWithALeaderBeyondReachItCannotGetNearer() {
+        BlockWorld world = new BlockWorld().floor(-5, -5, 5, 5).wall(-1, -1, 1, -1).wall(-1, 1, 1, 1).wall(-1, 0, -1, 0)
+                .wall(1, 0, 1, 0);
+        Route route = WayFinder.find(world, START, cell(60, 1, 0));
+        assertEquals(Route.Outcome.TOWARDS, route.outcome());
+        assertFalse(route.getsNearer());
+        assertTrue(route.steps().isEmpty());
+    }
+
+    @Test
+    void aRouteTowardsMayCarrySteps() {
+        assertTrue(new Route(Route.Outcome.TOWARDS, List.of(START), 1).getsNearer());
+        assertFalse(new Route(Route.Outcome.TOWARDS, List.of(), 1).getsNearer());
+        assertFalse(new Route(Route.Outcome.FOUND, List.of(START), 1).getsNearer());
     }
 
     @Test

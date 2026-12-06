@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import java.util.Locale;
 import java.util.function.BooleanSupplier;
 import org.bukkit.Location;
 import org.bukkit.entity.Mannequin;
@@ -7,12 +8,12 @@ import org.bukkit.entity.Mannequin;
 /**
  * Walks a mannequin after a leader the way a pet follows: stop when close, walk when further, sprint when
  * far, float in water. Blocked, it jumps a step it can clear and goes round anything else ({@link WayRound}),
- * or stands and says it has no way. It reports when the leader is out of reach instead of teleporting,
- * so the caller decides what "catch up" means. Whether it may sprint is asked each tick, so a hungry
- * companion walks; and it says whether it is sprinting or jumping, because both cost hunger.
+ * or stands and says it has no way. However far its leader, it follows on foot, leg by leg; it is never put
+ * beside them. Out of every reach it stands, and says it cannot keep up. Whether it may sprint is asked each
+ * tick, so a hungry companion walks; and it says whether it is sprinting or jumping, because both cost hunger.
  *
  * <p>Following finds a way round. Closing in on a spot or an attacker ({@link #closeIn}) walks straight and
- * jumps whenever it is blocked, as before.
+ * jumps whenever it is blocked, as before, and gives up beyond 24 blocks.
  *
  * @platform.paper jump-when-blocked: The API has no collision flag, so no forward progress for 5 ticks
  *     stands in for "blocked". Tested.
@@ -32,9 +33,12 @@ final class FollowSteering {
     private static final double RESUME_DISTANCE = 4.0;
     private static final double CLOSE_IN_SLACK = 0.5;
     private static final double SPRINT_DISTANCE = 8.0;
+    /** How far a walk to work or to an attacker goes; beyond it {@link #closeIn} gives up. Following has no such limit. */
     private static final double OUT_OF_REACH_DISTANCE = 24.0;
     private static final double NO_PROGRESS = 0.003;
     private static final int TICKS_BEFORE_BLOCKED = 5;
+    private static final int CHUNKS_SHORT_OF_TICKING = 2;
+    private static final int BLOCKS_PER_CHUNK = 16;
 
     /** How the body picks each stride towards its target. */
     private interface Pace {
@@ -65,9 +69,50 @@ final class FollowSteering {
         this.lastPosition = mannequin.getLocation();
     }
 
-    /** Returns false when the leader is in another world or too far to walk to. */
-    boolean tick(Location leader) {
-        return steer(leader, STOP_DISTANCE, RESUME_DISTANCE, wayRound::stride);
+    /**
+     * One tick of following, on foot however far: it is never put beside its leader (owner, 2026-12-05: "Ranger
+     * should not be teleporting to me"). A leader in another world, or further than the server keeps it moving
+     * ({@link #keepUpReach}), it cannot get nearer: it stands, and {@link #isLeftBehind} says so.
+     */
+    void tick(Location leader) {
+        Location here = mannequin.getLocation();
+        if (leader.getWorld() != here.getWorld()) {
+            standBehind(leader, "its owner is in another world");
+            return;
+        }
+        double distance = horizontalDistance(here, leader);
+        double reach = keepUpReach();
+        if (distance > reach) {
+            standBehind(leader, String.format(Locale.ROOT, "its owner is %.0f blocks away, beyond %.0f", distance, reach));
+            return;
+        }
+        steer(leader, STOP_DISTANCE, RESUME_DISTANCE, reach, wayRound::stride);
+    }
+
+    /**
+     * How far from its owner the body can be and still be moved. The server ticks an entity only in chunks within
+     * its simulation distance of a player (in the game's DistanceManager a player's ticket reaches entity-ticking
+     * level that many chunks round them): 10 chunks, 160 blocks, on the default settings. Hallonia's own: two
+     * chunks short of that, so the body stops while it is still ticking, whatever block of its chunk its owner is
+     * in. 128 blocks on the default.
+     *
+     * @platform.paper keep-up-reach: World#getSimulationDistance. Tested headless at the default, 10.
+     * @platform.neoforge keep-up-reach: ServerLevel.getServer().getPlayerList().getSimulationDistance(). Not built.
+     */
+    double keepUpReach() {
+        return Math.max(mannequin.getWorld().getSimulationDistance() - CHUNKS_SHORT_OF_TICKING, 1) * BLOCKS_PER_CHUNK;
+    }
+
+    private void standBehind(Location leader, String why) {
+        Location here = mannequin.getLocation();
+        walking = true;
+        wayRound.leftBehind(why);
+        if (leader.getWorld() == here.getWorld()) {
+            mannequin.setRotation(yawTowards(here, leader), pitchTowards(here, leader));
+        }
+        standStill();
+        mannequin.setJumping(mannequin.isInWater());
+        lastPosition = here;
     }
 
     /**
@@ -76,12 +121,12 @@ final class FollowSteering {
      * changed what a gathering check found (an oak sapling left that it used to reach), so it is not used here.
      */
     boolean closeIn(Location target, double stopDistance) {
-        return steer(target, stopDistance, stopDistance + CLOSE_IN_SLACK, STRAIGHT);
+        return steer(target, stopDistance, stopDistance + CLOSE_IN_SLACK, OUT_OF_REACH_DISTANCE, STRAIGHT);
     }
 
-    private boolean steer(Location leader, double stopDistance, double resumeDistance, Pace pace) {
+    private boolean steer(Location leader, double stopDistance, double resumeDistance, double reach, Pace pace) {
         Location here = mannequin.getLocation();
-        if (leader.getWorld() != here.getWorld() || horizontalDistance(here, leader) > OUT_OF_REACH_DISTANCE) {
+        if (leader.getWorld() != here.getWorld() || horizontalDistance(here, leader) > reach) {
             stop();
             return false;
         }
@@ -136,14 +181,19 @@ final class FollowSteering {
         return walking && wayRound.mode() == WayRound.Mode.NO_WAY;
     }
 
+    /** True while it cannot get nearer its leader: out of every reach, or no way nearer one beyond its search. */
+    boolean isLeftBehind() {
+        return walking && wayRound.mode() == WayRound.Mode.BEHIND;
+    }
+
     /** True while it walks a way round, not straight at its leader. */
     boolean isGoingRound() {
         return walking && wayRound.mode() == WayRound.Mode.ON_ROUTE;
     }
 
-    /** Why it has no way: what its last search came to. */
-    String noWayReason() {
-        return wayRound.noWayReason();
+    /** Why it has no way, or is left behind: what its last search came to, or where its leader is. */
+    String reason() {
+        return wayRound.reason();
     }
 
     /** Stands still; friction does the braking. Any way round it had is forgotten. */

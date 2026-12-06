@@ -44,7 +44,7 @@ final class WayRoundChecks {
      * A companion following its owner, watched each tick: when it left the ground, whether it went round or had
      * no way, and when it first stood within the stop distance of its owner after the owner moved.
      */
-    private abstract static class Following extends ScriptedCompanionCheck {
+    abstract static class Following extends ScriptedCompanionCheck {
         int jumps;
         int firstJumpAt = -1;
         String firstJumpWhere = "";

@@ -38,6 +38,7 @@ final class Checks {
         checks.addAll(ArrivalChecks.all());
         checks.addAll(WayRoundChecks.all());
         checks.addAll(WayTerrainChecks.all());
+        checks.addAll(FollowFarChecks.all());
         return checks;
     }
 
