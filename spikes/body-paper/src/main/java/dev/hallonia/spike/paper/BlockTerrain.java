@@ -104,6 +104,14 @@ final class BlockTerrain implements Terrain {
     }
 
     /**
+     * True if a body at the middle of this block, anywhere in its height, would collide with something in it: a body
+     * falling down this column lands on it or in it. For {@link StandingPlace}, which looks down a column.
+     */
+    boolean isInTheWay(int x, int y, int z) {
+        return !isLoaded(x, z) || collides(world.getBlockAt(x, y, z), y, y + 1.0);
+    }
+
+    /**
      * The body's box swept from the middle of one column to the middle of the next, from {@code feet} up 1.8,
      * against every collision box in its way, and any closed door. Across a side the sweep is one box: the two
      * footprints and the space between. Across a corner it is a six-sided prism, the hull of the two footprints;
