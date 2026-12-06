@@ -121,6 +121,30 @@ class StepsTest {
     }
 
     @Test
+    void aDiagonalJumpOntoABlockIsNotTakenPastABlockBesideItAtJumpHeight() {
+        BlockWorld world = new BlockWorld().floor(-1, -1, 2, 2).solid(1, 1, 1).solid(1, 3, 0);
+        assertEquals(Optional.empty(), Steps.next(world, HERE, 1, 1));
+    }
+
+    @Test
+    void aDiagonalRiseThatTakesAJumpIsNotTakenPastABlockBesideItAtJumpHeight() {
+        BlockWorld world = new BlockWorld().floor(-1, -1, 2, 2).block(1, 0, 1, 1.75).solid(1, 3, 0);
+        assertEquals(Optional.empty(), Steps.next(world, HERE, 1, 1));
+    }
+
+    @Test
+    void aDiagonalRiseThatTakesAJumpIsTakenWithBothSidesOpenAtJumpHeight() {
+        BlockWorld world = new BlockWorld().floor(-1, -1, 2, 2).block(1, 0, 1, 1.75);
+        assertEquals(Optional.of(new Cell(1, 1, 1)), Steps.next(world, HERE, 1, 1));
+    }
+
+    @Test
+    void aDiagonalRiseOfAStepIsNotAskedAboutJumpHeight() {
+        BlockWorld world = new BlockWorld().floor(-1, -1, 2, 2).block(1, 0, 1, 1.5).solid(1, 3, 0);
+        assertEquals(Optional.of(new Cell(1, 1, 1)), Steps.next(world, HERE, 1, 1));
+    }
+
+    @Test
     void aBodyHalfWayUpAJumpIsTakenToBeOnItsFloor() {
         BlockWorld world = new BlockWorld().floor(-1, -1, 2, 1).solid(1, 1, 0);
         assertEquals(2.0, Steps.floorOf(world, new Cell(1, 2, 0)));

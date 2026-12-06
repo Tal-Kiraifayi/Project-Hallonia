@@ -27,7 +27,9 @@ import java.util.OptionalDouble;
  * at: the higher of the two floors for a level step or a rise, the floor it lands on for a jump, its own floor
  * for a drop (it moves across, then falls). The game checks a mob's box along a step only when it starts beside a
  * fence or a closed door ({@code canReachWithoutCollision}), so it plans across the board of a trapdoor set
- * upright and past the end of one on a corner, where a body is then stuck.
+ * upright and past the end of one on a corner, where a body is then stuck. Also Hallonia's own: a diagonal step
+ * that takes a jump, onto a block or up a rise of more than a step in the same cell, needs both cells beside it open
+ * one block up too, where the jump carries the body; the game's {@code isDiagonalValid} asks only at this height.
  */
 public final class Steps {
     /** The game's jump height for a walking mob: {@code WalkNodeEvaluator.DEFAULT_MOB_JUMP_HEIGHT}. */
@@ -58,7 +60,9 @@ public final class Steps {
         if (levelFloor.isPresent()) {
             double floorThere = levelFloor.getAsDouble();
             boolean canCross = terrain.hasRoomAcross(from.x(), from.z(), dx, dz, Math.max(floorHere, floorThere));
-            return canCross && canRiseTo(terrain, from, floorHere, floorThere) ? Optional.of(level) : Optional.empty();
+            boolean jumpsACorner = diagonal && floorThere - floorHere > STEP_HEIGHT;
+            boolean canJumpTheCorner = !jumpsACorner || cornerIsOpen(terrain, from, dx, dz, from.y() + 1);
+            return canCross && canJumpTheCorner && canRiseTo(terrain, from, floorHere, floorThere) ? Optional.of(level) : Optional.empty();
         }
         if (!terrain.hasRoom(level)) {
             return jumpOnto(terrain, from, floorHere, level.above(), diagonal, dx, dz);
