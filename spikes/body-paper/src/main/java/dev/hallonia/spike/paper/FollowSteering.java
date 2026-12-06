@@ -208,6 +208,18 @@ final class FollowSteering {
         return wayRound.reason();
     }
 
+    /**
+     * Puts its body at a place, as {@code /companion come} and lying down in a bed do: everything that moves the body
+     * other than walking goes through here, so that the way-finding knows it was put there ({@link WayRound#put}).
+     *
+     * @platform.paper put-body: Entity#teleport, to any world. Tested headless.
+     * @platform.neoforge put-body: Entity.teleportTo(ServerLevel, x, y, z, relatives, yaw, pitch, true). Not built.
+     */
+    void putAt(Location place) {
+        mannequin.teleport(place);
+        wayRound.put();
+    }
+
     /** Stands still; friction does the braking. Any way round it had is forgotten. */
     void stop() {
         walking = false;

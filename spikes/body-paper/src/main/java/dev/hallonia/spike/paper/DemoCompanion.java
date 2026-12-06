@@ -331,7 +331,7 @@ final class DemoCompanion {
     /** Brought to a standing place beside its owner; with none, it stays where it is. */
     private void moveTo(Location place) {
         if (place != null) {
-            body.teleport(place);
+            steering.putAt(place);
             hungerUpkeep.forgetMovement();
         }
     }

@@ -69,6 +69,27 @@ class LastStandingTest {
     }
 
     @Test
+    void aBodyPutOnAnotherFloorWithoutMovingAcrossForgetsWhereItStood() {
+        LastStanding last = new LastStanding();
+        last.at(4.5, -6.5);
+        last.standsIn(STOOD);
+        last.put();
+        last.at(4.5, -6.5);
+        assertEquals(Optional.empty(), last.cell());
+    }
+
+    @Test
+    void aBodyPutSomewhereThenStandingRemembersTheNewCell() {
+        LastStanding last = new LastStanding();
+        last.at(4.5, -6.5);
+        last.standsIn(STOOD);
+        last.put();
+        last.at(4.5, -6.5);
+        last.standsIn(STOOD.offset(0, 3, 0));
+        assertEquals(Optional.of(STOOD.offset(0, 3, 0)), last.cell());
+    }
+
+    @Test
     void aBodyPutWhereItCanStandRemembersTheNewCell() {
         LastStanding last = new LastStanding();
         last.at(4.5, -6.5);

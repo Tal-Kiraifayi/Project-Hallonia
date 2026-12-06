@@ -5,7 +5,8 @@ import java.util.Optional;
 /**
  * The last cell a body's middle was in where it could stand: where it goes back to, one leg and no search, when its
  * middle has got into a cell it cannot stand in, so that its next search starts where a body can stand (issue 10 in
- * the body test plan). A body that is put somewhere, not walked there, forgets it: the cell is from before.
+ * the body test plan). A body that is put somewhere, not walked there, forgets it: the cell is from before. It is
+ * told so ({@link #put}); a body moved further across between two looks than it can walk is taken to have been put.
  */
 public final class LastStanding {
     /**
@@ -27,6 +28,15 @@ public final class LastStanding {
         looked = true;
         lastX = x;
         lastZ = z;
+    }
+
+    /**
+     * It was put somewhere, not walked there: it forgets, wherever that is. Across, {@link #at} tells a placement
+     * only by its distance; put on another floor over the same spot (onto a bed, up to two floors from where it
+     * stood), only this tells it.
+     */
+    public void put() {
+        cell = null;
     }
 
     /** Its middle is in this cell, and it can stand there. */

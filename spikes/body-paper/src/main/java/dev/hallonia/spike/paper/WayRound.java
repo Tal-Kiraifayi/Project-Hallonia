@@ -153,6 +153,12 @@ final class WayRound {
         }
     }
 
+    /** Its body was put somewhere, not walked there: where it last stood, and any route it had, are from before. */
+    void put() {
+        lastStanding.put();
+        forget();
+    }
+
     /** The leader is close enough, or the steering was stopped: whatever route it had is done with. */
     void forget() {
         mode = Mode.STRAIGHT;
