@@ -29,10 +29,11 @@ public record Cell(int x, int y, int z) {
         return Math.sqrt(squaredDistanceTo(other));
     }
 
-    public int squaredDistanceTo(Cell other) {
-        int dx = other.x - x;
-        int dy = other.y - y;
-        int dz = other.z - z;
+    /** The square of {@link #distanceTo}, worked in doubles so that no two cells are too far apart for it. */
+    public double squaredDistanceTo(Cell other) {
+        double dx = (double) other.x - x;
+        double dy = (double) other.y - y;
+        double dz = (double) other.z - z;
         return dx * dx + dy * dy + dz * dz;
     }
 }
