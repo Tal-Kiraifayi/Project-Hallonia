@@ -23,7 +23,73 @@ final class WayTerrainChecks {
     }
 
     static List<Check> all() {
-        return List.of(new ThinAndLowShapes());
+        return List.of(new ThinAndLowShapes(), new UnderALowFloor());
+    }
+
+    /**
+     * A low floor on top of a shape that reaches up into its block: a carpet laid on a fence and on a wall, each
+     * conjured by command on the arena's stone floor. A fence and a wall are 1.5 tall, so they reach half a block up
+     * into the carpet's block. The fence post is thinner than half a body: it is no floor, and it is in the body's
+     * footprint, so a body has no room there. The wall's post holds a body: it stands on the wall's top, not on the
+     * carpet's.
+     */
+    private static final class UnderALowFloor implements Check {
+        private final List<String> answers = new ArrayList<>();
+        private boolean asExpected = true;
+        private Arena arena;
+
+        @Override
+        public String id() {
+            return "way_terrain_under_a_low_floor";
+        }
+
+        @Override
+        public String claim() {
+            return "The way-finding stands no body on a carpet laid on a fence, where the fence post is in its footprint, and"
+                    + " stands a body on a carpet laid on a wall at the wall's top, not the carpet's";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 5;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            this.arena = arena;
+            arena.block(-2, 1, 0, Material.OAK_FENCE);
+            arena.block(-2, 2, 0, Material.WHITE_CARPET);
+            arena.block(2, 1, 0, Material.COBBLESTONE_WALL);
+            arena.block(2, 2, 0, Material.WHITE_CARPET);
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            if (tick < 2) {
+                return null;
+            }
+            BlockTerrain terrain = new BlockTerrain(arena.world);
+            int y = Arena.FLOOR_Y + 2;
+            int z = (int) Math.floor(arena.z(0));
+            OptionalDouble onFence = terrain.standingHeight((int) Math.floor(arena.x(-2)), y, z);
+            OptionalDouble onWall = terrain.standingHeight((int) Math.floor(arena.x(2)), y, z);
+            note("on a carpet on a fence", onFence, onFence.isEmpty());
+            note("on a carpet on a wall", onWall, onWall.isPresent() && Math.abs(onWall.getAsDouble() - (y + 0.5)) < 1.0E-6);
+            String detail = Checks.fmt("laid: %s; %s; %s", laid(-2), laid(2), String.join("; ", answers));
+            return asExpected ? Outcome.pass(detail) : Outcome.fail(detail);
+        }
+
+        /** What stands at dy 1 and dy 2 at this offset, as the game holds it: the carpet stays only if the block under it holds it. */
+        private String laid(int dx) {
+            Block low = arena.at(dx, 0, 0.0F).getBlock();
+            return low.getType() + " under " + low.getRelative(0, 1, 0).getType();
+        }
+
+        private void note(String what, OptionalDouble at, boolean expected) {
+            answers.add(Checks.fmt("%s: %s%s", what, at.isPresent() ? Checks.fmt("stands at %.4f above its block", at.getAsDouble() - (Arena.FLOOR_Y + 2))
+                    : "not stood in", expected ? "" : " (not as expected)"));
+            asExpected &= expected;
+        }
     }
 
     /** Every shape asked about at once; the detail lists each answer that was not as expected. */

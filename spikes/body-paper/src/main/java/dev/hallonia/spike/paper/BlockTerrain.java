@@ -42,7 +42,9 @@ import org.bukkit.util.BoundingBox;
  * <p>The rest, following {@code WalkNodeEvaluator} in the 26.1.2 source:
  * <ul>
  *   <li>A floor in the body's own block (a carpet, a slab, a snow layer, a lantern) is stood on there; a cell
- *       whose block holds the footprint to its top is not stood in, and the cell above it is.</li>
+ *       whose block holds the footprint to its top is not stood in, and the cell above it is. A block below that
+ *       reaches up into this one counts too: on a carpet laid on a wall a body stands on the wall's top, and on a
+ *       carpet laid on a fence not at all, since the fence post is in its footprint.</li>
  *   <li>Floating in water whose surface is in this cell, at half a block up ({@code getFloorLevel} for a mob that
  *       can float). Not under water.</li>
  *   <li>Not in or on anything harmful, by {@link StandingPlace}'s list.</li>
@@ -79,6 +81,12 @@ final class BlockTerrain implements Terrain {
      * this much across and along: half the body's width.
      */
     private static final double HOLDING = HALF_WIDTH;
+    /**
+     * The most a block's collision reaches above its own block: a fence, a wall or a closed gate is 1.5 tall (24
+     * sixteenths in the game's {@code FenceBlock}, {@code WallBlock} and {@code FenceGateBlock} collision shapes, 26.1.2
+     * source), half a block into the one above.
+     */
+    private static final double REACH_ABOVE = 0.5;
 
     private final World world;
 
@@ -197,7 +205,10 @@ final class BlockTerrain implements Terrain {
         return above.getType() == Material.WATER ? OptionalDouble.empty() : OptionalDouble.of(water.getY() + 0.5);
     }
 
-    /** The floor a body in this block stands on: something low in it that holds it, or the top of the block below. */
+    /**
+     * The floor a body in this block stands on: the higher of something low in it that holds it and the top of the
+     * block below, which reaches up into this block when it is a wall (1.5 tall) and holds a carpet on top of it.
+     */
     private static OptionalDouble floorFor(Block here) {
         if (StandingPlace.isHarmful(here) || isClosedDoor(here)) {
             return OptionalDouble.empty();
@@ -206,15 +217,15 @@ final class BlockTerrain implements Terrain {
         if (inHere >= 1.0) {
             return OptionalDouble.empty();
         }
-        if (inHere > 0.0) {
-            return OptionalDouble.of(here.getY() + inHere);
-        }
         Block below = here.getRelative(0, -1, 0);
         double belowTop = holdingTop(below);
-        if (belowTop < 1.0 || StandingPlace.isHarmful(below)) {
-            return OptionalDouble.empty();
+        OptionalDouble fromBelow = belowTop < 1.0 || StandingPlace.isHarmful(below)
+                ? OptionalDouble.empty() : OptionalDouble.of(below.getY() + belowTop);
+        if (inHere == 0.0) {
+            return fromBelow;
         }
-        return OptionalDouble.of(below.getY() + belowTop);
+        double fromHere = here.getY() + inHere;
+        return OptionalDouble.of(Math.max(fromHere, fromBelow.orElse(fromHere)));
     }
 
     /** The highest top, from the block's bottom, of what in this block holds a body standing at its middle; 0 if nothing. */
@@ -239,9 +250,17 @@ final class BlockTerrain implements Terrain {
         return Math.max(0.0, Math.min(max, 0.5 + HALF_WIDTH) - Math.max(min, 0.5 - HALF_WIDTH));
     }
 
-    /** True if a body standing in this column has nothing it collides with, and nothing harmful, between the two heights. */
+    /**
+     * True if a body standing in this column has nothing it collides with, and nothing harmful, between the two heights.
+     * The block under the lowest is asked too, for its collision only, when what it is can reach that high: a fence or
+     * a wall under a carpet.
+     */
     private boolean isFree(int x, int z, double bottom, double top) {
-        for (int y = (int) Math.floor(bottom); y < top; y++) {
+        int lowest = (int) Math.floor(bottom);
+        if (bottom - lowest < REACH_ABOVE && collides(world.getBlockAt(x, lowest - 1, z), bottom, top)) {
+            return false;
+        }
+        for (int y = lowest; y < top; y++) {
             Block block = world.getBlockAt(x, y, z);
             if (StandingPlace.isHarmful(block) || isClosedDoor(block) || collides(block, bottom, top)) {
                 return false;
