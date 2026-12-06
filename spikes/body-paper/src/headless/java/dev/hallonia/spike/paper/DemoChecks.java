@@ -60,7 +60,8 @@ final class DemoChecks {
                 new JoinsWhereItStood(),
                 new FirstJoinAtBed(),
                 new FirstJoinAtWorldSpawn(),
-                new JoinsWhereItStoodWhenUnloadedJustBefore());
+                new JoinsWhereItStoodWhenUnloadedJustBefore(),
+                new JoinsAtBedAfterLeavingWhileDead());
     }
 
     /**
@@ -116,6 +117,80 @@ final class DemoChecks {
             String done = Checks.fmt("stood %.1f blocks from the bed when its body went and its owner left; on joining again it"
                     + " appeared %.2f blocks from there", stood.distance(arena.at(ScriptedCompanionCheck.OWNER_DX + 2, 0, 0.0F)),
                     fromWhereItStood);
+            demo.removeAll();
+            return verdict(done);
+        }
+    }
+
+    /**
+     * Leaving and joining again, so that it appears where it stood; then killed, and its owner leaves while it is
+     * dead. On the next join it appears at its owner's bed, where it would have come back, not where it stood two
+     * visits before.
+     */
+    private static final class JoinsAtBedAfterLeavingWhileDead extends DemoWithStandInPlayer {
+        private static final int OWNER_WALKS_AT = 5;
+        private static final int QUIT_AT = 80;
+        private static final int REJOIN_AT = 85;
+        private static final int KILLED_AT = 86;
+        private static final int QUIT_DEAD_AT = 90;
+        private static final int REJOIN_AGAIN_AT = 95;
+        private Location stood;
+        private double firstBackFromWhereItStood = -1.0;
+
+        @Override
+        public String id() {
+            return "demo_join_at_bed_after_leaving_while_dead";
+        }
+
+        @Override
+        public String claim() {
+            return "Its owner having left while it was dead, the demo companion appears at their bed on the next join, not where"
+                    + " it stood when they left the time before";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return REJOIN_AGAIN_AT + 5;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            join(arena);
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            demo.tick();
+            if (tick == OWNER_WALKS_AT) {
+                player.moveTo(arena.at(8, 2, Arena.FACING_PLUS_X));
+            }
+            if (tick == QUIT_AT) {
+                stood = companion.body().getLocation();
+                quit();
+            }
+            if (tick == REJOIN_AT) {
+                rejoin();
+                firstBackFromWhereItStood = FollowSteering.horizontalDistance(companion.body().getLocation(), stood);
+            }
+            if (tick == KILLED_AT) {
+                companion.body().setHealth(0.0);
+            }
+            if (tick == QUIT_DEAD_AT) {
+                quit();
+            }
+            if (tick < REJOIN_AGAIN_AT) {
+                return null;
+            }
+            rejoin();
+            Location bedSide = arena.at(ScriptedCompanionCheck.OWNER_DX + 2, 0, 0.0F);
+            double fromBed = FollowSteering.horizontalDistance(companion.body().getLocation(), bedSide);
+            double fromWhereItStood = FollowSteering.horizontalDistance(companion.body().getLocation(), stood);
+            expect(firstBackFromWhereItStood >= 0.0 && firstBackFromWhereItStood < 0.75,
+                    Checks.fmt("on the first join again it appeared %.2f blocks from where it stood", firstBackFromWhereItStood));
+            expect(fromBed < 0.75, Checks.fmt("after leaving while it was dead, it appeared %.2f blocks from the bed and %.2f from"
+                    + " where it stood", fromBed, fromWhereItStood));
+            String done = Checks.fmt("appeared where it stood (%.2f blocks off) on joining again; after leaving while it was dead,"
+                    + " at the bed (%.2f blocks off), %.1f from where it stood", firstBackFromWhereItStood, fromBed, fromWhereItStood);
             demo.removeAll();
             return verdict(done);
         }

@@ -163,9 +163,12 @@ final class DemoMode implements Listener, CompanionRoster {
             event.getPlayer().setOp(false);
         }
         if (companion != null) {
+            // Dead, or never put anywhere, it stood nowhere this visit: a place from an earlier one is not kept.
             Location stood = companion.lastPlace();
             if (stood != null) {
                 lastPlaces.put(event.getPlayer().getUniqueId(), stood);
+            } else {
+                lastPlaces.remove(event.getPlayer().getUniqueId());
             }
             companion.remove();
         }
