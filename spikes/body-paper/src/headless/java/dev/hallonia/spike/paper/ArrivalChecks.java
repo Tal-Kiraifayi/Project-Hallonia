@@ -27,6 +27,11 @@ final class ArrivalChecks {
                 new UnloadedBodyWaitsWhereItStood());
     }
 
+    /** A spot 40 blocks over the arena's middle, in open air on the flat world: no standing place within 3 across and 2 up or down. */
+    static Location inTheAir(Arena arena) {
+        return arena.at(0, 0, 0.0F).add(0.0, 40.0, 0.0);
+    }
+
     /**
      * Issue 7 in the body test plan, as it was seen on the played world: the owner stands facing a dirt wall about
      * 2 blocks ahead, with a lattice over it, and the companion is put at the usual spot 2 blocks in front of
@@ -283,20 +288,36 @@ final class ArrivalChecks {
 
         @Override
         public void start(Arena arena) {
-            for (int dx = PIT_FROM_DX - 1; dx <= PIT_TO_DX + 1; dx++) {
-                for (int dz = PIT_DZ - 1; dz <= PIT_DZ + 1; dz++) {
-                    boolean inside = dz == PIT_DZ && dx >= PIT_FROM_DX && dx <= PIT_TO_DX;
-                    build(arena, dx, -1, dz, Material.STONE);
-                    build(arena, dx, 0, dz, inside ? Material.LAVA : Material.STONE);
-                }
-            }
+            built.addAll(lavaPit(arena));
             floorY = arena.at(0, 0, 0.0F).getY();
             startCompanion(arena, OWNER_DX, PIT_DZ);
         }
 
-        private void build(Arena arena, int dx, int dy, int dz, Material material) {
+        /**
+         * A pit of lava 3 blocks long at dz {@link #PIT_DZ}, beyond the arena's edge, with stone round it and under it:
+         * an owner standing over it at dx {@link #PIT_FROM_DX}, facing +X, has no standing place under them or in front
+         * of them. Conjured by command; the blocks it set are returned, to be cleared afterwards.
+         */
+        static List<Block> lavaPit(Arena arena) {
+            List<Block> built = new ArrayList<>();
+            for (int dx = PIT_FROM_DX - 1; dx <= PIT_TO_DX + 1; dx++) {
+                for (int dz = PIT_DZ - 1; dz <= PIT_DZ + 1; dz++) {
+                    boolean inside = dz == PIT_DZ && dx >= PIT_FROM_DX && dx <= PIT_TO_DX;
+                    built.add(build(arena, dx, -1, dz, Material.STONE));
+                    built.add(build(arena, dx, 0, dz, inside ? Material.LAVA : Material.STONE));
+                }
+            }
+            return built;
+        }
+
+        private static Block build(Arena arena, int dx, int dy, int dz, Material material) {
             arena.block(dx, dy, dz, material);
-            built.add(arena.at(dx, dz, 0.0F).getBlock().getRelative(0, dy - 1, 0));
+            return arena.at(dx, dz, 0.0F).getBlock().getRelative(0, dy - 1, 0);
+        }
+
+        /** Where an owner stands over the pit, facing along it. */
+        static Location overThePit(Arena arena) {
+            return arena.at(PIT_FROM_DX, PIT_DZ, Arena.FACING_PLUS_X);
         }
 
         @Override
