@@ -83,6 +83,11 @@ final class DemoCompanion {
         return pack;
     }
 
+    /** The current body's steering, or null before it has arrived. The checks read what it is doing. */
+    FollowSteering steering() {
+        return steering;
+    }
+
     /**
      * Its food level, saturation and exhaustion. Work that costs a player hunger charges it here, for
      * example {@code hunger().exert(HungerExertion.MINE_BLOCK)} for each block broken.
