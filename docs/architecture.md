@@ -67,7 +67,7 @@ Class names are the names in the code. All paper classes are package-private exc
 
 `DemoCompanion` is the companion. It holds the parts (pack, hunger, fight, errand and so on) and runs one `tick()` per game tick. It knows its owner only as an `Owner`, so the checks can run it with a stand-in. `CompanionBody` makes the mannequin. `Companions` tags the body so the rules can tell it from other mannequins. `DemoMode` gives each joining player one companion and is the `CompanionRoster` the command and the screens ask.
 
-`tick()` runs in this order, highest priority first: waiting to return while dead, damage taken and hunger, then a fight if something is after it or its owner, otherwise sleep, the errand or following, and a meal. The pose comes last.
+`tick()` runs in this order, highest priority first: waiting to return while dead, damage taken and hunger, then a fight if something is after it or its owner and the owner is within the leash (`WorkArea.LEASH`; beyond it `attacker` is null and the companion does not fight), otherwise sleep, the errand or following, and a meal. The pose comes last.
 
 ```mermaid
 classDiagram
@@ -951,11 +951,14 @@ sequenceDiagram
         GW->>GW: pickup.tick, WorkArea.ownerIsFar, then seek, approach, work or collect
         GW->>F: tick(worker, tree)
         F->>TH: start(worker, log, true) or hit(worker)
+        opt last tick: count reached, or a reason to stop
+            GW->>GS: report(worker, putAway, reason, tallyForLog, tallyForOwner)
+            GS->>Owner: tell("Ranger has stopped gathering wood ...")
+            GS-->>GW: false
+            GW-->>CE: false
+            CE->>CE: say "errand finished: gather wood"
+        end
     end
-    GW->>GS: report(worker, putAway, reason, tallyForLog, tallyForOwner)
-    GS->>Owner: tell("Ranger has stopped gathering wood ...")
-    GW-->>CE: false
-    CE->>CE: say "errand finished: gather wood"
 ```
 
 Notice that `CurrentErrand.work` drops the errand when `tick` returns false, and that `GatherStop.report` always returns false, so reporting is what ends the errand.
