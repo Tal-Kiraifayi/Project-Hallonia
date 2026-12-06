@@ -1,14 +1,12 @@
 # 4. A companion copies a player's game rules only where a player would notice; a plain mob is the body fallback
 
-- **Status:**
-  - Part 2 (the fallback) is accepted.
-  - Part 1 (fidelity) is proposed, for the owner to confirm or change.
+- **Status:** accepted, both parts. Part 2 on 2026-12-05 ("yes to both"); part 1 confirmed by the owner the same day ("confirmed, mark it accepted").
 - **Date:** 2026-12-05. Proposed by Claude.
 - **Owner's words, 2026-12-05:** "yes to both". This answered two things:
   - whether a decision record should set how closely companions copy the player's rules;
   - whether option 4 of the requirements, section 6, is an acceptable fallback.
 - **Owner's principle, 2026-11-30:** bots must act and look right, and they may not need the fidelity of the manual (player) path.
-- **Standard:** level of detail for AI, a game-AI practice: simulate only as much as an observer can perceive. *Not verified:* no primary source has been checked for this record. The researcher role checks one before this part is accepted.
+- **Standard:** level of detail for AI, a game-AI practice: simulate only as much as an observer can perceive. *Not verified:* no primary source has been checked for this record. The owner accepted the decision on its own terms; the researcher role still checks a primary source for the standard's name.
 - **Disposition:** Adapt.
 
 ## Context
@@ -38,7 +36,7 @@ The P rules were read from the 26.1.2 source and confirmed against the 26.3 jar.
 
 ## Decision
 
-### Part 1: fidelity (proposed)
+### Part 1: fidelity (accepted)
 
 1. Mechanics follow this order:
    - Use **G** where the API supplies it.
