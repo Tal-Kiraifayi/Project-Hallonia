@@ -58,6 +58,7 @@ final class GatherChecks {
                 new ResumesAfterFight(),
                 new ResumesAfterMeal(),
                 new LeavesWhatItCannotReach(),
+                new KeepsTallTrees(),
                 new FellsGameGrownTree(),
                 new FetchesLogsBeforeOtherDrops(),
                 new BringsDownADropOnALeaf(),
@@ -885,14 +886,18 @@ final class GatherChecks {
     }
 
     /**
-     * A trunk taller than a player can reach from the ground: cutting the logs in reach would leave the rest
-     * hanging, so it leaves the whole tree standing and tells its owner why, once.
+     * A trunk short enough to take, with a branch higher than a player can reach from the ground: cutting the
+     * logs in reach would leave the branch hanging, so it leaves the whole tree standing and tells its owner
+     * why, once. The tree is conjured by command in the headless arena (rule R11: built to be tested on).
      */
     private static final class LeavesWhatItCannotReach extends GatherCheck {
-        private static final int LOGS = 10;
-        /** From anywhere within 1.5 blocks of the trunk, eyes 1.62 up reach the sixth log and not the seventh. */
+        private static final int TRUNK = 6;
+        /** The trunk's 6 logs and one branch log beside the top of the trunk and one higher. */
+        private static final int LOGS = TRUNK + 1;
+        /** From anywhere within 1.5 blocks of the trunk, eyes 1.62 up reach the sixth log and not the branch. */
         private static final int IN_REACH = 6;
         private Block foot;
+        private Block branch;
 
         @Override
         public String id() {
@@ -901,8 +906,9 @@ final class GatherChecks {
 
         @Override
         public String claim() {
-            return "At an oak 10 logs high, of which it can reach 6 from the ground, the demo companion cuts nothing, "
-                    + "logs and tells its owner once that it left the tree standing and why, and stops because no tree is left";
+            return "At an oak with a trunk of 6 logs and a branch above them, 7 logs of which it can reach 6 from the ground, "
+                    + "the demo companion cuts nothing, logs and tells its owner once that it left the tree standing and why, "
+                    + "and stops because no tree is left";
         }
 
         @Override
@@ -912,7 +918,9 @@ final class GatherChecks {
 
         @Override
         void scene(Arena arena) {
-            foot = plantTree(arena, TREE_DX, 0, LOGS);
+            foot = plantTree(arena, TREE_DX, 0, TRUNK);
+            branch = foot.getRelative(1, TRUNK, 0);
+            branch.setType(Material.OAK_LOG, false);
             startCompanion(arena, OWNER_DX, 0);
             give(Material.IRON_AXE, 1);
             give(Material.OAK_SAPLING, 1);
@@ -920,9 +928,10 @@ final class GatherChecks {
 
         @Override
         Outcome judge(Arena arena) {
-            int standing = logsStanding(foot, LOGS);
-            String logLine = "left the oak tree at " + place(foot) + " standing: 10 logs, " + IN_REACH + " in reach from the ground";
-            String toOwner = DemoCompanion.NAME + " left the oak at " + place(foot) + " standing: it has 10 logs and "
+            int standing = logsStanding(foot, TRUNK) + (branch.getType() == Material.OAK_LOG ? 1 : 0);
+            String logLine = "left the oak tree at " + place(foot) + " standing: " + LOGS + " logs, " + IN_REACH
+                    + " in reach from the ground";
+            String toOwner = DemoCompanion.NAME + " left the oak at " + place(foot) + " standing: it has " + LOGS + " logs and "
                     + DemoCompanion.NAME + " can reach " + IN_REACH + " from the ground. It only takes a tree it can take whole.";
             String stopLine = DemoCompanion.NAME + " has stopped gathering wood: there is no tree it can cut within "
                     + (int) WorkArea.SEARCH_RANGE + " blocks of you. It picked up 0 logs.";
@@ -937,8 +946,79 @@ final class GatherChecks {
         /** The arena is rebuilt only up to its roof, so what this check put above the roof is taken down here. */
         @Override
         void tidyUp(Arena arena) {
-            for (int dy = 0; dy <= LOGS; dy++) {
+            for (int dy = 0; dy <= TRUNK + 1; dy++) {
                 foot.getRelative(0, dy, 0).setType(Material.AIR, false);
+            }
+            branch.setType(Material.AIR, false);
+        }
+    }
+
+    /**
+     * The owner's rule of 2026-12-05: a trunk of 7 logs or more is kept, one of 6 or less may be taken. Two oaks,
+     * both conjured by command in the headless arena (rule R11): the nearer has a trunk of 7, the further one of 6.
+     * It leaves the nearer standing, says why once, and fells the other.
+     */
+    private static final class KeepsTallTrees extends GatherCheck {
+        private static final int TALL = 7;
+        private static final int SHORT = 6;
+        private static final int SHORT_DX = 7;
+        private static final int SHORT_DZ = 3;
+        private Block tallFoot;
+        private Block shortFoot;
+
+        @Override
+        public String id() {
+            return "gather_keeps_tall_trees";
+        }
+
+        @Override
+        public String claim() {
+            return "With an oak whose trunk is 7 logs tall nearer and one of 6 further, the demo companion leaves the tall one "
+                    + "standing, tells its owner once that trees of 7 or more are kept, and fells the short one whole";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 900;
+        }
+
+        @Override
+        int wanted() {
+            return SHORT;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            tallFoot = plantTree(arena, TREE_DX, 0, TALL);
+            shortFoot = plantTree(arena, SHORT_DX, SHORT_DZ, SHORT);
+            startCompanion(arena, OWNER_DX, 0);
+            give(Material.IRON_AXE, 1);
+            give(Material.OAK_SAPLING, 1);
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            int tallStanding = logsStanding(tallFoot, TALL);
+            int shortStanding = logsStanding(shortFoot, SHORT);
+            int logsAsItems = inPack(Material.OAK_LOG) + lyingInArena(arena, Material.OAK_LOG);
+            String logLine = "left the oak tree at " + place(tallFoot) + " standing: trunk " + TALL + " logs tall, kept";
+            String toOwner = DemoCompanion.NAME + " left the oak at " + place(tallFoot) + " standing: its trunk is " + TALL
+                    + " logs tall, and trees of 7 or more are kept.";
+            String detail = Checks.fmt("tall oak: %d of %d logs standing; short oak: %d of %d standing, foot now %s; %d oak logs in "
+                            + "the pack or lying; said it left the tall one: %d time(s); owner told: %s; log: %s",
+                    tallStanding, TALL, shortStanding, SHORT, shortFoot.getType(), logsAsItems, timesSaid(logLine),
+                    owner.told(), log());
+            return verdict(tallStanding == TALL && shortStanding == 0 && logsAsItems == SHORT
+                    && shortFoot.getType() == Material.OAK_SAPLING && timesSaid(logLine) == 1
+                    && owner.told().size() == 2 && owner.told().getFirst().equals(toOwner), detail);
+        }
+
+        /** The arena is rebuilt only up to its roof, so what this check put above the roof is taken down here. */
+        @Override
+        void tidyUp(Arena arena) {
+            for (int dy = 0; dy <= TALL + 1; dy++) {
+                tallFoot.getRelative(0, dy, 0).setType(Material.AIR, false);
+                shortFoot.getRelative(0, dy, 0).setType(Material.AIR, false);
             }
         }
     }

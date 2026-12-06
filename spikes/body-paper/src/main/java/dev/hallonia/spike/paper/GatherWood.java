@@ -16,9 +16,9 @@ import org.bukkit.inventory.ItemStack;
 /**
  * The errand "gather wood": fell trees near the owner until the pack holds the logs asked for.
  *
- * <p>One tree at a time, the nearest first, and only a tree it can take whole ({@link TreeChoice}): one
- * with a log it cannot reach from the ground, or with something a player put on it, it leaves standing and
- * tells its owner why, once. The companion walks to the trunk and breaks the logs, lowest first, each in the
+ * <p>One tree at a time, the nearest first, and only a tree it may take whole ({@link TreeChoice}): one
+ * with something a player put on it, one whose trunk is tall enough to be kept, or one with a log it cannot
+ * reach from the ground, it leaves standing and tells its owner why, once. The companion walks to the trunk and breaks the logs, lowest first, each in the
  * time a player would need. It then picks up what fell, and plants one sapling where the trunk stood. If it
  * has no sapling of that tree it breaks leaves until one drops, then waits a while for the leaves it cannot
  * reach to decay and drop one. It keeps the other saplings, the sticks and whatever else it walked over:

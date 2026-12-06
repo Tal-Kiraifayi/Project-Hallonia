@@ -38,7 +38,8 @@ import org.bukkit.block.data.type.Leaves;
  * search stop there, so the trunk above the bend is left. A branch
  * that leaves a straight trunk below the crown is left standing. A trunk four logs wide is seen as four
  * trees, one for each log of its foot, felled one after another; whether the four saplings then grow back
- * as one tree has not been tried.
+ * as one tree has not been tried. For its height, two trees of the same kind that grew side by side, with
+ * their crowns joined, count as one trunk four logs wide.
  *
  * <p>It looks only where the world is loaded: a block in a chunk that is not loaded is not read, so a search
  * never makes the server load or generate land.
@@ -129,6 +130,46 @@ record Tree(Block foot, Material trunk, List<Block> logs) {
                 .filter(log -> Reach.coversFromAnywhereWithin(STAND_DISTANCE, stand.getX(), foot.getY() + eyeHeight,
                         stand.getZ(), log.getX(), log.getY(), log.getZ()))
                 .count();
+    }
+
+    /**
+     * How tall its trunk is, in logs: the tallest unbroken column of logs standing on its foot. For a trunk four
+     * logs wide, a column beside the foot, on soil at the foot's level and joined to this tree higher up, counts
+     * too, and the tallest of them is the height. A log wall built against the foot is not joined to the tree
+     * (see the class comment), so it does not count. Branches and the crown do not count.
+     */
+    int trunkHeight() {
+        int tallest = columnHeight(foot);
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                Block beside = foot.getRelative(dx, 0, dz);
+                if ((dx != 0 || dz != 0) && standsOnSoil(beside) && joinsThisTree(beside)) {
+                    tallest = Math.max(tallest, columnHeight(beside));
+                }
+            }
+        }
+        return tallest;
+    }
+
+    private int columnHeight(Block bottom) {
+        int height = 0;
+        while (height < MOST_LOGS && bottom.getRelative(0, height, 0).getType() == trunk) {
+            height++;
+        }
+        return height;
+    }
+
+    private boolean standsOnSoil(Block bottom) {
+        return bottom.getType() == trunk && Tag.DIRT.isTagged(bottom.getRelative(0, -1, 0).getType());
+    }
+
+    private boolean joinsThisTree(Block bottom) {
+        for (int dy = 0; dy < columnHeight(bottom); dy++) {
+            if (logs.contains(bottom.getRelative(0, dy, 0))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The lowest log still standing that these eyes can reach, the nearest of them first. Null if none. */
