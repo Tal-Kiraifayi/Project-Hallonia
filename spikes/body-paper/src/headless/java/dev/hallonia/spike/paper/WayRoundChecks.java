@@ -1025,9 +1025,10 @@ final class WayRoundChecks {
      * one block high with a ditch one block deep along its near side, so the ground there is two below the curb's
      * top, as the played world's was below the base; beyond the fence the ground is one below. Its owner is 15
      * blocks off, straight beyond the fence, with a way round the fence's end. The companion appears beside its owner
-     * on the far side of the ditch, as on joining; then the check puts its body on the curb with its middle 0.075
-     * inside the fence's cell, as it was found in play, and moves its owner. Every block is conjured by command on
-     * the arena's stone floor, the ditch's floor one below it.
+     * on the far side of the ditch, as one made by {@code /companion fresh} does and one that joins does not; then
+     * the check puts its body on the curb with its middle 0.075 inside the fence's cell, as it was found in play,
+     * and moves its owner. Every block is conjured by command on the arena's stone floor, the ditch's floor one
+     * below it.
      *
      * <pre>
      *   curb     stone bricks at dy 1 along dx 0, dz -5 to 5, oak fences on it at dy 2
