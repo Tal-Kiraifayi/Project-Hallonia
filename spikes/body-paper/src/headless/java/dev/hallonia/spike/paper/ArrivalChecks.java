@@ -26,12 +26,125 @@ final class ArrivalChecks {
                 new FacingAWall(true),
                 new ReturnsAtRespawnPointAndWalks(),
                 new UnloadedBodyWaitsWhereItStood(),
-                new InsideAFenceSeenFromAbove());
+                new InsideAFenceSeenFromAbove(),
+                new WaitingNamesTheBedItTries(),
+                new ComeWhileDeadKeepsTheReturnNotice());
     }
 
     /** A spot 40 blocks over the arena's middle, in open air on the flat world: no standing place within 3 across and 2 up or down. */
     static Location inTheAir(Arena arena) {
         return arena.at(0, 0, 0.0F).add(0.0, 40.0, 0.0);
+    }
+
+    /**
+     * Killed while its owner has no bed, so that it is to come back at the world's spawn; then, while it is dead, its
+     * owner sleeps in a bed with no ground near it (in the stand-in's word, 40 blocks up in the air over the arena).
+     * It comes back where its owner's respawn point is now, and while there is no ground there, the line its owner
+     * gets names that place, the bed, not the world's spawn it was aimed at when it died.
+     */
+    private static final class WaitingNamesTheBedItTries extends ScriptedCompanionCheck {
+        private static final int KILLED_AT = 5;
+        private static final int BED_SET_AT = 40;
+        private static final int VERDICT_AT = 140;
+
+        @Override
+        public String id() {
+            return "demo_waiting_names_the_place_it_tries";
+        }
+
+        @Override
+        public String claim() {
+            return "Killed with no bed set, its owner sleeping in a bed with no ground near it while it is dead, the demo companion"
+                    + " waits to come back at the bed, and its owner is told it waits for ground at their bed";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return VERDICT_AT + 10;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            startCompanion(arena, OWNER_DX, 0);
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == KILLED_AT) {
+                body().setHealth(0.0);
+            }
+            if (tick == BED_SET_AT) {
+                owner.sleptIn(inTheAir(arena));
+            }
+            if (tick < VERDICT_AT) {
+                return null;
+            }
+            List<String> expected = List.of(Respawn.killedLine(new Home(null, Home.WORLD_SPAWN)),
+                    DemoCompanion.NAME + Checks.fmt(Arrival.WAITING_AT, RespawnPoint.BED));
+            String detail = Checks.fmt("owner told: %s; log: %s", owner.told(), log());
+            return verdict(owner.told().equals(expected) && timesSaid("body spawned") == 1, detail);
+        }
+    }
+
+    /**
+     * Killed while its owner's bed has no ground near it (40 blocks up in the air over the arena, in the stand-in's
+     * word); while it is dead its owner, standing over the lava pit, calls it with {@code /companion come}. There is no
+     * ground beside them either, and they are told so. When its time to come back is up, there is still no ground at
+     * the bed, and they are told that too: the call that failed does not stand in for the wait at the bed.
+     */
+    private static final class ComeWhileDeadKeepsTheReturnNotice extends ScriptedCompanionCheck {
+        private static final int KILLED_AT = 5;
+        private static final int CALLED_AT = 30;
+        private static final int VERDICT_AT = 140;
+        private final List<Block> built = new ArrayList<>();
+
+        @Override
+        public String id() {
+            return "demo_come_while_dead_keeps_the_return_notice";
+        }
+
+        @Override
+        public String claim() {
+            return "Called with /companion come while dead and with no ground beside its owner, the demo companion's owner is told"
+                    + " so, and told again when there is no ground at their bed to come back at";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return VERDICT_AT + 10;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            built.addAll(WaitsForGround.lavaPit(arena));
+            startCompanion(arena, OWNER_DX, 0);
+            owner.sleptIn(inTheAir(arena));
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == KILLED_AT) {
+                body().setHealth(0.0);
+            }
+            if (tick == CALLED_AT) {
+                owner.moveTo(WaitsForGround.overThePit(arena));
+                companion.comeToOwner();
+            }
+            if (tick < VERDICT_AT) {
+                return null;
+            }
+            built.forEach(block -> block.setType(Material.AIR));
+            List<String> expected = List.of(Respawn.killedLine(Home.of(owner)), DemoCompanion.NAME + Arrival.WAITING,
+                    DemoCompanion.NAME + Checks.fmt(Arrival.WAITING_AT, RespawnPoint.BED));
+            String detail = Checks.fmt("owner told: %s; log: %s", owner.told(), log());
+            return verdict(owner.told().equals(expected), detail);
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            built.forEach(block -> block.setType(Material.AIR));
+            return Outcome.fail("timed out; owner told: " + owner.told() + "; log: " + log());
+        }
     }
 
     /**

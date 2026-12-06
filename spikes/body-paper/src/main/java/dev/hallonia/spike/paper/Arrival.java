@@ -18,8 +18,11 @@ import org.bukkit.Location;
  *   <li>Its body unloaded with its chunk: where it stood, once that chunk is loaded again. Nothing is said: it
  *       has not gone anywhere.</li>
  * </ul>
- * While there is no place, the owner is told once, and it tries again every second. Being placed ends the wait,
- * so a later wait is told again.
+ * While there is no place, the owner is told once where it waits, and it tries again every second; where it waits is
+ * worked out afresh on each try, with the place, so a respawn point set or lost meanwhile is named as it is tried, and
+ * a wait somewhere else is told again. Being placed ends the wait, so a later wait is told again. {@code /companion
+ * come} is an answer of its own: it is told each time it finds no ground, and leaves the wait for the next body as it
+ * was.
  */
 final class Arrival {
     private static final int RETRY_TICKS = 20;
@@ -27,14 +30,15 @@ final class Arrival {
     /** Filled with where: "your bed", "the world's spawn", "where it stood". */
     static final String WAITING_AT = " is waiting: there is no ground it can stand on at %s.";
 
-    /** Where the next body goes, and what is said while there is no place there. */
-    private record Aim(Supplier<Location> place, String toldWhileWaiting, String loggedWhileWaiting) {
+    /** One try at putting a body: the place, or null, and what is said while there is none, worked out together. */
+    private record Attempt(Location place, String toldWhileWaiting, String loggedWhileWaiting) {
     }
 
     private final Owner owner;
     private final Consumer<String> say;
-    private Aim aim;
-    private boolean waiting;
+    private Supplier<Attempt> aim;
+    /** What its owner was told of the wait for the next body; null while nothing has been told since it was aimed or placed. */
+    private String toldOfWait;
     private int ticksToRetry;
 
     Arrival(Owner owner, Consumer<String> say) {
@@ -45,7 +49,7 @@ final class Arrival {
 
     /** The next body goes beside its owner: {@code /companion fresh}. */
     void aimBesideOwner() {
-        aim(new Aim(() -> StandingPlace.besideOwner(owner), DemoCompanion.NAME + WAITING, "waiting: no ground beside its owner to stand on"));
+        aim(this::besideOwner);
     }
 
     /** The next body goes where it stood when its owner left, or near it; with none, home. Joining. */
@@ -54,27 +58,31 @@ final class Arrival {
             aimHome();
             return;
         }
-        aim(new Aim(() -> {
+        aim(() -> {
             Location there = StandingPlace.nearest(lastPlace);
-            return there != null ? there : StandingPlace.nearest(Home.of(owner).at());
-        }, waitingAt(Home.of(owner).called()), "waiting: no ground where it stood or at " + Home.of(owner).called()));
+            Home home = Home.of(owner);
+            return new Attempt(there != null ? there : StandingPlace.nearest(home.at()), waitingAt(home.called()),
+                    "waiting: no ground where it stood or at " + home.called());
+        });
     }
 
     /** The next body goes to its owner's respawn point, or the world's spawn. Coming back after dying. */
     void aimHome() {
-        aim(new Aim(() -> StandingPlace.nearest(Home.of(owner).at()), waitingAt(Home.of(owner).called()),
-                "waiting: no ground at " + Home.of(owner).called()));
+        aim(() -> {
+            Home home = Home.of(owner);
+            return new Attempt(StandingPlace.nearest(home.at()), waitingAt(home.called()), "waiting: no ground at " + home.called());
+        });
     }
 
     /** The next body goes where this one stood when its chunk was unloaded, once the chunk is loaded again. Said nothing. */
     void aimWhereItStood(Location stood) {
-        aim(new Aim(() -> stood.getWorld().isChunkLoaded(stood.getBlockX() >> 4, stood.getBlockZ() >> 4) ? StandingPlace.nearest(stood) : null,
-                null, null));
+        aim(() -> new Attempt(stood.getWorld().isChunkLoaded(stood.getBlockX() >> 4, stood.getBlockZ() >> 4)
+                ? StandingPlace.nearest(stood) : null, null, null));
     }
 
-    private void aim(Aim next) {
+    private void aim(Supplier<Attempt> next) {
         aim = next;
-        waiting = false;
+        toldOfWait = null;
         ticksToRetry = 0;
     }
 
@@ -88,28 +96,37 @@ final class Arrival {
             ticksToRetry--;
             return null;
         }
-        return placeAt(aim);
-    }
-
-    /** Beside its owner at once, whatever the wait: {@code /companion come}, an order the owner has just given. */
-    Location placeNow() {
-        return placeAt(new Aim(() -> StandingPlace.besideOwner(owner), DemoCompanion.NAME + WAITING,
-                "waiting: no ground beside its owner to stand on"));
-    }
-
-    private Location placeAt(Aim tried) {
-        Location place = tried.place().get();
-        if (place != null) {
-            waiting = false;
-            ticksToRetry = 0;
-            return place;
+        Attempt tried = aim.get();
+        if (tried.place() != null) {
+            toldOfWait = null;
+            return tried.place();
         }
         ticksToRetry = RETRY_TICKS - 1;
-        if (!waiting && tried.toldWhileWaiting() != null) {
-            waiting = true;
-            say.accept(tried.loggedWhileWaiting());
-            owner.tell(tried.toldWhileWaiting());
+        if (tried.toldWhileWaiting() != null && !tried.toldWhileWaiting().equals(toldOfWait)) {
+            toldOfWait = tried.toldWhileWaiting();
+            tell(tried);
         }
         return null;
+    }
+
+    /**
+     * Beside its owner at once, whatever the wait: {@code /companion come}, an order the owner has just given. With no
+     * ground there its owner is told so, each time they call; the wait for the next body, and its retries, are its own.
+     */
+    Location placeNow() {
+        Attempt tried = besideOwner();
+        if (tried.place() == null) {
+            tell(tried);
+        }
+        return tried.place();
+    }
+
+    private Attempt besideOwner() {
+        return new Attempt(StandingPlace.besideOwner(owner), DemoCompanion.NAME + WAITING, "waiting: no ground beside its owner to stand on");
+    }
+
+    private void tell(Attempt tried) {
+        say.accept(tried.loggedWhileWaiting());
+        owner.tell(tried.toldWhileWaiting());
     }
 }
