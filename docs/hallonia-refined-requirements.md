@@ -448,6 +448,8 @@ All Confirmed unless marked.
 
 1. **Proof first:** does Epic 0 gate everything, so other epics are only detailed after it passes?
 2. **Bot body:** which options to test, and whether option 4 (not player-shaped) is an acceptable fallback.
+   - **Answered 2026-12-05:** option 4 is an acceptable fallback ("yes to both").
+   - How closely companions copy a player's rules is set in [decision 4](decisions/0004-mechanics-fidelity-by-what-a-player-sees.md).
 3. **The dashboard:** dropped entirely, or deferred to a later version?
 4. **V1 reach:** only the owner's own server, or shared servers too?
 5. **Which AI apps:** command-line and desktop coding apps only in V1?
