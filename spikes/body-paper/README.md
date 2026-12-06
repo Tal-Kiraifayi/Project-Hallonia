@@ -50,7 +50,7 @@ Settings files (the `server/` folder is not in git):
 
 ## Results
 
-138 checks; 134 pass in a clean run, and the other 4 are known gaps. (130 until 2026-12-05, when `gather_keeps_tall_trees` came with the owner's rule that a trunk of 7 logs or more is kept, and the seven [triage checks](#triage-and-the-backlog) with the backlog; 119 until earlier that day, when seven gathering checks came with the whole-tree rules, and four more with `/companion fresh` and the standing-place rule; 113 until 2026-12-04, when two stand-in player checks and four checks from the [adversarial review](#adversarial-review) were added; the run history below gives the count of its day.) Runs 10 to 13, 15, 16 and 18 to 20 were clean runs. Runs 19 and 20 (2026-12-04, build `64c1f4f`) added 10 checks with the fixes for nine defects a review of the code found (see [Review fixes](#review-fixes)). Between the two, the checks were run once against the code as it was before, for the six files where that still compiles: 7 of the 10 failed there, each on the defect it was written for. On the same day the code was restructured with behaviour unchanged (see [Structure fixes](#structure-fixes)): 14 more runs, all through the one command. Run 13 (2026-12-04) added `demo_errand` and was the first run in a second checkout, on its own port, with the demo server up. Runs 14 and 15 (2026-12-04) were the first with the three V2 behaviours together, which added 51 checks. Run 14 failed one of them, `gather_game_grown_tree`: it gave up on two of the four logs (see [Gathering](#gathering)). That was fixed, with two more checks, and runs 16 to 18 passed every V2 check; run 17 failed only the blaze, which fails about one run in ten. Before they were put together, each behaviour passed all of its own checks on its own branch: hunger on 2 runs, crafting on its runs, gathering on 4. The first 32 ran twelve times, `follow_over_wall` nine times and `demo_body` eight, each with the same result every time except two: the blaze failed in runs 7 and 9 and the vex in run 6 (targeted at tick 1, but no hit landed in time). `pack_worn_row` ran seven times: it failed the first on a bug in the pack code, and has passed since. The four item-use checks ran five times (runs 8 to 12) and `demo_meal` four times, with the same results. The two sleep checks and `slime_touch_damage` ran three times (runs 10 to 12). Run 11 was on the build from `605a194`. The six stand-in owner checks ran once (run 12).
+144 checks; 140 pass in a clean run, and the other 4 are known gaps. (138 until this change, which came with the six [going-round checks](#going-round) and the fix for issue 5 in the body test plan; 130 until 2026-12-05, when `gather_keeps_tall_trees` came with the owner's rule that a trunk of 7 logs or more is kept, and the seven [triage checks](#triage-and-the-backlog) with the backlog; 119 until earlier that day, when seven gathering checks came with the whole-tree rules, and four more with `/companion fresh` and the standing-place rule; 113 until 2026-12-04, when two stand-in player checks and four checks from the [adversarial review](#adversarial-review) were added; the run history below gives the count of its day.) Runs 10 to 13, 15, 16 and 18 to 20 were clean runs. Runs 19 and 20 (2026-12-04, build `64c1f4f`) added 10 checks with the fixes for nine defects a review of the code found (see [Review fixes](#review-fixes)). Between the two, the checks were run once against the code as it was before, for the six files where that still compiles: 7 of the 10 failed there, each on the defect it was written for. On the same day the code was restructured with behaviour unchanged (see [Structure fixes](#structure-fixes)): 14 more runs, all through the one command. Run 13 (2026-12-04) added `demo_errand` and was the first run in a second checkout, on its own port, with the demo server up. Runs 14 and 15 (2026-12-04) were the first with the three V2 behaviours together, which added 51 checks. Run 14 failed one of them, `gather_game_grown_tree`: it gave up on two of the four logs (see [Gathering](#gathering)). That was fixed, with two more checks, and runs 16 to 18 passed every V2 check; run 17 failed only the blaze, which fails about one run in ten. Before they were put together, each behaviour passed all of its own checks on its own branch: hunger on 2 runs, crafting on its runs, gathering on 4. The first 32 ran twelve times, `follow_over_wall` nine times and `demo_body` eight, each with the same result every time except two: the blaze failed in runs 7 and 9 and the vex in run 6 (targeted at tick 1, but no hit landed in time). `pack_worn_row` ran seven times: it failed the first on a bug in the pack code, and has passed since. The four item-use checks ran five times (runs 8 to 12) and `demo_meal` four times, with the same results. The two sleep checks and `slime_touch_damage` ran three times (runs 10 to 12). Run 11 was on the build from `605a194`. The six stand-in owner checks ran once (run 12).
 
 ### Mob targeting
 
@@ -247,6 +247,71 @@ Not run at all: a click on the request screen. A trade view needs a player, and 
 | `triage_owner_far_mid_tree` | The owner walked 20 blocks off on the first log: set aside on the next tick, 18.9 blocks from its owner with 3 of 4 logs standing, "you are more than 16 blocks away, and the oak at ... is part cut"; it followed, held its sword, and did not go back when its owner returned; after resume the oak felled and replanted |
 | `triage_waits_out_of_range` | Follow on the first log, owner 20 blocks from the oak, a craft done on the spot: the owner told once, and not again over 60 ticks, "Ranger has gathering wood waiting 20 blocks to the east of you ..."; taken up on the tick after the owner came back within range, the oak finished |
 
+### Going round
+
+Following, the companion goes round what it cannot cross, and never jumps at a thing it cannot clear. Issue 5 in the [body test plan](../../docs/manualTest_companionBody.md), from the owner on 2026-12-05: "When I am at the side of the house and run around the fenced front in to the house, the ranger character is stuck because it is trying to hop the fence rather than run around the fence like I did." Player heuristics M7 (go round) and M4 (say it early).
+
+**What following does now** ([FollowSteering.java](src/main/java/dev/hallonia/spike/paper/FollowSteering.java), [WayRound.java](src/main/java/dev/hallonia/spike/paper/WayRound.java)):
+
+1. While the straight line works nothing changes: the same speed, stop distance (3 blocks), sprinting (past 8) and checks. `follow_open_ground_same_walk` measures it against the code before this change.
+2. When it makes no headway (no forward progress for 5 ticks, as before), it looks at the step ahead, towards its owner. A step it can clear (up one block, with room to jump), it jumps, as before. Anything else it does not jump: it searches for a way to a cell it can stand in within the stop distance of its owner, and no more than a block above or below them.
+3. With a way, it walks it cell to cell, jumping only where the floor ahead rises more than a step (0.6), and goes back to plain steering at the end. It searches again when its owner has moved more than 2 blocks since the last search, or when it has not reached the next cell within 40 ticks. A way it is stuck on three times in a row counts as no way.
+4. With no way, it stands still facing its owner and does not jump. The log says so once, with where it stands and what the search came to (`no way to its owner: waits at x y z, owner at x y z; no route after looking at N cells`), and its owner is told once: "Ranger cannot find a way to you. It waits here." It looks again every 40 ticks and whenever its owner has moved 2 blocks. It says it again only after it has reached its owner since.
+5. An owner more than 24 blocks away still has it brought beside them ([StandingPlace](src/main/java/dev/hallonia/spike/paper/StandingPlace.java)), unchanged.
+6. Jumps and sprints are still reported to its hunger: a jump on a way round counts as a jump at an obstacle.
+
+**Not on the other walks.** Walking to work (a table, a furnace, a tree, a field, a drop), closing with an attacker and walking to its bed use `closeIn`, which walks straight and jumps when blocked, as before. Way-finding there was tried: one full run ended not as expected, because `gather_logs_before_other_drops` also left an oak sapling it said it could not get to, which the straight walk had reached. So it stays with following, and the rest is a known limit below.
+
+**Standards alignment:**
+
+| Element | Standard | Disposition |
+|---|---|---|
+| The search | A* (Hart, Nilsson, Raphael, 1968), with an admissible distance estimate | Adopt: [WayFinder.java](core/src/main/java/dev/hallonia/spike/core/WayFinder.java). The estimate is the distance across to the circle round the owner; every step walks at least that far across. |
+| Where a body can walk | The game's own walk-node rules for a mob one block wide and two tall (`WalkNodeEvaluator`, 26.1.2 source) | Adapt: read from the game and restated as Hallonia's rules in plain types, [Steps.java](core/src/main/java/dev/hallonia/spike/core/Steps.java) and [BlockTerrain.java](src/main/java/dev/hallonia/spike/paper/BlockTerrain.java). Left out: the extra cost of water and of cells beside fire or harm, rails, honey, trapdoors and lily pads as their own kinds, big mobs, and a mob with a target dropping further. |
+| Core and plugin | Ports and adapters | Adopt: the search sees the world only through [Terrain.java](core/src/main/java/dev/hallonia/spike/core/Terrain.java), two questions in plain numbers; `BlockTerrain` is the Paper adapter. |
+| A search that could run on | An expansion budget and a defined fallback | Adopt: at most 2,000 cells looked beyond and none further than 32 blocks from the start, both Hallonia's own numbers. Past either the answer is no route, never part of one, and the fallback is rule 4. |
+
+**A stock way first.** A mannequin is a `LivingEntity`, not a `Mob` (read from the 26.3 build 273 API jar). Paper hands out its `Pathfinder` only through `Mob#getPathfinder`, and no other type in the API refers to it, so it does not apply to the body.
+
+**The walk rules as built:**
+
+| Rule | The game's (26.1.2 source) | Proof |
+|---|---|---|
+| Up one block at most: a floor up to 1.125 higher, with room overhead to jump | `WalkNodeEvaluator.DEFAULT_MOB_JUMP_HEIGHT`, `getMobJumpHeight`, `getNeighbors` | `upAStepOfOneBlock`, `notUpAStepOfTwoBlocks`, `noJumpUnderALowCeiling`, `follow_jumps_a_step` |
+| A fence, a wall or a closed fence gate is 1.5 tall: not jumped, and the top of one is not reached from the ground | `getFloorLevel` (the collision shape's highest point), `getPathTypeFromState` (`FENCE`) | `notOntoAFenceWhichIsTallerThanAJump`, `aFenceAheadIsNoStepAtAll`, `follow_round_fenced_yard` |
+| Down 3 blocks at most | `tryFindFirstGroundNodeBelow` with `LivingEntity.getMaxFallDistance` (3 with no target) | `downADropOfThree`, `notDownADropOfFour` |
+| No cutting corners: a diagonal only when both cells beside it are open | `isDiagonalValid` | `noCuttingACornerWhenOneSideIsBlocked`, `aCornerIsNotCutPastABlockOnEitherSide` |
+| A rise of 0.6 or less is walked up, not jumped | `Attributes.STEP_HEIGHT` (0.6) | `aRiseNoHigherThanAStepIsNoJump` |
+| Stand on the top of what is below, or on something low in the cell (carpet, slab, snow); the body's 1.8 above it free | `getFloorLevel`; `BlockBehaviour.isPathfindable` and its overrides | The yard and gate checks; slabs, carpets and stairs are not in a check yet |
+| Water: it floats at the surface | `getFloorLevel` for a mob that can float | Not in a check yet |
+| An open fence gate and an open door are passed; a closed door is a wall | `DOOR_OPEN`, `DOOR_WOOD_CLOSED`, `DOOR_IRON_CLOSED` | `follow_open_gate_not_closed` (gates). Doors are not in a check yet; MOV-08 covers an open door by hand. |
+| Nothing harmful is walked into | `DAMAGING`, `LAVA`, `FIRE` | The list is [StandingPlace](src/main/java/dev/hallonia/spike/paper/StandingPlace.java)'s, not a second one. Not in a way-round check yet. |
+| The start is the cell its feet are in, or one under a corner of its body when its middle is over a fence post | `getStart` | `follow_round_fenced_yard`: without it, the first build planned from inside the fence post and got stuck |
+
+**Checks** ([WayRoundChecks.java](src/headless/java/dev/hallonia/spike/paper/WayRoundChecks.java)). Every house wall, fence, gate and step is conjured by command on the arena floor; the stand-in owner is moved by the check. `follow_round_fenced_yard` was written first and run on the code before this change, where it failed as the owner saw it: 3.43 blocks from its owner at the near fence, 26 jumps in 320 ticks, the first 12 ticks after the owner moved.
+
+| Check | Result |
+|---|---|
+| `follow_round_fenced_yard` | The owner moved into a yard fenced on its near side and front, open by the house on the far side: round and in, 130 ticks after the owner moved, 2.68 blocks from them; no jump; nothing said |
+| `follow_no_way_waits` | Fenced in on all sides: stood, moved 0.00 blocks, told once, not again when the owner moved 3 blocks more; a fence taken out, it came 34 ticks later; fenced in again, told again; no jump |
+| `follow_jumps_a_step` | A one-block step across the arena: jumped once, at the step, never went round, arrived 37 ticks after the owner moved |
+| `follow_open_gate_not_closed` | A closed gate in the straight line, an open one on the far side: in at the open one, 105 ticks; never had no way; no jump |
+| `follow_round_moving_owner` | The yard again, with the owner moving twice more while it was on its way: arrived, 2.70 blocks from where they were at last |
+| `follow_open_ground_same_walk` | Open ground, 13 blocks: 43 ticks and 2.8984 blocks, the same as on the code before; 0.00 off the line; no jump, never went round |
+
+**Runs:** on the code of this change the full command ran 5 times in a row, each with 357 unit tests (36 of them new) and 144 checks: all 5 ended as expected, and each of the six checks above gave the same numbers on every run.
+
+**Known limits:**
+
+- It opens no door or gate. A closed one is a wall to it.
+- It may walk across a field of crops on its way round (M2 asks it not to).
+- It does not build or break anything to get through.
+- A route is not kept across a server restart.
+- Walking to work, closing with an attacker and walking to its bed do not go round (see above).
+- It does not tell a short swim from a walk: the game's extra cost for water is left out, so it may swim where a player would walk round.
+- A route it cannot walk, for a reason the blocks do not show (another mob in the way, an open door's edge on a diagonal), is tried three times, 40 ticks each, before it says it has no way.
+- Paper only. NeoForge has none of this.
+
 ### Review fixes
 
 On 2026-12-04 the pushed code was reviewed against the clean code foundation (`standards/clean-code-foundation.md` in the owner's standards repository). Nine defects in behaviour came out of it, all of one kind: something went wrong and nothing said so (principle C7). Build `64c1f4f` fixes them. "Old code" is the build before, `5acb658`.
@@ -385,6 +450,7 @@ A second soak, of 12 runs on the first pass's build, ended as expected 10 times.
 17. **A tree built by a check is not a tree.** A game-grown 4-log oak has leaves at head height, which stopped the companion until it broke its way in, and what its decaying leaves drop changes what the companion does next. Gathering needs checks on what the game generates.
 18. **The trade screen works as a request menu through two public events.** A click on a line arrives as `TradeSelectEvent` before any item moves; a click on the result slot is an ordinary inventory click, which the plugin always cancels, so nothing is ever bought. Read from Paper's code and the 26.1.2 client, and checked headless behind the events. That a real click raises them has not been run.
 19. **Crafting and smelting need no bespoke rules.** `Bukkit.craftItemResult` has the game assemble a recipe from a grid, and a real furnace block cooks at the game's own speed. The companion only moves items.
+20. **Paper's pathfinding is for mobs only, and a mannequin is not one.** `Pathfinder` comes only from `Mob#getPathfinder`; a mannequin is a `LivingEntity`. Following finds its own way, by A* over the game's own walk-node rules read from its source ([Going round](#going-round)).
 
 ## Visual demo
 
@@ -430,6 +496,10 @@ On peaceful a companion's food level never drops, as a player's does not. To see
 | `/companion smelt <item> [count]` | Smelts what its pack holds at a furnace within 8 blocks (`/companion smelt charcoal`). With no count, everything. |
 | `/companion gather wood [count]` | Fells trees within 16 blocks of you until it has that many logs (8 if you give none). It takes only a tree it can take whole, leaves a trunk of 7 logs or more, and replants it. |
 | `/companion gather crops [count]` | Harvests that many ripe plants within 16 blocks of you and plants each one again. |
+
+### Following rules
+
+It follows 3 blocks behind and sprints when more than 8 back. A step one block high it jumps. A fence, a wall or a closed gate it goes round, by the way its owner took or another, and it passes open gates and doors. With no way to its owner it stands still, facing them, and says once: "Ranger cannot find a way to you. It waits here." More than 24 blocks away it is brought beside its owner. Details under [Going round](#going-round).
 
 ### Pose and fighting rules
 
@@ -499,7 +569,9 @@ The cases to check by hand, with steps, expected results and the result from eac
 | File | Job |
 |---|---|
 | [Walker.java](src/main/java/dev/hallonia/spike/paper/Walker.java) | One tick of walking in a direction. The same code the walking checks measure. |
-| [FollowSteering.java](src/main/java/dev/hallonia/spike/paper/FollowSteering.java) | Follow a leader: stop at 3 blocks, sprint past 8, jump when blocked, float in water |
+| [FollowSteering.java](src/main/java/dev/hallonia/spike/paper/FollowSteering.java) | Follow a leader: stop at 3 blocks, sprint past 8, jump a step it can clear and go round the rest, float in water |
+| [WayRound.java](src/main/java/dev/hallonia/spike/paper/WayRound.java), [BlockTerrain.java](src/main/java/dev/hallonia/spike/paper/BlockTerrain.java), [NoWayNotice.java](src/main/java/dev/hallonia/spike/paper/NoWayNotice.java) | Going round when following: when to search, walking the way cell by cell, waiting with no way; where a body can stand and pass, read from the blocks; saying once that there is no way |
+| [WayFinder.java](core/src/main/java/dev/hallonia/spike/core/WayFinder.java), [Steps.java](core/src/main/java/dev/hallonia/spike/core/Steps.java), [Terrain.java](core/src/main/java/dev/hallonia/spike/core/Terrain.java), [Destination.java](core/src/main/java/dev/hallonia/spike/core/Destination.java), [Route.java](core/src/main/java/dev/hallonia/spike/core/Route.java), [Cell.java](core/src/main/java/dev/hallonia/spike/core/Cell.java) | The A* search, the game's step rules, the port it sees the world through, where it may end, and what it came to. No Bukkit imports. |
 | [CompanionPack.java](src/main/java/dev/hallonia/spike/paper/CompanionPack.java) | A player-style inventory: four rows of pack, one row of worn and held items that the body shows |
 | [Skins.java](src/main/java/dev/hallonia/spike/paper/Skins.java) | Built-in skin, copy of a player's skin, or lookup by name |
 | [ShieldArm.java](src/main/java/dev/hallonia/spike/paper/ShieldArm.java) | Raises and lowers the off-hand shield through the item-use call |
@@ -536,7 +608,7 @@ The cases to check by hand, with steps, expected results and the result from eac
 | [Pickup.java](src/main/java/dev/hallonia/spike/paper/Pickup.java) | Picks up what lies within a player's pickup range |
 | [Tree.java](src/main/java/dev/hallonia/spike/paper/Tree.java), [GatherWood.java](src/main/java/dev/hallonia/spike/paper/GatherWood.java), [Crops.java](src/main/java/dev/hallonia/spike/paper/Crops.java), [HarvestCrops.java](src/main/java/dev/hallonia/spike/paper/HarvestCrops.java), [WorkArea.java](src/main/java/dev/hallonia/spike/paper/WorkArea.java) | What a tree and a ripe crop are, the two gathering errands, and how far from its owner a companion works |
 | [HungerCommand.java](src/main/java/dev/hallonia/spike/paper/HungerCommand.java), [CraftCommand.java](src/main/java/dev/hallonia/spike/paper/CraftCommand.java), [SmeltCommand.java](src/main/java/dev/hallonia/spike/paper/SmeltCommand.java), [GatherCommand.java](src/main/java/dev/hallonia/spike/paper/GatherCommand.java) | The `/companion hunger`, `craft`, `smelt` and `gather` commands |
-| [HungerChecks.java](src/headless/java/dev/hallonia/spike/paper/HungerChecks.java), [CraftChecks.java](src/headless/java/dev/hallonia/spike/paper/CraftChecks.java), [GatherChecks.java](src/headless/java/dev/hallonia/spike/paper/GatherChecks.java), [TriageChecks.java](src/headless/java/dev/hallonia/spike/paper/TriageChecks.java) | The headless checks for the three behaviours, and for a second order and the backlog |
+| [HungerChecks.java](src/headless/java/dev/hallonia/spike/paper/HungerChecks.java), [CraftChecks.java](src/headless/java/dev/hallonia/spike/paper/CraftChecks.java), [GatherChecks.java](src/headless/java/dev/hallonia/spike/paper/GatherChecks.java), [TriageChecks.java](src/headless/java/dev/hallonia/spike/paper/TriageChecks.java), [WayRoundChecks.java](src/headless/java/dev/hallonia/spike/paper/WayRoundChecks.java) | The headless checks for the three behaviours, for a second order and the backlog, and for going round |
 
 The body is spawned as "not persistent", so it is never saved with the world, and it is removed when its owner leaves or the plugin stops.
 
@@ -564,7 +636,7 @@ To collect them into one table, from the repository root:
 python spikes/platform_notes.py spikes/body-paper/src spikes/body-paper/core/src spikes/body-neoforge/src > platform-notes.md
 ```
 
-It also reports any topic that has a note for only one platform. On 2026-12-03: 27 topics, 54 notes, none one-sided. On 2026-12-04, with the V2 behaviours: 58 topics, 115 notes, none one-sided. With the review fixes: 60 topics, 119 notes, none one-sided. With the structure fixes: 61 topics, 121 notes, none one-sided. With the triage and the backlog: 65 topics, 129 notes, none one-sided. The script now exits 1 on a malformed tag or a one-sided topic, and CI runs it.
+It also reports any topic that has a note for only one platform. On 2026-12-03: 27 topics, 54 notes, none one-sided. On 2026-12-04, with the V2 behaviours: 58 topics, 115 notes, none one-sided. With the review fixes: 60 topics, 119 notes, none one-sided. With the structure fixes: 61 topics, 121 notes, none one-sided. With the triage and the backlog: 65 topics, 129 notes, none one-sided. With going round: 67 topics, 133 notes, none one-sided. The script now exits 1 on a malformed tag or a one-sided topic, and CI runs it.
 
 ## Still to do
 
@@ -580,7 +652,9 @@ It also reports any topic that has a note for only one platform. On 2026-12-03: 
 | The V2 behaviours seen in a client | 127 cases, none run: [hunger](../../docs/manualTest_companionHunger.md) (42), [crafting](../../docs/manualTest_companionCrafting.md) (46), [gathering](../../docs/manualTest_companionGathering.md) (39). The request screen under real clicks comes first (REQ-04, REQ-07). |
 | The V2 choices | 43 choices made where the owner had not said: [proposal section 4.3](../../docs/v1-companion-proposal.md#43-v2-as-built-choices-for-the-owner-to-confirm) |
 | Drops on a ledge, a roof or a leaf out of reach | Left lying and reported. Getting them needs block placing. |
-| Logs above reach, and trees behind something | Needs block placing and route-finding (proposal 6.7) |
+| Logs above reach, and trees behind something | Needs block placing, and route-finding on the walk to work (proposal 6.7). Following has a way-finder since this change ([Going round](#going-round)); walks to work do not use it yet. |
+| Going round on the walks to work, to a fight and to bed | Way-finding for `closeIn` changed what `gather_logs_before_other_drops` found (an oak sapling left lying). The cause was not looked into: where the sapling lay was not logged. |
+| Going round, seen in a client | Cases MOV-11 to MOV-13 in the [body test plan](../../docs/manualTest_companionBody.md). Opening doors and gates, and keeping off fields, are product decisions not yet made. |
 | A leash for crafting and smelting | It stays at the furnace if its owner walks off. Ending a smelt early leaves the items in the furnace. |
 | Block changes in the owner's name | A product decision: protection plugins see a mannequin today (finding 15) |
 | The V2 behaviours on NeoForge | Nothing built. The rule classes with no Bukkit imports move as they are; every difference is tagged. Not free there: the select-trade packet raises no event, and a furnace's burn time is private. |

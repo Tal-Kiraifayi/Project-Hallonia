@@ -11,6 +11,8 @@ What a person has to check by joining a server with an unmodded Minecraft client
 
 Latest build with results from a person: `b2de009`. Current build: `7e4e5b3`, not yet run by a person. Since `1a2a877` one thing changed in the code: the companion reaches its owner through a small interface, so that six new headless checks can run the whole companion with a stand-in owner. No behaviour change is intended, and headless run 12 passed 45 of 49 (the 4 known gaps). Cases those checks back say so in their notes; a headless pass shows what the server does and does not change a case's result, which still needs a person. It holds everything since `b2de009`: the three fixes in `360227a`, the shield and food in `9a361f8`, and sleep, slime damage and the safer return in `1a2a877`.
 
+This change fixes issue 5: following, the companion goes round a fence, a wall or a closed gate instead of jumping at it, and says once when it finds no way. Three new cases, MOV-11 to MOV-13, are for a person to see it; nobody has yet. MOV-01, MOV-03, MOV-05 and MOV-06 touch the same steering and are worth a rerun with them.
+
 | Result | Cases |
 |---|---|
 | Pass | 17 |
@@ -18,9 +20,9 @@ Latest build with results from a person: `b2de009`. Current build: `7e4e5b3`, no
 | Fail, open | 0 |
 | Fixed, needs retest | 5 |
 | Known gap | 1 |
-| Not run | 43 |
+| Not run | 46 |
 | Retired | 5 |
-| **Total** | **78** |
+| **Total** | **81** |
 
 ## How to keep this file
 
@@ -91,12 +93,15 @@ Screenshots show the tester's player name, so they stay on the tester's machine 
 | MOV-02 | Legs and arms | Watch it walk (`F5`), then stop | Legs and arms swing while it moves and are still when it stops | B-02 | Pass | b2de009 | On screenshots only: a leg forward mid-stride in three consecutive shots, legs together when standing. |
 | MOV-03 | Smoothness | Walk and sprint with it behind you for a minute | No stutter, sliding or snapping back | B-06 | Not run | | The case that decides the Paper walking route. Needs eyes or a recording, not a screenshot. |
 | MOV-04 | Faces you | Circle it while it stands | Head and body turn to keep facing you | | Partial | b2de009 | Faced the tester in every screenshot. Circling not tried. |
-| MOV-05 | Step up | Lead it over a one-block step | It hops up without stopping for long | B-05 | Not run | | |
+| MOV-05 | Step up | Lead it over a one-block step | It hops up without stopping for long | B-05 | Not run | | Since this change it jumps only a step it can clear; anything taller it goes round (MOV-11). Backed by `follow_jumps_a_step`. |
 | MOV-06 | Sprint to catch up | Sprint until you are more than 8 blocks ahead | It speeds up | B-05 | Not run | | |
 | MOV-07 | Brought to you | Fly or ride more than 24 blocks away | It appears beside you | B-05 | Not run | | |
 | MOV-08 | Doors | Walk through an open door into a house and out | It follows in and out | B-05 | Pass | b2de009 | |
 | MOV-09 | Water | Lead it across water two blocks deep | It stays afloat and keeps following | B-05 | Not run | | |
 | MOV-10 | Orders | `/companion hold`, walk away; `/companion follow`; `/companion come` | It stays; it follows again; it appears beside you | B-05 | Not run | | |
+| MOV-11 | Round a fence | With Ranger beside you outside a fenced yard that is open on another side (the owner's own case: from the side of the house, round the fenced front and in), walk round the fence and in at the opening, and stand 3 to 4 blocks from it with the fence between you. Then do it again, walking on inside the yard while it is on its way | It walks round the fence, by the way you took or another open one, and stops about 3 blocks from you. It never hops at the fence. No chat line | B-05 | Not run | | Issue 5, seen in play on `bb5fa51`; this is the case for that fault. New in this change. Backed by `follow_round_fenced_yard` and `follow_round_moving_owner`. Watch whether it walks across crops on the way: nothing stops it yet. |
+| MOV-12 | No way | Shut Ranger in: fence it round, or walk into a pen and close the gate behind you, and walk 6 to 20 blocks off. Wait 10 seconds, walk 3 blocks more. Then open a way: break a fence or open the gate | It stands still facing you and does not hop. Within a second one chat line: "Ranger cannot find a way to you. It waits here." Nothing more while you wait or move. Once there is a way it comes, within about 2 seconds. The server log has one `no way to its owner` line saying where it stands | B-05 | Not run | | New in this change. Backed by `follow_no_way_waits`. It opens no gate or door itself. Further than 24 blocks it is brought to you, as before (MOV-07). |
+| MOV-13 | Gates | Stand in a fenced pen with a closed gate on Ranger's side and an open gate on the far side | It goes round to the open gate and in. It does not open the closed gate, and does not hop at it for long | B-05 | Not run | | New in this change. Backed by `follow_open_gate_not_closed`. It walks into the closed gate first, as into any fence, until it makes no headway. |
 
 ### Pose
 
@@ -216,7 +221,7 @@ The V2 plans: [hunger](manualTest_companionHunger.md) (42 cases), [crafting and 
 | 2 | Slimes, and by the same game code the other cube mobs, chase a companion but cannot damage it. Their contact damage applies only to players and iron golems (read from the 26.3 game jar). | CMB-12 | b2de009 | Changed in 1a2a877 for slimes, needs retest: a touching slime now makes its own attack. Magma cubes use the same rule and are unchecked. |
 | 3 | A companion's shield never wears down, and an axe does not knock it aside. The game does both for players only (read from the game code, not seen by a person). | SHD-08 | 9a361f8 | Open. Hallonia would have to add both. A product decision: should a companion's gear wear out? |
 | 4 | Beside an owner who is in the air, the companion is put in the air too, falls, and after dying is put back in the same place 5 seconds later. On joining a world where the owner was hovering 11 blocks up it fell and took 7.0 damage. While the owner flew at 40 to 90 blocks up it died 17 times in 2 minutes 8 seconds. Telling it to hold did not help: it is the return after death that places it. The same family as issue 1. See [player heuristics](player-heuristics.md), M6. | SES-05 | `29e5c8f` | Fixed in `d7a187d`, needs retest: every placement of the body goes through one rule that only uses ground it can stand on. |
-| 5 | Following, the companion walks straight at its owner and jumps when it makes no headway. It does not look for a way round. The owner, 2026-12-05, on the played world, in survival: "When I am at the side of the house and run around the fenced front in to the house, the ranger character is stuck because it is trying to hop the fence rather than run around the fence like I did." In the owner's screenshots it stands outside the yard at the corner where the fence meets the house wall, jumping at a fence it cannot clear (a fence stops anything that jumps one block), while the owner stands inside, 3 to 4 blocks away. The server log has no line about it: it does not say it is stuck ([player heuristics](player-heuristics.md), M7 and M4). It only reaches its owner again when they are more than 24 blocks away and it is brought to them. Read from the code: `FollowSteering` steers by direction only. The same steering walks it to a tree, a field, a table or a furnace, where it gives up after 200 ticks. | MOV-05, MOV-08 | `bb5fa51` | Open. |
+| 5 | Following, the companion walks straight at its owner and jumps when it makes no headway. It does not look for a way round. The owner, 2026-12-05, on the played world, in survival: "When I am at the side of the house and run around the fenced front in to the house, the ranger character is stuck because it is trying to hop the fence rather than run around the fence like I did." In the owner's screenshots it stands outside the yard at the corner where the fence meets the house wall, jumping at a fence it cannot clear (a fence stops anything that jumps one block), while the owner stands inside, 3 to 4 blocks away. The server log has no line about it: it does not say it is stuck ([player heuristics](player-heuristics.md), M7 and M4). It only reaches its owner again when they are more than 24 blocks away and it is brought to them. Read from the code: `FollowSteering` steers by direction only. The same steering walks it to a tree, a field, a table or a furnace, where it gives up after 200 ticks. | MOV-05, MOV-08, MOV-11 | `bb5fa51` | Fixed in this change, needs retest. Following now goes round what it cannot cross and says once when it finds no way (MOV-11 to MOV-13). Walking to work, to a fight and to bed still walks straight and jumps when blocked: way-finding there changed a gathering check, so it was left out. |
 
 Fixed and waiting for a retest:
 
@@ -227,6 +232,7 @@ Fixed and waiting for a retest:
 | Gear only showed from one exact unmarked slot each | PCK-06, PCK-03 | b2de009 | 360227a |
 | It returned into the fight that killed it | CMB-10 | 8dbe890 | 1a2a877 |
 | Slimes could not hurt it | CMB-12 | b2de009 | 1a2a877 |
+| Following, it hopped at a fence instead of going round (issue 5) | MOV-11 | `bb5fa51` | This change |
 | On normal difficulty, night spawns killed the tester before anything could be looked at | DIF-01, DIF-02 | 8dbe890 | b2de009, retested and passing |
 
 Found by the headless checks, and worked around:
