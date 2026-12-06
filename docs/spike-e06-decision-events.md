@@ -1,0 +1,181 @@
+# Spike E-06: which events need a decision, and at which tier
+
+Status: **Accepted**, 2026-12-06. Owner, 2026-12-06: "Accept all as proposed", answering the eight decisions in section 8. Backlog item [#22](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/22).
+
+## 1. Question
+
+Requirement `E-06` (Open): "Which events trigger a decision, and the order list for each mode, need spikes." The [AI decision design](ai-decision-design.md), section 7, reframed it: for each event, decide whether **tier 0** (game code), **tier 1** (a row in a decision table) or **escalation** handles it. The output is the first tier 1 table.
+
+The order list per mode is the other half of `E-06`. This spike records what exists and where the documents disagree (section 6); choosing the list is the owner's.
+
+## 2. Method
+
+Two read-only inventories, each checked against the files before use:
+
+- **Documents:** the requirements, the V1 proposal, the player heuristics and the AI decision design. No document defines a list of events. `E-03` gives four examples ("path blocked, bot badly hurt, goal finished, a set time passed"); every other event below is a situation a document mentions in another context.
+- **Code:** the Paper spike, which runs every behaviour without an AI today. Its stop, give-up and notice points are the candidate escalation points.
+
+Each event was placed with this rule, applied in order, first match wins:
+
+| # | Question | Yes |
+|---|---|---|
+| 1 | Must it be handled within a second for safety, or is it an invariant (ownership, points, link, a late reply)? | Tier 0 |
+| 2 | Is the answer known from inputs the game already has, so the owner could write it as a rule? | Tier 1 |
+| 3 | Does it need the goal, the owner's intent, or judgement over a situation no rule foresaw? | Escalate: tier 2 for a bounded output (a chat line), else tier 3 |
+| 4 | None of the above | Escalate (no-match row) |
+
+## 3. Finding: the first tier 1 table already exists
+
+`core/Triage` ([Triage.java](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/Triage.java)) is a tier 1 decision table in all but name. Verified 2026-12-06:
+
+- **Inputs:** an order word, mapped to an Eisenhower quadrant (follow and hold are Do; gather, craft and smelt are Schedule), and the job in hand (none, tidy, mid-unit).
+- **Hit policy:** first match wins (DMN hit policy *First*).
+- **No match:** `ASK_OWNER`: "do nothing, and tell the owner it does not know how to weigh that order". That is functional escalation.
+- **Tests:** unit-tested in `core`, so CI runs them ([decision 3](decisions/0003-server-checks-stay-out-of-ci.md)).
+
+Two rules sit beside the table in [Workload.java](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Workload.java) as plain code: the owner walking more than 16 blocks away mid-unit, and the backlog being full (8 jobs). Both are tier 1 rules in shape.
+
+**Consequence:** the spike does not need a new mechanism. It extends the same pattern from one event (a new order) to the others. **Adopt** DMN decision tables with hit policy First, as Triage already does.
+
+## 4. Event catalogue
+
+"Today" is what the Paper spike does, with no AI. Modes: the table applies to Minion and Cohort, which share one order list (V1 proposal 6.5). Auto is a real player whose every decision is its own reasoning (`A-07`), so none of this applies to it.
+
+### 4.1 Tier 0: game code, never asked
+
+| Event | Source | Today | Reason |
+|---|---|---|---|
+| A mob within 10 blocks targets the bot or its owner (owner within 16) | `B-05`; proposal 6.3 | Fights; pauses the errand, wakes it, stops a meal | Safety, within a tick |
+| Damage, shield block | `B-05` | Shield rule, damage logged | Safety |
+| Hungry or hurt with food in the pack | Proposal decisions 8 and 11; H1 | Eats, golden apple at half health or less | Known rule, every tick |
+| Starvation, healing | Proposal decision 11 | The game's own hunger rule ([decision 4](decisions/0004-mechanics-fidelity-by-what-a-player-sees.md)) | Mechanics, not a choice |
+| Owner sleeps in a bed (order follow) | Proposal decision 10; D2 | Sleeps beside the owner | Known rule |
+| Pose (fighting, owner sneaking, resting) | Proposal decisions 7 and 9 | Posture | Owner, 2026-12-03: "poses should be driven by game ai" |
+| Step blocked, stuck, no route yet | M4, M7 | Way round, A* search, back-off 40 to 400 ticks | Movement, within a tick |
+| Body unloaded with its chunk | Architecture 2.1 | Waits where it stood | Engine state, nothing to decide |
+| Bot dies | Proposal 10.10 (Open) | Forgets the job and backlog; returns home after 5 seconds once safe | Safety; where it returns is Open (section 8) |
+| Owner joins or logs out | `O-05`, `O-06` (Confirmed) | Arrives; leaves | Confirmed invariant |
+| Reply arrives after a newer order | `E-05` | Not built | Invariant: discarded |
+| Points limit, mode lock, link code invalid, sixth session | `PT-05` to `PT-09`, `X-04` | Not built | Invariants, server side (`PT-13`); never the AI's |
+| AI app closed, allowance used up, tool call not approved | `X-04`, `B-05` | Not built | No AI to ask: graceful degradation, the bot keeps its last order. Proposal 10.5 still asks "or leaves?" |
+
+### 4.2 Tier 1: a row in a table
+
+| Event | Source | Today | Reason |
+|---|---|---|---|
+| A new order while a job is in hand | X5 (Owner); heuristics section 8 | **Built:** Triage | Known inputs, the owner's matrix |
+| Owner more than 16 blocks away mid-unit | X4, X5 | **Built**, beside the table: sets the job aside | Known rule, owner's: "walking away is not an order, but it is the owner's to make" |
+| Backlog full (8 jobs) | Heuristics section 8 | **Built**, beside the table: refuses or stops for good | Known rule |
+| Errand ended, something waiting | X5 | **Built:** next errand, else oldest waiting job near the owner | Known rule |
+| Pack full | G14 | **Built:** gathering stops, tally told | Known rule |
+| Pack nearly full | K4 | Not built | Known rule: tell once |
+| Tool nearly worn | K2 | Not built | Known rule: stop short, set the job aside, tell |
+| Bot badly hurt, no food, owner near | `E-03`; H3 | Not built | Known rule: retreat to the owner, say it is hurt |
+| A tree has a fixture on it, or is 7 logs or taller | T1, T7, L2 (Owner) | **Built:** left standing, told | Known rule |
+
+### 4.3 Escalate
+
+| Event | Source | Today | Reason |
+|---|---|---|---|
+| Goal finished, no next goal named | `E-03` | Idles or follows | Choosing the next goal is the AI's (`E-02`) |
+| No way to the owner after the longest back-off | `E-03` ("path blocked"); M7 | Waits and re-looks, told once | Another goal, or waiting, needs intent |
+| Bot badly hurt, no food, owner far | `E-03`; H3 | Not built | No safe known answer |
+| A set time passed with no event | `E-03` | Not built | Lets the AI review its plan; interval Open |
+| Owner request typed in game | `E-03`; proposal 5.2 | Commands go straight to Triage | In AI-driven modes the request is the AI's to interpret into an order (`E-01`) |
+| Something that may be built or used by someone (unclear) | L2, L7, T3 (Owner) | Fixtures only | Owner: in a nuanced case, ask "are you sure we should do this?" |
+| An order word no row knows | Triage no-match | `ASK_OWNER` | Functional escalation |
+
+### 4.4 Open: the owner's call before any tier
+
+| Event | Source | Why Open |
+|---|---|---|
+| Night: home by dusk, or stay out when told | Heuristics section 9; C6, D3 | Marked Open by the owner's heuristics |
+| A villager or pet is attacked | C3; heuristics section 9 | "Decide whom it defends. Today: itself and its owner only" |
+| Where and when a bot returns after death | Proposal 10.10 | Open; the demo placeholder is the owner's home |
+| AI app closed mid-play: keep the last order, or leave | Proposal 10.5 | Open in the proposal, recommended "keep" |
+
+## 5. The first tier 1 table: companion events
+
+Accepted, 2026-12-06. Hit policy **First**. Rows marked Built exist in the spike today, partly as code beside Triage; Proposed rows are new. Numbers are early values for settings (`PT-11`); limits not yet measured are marked **deferred**, as requirements section 11 asks.
+
+**Escalation target** (the last column's "escalate"): the AI, as an event through the wait tool, when an AI session drives the bot; the owner, in chat, when none does (commands only, AI app closed, allowance gone). Today's `ASK_OWNER` is the second case.
+
+| # | Event | Condition | Decision | Owner told | Status |
+|---|---|---|---|---|---|
+| 1 | New order | Any | Use the triage table (Triage) | As Triage says | Built |
+| 2 | Owner more than 16 blocks away | Job mid-unit, backlog has room | Set the job aside, wait | Yes | Built |
+| 3 | Owner more than 16 blocks away | Job mid-unit, backlog full | Stop the job for good | Yes, with the tally | Built |
+| 4 | Errand ended | A next errand waits | Start it | No | Built |
+| 5 | Errand ended | A waiting job lies within 16 blocks of the owner, working off the backlog | Take up the oldest | Yes | Built |
+| 6 | Errand ended | Nothing waits | Escalate: "goal finished" | — | Proposed |
+| 7 | Pack full | Gathering | Stop, report the tally | Yes | Built |
+| 8 | Pack nearly full | Gathering; free slots at or below a limit (deferred) | Carry on | Once | Proposed |
+| 9 | Tool nearly worn | Durability at or below a limit (deferred) | Set the job aside | Yes | Proposed |
+| 10 | Bot badly hurt | Health at or below a limit (deferred), no food in the pack, owner within 16 blocks | Stop the job, return to the owner | Yes: it is hurt | Proposed |
+| 11 | Bot badly hurt | Health at or below the limit, no food, owner beyond 16 blocks | Escalate: "badly hurt" | — | Proposed |
+| 12 | No way to the owner | Back-off at its longest (400 ticks) | Keep waiting; escalate: "path blocked" | Once (built) | Proposed |
+| 13 | Time passed | No event for an interval (deferred) | Escalate: "timer" | — | Proposed |
+| 14 | Any | No row matches | Escalate | — | Proposed; today `ASK_OWNER` for orders only |
+
+Rules that keep the table honest:
+
+- Every row ships with a unit test in `core` in the same change (design section 3); row 14 has its own test.
+- Tier 0 handles safety first: a fight or a meal interrupts before the table is consulted.
+- A row that changes policy (for example, rows 9 and 10) is a normal change: the owner decides.
+
+## 6. Order list per mode: what exists
+
+| Source | List | Status |
+|---|---|---|
+| Proposal 5.2 and 11 (`E-01`, `E-06`) | `FOLLOW`, `HOLD`, `GUARD_HERE`, `NO_CHANGE` | Proposed |
+| Proposal 6.5 | The same list for Minion and Cohort | Proposed |
+| `A-07` | Auto has no order list: "a sustained reasoning conversation, not single orders" | Proposed |
+| The Paper spike's commands | follow, hold, come, gather, craft, smelt, backlog, resume, drop (plus demo-only commands) | Built |
+| Proposal 6.3 | A typed command and an AI order take one path | Proposed |
+
+The disagreements:
+
+1. The spike's errand words (gather, craft, smelt) and backlog words are in no document's AI order list.
+2. `GUARD_HERE` is in the list, but guard is Open for V1 (proposal 10.9) and nothing defines it.
+3. Following is automatic (decision 9, Confirmed), yet `FOLLOW` is an order. In the spike, follow means "come back to me and set the job aside", which is still needed.
+
+## 7. Documents that disagree (found on the way)
+
+Outside this spike's question; listed so they are not lost.
+
+| Where | What |
+|---|---|
+| Requirements, note at the top | Says owner decisions 14 to 21 are in the proposal's section 11. They are in its section 2; section 11 is "Effect on the requirements". |
+| Proposal 6.7 | Proposes a teleport when 12 blocks behind. The owner ruled it out (M8, 2026-12-05: "Ranger should not be teleporting to me"). |
+| Proposal G13 | "Stops at once and leaves any drop." Heuristics X4 and X5 now finish the unit first. |
+| Proposal, definition of done item 9 | Says "as decided (section 10, decision 5)", which is still Open. |
+
+## 8. Decisions for the owner
+
+All eight accepted as proposed. Owner, 2026-12-06: "Accept all as proposed". Follow-up items are named beside each.
+
+1. **Tiers:** the placement in section 4. Accepted.
+2. **Escalation target:** the AI when one drives the bot, else the owner (section 5). Accepted.
+3. **The table:** section 5 is the first tier 1 table, with the deferred limits held in settings until testing sets them. Accepted. The Proposed rows are built in the epic that owns them.
+4. **Triage and Workload:** fold Workload's two side rules into the table as rows 2 and 3. Accepted: [#38](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/38), test [#39](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/39).
+5. **Order list:** the AI's order list is the typed command words (one path, proposal 6.3), the same for Minion and Cohort, with `NO_CHANGE` added and `GUARD_HERE` left out until guard is defined. Accepted. Auto has none (`A-07`).
+6. **`FOLLOW`:** means "come back and set the job aside", since following itself is automatic. Accepted.
+7. **Section 4.4:** night, defending others, return after death, and AI app closed each get the owner's ruling, or a spike of their own. Accepted: [#40](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/40).
+8. **Section 7:** fix the four document disagreements as one documentation task. Accepted: [#41](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/41).
+
+## 9. Done when (from #22)
+
+- [x] Every event in scope has a tier or escalation, with the reason (section 4)
+- [x] The table ends in escalation for cases it does not cover (section 5, row 14)
+- [x] The owner has reviewed the result (confirm via human in the loop): accepted 2026-12-06
+
+## Standards alignment
+
+| Element | Standard and term | Disposition | Reason |
+|---|---|---|---|
+| The table | DMN decision table, hit policy First | Adopt | Already the form of Triage |
+| Orders by urgency and importance | Eisenhower matrix | Adopt | The owner's (heuristics section 8) |
+| No-match row, escalation target | ITIL functional escalation | Adapt | The target depends on whether an AI drives the bot |
+| AI absent | Graceful degradation (Circuit Breaker) | Adopt | `X-04`: the bot keeps its last order |
+| Limits | Requirements section 11: limits deferred, early numbers in settings | Adopt | Health, durability, pack and timer limits |
+| Placement rule (section 2) | Tiered decision model, AI decision design section 2 | Adopt | — |
