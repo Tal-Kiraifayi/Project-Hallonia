@@ -2,7 +2,7 @@
 
 Where Hallonia's bot decisions live, and how that logic is curated instead of left in prompts.
 
-Status: **Proposed**, 2026-12-04. This is a direction for the epic behind `A-06` ("more advanced logic and heuristic thought chains"). It changes no Confirmed requirement and settles no spike. Requirement IDs point to [hallonia-refined-requirements.md](hallonia-refined-requirements.md).
+Status: **Proposed**, 2026-12-04; brought up to date with `main` on 2026-12-05 (CI, decisions 3 and 4, the spike's standards alignment). This is a direction for the epic behind `A-06` ("more advanced logic and heuristic thought chains"). It changes no Confirmed requirement and settles no spike. Requirement IDs point to [hallonia-refined-requirements.md](hallonia-refined-requirements.md).
 
 Method: **comply or explain.** Every element uses an established standard and its terms. Each one is marked **Adopt** (used as it is), **Adapt** (tailored, with the reason) or **Deviate** (replaced because the standard is unacceptable here, with the reason and a decision record). Section 4 is the full alignment table.
 
@@ -27,6 +27,8 @@ As written, the AI loop sends the AI a snapshot on each event and lets its instr
 | Change authority | The owner | Starting bots and spending points (`PT-05`); approving rule changes that alter policy | Confirmed for points; Proposed for rules |
 
 Invariants stay at tiers 0 and 1 on the server, never in instructions (`PT-13`, `T-02`).
+
+How closely tier 0 copies the game's own rules is settled by [decision 4](decisions/0004-mechanics-fidelity-by-what-a-player-sees.md): what the game supplies first, then an equivalent effect, and a player's rule only where a watcher would notice or fairness needs it.
 
 ### Example tier 1 table
 
@@ -55,17 +57,16 @@ Vanilla Minecraft ships its own behaviour system (brain, activities, behaviours,
 | Record | Event record | Each tier 2 and 3 decision is logged: event, snapshot reference, decision, outcome, provider and model. Where the log lives is Open. |
 | Analyze | Problem management, trend analysis | Per build, recurring escalations with the same answer become problems |
 | Document | Known error and workaround | The answer is written as a candidate tier 1 row |
-| Change | Change enablement | A row inside pre-approved bounds is a **standard change**. A row that alters policy or an invariant is a **normal change**; the owner is the change authority. Each row ships with a headless check (`Check`) in the same change. |
+| Change | Change enablement | A row inside pre-approved bounds is a **standard change**. A row that alters policy or an invariant is a **normal change**; the owner is the change authority. Each row ships with a unit test in `core` in the same change, so CI runs it ([decision 3](decisions/0003-server-checks-stay-out-of-ci.md) keeps server checks out of CI), plus a headless check (`Check`) where the row needs a running server. |
 | Retire | Problem management | A row that owners override, or that causes incidents, is withdrawn back to escalation, with the reason |
 | Improve | Continual improvement | Track the shift-left rate per build. If it is flat, curation is not happening. |
 
 ## 4. Standards alignment
 
+This table covers the AI decision design. The spike code's own elements (the core and its adapters, the stand-in owner as a Fake, errands as Strategy) are in [standards-alignment.md](standards-alignment.md) and are not repeated here.
+
 | Hallonia element | Standard and term | Disposition | Reason |
 |---|---|---|---|
-| Shared core with Paper and NeoForge adapters (`G-02`); `Owner` with `PlayerOwner` | Ports and Adapters (Clean Architecture) | Adopt | — |
-| `StandInOwner` in headless checks | Fake (xUnit test patterns) | Adopt | — |
-| Errand paused by fight, meal or sleep | Strategy (GoF), chosen by priority like a behaviour-tree selector | Adapt | One errand at a time with pause and resume; a full behaviour tree is not needed yet |
 | Behaviour code in the spike | Vanilla Minecraft brain | Deviate, pending a spike | Section 2: the vanilla brain needs reflection or an access transformer |
 | Fixed order list (`E-01`) exposed as tools (`T-01`) | Command (GoF); MCP tools | Adopt | — |
 | Local bridge (`T-03`) | [Ambassador](https://learn.microsoft.com/azure/architecture/patterns/ambassador) | Adopt | — |
@@ -98,18 +99,18 @@ Scale: the [MLOps maturity model](https://learn.microsoft.com/azure/architecture
 | 3 | Automated deployment | Thresholds for escalation rate, override rate, evaluation score and token cost defined and monitored |
 | 4 | Automated operations | Threshold breaches open problem records automatically. A policy-changing row is still a normal change needing the owner (a recorded Deviate from MLOps level 4) |
 
-### Baseline, 2026-12-04 (Verified from the repository)
+### Baseline, 2026-12-05 (Verified from the repository)
 
 | Area | Level | Evidence |
 |---|---|---|
-| Code and builds | 1, partly | Code is in git. Builds run by hand; there is no CI pipeline in the repository. |
-| Tier 0 tests | 1, partly | Headless checks exist for each behaviour (`Check`, `StandInOwner`), but are run by hand. |
+| Code and builds | 1 | Code is in git. CI (`.github/workflows/checks.yml`) builds the Paper spike and runs the script tests on every pull request and every push to `main`. The NeoForge spike is built by hand. |
+| Tier 0 tests | 1, partly | Unit tests of `core` run in CI. The headless checks (`Check`, `StandInOwner`) run on a workstation, by [decision 3](decisions/0003-server-checks-stay-out-of-ci.md). |
 | Decision logic | 0 | No AI loop yet; every decision is tier 0 game code. No tier 1 tables. |
 | Decision log and curation | 0 | Not started. |
 | Evaluation of model output | 0 | Not started. Manual test plans cover game behaviour, not AI decisions. |
 | Token and quota monitoring | 0 | Not measured (proposal section 8.1). |
 
-Target: level 2 in every area by the V1 release, with CI as the first step because every later level depends on it. Proposed, for the owner's decision.
+Target: level 2 in every area by the V1 release, CI now exists; the next step is putting tier 1 tables in `core`, so their tests run in it. Proposed, for the owner's decision.
 
 ## 6. Operational standards
 
@@ -142,7 +143,7 @@ For the owner's decision. Nothing here is changed in the requirements yet.
 | Spike: build tier 0 on the vanilla brain (Adopt), or keep the spike's own code (Deviate, with a decision record). | New spike |
 | Evaluate RFC 8628 for the link code before a custom pairing flow is designed. | New spike |
 | Measures: shift-left rate; escalation rate per build; tokens per completed goal. | Open, unmeasured |
-| Add a CI pipeline that builds both platforms and runs the headless checks. Prerequisite for maturity level 2. | New task |
+| Extend CI to build the NeoForge spike. Server checks stay out of CI by decision 3, so tier 1 rows are tested in `core`. | New task |
 | Close the section 6 gaps marked Open; each becomes a task with its test, in the epic that owns it. | Planning |
 
 ## 8. Risks
