@@ -4,10 +4,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -38,6 +41,65 @@ class McpProtocolTest {
             request.put("params", params);
         }
         return request;
+    }
+
+    /** JSON-RPC 2.0, section 4: a request that is not JSON-RPC 2.0 is an invalid request, and no tool runs. */
+    @Test
+    void aRequestWhoseJsonrpcIsNot20IsAnInvalidRequestAndNoToolRuns() {
+        AtomicInteger calls = new AtomicInteger();
+        List<Tool> counting = List.of(new Tool("wait_for_event", () -> {
+            calls.incrementAndGet();
+            return Map.of("nothing_yet", true, "companion", "none");
+        }), TOOLS.get(1));
+        McpProtocol strict = new McpProtocol(counting, ToolEntries.served(FILE, counting), "0.0.1+test", value -> "JSON " + value,
+                lines::add);
+        Map<String, Object> wrong = request(11L, "tools/call", Map.of("name", "wait_for_event", "arguments", Map.of()));
+        wrong.put("jsonrpc", "1.0");
+        RpcReply reply = strict.handle(wrong);
+        assertEquals(400, reply.status());
+        assertEquals(Map.of("code", -32600, "message", "Invalid Request"), reply.body().get("error"));
+        wrong.remove("jsonrpc");
+        assertEquals(Map.of("code", -32600, "message", "Invalid Request"), strict.handle(wrong).body().get("error"));
+        assertEquals(0, calls.get(), "a tool ran for a request that is not JSON-RPC 2.0");
+    }
+
+    /**
+     * MCP 2025-11-25, base protocol: a request's id is a string or an integer, and not null. Any other id is an invalid
+     * request, answered with no id as JSON-RPC 2.0, section 5, asks when the id cannot be read; no tool runs.
+     */
+    @Test
+    void aRequestWhoseIdIsNotTextOrAWholeNumberIsAnInvalidRequestAndNoToolRuns() {
+        AtomicInteger calls = new AtomicInteger();
+        List<Tool> counting = List.of(new Tool("wait_for_event", () -> {
+            calls.incrementAndGet();
+            return Map.of("nothing_yet", true, "companion", "none");
+        }), TOOLS.get(1));
+        McpProtocol strict = new McpProtocol(counting, ToolEntries.served(FILE, counting), "0.0.1+test", value -> "JSON " + value,
+                lines::add);
+        List<Object> wrongIds = new ArrayList<>(Arrays.asList(null, Map.of("a", 1L), List.of(1L), true, 1.5));
+        for (Object id : wrongIds) {
+            RpcReply reply = strict.handle(request(id, "tools/call", Map.of("name", "wait_for_event", "arguments", Map.of())));
+            assertEquals(400, reply.status(), "id " + id);
+            assertEquals(Map.of("code", -32600, "message", "Invalid Request"), reply.body().get("error"), "id " + id);
+            assertNull(reply.body().get("id"), "id " + id);
+        }
+        assertEquals(0, calls.get(), "a tool ran for a request whose id is not text or a whole number");
+    }
+
+    @Test
+    void textAndWholeNumberIdsAreAnsweredWithTheSameId() {
+        for (Object id : List.of("abc", 7L, 7, new BigInteger("9223372036854775809"))) {
+            Map<String, Object> body = protocol.handle(request(id, "ping", null)).body();
+            assertEquals(id, body.get("id"));
+            assertEquals(Map.of(), body.get("result"));
+        }
+    }
+
+    @Test
+    void aNotificationWhoseJsonrpcIsNot20GetsNoAnswerAndRunsNothing() {
+        RpcReply reply = protocol.handle(Map.of("jsonrpc", "1.0", "method", "notifications/initialized"));
+        assertEquals(202, reply.status());
+        assertNull(reply.body());
     }
 
     @Test

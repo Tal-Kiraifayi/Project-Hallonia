@@ -30,6 +30,8 @@ repositories {
 
 // The AI loop's tool list: one data file at the repository root, the source of the words the AI is shown.
 val toolList = layout.projectDirectory.file("../../ai/loop-tools.json")
+// The evaluation set (S0.2.6), whose snapshots the adapter's tests compare with the snapshot's wire form.
+val evaluationSet = layout.projectDirectory.file("../../ai/evaluation/set.json")
 
 evaluationDependsOn(":core")
 val coreClasses = project(":core").the<SourceSetContainer>()["main"].output
@@ -57,7 +59,10 @@ tasks.test {
     // The tool list's data file, at the repository root, which the tests compare the served list with.
     systemProperty("hallonia.loopTools", toolList.asFile.absolutePath)
     // The evaluation set, whose snapshots must be ones the game can send.
-    systemProperty("hallonia.evaluationSet", layout.projectDirectory.file("../../ai/evaluation/set.json").asFile.absolutePath)
+    systemProperty("hallonia.evaluationSet", evaluationSet.asFile.absolutePath)
+    // Both files are inputs, so an edit to either runs the tests again rather than leaving them up to date.
+    inputs.file(toolList)
+    inputs.file(evaluationSet)
 }
 
 // The commit this build was made from, with "-dirty" if files were changed since. It becomes part of the

@@ -1,5 +1,6 @@
 package dev.hallonia.spike.core.loop;
 
+import java.math.BigInteger;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -16,6 +17,8 @@ public final class McpProtocol {
     public static final String PROTOCOL_REVISION = "2025-11-25";
     /** Contract N1: one name for the server in every package. */
     public static final String SERVER_NAME = "hallonia";
+    /** JSON-RPC 2.0, section 4: the version every request names. */
+    static final String JSONRPC_VERSION = "2.0";
     /** JSON-RPC 2.0, section 5.1. */
     static final int PARSE_ERROR = -32700;
     static final int INVALID_REQUEST = -32600;
@@ -53,6 +56,15 @@ public final class McpProtocol {
             return RpcReply.accepted();
         }
         Object id = request.get("id");
+        if (!isAnId(id)) {
+            // MCP 2025-11-25, base protocol: an id is a string or an integer, not null. JSON-RPC 2.0, section 5: an id
+            // that cannot be read is answered with none. Nothing runs.
+            return RpcReply.refused(error(null, INVALID_REQUEST, "Invalid Request"));
+        }
+        if (!JSONRPC_VERSION.equals(request.get("jsonrpc"))) {
+            // JSON-RPC 2.0, section 4: "jsonrpc" MUST be exactly "2.0". Nothing runs for anything else.
+            return RpcReply.refused(error(id, INVALID_REQUEST, "Invalid Request"));
+        }
         if (!(request.get("method") instanceof String method)) {
             boolean isAResponse = request.containsKey("result") || request.containsKey("error");
             return isAResponse ? RpcReply.accepted() : RpcReply.refused(error(id, INVALID_REQUEST, "Invalid Request"));
@@ -63,6 +75,12 @@ public final class McpProtocol {
             log.accept(LoopLines.callFailed(whatWasCalled(method, request.get("params")), failed.toString()));
             return RpcReply.answer(error(id, INTERNAL_ERROR, "Internal error"));
         }
+    }
+
+    /** Text, or a whole number of any size the reader gave. */
+    private static boolean isAnId(Object id) {
+        return id instanceof String || id instanceof Long || id instanceof Integer || id instanceof Short
+                || id instanceof Byte || id instanceof BigInteger;
     }
 
     /** The tool's name for a tool call, else the method's. */

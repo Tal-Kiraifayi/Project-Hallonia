@@ -42,11 +42,12 @@ public record Snapshot(Companion companion, Owner owner) {
         }
     }
 
-    public record WaitingJob(String name, double blocksFromOwner) {
+    /** @param blocksFromOwner horizontal distance to its owner, {@code null} with its owner in another world */
+    public record WaitingJob(String name, Double blocksFromOwner) {
         Map<String, Object> toMap() {
             Map<String, Object> map = new LinkedHashMap<>();
             map.put("name", TextCut.game(name, TextCut.NAME));
-            map.put("blocks_from_owner", oneDecimal(blocksFromOwner));
+            putIfPresent(map, "blocks_from_owner", blocksFromOwner == null ? null : oneDecimal(blocksFromOwner));
             return map;
         }
     }
@@ -106,8 +107,8 @@ public record Snapshot(Companion companion, Owner owner) {
 
     public Map<String, Object> toMap() {
         Map<String, Object> map = new LinkedHashMap<>();
-        map.put("companion", companion.toMap());
-        map.put("owner", owner.toMap());
+        putIfPresent(map, "companion", companion == null ? null : companion.toMap());
+        putIfPresent(map, "owner", owner == null ? null : owner.toMap());
         return map;
     }
 

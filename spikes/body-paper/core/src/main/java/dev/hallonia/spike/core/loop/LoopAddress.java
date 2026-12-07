@@ -5,7 +5,7 @@ package dev.hallonia.spike.core.loop;
  * every address, and the path of the MCP specification's examples.
  */
 public final class LoopAddress {
-    /** The MCP specification asks a local server to bind to 127.0.0.1 (F0.1, finding 3). */
+    /** The MCP specification asks a local server to bind to 127.0.0.1 (the MCP specification, Streamable HTTP transport, security warning). */
     public static final String HOST = "127.0.0.1";
     public static final String PATH = "/mcp";
 

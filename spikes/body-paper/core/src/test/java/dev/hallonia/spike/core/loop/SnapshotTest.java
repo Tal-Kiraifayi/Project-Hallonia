@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /** The snapshot's wire form and the cuts of the loop contract's section 2. */
@@ -49,6 +50,23 @@ class SnapshotTest {
         assertEquals("zombie", companion.get("fighting"));
         assertEquals(Map.of("at", Map.of("world", "world", "x", 4, "y", 64, "z", -2), "blocks_away", 3.0, "dead", false,
                 "asleep", true), snapshot.toMap().get("owner"));
+    }
+
+    /** A null part is absent, as the record says, not a failure. */
+    @Test
+    void aNullPartIsLeftOut() {
+        Snapshot noOwner = new Snapshot(companion(Snapshot.State.ALIVE, null, List.of()), null);
+        assertEquals(Set.of("companion"), noOwner.toMap().keySet());
+        Snapshot noCompanion = new Snapshot(null, owner());
+        assertEquals(Set.of("owner"), noCompanion.toMap().keySet());
+    }
+
+    /** A waiting job in another world than its owner's has no distance, as owner.blocks_away has none then. */
+    @Test
+    void aWaitingJobWithNoDistanceHasNoBlocksFromOwner() {
+        Snapshot snapshot = new Snapshot(companion(Snapshot.State.ALIVE, null,
+                List.of(new Snapshot.WaitingJob("gather crops", (Double) null))), owner());
+        assertEquals(List.of(Map.of("name", "gather crops")), companionMap(snapshot).get("waiting_jobs"));
     }
 
     @Test

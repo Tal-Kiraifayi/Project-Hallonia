@@ -8,6 +8,7 @@ import pathlib
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
@@ -36,7 +37,7 @@ class FolderTest(unittest.TestCase):
         return path
 
 
-class FindingsTest(FolderTest):
+class ForbiddenNamesTest(FolderTest):
     def test_clean_files_pass_with_status_0(self):
         self.write('Clean.java', CLEAN)
         result = run(self.folder)
@@ -68,9 +69,36 @@ class FindingsTest(FolderTest):
 
     def test_every_line_found_is_listed(self):
         self.write('Bad.java', 'import org.bukkit.A;\nimport org.bukkit.B;\n')
-        self.assertEqual(len(transport_imports.findings(self.folder)), 2)
+        self.assertEqual(len(transport_imports.forbidden_names(self.folder)), 2)
 
-    def test_a_name_that_only_starts_like_one_is_not_a_finding(self):
+    def test_spaces_around_the_dot_fail(self):
+        """JLS 25, chapter 3: Java allows whitespace between a name's parts; the name is the same."""
+        path = self.write('Bad.java', 'package x;\n\nimport org . bukkit.Bukkit;\n')
+        result = run(self.folder)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(f'{path}:3:', result.stdout)
+
+    def test_a_name_split_across_lines_fails_naming_its_first_line(self):
+        path = self.write('Bad.java', 'package x;\n\nimport net.\n    kyori.adventure.text.Component;\n')
+        result = run(self.folder)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(f'{path}:3:', result.stdout)
+
+    def test_a_comment_between_the_parts_fails(self):
+        self.write('Bad.java', 'import io/* a comment */.papermc.paper.Thing;\n')
+        self.assertEqual(run(self.folder).returncode, 1)
+
+    def test_a_comment_ends_at_its_first_close_so_clean_names_beside_it_pass(self):
+        self.write('Clean.java', 'import org/* first */.example.Type;\nimport com/* second */.bukkit.Other;\n')
+        self.assertEqual(run(self.folder).returncode, 0)
+
+    def test_many_empty_comments_before_a_clean_name_end_quickly(self):
+        self.write('Clean.java', 'import org' + '/**/' * 40 + '.example.Type;\n')
+        started = time.monotonic()
+        self.assertEqual(run(self.folder).returncode, 0)
+        self.assertLess(time.monotonic() - started, 5)
+
+    def test_a_name_that_only_starts_like_one_is_not_found(self):
         self.write('Clean.java', 'import org.bukkitish.Thing;\nimport net.kyorix.Other;\nimport com.io.papermcs.X;\n')
         self.assertEqual(run(self.folder).returncode, 0)
 

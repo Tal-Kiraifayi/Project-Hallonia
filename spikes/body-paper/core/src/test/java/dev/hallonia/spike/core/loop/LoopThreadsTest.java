@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
  * A wait call in the middle of a hand-off, with the main server thread a thread of its own, as on a server (loop contract,
  * section 6, "Threads"). The wait call lets its lock go for the hand-off, so the main thread can make events, end a
  * companion or take a second wait call meanwhile, and a hand-off that can never be answered ends the
- * call rather than spinning (F5).
+ * call rather than spinning.
  */
 class LoopThreadsTest {
     private static final String KEY = "owner-a";

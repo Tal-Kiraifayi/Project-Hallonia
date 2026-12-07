@@ -47,7 +47,7 @@ public final class HttpRules {
 
     /**
      * No {@code Origin} (an app, not a browser page), or one whose host is a loopback name, on any port. MCP Streamable
-     * HTTP: a server must validate {@code Origin} (F0.1, finding 3). Hosts are compared without regard to case (RFC 3986,
+     * HTTP: a server must validate {@code Origin} (the MCP specification, Streamable HTTP transport, security warning). Hosts are compared without regard to case (RFC 3986,
      * 3.2.2).
      */
     public static boolean originAllowed(String origin) {

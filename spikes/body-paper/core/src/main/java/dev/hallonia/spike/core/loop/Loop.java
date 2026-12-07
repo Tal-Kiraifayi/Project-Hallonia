@@ -216,6 +216,12 @@ public final class Loop {
             companion.queue().remove(head);
             return Optional.of(Answers.event(head));
         }
+        if (deadline - System.nanoTime() <= 0L) {
+            // No new hand-off once the wait timer has run out, whatever made the last one stale, so a wait call takes at
+            // most its timer and one hand-off. The answer is the busy path's at its timer (contract, section 6); the event
+            // stays first in the queue.
+            return Optional.of(Answers.refused(Answers.SERVER_BUSY));
+        }
         long triedAt = System.nanoTime();
         Optional<Optional<QueuedEvent>> answered = refreshedOnTheMainThread(companion, head);
         if (ticket != latestWait) {

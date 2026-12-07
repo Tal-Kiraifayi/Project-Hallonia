@@ -17,16 +17,19 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
 import java.util.logging.Handler;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 import java.util.regex.Pattern;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
@@ -86,6 +89,150 @@ final class LoopChecks {
         }
     }
 
+    /**
+     * How one loop check ends, whatever ends it: an outcome, its timeout, or an exception from its start or its tick.
+     * {@link #end} runs once: each clean-up in the order it was given, every one of them even if one throws, and then the
+     * {@link Turn} is let go, if this check took it. An exception that ends the check is the one reported; a clean-up's
+     * failure is added to it as suppressed, and the first of several clean-up failures carries the later ones.
+     */
+    static final class CheckEnd {
+        private final Object check;
+        private final List<Runnable> cleanUps = new ArrayList<>();
+        private boolean holdsTurn;
+        private boolean ended;
+
+        CheckEnd(Object check) {
+            this.check = check;
+        }
+
+        boolean takeTurn() {
+            holdsTurn = Turn.take(check);
+            return holdsTurn;
+        }
+
+        boolean holdsTurn() {
+            return holdsTurn;
+        }
+
+        /** Something the check made, to be ended with it. */
+        void onEnd(Runnable cleanUp) {
+            cleanUps.add(cleanUp);
+        }
+
+        /** One step of the check: an outcome ends it, and so does anything thrown, which is thrown on. */
+        <T> T guarded(Supplier<T> step, java.util.function.Predicate<T> endsIt) {
+            T result;
+            try {
+                result = step.get();
+            } catch (RuntimeException | Error thrown) {
+                Throwable cleanUpFailed = endCollecting();
+                if (cleanUpFailed != null) {
+                    thrown.addSuppressed(cleanUpFailed);
+                }
+                throw thrown;
+            }
+            if (endsIt.test(result)) {
+                end();
+            }
+            return result;
+        }
+
+        Check.Outcome guarded(Supplier<Check.Outcome> step) {
+            return guarded(step, outcome -> outcome != null);
+        }
+
+        /** A start: nothing it returns ends the check, only what it throws. */
+        void guardedStart(Runnable start) {
+            guarded(() -> {
+                start.run();
+                return null;
+            }, nothing -> false);
+        }
+
+        void end() {
+            Throwable cleanUpFailed = endCollecting();
+            if (cleanUpFailed instanceof RuntimeException runtime) {
+                throw runtime;
+            }
+            if (cleanUpFailed instanceof Error error) {
+                throw error;
+            }
+        }
+
+        private Throwable endCollecting() {
+            if (ended) {
+                return null;
+            }
+            ended = true;
+            Throwable first = null;
+            for (Runnable cleanUp : cleanUps) {
+                try {
+                    cleanUp.run();
+                } catch (RuntimeException | Error failed) {
+                    if (first == null) {
+                        first = failed;
+                    } else {
+                        first.addSuppressed(failed);
+                    }
+                }
+            }
+            if (holdsTurn) {
+                Turn.release(check);
+            }
+            return first;
+        }
+    }
+
+    /**
+     * A demo companion beside a stand-in owner, made as {@code /companion fresh} makes one, which a check ticks itself and
+     * can tell the plugin's loop of. Its owner stands at {@link ScriptedCompanionCheck#OWNER_DX}, facing +X.
+     */
+    static final class StandInCompanion {
+        private final StandInOwner owner;
+        private final DemoCompanion companion;
+        private final List<String> said = new ArrayList<>();
+        private org.bukkit.entity.Mannequin tracked;
+
+        private StandInCompanion(Location ownerAt) {
+            owner = new StandInOwner(ownerAt);
+            companion = new DemoCompanion(owner, said::add);
+        }
+
+        static StandInCompanion beside(Arena arena) {
+            return new StandInCompanion(arena.at(ScriptedCompanionCheck.OWNER_DX, 0, Arena.FACING_PLUS_X));
+        }
+
+        void tick(Arena arena) {
+            companion.tick();
+            if (companion.body() != null && companion.body() != tracked) {
+                tracked = arena.track(companion.body());
+            }
+        }
+
+        /** Tells the loop of it as the demo tells of a player's companion; the hold ends it with the loop, then removes it. */
+        void registerWith(AiLoop loop, CheckEnd hold) {
+            hold.onEnd(() -> loop.companions().ended(owner.id()));
+            hold.onEnd(companion::remove);
+            loop.companions().made(owner.id(), STAND_IN_NAME, companion, owner);
+        }
+
+        String key() {
+            return owner.id().toString();
+        }
+
+        DemoCompanion companion() {
+            return companion;
+        }
+
+        StandInOwner owner() {
+            return owner;
+        }
+
+        String log() {
+            return String.join(" / ", said);
+        }
+    }
+
     /** Lines the plugin's logger is given while it is listened to; only the AI loop's. */
     static final class LoopLog extends Handler {
         private final List<String> lines = Collections.synchronizedList(new ArrayList<>());
@@ -130,7 +277,7 @@ final class LoopChecks {
     // ---- criterion 1 ----
 
     /** A stand-in for an errand the owner gave: weighed as one (important, not urgent), never finished. */
-    private static final class Chores implements Errand {
+    static final class Chores implements Errand {
         private final String name;
 
         Chores(String name) {
@@ -153,12 +300,18 @@ final class LoopChecks {
         }
     }
 
-    private static final class WaitReturnsQueuedRequest extends ScriptedCompanionCheck {
+    private static final class WaitReturnsQueuedRequest implements Check {
         private static final String WORDS = "stay here while I look around";
+        /**
+         * How soon a queued event must come back. The check server's wait timer is the default 45 seconds (its settings
+         * file sets only the port), so an event held for the timer misses this by 40 seconds; 5 seconds leaves room for a
+         * slow server's scheduling.
+         */
+        private static final long AT_ONCE_MILLIS = 5_000L;
         private final List<String> wrong = new ArrayList<>();
+        private final CheckEnd turn = new CheckEnd(this);
         private AiLoop loop;
-        private String key;
-        private boolean registered;
+        private StandInCompanion standIn;
         private boolean raised;
         private CompletableFuture<LoopHttp.Answer> waitCall;
         private CompletableFuture<LoopHttp.Answer> statusCall;
@@ -183,28 +336,37 @@ final class LoopChecks {
         @Override
         public void start(Arena arena) {
             loop = pluginsLoop();
-            startCompanion(arena, OWNER_DX, 0);
-            key = owner.id().toString();
+            standIn = StandInCompanion.beside(arena);
         }
 
         @Override
-        Outcome observe(Arena arena, int tick, List<String> fresh) {
+        public Outcome tick(Arena arena, int tick) {
+            return turn.guarded(() -> step(arena, tick));
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            turn.end();
+            return Outcome.fail("timed out; wrong so far: " + wrong);
+        }
+
+        private Outcome step(Arena arena, int tick) {
             if (loop == null) {
                 return Outcome.fail("the plugin's AI loop did not start; see SPIKE|ai-loop| lines in the server log");
             }
-            if (!registered) {
-                if (!Turn.take(this)) {
+            standIn.tick(arena);
+            if (!turn.holdsTurn()) {
+                if (!turn.takeTurn()) {
                     return null;
                 }
-                loop.companions().made(owner.id(), STAND_IN_NAME, companion, owner);
-                registered = true;
+                standIn.registerWith(loop, turn);
             }
             if (!raised) {
-                if (body() == null || tick < 10) {
+                if (standIn.companion().body() == null || tick < 10) {
                     return null;
                 }
                 giveItAJobAndAWaitingOne();
-                loop.loop().raise(key, new EventDetail.Request(PersonText.byOwner(WORDS)));
+                loop.loop().raise(standIn.key(), new EventDetail.Request(PersonText.byOwner(WORDS)));
                 raised = true;
                 waitCall = LoopHttp.send(port(), LoopHttp.post(port(), LoopHttp.toolCall("wait_for_event")));
                 return null;
@@ -214,6 +376,8 @@ final class LoopChecks {
                     return null;
                 }
                 judgeEvent(waitCall.join());
+                // Contract, section 2: held is what the live body's hand holds, not the pack's slot. Put there directly.
+                standIn.companion().body().getEquipment().setItemInMainHand(new ItemStack(Material.BREAD));
                 statusCall = LoopHttp.send(port(), LoopHttp.post(port(), LoopHttp.toolCall("get_status")));
                 return null;
             }
@@ -221,14 +385,7 @@ final class LoopChecks {
                 return null;
             }
             judgeStatus(statusCall.join());
-            end();
-            return verdict(wrong.isEmpty(), wrong.isEmpty() ? found : "wrong: " + String.join("; ", wrong) + " / " + found);
-        }
-
-        @Override
-        public Outcome onTimeout(Arena arena) {
-            end();
-            return Outcome.fail("timed out; wrong so far: " + wrong);
+            return wrong.isEmpty() ? Outcome.pass(found) : Outcome.fail("wrong: " + String.join("; ", wrong) + " / " + found);
         }
 
         private int port() {
@@ -237,17 +394,10 @@ final class LoopChecks {
 
         /** One errand set aside by a follow order, then another in hand: so {@code job} and {@code waiting_jobs} show. */
         private void giveItAJobAndAWaitingOne() {
+            DemoCompanion companion = standIn.companion();
             companion.start(new Chores("chores set aside"));
             companion.order(DemoCompanion.Order.FOLLOW);
             companion.start(new Chores("chores in hand"));
-        }
-
-        private void end() {
-            if (registered) {
-                loop.companions().ended(owner.id());
-            }
-            companion.remove();
-            Turn.release(this);
         }
 
         @SuppressWarnings("unchecked")
@@ -256,6 +406,7 @@ final class LoopChecks {
                 wrong.add("wait_for_event answered HTTP " + answer.status() + " " + answer.body());
                 return;
             }
+            expect(answer.millis() < AT_ONCE_MILLIS, "the queued event came back after " + answer.millis() + " ms");
             Map<String, Object> tool = LoopHttp.toolAnswer(answer);
             if (!(tool.get("event") instanceof Map<?, ?> eventMap)) {
                 wrong.add("no event: " + tool);
@@ -267,9 +418,13 @@ final class LoopChecks {
             expect(event.get("made_at") instanceof String at && MADE_AT.matcher(at).matches(), "made_at " + event.get("made_at"));
             expect(event.get("version") instanceof Long version && version == 0L, "version " + event.get("version"));
             expect(Map.of("text", WORDS, "from", "owner", "cut", false).equals(event.get("words")), "words " + event.get("words"));
-            Map<String, Object> snapshot = (Map<String, Object>) event.get("snapshot");
-            List<String> absent = new SnapshotForm(wrong).judge(snapshot, true);
-            found = "event " + event.get("event_id") + " made " + event.get("made_at") + "; every snapshot field present"
+            if (!(event.get("snapshot") instanceof Map<?, ?> snapshot)) {
+                wrong.add("the event's snapshot is " + event.get("snapshot"));
+                return;
+            }
+            List<String> absent = new SnapshotForm(wrong).judge((Map<String, Object>) snapshot, "iron_sword");
+            found = "event " + event.get("event_id") + " made " + event.get("made_at") + ", back in " + answer.millis()
+                    + " ms; every snapshot field present"
                     + (absent.isEmpty() ? "" : " except " + absent + ", which the contract lets be absent here");
         }
 
@@ -284,8 +439,8 @@ final class LoopChecks {
                 wrong.add("get_status gave no snapshot: " + tool);
                 return;
             }
-            new SnapshotForm(wrong).judge((Map<String, Object>) snapshot, true);
-            found += "; get_status then answered a snapshot through the main thread";
+            new SnapshotForm(wrong).judge((Map<String, Object>) snapshot, "bread");
+            found += "; get_status then answered a snapshot through the main thread, with bread put in its hand";
         }
 
         private void expect(boolean holds, String otherwise) {
@@ -301,9 +456,11 @@ final class LoopChecks {
         private static final Set<String> STATES = Set.of("arriving", "alive", "dead", "unloaded");
         private static final Set<String> HUNGER = Set.of("fast_healing", "healing", "steady", "starving");
         private static final Set<String> WALKING = Set.of("following", "no_way", "left_behind", "going_round", "walking_back");
+        /** The starting kit's storage: 8 bread. The worn kit and the sword are not storage (contract, section 2: "storage slots only"). */
+        private static final Map<String, Object> STORAGE = Map.of("bread", 8L);
 
-        /** Returns the fields the contract lets be absent that were absent. */
-        List<String> judge(Map<String, Object> snapshot, boolean withAJobAndAWaitingOne) {
+        /** Returns the fields the contract lets be absent that were absent. {@code held} is the item expected in hand. */
+        List<String> judge(Map<String, Object> snapshot, String held) {
             List<String> absent = new ArrayList<>();
             Map<String, Object> companion = (Map<String, Object>) snapshot.get("companion");
             Map<String, Object> owner = (Map<String, Object>) snapshot.get("owner");
@@ -320,19 +477,15 @@ final class LoopChecks {
             expect(HUNGER.contains(companion.get("hunger_state")), "companion.hunger_state " + companion.get("hunger_state"));
             expect("follow".equals(companion.get("order")), "companion.order " + companion.get("order"));
             optional(companion, "walking", value -> WALKING.contains(value), absent);
-            if (withAJobAndAWaitingOne) {
-                Map<String, Object> job = (Map<String, Object>) companion.get("job");
-                expect(job != null && "chores in hand".equals(job.get("name")) && job.get("doing") instanceof String
-                        && job.get("progress") instanceof String, "companion.job " + job);
-                List<Object> waiting = (List<Object>) companion.get("waiting_jobs");
-                expect(waiting != null && waiting.size() == 1
-                        && waiting.getFirst() instanceof Map<?, ?> first && "chores set aside".equals(first.get("name"))
-                        && first.get("blocks_from_owner") instanceof Number, "companion.waiting_jobs " + waiting);
-            }
-            Map<String, Object> pack = (Map<String, Object>) companion.get("pack");
-            expect(pack != null && !pack.isEmpty() && pack.values().stream().allMatch(Long.class::isInstance)
-                    && Long.valueOf(8L).equals(pack.get("bread")), "companion.pack " + pack);
-            expect(companion.get("held") instanceof String held && held.endsWith("_sword"), "companion.held " + companion.get("held"));
+            Map<String, Object> job = (Map<String, Object>) companion.get("job");
+            expect(job != null && "chores in hand".equals(job.get("name")) && job.get("doing") instanceof String
+                    && job.get("progress") instanceof String, "companion.job " + job);
+            List<Object> waiting = (List<Object>) companion.get("waiting_jobs");
+            expect(waiting != null && waiting.size() == 1
+                    && waiting.getFirst() instanceof Map<?, ?> first && "chores set aside".equals(first.get("name"))
+                    && first.get("blocks_from_owner") instanceof Number, "companion.waiting_jobs " + waiting);
+            expect(STORAGE.equals(companion.get("pack")), "companion.pack " + companion.get("pack"));
+            expect(held.equals(companion.get("held")), "companion.held " + companion.get("held") + ", not " + held);
             optional(companion, "fighting", value -> value instanceof String, absent);
             place("owner.at", owner.get("at"));
             expect(owner.get("blocks_away") instanceof Number, "owner.blocks_away " + owner.get("blocks_away"));
@@ -364,10 +517,10 @@ final class LoopChecks {
     // ---- criterion 3 ----
 
     private static final class WaitEndsWhenOwnerQuits implements Check {
+        private final CheckEnd turn = new CheckEnd(this);
         private AiLoop loop;
         private DemoMode demo;
         private StandInPlayer player;
-        private boolean joined;
         private CompletableFuture<LoopHttp.Answer> waitCall;
         private int quitAt = -1;
 
@@ -396,16 +549,26 @@ final class LoopChecks {
 
         @Override
         public Outcome tick(Arena arena, int tick) {
+            return turn.guarded(() -> step(tick));
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            turn.end();
+            return Outcome.fail("timed out");
+        }
+
+        private Outcome step(int tick) {
             if (loop == null) {
                 return Outcome.fail("the plugin's AI loop did not start; see SPIKE|ai-loop| lines in the server log");
             }
-            if (!joined) {
-                if (!Turn.take(this)) {
+            if (!turn.holdsTurn()) {
+                if (!turn.takeTurn()) {
                     return null;
                 }
                 demo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), loop.companions());
+                turn.onEnd(demo::removeAll);
                 demo.onJoin(new PlayerJoinEvent(player.asPlayer(), Component.empty()));
-                joined = true;
                 int port = loop.settings().port();
                 waitCall = LoopHttp.send(port, LoopHttp.post(port, LoopHttp.toolCall("wait_for_event")));
                 return null;
@@ -413,7 +576,7 @@ final class LoopChecks {
             demo.tick();
             if (quitAt < 0) {
                 if (waitCall.isDone()) {
-                    return finish(Outcome.fail("the wait call answered before the owner quit: " + waitCall.join().body()));
+                    return Outcome.fail("the wait call answered before the owner quit: " + waitCall.join().body());
                 }
                 if (!loop.loop().hasOpenWait()) {
                     return null;
@@ -423,27 +586,13 @@ final class LoopChecks {
                 return null;
             }
             if (!waitCall.isDone()) {
-                return tick - quitAt > 40 ? finish(Outcome.fail("no answer 40 ticks after the owner quit")) : null;
+                return tick - quitAt > 40 ? Outcome.fail("no answer 40 ticks after the owner quit") : null;
             }
             LoopHttp.Answer answer = waitCall.join();
             Map<String, Object> tool = answer.status() == 200 ? LoopHttp.toolAnswer(answer) : Map.of();
-            boolean ended = Map.of("session_ended", true).equals(tool);
-            return finish(ended
+            return Map.of("session_ended", true).equals(tool)
                     ? Outcome.pass("the owner quit at tick " + quitAt + "; the open wait answered " + tool + " by tick " + tick)
-                    : Outcome.fail("after the owner quit the wait answered HTTP " + answer.status() + " " + answer.body()));
-        }
-
-        @Override
-        public Outcome onTimeout(Arena arena) {
-            return finish(Outcome.fail("timed out"));
-        }
-
-        private Outcome finish(Outcome outcome) {
-            if (demo != null) {
-                demo.removeAll();
-            }
-            Turn.release(this);
-            return outcome;
+                    : Outcome.fail("after the owner quit the wait answered HTTP " + answer.status() + " " + answer.body());
         }
     }
 
@@ -673,6 +822,8 @@ final class LoopChecks {
      */
     private abstract static class StartAttemptCheck implements Check {
         final List<String> wrong = new ArrayList<>();
+        /** The demo and the port it made are ended with it, on every exit; it takes no turn. */
+        private final CheckEnd ending = new CheckEnd(this);
         private CompletableFuture<String> probe;
         private DemoMode demo;
         private StandInPlayer player;
@@ -701,6 +852,11 @@ final class LoopChecks {
 
         @Override
         public void start(Arena arena) {
+            ending.onEnd(this::release);
+            ending.guardedStart(() -> startAttempt(arena));
+        }
+
+        private void startAttempt(Arena arena) {
             AiLoop own = pluginsLoop();
             if (own == null) {
                 wrong.add("the plugin's own AI loop did not start");
@@ -731,6 +887,7 @@ final class LoopChecks {
             judgeLines(port, lines);
             started = "port " + port + ", lines " + lines;
             demo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), attempt.companions());
+            ending.onEnd(demo::removeAll);
             player = new StandInPlayer(arena.at(ScriptedCompanionCheck.OWNER_DX, 0, Arena.FACING_PLUS_X));
             Location bedSide = arena.at(ScriptedCompanionCheck.OWNER_DX + 2, 0, 90.0F);
             player.sleptIn(bedSide, bedSide);
@@ -745,8 +902,12 @@ final class LoopChecks {
 
         @Override
         public Outcome tick(Arena arena, int tick) {
+            return ending.guarded(() -> step());
+        }
+
+        private Outcome step() {
             if (demo == null) {
-                return finish(Outcome.fail("wrong: " + wrong));
+                return Outcome.fail("wrong: " + wrong);
             }
             demo.tick();
             DemoCompanion companion = demo.of(player.id());
@@ -763,9 +924,9 @@ final class LoopChecks {
             if (found.startsWith("LISTENED") || !found.endsWith(" 200")) {
                 wrong.add(found);
             }
-            return finish(wrong.isEmpty()
+            return wrong.isEmpty()
                     ? Outcome.pass(started + (portStaysShut() ? "; nothing listened there; " : "; ") + found + "; the companion obeyed hold, then follow")
-                    : Outcome.fail("wrong: " + wrong + "; " + started));
+                    : Outcome.fail("wrong: " + wrong + "; " + started);
         }
 
         /** {@code /companion hold}, then {@code /companion follow}, through the command a player types. */
@@ -782,15 +943,8 @@ final class LoopChecks {
 
         @Override
         public Outcome onTimeout(Arena arena) {
-            return finish(Outcome.fail("timed out after " + ordersTyped + " orders; wrong: " + wrong));
-        }
-
-        private Outcome finish(Outcome outcome) {
-            if (demo != null) {
-                demo.removeAll();
-            }
-            release();
-            return outcome;
+            ending.end();
+            return Outcome.fail("timed out after " + ordersTyped + " orders; wrong: " + wrong);
         }
     }
 
