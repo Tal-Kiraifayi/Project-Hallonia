@@ -58,4 +58,4 @@ Hierarchy: Version > Epic > Feature > User Story > Work item (Task, Test, Bug). 
 
 ## Licence
 
-[MIT](LICENSE). Hallonia is not an official Minecraft product and is not approved by or associated with Mojang or Microsoft.
+[MIT](LICENSE). The notice that Hallonia is not an official Minecraft product is at the top of this file.
