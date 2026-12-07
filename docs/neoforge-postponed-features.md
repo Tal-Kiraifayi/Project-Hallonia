@@ -14,7 +14,7 @@ The body on NeoForge is Epic 0 work (feature F0.4): a companion appears, walks, 
 
 ## 2. Leaving the space, in the work in hand
 
-The work being built now is the AI loop, on Paper only. Five rules keep NeoForge possible without a later restructure. Rules 2 to 4 are Proposed (open point NF2); each ready item handed to a builder carries them once confirmed.
+The work being built now is the AI loop, on Paper only. Five rules keep NeoForge possible without a later restructure. Rules 2 to 4 are Confirmed by the owner (NF2, section 4); each ready item handed to a builder carries them.
 
 | # | Rule | How it is checked |
 |---|---|---|
@@ -44,13 +44,15 @@ The work being built now is the AI loop, on Paper only. Five rules keep NeoForge
 
 The platform notes are the fine-grained list: 61 notes in Paper files describe the NeoForge side, 47 as not built and 9 as untested.
 
-## 4. Open points for the owner
+## 4. The owner's rulings
 
-| # | Open point | Proposed |
+Each row was put to the owner as it reads here. Owner, 2026-12-06 by the owner's date (2026-12-07 UTC): "yes, merging".
+
+| # | Point | Ruling |
 |---|---|---|
-| NF1 | Is this the right list? Anything postponed for NeoForge that is missing, or listed that should not wait | The eleven above |
-| NF2 | Rules 2, 3 and 4 bind the AI loop's stories from now on | Yes. They cost little now: one interface, one package kept clean, one habit for new lines |
-| NF3 | Features 3, 4, 5, 7, 8 and 9 have no design and no epic. Leave them so until Epic 0's gate | Yes. Designing them now would be designing from one platform |
+| NF1 | Is this the right list? Anything postponed for NeoForge that is missing, or listed that should not wait | **Confirmed:** the eleven above |
+| NF2 | Rules 2, 3 and 4 bind the AI loop's stories from now on | **Confirmed.** As the owner was asked: the loop reaches the game through one interface in the core; its network and JSON code is kept free of Paper types; each new line the owner is shown is built in one place |
+| NF3 | Features 3, 4, 5, 7, 8 and 9 have no design and no epic. Leave them so until Epic 0's gate | **Confirmed** |
 
 ## 5. Measures
 

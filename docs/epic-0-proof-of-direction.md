@@ -43,7 +43,7 @@ Each belongs to a later epic. A spike here may stub it, never build it.
 | Profiles, points, mode lock | Epics 6 and 7 | One companion, started as the demo starts it |
 | Squads of 2 to 5 | Epic 8 | One companion |
 | Marketplace install | Epic 5 | Installed by hand from the repository. The tools are approved by one allow rule in the owner's own settings; a plugin cannot approve its own tools (F0.1, finding 1), and a project's rule applies only once the folder is trusted (contract, section 7) |
-| A product `core` module and platform adapters | Epic 1 | Spike code under `spikes/`, throwaway by intent |
+| Platform adapters for the product | Epic 1 | The spikes' adapters, which stay spike code. The core is the exception: it becomes shared with NeoForge as F0.4 is built, and is kept (decision 23; the [shared-core design](shared-core-design.md)) |
 | Rows 8 to 12 of the table in spike E-06 (pack nearly full, tool worn, badly hurt, path blocked) | Epic 4, Bots (decision 14) | In Epic 0 these conditions raise no event. The companion does what it does on `main` today (E-06, section 4, column "Today") |
 | AI order words beyond those of open point (b) | The epic that takes up each | `follow`, `hold`, `gather`, `resume`, `NO_CHANGE` |
 | New body behaviours, and the movement limits in issues 42 to 47 | Backlog | Only a defect that stops one of the 15 proof cases, or the hour, from being run is fixed (S0.5.7) |
@@ -72,7 +72,7 @@ flowchart LR
 | F0.1 | Prior art and outside rules | Nothing already built, and no outside rule, changes the design before code is written | Section 8 (unverified items); section 11 heuristic, itself Proposed: "check outside rules, such as terms of service and platform limits, before committing to a feature" | 10 | **Confirmed** (decision 2a) |
 | F0.2 | Decision loop with Claude Code | Proof 1: an AI app keeps the wait, decide, order loop going for an hour | `AI-03` to `AI-09`, `T-01`, `T-03`, `E-01` to `E-05`, `B-05`, `G-08`, `O-07` | 8 | **Confirmed** (decision 2) |
 | F0.3 | The same loop with Codex | Proof 1 on the second app | `AI-02`, `AI-10`, `Q-02` | 9 | **Confirmed** (decision 2) |
-| F0.4 | The body on NeoForge, seen in a client | Proof 2 on the second platform | `G-02` to `G-04`, `B-05`, `B-06`, `Q-01` | 2, 3, 6, 7, 11 | **Confirmed** (decision 2) |
+| F0.4 | The body on NeoForge, seen in a client | Proof 2 on the second platform, on a core both platforms share | `G-02` to `G-04`, `B-05`, `B-06`, `Q-01` | 2, 3, 6, 7, 11 | **Confirmed** (decision 2) |
 | F0.5 | Close the body proof on Paper | Proof 2's open points on the first platform | `B-05`, `B-06`; proposal section 1, main risks | 1, 3, 4, 5, 6, 11 | **Confirmed** (decision 2) |
 | F0.6 | Usage at scale | How many companions a plan carries | Proposal 8.1 | 13 | **Confirmed** (decision 2) |
 | F0.7 | Gate review | The owner's go or no-go, from measured results | `Q-03`; requirements section 12, item 1 | — | **Confirmed** (decision 2) |
@@ -136,6 +136,9 @@ The loop runs in **Minion mode with one companion** (decision 8, Confirmed): the
 | Text written by other players (chat, signs, item names) is marked untrusted in a snapshot, in the form the contract gives (S0.2.0, criterion 2) | AI decision design, section 8 (OWASP LLM01) | Unit |
 | The server decides what is allowed, whatever the AI says: an order reaches the companion only through the same entry point as a typed command, so every check a typed command meets, the AI's order meets | AI decision design, section 8 | Server check (S0.2.2, criterion 2) |
 | Each order carries a version, and an order older than the companion's current one is discarded | `E-05`; AI decision design, section 4 (optimistic concurrency control, Adopt) | Unit (S0.2.2, criterion 5) |
+| The loop's core code reaches the game through one interface, defined in the core, that speaks the contract's own terms (snapshots, orders, outcomes, events). It names nothing else of the game | [NeoForge: postponed features](neoforge-postponed-features.md), rule 2 (decision 24) | Review; the core's build, which fails on a game class |
+| The loop's listener and its JSON handling import nothing from Paper and sit in a package of their own | The same file, rule 3 (decision 24) | A check in CI that fails on a Paper import in that package, built with S0.2.1 |
+| A new line the owner is shown is built in one method that takes its values as arguments, the companion's name among them | The same file, rule 4 (decision 24) | Review |
 
 **The open points, now ruled.** Each is a behaviour or an early number that no source settled. A story that names a point is ready only when the point is Confirmed (rule 4); all are, as of 2026-12-06 (section 8). The two chat lines of points a2 and f2 have their wording (decision 19).
 
@@ -384,6 +387,17 @@ One rule of the owner's holds on both platforms and shapes SES-01: a companion i
 | 3 | If `shield_alone_blocks` fails on NeoForge too, a rule on the mod's side does the blocking and `shield_rule_blocks` passes there under the same ID. If it passes, no rule is built and `shield_rule_blocks` is recorded as not applicable on NeoForge. Either way the existing pair of `@platform.*` tags on the shield rule is brought in line with what was seen, on both sides | Server check; review |
 | 4 | In the unmodded client of S0.4.1, worn armour shows on the companion and the client stays connected with the attack-damage attribute set | Manual |
 
+**S0.4.4 The shared core.** As a builder of the NeoForge body, I build it on the core the Paper side uses, so no rule is written twice. Not ready: its acceptance criteria are set by a design of its own, written and reviewed when F0.4 is taken up (shared-core design, section 4). What that design must deliver:
+
+| # | Outcome | Proof |
+|---|---|---|
+| 1 | The core is one module both platform builds compile against, and the NeoForge build uses a core class in code that runs. Way-finding over the terrain port is the first candidate | Set by the story's design |
+| 2 | The classes that read the companion's name from the demo are given it as a value | Set by the story's design |
+| 3 | Before a behaviour of F0.4 is built on NeoForge, the port it needs is in the core in plain types and both adapters implement it: the owner, and the body, steering and pack. No companion rule is written a second time | Set by the story's design |
+| 4 | Each rule class that needed only those ports moves into the core, with unit tests, in the same change | Unit |
+
+The errand port and the rules behind it are not part of this story; they wait for the first errand built on NeoForge (decision record 1).
+
 ### F0.5 Close the body proof on Paper
 
 No new behaviour. The proposal (section 9) still lists as open on Paper: "smoothness of movement, jumping, catch-up, fighting back and being punched".
@@ -460,6 +474,8 @@ Every row was put to the owner on 2026-12-06 as a question with a recommended ru
 | 20 | The [loop contract](epic-0-loop-contract.md) (S0.2.0, criterion 11), with the proposed values of its section 11: N1 to N5 and N7 to N13, N2 as the setting that names the owner, and N13 as [decision record 6](decisions/0006-own-mcp-server-for-epic-0.md). The owner had the contract's trial results, run earlier the same evening | **Confirmed**, owner, 2026-12-06 by the owner's date (2026-12-07 UTC): "yed" (read as yes), to the same question. Proposed reading: it covers the contract's technical form outside section 11 as well (the port, the queue's length, the two-second limit) |
 | 21 | Open points (l), (m) and (n) of S0.2.8. The rows the owner answered: "on 'errand finished' or a quiet nudge, the AI answers 'no change' and acts only on the owner's requests"; "/hallonia:companion starts it in the background; telling it to stop, or closing the app, ends it"; "one chat line when a request changes nothing: 'Ranger heard you and carries on as before.'" | **Confirmed**, owner, 2026-12-06 by the owner's date (2026-12-07 UTC): "yes all". Proposed reading: (l) covers an event no rule matched as well, which the row did not name |
 | 22 | The accepted values of the settings (the table under S0.2.1). The row the owner answered: "the setting ranges and defaults as listed; out-of-range falls back to the default with one log line" | **Confirmed**, owner, 2026-12-06 by the owner's date (2026-12-07 UTC): "yes all" |
+| 23 | The shared core is built during Epic 0, with the body on NeoForge (F0.4), and is kept afterwards; F0.4 gains a story for it (S0.4.4). This moves a piece of Epic 1 into Epic 0, which this file had ruled out | **Confirmed**, owner, 2026-12-06 by the owner's date (2026-12-07 UTC): "yes, merging", to a question that put it so. The [shared-core design](shared-core-design.md) has the three rulings it follows from |
+| 24 | Three rules bind the AI loop's stories, so NeoForge can be switched on later without a restructure: one core interface to the game; network and JSON code free of Paper types; each line shown to the owner built in one place | **Confirmed**, owner, 2026-12-06 by the owner's date (2026-12-07 UTC): "yes, merging". They are in the F0.2 limits table and in [NeoForge: postponed features](neoforge-postponed-features.md), section 2 |
 
 ## 9. Measures, and where the data comes from
 
@@ -478,7 +494,7 @@ Every row was put to the owner on 2026-12-06 as a question with a recommended ru
 
 ## 10. What will need rework, and why that is acceptable
 
-- **Spike code is thrown away.** It answers a question. What carries forward is the contract (S0.2.0), the evaluation set, the measures script and the manual cases.
+- **Spike code is thrown away, except the core.** The spikes' adapters answer a question. What carries forward is the core (decision 23), the contract (S0.2.0), the evaluation set, the measures script and the manual cases.
 - **No bridge in the proof.** Claude Code calls the game's endpoint directly (contract, section 7). Requirement `T-03` (Proposed), a bridge the app launches, is not built in Epic 0. Whether it stays a requirement is Open, for the epic that builds the tool endpoint.
 - **Local-only endpoint, no token.** Replaced by the tool endpoint and the owner link in Epics 2 and 3.
 - **Maturity** (AI decision design, section 5): decision logic and the decision log are at level 0. Epic 0 meets part of level 1's exit: decisions logged, and table rows with a test each.
