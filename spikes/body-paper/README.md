@@ -58,7 +58,7 @@ Epic 0, story S0.2.1 ("Waiting"), built to the [loop contract](../../docs/epic-0
 | Port | `ai-loop.port`, 25580 by default. The test server on `localhost:25598` holds 25580; the check server never uses it (below) |
 | Settings file | `plugins/HalloniaBodySpike/config.yml` in the server folder, section `ai-loop`. The plugin writes no default file. Read once, when the plugin starts |
 | Tool list words | The data file [`ai/loop-tools.json`](../../ai/loop-tools.json), copied into the jar; the endpoint serves its entries for the tools that exist, unchanged |
-| Server log | `SPIKE|ai-loop|listening|127.0.0.1:<port>`; `SPIKE|ai-loop|off|...` with `enabled: false`; `SPIKE|ai-loop|not started|port <n>: <reason>` when the port is taken or the tool list is missing; `SPIKE|ai-loop|setting|<key>|...` for each refused value or unknown key |
+| Server log | `SPIKE\|ai-loop\|listening\|127.0.0.1:<port>`; `SPIKE\|ai-loop\|off\|...` with `enabled: false`; `SPIKE\|ai-loop\|not started\|port <n>: <reason>` when the port is taken or the tool list is missing; `SPIKE\|ai-loop\|setting\|<key>\|...` for each refused value or unknown key |
 
 The settings (the Epic 0 design, the table under S0.2.1; the owner's decision 22, and the owner's rulings of 2026-12-06 for `enabled` and a port taken at start-up). A missing file or key gives the default with no line; a value of the wrong type or out of range gives the default and one line; an unknown key is ignored with one line.
 
