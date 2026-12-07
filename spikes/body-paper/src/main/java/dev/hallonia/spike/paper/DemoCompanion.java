@@ -263,7 +263,8 @@ final class DemoCompanion {
      * At its owner's word: brought beside them at once, if there is ground there to stand on. The one way, with
      * {@code /companion fresh}, that it is put beside them (owner, 2026-12-05: "Only on /companion come"). With
      * no body, its last one unloaded with a chunk far off, a body is made beside them. True if it was brought; false,
-     * and nothing done, with no ground there.
+     * and nothing done, with no ground there, or when its body could not be moved (it is dead, in its return). Only a
+     * companion brought counts as taken on (loop contract, section 6).
      */
     boolean comeToOwner() {
         Location place = arrival.placeNow();
@@ -273,10 +274,9 @@ final class DemoCompanion {
         if (body == null) {
             stoodWhenUnloaded = null;
             spawnBodyAt(place);
-        } else {
-            moveTo(place);
+            return true;
         }
-        return true;
+        return moveTo(place);
     }
 
     /** The companion is gone: its owner left, it was made fresh, or the plugin stopped. Its work goes with it. */
@@ -387,12 +387,13 @@ final class DemoCompanion {
         }
     }
 
-    /** Brought to a standing place beside its owner; with none, it stays where it is. */
-    private void moveTo(Location place) {
-        if (place != null) {
-            steering.putAt(place);
-            hungerUpkeep.forgetMovement();
+    /** Brought to a standing place beside its owner; with none, or a body that cannot be moved, it stays. True if moved. */
+    private boolean moveTo(Location place) {
+        if (place == null || !steering.putAt(place)) {
+            return false;
         }
+        hungerUpkeep.forgetMovement();
+        return true;
     }
 
     private void say(String event) {

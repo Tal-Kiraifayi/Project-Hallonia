@@ -90,7 +90,8 @@ final class AiOrderChecks {
                 new NoChangeAnswers(),
                 new TypedOrderDropsRequestAndStalesAiOrder(),
                 new TypedWordThatComesToNothingKeepsRequest(),
-                new RequestScreenOrderAsTyped());
+                new RequestScreenOrderAsTyped(),
+                new TypedComeWhileDeadKeepsRequest());
     }
 
     // ---- the harness ----
@@ -1367,6 +1368,68 @@ final class AiOrderChecks {
                         default -> method.getReturnType() == boolean.class ? Boolean.FALSE
                                 : method.getReturnType() == int.class ? Integer.valueOf(0) : null;
                     });
+        }
+
+        private int queued() throws Exception {
+            return onMain(() -> own.loop().loop().queued(owner.key()).size());
+        }
+    }
+
+    // ---- a typed come that does not bring the companion is not taken on ----
+
+    /**
+     * S0.2.2, section 6 of the loop contract: a typed word raises the version, and drops a waiting request (N11), only
+     * when it is taken on; {@code come} is taken on when the companion is brought. Dead, in its 5-second return, its body
+     * cannot be moved, so a typed {@code come} brings nothing and must leave the request and the version as they were. The
+     * body is killed directly; the request and the {@code come} are typed; the demo ticks the companion, as it does.
+     */
+    private static final class TypedComeWhileDeadKeepsRequest extends AiPlayCheck {
+        private TypedScene owner;
+
+        @Override
+        public String id() {
+            return "loop_typed_come_while_dead_keeps_request";
+        }
+
+        @Override
+        public String claim() {
+            return "A typed /companion come while the companion is dead in its 5-second return does not move the body, leaves a "
+                    + "waiting request queued, and the request then comes with the version it was made with";
+        }
+
+        @Override
+        void setUp(Arena arena) {
+            owner = TypedScene.joined(arena, own.demo, StandInPlayer.NAME);
+        }
+
+        @Override
+        void everyTick(int tick) {
+            own.demo.tick();
+        }
+
+        @Override
+        void play() throws Exception {
+            call("wait_for_event", Map.of());
+            Mannequin deadBody = onMain(() -> {
+                Mannequin body = owner.companion().body();
+                body.setHealth(0.0);
+                return body;
+            });
+            onMain(() -> owner.type("ask", "fetch", "wood"));
+            expectEqual(1, queued(), "requests queued before the typed come");
+            int heard = heardCount(owner);
+            Location before = onMain(() -> deadBody.getLocation());
+            onMain(() -> owner.type("come"));
+            expect(onMain(() -> owner.companion().body() == deadBody && deadBody.isDead()),
+                    "the body was not still dead when come was typed, so this proves nothing");
+            expect(onMain(() -> deadBody.getLocation()).equals(before), "the dead body moved");
+            List<String> lines = heardSince(owner, heard);
+            expectEqual(1, queued(), "requests queued after the typed come");
+            Map<String, Object> kept = nextEvent();
+            expectEqual(Map.of("text", "fetch wood", "from", "owner", "cut", false), kept.get("words"), "the request kept");
+            expectEqual(0L, kept.get("version"), "the kept request's version");
+            seen.add("come typed while dead: the body stayed, the request was kept at version " + kept.get("version")
+                    + "; the owner heard " + lines);
         }
 
         private int queued() throws Exception {
