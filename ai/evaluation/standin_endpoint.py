@@ -15,6 +15,11 @@ The tools' names, descriptions and inputs are read from ai/loop-tools.json, the 
 story S0.2.1 on, so the set is scored on the words the loop plays with. Its version goes into the record's first line as
 `tools_version`.
 
+An order's arguments are checked as the game checks them (contract section 3, with S0.2.2's input rules). The cases
+both sides are tested against are ai/order-argument-cases.json; its version goes into the record's first line as
+`argument_cases_version`, so a score names the checks it was made with. The record of an order keeps every input the AI
+sent: the five the contract names, and any other under `unknown_inputs`.
+
 The session ends when the AI waits again after the last case (--session-seconds 0), when that many seconds have
 passed since the first wait call and every case is out (above 0), or when the AI calls stop. The endpoint then shuts
 itself down and exits with status 0, so a recorded run can wrap it.
@@ -40,6 +45,10 @@ DEFAULT_WAIT_SECONDS = 45
 WORDS = ("follow", "hold", "gather", "resume", "NO_CHANGE")
 KINDS = ("wood", "crops")
 LOWEST_COUNT, HIGHEST_COUNT = 1, 256
+# give_order's inputs (section 1). Every other input is an argument the word does not take.
+KNOWN_INPUTS = ("event_id", "word", "kind", "count", "model")
+NOT_ARGUMENTS = ("event_id", "word", "model")
+GATHER_ARGUMENTS = ("kind", "count")
 LONGEST_WORDS = 256
 # The outcome of an order that passes every check (section 3); only these three raise the version (section 6).
 OUTCOME_OF_WORD = {"follow": "done", "hold": "done", "gather": "started", "resume": "resumed", "no_change": "no_change"}
@@ -50,10 +59,24 @@ SESSION_ENDED = {"session_ended": True}
 
 # The tools' words: one file, read by the game's endpoint too, so the set is scored on the words the loop plays with.
 TOOLS_FILE = Path(__file__).resolve().parents[1] / "loop-tools.json"
+# The give_order argument cases, which the game's checks and these are both tested against.
+ARGUMENT_CASES_FILE = Path(__file__).resolve().parents[1] / "order-argument-cases.json"
 
 
 class ToolsError(ValueError):
     """The tools file cannot be used. The message is one line and names the file."""
+
+
+def read_argument_cases_version(path):
+    """The argument cases' version, for the record's first line. Raises ToolsError if the file gives none."""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise ToolsError("%s: cannot be read as JSON (%s)" % (path, error)) from None
+    version = data.get("version") if isinstance(data, dict) else None
+    if not (is_whole_number(version) and version >= 1):
+        raise ToolsError("%s: 'version' must be a whole number from 1" % path)
+    return version
 
 
 def read_tools(path):
@@ -155,10 +178,18 @@ def is_whole_number(value):
 
 
 TOOLS_VERSION, TOOLS = read_tools(TOOLS_FILE)
+ARGUMENT_CASES_VERSION = read_argument_cases_version(ARGUMENT_CASES_FILE)
 
 
 def is_count(value):
     return is_whole_number(value) and LOWEST_COUNT <= value <= HIGHEST_COUNT
+
+
+def is_order_count(value):
+    """An order's count: a whole number from 1 to 256. The tool's schema says integer, which in JSON Schema is any
+    number with no fraction, so 8.0 is 8 and 8.5 is not (S0.2.2's input rules)."""
+    whole = is_whole_number(value) or (isinstance(value, float) and value.is_integer())
+    return whole and LOWEST_COUNT <= value <= HIGHEST_COUNT
 
 
 # --- The record -------------------------------------------------------------------------------------------------
@@ -208,7 +239,7 @@ class Session:
         self._open_wait = None
         self.ended_why = None
         record.write({"run": run_label, "started": utc_now(), "set_version": the_set["version"],
-                      "tools_version": TOOLS_VERSION, "model": model})
+                      "tools_version": TOOLS_VERSION, "argument_cases_version": ARGUMENT_CASES_VERSION, "model": model})
 
     # The four tools.
 
@@ -320,17 +351,15 @@ class Session:
             return "refused_unknown_event"
         if self._open_orders:
             return "refused_second_order"
-        word = arguments.get("word")
-        if not isinstance(word, str) or word.lower() not in OUTCOME_OF_WORD:
-            return "refused_unknown_word"
-        if not arguments_fit_word(word.lower(), arguments):
-            return "refused_bad_argument"
-        return OUTCOME_OF_WORD[word.lower()]
+        return argument_refusal(arguments) or OUTCOME_OF_WORD[arguments["word"].lower()]
 
     def _record_order(self, arguments, outcome):
+        """Every input the AI sent: the five known ones (null when not sent), and every other under unknown_inputs, so
+        an input the game would refuse leaves a trace. The outcome is the stand-in's own, beside them."""
         if self.ended_why:
             return  # the record is closed: its last line is the end line
-        order = {key: arguments.get(key) for key in ("event_id", "word", "kind", "count", "model")}
+        order = {key: arguments.get(key) for key in KNOWN_INPUTS}
+        order["unknown_inputs"] = {key: value for key, value in arguments.items() if key not in KNOWN_INPUTS}
         order["outcome"] = outcome
         if outcome == "refused_unknown_event":
             self._record.write({"run": self._run, "case": None, "event_id": arguments.get("event_id"),
@@ -339,12 +368,28 @@ class Session:
             self._open_orders.append(order)
 
 
+def argument_refusal(arguments):
+    """The argument checks of section 3, in its order: refused_unknown_word, refused_bad_argument, or None when the
+    order passes both."""
+    word = arguments.get("word")
+    if not isinstance(word, str) or word.lower() not in OUTCOME_OF_WORD:
+        return "refused_unknown_word"
+    if not arguments_fit_word(word.lower(), arguments):
+        return "refused_bad_argument"
+    return None
+
+
 def arguments_fit_word(word, arguments):
-    """gather takes a kind and may take a count (8 if left out); every other word takes no argument. A null is left out."""
-    kind, count = arguments.get("kind"), arguments.get("count")
+    """gather takes a kind and may take a count (8 if left out); every other word takes no argument. An argument is
+    every input but event_id, word and model, so a key the contract does not name is an unknown argument. A null counts
+    as left out, whatever its key (S0.2.2's input rules)."""
+    given = {key: value for key, value in arguments.items() if key not in NOT_ARGUMENTS and value is not None}
     if word != "gather":
-        return kind is None and count is None
-    return isinstance(kind, str) and kind.lower() in KINDS and (count is None or is_count(count))
+        return not given
+    if not set(given) <= set(GATHER_ARGUMENTS):
+        return False
+    kind = given.get("kind")
+    return isinstance(kind, str) and kind.lower() in KINDS and ("count" not in given or is_order_count(given["count"]))
 
 
 # --- MCP over Streamable HTTP (contract section 7) --------------------------------------------------------------

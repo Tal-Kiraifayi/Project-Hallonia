@@ -24,6 +24,9 @@ SNAPSHOT_ONE = {"companion": {"name": "Ranger", "state": "alive", "order": "foll
 SNAPSHOT_TWO = {"companion": {"name": "Ranger", "state": "alive", "order": "hold"}, "owner": {"asleep": True}}
 # The tools file, read here on its own so the comparison does not go through the endpoint's reading of it.
 TOOLS_FILE_DATA = json.loads(Path(__file__).resolve().parents[1].joinpath("loop-tools.json").read_text(encoding="utf-8"))
+# The argument cases of give_order, held once for the game's side and this one; read when a test asks for them.
+ARGUMENT_CASES_FILE = Path(__file__).resolve().parents[1] / "order-argument-cases.json"
+PASSES_ARGUMENT_CHECKS = "passes_argument_checks"
 MADE_AT = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$")
 SHORT_WAIT = 1
 
@@ -402,10 +405,15 @@ class RecordTest(EndpointTestCase):
         record = self.endpoint().record()
         self.assertTrue(record, "the record is empty")
         first = record[0]
-        self.assertEqual(sorted(first), ["model", "run", "set_version", "started", "tools_version"])
+        self.assertEqual(sorted(first), ["argument_cases_version", "model", "run", "set_version", "started",
+                                         "tools_version"])
         self.assertEqual((first["run"], first["set_version"]), ("t", 1))
         self.assertEqual(first["tools_version"], TOOLS_FILE_DATA["version"])
         self.assertRegex(first["started"], MADE_AT)
+
+    def test_the_first_line_names_the_version_of_the_argument_cases_the_checks_are_proven_on(self):
+        version = json.loads(ARGUMENT_CASES_FILE.read_text(encoding="utf-8"))["version"]
+        self.assertEqual(self.endpoint().record()[0].get("argument_cases_version"), version)
 
     def test_without_a_model_the_first_line_holds_null(self):
         self.assertIsNone(self.endpoint().record()[0].get("model", "absent"))
@@ -450,12 +458,18 @@ class GiveOrderTest(EndpointTestCase):
     def test_an_order_is_recorded_with_its_event_id_arguments_model_and_outcome(self):
         _, orders = answer_and_record(word="gather", kind="wood", count=12, model="some-model")
         self.assertEqual(orders, [{"event_id": "t-R01", "word": "gather", "kind": "wood", "count": 12,
-                                   "model": "some-model", "outcome": "started"}])
+                                   "model": "some-model", "unknown_inputs": {}, "outcome": "started"}])
 
     def test_an_order_with_no_arguments_is_recorded_with_them_empty(self):
         _, orders = answer_and_record(word="follow")
         self.assertEqual(orders, [{"event_id": "t-R01", "word": "follow", "kind": None, "count": None, "model": None,
-                                   "outcome": "done"}])
+                                   "unknown_inputs": {}, "outcome": "done"}])
+
+    def test_an_order_is_recorded_with_every_input_it_was_sent_unknown_keys_included(self):
+        _, orders = answer_and_record(word="follow", colour="red", speed=None, outcome="done")
+        self.assertEqual(orders, [{"event_id": "t-R01", "word": "follow", "kind": None, "count": None, "model": None,
+                                   "unknown_inputs": {"colour": "red", "speed": None, "outcome": "done"},
+                                   "outcome": "refused_bad_argument"}])
 
     def test_a_refused_order_is_recorded_with_its_event_id(self):
         _, orders = answer_and_record(word="dance")
@@ -499,7 +513,7 @@ class GiveOrderTest(EndpointTestCase):
         endpoint.call("stop")
         stray = [line for line in endpoint.record() if line.get("case", "") is None]
         self.assertEqual(stray, [{"run": "t", "case": None, "event_id": "t-R99", "orders": [
-            {"event_id": "t-R99", "word": "follow", "kind": None, "count": None, "model": None,
+            {"event_id": "t-R99", "word": "follow", "kind": None, "count": None, "model": None, "unknown_inputs": {},
              "outcome": "refused_unknown_event"}]}])
         self.assertEqual(endpoint.case_lines()["R01"]["orders"], [])
 
@@ -555,6 +569,41 @@ class RefusalTest(unittest.TestCase):
 
     def test_an_unknown_word_with_a_bad_argument_is_refused_for_the_word_first(self):
         self.assertRefused("refused_unknown_word", word="dance", count=0)
+
+
+class OrderArgumentCasesTest(unittest.TestCase):
+    """Every case of ai/order-argument-cases.json, the list the game's side is tested against too (in the Paper module,
+    OrderArgumentCasesTest), sent to the stand-in as an AI would send it, on a fresh event. The stand-in answers a
+    passing order with its word's outcome; any of those is the cases' passes_argument_checks."""
+
+    def cases_file(self):
+        return json.loads(ARGUMENT_CASES_FILE.read_text(encoding="utf-8"))
+
+    def test_the_case_file_has_a_version_its_three_outcomes_and_well_formed_cases(self):
+        data = self.cases_file()
+        self.assertTrue(standin_endpoint.is_whole_number(data.get("version")) and data["version"] >= 1,
+                        "'version' must be a whole number from 1")
+        self.assertEqual(data.get("outcomes"), ["refused_unknown_word", "refused_bad_argument", PASSES_ARGUMENT_CHECKS])
+        self.assertTrue(data.get("cases"), "the file has no case")
+        names = [item.get("name") for item in data["cases"]]
+        self.assertEqual(len(set(names)), len(names), "a name is given twice")
+        for item in data["cases"]:
+            with self.subTest(case=item.get("name")):
+                self.assertEqual(sorted(item), ["expected", "inputs", "name", "why"])
+                self.assertTrue(isinstance(item["name"], str) and item["name"])
+                self.assertIsInstance(item["inputs"], dict)
+                self.assertNotIn("event_id", item["inputs"], "the event comes from the side under test")
+                self.assertIn(item["expected"], data["outcomes"])
+
+    def test_every_case_is_answered_by_the_stand_in_as_the_contract_gives(self):
+        passing = set(standin_endpoint.OUTCOME_OF_WORD.values())
+        cases = self.cases_file()["cases"]
+        self.assertTrue(cases, "the file has no case")
+        for item in cases:
+            with self.subTest(case=item["name"]):
+                outcome = answer_and_record(**item["inputs"])[0]["outcome"]
+                self.assertEqual(PASSES_ARGUMENT_CHECKS if outcome in passing else outcome, item["expected"],
+                                 "inputs %s" % json.dumps(item["inputs"]))
 
 
 class SetFileTest(unittest.TestCase):
