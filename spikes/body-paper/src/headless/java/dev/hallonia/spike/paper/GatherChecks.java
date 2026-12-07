@@ -82,7 +82,9 @@ final class GatherChecks {
                         Material.OAK_LOG, true),
                 new HarvestsAndReplants(),
                 new HarvestStopsWithNoRipeCrop(),
-                new HarvestStopsWhenPackFull());
+                new HarvestStopsWhenPackFull(),
+                new NoLogWhileADropFalls(),
+                new StopsWhenTheLastLogFillsThePack());
     }
 
     /**
@@ -635,6 +637,157 @@ final class GatherChecks {
                     && timesSaid("left 1 oak_log it could not get to") == 1
                     && stoppedFor(GatherWood.Stop.PACK_FULL, 1, 1);
             return verdict(inPack(Material.OAK_LOG) == ALMOST_A_STACK + 1 && (cutOneAndStopped || leftOneItCouldNotGetTo), detail);
+        }
+    }
+
+    /**
+     * With its pack full it stops and tells its owner (E-06, row 7; the player heuristics for a full pack), so it
+     * judges the room for another log only once nothing it cut is still falling. The pack has room for exactly two
+     * more logs, and the 4-log tree is conjured by command in the headless arena (rule R11).
+     *
+     * <p>Nothing here is left to the game's dice. The check itself takes the first log's drop, on the tick it
+     * appears, into a pocket walled off beside the tree, which the companion cannot walk into: it gives that drop
+     * up. Every other drop appears where the game puts a block's drop, at most a quarter block off the block's
+     * middle, with an upward push of 0.2 ({@code Block.popResource} and {@code ItemEntity}, the game's 26.1.2
+     * source). So the second log's drop, held down by the log above it, never rises more than 2 blocks above the
+     * foot, the height up to which a drop counts as lying, and is counted every run; the third log's drop appears
+     * more than 2 blocks up and is still above that height when the hand is free again 6 ticks later, every run.
+     * A companion that judged the room then would start the fourth log on room the third log's drop is about to
+     * take.
+     */
+    private static final class NoLogWhileADropFalls extends GatherCheck {
+        private static final int LOGS = 4;
+        private static final int TWO_SHORT_OF_A_STACK = 62;
+        private static final int POCKET_DX = TREE_DX + 3;
+        private static final int WALL_HEIGHT = 2;
+        private static final double NEAR_THE_TRUNK = 2.5;
+        private final List<UUID> moved = new ArrayList<>();
+        private Block foot;
+        private Location pocket;
+
+        @Override
+        public String id() {
+            return "gather_no_log_while_a_drop_falls";
+        }
+
+        @Override
+        public String claim() {
+            return "With room in its pack for exactly two more logs and its first log's drop out of reach, the demo companion"
+                    + " gives that drop up, does not start a log while the drop of the one before is still falling, picks"
+                    + " up the two logs that fit and stops with its pack full and the last log of the tree standing";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 900;
+        }
+
+        @Override
+        int wanted() {
+            return LOGS;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            foot = plantTree(arena, TREE_DX, 0, LOGS);
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    for (int dy = 1; dy <= WALL_HEIGHT && (dx != 0 || dz != 0); dy++) {
+                        arena.block(POCKET_DX + dx, dy, dz, Material.STONE);
+                    }
+                }
+            }
+            pocket = arena.at(POCKET_DX, 0, 0.0F);
+            startCompanion(arena, OWNER_DX, 0);
+            give(Material.IRON_AXE, 1);
+            give(Material.OAK_LOG, TWO_SHORT_OF_A_STACK);
+            while (pack().firstEmpty() >= 0) {
+                pack().setItem(pack().firstEmpty(), new ItemStack(Material.COBBLESTONE, 64));
+            }
+        }
+
+        /** On the tick the first log breaks, its drop is put down in the pocket, at rest. */
+        @Override
+        void watch(Arena arena, int tick, List<String> fresh) {
+            if (!moved.isEmpty() || breakTicks(fresh, "oak_log").isEmpty()) {
+                return;
+            }
+            Location trunk = foot.getLocation().add(0.5, 0.5, 0.5);
+            for (Item drop : arena.world.getNearbyEntitiesByType(Item.class, trunk, NEAR_THE_TRUNK,
+                    item -> item.getItemStack().getType() == Material.OAK_LOG)) {
+                drop.teleport(pocket);
+                drop.setVelocity(new Vector());
+                moved.add(drop.getUniqueId());
+            }
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            int standing = logsStanding(foot, LOGS);
+            String toOwner = DemoCompanion.NAME + " has stopped gathering wood: its pack is full. It picked up 2 logs. It cut 1"
+                    + " more that it had to leave lying. It left 1 log standing in a tree it cut.";
+            String detail = Checks.fmt("drops the check put out of reach: %d; %d of 4 logs still standing; %d logs in the pack (62"
+                            + " before); %d oak logs lying in the arena; said it left one: %d time(s); owner told: %s; log: %s",
+                    moved.size(), standing, inPack(Material.OAK_LOG), lyingInArena(arena, Material.OAK_LOG),
+                    timesSaid("left 1 oak_log it could not get to"), owner.told(), log());
+            return verdict(moved.size() == 1 && standing == 1 && inPack(Material.OAK_LOG) == TWO_SHORT_OF_A_STACK + 2
+                    && lyingInArena(arena, Material.OAK_LOG) == 1 && timesSaid("left 1 oak_log it could not get to") == 1
+                    && stoppedFor(GatherWood.Stop.PACK_FULL, 2, 1) && lastTold().equals(toOwner), detail);
+        }
+    }
+
+    /**
+     * With its pack full it stops and tells its owner whether or not a log still stands (E-06, row 7; the player
+     * heuristics for a full pack). The pack, filled by command, has room for exactly the two logs of a 2-log oak
+     * conjured by command in the headless arena, and none for a sapling: the log that fills the pack is the tree's
+     * last, and no sapling it could plant fits. Nothing is left to the game's dice: each log's drop lands within
+     * walking reach of the stump once the tree is down, and the stop comes before any leaf is broken.
+     */
+    private static final class StopsWhenTheLastLogFillsThePack extends GatherCheck {
+        private static final int LOGS = 2;
+        private static final int TWO_SHORT_OF_A_STACK = 62;
+        private Block foot;
+
+        @Override
+        public String id() {
+            return "gather_stops_pack_full_tree_down";
+        }
+
+        @Override
+        public String claim() {
+            return "With room in its pack for exactly the two logs of a 2-log oak and none for a sapling, the demo companion"
+                    + " fells the tree, picks both logs up and stops with its pack full, breaking no leaf and waiting for no"
+                    + " sapling, and tells its owner as it does for any full pack";
+        }
+
+        @Override
+        int wanted() {
+            return 2 * LOGS;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            foot = plantTree(arena, TREE_DX, 0, LOGS);
+            startCompanion(arena, OWNER_DX, 0);
+            give(Material.IRON_AXE, 1);
+            give(Material.OAK_LOG, TWO_SHORT_OF_A_STACK);
+            while (pack().firstEmpty() >= 0) {
+                pack().setItem(pack().firstEmpty(), new ItemStack(Material.COBBLESTONE, 64));
+            }
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            String toOwner = DemoCompanion.NAME + " has stopped gathering wood: its pack is full. It picked up 2 logs.";
+            String detail = Checks.fmt("%d of 2 logs still standing; %d logs in the pack (62 before); %d oak logs lying in the"
+                            + " arena; leaves broken: %d; said it was waiting for a sapling: %d time(s); foot now %s; owner"
+                            + " told: %s; log: %s",
+                    logsStanding(foot, LOGS), inPack(Material.OAK_LOG), lyingInArena(arena, Material.OAK_LOG),
+                    timesSaid("broke oak_leaves"), timesSaid("waiting up to"), foot.getType(), owner.told(), log());
+            return verdict(logsStanding(foot, LOGS) == 0 && inPack(Material.OAK_LOG) == TWO_SHORT_OF_A_STACK + LOGS
+                    && lyingInArena(arena, Material.OAK_LOG) == 0 && timesSaid("broke oak_leaves") == 0
+                    && timesSaid("waiting up to") == 0 && stoppedFor(GatherWood.Stop.PACK_FULL, LOGS)
+                    && lastTold().equals(toOwner), detail);
         }
     }
 
