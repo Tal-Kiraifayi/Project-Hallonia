@@ -8,6 +8,7 @@ import dev.hallonia.spike.core.Triage;
 import dev.hallonia.spike.core.Triage.Decision;
 import dev.hallonia.spike.core.Triage.JobInHand;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -197,9 +198,21 @@ final class Workload {
         }
     }
 
+    /**
+     * Asks the events table about this event in the companion's state now. An answer of no row (E-06 row 14) is also
+     * written to the log, naming the event, for example "no row matches: owner far"; the owner is told nothing new.
+     */
+    private CompanionEvents.Decision ask(Event event) {
+        CompanionEvents.Decision decision = CompanionEvents.decide(event, state());
+        if (decision == CompanionEvents.Decision.NO_ROW) {
+            say.accept("no row matches: " + event.name().toLowerCase(Locale.ROOT).replace('_', ' '));
+        }
+        return decision;
+    }
+
     /** E-06 row 1: a new order goes to the triage table. Any other answer is put to the owner, as an order it cannot weigh. */
     private Decision triage(String orderWord) {
-        return CompanionEvents.decide(Event.NEW_ORDER, state()) == CompanionEvents.Decision.USE_TRIAGE
+        return ask(Event.NEW_ORDER) == CompanionEvents.Decision.USE_TRIAGE
                 ? Triage.decide(orderWord, current.jobInHand())
                 : Decision.ASK_OWNER;
     }
@@ -209,7 +222,7 @@ final class Workload {
      * the job was set aside; false if the errand's tick is to run.
      */
     private boolean jobSetAsideForOwnerFar(Worker worker) {
-        return switch (CompanionEvents.decide(Event.OWNER_FAR, state())) {
+        return switch (ask(Event.OWNER_FAR)) {
             case SET_JOB_ASIDE -> {
                 setAsideOrStop(worker, TriageLines::setAsideOwnerFar);
                 setAsideNext(worker);
@@ -221,16 +234,18 @@ final class Workload {
             case STOP_JOB_FOR_GOOD -> false;
             // Row 3a: the errand's own rule decides.
             case CARRY_ON -> false;
-            // No other answer comes for this event with an errand in hand (CompanionEventsTest walks every state).
+            // No other answer comes for this event with an errand in hand (CompanionEventsTest walks every state). Were one
+            // to come, ask() has logged a no-row answer, and the errand's tick runs as it did before the table.
             default -> false;
         };
     }
 
     /** The event ERRAND_ENDED, raised once each time an errand ends (E-06 rows 4 to 6). */
     private void errandEnded(Worker worker) {
-        switch (CompanionEvents.decide(Event.ERRAND_ENDED, state())) {
+        switch (ask(Event.ERRAND_ENDED)) {
             case START_NEXT -> startNext(worker);
-            // Rows 5 and 5a are carried out on the idle ticks that follow (idle()); row 6 sets the flag too.
+            // Rows 5 and 5a are carried out on the idle ticks that follow (idle()); row 6 sets the flag too, and so does
+            // a no-row answer, which ask() has logged.
             default -> workingOffBacklog = true;
         }
     }
