@@ -825,8 +825,16 @@ final class GatherChecks {
         private static final int HOLD_DZ = 2;
         private static final double HOLD_HEIGHT = 3.5;
         private static final double NEAR_THE_TRUNK = 2.5;
+        private static final String GAVE_UP = "left 1 oak_log it could not get to";
+        /**
+         * The wait for a falling drop: 40 ticks, 2 seconds ({@link TreeDrops#FALL_BUDGET}, Hallonia's own number). Written
+         * out here and not read from the code, so that a shorter wait fails this check.
+         */
+        private static final int ALLOWANCE = 40;
         private Block foot;
         private Item held;
+        private int heldAt = -1;
+        private int gaveUpAt = -1;
 
         @Override
         public String id() {
@@ -857,9 +865,12 @@ final class GatherChecks {
             }
         }
 
-        /** On the tick the first log breaks, its drop is held still in the air. */
+        /** On the tick the first log breaks, its drop is held still in the air. The tick it is given up is noted. */
         @Override
         void watch(Arena arena, int tick, List<String> fresh) {
+            if (gaveUpAt < 0 && fresh.contains(GAVE_UP)) {
+                gaveUpAt = tick;
+            }
             if (held != null || breakTicks(fresh, "oak_log").isEmpty()) {
                 return;
             }
@@ -870,7 +881,19 @@ final class GatherChecks {
                 drop.teleport(arena.at(TREE_DX, HOLD_DZ, 0.0F).add(0.0, HOLD_HEIGHT, 0.0));
                 drop.setVelocity(new Vector());
                 held = drop;
+                heldAt = tick;
             }
+        }
+
+        /**
+         * The wait begins on the first tick the hand is free after the log breaks. The check holds the drop on the tick
+         * the log breaks; the hand then rests {@link BreakTime#REST_AFTER_BLOCK} ticks, and on the tick after those the
+         * choice finds the held drop falling and the room short, and starts to wait. {@link TreeDrops#waitForFalling}
+         * waits on {@link #ALLOWANCE} ticks in a row from then and gives the drop up on the tick after them. So the
+         * give-up comes no earlier than this many ticks after the drop was held.
+         */
+        private static int earliestGiveUp() {
+            return BreakTime.REST_AFTER_BLOCK + 1 + ALLOWANCE;
         }
 
         @Override
@@ -878,11 +901,14 @@ final class GatherChecks {
             boolean stillHeld = held != null && held.isValid() && !held.isOnGround();
             String toOwner = DemoCompanion.NAME + " has stopped gathering wood: its pack is full. It picked up 1 log. It cut 1"
                     + " more that it had to leave lying.";
-            String detail = Checks.fmt("drop held in the air: %b, still there: %b; %d of 2 logs still standing; %d logs in the pack"
+            int waited = heldAt < 0 || gaveUpAt < 0 ? -1 : gaveUpAt - heldAt;
+            String detail = Checks.fmt("drop held in the air: %b, still there: %b; given up %d ticks after it was held (no"
+                            + " earlier than %d allowed); %d of 2 logs still standing; %d logs in the pack"
                             + " (63 before); said it left one: %d time(s); owner told: %s; log: %s",
-                    held != null, stillHeld, logsStanding(foot, LOGS), inPack(Material.OAK_LOG),
+                    held != null, stillHeld, waited, earliestGiveUp(), logsStanding(foot, LOGS), inPack(Material.OAK_LOG),
                     timesSaid("left 1 oak_log it could not get to"), owner.told(), log());
-            return verdict(stillHeld && logsStanding(foot, LOGS) == 0 && inPack(Material.OAK_LOG) == ONE_SHORT_OF_A_STACK + 1
+            return verdict(stillHeld && waited >= earliestGiveUp()
+                    && logsStanding(foot, LOGS) == 0 && inPack(Material.OAK_LOG) == ONE_SHORT_OF_A_STACK + 1
                     && timesSaid("left 1 oak_log it could not get to") == 1 && timesSaid("left ") == 1
                     && stoppedFor(GatherWood.Stop.PACK_FULL, 1, 1) && lastTold().equals(toOwner), detail);
         }

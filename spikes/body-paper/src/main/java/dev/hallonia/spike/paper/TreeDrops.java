@@ -25,7 +25,8 @@ final class TreeDrops {
     /** For each drop on its own, not for all that fell together as in {@link HarvestCrops}. */
     private static final int COLLECT_BUDGET = 80;
     private static final double FALL_HEIGHT = 12.0;
-    private static final int FALL_BUDGET = 40;
+    /** How many ticks in a row it waits for what is still falling: 2 seconds. Hallonia's own number. */
+    static final int FALL_BUDGET = 40;
     private static final double RESTING_ON = 0.1;
 
     private final NearbyDrops drops = new NearbyDrops(COLLECT_RADIUS);
