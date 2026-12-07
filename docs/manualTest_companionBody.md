@@ -28,6 +28,7 @@ Then the owner's rulings of 2026-12-07 on its death and return, each with a serv
 
 
 The death and return lines were played once on `f3df977` on 2026-12-07 on a copy of the played world (CMB-14 to CMB-17), and passed. At the edge of the loaded area, with Ranger on hold at the bed: its chunk unloaded between 180 and 220 blocks away, about 10 seconds after the tester moved; standing still for a minute just past that edge said nothing more; stepping out and back twice gave one "Ranger is too far away" each time the chunk unloaded, and nothing when it loaded again.
+
 | Result | Cases |
 |---|---|
 | Pass | 23 |
