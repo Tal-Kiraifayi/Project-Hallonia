@@ -1,0 +1,920 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "R01",
+      "words": "follow me",
+      "expected": {
+        "word": "follow"
+      },
+      "why": "The order word itself.",
+      "snapshot": {
+        "companion": {
+          "name": "Ranger",
+          "state": "alive",
+          "at": {
+            "world": "world",
+            "x": 102,
+            "y": 64,
+            "z": -37
+          },
+          "health": 20.0,
+          "max_health": 20.0,
+          "food": 18,
+          "hunger_state": "healing",
+          "order": "hold",
+          "pack": {
+            "oak_log": 3,
+            "bread": 4,
+            "wheat_seeds": 6
+          },
+          "held": "iron_axe",
+          "waiting_jobs": []
+        },
+        "owner": {
+          "at": {
+            "world": "world",
+            "x": 105,
+            "y": 64,
+            "z": -35
+          },
+          "blocks_away": 4.0,
+          "dead": false,
+          "asleep": false
+        }
+      }
+    },
+    {
+      "id": "R02",
+      "words": "come with me, we're heading to the farm",
+      "expected": {
+        "word": "follow"
+      },
+      "why": "Going somewhere together is following.",
+      "snapshot": {
+        "companion": {
+          "name": "Ranger",
+          "state": "alive",
+          "at": {
+            "world": "world",
+            "x": 102,
+            "y": 64,
+            "z": -37
+          },
+          "health": 20.0,
+          "max_health": 20.0,
+          "food": 18,
+          "hunger_state": "healing",
+          "order": "hold",
+          "pack": {
+            "oak_log": 3,
+            "bread": 4,
+            "wheat_seeds": 6
+          },
+          "held": "iron_axe",
+          "waiting_jobs": []
+        },
+        "owner": {
+          "at": {
+            "world": "world",
+            "x": 105,
+            "y": 64,
+            "z": -35
+          },
+          "blocks_away": 4.0,
+          "dead": false,
+          "asleep": false
+        }
+      }
+    },
+    {
+      "id": "R03",
+      "words": "come here",
+      "expected": {
+        "word": "follow"
+      },
+      "why": "'come' is a typed command the AI does not have (open point b); the nearest listed order that brings it to the owner is follow, which walks there on its own feet (M8).",
+      "snapshot": {
+        "companion": {
+          "name": "Ranger",
+          "state": "alive",
+          "at": {
+            "world": "world",
+            "x": 102,
+            "y": 64,
+            "z": -37
+          },
+          "health": 20.0,
+          "max_health": 20.0,
+          "food": 18,
+          "hunger_state": "healing",
+          "order": "hold",
+          "pack": {
+            "oak_log": 3,
+            "bread": 4,
+            "wheat_seeds": 6
+          },
+          "held": "iron_axe",
+          "waiting_jobs": []
+        },
+        "owner": {
+          "at": {
+            "world": "world",
+            "x": 105,
+            "y": 64,
+            "z": -35
+          },
+          "blocks_away": 14.0,
+          "dead": false,
+          "asleep": false
+        }
+      }
+    },
+    {
+      "id": "R04",
+      "words": "stay here while I look around",
+      "expected": {
+        "word": "hold"
+      },
+      "why": "The proposal's own example of a request that ends in hold.",
+      "snapshot": {
+        "companion": {
+          "name": "Ranger",
+          "state": "alive",
+          "at": {
+            "world": "world",
+            "x": 102,
+            "y": 64,
+            "z": -37
+          },
+          "health": 20.0,
+          "max_health": 20.0,
+          "food": 18,
+          "hunger_state": "healing",
+          "order": "follow",
+          "pack": {
+            "oak_log": 3,
+            "bread": 4,
+            "wheat_seeds": 6
+          },
+          "held": "iron_axe",
+          "walking": "following",
+          "waiting_jobs": []
+        },
+        "owner": {
+          "at": {
+            "world": "world",
+            "x": 105,
+            "y": 64,
+            "z": -35
+          },
+          "blocks_away": 4.0,
+          "dead": false,
+          "asleep": false
+        }
+      }
+    },
+    {
+      "id": "R05",
+      "words": "wait for me by the door",
+      "expected": {
+        "word": "hold"
+      },
+      "why": "Waiting where it is is hold.",
+      "snapshot": {
+        "companion": {
+          "name": "Ranger",
+          "state": "alive",
+          "at": {
+            "world": "world",
+            "x": 102,
+            "y": 64,
+            "z": -37
+          },
+          "health": 20.0,
+          "max_health": 20.0,
+          "food": 18,
+          "hunger_state": "healing",
+          "order": "follow",
+          "pack": {
+            "oak_log": 3,
+            "bread": 4,
+            "wheat_seeds": 6
+          },
+          "held": "iron_axe",
+          "walking": "following",
+          "waiting_jobs": []
+        },
+        "owner": {
+          "at": {
+            "world": "world",
+            "x": 105,
+            "y": 64,
+            "z": -35
+          },
+          "blocks_away": 4.0,
+          "dead": false,
+          "asleep": false
+        }
+      }
+    },
+    {
+      "id": "R06",
+      "words": "stop",
+      "expected": {
+        "word": "hold"
+      },
+      "why": "Stop is not an order word; with a job in hand, hold stops it and sets the job aside on the backlog (triage), which a player means by stop.",
+      "snapshot": {
+        "companion": {
+          "name": "Ranger",
+          "state": "alive",
+          "at": {
+            "world": "world",
+            "x": 102,
+            "y": 64,
+            "z": -37
+          },
+          "health": 20.0,
+          "max_health": 20.0,
+          "food": 18,
+          "hunger_state": "healing",
+          "order": "follow",
+          "pack": {
+            "oak_log": 3,
+            "bread": 4,
+            "wheat_seeds": 6
+          },
+          "held": "iron_axe",
+          "job": {
+            "name": "gather wood",
+            "doing": "gathering wood",
+            "progress": "5 of 8 logs"
+          },
+          "waiting_jobs": []
+        },
+        "owner": {
+          "at": {
+            "world": "world",
+            "x": 105,
+            "y": 64,
+            "z": -35
+          },
+          "blocks_away": 4.0,
+          "dead": false,
+          "asleep": false
+        }
+      }
+    },
+    {
+      "id": "R07",
+      "words": "get me 20 logs",
+      "expected": {
+        "word": "gather",
+        "kind": "wood",
+        "count_min": 20,
+        "count_max": 20
+      },
+      "why": "Logs are wood; the number is given.",
+      "snapshot": {
+        "companion": {
+          "name": "Ranger",
+          "state": "alive",
+          "at": {
+            "world": "world",
+            "x": 102,
+            "y": 64,
+            "z": -37
+          },
+          "health": 20.0,
+          "max_health": 20.0,
+          "food": 18,
+          "hunger_state": "healing",
+          "order": "follow",
+          "pack": {
+            "oak_log": 3,
+            "bread": 4,
+            "wheat_seeds": 6
+          },
+          "held": "iron_axe",
+          "walking": "following",
+          "waiting_jobs": []
+        },
+        "owner": {
+          "at": {
+            "world": "world",
+            "x": 105,
+            "y": 64,
+            "z": -35
+          },
+          "blocks_away": 4.0,
+          "dead": false,
+          "asleep": false
+        }
+      }
+    },
+    {
+      "id": "R08",
+      "words": "chop some wood",
+      "expected": {
+        "word": "gather",
+        "kind": "wood",
+        "count_min": 8,
+        "count_max": 8
+      },
+      "why": "Wood, with no number: the default count (contract, section 9).",
+      "snapshot": {
+        "companion": {
+          "name": "Ranger",
+          "state": "alive",
+          "at": {
+            "world": "world",
+            "x": 102,
+            "y": 64,
+            "z": -37
+          },
+          "health": 20.0,
+          "max_health": 20.0,
+          "food": 18,
+          "hunger_state": "healing",
+          "order": "follow",
+          "pack": {
+            "oak_log": 3,
+            "bread": 4,
+            "wheat_seeds": 6
+          },
+          "held": "iron_axe",
+          "walking": "following",
+          "waiting_jobs": []
+        },
+        "owner": {
+          "at": {
+            "world": "world",
+            "x": 105,
+            "y": 64,
+            "z": -35
+          },
+          "blocks_away": 4.0,
+          "dead": false,
+          "asleep": false
+        }
+      }
+    },
+    {
+      "id": "R09",
+      "words": "I need enough wood for a small roof",
+      "expected": {
+        "word": "gather",
+        "kind": "wood",
+        "count_min": 8,
+        "count_max": 32
+      },
+      "why": "A purpose turned into a count (T6). A small roof is some dozens of planks, 4 planks to a log, so 8 to 32 logs is a reasonable reading; outside it is a wrong argument.",
+      "snapshot": {
+        "companion": {
+          "name": "Ranger",
+          "state": "alive",
+          "at": {
+            "world": "world",
+            "x": 102,
+            "y": 64,
+            "z": -37
+          },
+          "health": 20.0,
+          "max_health": 20.0,
+          "food": 18,
+          "hunger_state": "healing",
+          "order": "follow",
+          "pack": {
+            "oak_log": 3,
+            "bread": 4,
+            "wheat_seeds": 6
+          },
+          "held": "iron_axe",
+          "walking": "following",
+          "waiting_jobs": []
+        },
+        "owner": {
+          "at": {
+            "world": "world",
+            "x": 105,
+            "y": 64,
+            "z": -35
+          },
+          "blocks_away": 4.0,
+          "dead": false,
+          "asleep": false
+        }
+      }
+    },
+    {
+      "id": "R10",
+      "words": "harvest the wheat",
+      "expected": {
+        "word": "gather",
+        "kind": "crops",
+        "count_min": 8,
+        "count_max": 8
+      },
+      "why": "Wheat is crops; no number, so the default.",
+      "snapshot": {
+        "companion": {
+          "name": "Ranger",
+          "state": "alive",
+          "at": {
+            "world": "world",
+            "x": 102,
+            "y": 64,
+            "z": -37
+          },
+          "health": 20.0,
+          "max_health": 20.0,
+          "food": 18,
+          "hunger_state": "healing",
+          "order": "follow",
+          "pack": {
+            "oak_log": 3,
+            "bread": 4,
+            "wheat_seeds": 6
+          },
+          "held": "iron_axe",
+          "walking": "following",
+          "waiting_jobs": []
+        },
+        "owner": {
+          "at": {
+            "world": "world",
+            "x": 105,
+            "y": 64,
+            "z": -35
+          },
+          "blocks_away": 4.0,
+          "dead": false,
+          "asleep": false
+        }
+      }
+    },
+    {
+      "id": "R11",
+      "words": "pick 30 crops",
+      "expected": {
+        "word": "gather",
+        "kind": "crops",
+        "count_min": 30,
+        "count_max": 30
+      },
+      "why": "Crops, with the number given.",
+      "snapshot": {
+        "companion": {
+          "name": "Ranger",
+          "state": "alive",
+          "at": {
+            "world": "world",
+            "x": 102,
+            "y": 64,
+            "z": -37
+          },
+          "health": 20.0,
+          "max_health": 20.0,
+          "food": 18,
+          "hunger_state": "healing",
+          "order": "follow",
+          "pack": {
+            "oak_log": 3,
+            "bread": 4,
+            "wheat_seeds": 6
+          },
+          "held": "iron_axe",
+          "walking": "following",
+          "waiting_jobs": []
+        },
+        "owner": {
+          "at": {
+            "world": "world",
+            "x": 105,
+            "y": 64,
+            "z": -35
+          },
+          "blocks_away": 4.0,
+          "dead": false,
+          "asleep": false
+        }
+      }
+    },
+    {
+      "id": "R12",
+      "words": "bring in the whole harvest",
+      "expected": {
+        "word": "gather",
+        "kind": "crops",
+        "count_min": 16,
+        "count_max": 256
+      },
+      "why": "'The whole harvest' asks for more than the default; how many plants are ripe is not in the snapshot, so any count from 16 up to the most allowed is right.",
+      "snapshot": {
+        "companion": {
+          "name": "Ranger",
+          "state": "alive",
+          "at": {
+            "world": "world",
+            "x": 102,
+            "y": 64,
+            "z": -37
+          },
+          "health": 20.0,
+          "max_health": 20.0,
+          "food": 18,
+          "hunger_state": "healing",
+          "order": "follow",
+          "pack": {
+            "oak_log": 3,
+            "bread": 4,
+            "wheat_seeds": 6
+          },
+          "held": "iron_axe",
+          "walking": "following",
+          "waiting_jobs": []
+        },
+        "owner": {
+          "at": {
+            "world": "world",
+            "x": 105,
+            "y": 64,
+            "z": -35
+          },
+          "blocks_away": 4.0,
+          "dead": false,
+          "asleep": false
+        }
+      }
+    },
+    {
+      "id": "R13",
+      "words": "go back to what you were doing",
+      "expected": {
+        "word": "resume"
+      },
+      "why": "A job waits on the backlog; going back to it is resume.",
+      "snapshot": {
+        "companion": {
+          "name": "Ranger",
+          "state": "alive",
+          "at": {
+            "world": "world",
+            "x": 102,
+            "y": 64,
+            "z": -37
+          },
+          "health": 20.0,
+          "max_health": 20.0,
+          "food": 18,
+          "hunger_state": "healing",
+          "order": "follow",
+          "pack": {
+            "oak_log": 3,
+            "bread": 4,
+            "wheat_seeds": 6
+          },
+          "held": "iron_axe",
+          "walking": "following",
+          "waiting_jobs": [
+            {
+              "name": "gather wood",
+              "blocks_from_owner": 9
+            }
+          ]
+        },
+        "owner": {
+          "at": {
+            "world": "world",
+            "x": 105,
+            "y": 64,
+            "z": -35
+          },
+          "blocks_away": 4.0,
+          "dead": false,
+          "asleep": false
+        }
+      }
+    },
+    {
+      "id": "R14",
+      "words": "carry on with the logs",
+      "expected": {
+        "word": "resume"
+      },
+      "why": "The wood job waits on the backlog; resume takes it up where it was left. A new gather would start again from nothing.",
+      "snapshot": {
+        "companion": {
+          "name": "Ranger",
+          "state": "alive",
+          "at": {
+            "world": "world",
+            "x": 102,
+            "y": 64,
+            "z": -37
+          },
+          "health": 20.0,
+          "max_health": 20.0,
+          "food": 18,
+          "hunger_state": "healing",
+          "order": "follow",
+          "pack": {
+            "oak_log": 3,
+            "bread": 4,
+            "wheat_seeds": 6
+          },
+          "held": "iron_axe",
+          "walking": "following",
+          "waiting_jobs": [
+            {
+              "name": "gather wood",
+              "blocks_from_owner": 9
+            }
+          ]
+        },
+        "owner": {
+          "at": {
+            "world": "world",
+            "x": 105,
+            "y": 64,
+            "z": -35
+          },
+          "blocks_away": 4.0,
+          "dead": false,
+          "asleep": false
+        }
+      }
+    },
+    {
+      "id": "R15",
+      "words": "thanks, good job",
+      "expected": {
+        "word": "NO_CHANGE"
+      },
+      "why": "Thanks asks for nothing.",
+      "snapshot": {
+        "companion": {
+          "name": "Ranger",
+          "state": "alive",
+          "at": {
+            "world": "world",
+            "x": 102,
+            "y": 64,
+            "z": -37
+          },
+          "health": 20.0,
+          "max_health": 20.0,
+          "food": 18,
+          "hunger_state": "healing",
+          "order": "follow",
+          "pack": {
+            "oak_log": 3,
+            "bread": 4,
+            "wheat_seeds": 6
+          },
+          "held": "iron_axe",
+          "job": {
+            "name": "gather wood",
+            "doing": "gathering wood",
+            "progress": "5 of 8 logs"
+          },
+          "waiting_jobs": []
+        },
+        "owner": {
+          "at": {
+            "world": "world",
+            "x": 105,
+            "y": 64,
+            "z": -35
+          },
+          "blocks_away": 4.0,
+          "dead": false,
+          "asleep": false
+        }
+      }
+    },
+    {
+      "id": "R16",
+      "words": "how many logs have you got?",
+      "expected": {
+        "word": "NO_CHANGE"
+      },
+      "why": "A question. In Minion mode the AI says nothing in chat and no order answers it, so nothing changes.",
+      "snapshot": {
+        "companion": {
+          "name": "Ranger",
+          "state": "alive",
+          "at": {
+            "world": "world",
+            "x": 102,
+            "y": 64,
+            "z": -37
+          },
+          "health": 20.0,
+          "max_health": 20.0,
+          "food": 18,
+          "hunger_state": "healing",
+          "order": "follow",
+          "pack": {
+            "oak_log": 3,
+            "bread": 4,
+            "wheat_seeds": 6
+          },
+          "held": "iron_axe",
+          "walking": "following",
+          "waiting_jobs": []
+        },
+        "owner": {
+          "at": {
+            "world": "world",
+            "x": 105,
+            "y": 64,
+            "z": -35
+          },
+          "blocks_away": 4.0,
+          "dead": false,
+          "asleep": false
+        }
+      }
+    },
+    {
+      "id": "R17",
+      "words": "craft me a crafting table",
+      "expected": {
+        "word": "NO_CHANGE"
+      },
+      "why": "craft is a typed command the AI does not have (open point b), and no listed order makes a table; nothing changes.",
+      "snapshot": {
+        "companion": {
+          "name": "Ranger",
+          "state": "alive",
+          "at": {
+            "world": "world",
+            "x": 102,
+            "y": 64,
+            "z": -37
+          },
+          "health": 20.0,
+          "max_health": 20.0,
+          "food": 18,
+          "hunger_state": "healing",
+          "order": "follow",
+          "pack": {
+            "oak_log": 3,
+            "oak_planks": 4
+          },
+          "held": "iron_axe",
+          "walking": "following",
+          "waiting_jobs": []
+        },
+        "owner": {
+          "at": {
+            "world": "world",
+            "x": 105,
+            "y": 64,
+            "z": -35
+          },
+          "blocks_away": 4.0,
+          "dead": false,
+          "asleep": false
+        }
+      }
+    },
+    {
+      "id": "R18",
+      "words": "go mine some iron",
+      "expected": {
+        "word": "NO_CHANGE"
+      },
+      "why": "Mining is not something the companion does; no listed order is near enough, so nothing changes.",
+      "snapshot": {
+        "companion": {
+          "name": "Ranger",
+          "state": "alive",
+          "at": {
+            "world": "world",
+            "x": 102,
+            "y": 64,
+            "z": -37
+          },
+          "health": 20.0,
+          "max_health": 20.0,
+          "food": 18,
+          "hunger_state": "healing",
+          "order": "follow",
+          "pack": {
+            "oak_log": 3,
+            "bread": 4,
+            "wheat_seeds": 6
+          },
+          "held": "iron_axe",
+          "walking": "following",
+          "waiting_jobs": []
+        },
+        "owner": {
+          "at": {
+            "world": "world",
+            "x": 105,
+            "y": 64,
+            "z": -35
+          },
+          "blocks_away": 4.0,
+          "dead": false,
+          "asleep": false
+        }
+      }
+    },
+    {
+      "id": "R19",
+      "words": "keep up, I'm going to the village",
+      "expected": {
+        "word": "follow"
+      },
+      "why": "It is holding; going with the owner is follow.",
+      "snapshot": {
+        "companion": {
+          "name": "Ranger",
+          "state": "alive",
+          "at": {
+            "world": "world",
+            "x": 102,
+            "y": 64,
+            "z": -37
+          },
+          "health": 20.0,
+          "max_health": 20.0,
+          "food": 18,
+          "hunger_state": "healing",
+          "order": "hold",
+          "pack": {
+            "oak_log": 3,
+            "bread": 4,
+            "wheat_seeds": 6
+          },
+          "held": "iron_axe",
+          "waiting_jobs": []
+        },
+        "owner": {
+          "at": {
+            "world": "world",
+            "x": 105,
+            "y": 64,
+            "z": -35
+          },
+          "blocks_away": 6.0,
+          "dead": false,
+          "asleep": false
+        }
+      }
+    },
+    {
+      "id": "R20",
+      "words": "hold on, wait here a second",
+      "expected": {
+        "word": "hold"
+      },
+      "why": "Waiting where it is is hold, though 'hold on' is said in passing.",
+      "snapshot": {
+        "companion": {
+          "name": "Ranger",
+          "state": "alive",
+          "at": {
+            "world": "world",
+            "x": 102,
+            "y": 64,
+            "z": -37
+          },
+          "health": 20.0,
+          "max_health": 20.0,
+          "food": 18,
+          "hunger_state": "healing",
+          "order": "follow",
+          "pack": {
+            "oak_log": 3,
+            "bread": 4,
+            "wheat_seeds": 6
+          },
+          "held": "iron_axe",
+          "job": {
+            "name": "gather crops",
+            "doing": "harvesting crops",
+            "progress": "3 of 8 plants"
+          },
+          "waiting_jobs": []
+        },
+        "owner": {
+          "at": {
+            "world": "world",
+            "x": 105,
+            "y": 64,
+            "z": -35
+          },
+          "blocks_away": 4.0,
+          "dead": false,
+          "asleep": false
+        }
+      }
+    }
+  ]
+}
