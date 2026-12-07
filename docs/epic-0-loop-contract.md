@@ -1,6 +1,6 @@
 # Epic 0: the loop's contract
 
-Status: **Confirmed** by the owner on 2026-12-06 (the [Epic 0 design](epic-0-proof-of-direction.md), decision 20). It settles the technical form of the wait, decide, order loop between an AI app and the game, for story S0.2.0 of the [Epic 0 design](epic-0-proof-of-direction.md). It decides no behaviour: every choice a player or the owner would notice is in section 11 with a proposed value, and where the body depends on such a choice it says "as N-x proposes". Nothing in S0.2.1 to S0.2.7 is built on it until the owner has confirmed it (criterion 11).
+Status: **Confirmed** by the owner on 2026-12-06 (the [Epic 0 design](epic-0-proof-of-direction.md), decision 20). It settles the technical form of the wait, decide, order loop between an AI app and the game, for story S0.2.0 of the [Epic 0 design](epic-0-proof-of-direction.md). It decides no behaviour: every choice a player or the owner would notice is in section 11 with a proposed value, and where the body depends on such a choice it says "as N-x proposes". The owner's confirmation (criterion 11) is what lets S0.2.1 to S0.2.7 be built on it. Values still called "proposed" below are the confirmed ones; the word is kept where it shows what was asked.
 
 What it builds on:
 
@@ -26,7 +26,7 @@ Four tools, on one MCP server named `hallonia` (section 7). Every answer is one 
 
 **How the proof's companion is started.** As on `main` today: the game makes one when its owner joins, in demo mode (`DemoMode.onJoin`); `/companion fresh` makes a new one for an operator. The AI does not start or end a companion (N10).
 
-**Which companion a call acts on.** The candidates are the companions of the players online; the demo gives each player one (`DemoMode`, a map from player to companion). With exactly one candidate, every call acts on it. With none, `wait_for_event` waits its full timer and answers `nothing_yet` with `"companion": "none"`; `get_status` answers `{"refused": "no_companion"}`; `give_order` gives the outcome `refused_no_companion`. With more than one, nothing is guessed: what happens is as N2 proposes.
+**Which companion a call acts on.** The candidates are the companions of the players online; the demo gives each player one (`DemoMode`, a map from player to companion). If the setting `ai-loop.owner` names a player (N2, option b, confirmed), only that player's companion is a candidate, whoever else is online; with that player offline there is none. With exactly one candidate, every call acts on it. With none, `wait_for_event` waits its full timer and answers `nothing_yet` with `"companion": "none"`; `get_status` answers `{"refused": "no_companion"}`; `give_order` gives the outcome `refused_no_companion`. With more than one, nothing is guessed: what happens is as N2 proposes.
 
 ## 2. The snapshot
 
@@ -274,7 +274,7 @@ Criterion 8: "The timeouts: the settings key of the wait timer, and for each app
 
 | Setting or limit | Value | Source |
 |---|---|---|
-| The wait timer | `ai-loop.wait-seconds`, **45** (open point j; the design's decision 7) | This contract |
+| The wait timer | `ai-loop.wait-seconds`, **45** (open point j; the design's decision 7). Never more than 45: the app's tool timeout is fixed at 90 seconds and must stay at least twice the wait, or a late answer is lost with its event. A larger value is not accepted (the design, S0.2.1, criterion 7) | This contract |
 | Claude Code: the server's tool timeout | `"timeout": 90000` (milliseconds) on the `hallonia` entry of the plugin's `.mcp.json` | Open point j: 90 seconds or more. The MCP page: a per-server `timeout` is a hard limit per call. The trial below |
 | Claude Code: the per-request timer on an HTTP server | The greatest of 60 seconds, the tool timeout and `MCP_TIMEOUT`, so 90 seconds with the setting above | [The MCP page](https://code.claude.com/docs/en/mcp.md), "Time limits on MCP tool calls", read 2026-12-07 (Verified), and the trial below |
 | Claude Code: the idle window on an HTTP server | 5 minutes with no response and no progress | Same page. 45 seconds is under it |
