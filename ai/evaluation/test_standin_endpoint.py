@@ -195,6 +195,66 @@ class TransportTest(EndpointTestCase):
         self.assertEqual([(reply["id"], "result" in reply) for reply in replies], [(1, True), (2, False)])
 
 
+class ReadToolsTest(unittest.TestCase):
+    """Every malformed tools file is one ToolsError naming the file."""
+
+    GOOD_TOOL = {"name": "wait_for_event", "description": "d", "inputSchema": {"type": "object", "properties": {}}}
+
+    def refused(self, text):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "loop-tools.json")
+            if text is not None:
+                path.write_text(text, encoding="utf-8")
+            with self.assertRaises(standin_endpoint.ToolsError) as caught:
+                standin_endpoint.read_tools(path)
+            self.assertIn(str(path), str(caught.exception))
+
+    def file_with(self, version=1, tools=None):
+        return json.dumps({"version": version, "tools": [self.GOOD_TOOL] if tools is None else tools})
+
+    def test_a_good_file_gives_its_version_and_tools(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "loop-tools.json")
+            path.write_text(self.file_with(), encoding="utf-8")
+            self.assertEqual(standin_endpoint.read_tools(path), (1, [self.GOOD_TOOL]))
+
+    def test_no_file(self):
+        self.refused(None)
+
+    def test_not_json(self):
+        self.refused("{not json")
+
+    def test_top_level_not_an_object(self):
+        self.refused(json.dumps([self.GOOD_TOOL]))
+
+    def test_no_version(self):
+        self.refused(json.dumps({"tools": [self.GOOD_TOOL]}))
+
+    def test_a_version_that_is_not_a_whole_number_from_1(self):
+        for version in (0, -1, 1.5, "1", True, None):
+            with self.subTest(version=version):
+                self.refused(self.file_with(version=version))
+
+    def test_tools_missing_not_a_list_or_empty(self):
+        for tools in ({"name": "x"}, "x", []):
+            with self.subTest(tools=tools):
+                self.refused(json.dumps({"version": 1, "tools": tools}))
+        self.refused(json.dumps({"version": 1}))
+
+    def test_a_tool_without_a_name_or_with_another_key(self):
+        for tool in ({"description": "d", "inputSchema": {}}, dict(self.GOOD_TOOL, extra=1), "wait_for_event"):
+            with self.subTest(tool=tool):
+                self.refused(self.file_with(tools=[tool]))
+
+    def test_a_name_that_is_not_text_or_is_empty(self):
+        for name in (7, "", None):
+            with self.subTest(name=name):
+                self.refused(self.file_with(tools=[dict(self.GOOD_TOOL, name=name)]))
+
+    def test_a_name_given_twice(self):
+        self.refused(self.file_with(tools=[self.GOOD_TOOL, dict(self.GOOD_TOOL)]))
+
+
 class ToolListTest(EndpointTestCase):
     def tools(self):
         return {tool["name"]: tool for tool in self.endpoint().rpc("tools/list")["result"]["tools"]}

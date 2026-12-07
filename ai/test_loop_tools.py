@@ -3,36 +3,44 @@
     python ai/test_loop_tools.py
 
 The expected names, inputs and answer codes come from the loop contract (docs/epic-0-loop-contract.md): section 1 for
-the tools and their answers, section 3 for give_order's outcomes and effects, section 6 for server_busy.
+the tools and their answers, section 3 for give_order's outcomes and effects, section 6 for server_busy. That the
+stand-in endpoint lists the file word for word is tested in evaluation/test_standin_endpoint.py, over HTTP.
 """
 
 import json
-import sys
+import re
 import unittest
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-TOOLS_FILE = HERE / "loop-tools.json"
-sys.path.insert(0, str(HERE / "evaluation"))
-import standin_endpoint  # noqa: E402  (the path line above has to come first)
+TOOLS_FILE = Path(__file__).resolve().parent / "loop-tools.json"
 
 NAMES_IN_ORDER = ["wait_for_event", "give_order", "get_status", "stop"]
-# Every answer each tool can give, by its code in the contract. A description must name each of them.
-ANSWERS = {
-    "wait_for_event": ["event", "nothing_yet", "here", "none", "session_ended", "replaced",
-                       "more_than_one_companion", "server_busy"],
-    "give_order": ["outcome", "effects", "said_to_owner", "version",
-                   "done", "started", "starts_after_unit", "refused_backlog_full", "resumed", "nothing_waiting", "busy",
-                   "waiting_out_of_range", "no_change",
-                   "refused_no_companion", "refused_more_than_one_companion", "refused_unknown_event",
-                   "refused_second_order", "refused_stale", "refused_unknown_word", "refused_bad_argument",
-                   "refused_not_arrived",
-                   "job_set_aside", "job_stopped", "waiting_errand_set_aside", "waiting_errand_dropped",
-                   "told_out_of_range", "server_busy"],
+# The answers each tool can give, as JSON keys or values in its description: each must appear quoted, "like_this".
+QUOTED_ANSWERS = {
+    "wait_for_event": ["event", "nothing_yet", "here", "none", "session_ended", "replaced", "more_than_one_companion",
+                       "server_busy"],
+    "give_order": ["outcome", "effects", "said_to_owner", "version", "server_busy"],
     "get_status": ["snapshot", "no_companion", "more_than_one_companion", "server_busy"],
     "stop": ["stopped"],
 }
+# give_order's outcome codes (contract section 3), each a whole word inside the sentence that lists the outcomes.
+OUTCOMES = ["done", "started", "starts_after_unit", "refused_backlog_full", "resumed", "nothing_waiting", "busy",
+            "waiting_out_of_range", "no_change", "refused_no_companion", "refused_more_than_one_companion",
+            "refused_unknown_event", "refused_second_order", "refused_stale", "refused_unknown_word",
+            "refused_bad_argument", "refused_not_arrived"]
+# give_order's effects (contract section 3), each a whole word inside the sentence that lists the effects.
+EFFECTS = ["job_set_aside", "job_stopped", "waiting_errand_set_aside", "waiting_errand_dropped", "told_out_of_range"]
 GIVE_ORDER_INPUTS = {"event_id": "string", "word": "string", "kind": "string", "count": "integer", "model": "string"}
+
+
+def names_whole_word(text, code):
+    return re.search(r"(?<![A-Za-z0-9_])%s(?![A-Za-z0-9_])" % re.escape(code), text) is not None
+
+
+def between(text, start, end):
+    """The part of text from start up to end, both of which must be in it."""
+    first = text.index(start)
+    return text[first:text.index(end, first)]
 
 
 def load():
@@ -78,24 +86,38 @@ class InputsTest(unittest.TestCase):
 
 
 class DescriptionsTest(unittest.TestCase):
-    def test_each_description_names_every_answer_its_tool_can_give(self):
+    def test_each_description_names_every_answer_its_tool_can_give_quoted(self):
         tools = by_name()
-        for name, codes in ANSWERS.items():
+        for name, codes in QUOTED_ANSWERS.items():
             for code in codes:
                 with self.subTest(tool=name, code=code):
-                    self.assertIn(code, tools[name]["description"])
+                    self.assertIn('"%s"' % code, tools[name]["description"])
+
+    def test_give_order_lists_every_outcome_in_its_outcome_sentence(self):
+        outcomes = between(by_name()["give_order"]["description"], "outcome is one code", "effects lists")
+        for code in OUTCOMES:
+            with self.subTest(code=code):
+                self.assertTrue(names_whole_word(outcomes, code), code)
+
+    def test_give_order_lists_every_effect_in_its_effects_sentence(self):
+        effects = between(by_name()["give_order"]["description"], "effects lists", "said_to_owner holds")
+        for code in EFFECTS:
+            with self.subTest(code=code):
+                self.assertTrue(names_whole_word(effects, code), code)
+
+    def test_a_whole_word_is_not_found_inside_a_longer_code(self):
+        self.assertFalse(names_whole_word("server_busy", "busy"))
+        self.assertTrue(names_whole_word("nothing_waiting, busy, waiting", "busy"))
 
     def test_the_word_input_names_the_five_order_words(self):
         word = by_name()["give_order"]["inputSchema"]["properties"]["word"]["description"]
         for order_word in ("follow", "hold", "gather", "resume", "NO_CHANGE"):
             with self.subTest(word=order_word):
-                self.assertIn(order_word, word)
+                self.assertTrue(names_whole_word(word, order_word), order_word)
 
-
-class StandinTest(unittest.TestCase):
-    def test_the_stand_in_lists_the_file_s_tools_word_for_word(self):
-        self.assertEqual(standin_endpoint.TOOLS, load()["tools"])
-        self.assertEqual(standin_endpoint.TOOLS_VERSION, load()["version"])
+    def test_model_has_no_maximum_length_so_an_app_never_refuses_the_call(self):
+        # The TPM's ruling: the game cuts a longer model at 64; the schema sets no limit.
+        self.assertNotIn("maxLength", by_name()["give_order"]["inputSchema"]["properties"]["model"])
 
 
 if __name__ == "__main__":

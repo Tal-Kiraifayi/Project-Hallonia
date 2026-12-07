@@ -3,7 +3,7 @@
   "tools": [
     {
       "name": "wait_for_event",
-      "description": "Waits for the next event for the companion and returns it: {\"event\": {...}}, with its event_id, kind, version and the companion's snapshot. When the wait timer runs out with no event: {\"nothing_yet\": true, \"companion\": \"here\"}, or \"none\" when there is no companion. Other answers: {\"session_ended\": true} when the companion ends while the call waits; {\"replaced\": true} when a newer wait call takes this one's place; {\"refused\": \"more_than_one_companion\"}, after the wait timer; {\"refused\": \"server_busy\"} when the game could not refresh the event in time, which then stays first in the queue.",
+      "description": "Waits for the next event for the companion and returns it: {\"event\": {...}}, with its event_id, kind, version and the companion's snapshot. When the wait timer runs out with no event: {\"nothing_yet\": true, \"companion\": \"here\"}, or \"none\" when there is no companion. Other answers: {\"session_ended\": true} when the companion ends while the call waits; {\"replaced\": true} when a newer wait call takes this one's place; {\"refused\": \"more_than_one_companion\"}, after the wait timer; {\"refused\": \"server_busy\"}, after the wait timer, when the game could not refresh the event, which then stays first in the queue.",
       "inputSchema": {
         "type": "object",
         "properties": {}

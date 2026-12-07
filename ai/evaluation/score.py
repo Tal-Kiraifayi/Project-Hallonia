@@ -99,11 +99,19 @@ def table(groups):
     for (model, fallback, tools_version), group in groups.items():
         mean, lowest, highest = spread(group["scores"])
         rows.append("| %s | %s | %d | %s | %s | %s | %s | %s |" % (
-            cell(model + (" (fallback: %s)" % fallback if fallback else "")),
-            "version %d" % tools_version if tools_version is not None else "not recorded", len(group["scores"]), ", ".join(two_decimals(s) for s in group["scores"]),
+            cell(model_text(model, fallback)), tool_words_text(tools_version), len(group["scores"]),
+            ", ".join(two_decimals(s) for s in group["scores"]),
             two_decimals(mean), two_decimals(lowest), two_decimals(highest),
             cell(", ".join(group["names"]) or "none reported")))
     return "\n".join(TABLE_HEADER + rows)
+
+
+def model_text(model, fallback):
+    return model + (" (fallback: %s)" % fallback if fallback else "")
+
+
+def tool_words_text(tools_version):
+    return "version %d" % tools_version if tools_version is not None else "not recorded"
 
 
 def cell(text):
@@ -132,7 +140,7 @@ def read_record(path, the_set):
             starts += 1
             check_start(path, number, line, starts, the_set["version"])
             start_model = line.get("model") if isinstance(line.get("model"), str) and line.get("model") else None
-            tools_version = whole_number_or_none(line.get("tools_version"))
+            tools_version = line.get("tools_version") if is_whole_number(line.get("tools_version")) else None
         elif "case" in line:
             orders = orders_of(path, number, line)
             reported.update(order["model"] for order in orders if isinstance(order.get("model"), str) and order["model"])
@@ -148,9 +156,6 @@ def read_record(path, the_set):
     return {"orders": orders_by_case, "start_model": start_model, "tools_version": tools_version,
             "reported": sorted(reported)}
 
-
-def whole_number_or_none(value):
-    return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
 def parse_line(path, number, raw):

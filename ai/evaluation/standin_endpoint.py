@@ -11,8 +11,8 @@ loop"). Python 3 standard library only. It binds to 127.0.0.1 only, holds no sec
 --model names the model the run was started on; it goes into the record's first line, so score.py can group runs by
 it (null without it). It changes nothing else: the endpoint cannot see which model answers.
 
-The tools' names, descriptions and inputs are read from ai/loop-tools.json, the file the game's endpoint serves too,
-so the set is scored on the words the loop plays with. Its version goes into the record's first line as
+The tools' names, descriptions and inputs are read from ai/loop-tools.json, the file the game's endpoint reads from
+story S0.2.1 on, so the set is scored on the words the loop plays with. Its version goes into the record's first line as
 `tools_version`.
 
 The session ends when the AI waits again after the last case (--session-seconds 0), when that many seconds have
@@ -52,19 +52,34 @@ SESSION_ENDED = {"session_ended": True}
 TOOLS_FILE = Path(__file__).resolve().parents[1] / "loop-tools.json"
 
 
+class ToolsError(ValueError):
+    """The tools file cannot be used. The message is one line and names the file."""
+
+
 def read_tools(path):
-    """The tool file's version and its tools, as the endpoint lists them. Raises ValueError if it is malformed."""
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    """The tools file's version and its tools, as the endpoint lists them. Raises ToolsError for any malformed file."""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except OSError as error:
+        raise ToolsError("%s: cannot be read (%s)" % (path, error)) from None
+    except ValueError as error:
+        raise ToolsError("%s: is not JSON (%s)" % (path, error)) from None
+    if not isinstance(data, dict):
+        raise ToolsError("%s: must be a JSON object with 'version' and 'tools'" % path)
     version, tools = data.get("version"), data.get("tools")
-    if not (isinstance(version, int) and not isinstance(version, bool) and version >= 1):
-        raise ValueError("%s: 'version' must be a whole number from 1" % path)
-    if not isinstance(tools, list) or not all(isinstance(tool, dict) and set(tool) == {"name", "description", "inputSchema"}
-                                              for tool in tools):
-        raise ValueError("%s: 'tools' must be a list of objects with name, description and inputSchema" % path)
+    if not (is_whole_number(version) and version >= 1):
+        raise ToolsError("%s: 'version' must be a whole number from 1" % path)
+    if not isinstance(tools, list) or not tools:
+        raise ToolsError("%s: 'tools' must be a list that is not empty" % path)
+    for tool in tools:
+        if not (isinstance(tool, dict) and set(tool) == {"name", "description", "inputSchema"}):
+            raise ToolsError("%s: each tool must be an object with name, description and inputSchema only" % path)
+        if not (isinstance(tool["name"], str) and tool["name"]):
+            raise ToolsError("%s: a tool's name must be text that is not empty" % path)
+    names = [tool["name"] for tool in tools]
+    if len(set(names)) != len(names):
+        raise ToolsError("%s: a tool name is given twice" % path)
     return version, tools
-
-
-TOOLS_VERSION, TOOLS = read_tools(TOOLS_FILE)
 
 
 # --- The set file -----------------------------------------------------------------------------------------------
@@ -137,6 +152,9 @@ def expected_problem(expected):
 
 def is_whole_number(value):
     return isinstance(value, int) and not isinstance(value, bool)
+
+
+TOOLS_VERSION, TOOLS = read_tools(TOOLS_FILE)
 
 
 def is_count(value):
