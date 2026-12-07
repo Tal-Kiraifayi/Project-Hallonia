@@ -183,7 +183,7 @@ Criterion 5: "The decision log: its fields, place, line form and how long it is 
 
 The rows that write `table_row` lines are the ones S0.2.3 makes data in `core`: rows 2 and 3 (issues #38 and #39) and the triage of row 1. Rows 4, 5 and 7 stay code beside the table today and write no line until a story makes them rows.
 
-**Provider and model.** The server cannot see which model answered. The provider is the client the app names in its `initialize` (for Claude Code, `claude-code` and its version), on the `client_connected` and `attached` lines. The model is what the AI gives in `give_order`'s `model` field, recorded as given and called self-reported; with none it is `unknown`.
+**Provider and model.** The server cannot see which model answered. The provider is the client the app names in its `initialize` (for Claude Code, `claude-code` and its version), on the `client_connected` and `attached` lines. The model is what the AI gives in `give_order`'s `model` field, recorded as given and called self-reported; with none it is `unknown`. Proposed, added after the contract was confirmed: a `model` longer than 64 characters is cut at 64, one that is not a string counts as not given, and neither refuses the order.
 
 **Tiers.** Tier 0 (game code) and tier 1 (the table) are counted from `table_row` and `event_made` lines; the owner's own orders and requests from the `owner` lines. The AI's decisions are `tier: ai`: the log cannot tell tier 2 (the sub-agent on the cheaper model) from tier 3 (a capable model), because the server sees neither which model answered nor whether the sub-agent asked its session. That split is counted from the app's side, or not in Epic 0.
 
