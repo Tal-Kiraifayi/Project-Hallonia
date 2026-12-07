@@ -53,6 +53,11 @@ def flag_line(flag, value, separator=" "):
     return flag + separator + value
 
 
+def other_literal_value(length=16):
+    """Letters and digits from a second seed, so it differs from literal_value()."""
+    return "".join(random.Random(FIXED_SEED + 1).choices(string.ascii_letters + string.digits, k=length))
+
+
 class Scan(NamedTuple):
     status: int
     rule_ids: list
@@ -74,6 +79,25 @@ def scan(files):
         report = report_path.read_text(encoding="utf-8") if report_path.exists() else ""
         rule_ids = [finding["RuleID"] for finding in json.loads(report)] if report.strip() else []
         return Scan(done.returncode, rule_ids, done.stdout, done.stderr, report)
+
+
+def scan_as_the_ci_job_does(files):
+    """Like scan(), with the flags of the CI job's history scan: no --verbose, and inline allow comments ignored.
+    Returns the scan and the lines the job prints from the report: rule, file, line and commit."""
+    with tempfile.TemporaryDirectory() as scanned, tempfile.TemporaryDirectory() as elsewhere:
+        for name, line in files.items():
+            Path(scanned, name).write_text(line + "\n", encoding="utf-8")
+        report_path = Path(elsewhere, "report.json")
+        done = subprocess.run(
+            ["gitleaks", "dir", scanned, "--config", str(RULES), "--redact", "--no-banner", "--ignore-gitleaks-allow",
+             "--report-format", "json", "--report-path", str(report_path)],
+            capture_output=True, text=True, cwd=elsewhere)
+        report = report_path.read_text(encoding="utf-8") if report_path.exists() else ""
+        findings = json.loads(report) if report.strip() else []
+        printed = "\n".join(f"{finding['RuleID']}  {finding['File']}:{finding['StartLine']}  commit {finding['Commit']}"
+                            for finding in findings)
+        found = Scan(done.returncode, [finding["RuleID"] for finding in findings], done.stdout, done.stderr, report)
+        return found, printed
 
 
 class ScanTestCase(unittest.TestCase):
@@ -147,6 +171,19 @@ class LiteralFlagValueTest(ScanTestCase):
 
     def test_a_value_of_seven_characters_is_not_found(self):
         self.assert_not_found_by_custom_rule(scan({"run.sh": flag_line("--token", literal_value(7))}))
+
+
+class TwoValuesOnOneLineTest(ScanTestCase):
+    def test_two_literal_flag_values_on_one_line_are_both_found_and_neither_is_shown(self):
+        first_value, second_value = literal_value(), other_literal_value()
+        self.assertNotEqual(first_value, second_value)
+        line = flag_line("--token", first_value) + " " + flag_line("--password", second_value)
+        found, printed = scan_as_the_ci_job_does({"run.sh": line})
+        self.assertEqual(found.rule_ids, [CUSTOM_RULE, CUSTOM_RULE])
+        self.assertEqual(found.status, 1)
+        for value in (first_value, second_value):
+            self.assert_text_absent_from_output(value, found)
+            self.assertNotIn(value, printed, "a value is in the lines the CI job prints")
 
 
 class NotALiteralTest(ScanTestCase):
