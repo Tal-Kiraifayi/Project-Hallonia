@@ -32,6 +32,19 @@ claude --plugin-dir <path to this folder>
 
 Then run `/hallonia:companion`. It starts your companion's AI in the background. Talk to your companion in the game with `/companion ask <words>`. To stop it, say stop (or run `/hallonia:companion stop`); closing the app stops it too.
 
+## How long one start lasts
+
+The sub-agent has a cap of **300 turns** (`maxTurns` in its file), so a loop that goes wrong cannot run on for ever. The estimate below counts one turn per tool call. In an hour of play:
+
+| What | Calls in an hour |
+|---|---|
+| Waits that end with "nothing yet": at most one every 45 seconds, 3,600 / 45 | 80 |
+| A request every 2 to 3 minutes: one wait that returns it, one order | 2 × 20 to 30 = 40 to 60 |
+| Other events (an errand finished, a nudge after 5 quiet minutes): one wait, one `NO_CHANGE`, at a generous 10 an hour | 20 |
+| Total | 140 to 160 |
+
+So 300 turns last about 1.9 hours at that pace, enough for the hour with room to spare. When the cap is reached the loop ends: Claude says so in one line and that `/hallonia:companion` starts it again, and after 120 seconds the game tells you "Ranger's AI has gone. It keeps its last order." Your companion keeps working on its last order in the meantime.
+
 ## What it does not do
 
 - It holds no secret, token or personal data.

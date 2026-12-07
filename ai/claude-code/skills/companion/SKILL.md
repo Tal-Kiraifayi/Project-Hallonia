@@ -7,4 +7,4 @@ description: Starts or stops the AI that drives your Hallonia companion in Minec
 
 **To stop** (the owner says stop, or runs `/hallonia:companion stop`): stop the running `companion-minion` sub-agent, and tell the owner in one line that it has stopped. Closing the app stops it too.
 
-Do not call the Hallonia tools yourself. When the sub-agent ends by itself, tell the owner in one line why: the game ended the session, or another loop took its place.
+Do not call the Hallonia tools yourself. When the sub-agent ends by itself, tell the owner in one line why: the game ended the session, another loop took its place, or it reached its turn limit (then say that `/hallonia:companion` starts it again).
