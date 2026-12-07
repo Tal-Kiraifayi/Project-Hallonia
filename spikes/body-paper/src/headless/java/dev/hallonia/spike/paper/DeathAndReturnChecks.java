@@ -36,7 +36,8 @@ final class DeathAndReturnChecks {
                 new OwnerLeavesInItsReturn(),
                 new ComeAsItsChunkUnloads(),
                 new ReturnHeldWithItsHomeWorldNotLoaded(),
-                new AreaUnloadedTellsTooFarAway(2));
+                new AreaUnloadedTellsTooFarAway(2),
+                new ComeInTheTickOfDeath());
     }
 
     /** A companion beside a stand-in owner who slept in a bed 2 blocks in front of them, killed on tick 5. */
@@ -110,6 +111,51 @@ final class DeathAndReturnChecks {
             return toldExactly(List.of(KILLED_AT_BED,
                     "Ranger is dead. Resurrection at your bed in 00:05",
                     "Ranger is dead. Resurrection at your bed in 00:02"));
+        }
+    }
+
+    /**
+     * {@code /companion come} typed in the very tick it is killed, before the companion's first tick dead, when its return
+     * has not begun: it counts as dead all the same, its body being in the world and dead. Its owner hears that it is dead
+     * and the whole countdown, "00:05"; it is not brought, so the typed word is not taken on and raises no version (loop
+     * contract, section 6); its body stays where it died. The line that it was killed follows on its next tick.
+     */
+    private static final class ComeInTheTickOfDeath extends KilledBesideItsOwner {
+        private static final int VERDICT_AT = KILLED_AT + 5;
+        private Location diedAt;
+        private boolean brought;
+
+        @Override
+        public String id() {
+            return "demo_come_in_the_tick_of_death_tells_the_whole_countdown";
+        }
+
+        @Override
+        public String claim() {
+            return "Called with /companion come in the tick it is killed, before its first tick dead, the demo companion's owner"
+                    + " hears that it is dead and 00:05 to its return at their bed, and it is not brought";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return VERDICT_AT + 10;
+        }
+
+        @Override
+        Outcome afterKill(Arena arena, int tick) {
+            if (tick == KILLED_AT) {
+                diedAt = body().getLocation();
+                brought = companion.comeToOwner();
+            }
+            if (tick < VERDICT_AT) {
+                return null;
+            }
+            boolean stayed = body().isDead() && body().getLocation().equals(diedAt);
+            if (brought || !stayed) {
+                return Outcome.fail(Checks.fmt("brought: %b; still dead where it died: %b; owner told: %s; log: %s", brought, stayed,
+                        owner.told(), log()));
+            }
+            return toldExactly(List.of("Ranger is dead. Resurrection at your bed in 00:05", KILLED_AT_BED));
         }
     }
 
