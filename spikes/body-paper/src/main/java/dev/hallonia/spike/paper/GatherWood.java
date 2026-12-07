@@ -231,7 +231,12 @@ final class GatherWood implements Errand {
         }
         worker.say().accept(String.format(Locale.ROOT, "finished the %s: cut %s, left %d out of reach",
                 tree.describe(), Plural.of(hands.cutFromTree(), "log"), tree.logsStanding()));
-        return leaveTree(worker);
+        Material cut = tree.trunk();
+        if (!leaveTree(worker)) {
+            return false;
+        }
+        // Setting off for another tree needs room for a log: with none, a full pack ends it here (E-06, row 7).
+        return Pickup.hasRoomFor(worker.pack(), cut, 1) || stop(worker, Stop.PACK_FULL);
     }
 
     /** A tree left with its foot standing is not tried again in this errand. */

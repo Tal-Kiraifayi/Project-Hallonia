@@ -85,7 +85,8 @@ final class GatherChecks {
                 new HarvestStopsWhenPackFull(),
                 new NoLogWhileADropFalls(),
                 new StopsWhenTheLastLogFillsThePack(),
-                new GivesUpADropThatNeverLands());
+                new GivesUpADropThatNeverLands(),
+                new StopsAfterReplantingWithAFullPack());
     }
 
     /**
@@ -868,6 +869,81 @@ final class GatherChecks {
             return verdict(stillHeld && logsStanding(foot, LOGS) == 0 && inPack(Material.OAK_LOG) == ONE_SHORT_OF_A_STACK + 1
                     && timesSaid("left 1 oak_log it could not get to") == 1 && timesSaid("left ") == 1
                     && stoppedFor(GatherWood.Stop.PACK_FULL, 1, 1) && lastTold().equals(toOwner), detail);
+        }
+    }
+
+    /**
+     * Setting off for another tree needs room for a log: with the tree down and replanted and no room left in its pack,
+     * it stops as pack full where it stands (E-06, row 7). The pack, filled by command, holds two saplings in one slot,
+     * so that planting one frees no slot, and has room for exactly the two logs of the nearer of two 2-log oaks, both
+     * conjured by command in the headless arena (rule R11).
+     * Nothing is left to the game's dice: both drops land by the stump with nothing over them once the tree is down, so
+     * the tree's last log fills the pack every run, and the further oak is always there to set off for.
+     */
+    private static final class StopsAfterReplantingWithAFullPack extends GatherCheck {
+        private static final int LOGS = 2;
+        private static final int TWO_SHORT_OF_A_STACK = 62;
+        private static final int FAR_TREE_DX = 6;
+        private static final int SAPLINGS = 2;
+        private Block nearFoot;
+        private Block farFoot;
+        private Location atReplant;
+        private Location atStop;
+
+        @Override
+        public String id() {
+            return "gather_stops_after_replanting_pack_full";
+        }
+
+        @Override
+        public String claim() {
+            return "With two saplings in its pack and room for exactly the two logs of the nearer of two 2-log oaks, the demo"
+                    + " companion fells that oak, picks up both logs, replants it, and stops with its pack full where it stands,"
+                    + " without setting off for the other oak";
+        }
+
+        @Override
+        int wanted() {
+            return 2 * LOGS;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            nearFoot = plantTree(arena, 0, 0, LOGS);
+            farFoot = plantTree(arena, FAR_TREE_DX, 0, LOGS);
+            startCompanion(arena, OWNER_DX, 0);
+            give(Material.IRON_AXE, 1);
+            give(Material.OAK_SAPLING, SAPLINGS);
+            give(Material.OAK_LOG, TWO_SHORT_OF_A_STACK);
+            while (pack().firstEmpty() >= 0) {
+                pack().setItem(pack().firstEmpty(), new ItemStack(Material.COBBLESTONE, 64));
+            }
+        }
+
+        @Override
+        void watch(Arena arena, int tick, List<String> fresh) {
+            if (atReplant == null && fresh.stream().anyMatch(line -> line.startsWith("replanted oak_sapling"))) {
+                atReplant = body().getLocation();
+            }
+            if (atStop == null && fresh.stream().anyMatch(line -> line.startsWith("gather stopped"))) {
+                atStop = body().getLocation();
+            }
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            double moved = atReplant == null || atStop == null ? -1.0 : FollowSteering.horizontalDistance(atReplant, atStop);
+            String toOwner = DemoCompanion.NAME + " has stopped gathering wood: its pack is full. It picked up 2 logs.";
+            String detail = Checks.fmt("nearer oak: %d of 2 logs standing, foot now %s; further oak: %d of 2 standing; %d logs in"
+                            + " the pack (62 before), %d saplings (2 before); set off for a tree: %d time(s); moved %.2f blocks between"
+                            + " replanting and stopping; owner told: %s; log: %s",
+                    logsStanding(nearFoot, LOGS), nearFoot.getType(), logsStanding(farFoot, LOGS), inPack(Material.OAK_LOG),
+                    inPack(Material.OAK_SAPLING), timesSaid("going to the"), moved, owner.told(), log());
+            return verdict(logsStanding(nearFoot, LOGS) == 0 && nearFoot.getType() == Material.OAK_SAPLING
+                    && inPack(Material.OAK_SAPLING) == SAPLINGS - 1 && logsStanding(farFoot, LOGS) == LOGS
+                    && inPack(Material.OAK_LOG) == TWO_SHORT_OF_A_STACK + LOGS && timesSaid("going to the") == 1
+                    && moved >= 0.0 && moved < 0.5 && stoppedFor(GatherWood.Stop.PACK_FULL, LOGS)
+                    && lastTold().equals(toOwner), detail);
         }
     }
 
