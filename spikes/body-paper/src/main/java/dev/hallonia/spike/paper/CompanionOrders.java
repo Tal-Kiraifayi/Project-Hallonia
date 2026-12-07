@@ -129,8 +129,9 @@ final class CompanionOrders {
     }
 
     /**
-     * The triage table did not weigh a word it has a row for (E-06 row 1 answered other than "use the triage table"; the
-     * workload has written its no-row line to the log). The contract has no outcome of its own for this, so the order is
+     * The triage table did not weigh a word it has a row for: E-06 row 1 answered other than "use the triage table" (on a
+     * no-row answer the workload has written its no-row line to the log), or the triage table answered "ask the owner".
+     * Neither happens in play today. The contract has no outcome of its own for this, so the order is
      * refused as a word the companion cannot take, {@code refused_unknown_word}, and nothing is applied. Typed, the owner
      * hears the line the typed command gave before S0.2.2; for the AI's order nobody is told (contract N8).
      */
