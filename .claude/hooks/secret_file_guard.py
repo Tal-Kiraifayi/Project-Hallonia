@@ -119,6 +119,7 @@ def words_of(command):
 
 
 def row_for(word):
+    word = word.rstrip("/\\")  # a trailing separator (`.env/`, a sed expression's `name/`) must not hide the name
     name = FOLDER_BREAK.split(word)[-1].lower()
     if not name:
         return None

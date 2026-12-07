@@ -93,6 +93,10 @@ class RuleTableTest(GuardTestCase):
     def test_a_path_with_folders_in_both_slash_styles_is_refused(self):
         self.assertRefusedByRow("type config/keys\\deploy.key", 2)
 
+    def test_a_name_followed_by_a_separator_is_refused(self):
+        self.assertRefusedByRow("ls .env/", 1)
+        self.assertRefusedByRow("sed -i 's/a/b/' config\\/server.properties/", 4)
+
     def test_a_name_split_by_empty_quotes_is_refused(self):
         self.assertRefusedByRow("cat .en''v", 1)
         self.assertRefusedByRow('cat ".e"nv', 1)
