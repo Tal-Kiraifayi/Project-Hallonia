@@ -242,6 +242,17 @@ final class GatherChecks {
             return blockAt(arena, dx, 1, dz);
         }
 
+        /**
+         * Keeps the top leaf of a tree from {@link #plantTree} alive once its trunk is cut: a spruce log beside the
+         * leaf, on its outer side along +X, standing on air. A leaf beside any log stays at distance 1 and never decays
+         * (LeavesBlock, the game's 26.1.2 source: distance through logs and leaves only, decay at 7), so nothing falls
+         * from it by the game's dice. The log stands on air, so it is no tree's foot ({@link Tree} takes a foot only on
+         * soil), and it is spruce, so it is no part of the oak.
+         */
+        static void keepTopLeaf(Arena arena, int dx, int dz, int logs) {
+            arena.block(dx + 1, logs + 1, dz, Material.SPRUCE_LOG);
+        }
+
         /** A leaf block beside a log. A grown one is set to "one block from a log", as the game would have it. */
         static void placeLeaf(Block block, boolean placedByAPlayer) {
             Leaves leaf = (Leaves) Material.OAK_LEAVES.createBlockData();
@@ -692,6 +703,7 @@ final class GatherChecks {
         @Override
         void scene(Arena arena) {
             foot = plantTree(arena, TREE_DX, 0, LOGS);
+            keepTopLeaf(arena, TREE_DX, 0, LOGS);
             for (int dx = -1; dx <= 1; dx++) {
                 for (int dz = -1; dz <= 1; dz++) {
                     for (int dy = 1; dy <= WALL_HEIGHT && (dx != 0 || dz != 0); dy++) {
@@ -770,6 +782,7 @@ final class GatherChecks {
         @Override
         void scene(Arena arena) {
             foot = plantTree(arena, TREE_DX, 0, LOGS);
+            keepTopLeaf(arena, TREE_DX, 0, LOGS);
             startCompanion(arena, OWNER_DX, 0);
             give(Material.IRON_AXE, 1);
             give(Material.OAK_LOG, TWO_SHORT_OF_A_STACK);
@@ -833,6 +846,7 @@ final class GatherChecks {
         @Override
         void scene(Arena arena) {
             foot = plantTree(arena, TREE_DX, 0, LOGS);
+            keepTopLeaf(arena, TREE_DX, 0, LOGS);
             startCompanion(arena, OWNER_DX, 0);
             give(Material.IRON_AXE, 1);
             give(Material.OAK_LOG, ONE_SHORT_OF_A_STACK);
@@ -910,6 +924,7 @@ final class GatherChecks {
         @Override
         void scene(Arena arena) {
             nearFoot = plantTree(arena, 0, 0, LOGS);
+            keepTopLeaf(arena, 0, 0, LOGS);
             farFoot = plantTree(arena, FAR_TREE_DX, 0, LOGS);
             startCompanion(arena, OWNER_DX, 0);
             give(Material.IRON_AXE, 1);
