@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.UUID;
 import net.kyori.adventure.text.ComponentLike;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
@@ -31,8 +32,13 @@ import org.bukkit.inventory.PlayerInventory;
 final class StandInPlayer implements InvocationHandler {
     private static final int STORAGE_SLOTS = 36;
 
+    /** The name every stand-in has unless a check gives it another: never a real person's. */
+    static final String NAME = "stand-in";
+
     private final UUID id = UUID.randomUUID();
+    private final String name;
     private final List<String> heard = new ArrayList<>();
+    private final List<String> heardOffTheMainThread = new ArrayList<>();
     private final List<Inventory> opened = new ArrayList<>();
     private final Player player;
     private final PlayerInventory emptyInventory;
@@ -44,7 +50,13 @@ final class StandInPlayer implements InvocationHandler {
     private Location respawnBlock;
 
     StandInPlayer(Location at) {
+        this(at, NAME);
+    }
+
+    /** A stand-in with a name of the check's own, for checks with two players. */
+    StandInPlayer(Location at, String name) {
         this.at = at;
+        this.name = name;
         this.player = (Player) Proxy.newProxyInstance(Player.class.getClassLoader(), new Class<?>[] {Player.class}, this);
         this.emptyInventory = (PlayerInventory) Proxy.newProxyInstance(PlayerInventory.class.getClassLoader(),
                 new Class<?>[] {PlayerInventory.class}, (proxy, method, args) -> switch (method.getName()) {
@@ -80,6 +92,11 @@ final class StandInPlayer implements InvocationHandler {
         return heard;
     }
 
+    /** The chat lines sent to this player from any thread but the main server thread (G-08). */
+    List<String> heardOffTheMainThread() {
+        return heardOffTheMainThread;
+    }
+
     boolean heardLineStarting(String start) {
         return heard.stream().anyMatch(line -> line.startsWith(start));
     }
@@ -103,7 +120,7 @@ final class StandInPlayer implements InvocationHandler {
             case "getUniqueId":
                 return id;
             case "getName":
-                return "stand-in";
+                return name;
             case "getLocation":
                 return at.clone();
             case "getWorld":
@@ -140,12 +157,17 @@ final class StandInPlayer implements InvocationHandler {
     }
 
     private void hear(Object said) {
+        List<String> lines = new ArrayList<>();
         if (said instanceof ComponentLike line) {
-            heard.add(PlainTextComponentSerializer.plainText().serialize(line.asComponent()));
+            lines.add(PlainTextComponentSerializer.plainText().serialize(line.asComponent()));
         } else if (said instanceof String line) {
-            heard.add(line);
-        } else if (said instanceof String[] lines) {
-            heard.addAll(List.of(lines));
+            lines.add(line);
+        } else if (said instanceof String[] several) {
+            lines.addAll(List.of(several));
+        }
+        heard.addAll(lines);
+        if (!Bukkit.isPrimaryThread()) {
+            heardOffTheMainThread.addAll(lines);
         }
     }
 
