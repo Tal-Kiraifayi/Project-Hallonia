@@ -9,9 +9,11 @@ Only file names are judged: each word of the command, split at whitespace and sh
 is cut to the part after its last slash or backslash and looked up in RULE_TABLE.
 
 Known limits: a wildcard (`.env*`) or a program that opens a file the command does not name is not
-caught; this guard supplements keeping secrets out of reach and does not replace it. A word that
-is exactly a matching name used as something other than a file (a field called `.key` in a query)
-is refused all the same.
+caught; this guard supplements keeping secrets out of reach and does not replace it. An ending
+alone, with nothing before its dot (a field called `.key` in a query), names no file and is
+allowed when it stands bare; with a folder in front it is a path and is refused. A longer word that
+ends in a listed ending is refused even when it is not a file (a property of an object in a
+one-line script, a path inside a filter): such text goes in a file, and the command passes the file.
 """
 
 import json
@@ -46,7 +48,11 @@ class Row:
         return (name in self.names
                 or (has_folder and name in self.names_after_folder)
                 or name.startswith(self.prefixes)
-                or name.endswith(self.suffixes))
+                or self.ends_in_a_suffix(name, has_folder))
+
+    def ends_in_a_suffix(self, name, has_folder):
+        """True when `name` ends in a suffix with a name or a folder part before it: a suffix standing bare names no file."""
+        return any(name.endswith(suffix) and (len(name) > len(suffix) or has_folder) for suffix in self.suffixes)
 
 
 RULE_TABLE = (
