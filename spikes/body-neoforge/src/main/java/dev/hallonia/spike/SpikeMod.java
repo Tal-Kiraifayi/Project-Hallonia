@@ -43,6 +43,11 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  * @platform.neoforge chunk-unload-by-scene: Not built. ServerLevel.setChunkForced(x, z, true) holds the chunk (read in
  *     the 26.3 game jar), or a ticket of the mod's own through NeoForge's TicketController; setChunkForced(x, z, false)
  *     lets it go, and it unloads on the chunk system's schedule.
+ *
+ * <p>The companion's return on Paper holds a home whose world is not loaded as lack of ground. Its note for this side:
+ *
+ * @platform.neoforge home-world-loaded: Not built. A home would carry its dimension's key, and
+ *     MinecraftServer.getLevel(key) is null while that level is not loaded.
  */
 @Mod(value = SpikeMod.MOD_ID, dist = Dist.DEDICATED_SERVER)
 public final class SpikeMod {

@@ -95,12 +95,16 @@ final class StandingPlace {
      * The nearest standing place to a spot that is not at the owner's side: where its body last stood, its owner's
      * bed, the world's spawn. The spot's own block first, then the blocks round it, nearest first
      * ({@link NearbyCells}); null if none within that is one. The chunk is loaded to look, as a player's arrival
-     * there would load it.
+     * there would load it. A spot in a world that is not loaded has none: there is no ground there to stand on.
      *
      * @platform.paper standing-near: World#getChunkAt loads the chunk before BlockTerrain reads it. Tested headless.
      * @platform.neoforge standing-near: ServerLevel.getChunk(x, z) loads it. Not built.
+     * @platform.paper home-world-loaded: Location#isWorldLoaded first; the world is not loaded to look. Tested headless.
      */
     static Location nearest(Location spot) {
+        if (!spot.isWorldLoaded()) {
+            return null;
+        }
         World world = spot.getWorld();
         world.getChunkAt(spot.getBlockX() >> 4, spot.getBlockZ() >> 4);
         BlockTerrain terrain = new BlockTerrain(world);

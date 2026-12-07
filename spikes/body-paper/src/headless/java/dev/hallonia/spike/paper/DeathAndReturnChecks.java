@@ -34,7 +34,8 @@ final class DeathAndReturnChecks {
                 new ReturnTellsItsOwner(),
                 new AreaUnloadedTellsTooFarAway(),
                 new OwnerLeavesInItsReturn(),
-                new ComeAsItsChunkUnloads());
+                new ComeAsItsChunkUnloads(),
+                new ReturnHeldWithItsHomeWorldNotLoaded());
     }
 
     /** A companion beside a stand-in owner who slept in a bed 2 blocks in front of them, killed on tick 5. */
@@ -200,6 +201,55 @@ final class DeathAndReturnChecks {
         public void start(Arena arena) {
             super.start(arena);
             owner.sleptIn(ArrivalChecks.inTheAir(arena));
+        }
+
+        @Override
+        Outcome afterKill(Arena arena, int tick) {
+            if (tick == COME_AT) {
+                companion.comeToOwner();
+            }
+            if (tick < VERDICT_AT) {
+                return null;
+            }
+            return toldExactly(List.of(KILLED_AT_BED,
+                    "Ranger is waiting: there is no ground it can stand on at your bed.",
+                    "Ranger cannot manifest here",
+                    "Ranger is dead. Ranger cannot manifest here"));
+        }
+    }
+
+    /**
+     * Its owner's bed in a world that is not loaded: held as lack of ground, with that hold's lines, and nothing thrown.
+     * The stand-in's bed is a place with no world, which Location#isWorldLoaded reports as not loaded, as it does for a
+     * world unloaded since; a world made and unloaded during the run was not staged, as making one holds up every other
+     * check's ticks. When its countdown ends on tick 106 the wait is told naming the bed, then once that it cannot
+     * manifest here; {@code /companion come} on tick 120 hears that it is dead and what holds it.
+     */
+    private static final class ReturnHeldWithItsHomeWorldNotLoaded extends KilledBesideItsOwner {
+        private static final int COME_AT = 120;
+        private static final int VERDICT_AT = 130;
+
+        @Override
+        public String id() {
+            return "demo_return_held_with_its_home_world_not_loaded";
+        }
+
+        @Override
+        public String claim() {
+            return "Its owner's bed in a world that is not loaded, the demo companion's return is held as for lack of ground, its"
+                    + " owner told so once when the hold begins and on /companion come, and nothing is thrown";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return VERDICT_AT + 10;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            super.start(arena);
+            Location bed = arena.at(OWNER_DX + 2, 0, 0.0F);
+            owner.sleptIn(new Location(null, bed.getX(), bed.getY(), bed.getZ()));
         }
 
         @Override

@@ -97,9 +97,16 @@ final class Respawn {
         owner.tell(part.fill(DeathLines.Values.of(DemoCompanion.NAME).at(Home.of(owner).called())));
     }
 
+    /**
+     * A home whose world is not loaded has no monster to ask about; its return is then held as for lack of ground, by
+     * {@link StandingPlace#nearest}.
+     *
+     * @platform.paper home-world-loaded: Location#isWorldLoaded, false for a place with no world or one unloaded since.
+     *     Tested headless with a place with no world.
+     */
     private boolean monsterNearHome() {
         Location at = Home.of(owner).at();
-        return at.getWorld().getNearbyEntities(at, RETURN_CLEARANCE, RETURN_CLEARANCE, RETURN_CLEARANCE).stream()
+        return at.isWorldLoaded() && at.getWorld().getNearbyEntities(at, RETURN_CLEARANCE, RETURN_CLEARANCE, RETURN_CLEARANCE).stream()
                 .anyMatch(near -> near instanceof Enemy && !near.isDead());
     }
 
