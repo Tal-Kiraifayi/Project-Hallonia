@@ -75,6 +75,12 @@ Yes, for a sub-agent loaded from a folder with `--plugin-dir`. That was the open
 
 Exactly three runs a model are on this page; none was run again and none is left out. No run asked for an approval (the app's output lists no permission denial), and no tool call failed.
 
+## Checked afterwards: the stand-in against the game
+
+When the game's own `give_order` was built (story S0.2.2), the stand-in endpoint was found to differ from it on two points: the stand-in ignores an input it does not know, where the game refuses the order as a bad argument; and it refuses a count written as 8.0, where the game takes it as 8. Either could have made a run score what the game would not.
+
+So every `give_order` call of the six runs was read as the AI sent it, from the app's own output: 120 calls, 20 a run. None carried an input other than `event_id`, `word`, `kind`, `count` and `model`, and none a count that was not a whole number. The game would have refused none of them on either point, and the scores above stand. The stand-in's own records could not have shown this: they keep only those five inputs. The stand-in is being brought into line with the game, with a record that keeps every input sent.
+
 ## What is kept, and where
 
 The six records are in [`ai/evaluation/results/2026-12-07/`](../ai/evaluation/results/2026-12-07/), one file a run, as the stand-in wrote them: the case ids, every order with its event id and outcome, and the model names. `score.py` reads them again to give the tables above. The app's own output of each run is not kept in the repository, because its first line holds the local folder the run was made in; the turns' models and the costs above were read from it.
