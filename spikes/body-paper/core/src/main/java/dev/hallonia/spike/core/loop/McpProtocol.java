@@ -1,0 +1,115 @@
+package dev.hallonia.spike.core.loop;
+
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * The MCP methods the endpoint answers, as JSON-RPC 2.0 on plain maps (loop contract, section 7; decision record 6):
+ * {@code initialize}, {@code notifications/initialized}, {@code ping}, {@code tools/list} and {@code tools/call}. Any
+ * other method, {@code server/discover} among them, is "method not found", so a client falls back to {@code 2025-11-25}.
+ */
+public final class McpProtocol {
+    public static final String PROTOCOL_REVISION = "2025-11-25";
+    /** Contract N1: one name for the server in every package. */
+    public static final String SERVER_NAME = "hallonia";
+    /** JSON-RPC 2.0, section 5.1. */
+    static final int PARSE_ERROR = -32700;
+    static final int INVALID_REQUEST = -32600;
+    static final int METHOD_NOT_FOUND = -32601;
+    /** MCP 2025-11-25, tools: an unknown tool is a protocol error with this code. */
+    static final int INVALID_PARAMS = -32602;
+    static final int INTERNAL_ERROR = -32603;
+
+    private final Map<String, Tool> tools = new HashMap<>();
+    private final List<Map<String, Object>> toolEntries;
+    private final String serverVersion;
+    private final JsonWriter json;
+
+    /** @param toolEntries the tool list's entries as {@link ToolEntries#served} gives them */
+    public McpProtocol(List<Tool> tools, List<Map<String, Object>> toolEntries, String serverVersion, JsonWriter json) {
+        tools.forEach(tool -> this.tools.put(tool.name(), tool));
+        this.toolEntries = List.copyOf(toolEntries);
+        this.serverVersion = serverVersion;
+        this.json = json;
+    }
+
+    /** The reply to one message, parsed from the request's body. */
+    public RpcReply handle(Object message) {
+        if (!(message instanceof Map<?, ?> request)) {
+            // MCP Streamable HTTP, 2025-11-25: a POST body is one JSON-RPC message; a batch is not accepted.
+            return RpcReply.refused(error(null, INVALID_REQUEST, "Invalid Request"));
+        }
+        if (!request.containsKey("id")) {
+            return RpcReply.accepted();
+        }
+        Object id = request.get("id");
+        if (!(request.get("method") instanceof String method)) {
+            boolean isAResponse = request.containsKey("result") || request.containsKey("error");
+            return isAResponse ? RpcReply.accepted() : RpcReply.refused(error(id, INVALID_REQUEST, "Invalid Request"));
+        }
+        try {
+            return RpcReply.answer(answer(id, method, request.get("params")));
+        } catch (RuntimeException failed) {
+            return RpcReply.answer(error(id, INTERNAL_ERROR, "Internal error"));
+        }
+    }
+
+    /** A body that is not JSON. */
+    public static RpcReply parseError() {
+        return RpcReply.refused(error(null, PARSE_ERROR, "Parse error"));
+    }
+
+    private Map<String, Object> answer(Object id, String method, Object params) {
+        return switch (method) {
+            case "initialize" -> result(id, initialized());
+            case "ping" -> result(id, Map.of());
+            case "tools/list" -> result(id, Map.of("tools", toolEntries));
+            case "tools/call" -> call(id, params);
+            default -> error(id, METHOD_NOT_FOUND, "Method not found");
+        };
+    }
+
+    private Map<String, Object> initialized() {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("protocolVersion", PROTOCOL_REVISION);
+        result.put("capabilities", Map.of("tools", Map.of("listChanged", false)));
+        result.put("serverInfo", Map.of("name", SERVER_NAME, "version", serverVersion));
+        return result;
+    }
+
+    private Map<String, Object> call(Object id, Object params) {
+        Optional<Tool> tool = Optional.empty();
+        if (params instanceof Map<?, ?> asked && asked.get("name") instanceof String name) {
+            tool = Optional.ofNullable(tools.get(name));
+        }
+        if (tool.isEmpty()) {
+            return error(id, INVALID_PARAMS, "Unknown tool");
+        }
+        Map<String, Object> text = new LinkedHashMap<>();
+        text.put("type", "text");
+        text.put("text", json.write(tool.get().answer().get()));
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("content", List.of(text));
+        result.put("isError", false);
+        return result(id, result);
+    }
+
+    private static Map<String, Object> result(Object id, Map<String, Object> result) {
+        Map<String, Object> reply = new LinkedHashMap<>();
+        reply.put("jsonrpc", "2.0");
+        reply.put("id", id);
+        reply.put("result", result);
+        return reply;
+    }
+
+    private static Map<String, Object> error(Object id, int code, String message) {
+        Map<String, Object> reply = new LinkedHashMap<>();
+        reply.put("jsonrpc", "2.0");
+        reply.put("id", id);
+        reply.put("error", Map.of("code", code, "message", message));
+        return reply;
+    }
+}

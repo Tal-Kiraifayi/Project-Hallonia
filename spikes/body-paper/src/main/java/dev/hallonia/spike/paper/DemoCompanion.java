@@ -2,7 +2,9 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Hunger;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
+import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.function.Consumer;
 import org.bukkit.Location;
 import org.bukkit.Tag;
@@ -154,6 +156,26 @@ final class DemoCompanion {
 
     boolean isOnErrand() {
         return work.hasErrand();
+    }
+
+    /** The errand in hand, if any; the loop's snapshot reads it. */
+    Optional<Errand> errandInHand() {
+        return work.inHand();
+    }
+
+    /** The errands set aside on its backlog, oldest first; the loop's snapshot reads them. */
+    List<WaitingJob> waitingJobList() {
+        return work.waiting();
+    }
+
+    /** The mob it is fighting now, or null; the loop's snapshot reads it. */
+    Mob opponent() {
+        return fight.opponent();
+    }
+
+    /** True while its body has gone with an unloaded chunk and waits for that chunk, even before its own tick has seen it. */
+    boolean waitsUnloaded() {
+        return body == null ? stoodWhenUnloaded != null : wasUnloaded(body);
     }
 
     /** How many errands wait on its backlog. */

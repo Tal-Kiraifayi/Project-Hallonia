@@ -1,0 +1,43 @@
+package dev.hallonia.spike.core.loop;
+
+import java.time.Duration;
+import java.util.Map;
+import java.util.function.Consumer;
+
+/**
+ * The AI loop's settings, read once when the plugin starts from the {@code ai-loop} section of its settings file (Epic 0
+ * design, S0.2.1, criterion 7 and the table under it). The ranges and defaults are the owner's (decision 22); the
+ * {@code enabled} key is the owner's ruling of 2026-12-06 ("EP yes").
+ *
+ * @param owner empty, or the name of the one player whose companion the AI drives (contract N2, option b)
+ */
+public record LoopSettings(boolean enabled, int port, int waitSeconds, int nudgeMinutes, int goneAfterSeconds,
+                           int queueLength, int logDays, String owner) {
+    public static final LoopSettings DEFAULTS = new LoopSettings(true, 25580, 45, 5, 120, 16, 30, "");
+
+    /**
+     * Reads the settings from the section's keys and values as the platform loaded them. Each value that is missing gives
+     * its default; each that is of the wrong type or out of range gives its default and one line to {@code log}; each
+     * unknown key gives one line too.
+     */
+    public static LoopSettings read(Map<String, ?> section, Consumer<String> log) {
+        return new LoopSettingsReader(section, log).read();
+    }
+
+    public LoopSettings withEnabled(boolean newEnabled) {
+        return new LoopSettings(newEnabled, port, waitSeconds, nudgeMinutes, goneAfterSeconds, queueLength, logDays, owner);
+    }
+
+    public LoopSettings withPort(int newPort) {
+        return new LoopSettings(enabled, newPort, waitSeconds, nudgeMinutes, goneAfterSeconds, queueLength, logDays, owner);
+    }
+
+    /** True if the AI drives this player's companion: every player's with no owner named, else only the one named. */
+    public boolean drives(String ownerName) {
+        return owner.isEmpty() || PlayerNames.same(owner, ownerName);
+    }
+
+    public Duration waitLimit() {
+        return Duration.ofSeconds(waitSeconds);
+    }
+}

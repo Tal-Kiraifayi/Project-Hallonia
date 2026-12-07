@@ -10,7 +10,24 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.EntityAttributeModificationEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
-/** Throwaway spike: proves or disproves the companion body claims on a headless dedicated server. */
+/**
+ * Throwaway spike: proves or disproves the companion body claims on a headless dedicated server.
+ *
+ * <p>The AI loop (Epic 0, S0.2.1) is on Paper only. Its notes for this side:
+ *
+ * @platform.neoforge ai-loop-start: Not built: the AI loop runs on Paper only in Epic 0 (decision 6); see
+ *     docs/neoforge-postponed-features.md, feature 2. The listener and JSON code are free of Paper types, so they move
+ *     as they are; the mod would open them on the server-started event and close them on server-stopping.
+ * @platform.neoforge ai-loop-settings: Not built: the AI loop runs on Paper only in Epic 0 (decision 6); see
+ *     docs/neoforge-postponed-features.md, feature 2, and feature 6 for the settings record. The core's record takes a
+ *     plain map; a NeoForge configuration file would fill it.
+ * @platform.neoforge main-thread-hand-off: Not built: the AI loop runs on Paper only in Epic 0 (decision 6); see
+ *     docs/neoforge-postponed-features.md, feature 2. The server's own executor would run the work on its main thread.
+ * @platform.neoforge ai-loop-snapshot: Not built: the AI loop runs on Paper only in Epic 0 (decision 6); see
+ *     docs/neoforge-postponed-features.md, feature 2. It needs the reads behind a snapshot, which F0.4 lifts into ports.
+ * @platform.neoforge ai-loop-tool-list: Not built: the AI loop runs on Paper only in Epic 0 (decision 6); see
+ *     docs/neoforge-postponed-features.md, feature 2. The mod jar would carry the same data file as a resource.
+ */
 @Mod(value = SpikeMod.MOD_ID, dist = Dist.DEDICATED_SERVER)
 public final class SpikeMod {
     static final String MOD_ID = "hallonia_spike";

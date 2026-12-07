@@ -49,6 +49,16 @@ final class Workload {
         return backlog.size();
     }
 
+    /** The errand in hand, if any. The loop's snapshot reads it. */
+    Optional<Errand> inHand() {
+        return current.inHand();
+    }
+
+    /** The jobs set aside, oldest first. The loop's snapshot reads them. */
+    List<WaitingJob> waiting() {
+        return backlog.waiting();
+    }
+
     /**
      * A follow or hold order. Obeyed at once; the job in hand goes on the backlog as it is, or, with the backlog
      * full, ends early. False if the order was not obeyed, and the owner has been told why.

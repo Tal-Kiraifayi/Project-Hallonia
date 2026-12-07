@@ -9,6 +9,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 /** A game for the unit tests (xUnit: a fake): candidates set by the test, a clock it moves, a main thread it can stall. */
 final class FakeGame implements LoopGame {
@@ -20,6 +21,8 @@ final class FakeGame implements LoopGame {
     /** How many hand-offs, from now, the main thread lets run out before it answers again. */
     final AtomicInteger unansweredTries = new AtomicInteger();
     final AtomicInteger handOffs = new AtomicInteger();
+    /** What the game does once, as the next hand-off is made: the loop has let its lock go by then. */
+    final AtomicReference<Runnable> whileTheNextHandOffWaits = new AtomicReference<>();
 
     @Override
     public List<String> candidates() {
@@ -35,6 +38,10 @@ final class FakeGame implements LoopGame {
     @Override
     public <T> Future<T> onMainThread(Callable<T> work) {
         handOffs.incrementAndGet();
+        Runnable meanwhile = whileTheNextHandOffWaits.getAndSet(null);
+        if (meanwhile != null) {
+            meanwhile.run();
+        }
         if (mainThreadBusy || unansweredTries.getAndUpdate(left -> Math.max(0, left - 1)) > 0) {
             return new CompletableFuture<>();
         }

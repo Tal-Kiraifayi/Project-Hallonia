@@ -252,6 +252,43 @@ class LoopTest {
         assertEquals(1L, event.get("version"));
     }
 
+    /**
+     * TPM, contract pull request 69: a wait call is not tied to the event it retries. Its first try times out, the
+     * owner's typed order drops that request meanwhile and a new event is made: the same call delivers the new head.
+     */
+    @Test
+    void aWaitCallWhoseRefreshedHeadIsDroppedDeliversTheNewHead() {
+        game.candidates.add(KEY);
+        longWait.companionMade(KEY);
+        longWait.raise(KEY, new EventDetail.Request(PersonText.byOwner("dropped while it is refreshed")));
+        longWait.aiOrderRaisedVersion(KEY);
+        game.unansweredTries.set(1);
+        game.whileTheNextHandOffWaits.set(() -> {
+            longWait.typedOrderRaisedVersion(KEY);
+            longWait.raise(KEY, new EventDetail.NoRowMatches("unknown_word"));
+        });
+        Map<String, Object> event = eventIn(longWait.waitForEvent());
+        assertEquals("no_row_matches", event.get("kind"));
+        assertEquals(2L, event.get("version"));
+        assertEquals(1, game.handOffs.get(), "the new head, not marked, should need no hand-off");
+    }
+
+    @Test
+    void aWaitCallWhoseRefreshedHeadIsDroppedRefreshesTheNewHeadWhenThatIsMarkedToo() {
+        game.candidates.add(KEY);
+        longWait.companionMade(KEY);
+        longWait.raise(KEY, new EventDetail.Request(PersonText.byOwner("dropped while it is refreshed")));
+        longWait.raise(KEY, new EventDetail.NoRowMatches("unknown_word"));
+        longWait.aiOrderRaisedVersion(KEY);
+        game.unansweredTries.set(1);
+        game.whileTheNextHandOffWaits.set(() -> longWait.typedOrderRaisedVersion(KEY));
+        Map<String, Object> event = eventIn(longWait.waitForEvent());
+        assertEquals("no_row_matches", event.get("kind"));
+        assertEquals(2L, event.get("version"));
+        assertEquals(2, game.handOffs.get());
+        assertEquals(3, FakeGame.foodOf(event), "not refreshed through the hand-off");
+    }
+
     @Test
     void anEventNotMarkedForRefreshIsDeliveredWithNoHandOff() {
         companionHere(KEY);

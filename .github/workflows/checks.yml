@@ -42,6 +42,10 @@ jobs:
           python3 ai/evaluation/test_set.py
           python3 ai/evaluation/test_run_set.py
           python3 ai/test_loop_tools.py
+          python3 spikes/test_transport_imports.py
+
+      - name: AI loop transport, no Paper, Bukkit or Adventure name in the listener and JSON code
+        run: python3 spikes/transport_imports.py spikes/body-paper/src/main/java/dev/hallonia/spike/paper/transport
 
       - name: Platform notes, every tag well formed and every topic on both platforms
         run: python3 spikes/platform_notes.py spikes/body-paper/src spikes/body-paper/core/src spikes/body-neoforge/src > /dev/null

@@ -92,6 +92,12 @@ final class HungerUpkeep {
         report(hunger.state(naturalRegeneration, body.getHealth() < maxHealth));
     }
 
+    /** Which branch the game's food tick is on for this body now: fast healing, healing, steady or starving. */
+    static Hunger.State stateOf(Hunger hunger, Mannequin body) {
+        double maxHealth = body.getAttribute(Attribute.MAX_HEALTH).getValue();
+        return hunger.state(naturalRegeneration(body.getWorld()), body.getHealth() < maxHealth);
+    }
+
     /** What the hunger and the body's health read now, for a person. */
     static String describe(Hunger hunger, Mannequin body) {
         World world = body.getWorld();

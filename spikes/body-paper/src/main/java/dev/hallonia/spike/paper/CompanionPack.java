@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.HungerRules;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Predicate;
@@ -100,6 +101,17 @@ final class CompanionPack implements InventoryHolder {
     @Override
     public Inventory getInventory() {
         return inventory;
+    }
+
+    /** What its main hand holds: the main-hand slot of the worn row, which the body shows. Null for an empty hand. */
+    ItemStack held() {
+        ItemStack item = inventory.getItem(Worn.MAIN_HAND.index);
+        return Items.isNothing(item) || isMarker(item) ? null : item;
+    }
+
+    /** The carried slots only, every row above the worn one. */
+    ItemStack[] storage() {
+        return Arrays.copyOf(inventory.getContents(), STORAGE_SLOTS);
     }
 
     static boolean isMarker(ItemStack item) {

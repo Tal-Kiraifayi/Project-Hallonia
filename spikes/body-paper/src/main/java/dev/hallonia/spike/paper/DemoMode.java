@@ -42,9 +42,17 @@ final class DemoMode implements Listener, CompanionRoster {
     private final RequestScreens requests;
     private final CompanionCommand command;
     private final boolean testersAreOperators;
+    private final LoopCompanions loop;
 
+    /** A demo the AI loop is not told of: the checks' own demos, which must not become the loop's candidates. */
     DemoMode(Plugin plugin) {
+        this(plugin, LoopCompanions.NONE);
+    }
+
+    /** A demo that tells the AI loop of every companion it makes and ends. */
+    DemoMode(Plugin plugin, LoopCompanions loop) {
         this.plugin = plugin;
+        this.loop = loop;
         this.requests = new RequestScreens(plugin);
         this.command = new CompanionCommand(this, requests);
         this.testersAreOperators = listensOnThisMachineOnly(Bukkit.getIp());
@@ -116,6 +124,7 @@ final class DemoMode implements Listener, CompanionRoster {
      * event comes for whoever is still online: their companions and their operator rights end here.
      */
     void removeAll() {
+        companions.keySet().forEach(loop::ended);
         companions.values().forEach(DemoCompanion::remove);
         companions.clear();
         madeOperator.values().forEach(player -> player.setOp(false));
@@ -132,7 +141,9 @@ final class DemoMode implements Listener, CompanionRoster {
             player.setOp(true);
             madeOperator.put(player.getUniqueId(), player);
         }
-        keep(player, DemoCompanion.joining(new PlayerOwner(player), this::logEvent, lastPlaces.get(player.getUniqueId())));
+        PlayerOwner owner = new PlayerOwner(player);
+        DemoCompanion companion = keep(player, DemoCompanion.joining(owner, this::logEvent, lastPlaces.get(player.getUniqueId())));
+        loop.made(player.getUniqueId(), player.getName(), companion, owner);
         player.sendMessage(Component.text(DemoCompanion.NAME + " is your companion. " + CompanionCommand.HELP));
     }
 
@@ -141,9 +152,12 @@ final class DemoMode implements Listener, CompanionRoster {
     public DemoCompanion makeFresh(Player owner) {
         DemoCompanion old = companions.get(owner.getUniqueId());
         if (old != null) {
+            loop.ended(owner.getUniqueId());
             old.remove();
         }
-        DemoCompanion fresh = keep(owner, new DemoCompanion(new PlayerOwner(owner), this::logEvent));
+        PlayerOwner freshOwner = new PlayerOwner(owner);
+        DemoCompanion fresh = keep(owner, new DemoCompanion(freshOwner, this::logEvent));
+        loop.made(owner.getUniqueId(), owner.getName(), fresh, freshOwner);
         logEvent("made fresh");
         return fresh;
     }
@@ -163,6 +177,7 @@ final class DemoMode implements Listener, CompanionRoster {
             event.getPlayer().setOp(false);
         }
         if (companion != null) {
+            loop.ended(event.getPlayer().getUniqueId());
             // Dead, or never put anywhere, it stood nowhere this visit: a place from an earlier one is not kept.
             Location stood = companion.lastPlace();
             if (stood != null) {

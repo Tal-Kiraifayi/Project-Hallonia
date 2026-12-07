@@ -41,6 +41,11 @@ final class Fight {
         strikeCooldown = Math.max(0, strikeCooldown - 1);
     }
 
+    /** The mob it is fighting now, or null. The loop's snapshot reads it. */
+    Mob opponent() {
+        return opponent;
+    }
+
     /** A new body has no opponent yet. */
     void forgetOpponent() {
         opponent = null;

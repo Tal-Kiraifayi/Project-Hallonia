@@ -1,0 +1,115 @@
+package dev.hallonia.spike.paper;
+
+import dev.hallonia.spike.core.Hunger;
+import dev.hallonia.spike.core.Stock;
+import dev.hallonia.spike.core.loop.Snapshot;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.bukkit.Location;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.entity.Mannequin;
+import org.bukkit.entity.Mob;
+import org.bukkit.inventory.ItemStack;
+
+/**
+ * Reads a companion and its owner into the loop's {@link Snapshot}, with only what the game holds or reads today (loop
+ * contract, section 2, and its "Source on main" column). Call on the main server thread (G-08).
+ *
+ * @platform.paper ai-loop-snapshot: Reads the mannequin (getLocation, getHealth, the MAX_HEALTH attribute, isDead,
+ *     isValid), the pack's inventory slots, the fight's Mob and its EntityType key, and the owner's Location, all through
+ *     the public Paper API. Tested headless (loop_wait_returns_queued_request).
+ */
+final class CompanionSnapshot {
+    private CompanionSnapshot() {
+    }
+
+    static Snapshot of(DemoCompanion companion, Owner owner) {
+        return new Snapshot(companionPart(companion, owner), ownerPart(companion, owner));
+    }
+
+    private static Snapshot.Companion companionPart(DemoCompanion companion, Owner owner) {
+        Snapshot.State state = stateOf(companion);
+        Mannequin body = state == Snapshot.State.ALIVE || state == Snapshot.State.DEAD ? companion.body() : null;
+        ItemStack held = companion.pack().held();
+        Mob opponent = state == Snapshot.State.ALIVE ? companion.opponent() : null;
+        return new Snapshot.Companion(DemoCompanion.NAME, state,
+                state == Snapshot.State.ALIVE ? place(body.getLocation()) : null,
+                body == null ? null : body.getHealth(),
+                body == null ? null : body.getAttribute(Attribute.MAX_HEALTH).getValue(),
+                companion.hunger().foodLevel(),
+                hungerState(companion.hunger(), body),
+                companion.order() == DemoCompanion.Order.HOLD ? Snapshot.Order.HOLD : Snapshot.Order.FOLLOW,
+                state == Snapshot.State.ALIVE ? walking(companion.steering()) : null,
+                companion.errandInHand().map(errand -> new Snapshot.Job(errand.name(), errand.doing(), errand.progress()))
+                        .orElse(null),
+                waitingJobs(companion, owner),
+                pack(companion.pack().storage()),
+                held == null ? null : Items.id(held.getType()),
+                opponent == null ? null : opponent.getType().getKey().getKey());
+    }
+
+    /** {@code arriving}: no body yet; {@code unloaded}: its body went with its chunk; {@code dead}: in its return. */
+    private static Snapshot.State stateOf(DemoCompanion companion) {
+        if (companion.waitsUnloaded()) {
+            return Snapshot.State.UNLOADED;
+        }
+        if (!companion.hasArrived()) {
+            return Snapshot.State.ARRIVING;
+        }
+        return companion.body().isDead() ? Snapshot.State.DEAD : Snapshot.State.ALIVE;
+    }
+
+    /** With no body in the world, nobody is hurt: the game's food tick branch for an unhurt body. */
+    private static Snapshot.HungerState hungerState(Hunger hunger, Mannequin body) {
+        Hunger.State state = body == null ? hunger.state(false, false) : HungerUpkeep.stateOf(hunger, body);
+        return switch (state) {
+            case FAST_HEALING -> Snapshot.HungerState.FAST_HEALING;
+            case HEALING -> Snapshot.HungerState.HEALING;
+            case STARVING -> Snapshot.HungerState.STARVING;
+            case STEADY -> Snapshot.HungerState.STEADY;
+        };
+    }
+
+    private static Snapshot.Walking walking(FollowSteering steering) {
+        if (steering == null || !steering.isWalking()) {
+            return null;
+        }
+        if (steering.hasNoWay()) {
+            return Snapshot.Walking.NO_WAY;
+        }
+        if (steering.isLeftBehind()) {
+            return Snapshot.Walking.LEFT_BEHIND;
+        }
+        if (steering.isGoingRound()) {
+            return Snapshot.Walking.GOING_ROUND;
+        }
+        return steering.isWalkingBack() ? Snapshot.Walking.WALKING_BACK : Snapshot.Walking.FOLLOWING;
+    }
+
+    private static List<Snapshot.WaitingJob> waitingJobs(DemoCompanion companion, Owner owner) {
+        Location ownerAt = owner.location();
+        return companion.waitingJobList().stream()
+                .map(job -> new Snapshot.WaitingJob(job.errand().name(), FollowSteering.horizontalDistance(job.place(), ownerAt)))
+                .toList();
+    }
+
+    private static Map<String, Integer> pack(ItemStack[] storage) {
+        Stock stock = Items.stockOf(storage);
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        stock.ids().stream().sorted().forEach(id -> counts.put(id, stock.count(id)));
+        return counts;
+    }
+
+    private static Snapshot.Owner ownerPart(DemoCompanion companion, Owner owner) {
+        Location ownerAt = owner.location();
+        Mannequin body = companion.hasArrived() && !companion.waitsUnloaded() ? companion.body() : null;
+        Double blocksAway = body != null && body.getWorld().equals(ownerAt.getWorld())
+                ? FollowSteering.horizontalDistance(body.getLocation(), ownerAt) : null;
+        return new Snapshot.Owner(place(ownerAt), blocksAway, owner.isDead(), owner.isSleeping());
+    }
+
+    private static Snapshot.Place place(Location at) {
+        return new Snapshot.Place(at.getWorld().getName(), at.getBlockX(), at.getBlockY(), at.getBlockZ());
+    }
+}
