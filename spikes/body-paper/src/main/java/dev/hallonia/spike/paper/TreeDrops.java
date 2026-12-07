@@ -63,6 +63,9 @@ final class TreeDrops {
      * still falling, which count until they land. Where the falling ones would leave no room, it waits for them to
      * land ({@link #waitForFalling}) and asks again: one that lands out of its reach and is given up no longer counts.
      * So no log is started on room a falling drop may take, and no drop it will never carry stops it.
+     *
+     * <p>A log that has come to rest on a leaf above walking height is neither lying nor falling, so it is not
+     * counted here until it is fetched, as before falling drops were counted.
      */
     boolean hasRoomForOneMoreLog(Worker worker, Tree tree, List<Item> lying) {
         Set<UUID> counted = lying.stream().map(Item::getUniqueId).collect(Collectors.toSet());
@@ -116,6 +119,10 @@ final class TreeDrops {
     /**
      * True if a log lies at walking height at the tree, one it has not given up on, and the pack has no room for it:
      * fetching it is the next thing to do, and it cannot be done.
+     *
+     * <p>A log of any wood counts, not only this tree's: the errand fetches whatever lies in reach when it has room
+     * ({@link #lyingAround}), so it would fetch that log too. A stray log of another wood that it has no room for
+     * therefore ends the tree as pack full, on purpose.
      */
     boolean logLyingWithoutRoom(Worker worker, Tree tree) {
         return drops.walkableNear(worker, tree.standPoint()).stream()

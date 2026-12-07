@@ -236,6 +236,8 @@ final class GatherWood implements Errand {
             return false;
         }
         // Setting off for another tree needs room for a log: with none, a full pack ends it here (E-06, row 7).
+        // When this tree brought the count, leaveTree has already ended the errand on the count, which comes first.
+        // The room judged is room for one more log of the wood just cut, not of whatever tree might be next.
         return Pickup.hasRoomFor(worker.pack(), cut, 1) || stop(worker, Stop.PACK_FULL);
     }
 
