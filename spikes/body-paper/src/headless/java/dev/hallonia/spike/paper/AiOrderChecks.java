@@ -201,6 +201,7 @@ final class AiOrderChecks {
      */
     private abstract static class AiPlayCheck implements Check {
         private static final long MAIN_THREAD_LIMIT_SECONDS = 10;
+        private static final long WAIT_OPEN_LIMIT_SECONDS = 15;
         final List<String> wrong = Collections.synchronizedList(new ArrayList<>());
         final List<String> seen = Collections.synchronizedList(new ArrayList<>());
         /** Ends what the check made, on every exit; a set-up adds its own clean-ups. */
@@ -268,6 +269,8 @@ final class AiOrderChecks {
 
         /** Work on the main server thread, waited for here; never called from the main thread. */
         <T> T onMain(Callable<T> work) throws Exception {
+            // Clock time for one task handed to the main thread and run on its next tick: 10 seconds is generous unless
+            // the server runs below 0.1 ticks a second.
             return Bukkit.getScheduler().callSyncMethod(JavaPlugin.getPlugin(SpikePlugin.class), work)
                     .get(MAIN_THREAD_LIMIT_SECONDS, TimeUnit.SECONDS);
         }
@@ -299,13 +302,18 @@ final class AiOrderChecks {
             return call("give_order", inputs);
         }
 
-        /** Until a wait call is open at the loop, or 5 seconds. */
+        /**
+         * Until a wait call is open at the loop, or {@value #WAIT_OPEN_LIMIT_SECONDS} seconds. Clock time, not ticks: what
+         * is waited for is an HTTP {@code wait_for_event} call reaching the loop, counted open on the listener's thread
+         * ({@code Loop.waitForEvent}), and a stalled machine slows that too, so the limit is generous.
+         */
         void untilAWaitIsOpen() throws InterruptedException {
-            until(() -> own.loop().loop().hasOpenWait(), "no wait call was open within 5 seconds");
+            until(() -> own.loop().loop().hasOpenWait(), WAIT_OPEN_LIMIT_SECONDS,
+                    "no wait call was open within " + WAIT_OPEN_LIMIT_SECONDS + " seconds");
         }
 
-        static void until(BooleanSupplier holds, String otherwise) throws InterruptedException {
-            long giveUp = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        static void until(BooleanSupplier holds, long limitSeconds, String otherwise) throws InterruptedException {
+            long giveUp = System.nanoTime() + TimeUnit.SECONDS.toNanos(limitSeconds);
             while (!holds.getAsBoolean()) {
                 if (System.nanoTime() > giveUp) {
                     throw new IllegalStateException(otherwise);
@@ -326,6 +334,7 @@ final class AiOrderChecks {
             typed[0] = "ask";
             System.arraycopy(words, 0, typed, 1, words.length);
             onMain(() -> scene.type(typed));
+            // Clock time: what is waited for is the endpoint's HTTP answer to the open wait call, not a game tick.
             Map<String, Object> answer = waiting.get(10, TimeUnit.SECONDS);
             if (!(answer.get("event") instanceof Map<?, ?> event)) {
                 throw new IllegalStateException("the wait call answered " + answer + " to a request");
@@ -583,6 +592,7 @@ final class AiOrderChecks {
             expect(!waiting.isDone(), "the open wait call was answered after /companion ask with no words");
             heard = heardCount(owner);
             onMain(() -> owner.type("ask", "", "stay", "here", "while", "I", "look", "around", ""));
+            // Clock time: what is waited for is the endpoint's HTTP answer to the open wait call, not a game tick.
             Map<String, Object> answered = waiting.get(10, TimeUnit.SECONDS);
             if (!(answered.get("event") instanceof Map<?, ?> found)) {
                 throw new IllegalStateException("the wait call answered " + answered + " to a request");
@@ -1009,6 +1019,9 @@ final class AiOrderChecks {
      * timer.
      */
     private static final class TypedHoldWhileTheAiWaits extends AiPlayCheck {
+        /** The game's normal rate, vanilla {@code SharedConstants.TICKS_PER_SECOND}. */
+        private static final int GAME_TICKS_PER_SECOND = 20;
+        private static final long OBSERVED_AFTER_TICKS = 20;
         private TypedScene owner;
         private Arena arena;
         private volatile Location stoodAtTheOrder;
@@ -1045,22 +1058,44 @@ final class AiOrderChecks {
         void play() throws Exception {
             CompletableFuture<Map<String, Object>> waiting = callInTheBackground("wait_for_event");
             untilAWaitIsOpen();
-            int typedAt = onMain(() -> {
+            CompletableFuture<TwentyTicksOn> twentyTicksOn = new CompletableFuture<>();
+            onMain(() -> {
                 owner.type("hold");
                 expectEqual(DemoCompanion.Order.HOLD, owner.companion().order(), "order in the tick hold was typed");
                 stoodAtTheOrder = owner.companion().body().getLocation();
                 owner.player.moveTo(arena.at(ScriptedCompanionCheck.OWNER_DX - 8, 0, Arena.FACING_PLUS_X));
-                return Bukkit.getCurrentTick();
+                // Scheduled in the tick hold was typed, so the server's scheduler runs it on that tick + 20 at any tick
+                // rate: game time is counted in ticks, never by the clock.
+                Bukkit.getScheduler().runTaskLater(JavaPlugin.getPlugin(SpikePlugin.class),
+                        () -> observe(waiting, twentyTicksOn), OBSERVED_AFTER_TICKS);
             });
-            until(() -> Bukkit.getCurrentTick() >= typedAt + 20, "20 ticks did not pass");
-            double moved = onMain(() -> owner.companion().body().getLocation().distance(stoodAtTheOrder));
-            expect(moved < 0.5, "it moved " + moved + " blocks in 20 ticks on hold");
-            expect(!waiting.isDone(), "the wait call was answered: " + (waiting.isDone() ? waiting.join() : ""));
-            expect(own.loop().loop().hasOpenWait(), "no wait call open 20 ticks after the order");
-            seen.add("hold in the tick it was typed; moved " + String.format(Locale.ROOT, "%.2f", moved)
+            // Clock time for a tick-scheduled observation, so the limit only guards against a server that stopped: the
+            // check's whole allowance of 1200 ticks at the game's normal rate, 60 seconds, to see 20 ticks pass. It runs
+            // out only below a third of a tick a second.
+            TwentyTicksOn then = twentyTicksOn.get(timeoutTicks() / GAME_TICKS_PER_SECOND, TimeUnit.SECONDS);
+            expect(then.moved() < 0.5, "it moved " + then.moved() + " blocks in 20 ticks on hold");
+            expect(!then.answered(), "the wait call was answered: " + then.answer());
+            expect(then.waitOpen(), "no wait call open 20 ticks after the order");
+            seen.add("hold in the tick it was typed; moved " + String.format(Locale.ROOT, "%.2f", then.moved())
                     + " blocks in 20 ticks; the wait call still open");
             onMain(owner::quit);
+            // Clock time: what is waited for is the endpoint's HTTP answer to the open wait call, not a game tick.
             expectEqual(Map.of("session_ended", true), waiting.get(10, TimeUnit.SECONDS), "the wait call once the owner left");
+        }
+
+        /** Run by the server's scheduler on the main thread, on the tick it was scheduled for. */
+        private void observe(CompletableFuture<Map<String, Object>> waiting, CompletableFuture<TwentyTicksOn> into) {
+            try {
+                boolean answered = waiting.isDone();
+                into.complete(new TwentyTicksOn(owner.companion().body().getLocation().distance(stoodAtTheOrder), answered,
+                        answered ? waiting.join() : "", own.loop().loop().hasOpenWait()));
+            } catch (RuntimeException | Error failed) {
+                into.completeExceptionally(failed);
+            }
+        }
+
+        /** What was seen 20 ticks after the order: how far the body moved, the wait call's state, the loop's. */
+        private record TwentyTicksOn(double moved, boolean answered, Object answer, boolean waitOpen) {
         }
     }
 
