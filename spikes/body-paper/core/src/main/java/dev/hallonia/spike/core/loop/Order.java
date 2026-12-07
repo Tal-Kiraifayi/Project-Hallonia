@@ -5,6 +5,7 @@ import java.math.BigInteger;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -49,13 +50,13 @@ public record Order(OrderWord word, Kind kind, int count) {
     }
 
     /**
-     * A {@code kind} or {@code count} given as null counts as left out (loop contract, section 3, "Arguments and letter case"; Proposed, 2026-12-07): with
-     * {@code gather} a null count takes the default and a null kind is missing; with a word that takes none, neither is an
-     * argument at all. A key no word takes is an argument whatever its value, null included.
+     * A value given as null counts as left out, for every key, known or not (loop contract, section 3, "Arguments and
+     * letter case"; Proposed, 2026-12-07): nulls are dropped first, and what remains is checked. So with {@code gather} a
+     * null count takes the default and a null kind is missing, and a null under any other key is no argument at all.
      */
     private static Map<String, ?> withoutNullsLeftOut(Map<String, ?> given) {
         Map<String, Object> kept = new HashMap<>(given);
-        kept.entrySet().removeIf(entry -> entry.getValue() == null && (KIND.equals(entry.getKey()) || COUNT.equals(entry.getKey())));
+        kept.values().removeIf(Objects::isNull);
         return kept;
     }
 

@@ -50,10 +50,11 @@ class OrderTest {
                 Order.checked(OrderWord.NO_CHANGE, given("kind", null, "count", null)));
     }
 
+    /** Every key, known or not: a null value is left out first, and what remains is checked. */
     @Test
-    void anUnknownKeyIsAnArgumentEvenWhenNull() {
-        assertTrue(Order.checked(OrderWord.HOLD, given("speed", null)).isEmpty());
-        assertTrue(gather(given("kind", "wood", "speed", null)).isEmpty());
+    void anUnknownKeyWithANullValueIsNoArgument() {
+        assertEquals(Optional.of(new Order(OrderWord.HOLD, null, 0)), Order.checked(OrderWord.HOLD, given("speed", null)));
+        assertEquals(Optional.of(new Order(OrderWord.GATHER, Order.Kind.WOOD, 8)), gather(given("kind", "wood", "speed", null)));
     }
 
     @Test
