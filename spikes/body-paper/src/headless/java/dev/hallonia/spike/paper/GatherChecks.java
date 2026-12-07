@@ -2249,7 +2249,10 @@ final class GatherChecks {
         Outcome judge(Arena arena) {
             String detail = Checks.fmt("wheat ages are now %s (were [5, 5]); %d wheat in the pack; owner told: %s; log: %s",
                     agesOf(plots), inPack(Material.WHEAT), owner.told(), log());
-            return verdict(agesOf(plots).equals(List.of(YOUNG, YOUNG)) && inPack(Material.WHEAT) == 0
+            // The game grows crops at random, so a plant left alone can be a stage on. A broken plant is no wheat block
+            // (age -1 here), and a broken and replanted one is at age 0: either is below the age it was planted at.
+            boolean noneBroken = agesOf(plots).stream().allMatch(age -> age >= YOUNG);
+            return verdict(noneBroken && inPack(Material.WHEAT) == 0
                     && harvestStoppedFor(HarvestCrops.Stop.NO_CROP, 0), detail);
         }
     }
