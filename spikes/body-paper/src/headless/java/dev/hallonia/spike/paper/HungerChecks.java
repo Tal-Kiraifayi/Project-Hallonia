@@ -5,6 +5,7 @@ import dev.hallonia.spike.core.HungerAppetite;
 import dev.hallonia.spike.core.HungerDifficulty;
 import dev.hallonia.spike.core.HungerExertion;
 import dev.hallonia.spike.core.HungerRules;
+import io.papermc.paper.datacomponent.DataComponentTypes;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -867,18 +868,30 @@ final class HungerChecks {
 
     /**
      * Rotten flesh feeds it, and the Hunger effect the game puts on it then drains it at a player's rate.
-     * The game gives the effect 4 times in 5, so this eats four pieces: all four miss once in 625 runs.
+     *
+     * <p>The game gives the effect 4 times in 5 a piece (Consumables.ROTTEN_FLESH in the game's 26.1.2 source:
+     * Hunger for 600 ticks at a chance of 0.8), so the check feeds one piece at a time until a piece gives it, at
+     * most 12. All 12 miss with a chance of 0.2^12, about 4.1 in a billion. After a piece that gave nothing its
+     * food goes back to 4 and the next single piece goes in the pack. The piece that gave the effect leaves the
+     * pack empty, so no meal can start while the drain is measured: the companion begins a meal only on a food in
+     * its pack (Meal.begin, with HungerAppetite.wantsFood).
      */
     private static final class RottenFlesh extends Scenario {
-        private static final int PIECES = 4;
+        private static final int START_FOOD = 4;
+        private static final int MOST_PIECES = 12;
+        /** The game's Hunger from rotten flesh lasts 600 ticks; one that has run 2 ticks or less is fresh. */
+        private static final int FRESH_DURATION = 598;
+        /** A piece takes 32 ticks to eat (a default food, 1.6 seconds, in the game's source), and a tick or two to start. */
+        private static final int TICKS_A_PIECE_AT_MOST = 40;
         private static final int WINDOW = 100;
         /** Two ticks of the effect, for the tick the window opens and the tick it closes. */
         private static final double TOLERANCE = 0.011;
         private int eaten;
-        private int gaveHunger;
         private int windowOpened = -1;
         private double reserveAtOpen;
+        private int foodAtOpen;
         private boolean effectAtOpen;
+        private int eatenInWindow;
 
         @Override
         public String id() {
@@ -887,33 +900,45 @@ final class HungerChecks {
 
         @Override
         public String claim() {
-            return "The demo companion at 4 food eats four rotten flesh (food 20); the game gives it the Hunger effect, "
-                    + "and under it the companion's hunger drains 0.005 exhaustion a tick while it stands still, as a player's does";
+            return "The demo companion at 4 food eats rotten flesh until the game gives it the Hunger effect (4 times in 5 a piece, "
+                    + "so at most 12 pieces are tried), and under it the companion's hunger drains 0.005 exhaustion a tick "
+                    + "while it stands still, as a player's does";
         }
 
         @Override
         public int timeoutTicks() {
-            return 400;
+            return MOST_PIECES * TICKS_A_PIECE_AT_MOST + WINDOW + TICKS_A_PIECE_AT_MOST;
         }
 
         @Override
         public void start(Arena arena) {
             startCompanion(arena, OWNER_DX, 0);
-            packOnly(Material.ROTTEN_FLESH, PIECES);
-            hunger().set(4, 0.0F);
+            nextPiece();
+        }
+
+        /** Food back to 4 and one piece in an otherwise foodless pack. */
+        private void nextPiece() {
+            packOnly(Material.ROTTEN_FLESH, 1);
+            hunger().set(START_FOOD, 0.0F);
         }
 
         @Override
         Outcome observe(Arena arena, int tick, List<String> fresh) {
-            if (heard(fresh, "ate rotten_flesh")) {
+            if (windowOpened >= 0) {
+                eatenInWindow += heard(fresh, "ate ") ? 1 : 0;
+            } else if (heard(fresh, "ate rotten_flesh")) {
                 eaten++;
                 PotionEffect effect = body().getPotionEffect(PotionEffectType.HUNGER);
-                // A fresh effect lasts 600 ticks; one from an earlier piece has already run down.
-                gaveHunger += effect != null && effect.getDuration() >= 598 ? 1 : 0;
-                if (eaten == PIECES) {
+                if (effect != null && effect.getDuration() >= FRESH_DURATION) {
                     windowOpened = tick;
                     reserveAtOpen = reserve();
-                    effectAtOpen = effect != null;
+                    foodAtOpen = hunger().foodLevel();
+                    effectAtOpen = true;
+                } else if (eaten < MOST_PIECES) {
+                    nextPiece();
+                } else {
+                    return Outcome.fail(Checks.fmt("ate %d pieces, none gave Hunger (the game's chance is 80%% each); log: %s",
+                            eaten, log()));
                 }
             }
             if (windowOpened < 0 || tick < windowOpened + WINDOW) {
@@ -921,13 +946,15 @@ final class HungerChecks {
             }
             double drained = reserveAtOpen - reserve();
             boolean effectAtClose = body().hasPotionEffect(PotionEffectType.HUNGER);
-            String detail = Checks.fmt("ate %d pieces, food %d, %d of them gave Hunger (the game's chance is 80%% each); "
+            int expectedFood = START_FOOD + new ItemStack(Material.ROTTEN_FLESH).getData(DataComponentTypes.FOOD).nutrition();
+            String detail = Checks.fmt("ate %d piece(s), the last of them gave Hunger (the game's chance is 80%% each, %d tried at most); "
+                            + "food at the window's start %d (expected %d); "
                             + "standing still for %d ticks under the effect (on at the start %b, at the end %b) it spent %.3f exhaustion, "
-                            + "a player would spend %.3f; log: %s",
-                    eaten, hunger().foodLevel(), gaveHunger, WINDOW, effectAtOpen, effectAtClose, drained,
-                    WINDOW * HungerRules.HUNGER_EFFECT_PER_TICK, log());
-            return verdict(gaveHunger >= 1 && effectAtOpen && effectAtClose && hunger().foodLevel() == 20
-                    && near(drained, WINDOW * HungerRules.HUNGER_EFFECT_PER_TICK, TOLERANCE), detail);
+                            + "a player would spend %.3f; \"ate\" lines heard in the window: %d; log: %s",
+                    eaten, MOST_PIECES, foodAtOpen, expectedFood, WINDOW, effectAtOpen, effectAtClose, drained,
+                    WINDOW * HungerRules.HUNGER_EFFECT_PER_TICK, eatenInWindow, log());
+            return verdict(effectAtOpen && effectAtClose && foodAtOpen == expectedFood && eaten <= MOST_PIECES
+                    && eatenInWindow == 0 && near(drained, WINDOW * HungerRules.HUNGER_EFFECT_PER_TICK, TOLERANCE), detail);
         }
 
         /** Everything it has left, in exhaustion: a point of food or saturation is worth 4. */
@@ -937,7 +964,8 @@ final class HungerChecks {
 
         @Override
         public Outcome onTimeout(Arena arena) {
-            return Outcome.fail("ate " + eaten + " of " + PIECES + " pieces; log: " + log());
+            return Outcome.fail(Checks.fmt("ate %d of at most %d pieces, window opened at tick %d; log: %s",
+                    eaten, MOST_PIECES, windowOpened, log()));
         }
     }
 

@@ -33,7 +33,7 @@ Each event was placed with this rule, applied in order, first match wins:
 - **No match:** `ASK_OWNER`: "do nothing, and tell the owner it does not know how to weigh that order". That is functional escalation.
 - **Tests:** unit-tested in `core`, so CI runs them ([decision 3](decisions/0003-server-checks-stay-out-of-ci.md)).
 
-Two rules sit beside the table in [Workload.java](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Workload.java) as plain code: the owner walking more than 16 blocks away mid-unit, and the backlog being full (8 jobs). Both are tier 1 rules in shape.
+Two rules sit beside the table in [Workload.java](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Workload.java) as plain code: the owner walking more than 16 blocks away mid-unit, and the backlog being full (8 jobs). Both are tier 1 rules in shape. (As found on 2026-12-06. Since 2026-12-07 the first is rows 2, 3 and 3a of the table in section 5; the second is still code.)
 
 **Consequence:** the spike does not need a new mechanism. It extends the same pattern from one event (a new order) to the others. **Adopt** DMN decision tables with hit policy First, as Triage already does.
 
@@ -64,9 +64,9 @@ Two rules sit beside the table in [Workload.java](../spikes/body-paper/src/main/
 | Event | Source | Today | Reason |
 |---|---|---|---|
 | A new order while a job is in hand | X5 (Owner); heuristics section 8 | **Built:** Triage | Known inputs, the owner's matrix |
-| Owner more than 16 blocks away mid-unit | X4, X5 | **Built**, beside the table: sets the job aside | Known rule, owner's: "walking away is not an order, but it is the owner's to make" |
+| Owner more than 16 blocks away mid-unit | X4, X5 | **Built**, beside the table when this was written; rows 2, 3 and 3a of section 5 since 2026-12-07: sets the job aside | Known rule, owner's: "walking away is not an order, but it is the owner's to make" |
 | Backlog full (8 jobs) | Heuristics section 8 | **Built**, beside the table: refuses or stops for good | Known rule |
-| Errand ended, something waiting | X5 | **Built:** next errand, else oldest waiting job near the owner | Known rule |
+| Errand ended, something waiting | X5 | **Built:** next errand, else oldest waiting job near the owner (rows 4, 5 and 5a of section 5) | Known rule |
 | Pack full | G14 | **Built:** gathering stops, tally told | Known rule |
 | Pack nearly full | K4 | Not built | Known rule: tell once |
 | Tool nearly worn | K2 | Not built | Known rule: stop short, set the job aside, tell |
@@ -105,9 +105,11 @@ Accepted, 2026-12-06. Hit policy **First**. Rows marked Built exist in the spike
 | 1 | New order | Any | Use the triage table (Triage) | As Triage says | Built |
 | 2 | Owner more than 16 blocks away | Job mid-unit, backlog has room | Set the job aside, wait | Yes | Built |
 | 3 | Owner more than 16 blocks away | Job mid-unit, backlog full | Stop the job for good | Yes, with the tally | Built |
+| 3a | Owner more than 16 blocks away | Job not mid-unit | Carry on: the errand's own rule decides | As the errand says | Built; row added 2026-12-07 |
 | 4 | Errand ended | A next errand waits | Start it | No | Built |
 | 5 | Errand ended | A waiting job lies within 16 blocks of the owner, working off the backlog | Take up the oldest | Yes | Built |
-| 6 | Errand ended | Nothing waits | Escalate: "goal finished" | — | Proposed |
+| 5a | Errand ended | Jobs wait, all beyond 16 blocks of the owner | Work them off as the owner comes near each | Once for each such job | Built; row added 2026-12-07 |
+| 6 | Errand ended | Nothing waits | Escalate: "goal finished" | — | Proposed. Until the story that builds it, the table's row answers "nothing" |
 | 7 | Pack full | Gathering | Stop, report the tally | Yes | Built |
 | 8 | Pack nearly full | Gathering; free slots at or below a limit (deferred) | Carry on | Once | Proposed |
 | 9 | Tool nearly worn | Durability at or below a limit (deferred) | Set the job aside | Yes | Proposed |
@@ -115,7 +117,11 @@ Accepted, 2026-12-06. Hit policy **First**. Rows marked Built exist in the spike
 | 11 | Bot badly hurt | Health at or below the limit, no food, owner beyond 16 blocks | Escalate: "badly hurt" | — | Proposed |
 | 12 | No way to the owner | Back-off at its longest (400 ticks) | Keep waiting; escalate: "path blocked" | Once (built) | Proposed |
 | 13 | Time passed | No event for an interval (deferred) | Escalate: "timer" | — | Proposed |
-| 14 | Any | No row matches | Escalate | — | Proposed; today `ASK_OWNER` for orders only |
+| 14 | Any | No row matches | Escalate | — | Proposed; today `ASK_OWNER` for orders only, and for the other events one line in the server's log |
+
+**Rows 3a and 5a, and row 6's answer for now** write down what the companion did before the table held these events; they change nothing it does. Without them those states would meet no row, and row 14 would later escalate them by mistake. The owner agreed to them on 2026-12-07 (the Epic 0 design, decision 29).
+
+**What the table decides today, and what it only records.** The table is code in `core` (`CompanionEvents`) for rows 1 to 6. Rows 1, 2 and 4 are decided by it and carried out by the workload. Rows 3 and 3a are carried out by the gathering errands' own stop for a far owner, and rows 5 and 5a by the idle ticks that follow an errand's end: for those the table's answer names what happens, and the condition still lives in that code. Two rules are not rows yet: a full backlog on a new order (section 4.2), and, on row 2, a next errand that waits is dropped when the job in hand takes the backlog's last place. Row 7 stays in the errands' own stop rules.
 
 Rules that keep the table honest:
 
