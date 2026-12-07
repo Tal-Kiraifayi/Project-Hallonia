@@ -140,6 +140,31 @@ class LoopOrderTest {
         assertEquals(List.of(), game.applied);
     }
 
+    /** Open point d: a stale refusal is the event's one order too, so the next order for it is a second order. */
+    @Test
+    void anOrderAfterAStaleRefusalIsASecondOrder() {
+        companionHere(KEY);
+        String id = deliveredRequest();
+        loop.typedOrderRaisedVersion(KEY);
+        assertEquals(answer("refused_stale", 1L), order(id, "hold"));
+        assertEquals(answer("refused_second_order", 1L), order(id, "follow"));
+        assertEquals(List.of(), game.applied);
+    }
+
+    /** The same after a refusal at the entry point: a bad argument, and the backlog full. */
+    @Test
+    void anOrderAfterARefusalAtTheEntryPointIsASecondOrder() {
+        companionHere(KEY);
+        for (Outcome refusal : List.of(Outcome.REFUSED_BAD_ARGUMENT, Outcome.REFUSED_BACKLOG_FULL)) {
+            game.entryPoint = word -> new OrderResult(refusal, List.of(), List.of());
+            String id = deliveredRequest();
+            assertEquals(answer(refusal.wire(), 0L), order(id, "gather", "kind", "wood"));
+            game.entryPoint = FakeGame::passing;
+            assertEquals(answer("refused_second_order", 0L), order(id, "hold"), "after " + refusal.wire());
+        }
+        assertEquals(List.of(OrderWord.GATHER, OrderWord.GATHER), game.applied.stream().map(FakeGame.Applied::word).toList());
+    }
+
     /** E-05: an order whose event is older than the companion's version is discarded. */
     @Test
     void anOrderWhoseEventIsOlderThanTheVersionIsStale() {
