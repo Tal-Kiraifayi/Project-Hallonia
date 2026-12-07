@@ -105,8 +105,9 @@ final class TargetingChecks {
     /**
      * A mob with the hunt goal attacks the mannequin. For a mob that hits in melee the attack is the damage. A mob that
      * shoots or throws attacks when it launches its projectile at its target, and a vex when it charges at its target;
-     * whether that lands is the game's aim, so the attack itself passes, as does damage, whichever comes first. The check
-     * still watches to the end for damage and says whether and when it came.
+     * whether that lands is the game's aim, so the attack itself passes, as does damage, whichever comes first. After an
+     * attack the check watches for damage until tick 400 or 100 ticks after that attack, whichever is later (no later than
+     * its limit), and says whether and when damage came.
      *
      * @platform.paper attack-seen: ProjectileLaunchEvent with the mob as shooter, for an arrow from a bow or a crossbow,
      *     a small fireball and a thrown potion; Vex#isCharging for a vex's charge. Tested.
@@ -116,6 +117,17 @@ final class TargetingChecks {
     private static final class HuntGoal implements Check, Listener {
         /** The mobs whose attack is a projectile, launched at their target. */
         private static final Set<Class<? extends Mob>> SHOOTERS = Set.of(Skeleton.class, Pillager.class, Blaze.class, Witch.class);
+        /** The limit for every mob but the vex, and the tick before which a run that has seen an attack is not ended. */
+        private static final int LIMIT = 400;
+        /**
+         * The vex's limit for its first attack. A vex starts a charge only on a roll of 1 in 4, made every other tick
+         * (VexChargeAttackGoal.canUse, reducedTickDelay(7), in the game's 26.1.2 source), and only while its move control
+         * is idle and it is more than 2 blocks from its target; its first charge came as late as tick 311 in 25 runs. From
+         * those, an estimate and no more: no charge in 2,000 ticks about once in 3 x 10^11 runs.
+         */
+        private static final int VEX_LIMIT = 2000;
+        /** Ticks to keep watching for damage after the first attack, when that runs past tick 400. */
+        private static final int WATCH_AFTER_ATTACK = 100;
         private final String id;
         private final Class<? extends Mob> type;
         private final int distance;
@@ -147,7 +159,7 @@ final class TargetingChecks {
 
         @Override
         public int timeoutTicks() {
-            return 400;
+            return type == Vex.class ? VEX_LIMIT : LIMIT;
         }
 
         @Override
@@ -211,6 +223,9 @@ final class TargetingChecks {
                 return Outcome.pass(Checks.fmt("targeted at tick %d, first attack at tick %d (%s), first damage at tick %d, "
                         + "mannequin health %.1f", acquiredAt, firstAttackAt, firstAttack, tick, mannequin.getHealth()));
             }
+            if (firstAttackAt >= 0 && tick >= Math.max(LIMIT, firstAttackAt + WATCH_AFTER_ATTACK)) {
+                return missed();
+            }
             return null;
         }
 
@@ -218,10 +233,14 @@ final class TargetingChecks {
         public Outcome onTimeout(Arena arena) {
             stopListening();
             if (firstAttackAt >= 0) {
-                return Outcome.pass(Checks.fmt("targeted at tick %d, first attack at tick %d (%s), no damage in %d ticks: "
-                        + "every attack missed", acquiredAt, firstAttackAt, firstAttack, timeoutTicks()));
+                return missed();
             }
             return Outcome.fail(acquiredAt < 0 ? "never targeted" : "targeted at tick " + acquiredAt + " but no damage");
+        }
+
+        private Outcome missed() {
+            return Outcome.pass(Checks.fmt("targeted at tick %d, first attack at tick %d (%s), no damage by tick %d: "
+                    + "every attack missed", acquiredAt, firstAttackAt, firstAttack, tick));
         }
 
         private void stopListening() {
