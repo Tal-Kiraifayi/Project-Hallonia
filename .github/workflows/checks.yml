@@ -84,6 +84,9 @@ jobs:
       - name: Secret scan rules, their tests
         run: python3 scripts/test_secret_scan.py
 
+      - name: Pre-commit secret scan hook, its tests
+        run: python3 scripts/test_pre_commit_hook.py
+
       # A finding is shown as its rule, file, line and commit and nothing else: not the value, not the commit's author.
       - name: Secret scan of the full history of the checked-out ref
         run: |
