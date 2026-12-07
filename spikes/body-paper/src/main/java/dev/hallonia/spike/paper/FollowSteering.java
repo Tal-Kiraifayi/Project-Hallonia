@@ -54,6 +54,8 @@ final class FollowSteering {
     private final BooleanSupplier maySprint;
     private final WayRound wayRound;
     private boolean walking;
+    /** True while it walks after its leader ({@link #tick}); false on any other walk ({@link #closeIn}). */
+    private boolean afterItsLeader;
     private boolean sprinting;
     private boolean jumpingObstacle;
     private int walkingTicks;
@@ -77,6 +79,7 @@ final class FollowSteering {
      * ({@link #keepUpReach}), it cannot get nearer: it stands, and {@link #isLeftBehind} says so.
      */
     void tick(Location leader) {
+        afterItsLeader = true;
         wayRound.noteWhereItStands();
         Optional<String> outOfReach = whyOutOfReach(leader);
         if (outOfReach.isPresent()) {
@@ -133,6 +136,7 @@ final class FollowSteering {
      * looks afresh from where it is.
      */
     boolean closeIn(Location target, double stopDistance) {
+        afterItsLeader = false;
         wayRound.forget();
         return steer(target, stopDistance, stopDistance + CLOSE_IN_SLACK, OUT_OF_REACH_DISTANCE, STRAIGHT);
     }
@@ -177,6 +181,11 @@ final class FollowSteering {
 
     boolean isWalking() {
         return walking;
+    }
+
+    /** True if its last walk was after its leader, not to a target of its own: work, a fight, a bed. */
+    boolean isAfterItsLeader() {
+        return afterItsLeader;
     }
 
     /** True while it is being walked at a sprinting player's speed. */

@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import java.util.Optional;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -10,6 +11,9 @@ import org.bukkit.plugin.java.JavaPlugin;
  * checks build their arenas in the first world and shut the server down, which must never happen to a
  * world by a slip of the keyboard.
  *
+ * <p>In both modes the AI loop's endpoint opens here, with the settings read once from the plugin's settings file, and
+ * closes when the plugin stops ({@link AiLoop}).
+ *
  * @platform.paper per-tick: A scheduler task that runs every tick drives the companions.
  */
 public final class SpikePlugin extends JavaPlugin {
@@ -17,6 +21,8 @@ public final class SpikePlugin extends JavaPlugin {
     private static final String DEMO = "demo";
     private static final String CHECKS = "checks";
     private DemoMode demo;
+    /** What starting the AI loop left: the running loop, or none. */
+    private AiLoop.Started aiLoop = new AiLoop.Started(Optional.empty());
 
     @Override
     public void onEnable() {
@@ -34,7 +40,18 @@ public final class SpikePlugin extends JavaPlugin {
         }
     }
 
+    /** The AI loop as the plugin started it, or null. The checks read its settings and its core here. */
+    AiLoop aiLoop() {
+        return aiLoop.running().orElse(null);
+    }
+
+    /** The one start of the loop: the plugin hands in its configuration; {@link AiLoop#start} does the rest. */
+    private void startAiLoop() {
+        aiLoop = AiLoop.start(this, getConfig());
+    }
+
     private void startChecks() {
+        startAiLoop();
         Bukkit.getPluginManager().registerEvents(new ShieldRule((body, damage) -> { }), this);
         SpikeRun run = new SpikeRun(getLogger(), Bukkit.getWorlds().getFirst(), Checks.all());
         Bukkit.getScheduler().runTaskTimer(this, run::tick, 1L, 1L);
@@ -45,10 +62,12 @@ public final class SpikePlugin extends JavaPlugin {
         if (demo != null) {
             demo.removeAll();
         }
+        aiLoop.running().ifPresent(AiLoop::stop);
     }
 
     private void startDemo() {
-        demo = new DemoMode(this);
+        startAiLoop();
+        demo = new DemoMode(this, aiLoop.companions());
         demo.start();
         getCommand("companion").setExecutor(demo.command());
         Bukkit.getPluginManager().registerEvents(new ShieldRule(demo::noteBlocked), this);

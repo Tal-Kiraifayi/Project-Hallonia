@@ -39,6 +39,8 @@ final class Checks {
         checks.addAll(WayRoundChecks.all());
         checks.addAll(WayTerrainChecks.all());
         checks.addAll(FollowFarChecks.all());
+        checks.addAll(LoopChecks.all());
+        checks.addAll(LoopWireChecks.all());
         return checks;
     }
 

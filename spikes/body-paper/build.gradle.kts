@@ -7,6 +7,9 @@
 //   core      (the core project)   rules with no game class
 //   main      (src/main)           the Paper adapter and the demo, against the Paper API only
 //   headless  (src/headless)       the check harness, the checks and the plugin's entry point
+import java.net.InetAddress
+import java.net.ServerSocket
+
 plugins {
     java
 }
@@ -25,6 +28,11 @@ repositories {
     maven("https://repo.papermc.io/repository/maven-public/")
 }
 
+// The AI loop's tool list: one data file at the repository root, the source of the words the AI is shown.
+val toolList = layout.projectDirectory.file("../../ai/loop-tools.json")
+// The evaluation set (S0.2.6), whose snapshots the adapter's tests compare with the snapshot's wire form.
+val evaluationSet = layout.projectDirectory.file("../../ai/evaluation/set.json")
+
 evaluationDependsOn(":core")
 val coreClasses = project(":core").the<SourceSetContainer>()["main"].output
 
@@ -39,6 +47,22 @@ val headless: SourceSet = sourceSets.create("headless") {
 dependencies {
     implementation(project(":core"))
     compileOnly(paperApi)
+    // The adapter's own unit tests (src/test): the tool list against the repository's file. Gson comes with the API.
+    testImplementation(paperApi)
+    testImplementation(platform("org.junit:junit-bom:5.11.4"))
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+tasks.test {
+    useJUnitPlatform()
+    // The tool list's data file, at the repository root, which the tests compare the served list with.
+    systemProperty("hallonia.loopTools", toolList.asFile.absolutePath)
+    // The evaluation set, whose snapshots must be ones the game can send.
+    systemProperty("hallonia.evaluationSet", evaluationSet.asFile.absolutePath)
+    // Both files are inputs, so an edit to either runs the tests again rather than leaving them up to date.
+    inputs.file(toolList)
+    inputs.file(evaluationSet)
 }
 
 // The commit this build was made from, with "-dirty" if files were changed since. It becomes part of the
@@ -65,6 +89,8 @@ tasks.processResources {
     filesMatching("plugin.yml") {
         expand("buildCommit" to commit)
     }
+    // Copied as it is, so the jar serves the file's words unchanged.
+    from(toolList)
 }
 
 tasks.jar {
@@ -93,6 +119,18 @@ val installPlugin = tasks.register<Copy>("installPlugin") {
     into(serverDir.dir("plugins"))
 }
 
+/**
+ * The check server never uses the AI loop's default port (25580), which the test server holds. A free loopback port is
+ * found now (bound on port 0, read, let go) and written as the plugin's only setting, replacing any earlier file.
+ * The checks read the port from the settings the plugin started with, never from a constant.
+ */
+fun writeLoopPortForTheChecks() {
+    val port = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
+    val settings = serverDir.file("plugins/HalloniaBodySpike/config.yml").asFile
+    settings.parentFile.mkdirs()
+    settings.writeText("ai-loop:\n  port: $port\n")
+}
+
 val headlessRun = tasks.register<Exec>("headlessRun") {
     group = "verification"
     description = "Starts the server, which runs every check at once, writes spike-results.tsv and stops."
@@ -107,9 +145,13 @@ val headlessRun = tasks.register<Exec>("headlessRun") {
         if (results.exists() && !results.delete()) {
             throw GradleException("Could not delete $results. An old result could be taken for this run's.")
         }
+        writeLoopPortForTheChecks()
         serverLog.get().asFile.parentFile.mkdirs()
         standardOutput = serverLog.get().asFile.outputStream()
-        val asked = mutableListOf(java.get(), "-Xmx2G", "-Dhallonia.spike.mode=checks")
+        // The repository's tool list file, which loop_tools_list_matches_the_file compares the served list with: the
+        // file itself, never the copy in the plugin jar.
+        val asked = mutableListOf(java.get(), "-Xmx2G", "-Dhallonia.spike.mode=checks",
+            "-Dhallonia.loopTools=" + toolList.asFile.absolutePath)
         if (withLongCheck) {
             asked += "-Dhallonia.spike.long=true"
         }

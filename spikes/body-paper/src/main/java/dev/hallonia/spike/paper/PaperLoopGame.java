@@ -1,0 +1,85 @@
+package dev.hallonia.spike.paper;
+
+import dev.hallonia.spike.core.loop.Loop;
+import dev.hallonia.spike.core.loop.LoopGame;
+import dev.hallonia.spike.core.loop.LoopSettings;
+import dev.hallonia.spike.core.loop.Snapshot;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Future;
+import org.bukkit.Bukkit;
+import org.bukkit.plugin.Plugin;
+
+/**
+ * The Paper side of the loop's one interface ({@link LoopGame}), and the notices from the game to the loop. A companion's
+ * key is its owner's player id, as the contract's decision log names it (section 5). The companions are kept in a map
+ * safe across threads, written on the main server thread and read by the listener's, which touch nothing else.
+ */
+final class PaperLoopGame implements LoopGame, LoopCompanions {
+    private record Known(String ownerName, DemoCompanion companion, Owner owner) {
+    }
+
+    private final Plugin plugin;
+    private final LoopSettings settings;
+    private final Map<String, Known> companions = new ConcurrentHashMap<>();
+    private Loop loop;
+
+    PaperLoopGame(Plugin plugin, LoopSettings settings) {
+        this.plugin = plugin;
+        this.settings = settings;
+    }
+
+    /** The loop these notices go to; set once, before the endpoint opens. */
+    void tell(Loop newLoop) {
+        loop = newLoop;
+    }
+
+    @Override
+    public void made(UUID ownerId, String ownerName, DemoCompanion companion, Owner owner) {
+        companions.put(ownerId.toString(), new Known(ownerName, companion, owner));
+        loop.companionMade(ownerId.toString());
+    }
+
+    @Override
+    public void ended(UUID ownerId) {
+        loop.companionEnded(ownerId.toString());
+        companions.remove(ownerId.toString());
+    }
+
+    /** A companion exists only while its owner is online (the demo ends it on quit), so every known one is online. */
+    @Override
+    public List<String> candidates() {
+        return companions.entrySet().stream()
+                .filter(known -> settings.drives(known.getValue().ownerName()))
+                .map(Map.Entry::getKey)
+                .toList();
+    }
+
+    @Override
+    public Optional<Snapshot> snapshot(String companionKey) {
+        return Optional.ofNullable(companions.get(companionKey))
+                .map(known -> CompanionSnapshot.of(known.companion(), known.owner()));
+    }
+
+    /**
+     * @platform.paper main-thread-hand-off: BukkitScheduler#callSyncMethod runs the work on the main server thread and
+     *     returns a Future; the core waits on it with its 2-second limit and cancels it after. Tested headless
+     *     (loop_wait_returns_queued_request calls get_status, which hands its snapshot off). The limit running out is
+     *     unit-tested on a fake only.
+     */
+    @Override
+    public <T> Future<T> onMainThread(Callable<T> work) {
+        return Bukkit.getScheduler().callSyncMethod(plugin, work);
+    }
+
+    @Override
+    public Instant now() {
+        return Instant.now().truncatedTo(ChronoUnit.MILLIS);
+    }
+}

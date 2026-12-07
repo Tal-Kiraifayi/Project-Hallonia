@@ -1,0 +1,122 @@
+package dev.hallonia.spike.core.loop;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+
+/**
+ * A game for the unit tests (xUnit: a fake): candidates set by the test, a clock it moves, a main thread it can stall.
+ * By default work handed to the main thread runs at once on the caller's thread. With {@link #mainThread} set, it runs
+ * on that executor's one thread instead, as on a server, so a test can have the "main thread" act while a wait call is
+ * in the middle of a hand-off.
+ */
+final class FakeGame implements LoopGame {
+    final List<String> candidates = new CopyOnWriteArrayList<>();
+    final AtomicInteger snapshotsTaken = new AtomicInteger();
+    volatile Instant now = Instant.parse("2026-12-06T10:15:30.120Z");
+    /** True: the main thread never gets round to work handed to it, so every hand-off runs out its limit. */
+    volatile boolean mainThreadBusy;
+    /** How many hand-offs, from now, the main thread lets run out before it answers again. */
+    final AtomicInteger unansweredTries = new AtomicInteger();
+    final AtomicInteger handOffs = new AtomicInteger();
+    /** What the game does once, as the next hand-off is made: the loop has let its lock go by then. */
+    final AtomicReference<Runnable> whileTheNextHandOffWaits = new AtomicReference<>();
+    /** Companions the game has ended: asked for a snapshot of one, it fails, as a game that lost track would. */
+    final Set<String> endedKeys = ConcurrentHashMap.newKeySet();
+    /** When set, the one thread main-thread work runs on. */
+    volatile ExecutorService mainThread;
+    /** What the game does just after each piece of work handed over is done, for as long as it is set. */
+    volatile Runnable afterEveryHandOff;
+    /** What the main thread does once, before the next piece of work handed to it. */
+    final AtomicReference<Runnable> onTheMainThreadFirst = new AtomicReference<>();
+    /** True: handing work over fails, as the scheduler does once the plugin is disabled. */
+    volatile boolean schedulingFails;
+    /** True: the work handed over is cancelled before it runs. */
+    volatile boolean cancelsWork;
+    /** True: handing work over interrupts the thread that hands it, as the listener stopping would. */
+    volatile boolean interruptsTheCaller;
+
+    @Override
+    public List<String> candidates() {
+        return List.copyOf(candidates);
+    }
+
+    /** Each snapshot says how many were taken before it, as its food level, so a test can tell a fresh one. */
+    @Override
+    public Optional<Snapshot> snapshot(String companionKey) {
+        if (endedKeys.contains(companionKey)) {
+            throw new IllegalStateException("asked for a snapshot of an ended companion");
+        }
+        return Optional.of(snapshotNumbered(snapshotsTaken.incrementAndGet()));
+    }
+
+    @Override
+    public <T> Future<T> onMainThread(Callable<T> work) {
+        handOffs.incrementAndGet();
+        if (schedulingFails) {
+            throw new IllegalStateException("the plugin is disabled");
+        }
+        if (interruptsTheCaller) {
+            Thread.currentThread().interrupt();
+            return new CompletableFuture<>();
+        }
+        if (cancelsWork) {
+            CompletableFuture<T> cancelled = new CompletableFuture<>();
+            cancelled.cancel(false);
+            return cancelled;
+        }
+        Runnable meanwhile = whileTheNextHandOffWaits.getAndSet(null);
+        if (meanwhile != null) {
+            meanwhile.run();
+        }
+        if (mainThreadBusy || unansweredTries.getAndUpdate(left -> Math.max(0, left - 1)) > 0) {
+            return new CompletableFuture<>();
+        }
+        if (mainThread != null) {
+            return mainThread.submit(() -> {
+                Runnable first = onTheMainThreadFirst.getAndSet(null);
+                if (first != null) {
+                    first.run();
+                }
+                return work.call();
+            });
+        }
+        FutureTask<T> task = new FutureTask<>(work);
+        task.run();
+        Runnable after = afterEveryHandOff;
+        if (after != null) {
+            after.run();
+        }
+        return task;
+    }
+
+    @Override
+    public Instant now() {
+        return now;
+    }
+
+    static Snapshot snapshotNumbered(int number) {
+        Snapshot.Companion companion = new Snapshot.Companion("Ranger", Snapshot.State.ALIVE,
+                new Snapshot.Place("world", 10, 64, -3), 20.0, 20.0, number, Snapshot.HungerState.STEADY,
+                Snapshot.Order.FOLLOW, null, null, List.of(), Map.of(), null, null);
+        Snapshot.Owner owner = new Snapshot.Owner(new Snapshot.Place("world", 12, 64, -3), 2.0, false, false);
+        return new Snapshot(companion, owner);
+    }
+
+    @SuppressWarnings("unchecked")
+    static int foodOf(Map<String, Object> event) {
+        Map<String, Object> snapshot = (Map<String, Object>) event.get("snapshot");
+        return (Integer) ((Map<String, Object>) snapshot.get("companion")).get("food");
+    }
+}
