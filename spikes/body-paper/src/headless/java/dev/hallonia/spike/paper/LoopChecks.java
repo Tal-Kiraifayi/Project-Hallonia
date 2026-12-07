@@ -662,23 +662,37 @@ final class LoopChecks {
         }
     }
 
-    // ---- the owner's rulings of 2026-12-06 ----
+    // ---- the owner's rulings of 2026-12-06: the design's criteria 10 and 11 ----
 
-    private static final class OffOpensNoPort implements Check {
+    /**
+     * A start of the loop through the one method the plugin's own start-up calls ({@link AiLoop#start}), with a settings
+     * file the check writes, then a demo given what that start returned, as the plugin gives it, and a stand-in player
+     * who joins and types two orders. The owner would see: the plugin starts, the server's own endpoint answers on, one
+     * line is in the log, and the companion obeys typed orders. How the set-up came to be: the settings file is written
+     * by the check; the companion is made by the demo's own join handler; the orders go through the typed command.
+     */
+    private abstract static class StartAttemptCheck implements Check {
+        final List<String> wrong = new ArrayList<>();
         private CompletableFuture<String> probe;
+        private DemoMode demo;
+        private StandInPlayer player;
         private String started = "";
-        private final List<String> wrong = new ArrayList<>();
+        private int ordersTyped;
 
-        @Override
-        public String id() {
-            return "loop_off_opens_no_port";
+        /** The settings file's text for this attempt, on the port given. */
+        abstract String settingsFile(int port);
+
+        /** The port the attempt is made on; {@link #release} lets it go at the end. */
+        abstract int port();
+
+        void release() {
         }
 
-        @Override
-        public String claim() {
-            return "With ai-loop.enabled false the loop does not start: one line names the port, nothing listens on it, "
-                    + "and the server's own endpoint answers on";
-        }
+        /** True if nothing may listen on the port afterwards; false where the check itself holds it. */
+        abstract boolean portStaysShut();
+
+        /** Wrong lines are added to {@link #wrong}. */
+        abstract void judgeLines(int port, List<String> lines);
 
         @Override
         public int timeoutTicks() {
@@ -687,37 +701,60 @@ final class LoopChecks {
 
         @Override
         public void start(Arena arena) {
-            AiLoop running = pluginsLoop();
-            if (running == null) {
+            AiLoop own = pluginsLoop();
+            if (own == null) {
                 wrong.add("the plugin's own AI loop did not start");
                 return;
             }
-            int port = freeLoopbackPort();
+            int port = port();
+            YamlConfiguration file = new YamlConfiguration();
+            try {
+                file.loadFromString(settingsFile(port));
+            } catch (InvalidConfigurationException unreadable) {
+                wrong.add("the check's settings text did not load: " + unreadable);
+                return;
+            }
             LoopLog log = LoopLog.listen();
-            Optional<AiLoop> off = AiLoop.start(JavaPlugin.getPlugin(SpikePlugin.class),
-                    LoopSettings.DEFAULTS.withEnabled(false).withPort(port));
+            AiLoop.Started attempt;
+            try {
+                attempt = AiLoop.start(JavaPlugin.getPlugin(SpikePlugin.class), file);
+            } catch (RuntimeException thrown) {
+                log.stop();
+                wrong.add("the plugin's start-up of the loop threw " + thrown);
+                return;
+            }
             List<String> lines = log.stop();
-            if (off.isPresent()) {
-                off.get().stop();
+            attempt.running().ifPresent(made -> {
+                made.stop();
                 wrong.add("an endpoint was made");
-            }
-            List<String> expected = List.of("SPIKE|ai-loop|off|ai-loop.enabled is false; port " + port + " not opened");
-            if (!lines.equals(expected)) {
-                wrong.add("lines " + lines);
-            }
+            });
+            judgeLines(port, lines);
             started = "port " + port + ", lines " + lines;
-            int own = running.settings().port();
+            demo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), attempt.companions());
+            player = new StandInPlayer(arena.at(ScriptedCompanionCheck.OWNER_DX, 0, Arena.FACING_PLUS_X));
+            Location bedSide = arena.at(ScriptedCompanionCheck.OWNER_DX + 2, 0, 90.0F);
+            player.sleptIn(bedSide, bedSide);
+            demo.onJoin(new PlayerJoinEvent(player.asPlayer(), Component.empty()));
+            int ownPort = own.settings().port();
             probe = LoopHttp.inTheBackground(() -> {
-                boolean listened = LoopHttp.connects(LoopHttp.address("127.0.0.1"), port);
-                LoopHttp.Answer ping = LoopHttp.sendNow(own, LoopHttp.post(own, LoopHttp.ping()));
-                return (listened ? "LISTENED " : "") + "own endpoint " + ping.status();
+                boolean listened = portStaysShut() && LoopHttp.connects(LoopHttp.address("127.0.0.1"), port);
+                LoopHttp.Answer ping = LoopHttp.sendNow(ownPort, LoopHttp.post(ownPort, LoopHttp.ping()));
+                return (listened ? "LISTENED " : "") + "the server's own endpoint answered " + ping.status();
             });
         }
 
         @Override
         public Outcome tick(Arena arena, int tick) {
-            if (probe == null) {
-                return Outcome.fail("wrong: " + wrong);
+            if (demo == null) {
+                return finish(Outcome.fail("wrong: " + wrong));
+            }
+            demo.tick();
+            DemoCompanion companion = demo.of(player.id());
+            if (ordersTyped < 2) {
+                if (companion != null && companion.body() != null) {
+                    typeAnOrder(companion);
+                }
+                return null;
             }
             if (!probe.isDone()) {
                 return null;
@@ -726,16 +763,77 @@ final class LoopChecks {
             if (found.startsWith("LISTENED") || !found.endsWith(" 200")) {
                 wrong.add(found);
             }
-            return wrong.isEmpty() ? Outcome.pass(started + "; nothing listened; " + found)
-                    : Outcome.fail("wrong: " + wrong + "; " + started);
+            return finish(wrong.isEmpty()
+                    ? Outcome.pass(started + (portStaysShut() ? "; nothing listened there; " : "; ") + found + "; the companion obeyed hold, then follow")
+                    : Outcome.fail("wrong: " + wrong + "; " + started));
+        }
+
+        /** {@code /companion hold}, then {@code /companion follow}, through the command a player types. */
+        private void typeAnOrder(DemoCompanion companion) {
+            boolean first = ordersTyped == 0;
+            String word = first ? "hold" : "follow";
+            demo.command().onCommand(player.asPlayer(), null, "companion", new String[] {word});
+            DemoCompanion.Order expected = first ? DemoCompanion.Order.HOLD : DemoCompanion.Order.FOLLOW;
+            if (companion.order() != expected) {
+                wrong.add("after /companion " + word + " its order was " + companion.order());
+            }
+            ordersTyped++;
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return finish(Outcome.fail("timed out after " + ordersTyped + " orders; wrong: " + wrong));
+        }
+
+        private Outcome finish(Outcome outcome) {
+            if (demo != null) {
+                demo.removeAll();
+            }
+            release();
+            return outcome;
         }
     }
 
-    private static final class PortTakenServerRunsOn implements Check {
+    private static final class OffOpensNoPort extends StartAttemptCheck {
+        private final int port = freeLoopbackPort();
+
+        @Override
+        public String id() {
+            return "loop_off_opens_no_port";
+        }
+
+        @Override
+        public String claim() {
+            return "With the AI endpoint turned off, the plugin starts, nothing listens on its port, the off line naming the "
+                    + "port is logged, and the companion still obeys typed orders";
+        }
+
+        @Override
+        String settingsFile(int port) {
+            return "ai-loop:\n  enabled: false\n  port: " + port + "\n";
+        }
+
+        @Override
+        int port() {
+            return port;
+        }
+
+        @Override
+        boolean portStaysShut() {
+            return true;
+        }
+
+        @Override
+        void judgeLines(int port, List<String> lines) {
+            List<String> expected = List.of("SPIKE|ai-loop|off|ai-loop.enabled is false; port " + port + " not opened");
+            if (!lines.equals(expected)) {
+                wrong.add("lines " + lines);
+            }
+        }
+    }
+
+    private static final class PortTakenServerRunsOn extends StartAttemptCheck {
         private ServerSocket holder;
-        private CompletableFuture<Integer> ownPing;
-        private final List<String> wrong = new ArrayList<>();
-        private String found = "";
 
         @Override
         public String id() {
@@ -744,72 +842,48 @@ final class LoopChecks {
 
         @Override
         public String claim() {
-            return "With its port already taken the endpoint does not start: no exception, no endpoint, one line naming the "
-                    + "port and the reason, and the server runs on";
+            return "With the AI endpoint's port already taken, the plugin starts without it, one line names the port and the "
+                    + "reason, the server's own endpoint answers on, and the companion still obeys typed orders";
         }
 
         @Override
-        public int timeoutTicks() {
-            return 1200;
+        String settingsFile(int port) {
+            return "ai-loop:\n  port: " + port + "\n";
         }
 
+        /** A port this check takes first, as another program on the machine would. */
         @Override
-        public void start(Arena arena) {
-            AiLoop running = pluginsLoop();
-            if (running == null) {
-                wrong.add("the plugin's own AI loop did not start");
-                return;
-            }
+        int port() {
             try {
-                holder = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"));
+                holder = new ServerSocket(0, 1, LoopHttp.address("127.0.0.1"));
             } catch (IOException e) {
-                wrong.add("could not take a port: " + e);
-                return;
+                throw new IllegalStateException("could not take a port", e);
             }
-            int port = holder.getLocalPort();
-            LoopLog log = LoopLog.listen();
-            Optional<AiLoop> taken;
-            try {
-                taken = AiLoop.start(JavaPlugin.getPlugin(SpikePlugin.class), LoopSettings.DEFAULTS.withPort(port));
-            } catch (RuntimeException thrown) {
-                log.stop();
-                wrong.add("it threw " + thrown);
-                return;
-            }
-            List<String> lines = log.stop();
-            if (taken.isPresent()) {
-                taken.get().stop();
-                wrong.add("an endpoint was made");
-            }
-            String prefix = "SPIKE|ai-loop|not started|port " + port + ": ";
-            if (lines.size() != 1 || !lines.getFirst().startsWith(prefix) || lines.getFirst().length() == prefix.length()) {
-                wrong.add("lines " + lines);
-            }
-            found = "lines " + lines;
-            int own = running.settings().port();
-            ownPing = LoopHttp.inTheBackground(() -> LoopHttp.sendNow(own, LoopHttp.post(own, LoopHttp.ping())).status());
+            return holder.getLocalPort();
         }
 
         @Override
-        public Outcome tick(Arena arena, int tick) {
-            if (ownPing != null && !ownPing.isDone()) {
-                return null;
-            }
-            closeHolder();
-            if (ownPing != null && ownPing.join() != 200) {
-                wrong.add("the server's own endpoint answered " + ownPing.join());
-            }
-            return wrong.isEmpty() ? Outcome.pass(found + "; the server's own endpoint answered a ping")
-                    : Outcome.fail("wrong: " + wrong + "; " + found);
-        }
-
-        private void closeHolder() {
+        void release() {
             if (holder != null) {
                 try {
                     holder.close();
                 } catch (IOException ignored) {
                     // The port goes back when the server stops in any case.
                 }
+            }
+        }
+
+        @Override
+        boolean portStaysShut() {
+            return false;
+        }
+
+        /** The listener is never opened: only the holder holds the port. */
+        @Override
+        void judgeLines(int port, List<String> lines) {
+            String prefix = "SPIKE|ai-loop|not started|port " + port + ": ";
+            if (lines.size() != 1 || !lines.getFirst().startsWith(prefix) || lines.getFirst().length() == prefix.length()) {
+                wrong.add("lines " + lines);
             }
         }
     }

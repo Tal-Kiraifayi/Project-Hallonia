@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,8 +25,9 @@ class McpProtocolTest {
             new Tool("wait_for_event", () -> Map.of("nothing_yet", true, "companion", "none")),
             new Tool("get_status", () -> Map.of("refused", "no_companion")));
 
+    private final List<String> lines = new ArrayList<>();
     private final McpProtocol protocol =
-            new McpProtocol(TOOLS, ToolEntries.served(FILE, TOOLS), "0.0.1+test", value -> "JSON " + value);
+            new McpProtocol(TOOLS, ToolEntries.served(FILE, TOOLS), "0.0.1+test", value -> "JSON " + value, lines::add);
 
     private static Map<String, Object> request(Object id, String method, Object params) {
         Map<String, Object> request = new HashMap<>();
@@ -72,6 +74,27 @@ class McpProtocolTest {
         Map<String, Object> body = protocol.handle(request(3L, "tools/call", Map.of("name", "get_status", "arguments", Map.of()))).body();
         assertEquals(Map.of("content", List.of(Map.of("type", "text", "text", "JSON {refused=no_companion}")), "isError", false),
                 body.get("result"));
+    }
+
+    /** Review F4: a call that fails is answered with an internal error and logged once, the cause made safe and cut. */
+    @Test
+    void aToolThatFailsIsAnInternalErrorAndOneLogLine() {
+        List<Tool> failing = List.of(new Tool("wait_for_event", () -> {
+            throw new IllegalStateException("broken\nSPIKE|ai-loop|forged " + "x".repeat(300));
+        }), TOOLS.get(1));
+        McpProtocol withAFailingTool =
+                new McpProtocol(failing, ToolEntries.served(FILE, failing), "0.0.1+test", value -> "JSON " + value, lines::add);
+        Map<String, Object> body = withAFailingTool.handle(
+                request(9L, "tools/call", Map.of("name", "wait_for_event", "arguments", Map.of()))).body();
+        assertEquals(Map.of("code", -32603, "message", "Internal error"), body.get("error"));
+        String cause = ("java.lang.IllegalStateException: broken SPIKE|ai-loop|forged " + "x".repeat(300)).substring(0, 200);
+        assertEquals(List.of("SPIKE|ai-loop|call failed|wait_for_event: " + cause), lines);
+    }
+
+    @Test
+    void aCallThatSucceedsLogsNothing() {
+        protocol.handle(request(10L, "tools/call", Map.of("name", "get_status", "arguments", Map.of())));
+        assertEquals(List.of(), lines);
     }
 
     @Test

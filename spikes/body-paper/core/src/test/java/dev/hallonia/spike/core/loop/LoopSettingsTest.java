@@ -157,6 +157,26 @@ class LoopSettingsTest {
                 + "using 16"), lines);
     }
 
+    /** Review F6: what the file holds under ai-loop, whatever it is. */
+    @Test
+    void noAiLoopSectionGivesEveryDefaultAndNoLine() {
+        assertEquals(LoopSettings.DEFAULTS, LoopSettings.readSection(null, lines::add));
+        assertEquals(List.of(), lines);
+    }
+
+    @Test
+    void anAiLoopThatIsNotAMappingGivesEveryDefaultAndOneLine() {
+        assertEquals(LoopSettings.DEFAULTS, LoopSettings.readSection(5, lines::add));
+        assertEquals(List.of("SPIKE|ai-loop|setting|ai-loop|5 is not accepted (a mapping of settings); using every default"),
+                lines);
+    }
+
+    @Test
+    void anAiLoopMappingIsRead() {
+        assertEquals(LoopSettings.DEFAULTS.withPort(25581), LoopSettings.readSection(Map.of("port", 25581), lines::add));
+        assertEquals(List.of(), lines);
+    }
+
     /** Review F7: text from the file cannot start a second line, or flood one. */
     @Test
     void aNewLineOrOtherControlCharacterInAGivenValueBecomesASpace() {

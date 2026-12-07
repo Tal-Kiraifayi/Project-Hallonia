@@ -64,7 +64,7 @@ class ToolListResourceTest {
     void toolsListServesTheFilesEntriesForTheToolsThatExistUnchangedAndInTheFilesOrder() throws IOException {
         List<?> file = fileEntries();
         List<Tool> tools = Tool.of(Loop.of(NO_GAME, LoopSettings.DEFAULTS));
-        McpProtocol protocol = new McpProtocol(tools, ToolEntries.served(file, tools), "test", new GsonJson());
+        McpProtocol protocol = new McpProtocol(tools, ToolEntries.served(file, tools), "test", new GsonJson(), line -> { });
         Map<String, Object> reply = protocol.handle(Map.of("jsonrpc", "2.0", "id", 1L, "method", "tools/list")).body();
         List<?> expected = file.stream()
                 .filter(entry -> TOOLS_OF_THIS_STORY.contains(((Map<?, ?>) entry).get("name")))
@@ -81,7 +81,7 @@ class ToolListResourceTest {
     void theServedTextEqualsTheFilesEntriesReadSeparately() throws IOException {
         List<Tool> tools = Tool.of(Loop.of(NO_GAME, LoopSettings.DEFAULTS));
         GsonJson json = new GsonJson();
-        McpProtocol protocol = new McpProtocol(tools, ToolEntries.served(fileEntries(), tools), "test", json);
+        McpProtocol protocol = new McpProtocol(tools, ToolEntries.served(fileEntries(), tools), "test", json, line -> { });
         String servedText = json.write(protocol.handle(Map.of("jsonrpc", "2.0", "id", 1L, "method", "tools/list")).body());
         JsonElement served = JsonParser.parseString(servedText).getAsJsonObject().getAsJsonObject("result").get("tools");
         JsonArray expected = new JsonArray();
