@@ -16,15 +16,26 @@ import java.util.function.Function;
 /**
  * Everything a companion has been asked to do and has not done: the errand in hand, a new errand waiting for
  * the piece of work in hand to be finished, and the backlog of errands set aside. This raises the companion's
- * events, asks the companion events table ({@link CompanionEvents}, E-06 section 5) what to do, and carries out its
- * answer; it holds no rule of its own for them. A new order goes through that table to the triage table
- * ({@link Triage}), which weighs it against the job in hand.
+ * events (a new order, its owner more than 16 blocks away, an errand ended), asks the companion events table
+ * ({@link CompanionEvents}, E-06 section 5) what to do, and carries out the answer. Not every row drives what the
+ * companion does yet:
+ * <ul>
+ *   <li>Rows 1, 2 and 4 are decided by the table and carried out here: a new order goes to the triage table
+ *       ({@link Triage}), which weighs it against the job in hand; the owner walking off in the middle of a tree or a
+ *       plot sets the job aside as it is, like a follow order, and nothing takes it up again by itself; when an errand
+ *       ends, the errand waiting for it starts.</li>
+ *   <li>Rows 3 and 3a are carried out by the gathering errands' own owner-far stop, which ends the errand with its
+ *       stop line and tally; here the errand's tick simply runs.</li>
+ *   <li>Rows 5 and 5a are carried out by the idle ticks ({@link #idle}), once an errand has ended: the oldest waiting
+ *       job near the owner is taken up, until none is left, and the owner hears once of each one out of range. Their
+ *       conditions still live in {@code takeUpWaiting}.</li>
+ *   <li>Row 6 does nothing until story S0.2.3.</li>
+ * </ul>
  *
- * <p>What the table answers, in short: whenever an errand ends, the oldest waiting errand near the owner is taken up
- * again, until none is left; a follow or hold order stops that until the owner sends it back ({@link #resume}) or
- * another errand ends. Its owner walking more than the leash away in the middle of a tree or a plot is treated like a
- * follow order: the errand is set aside as it is, and not taken up again by itself. With nothing half done, or no room
- * on the backlog, the errand's own stop rule ends it.
+ * <p>Four conditions about this work still live here, not in the table: the "unit done, next waits" branch of
+ * {@link #work}, which finishes the triage table's FINISH_UNIT_THEN_START; "near" and "told once" in
+ * {@code takeUpWaiting}; ending the working off of the backlog when it is empty; and the room check in
+ * {@code setAsideOrStop}, which stops the job for good when the backlog is full.
  *
  * <p>Each path carries out only the answers that belong to its kind of order; any other answer, and an order
  * the table does not know, is put to the owner (functional escalation), never guessed at.
