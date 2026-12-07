@@ -1,6 +1,6 @@
 # The shared core: design
 
-Status: **Proposed**, 2026-12-07, for the owner's review. The three rulings in section 5 are the owner's. It answers the owner's ruling of 2026-12-06 on the [conventions research](research/mc-java-mod-conventions.md), gap 1: "1, fix this and abstract correctly in alignment with the clean code std."
+Status: the four rulings in section 5 are **Confirmed** by the owner; the rest is Proposed, 2026-12-07. It answers the owner's ruling of 2026-12-06 on the [conventions research](research/mc-java-mod-conventions.md), gap 1: "1, fix this and abstract correctly in alignment with the clean code std."
 
 This file sets the direction and the order. It is not a builder's instruction: the step-by-step criteria are written, and reviewed, when the work is taken up (section 4). Nothing here changes what a companion does.
 
@@ -58,7 +58,7 @@ The work that gives NeoForge that code is Epic 0, feature F0.4, the body on NeoF
 
 What F0.4 does not reach: the `Errand` port, and the rules that work through it (the backlog, triage, gathering, crafting, smelting). F0.4 builds no errand on NeoForge. Those wait for the first such behaviour there, which is decision record 1's own revisit, unchanged. So the record's dispensation is narrowed by F0.4, not closed. It is listed in [NeoForge: postponed features and their seams](neoforge-postponed-features.md).
 
-**What this changes in the Epic 0 design.** That design says a product core module and platform adapters belong to Epic 1, and that a spike "may stub it, never build it"; its section 10 lists what carries forward, and the core is not on the list; F0.4's stories cover the demo, the fifteen proof cases, eating and the shield, and nothing about the core. With the rulings of section 5, three things there change: the core is built in Epic 0 and carries forward; the adapters stay spike code; and F0.4 gains a story for the steps above. Those edits are made to the Epic 0 design when this file is confirmed (open point SC4).
+**What this changes in the Epic 0 design.** That design says a product core module and platform adapters belong to Epic 1, and that a spike "may stub it, never build it"; its section 10 lists what carries forward, and the core is not on the list; F0.4's stories cover the demo, the fifteen proof cases, eating and the shield, and nothing about the core. With the rulings of section 5, three things there change: the core is built in Epic 0 and carries forward; the adapters stay spike code; and F0.4 gains a story for the steps above. Those edits are made in the Epic 0 design (its decision 23, story S0.4.4), on the owner's ruling SC4.
 
 ## 4. What must be settled before a builder starts
 
@@ -80,14 +80,14 @@ The design of F0.4's core story has to fix each of these, so nobody chooses them
 
 That design is written when F0.4 is taken up, and reviewed before it reaches the owner.
 
-## 5. The owner's rulings, and one open point
+## 5. The owner's rulings
 
 | # | Point | Ruling |
 |---|---|---|
 | SC1 | Is the core kept as the product's core, or thrown away with the spikes? | **Confirmed**, owner, 2026-12-06: "8# yes", to the recommendation "in place": the core is fixed where the product will keep it. Proposed, not part of that answer: that its folder moves to the top level of the repository (section 4, item 1) |
 | SC2 | The ports in plain types: now, from the Paper side alone, or with the NeoForge body? | **Confirmed**, owner, 2026-12-06: "8# yes", to the recommendation "with the NeoForge body" |
 | SC3 | Which comes first for the one builder: the AI loop's game-side stories (F0.2), or the NeoForge body with the shared core (F0.4)? | **Confirmed**, owner, 2026-12-06: "loop first". The owner had first answered "8# yes" to a restructure of the core ahead of the loop's stories; that restructure was then withdrawn as unprovable, the owner was told so, and chose the order again |
-| SC4 | The Epic 0 design is edited to match: the core is built in Epic 0 and carries forward, and F0.4 gains a story for section 3's steps | **Open.** It follows from SC1 and SC2, and it moves a piece of Epic 1 into Epic 0, which that design had ruled out. Proposed: yes |
+| SC4 | The Epic 0 design is edited to match: the core is built in Epic 0 and carries forward, and F0.4 gains a story for section 3's steps | **Confirmed**, owner, 2026-12-06 by the owner's date (2026-12-07 UTC): "yes, merging". It moves a piece of Epic 1 into Epic 0, which that design had ruled out; the owner was told so. Done in the Epic 0 design: its decision 23 and story S0.4.4 |
 
 What keeps the space open for NeoForge meanwhile, feature by feature, is in the postponed-features file, written at the owner's word.
 

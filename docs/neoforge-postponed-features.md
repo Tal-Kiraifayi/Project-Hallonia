@@ -1,6 +1,6 @@
 # NeoForge: postponed features and their seams
 
-Status: **Proposed**, 2026-12-07, for the owner's review. Written at the owner's word of 2026-12-06: "make spec doc md for the postponed neoforge features. So leave the space to enable the feature".
+Status: the list of features and the three rules for the loop are **Confirmed** by the owner (section 4); the seams themselves are Proposed until each is designed. Written at the owner's word of 2026-12-06: "make spec doc md for the postponed neoforge features. So leave the space to enable the feature".
 
 What this file is for: several things are built on Paper first and on NeoForge later. For each, this file names the **seam**: the interface, module boundary or shared format that lets the feature be switched on for NeoForge later without restructuring what was built. It says plainly whether that seam is enough, whether it exists today, and which piece of work makes it. Where no design exists yet, it says so.
 
@@ -10,18 +10,18 @@ Sources: the [shared-core design](shared-core-design.md) (Proposed), the [Epic 0
 
 ## 1. What is not postponed
 
-The body on NeoForge is Epic 0 work (feature F0.4): a companion appears, walks, follows, fights, opens its pack, eats, raises a shield and shows its armour, seen in a client. The shared-core design proposes that the core becomes shared, and the ports those behaviours need move into it, as that feature is built.
+The body on NeoForge is Epic 0 work (feature F0.4): a companion appears, walks, follows, fights, opens its pack, eats, raises a shield and shows its armour, seen in a client. By the owner's rulings in the shared-core design, the core becomes shared, and the ports those behaviours need move into it, as that feature is built.
 
 ## 2. Leaving the space, in the work in hand
 
-The work being built now is the AI loop, on Paper only. Five rules keep NeoForge possible without a later restructure. Rules 2 to 4 are Proposed (open point NF2); each ready item handed to a builder carries them once confirmed.
+The work being built now is the AI loop, on Paper only. Five rules keep NeoForge possible without a later restructure. Rules 2 to 4 are Confirmed by the owner in the short form of NF2 (section 4): one core interface; network and JSON code free of Paper types; each line shown to the owner built in one place. The detail beyond those words in the table is Proposed. Each ready item handed to a builder carries them.
 
 | # | Rule | How it is checked |
 |---|---|---|
 | 1 | The core holds no game class and no library | The build: the core compiles with nothing on its classpath (decision record 1). Exists today |
 | 2 | The loop's core code reaches the game through one interface, defined in the core, that speaks the loop contract's own terms: snapshots, orders, outcomes and events as the contract lists them. It names nothing else of the game | The same build rule, and review. The contract's data shapes are platform-neutral already, so this does not guess at a position or a body |
 | 3 | The loop's listener and its JSON handling, which the contract puts in the Paper adapter, import nothing from Paper and sit in a package of their own | A check in CI that fails on a Paper import in that package, built with the first loop story |
-| 4 | A new line the owner is shown is built in one method that takes its values as arguments, the companion's name among them. No message names are invented now | Review |
+| 4 | Each new line the owner is shown is built in one method of its own, which takes its values as arguments, the companion's name among them. No message names are invented now | Review |
 | 5 | A platform difference is tagged `@platform.*` beside the code, in the same commit | `spikes/platform_notes.py` in CI. Exists today |
 
 ## 3. The postponed features
@@ -44,13 +44,15 @@ The work being built now is the AI loop, on Paper only. Five rules keep NeoForge
 
 The platform notes are the fine-grained list: 61 notes in Paper files describe the NeoForge side, 47 as not built and 9 as untested.
 
-## 4. Open points for the owner
+## 4. The owner's rulings
 
-| # | Open point | Proposed |
+Each row was put to the owner as it reads here. Owner, 2026-12-06 by the owner's date (2026-12-07 UTC): "yes, merging".
+
+| # | Point | Ruling |
 |---|---|---|
-| NF1 | Is this the right list? Anything postponed for NeoForge that is missing, or listed that should not wait | The eleven above |
-| NF2 | Rules 2, 3 and 4 bind the AI loop's stories from now on | Yes. They cost little now: one interface, one package kept clean, one habit for new lines |
-| NF3 | Features 3, 4, 5, 7, 8 and 9 have no design and no epic. Leave them so until Epic 0's gate | Yes. Designing them now would be designing from one platform |
+| NF1 | Is this the right list? Anything postponed for NeoForge that is missing, or listed that should not wait | **Confirmed:** the eleven above |
+| NF2 | Rules 2, 3 and 4 bind the AI loop's stories from now on | **Confirmed.** As the owner was asked: the loop reaches the game through one interface in the core; its network and JSON code is kept free of Paper types; each new line the owner is shown is built in one place |
+| NF3 | Features 3, 4, 5, 7, 8 and 9 have no design and no epic. Leave them so until Epic 0's gate | **Confirmed** |
 
 ## 5. Measures
 
