@@ -27,7 +27,7 @@ final class HandOff {
 
     /**
      * The work's result, or empty if the main thread did not finish it within the limit: it would not take the work (the
-     * plugin disabled), the work was cancelled, the limit ran out, or this thread was interrupted (review F5).
+     * plugin disabled), the work was cancelled, the limit ran out, or this thread was interrupted.
      */
     <T> Optional<T> run(Callable<T> work) {
         Future<T> result;

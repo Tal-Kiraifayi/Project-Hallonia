@@ -595,9 +595,9 @@ final class LoopChecks {
     // ---- criterion 7 ----
 
     private static final class SettingOutOfRangeLogged implements Check {
-        /** One value out of range, one nested where a number goes (review F6), and one unknown key (TPM ruling). */
+        /** One value out of range, one nested where a number goes, and one unknown key (Epic 0 design, S0.2.1, criterion 7). */
         private static final String YAML = "ai-loop:\n  wait-seconds: 90\n  port:\n    a: 1\n  colour: blue\n";
-        /** A section that is not a mapping at all (review F6). */
+        /** A section that is not a mapping at all. */
         private static final String NOT_A_MAPPING = "ai-loop: 5\n";
         private Outcome outcome;
 

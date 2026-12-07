@@ -45,7 +45,7 @@ public final class SpikePlugin extends JavaPlugin {
         return aiLoop.running().orElse(null);
     }
 
-    /** The one start of the loop: everything of it, its settings file read included, is in {@link AiLoop#start}. */
+    /** The one start of the loop: the plugin hands in its configuration; {@link AiLoop#start} does the rest. */
     private void startAiLoop() {
         aiLoop = AiLoop.start(this, getConfig());
     }

@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The settings record and its rules (S0.2.1, criterion 7, and the table under it; the owner's decision 22 for ranges
- * and defaults; owner and TPM rulings of 2026-12-06 for {@code enabled}, {@code owner} and unknown keys).
+ * and defaults; the design's decision 25 and the settings table for {@code enabled}, {@code owner} and unknown keys).
  */
 class LoopSettingsTest {
     private final List<String> lines = new ArrayList<>();
@@ -99,7 +99,7 @@ class LoopSettingsTest {
         assertEquals(List.of("SPIKE|ai-loop|setting|enabled|off is not accepted (true or false); using true"), lines);
     }
 
-    /** TPM ruling, 2026-12-06: 1 to 16 characters, codes 33 to 126, as the game's StringUtil.isValidPlayerName. */
+    /** Epic 0 design, S0.2.1, settings table: 1 to 16 characters, codes 33 to 126, as the game's StringUtil.isValidPlayerName. */
     @Test
     void ownerAcceptsANameOfOneToSixteenPrintableCharacters() {
         assertEquals("a", readOne("owner", "a").owner());
@@ -142,7 +142,7 @@ class LoopSettingsTest {
                 "SPIKE|ai-loop|setting|wait-secs|unknown key, ignored"), lines);
     }
 
-    /** Review F6: a nested value is shown as what it is, not as the platform's own object text. */
+    /** A nested value is shown as what it is, not as the platform's own object text. */
     @Test
     void aMappingGivenForANumberIsShownAsAMapping() {
         readOne("port", Map.of("a", 1));
@@ -157,7 +157,7 @@ class LoopSettingsTest {
                 + "using 16"), lines);
     }
 
-    /** Review F6: what the file holds under ai-loop, whatever it is. */
+    /** What the file holds under ai-loop, whatever it is. */
     @Test
     void noAiLoopSectionGivesEveryDefaultAndNoLine() {
         assertEquals(LoopSettings.DEFAULTS, LoopSettings.readSection(null, lines::add));
@@ -177,7 +177,7 @@ class LoopSettingsTest {
         assertEquals(List.of(), lines);
     }
 
-    /** Review F7: text from the file cannot start a second line, or flood one. */
+    /** Text from the file cannot start a second line, or flood one. */
     @Test
     void aNewLineOrOtherControlCharacterInAGivenValueBecomesASpace() {
         readOne("enabled", "yes\nSPIKE|ai-loop|listening|forged\r\tend");

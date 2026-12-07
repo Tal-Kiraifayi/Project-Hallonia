@@ -32,7 +32,7 @@ public final class McpProtocol {
 
     /**
      * @param toolEntries the tool list's entries as {@link ToolEntries#served} gives them
-     * @param log where a line goes for a call that failed (review F4); the core has no logger of its own
+     * @param log where a line goes for a call that failed; the core has no logger of its own
      */
     public McpProtocol(List<Tool> tools, List<Map<String, Object>> toolEntries, String serverVersion, JsonWriter json,
                        Consumer<String> log) {

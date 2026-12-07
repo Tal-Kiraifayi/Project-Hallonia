@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
-/** The edges the TPM named on 2026-12-06: lengths 0, 1, 16 and 17; codes 32, 33, 126 and 127; a non-ASCII letter; case. */
+/** The edges of the name rule (Epic 0 design, S0.2.1, settings table): lengths 0, 1, 16 and 17; codes 32, 33, 126 and 127; a non-ASCII letter; case. */
 class PlayerNamesTest {
     @Test
     void lengthsOneAndSixteenAreValidZeroAndSeventeenAreNot() {

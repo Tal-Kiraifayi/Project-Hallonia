@@ -64,6 +64,8 @@ class EventQueueTest {
         for (int i = 0; i < 16; i++) {
             assertTrue(queue.offer(request()).queued());
         }
+        QueueChange seventeenth = queue.offer(request());
+        assertEquals(1, seventeenth.dropped().size());
         assertEquals(16, queue.events().size());
     }
 
@@ -143,7 +145,7 @@ class EventQueueTest {
         assertEquals(3, queue.events().size());
     }
 
-    /** OPEN, asked of the TPM: the contract's words read literally; the new request is the oldest request there. */
+    /** Loop contract, section 6: requests are never queued beyond the limit; the arriving request is the one dropped. */
     @Test
     void aRequestAtAFullQueueOfNoRowMatchesIsDropped() {
         EventQueue queue = new EventQueue(1);

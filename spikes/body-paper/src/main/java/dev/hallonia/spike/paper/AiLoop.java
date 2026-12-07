@@ -50,9 +50,10 @@ final class AiLoop {
     }
 
     /**
-     * The one start of the loop, which the plugin's start-up calls and the checks call too (TPM ruling, 2026-12-06): reads
-     * the settings from the settings file, once; with the loop off, logs the off line; else reads the tool list and opens
-     * the listener. Nothing is thrown: when it cannot start, one line says why and the game runs on without it.
+     * The one start of the loop, which the plugin's start-up calls and the checks call too (Epic 0 design, S0.2.1,
+     * criteria 10 and 11): reads the loop's settings, once, from the configuration the plugin hands in; with the loop
+     * off, logs the off line; else reads the tool list and opens the listener. Nothing is thrown: when it cannot start,
+     * one line says why and the game runs on without it.
      */
     static Started start(JavaPlugin plugin, Configuration settingsFile) {
         Logger log = plugin.getLogger();

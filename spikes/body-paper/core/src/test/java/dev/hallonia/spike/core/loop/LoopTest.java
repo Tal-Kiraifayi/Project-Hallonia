@@ -253,7 +253,7 @@ class LoopTest {
     }
 
     /**
-     * TPM, contract pull request 69: a wait call is not tied to the event it retries. Its first try times out, the
+     * Loop contract, section 6: a wait call is not tied to the event it retries. Its first try times out, the
      * owner's typed order drops that request meanwhile and a new event is made: the same call delivers the new head.
      */
     @Test

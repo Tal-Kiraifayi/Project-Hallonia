@@ -69,7 +69,7 @@ final class LoopSettingsReader {
         return byDefault;
     }
 
-    /** TPM ruling, 2026-12-06: the line shows no more than the first 16 characters of a refused name. */
+    /** Epic 0 design, S0.2.1, settings table: the line shows no more than the first 16 characters of a refused name. */
     private String ownerName(String byDefault) {
         Object given = section.get(OWNER);
         if (given == null) {
@@ -83,7 +83,7 @@ final class LoopSettingsReader {
         return byDefault;
     }
 
-    /** A value as a line shows it: a nested mapping or list by what it is, not by its own text (review F6). */
+    /** A value as a line shows it: a nested mapping or list by what it is, not by its own text. */
     static String shown(Object given) {
         if (given instanceof Map<?, ?>) {
             return "a mapping";

@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 /**
  * A wait call in the middle of a hand-off, with the main server thread a thread of its own, as on a server (loop contract,
  * section 6, "Threads"). The wait call lets its lock go for the hand-off, so the main thread can make events, end a
- * companion or take a second wait call meanwhile (review F1 and F2), and a hand-off that can never be answered ends the
+ * companion or take a second wait call meanwhile, and a hand-off that can never be answered ends the
  * call rather than spinning (F5).
  */
 class LoopThreadsTest {
@@ -59,7 +59,7 @@ class LoopThreadsTest {
         assertEquals(1, loop.queued(KEY).size(), "the event made meanwhile is not queued");
     }
 
-    /** Review F1: the companion ends while its event is refreshed; the snapshot is never asked for, and the call ends. */
+    /** The companion ends while its event is refreshed; the snapshot is never asked for, and the call ends. */
     @Test
     void aCompanionEndedInTheMiddleOfAHandOffEndsTheWaitCall() throws Exception {
         game.onTheMainThreadFirst.set(() -> {
@@ -79,7 +79,7 @@ class LoopThreadsTest {
         assertEquals(Map.of("replaced", true), first.get(JOIN_SECONDS, TimeUnit.SECONDS));
     }
 
-    // ---- review F5: a hand-off that cannot be answered ----
+    // ---- a hand-off that cannot be answered ----
 
     @Test
     void getStatusIsRefusedAsBusyWhenWorkCannotBeHandedToTheMainThread() {

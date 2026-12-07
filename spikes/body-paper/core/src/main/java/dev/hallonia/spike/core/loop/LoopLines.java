@@ -5,7 +5,7 @@ package dev.hallonia.spike.core.loop;
  * applied to the log as well as to the owner's lines). Tools and checks read these lines, so their form is fixed here.
  *
  * <p>Text that comes from outside (a settings file, an exception's message) is made safe here: control characters,
- * a new line among them, become spaces, and it is cut to a limit, so that no line can be forged or flooded (review F7).
+ * a new line among them, become spaces, and it is cut to a limit, so that no line can be forged or flooded.
  */
 public final class LoopLines {
     private static final String PREFIX = "SPIKE|ai-loop|";
@@ -22,12 +22,12 @@ public final class LoopLines {
                 + " is not accepted (" + accepted + "); using " + usedInstead;
     }
 
-    /** A key under {@code ai-loop} that no setting has. TPM ruling, 2026-12-06: ignored, and named once at start-up. */
+    /** A key under {@code ai-loop} that no setting has. Epic 0 design, S0.2.1, criterion 7: ignored, and named once at start-up. */
     public static String unknownSetting(String key) {
         return PREFIX + "setting|" + safe(key, LONGEST_FROM_THE_FILE) + "|unknown key, ignored";
     }
 
-    /** {@code ai-loop} is set, but not to a mapping of settings (review F6): every default is used. */
+    /** {@code ai-loop} is set, but not to a mapping of settings: every default is used. */
     public static String sectionNotAMapping(String section, String given) {
         return settingNotAccepted(section, given, "a mapping of settings", "every default");
     }
@@ -46,7 +46,7 @@ public final class LoopLines {
         return PREFIX + "not started|port " + port + ": " + safe(reason, LONGEST_CAUSE);
     }
 
-    /** A call the endpoint could not answer: the AI was answered with an internal error (review F4). */
+    /** A call the endpoint could not answer: the AI was answered with an internal error. */
     public static String callFailed(String what, String cause) {
         return PREFIX + "call failed|" + safe(what, LONGEST_FROM_THE_FILE) + ": " + safe(cause, LONGEST_CAUSE);
     }

@@ -116,7 +116,7 @@ class DescriptionsTest(unittest.TestCase):
                 self.assertTrue(names_whole_word(word, order_word), order_word)
 
     def test_model_has_no_maximum_length_so_an_app_never_refuses_the_call(self):
-        # The TPM's ruling: the game cuts a longer model at 64; the schema sets no limit.
+        # The loop contract, section 5: the game cuts a longer model at 64; the schema sets no limit.
         self.assertNotIn("maxLength", by_name()["give_order"]["inputSchema"]["properties"]["model"])
 
 

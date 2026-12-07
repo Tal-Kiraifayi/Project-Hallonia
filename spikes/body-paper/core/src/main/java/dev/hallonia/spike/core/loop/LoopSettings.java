@@ -28,7 +28,7 @@ public record LoopSettings(boolean enabled, int port, int waitSeconds, int nudge
 
     /**
      * As {@link #read}, from whatever the settings file holds under {@code ai-loop}: nothing gives every default with no
-     * line; a mapping is read; anything else gives every default and one line (review F6).
+     * line; a mapping is read; anything else gives every default and one line.
      */
     @SuppressWarnings("unchecked")
     public static LoopSettings readSection(Object section, Consumer<String> log) {

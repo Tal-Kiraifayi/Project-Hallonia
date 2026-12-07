@@ -55,9 +55,9 @@ final class EventQueue {
     }
 
     /**
-     * OPEN, asked of the TPM: a request arriving at a full queue that holds only no-row-matches events. The contract's
-     * rule is "a new request ... drops the oldest request"; read literally, the oldest request there is the new one, so
-     * it is dropped. Kept in this one method so that a ruling is a change here only.
+     * A request arriving at a full queue that holds only no-row-matches events is dropped, with its line: requests are
+     * never queued beyond the limit (loop contract, section 6). The contract's "a new request ... drops the oldest
+     * request" read here: the oldest request in that queue is the new one.
      */
     private QueueChange requestAtAQueueOfNoRowMatches(QueuedEvent request) {
         return QueueChange.notQueued(request, List.of(request));

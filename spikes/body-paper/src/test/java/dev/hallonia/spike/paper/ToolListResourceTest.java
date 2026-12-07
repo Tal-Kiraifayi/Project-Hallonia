@@ -75,7 +75,7 @@ class ToolListResourceTest {
 
     /**
      * The text the endpoint writes, against the raw file text: each parsed on its own into Gson's tree, so the endpoint's
-     * own reading and writing are not on both sides of the comparison (review F3).
+     * own reading and writing are not on both sides of the comparison.
      */
     @Test
     void theServedTextEqualsTheFilesEntriesReadSeparately() throws IOException {

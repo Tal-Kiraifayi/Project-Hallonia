@@ -76,7 +76,7 @@ class McpProtocolTest {
                 body.get("result"));
     }
 
-    /** Review F4: a call that fails is answered with an internal error and logged once, the cause made safe and cut. */
+    /** A call that fails is answered with an internal error and logged once, the cause made safe and cut. */
     @Test
     void aToolThatFailsIsAnInternalErrorAndOneLogLine() {
         List<Tool> failing = List.of(new Tool("wait_for_event", () -> {

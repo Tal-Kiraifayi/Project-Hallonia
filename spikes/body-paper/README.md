@@ -71,7 +71,7 @@ The settings (the Epic 0 design, the table under S0.2.1; the owner's decision 22
 | `gone-after-seconds` | 120 | 60 to 600 (read now, used from S0.2.4) |
 | `queue-length` | 16 | 1 to 256 |
 | `log-days` | 30 | 0 to 365, 0 keeps every file (read now, used from S0.2.5) |
-| `owner` | empty | Empty, or a player's name as the game accepts one: 1 to 16 printable ASCII characters, no space; matched without regard to case |
+| `owner` | empty | Empty, or a player's name as the game accepts one: 1 to 16 printable ASCII characters, no space; matched without regard to case. A name made only of digits must be written in quotes (`owner: "1234"`): without them the file reads it as a number, which is refused with the log line |
 
 Example, for a server where only one player's companion is driven:
 
@@ -97,7 +97,7 @@ ai-loop:
 | `loop_refreshed_request_after_ai_order` | A request queued before an order from the AI comes back with the new version, a snapshot taken at delivery through the main-thread hand-off, and its `made_at` unchanged |
 | `loop_port_taken_server_runs_on` | With the endpoint's port already taken, the plugin starts without it, one line names the port and the reason, the server's own endpoint answers on, and the companion still obeys typed orders |
 
-**Known limits in Epic 0.** A body sent in chunks, with no `Content-Length`, is read up to the 64 KiB limit before it is refused. There is no read timeout, so a process on this machine can hold the listener's 8 threads. Both are left as they are because in Epic 0 the local machine is trusted: the endpoint has no token (Epic 0 design, decision 6), so such a process could already give orders. Revisit when authentication is designed (Epics 2 and 3). TPM ruling, 2026-12-06, on review finding F8.
+**Known limits in Epic 0.** A body sent in chunks, with no `Content-Length`, is read up to the 64 KiB limit before it is refused. There is no read timeout, so a process on this machine can hold the listener's 8 threads. Both are left as they are because in Epic 0 the local machine is trusted: the endpoint has no token (Epic 0 design, decision 6), so such a process could already give orders. Revisit when authentication is designed (Epics 2 and 3).
 
 None of this has been seen by a person in a client or used by an AI app yet: the first use by an app is S0.2.7's hour.
 

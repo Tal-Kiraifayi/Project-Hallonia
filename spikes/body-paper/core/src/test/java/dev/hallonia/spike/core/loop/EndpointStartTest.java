@@ -8,7 +8,7 @@ import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
-/** Owner, 2026-12-06 ("EP yes"): {@code ai-loop.enabled} false opens no port; the lines name the port (ORC). */
+/** Owner, 2026-12-06 ("EP yes"): {@code ai-loop.enabled} false opens no port; the lines name the port. */
 class EndpointStartTest {
     @Test
     void withEnabledFalseTheEndpointDoesNotOpenAndOneLineNamesThePort() {

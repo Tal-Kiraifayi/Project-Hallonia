@@ -17,7 +17,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * Two things an AI app meets that the first seven checks did not prove on a server (review F3): the tool list's words
+ * Two things an AI app meets that the first seven checks did not prove on a server: the tool list's words
  * as the endpoint serves them, against the repository's own file; and a queued request delivered after an order from
  * the AI, refreshed through the real main-thread hand-off.
  */

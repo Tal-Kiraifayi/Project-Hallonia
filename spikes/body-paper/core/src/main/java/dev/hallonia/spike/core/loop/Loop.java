@@ -239,7 +239,7 @@ public final class Loop {
     /**
      * The event with the companion's current version and a snapshot taken now, both read on the main server thread in
      * one go. The lock is let go meanwhile, so the main thread is never kept waiting on a wait call, and may end the
-     * companion meanwhile: then no snapshot is asked for, and the inner answer is empty (review F1). The outer answer is
+     * companion meanwhile: then no snapshot is asked for, and the inner answer is empty. The outer answer is
      * empty when the main thread did not answer.
      */
     private Optional<Optional<QueuedEvent>> refreshedOnTheMainThread(TrackedCompanion companion, QueuedEvent head) {
@@ -258,11 +258,11 @@ public final class Loop {
      * stays first in the queue and keeps its {@code made_at}. While the wait timer runs, it is tried again; only once the
      * timer has run out with no snapshot does the call answer {@code server_busy}, as {@code more_than_one_companion} is
      * held to the timer, so a busy server never makes a fast loop. The next wait call tries again. So a wait call can
-     * take its timer plus one try (47 seconds at the defaults). TPM ruling, 2026-12-06 (Proposed); kept in this one method.
+     * take its timer plus one try (47 seconds at the defaults). Loop contract, section 6 (Proposed); kept in this one method.
      *
      * <p>Tries are at most one a hand-off limit apart, so a main thread that refuses work at once (the plugin disabled)
      * is not asked in a fast loop; a change to the queue meanwhile wakes the call early. An interrupted call (the
-     * listener stopping) stops trying and answers as when the timer runs out (review F5).
+     * listener stopping) stops trying and answers as when the timer runs out.
      */
     private Optional<Map<String, Object>> whenTheMainThreadIsBusyAtDelivery(long deadline, long triedAt) {
         if (deadline - System.nanoTime() <= 0L || Thread.currentThread().isInterrupted()) {

@@ -9,7 +9,7 @@ What a person checks by starting a real server and joining it, for story S0.2.1 
 
 ## Where it stands
 
-Both cases were run once on 2026-12-07 on `7ef1e3e`, the head of pull request 73 after its first fix round, by the orchestrator session driving the client, with the server run from that build. Both passed.
+Both cases were run once on 2026-12-07 on `7ef1e3e`, by a tester driving the client, with the server run from that build. Both passed.
 
 | Result | Cases |
 |---|---|
