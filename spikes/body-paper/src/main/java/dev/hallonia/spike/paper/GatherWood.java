@@ -231,7 +231,18 @@ final class GatherWood implements Errand {
         }
         worker.say().accept(String.format(Locale.ROOT, "finished the %s: cut %s, left %d out of reach",
                 tree.describe(), Plural.of(hands.cutFromTree(), "log"), tree.logsStanding()));
-        return leaveTree(worker);
+        Material cut = tree.trunk();
+        // Judged after the replanting, which needs no room and so comes first.
+        boolean logLeftForWantOfRoom = drops.logLyingWithoutRoom(worker, tree);
+        if (!leaveTree(worker)) {
+            return false;
+        }
+        // When this tree brought the count, leaveTree has already ended the errand on the count, which comes first.
+        // Otherwise a full pack ends it here (E-06, row 7): a log lying at this tree that it cannot carry, or no room
+        // for a log to set off for another tree with. The room judged is room for one more log of the wood just cut,
+        // not of whatever tree might be next.
+        boolean packFull = logLeftForWantOfRoom || !Pickup.hasRoomFor(worker.pack(), cut, 1);
+        return !packFull || stop(worker, Stop.PACK_FULL);
     }
 
     /** A tree left with its foot standing is not tried again in this errand. */

@@ -82,7 +82,13 @@ final class GatherChecks {
                         Material.OAK_LOG, true),
                 new HarvestsAndReplants(),
                 new HarvestStopsWithNoRipeCrop(),
-                new HarvestStopsWhenPackFull());
+                new HarvestStopsWhenPackFull(),
+                new NoLogWhileADropFalls(),
+                new StopsWhenTheLastLogFillsThePack(),
+                new GivesUpADropThatNeverLands(),
+                new StopsAfterReplantingWithAFullPack(),
+                new ReplantsBeforeItEnds(true),
+                new ReplantsBeforeItEnds(false));
     }
 
     /**
@@ -236,6 +242,17 @@ final class GatherChecks {
             }
             placeLeaf(blockAt(arena, dx, logs + 1, dz), false);
             return blockAt(arena, dx, 1, dz);
+        }
+
+        /**
+         * Keeps the top leaf of a tree from {@link #plantTree} alive once its trunk is cut: a spruce log beside the
+         * leaf, on its outer side along +X, standing on air. A leaf beside any log stays at distance 1 and never decays
+         * (LeavesBlock, the game's 26.1.2 source: distance through logs and leaves only, decay at 7), so nothing falls
+         * from it by the game's dice. The log stands on air, so it is no tree's foot ({@link Tree} takes a foot only on
+         * soil), and it is spruce, so it is no part of the oak.
+         */
+        static void keepTopLeaf(Arena arena, int dx, int dz, int logs) {
+            arena.block(dx + 1, logs + 1, dz, Material.SPRUCE_LOG);
         }
 
         /** A leaf block beside a log. A grown one is set to "one block from a log", as the game would have it. */
@@ -635,6 +652,417 @@ final class GatherChecks {
                     && timesSaid("left 1 oak_log it could not get to") == 1
                     && stoppedFor(GatherWood.Stop.PACK_FULL, 1, 1);
             return verdict(inPack(Material.OAK_LOG) == ALMOST_A_STACK + 1 && (cutOneAndStopped || leftOneItCouldNotGetTo), detail);
+        }
+    }
+
+    /**
+     * With its pack full it stops and tells its owner (E-06, row 7; player heuristic K4), so it starts no log on
+     * room that a drop still falling may take. The pack has room for exactly two
+     * more logs, and the 4-log tree is conjured by command in the headless arena (rule R11).
+     *
+     * <p>Nothing here is left to the game's dice. The check itself takes the first log's drop, on the tick it
+     * appears, into a pocket walled off beside the tree, which the companion cannot walk into: it gives that drop
+     * up. Every other drop appears where the game puts a block's drop, at most a quarter block off the block's
+     * middle, with an upward push of 0.2 ({@code Block.popResource} and {@code ItemEntity}, the game's 26.1.2
+     * source). So the second log's drop, held down by the log above it, never rises more than 2 blocks above the
+     * foot, the height up to which a drop counts as lying, and is counted every run; the third log's drop appears
+     * more than 2 blocks up and is still above that height when the hand is free again 6 ticks later, every run.
+     * A companion that judged the room then would start the fourth log on room the third log's drop is about to
+     * take.
+     */
+    private static final class NoLogWhileADropFalls extends GatherCheck {
+        private static final int LOGS = 4;
+        private static final int TWO_SHORT_OF_A_STACK = 62;
+        private static final int POCKET_DX = TREE_DX + 3;
+        private static final int WALL_HEIGHT = 2;
+        private static final double NEAR_THE_TRUNK = 2.5;
+        private final List<UUID> moved = new ArrayList<>();
+        private Block foot;
+        private Location pocket;
+
+        @Override
+        public String id() {
+            return "gather_no_log_while_a_drop_falls";
+        }
+
+        @Override
+        public String claim() {
+            return "With room in its pack for exactly two more logs and its first log's drop out of reach, the demo companion"
+                    + " gives that drop up, does not start a log while the drop of the one before is still falling, picks"
+                    + " up the two logs that fit and stops with its pack full and the last log of the tree standing";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 900;
+        }
+
+        @Override
+        int wanted() {
+            return LOGS;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            foot = plantTree(arena, TREE_DX, 0, LOGS);
+            keepTopLeaf(arena, TREE_DX, 0, LOGS);
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    for (int dy = 1; dy <= WALL_HEIGHT && (dx != 0 || dz != 0); dy++) {
+                        arena.block(POCKET_DX + dx, dy, dz, Material.STONE);
+                    }
+                }
+            }
+            pocket = arena.at(POCKET_DX, 0, 0.0F);
+            startCompanion(arena, OWNER_DX, 0);
+            give(Material.IRON_AXE, 1);
+            give(Material.OAK_LOG, TWO_SHORT_OF_A_STACK);
+            while (pack().firstEmpty() >= 0) {
+                pack().setItem(pack().firstEmpty(), new ItemStack(Material.COBBLESTONE, 64));
+            }
+        }
+
+        /** On the tick the first log breaks, its drop is put down in the pocket, at rest. */
+        @Override
+        void watch(Arena arena, int tick, List<String> fresh) {
+            if (!moved.isEmpty() || breakTicks(fresh, "oak_log").isEmpty()) {
+                return;
+            }
+            Location trunk = foot.getLocation().add(0.5, 0.5, 0.5);
+            for (Item drop : arena.world.getNearbyEntitiesByType(Item.class, trunk, NEAR_THE_TRUNK,
+                    item -> item.getItemStack().getType() == Material.OAK_LOG)) {
+                drop.teleport(pocket);
+                drop.setVelocity(new Vector());
+                moved.add(drop.getUniqueId());
+            }
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            int standing = logsStanding(foot, LOGS);
+            String toOwner = DemoCompanion.NAME + " has stopped gathering wood: its pack is full. It picked up 2 logs. It cut 1"
+                    + " more that it had to leave lying. It left 1 log standing in a tree it cut.";
+            String detail = Checks.fmt("drops the check put out of reach: %d; %d of 4 logs still standing; %d logs in the pack (62"
+                            + " before); %d oak logs lying in the arena; said it left one: %d time(s); owner told: %s; log: %s",
+                    moved.size(), standing, inPack(Material.OAK_LOG), lyingInArena(arena, Material.OAK_LOG),
+                    timesSaid("left 1 oak_log it could not get to"), owner.told(), log());
+            return verdict(moved.size() == 1 && standing == 1 && inPack(Material.OAK_LOG) == TWO_SHORT_OF_A_STACK + 2
+                    && lyingInArena(arena, Material.OAK_LOG) == 1 && timesSaid("left 1 oak_log it could not get to") == 1
+                    && stoppedFor(GatherWood.Stop.PACK_FULL, 2, 1) && lastTold().equals(toOwner), detail);
+        }
+    }
+
+    /**
+     * With its pack full it stops and tells its owner whether or not a log still stands (E-06, row 7; player
+     * heuristic K4). The pack, filled by command, has room for exactly the two logs of a 2-log oak
+     * conjured by command in the headless arena, and none for a sapling: the log that fills the pack is the tree's
+     * last, and no sapling it could plant fits. Nothing is left to the game's dice: each log's drop lands within
+     * walking reach of the stump once the tree is down, and the stop comes before any leaf is broken.
+     */
+    private static final class StopsWhenTheLastLogFillsThePack extends GatherCheck {
+        private static final int LOGS = 2;
+        private static final int TWO_SHORT_OF_A_STACK = 62;
+        private Block foot;
+
+        @Override
+        public String id() {
+            return "gather_stops_pack_full_tree_down";
+        }
+
+        @Override
+        public String claim() {
+            return "With room in its pack for exactly the two logs of a 2-log oak and none for a sapling, the demo companion"
+                    + " fells the tree, picks both logs up and stops with its pack full, breaking no leaf and waiting for no"
+                    + " sapling, and tells its owner as it does for any full pack";
+        }
+
+        @Override
+        int wanted() {
+            return 2 * LOGS;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            foot = plantTree(arena, TREE_DX, 0, LOGS);
+            keepTopLeaf(arena, TREE_DX, 0, LOGS);
+            startCompanion(arena, OWNER_DX, 0);
+            give(Material.IRON_AXE, 1);
+            give(Material.OAK_LOG, TWO_SHORT_OF_A_STACK);
+            while (pack().firstEmpty() >= 0) {
+                pack().setItem(pack().firstEmpty(), new ItemStack(Material.COBBLESTONE, 64));
+            }
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            String toOwner = DemoCompanion.NAME + " has stopped gathering wood: its pack is full. It picked up 2 logs.";
+            String detail = Checks.fmt("%d of 2 logs still standing; %d logs in the pack (62 before); %d oak logs lying in the"
+                            + " arena; leaves broken: %d; said it was waiting for a sapling: %d time(s); foot now %s; owner"
+                            + " told: %s; log: %s",
+                    logsStanding(foot, LOGS), inPack(Material.OAK_LOG), lyingInArena(arena, Material.OAK_LOG),
+                    timesSaid("broke oak_leaves"), timesSaid("waiting up to"), foot.getType(), owner.told(), log());
+            return verdict(logsStanding(foot, LOGS) == 0 && inPack(Material.OAK_LOG) == TWO_SHORT_OF_A_STACK + LOGS
+                    && lyingInArena(arena, Material.OAK_LOG) == 0 && timesSaid("broke oak_leaves") == 0
+                    && timesSaid("waiting up to") == 0 && stoppedFor(GatherWood.Stop.PACK_FULL, LOGS)
+                    && lastTold().equals(toOwner), detail);
+        }
+    }
+
+    /**
+     * A drop that never lands is one it cannot get to: when the wait for it runs out it gives it up, says so, and
+     * judges the room again without it, so it does not stop as pack full with room in its pack (E-06, row 7). The
+     * pack, filled by command, has room for exactly one more log; the 2-log oak is conjured by command in the
+     * headless arena (rule R11).
+     *
+     * <p>Nothing is left to the game's dice. On the tick the first log breaks, the check takes its drop and holds it
+     * still in the air, 3.5 blocks up and 2 blocks to the side of the trunk, with no gravity and no motion: above the
+     * height at which a drop counts as lying, out of the companion's pickup reach, and never on the ground. The
+     * second log's drop lands by the stump with nothing over it, once the tree is down.
+     */
+    private static final class GivesUpADropThatNeverLands extends GatherCheck {
+        private static final int LOGS = 2;
+        private static final int ONE_SHORT_OF_A_STACK = 63;
+        private static final int HOLD_DZ = 2;
+        private static final double HOLD_HEIGHT = 3.5;
+        private static final double NEAR_THE_TRUNK = 2.5;
+        private static final String GAVE_UP = "left 1 oak_log it could not get to";
+        /**
+         * The wait for a falling drop: 40 ticks, 2 seconds ({@link TreeDrops#FALL_BUDGET}, Hallonia's own number). Written
+         * out here and not read from the code, so that a shorter wait fails this check.
+         */
+        private static final int ALLOWANCE = 40;
+        private Block foot;
+        private Item held;
+        private int heldAt = -1;
+        private int gaveUpAt = -1;
+
+        @Override
+        public String id() {
+            return "gather_gives_up_a_drop_that_never_lands";
+        }
+
+        @Override
+        public String claim() {
+            return "With room in its pack for exactly one more log and its first log's drop held in the air, the demo companion"
+                    + " waits for the drop, gives it up when the wait runs out and says so, cuts the second log into the room"
+                    + " left, picks it up and stops with its pack full, reporting the held log as left lying";
+        }
+
+        @Override
+        int wanted() {
+            return 2 * LOGS;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            foot = plantTree(arena, TREE_DX, 0, LOGS);
+            keepTopLeaf(arena, TREE_DX, 0, LOGS);
+            startCompanion(arena, OWNER_DX, 0);
+            give(Material.IRON_AXE, 1);
+            give(Material.OAK_LOG, ONE_SHORT_OF_A_STACK);
+            while (pack().firstEmpty() >= 0) {
+                pack().setItem(pack().firstEmpty(), new ItemStack(Material.COBBLESTONE, 64));
+            }
+        }
+
+        /** On the tick the first log breaks, its drop is held still in the air. The tick it is given up is noted. */
+        @Override
+        void watch(Arena arena, int tick, List<String> fresh) {
+            if (gaveUpAt < 0 && fresh.contains(GAVE_UP)) {
+                gaveUpAt = tick;
+            }
+            if (held != null || breakTicks(fresh, "oak_log").isEmpty()) {
+                return;
+            }
+            Location trunk = foot.getLocation().add(0.5, 0.5, 0.5);
+            for (Item drop : arena.world.getNearbyEntitiesByType(Item.class, trunk, NEAR_THE_TRUNK,
+                    item -> item.getItemStack().getType() == Material.OAK_LOG)) {
+                drop.setGravity(false);
+                drop.teleport(arena.at(TREE_DX, HOLD_DZ, 0.0F).add(0.0, HOLD_HEIGHT, 0.0));
+                drop.setVelocity(new Vector());
+                held = drop;
+                heldAt = tick;
+            }
+        }
+
+        /**
+         * The wait begins on the first tick the hand is free after the log breaks. The check holds the drop on the tick
+         * the log breaks; the hand then rests {@link BreakTime#REST_AFTER_BLOCK} ticks, and on the tick after those the
+         * choice finds the held drop falling and the room short, and starts to wait. {@link TreeDrops#waitForFalling}
+         * waits on {@link #ALLOWANCE} ticks in a row from then and gives the drop up on the tick after them. So the
+         * give-up comes no earlier than this many ticks after the drop was held.
+         */
+        private static int earliestGiveUp() {
+            return BreakTime.REST_AFTER_BLOCK + 1 + ALLOWANCE;
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            boolean stillHeld = held != null && held.isValid() && !held.isOnGround();
+            String toOwner = DemoCompanion.NAME + " has stopped gathering wood: its pack is full. It picked up 1 log. It cut 1"
+                    + " more that it had to leave lying.";
+            int waited = heldAt < 0 || gaveUpAt < 0 ? -1 : gaveUpAt - heldAt;
+            String detail = Checks.fmt("drop held in the air: %b, still there: %b; given up %d ticks after it was held (no"
+                            + " earlier than %d allowed); %d of 2 logs still standing; %d logs in the pack"
+                            + " (63 before); said it left one: %d time(s); owner told: %s; log: %s",
+                    held != null, stillHeld, waited, earliestGiveUp(), logsStanding(foot, LOGS), inPack(Material.OAK_LOG),
+                    timesSaid("left 1 oak_log it could not get to"), owner.told(), log());
+            return verdict(stillHeld && waited >= earliestGiveUp()
+                    && logsStanding(foot, LOGS) == 0 && inPack(Material.OAK_LOG) == ONE_SHORT_OF_A_STACK + 1
+                    && timesSaid("left 1 oak_log it could not get to") == 1 && timesSaid("left ") == 1
+                    && stoppedFor(GatherWood.Stop.PACK_FULL, 1, 1) && lastTold().equals(toOwner), detail);
+        }
+    }
+
+    /**
+     * Setting off for another tree needs room for a log: with the tree down and replanted and no room left in its pack,
+     * it stops as pack full where it stands (E-06, row 7). The pack, filled by command, holds two saplings in one slot,
+     * so that planting one frees no slot, and has room for exactly the two logs of the nearer of two 2-log oaks, both
+     * conjured by command in the headless arena (rule R11).
+     * Nothing is left to the game's dice: both drops land by the stump with nothing over them once the tree is down, so
+     * the tree's last log fills the pack every run, and the further oak is always there to set off for.
+     */
+    private static final class StopsAfterReplantingWithAFullPack extends GatherCheck {
+        private static final int LOGS = 2;
+        private static final int TWO_SHORT_OF_A_STACK = 62;
+        private static final int FAR_TREE_DX = 6;
+        private static final int SAPLINGS = 2;
+        private Block nearFoot;
+        private Block farFoot;
+        private Location atReplant;
+        private Location atStop;
+
+        @Override
+        public String id() {
+            return "gather_stops_after_replanting_pack_full";
+        }
+
+        @Override
+        public String claim() {
+            return "With two saplings in its pack and room for exactly the two logs of the nearer of two 2-log oaks, the demo"
+                    + " companion fells that oak, picks up both logs, replants it, and stops with its pack full where it stands,"
+                    + " without setting off for the other oak";
+        }
+
+        @Override
+        int wanted() {
+            return 2 * LOGS;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            nearFoot = plantTree(arena, 0, 0, LOGS);
+            keepTopLeaf(arena, 0, 0, LOGS);
+            farFoot = plantTree(arena, FAR_TREE_DX, 0, LOGS);
+            startCompanion(arena, OWNER_DX, 0);
+            give(Material.IRON_AXE, 1);
+            give(Material.OAK_SAPLING, SAPLINGS);
+            give(Material.OAK_LOG, TWO_SHORT_OF_A_STACK);
+            while (pack().firstEmpty() >= 0) {
+                pack().setItem(pack().firstEmpty(), new ItemStack(Material.COBBLESTONE, 64));
+            }
+        }
+
+        @Override
+        void watch(Arena arena, int tick, List<String> fresh) {
+            if (atReplant == null && fresh.stream().anyMatch(line -> line.startsWith("replanted oak_sapling"))) {
+                atReplant = body().getLocation();
+            }
+            if (atStop == null && fresh.stream().anyMatch(line -> line.startsWith("gather stopped"))) {
+                atStop = body().getLocation();
+            }
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            double moved = atReplant == null || atStop == null ? -1.0 : FollowSteering.horizontalDistance(atReplant, atStop);
+            String toOwner = DemoCompanion.NAME + " has stopped gathering wood: its pack is full. It picked up 2 logs.";
+            String detail = Checks.fmt("nearer oak: %d of 2 logs standing, foot now %s; further oak: %d of 2 standing; %d logs in"
+                            + " the pack (62 before), %d saplings (2 before); set off for a tree: %d time(s); moved %.2f blocks between"
+                            + " replanting and stopping; owner told: %s; log: %s",
+                    logsStanding(nearFoot, LOGS), nearFoot.getType(), logsStanding(farFoot, LOGS), inPack(Material.OAK_LOG),
+                    inPack(Material.OAK_SAPLING), timesSaid("going to the"), moved, owner.told(), log());
+            return verdict(logsStanding(nearFoot, LOGS) == 0 && nearFoot.getType() == Material.OAK_SAPLING
+                    && inPack(Material.OAK_SAPLING) == SAPLINGS - 1 && logsStanding(farFoot, LOGS) == LOGS
+                    && inPack(Material.OAK_LOG) == TWO_SHORT_OF_A_STACK + LOGS && timesSaid("going to the") == 1
+                    && moved >= 0.0 && moved < 0.5 && stoppedFor(GatherWood.Stop.PACK_FULL, LOGS)
+                    && lastTold().equals(toOwner), detail);
+        }
+    }
+
+    /**
+     * Replanting needs no room, so it comes first; what it cannot carry decides only how the errand ends after that.
+     * A birch log lies by a 2-log oak, put down at rest by the check; the pack, filled by command, holds two saplings in
+     * one slot, so that planting one frees no slot, and has no room for a birch log. With the count met by the oak's
+     * last log it replants and ends on the count. With the count not met and room for one more oak log, it replants
+     * and ends as pack full, for the birch log it would fetch and cannot carry (E-06, row 7).
+     *
+     * <p>Nothing is left to the game's dice: both oak drops land by the stump with nothing over it once the tree is
+     * down, the top leaf is kept from decaying ({@link #keepTopLeaf}), and the birch log lies where the check put it.
+     * The oak is conjured by command in the headless arena (rule R11).
+     */
+    private static final class ReplantsBeforeItEnds extends GatherCheck {
+        private static final int LOGS = 2;
+        private static final int SAPLINGS = 2;
+        private static final int STRAY_DZ = -2;
+        private final boolean countMet;
+        private Block foot;
+        private int oakLogsBefore;
+
+        ReplantsBeforeItEnds(boolean countMet) {
+            this.countMet = countMet;
+        }
+
+        @Override
+        public String id() {
+            return countMet ? "gather_replants_then_count_reached" : "gather_replants_then_pack_full";
+        }
+
+        @Override
+        public String claim() {
+            return "With a birch log lying by a 2-log oak that its full pack has no room for, two saplings in its pack and "
+                    + (countMet ? "the count met by the oak's last log" : "the count not met")
+                    + ", the demo companion fells the oak, picks up both logs, replants the stump and only then ends, "
+                    + (countMet ? "on the count" : "with its pack full") + ", leaving the birch log lying";
+        }
+
+        @Override
+        int wanted() {
+            return countMet ? LOGS : 2 * LOGS;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            foot = plantTree(arena, TREE_DX, 0, LOGS);
+            keepTopLeaf(arena, TREE_DX, 0, LOGS);
+            lay(arena, arena.at(TREE_DX, STRAY_DZ, 0.0F), new ItemStack(Material.BIRCH_LOG));
+            startCompanion(arena, OWNER_DX, 0);
+            // Count met: room for exactly the oak's two logs. Count not met: room for one more, so that only the
+            // birch log, and not the want of room for another oak log, can end it as pack full.
+            oakLogsBefore = 64 - LOGS - (countMet ? 0 : 1);
+            give(Material.IRON_AXE, 1);
+            give(Material.OAK_SAPLING, SAPLINGS);
+            give(Material.OAK_LOG, oakLogsBefore);
+            while (pack().firstEmpty() >= 0) {
+                pack().setItem(pack().firstEmpty(), new ItemStack(Material.COBBLESTONE, 64));
+            }
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            GatherWood.Stop why = countMet ? GatherWood.Stop.COUNT_REACHED : GatherWood.Stop.PACK_FULL;
+            String toOwner = DemoCompanion.NAME + " has stopped gathering wood: "
+                    + (countMet ? "it has the logs you asked for" : "its pack is full") + ". It picked up 2 logs.";
+            String detail = Checks.fmt("%d of 2 oak logs standing, foot now %s; %d oak logs in the pack (%d before), %d saplings"
+                            + " (2 before); birch logs lying: %d, in the pack: %d; owner told: %s; log: %s",
+                    logsStanding(foot, LOGS), foot.getType(), inPack(Material.OAK_LOG), oakLogsBefore,
+                    inPack(Material.OAK_SAPLING), lyingInArena(arena, Material.BIRCH_LOG), inPack(Material.BIRCH_LOG),
+                    owner.told(), log());
+            return verdict(logsStanding(foot, LOGS) == 0 && foot.getType() == Material.OAK_SAPLING
+                    && inPack(Material.OAK_SAPLING) == SAPLINGS - 1 && inPack(Material.OAK_LOG) == oakLogsBefore + LOGS
+                    && lyingInArena(arena, Material.BIRCH_LOG) == 1 && inPack(Material.BIRCH_LOG) == 0
+                    && timesSaid("replanted oak_sapling") == 1 && timesSaid("going to the") == 1
+                    && stoppedFor(why, LOGS) && lastTold().equals(toOwner), detail);
         }
     }
 
