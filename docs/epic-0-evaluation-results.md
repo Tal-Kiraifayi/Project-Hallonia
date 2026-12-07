@@ -41,10 +41,12 @@ Per run. The model asked for is the one the runner gave the app (`--model`, and 
 
 Per model, as `score.py` gives it:
 
-| Model | Tool words | Runs | Scores | Mean | Lowest | Highest | Model names the AI reported |
-|---|---|---|---|---|---|---|---|
-| claude-haiku-5-5 | version 1 | 3 | 0.97, 1.00, 1.00 | 0.99 | 0.97 | 1.00 | claude-haiku-5-5 |
-| claude-sonnet-5-5 | version 1 | 3 | 1.00, 1.00, 1.00 | 1.00 | 1.00 | 1.00 | claude-sonnet-5-5 |
+| Model | Tool words | Argument cases | Runs | Scores | Mean | Lowest | Highest | Model names the AI reported |
+|---|---|---|---|---|---|---|---|---|
+| claude-haiku-5-5 | version 1 | not recorded | 3 | 0.97, 1.00, 1.00 | 0.99 | 0.97 | 1.00 | claude-haiku-5-5 |
+| claude-sonnet-5-5 | version 1 | not recorded | 3 | 1.00, 1.00, 1.00 | 1.00 | 1.00 | 1.00 | claude-sonnet-5-5 |
+
+The six records were made before the stand-in wrote the argument cases' version into a run's first line, so that column reads "not recorded" for them; the scores are unchanged.
 
 `score.py` rounds to two places: run 1 of `claude-haiku-5-5` is 19.5 of 20, 0.975, shown as 0.97; the mean is 2.975 / 3 = 0.992.
 

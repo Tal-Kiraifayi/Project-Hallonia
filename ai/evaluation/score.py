@@ -7,14 +7,17 @@ line: the exact model id the run was started on (run_set.py gives it). Beside it
 AI itself reported in its orders, as seen. A record whose first line has no model falls back, and its row says so: to
 the name the AI reported, else the label given with --model (a file given with --model is a run too), else "unknown",
 as the contract's decision log has it. Runs are also kept apart by the version of the tools' words they were made
-with (`tools_version` on the first line, from ai/loop-tools.json), so a score names the words it was scored with.
-Prints a Markdown table to standard output: per model and tool words, the number of runs, each run's score, the mean,
-the lowest and the highest, and the model names the AI reported.
+with (`tools_version` on the first line, from ai/loop-tools.json), so a score names the words it was scored with,
+and by the version of the argument cases the stand-in's checks were proven on (`argument_cases_version` on the first
+line, from ai/order-argument-cases.json). Where a run's first line has no such version, its column says "not recorded".
+Prints a Markdown table to standard output: per model, tool words and argument cases, the number of runs, each run's
+score, the mean, the lowest and the highest, and the model names the AI reported.
 
 The rubric, per case (contract section 9):
   right (1)         exactly one order, the expected word (letter case ignored), and for gather the expected kind
-                    and a count within the case's range, a missing count counting as 8;
-  partly right (.5) exactly one order with the expected word and a wrong argument;
+                    and a count within the case's range, a missing count counting as 8 and 8.0 as 8;
+  partly right (.5) exactly one order with the expected word and a wrong argument, refused or not; an input no word
+                    takes (a value under the record's unknown_inputs that is not null) is a wrong argument;
   wrong (0)         no order, more than one order, or any other word, NO_CHANGE included.
 A run's score is the sum over the set's cases divided by their number; a case missing from the record scores 0.
 """
@@ -28,8 +31,9 @@ from standin_endpoint import SetError, is_whole_number, read_set
 
 RIGHT, PARTLY_RIGHT, WRONG = 1, 0.5, 0
 DEFAULT_COUNT = 8  # the contract's section 1: gather's count is 8 if left out
-TABLE_HEADER = ["| Model | Tool words | Runs | Scores | Mean | Lowest | Highest | Model names the AI reported |",
-                "|---|---|---|---|---|---|---|---|"]
+TABLE_HEADER = ["| Model | Tool words | Argument cases | Runs | Scores | Mean | Lowest | Highest "
+                "| Model names the AI reported |",
+                "|---|---|---|---|---|---|---|---|---|"]
 
 
 # --- The rubric -------------------------------------------------------------------------------------------------
@@ -45,12 +49,26 @@ def case_score(expected, orders):
 
 
 def arguments_as_expected(expected, order):
+    if sent_an_input_no_word_takes(order):
+        return False
     kind, count = order.get("kind"), order.get("count")
     if expected["word"] != "gather":
         return kind is None and count is None
-    count = DEFAULT_COUNT if count is None else count
+    count = DEFAULT_COUNT if count is None else as_whole_number(count)
     return (same_text(kind, expected["kind"]) and is_whole_number(count)
             and expected["count_min"] <= count <= expected["count_max"])
+
+
+def sent_an_input_no_word_takes(order):
+    """A value that is not null under unknown_inputs. A null is as if left out; a record with no unknown_inputs (one
+    made before the stand-in kept them) is read as none sent."""
+    return any(value is not None for value in (order.get("unknown_inputs") or {}).values())
+
+
+def as_whole_number(count):
+    """A count with no fraction as that whole number, as the game takes it: 8.0 is 8 (S0.2.2's input rules). Any other
+    value as it is."""
+    return int(count) if isinstance(count, float) and count.is_integer() else count
 
 
 def same_text(given, expected):
@@ -76,11 +94,12 @@ def run_model(run):
 
 
 def group_runs(runs):
-    """Runs grouped by (model, fallback, tools version), in the order first seen: each group's scores and the names
-    reported in it."""
+    """Runs grouped by (model, fallback, tools version, argument cases version), in the order first seen: each group's
+    scores and the names reported in it."""
     groups = {}
     for run in runs:
-        group = groups.setdefault(run_model(run) + (run.get("tools_version"),), {"scores": [], "names": []})
+        key = run_model(run) + (run.get("tools_version"), run.get("cases_version"))
+        group = groups.setdefault(key, {"scores": [], "names": []})
         group["scores"].append(run["score"])
         group["names"] = sorted(set(group["names"]) | set(run["reported"]))
     return groups
@@ -96,10 +115,11 @@ def two_decimals(value):
 
 def table(groups):
     rows = []
-    for (model, fallback, tools_version), group in groups.items():
+    for (model, fallback, tools_version, cases_version), group in groups.items():
         mean, lowest, highest = spread(group["scores"])
-        rows.append("| %s | %s | %d | %s | %s | %s | %s | %s |" % (
-            cell(model_text(model, fallback)), tool_words_text(tools_version), len(group["scores"]),
+        rows.append("| %s | %s | %s | %d | %s | %s | %s | %s | %s |" % (
+            cell(model_text(model, fallback)), version_text(tools_version), version_text(cases_version),
+            len(group["scores"]),
             ", ".join(two_decimals(s) for s in group["scores"]),
             two_decimals(mean), two_decimals(lowest), two_decimals(highest),
             cell(", ".join(group["names"]) or "none reported")))
@@ -110,8 +130,9 @@ def model_text(model, fallback):
     return model + (" (fallback: %s)" % fallback if fallback else "")
 
 
-def tool_words_text(tools_version):
-    return "version %d" % tools_version if tools_version is not None else "not recorded"
+def version_text(version):
+    """A file's version as the table shows it: the tool words' or the argument cases'."""
+    return "version %d" % version if version is not None else "not recorded"
 
 
 def cell(text):
@@ -131,7 +152,7 @@ def read_record(path, the_set):
     except OSError as error:
         raise RecordError("%s: cannot be read (%s)" % (path, error)) from None
     case_ids = {case["id"] for case in the_set["cases"]}
-    starts, start_model, tools_version, orders_by_case, reported = 0, None, None, {}, set()
+    starts, start_model, tools_version, cases_version, orders_by_case, reported = 0, None, None, None, {}, set()
     for number, raw in enumerate(text.splitlines(), 1):
         if not raw.strip():
             continue
@@ -141,6 +162,8 @@ def read_record(path, the_set):
             check_start(path, number, line, starts, the_set["version"])
             start_model = line.get("model") if isinstance(line.get("model"), str) and line.get("model") else None
             tools_version = line.get("tools_version") if is_whole_number(line.get("tools_version")) else None
+            cases_version = (line.get("argument_cases_version")
+                             if is_whole_number(line.get("argument_cases_version")) else None)
         elif "case" in line:
             orders = orders_of(path, number, line)
             reported.update(order["model"] for order in orders if isinstance(order.get("model"), str) and order["model"])
@@ -154,7 +177,7 @@ def read_record(path, the_set):
     if starts == 0:
         raise RecordError("%s: has no start line, so it is not a record of standin_endpoint.py" % path)
     return {"orders": orders_by_case, "start_model": start_model, "tools_version": tools_version,
-            "reported": sorted(reported)}
+            "cases_version": cases_version, "reported": sorted(reported)}
 
 
 
@@ -216,7 +239,8 @@ def main(argv=None):
         for path, label in runs:
             run = read_record(path, the_set)
             scored.append({"score": run_score(the_set["cases"], run["orders"]), "start_model": run["start_model"],
-                           "tools_version": run["tools_version"], "reported": run["reported"], "label": label})
+                           "tools_version": run["tools_version"], "cases_version": run["cases_version"],
+                           "reported": run["reported"], "label": label})
     except (SetError, RecordError) as error:
         print("score: %s" % error, file=sys.stderr)
         return 2
