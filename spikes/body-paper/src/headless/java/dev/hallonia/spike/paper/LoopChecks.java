@@ -90,7 +90,7 @@ final class LoopChecks {
     }
 
     /**
-     * One check's hold on the {@link Turn}, and what it made that must end with it (review threads T7 and T10). However
+     * One check's hold on the {@link Turn}, and what it made that must end with it. However
      * the check ends, by an outcome, its timeout or an exception from its tick, {@link #end} runs once: each clean-up in
      * the order it was given, every one of them even if one throws, and the turn is let go last.
      */
@@ -275,7 +275,7 @@ final class LoopChecks {
         /**
          * How soon a queued event must come back. The check server's wait timer is the default 45 seconds (its settings
          * file sets only the port), so an event held for the timer misses this by 40 seconds; 5 seconds leaves room for a
-         * slow server's scheduling (review thread T6).
+         * slow server's scheduling.
          */
         private static final long AT_ONCE_MILLIS = 5_000L;
         private final List<String> wrong = new ArrayList<>();
@@ -346,7 +346,7 @@ final class LoopChecks {
                     return null;
                 }
                 judgeEvent(waitCall.join());
-                // Review thread T11: held is what the live body's hand holds, not the pack's slot. Put there directly.
+                // Contract, section 2: held is what the live body's hand holds, not the pack's slot. Put there directly.
                 standIn.companion().body().getEquipment().setItemInMainHand(new ItemStack(Material.BREAD));
                 statusCall = LoopHttp.send(port(), LoopHttp.post(port(), LoopHttp.toolCall("get_status")));
                 return null;
@@ -426,7 +426,7 @@ final class LoopChecks {
         private static final Set<String> STATES = Set.of("arriving", "alive", "dead", "unloaded");
         private static final Set<String> HUNGER = Set.of("fast_healing", "healing", "steady", "starving");
         private static final Set<String> WALKING = Set.of("following", "no_way", "left_behind", "going_round", "walking_back");
-        /** The starting kit's storage: 8 bread. The worn kit and the sword are not storage (review thread T9). */
+        /** The starting kit's storage: 8 bread. The worn kit and the sword are not storage (contract, section 2: "storage slots only"). */
         private static final Map<String, Object> STORAGE = Map.of("bread", 8L);
 
         /** Returns the fields the contract lets be absent that were absent. {@code held} is the item expected in hand. */

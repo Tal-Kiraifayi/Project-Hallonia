@@ -56,7 +56,7 @@ public final class McpProtocol {
         }
         Object id = request.get("id");
         if (!JSONRPC_VERSION.equals(request.get("jsonrpc"))) {
-            // Review thread T3: JSON-RPC 2.0, section 4: "jsonrpc" MUST be exactly "2.0". Nothing runs for anything else.
+            // JSON-RPC 2.0, section 4: "jsonrpc" MUST be exactly "2.0". Nothing runs for anything else.
             return RpcReply.refused(error(id, INVALID_REQUEST, "Invalid Request"));
         }
         if (!(request.get("method") instanceof String method)) {

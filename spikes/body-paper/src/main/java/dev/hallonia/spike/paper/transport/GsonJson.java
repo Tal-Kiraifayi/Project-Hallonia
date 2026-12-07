@@ -14,8 +14,8 @@ import java.math.BigInteger;
  * Paper API hands plugins Gson 2.14.0 in its API scope). Imports nothing of Paper, Bukkit or Adventure (S0.2.1, criterion
  * 9).
  *
- * <p>Reading is strict JSON (RFC 8259): Gson's lenient superset, with unquoted names or single quotes, is refused (review
- * thread T14). A whole number stays whole and exact, so a JSON-RPC id comes back as it was sent, however large (T15);
+ * <p>Reading is strict JSON (RFC 8259): Gson's lenient superset, with unquoted names or single quotes, is refused. A
+ * whole number stays whole and exact, so a JSON-RPC id comes back as it was sent, however large (JSON-RPC 2.0, section 4);
  * a number with a fraction or an exponent is read as a double, as before. Writing is unchanged.
  */
 public final class GsonJson implements JsonWriter {

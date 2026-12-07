@@ -290,7 +290,7 @@ class LoopTest {
     }
 
     /**
-     * Review thread T2: each refresh is made stale by a version rise before it lands, over and over. No new hand-off is
+     * Each refresh is made stale by a version rise before it lands, over and over. No new hand-off is
      * started once the wait timer has run out: the call ends by its timer, with server_busy and the event still first.
      */
     @Test

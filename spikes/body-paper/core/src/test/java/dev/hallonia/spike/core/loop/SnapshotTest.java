@@ -52,7 +52,7 @@ class SnapshotTest {
                 "asleep", true), snapshot.toMap().get("owner"));
     }
 
-    /** Review thread T4: a null part is absent, as the record says, not a failure. */
+    /** A null part is absent, as the record says, not a failure. */
     @Test
     void aNullPartIsLeftOut() {
         Snapshot noOwner = new Snapshot(companion(Snapshot.State.ALIVE, null, List.of()), null);
@@ -61,7 +61,7 @@ class SnapshotTest {
         assertEquals(Set.of("owner"), noCompanion.toMap().keySet());
     }
 
-    /** Review thread T13: a waiting job in another world than its owner's has no distance, as owner.blocks_away. */
+    /** A waiting job in another world than its owner's has no distance, as owner.blocks_away has none then. */
     @Test
     void aWaitingJobWithNoDistanceHasNoBlocksFromOwner() {
         Snapshot snapshot = new Snapshot(companion(Snapshot.State.ALIVE, null,

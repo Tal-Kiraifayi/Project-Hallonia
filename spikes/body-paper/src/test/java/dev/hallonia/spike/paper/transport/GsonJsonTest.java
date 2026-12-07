@@ -7,7 +7,7 @@ import com.google.gson.JsonParseException;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
-/** How the endpoint reads and writes JSON text (review threads T14 and T15). */
+/** How the endpoint reads and writes JSON text: strict JSON (RFC 8259), and ids exactly (JSON-RPC 2.0, section 4). */
 class GsonJsonTest {
     private final GsonJson json = new GsonJson();
 
@@ -17,7 +17,7 @@ class GsonJsonTest {
                 json.parse("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}"));
     }
 
-    /** T14: JSON, not Gson's lenient superset of it. */
+    /** JSON, not Gson's lenient superset of it. */
     @Test
     void unquotedNamesAreNotJson() {
         assertThrows(JsonParseException.class, () -> json.parse("{jsonrpc:\"2.0\",id:1,method:\"ping\"}"));
@@ -28,7 +28,7 @@ class GsonJsonTest {
         assertThrows(JsonParseException.class, () -> json.parse("{\"jsonrpc\":'2.0',\"id\":1,\"method\":'ping'}"));
     }
 
-    /** T15: a whole-number id comes back exactly as it was sent, however large. */
+    /** A whole-number id comes back exactly as it was sent, however large. */
     @Test
     void aWholeNumberIdRoundTripsExactly() {
         assertEquals("{\"id\":1}", json.write(json.parse("{\"id\":1}")));

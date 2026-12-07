@@ -41,7 +41,7 @@ class McpProtocolTest {
         return request;
     }
 
-    /** Review thread T3: a request that is not JSON-RPC 2.0 is an invalid request, and no tool runs. */
+    /** JSON-RPC 2.0, section 4: a request that is not JSON-RPC 2.0 is an invalid request, and no tool runs. */
     @Test
     void aRequestWhoseJsonrpcIsNot20IsAnInvalidRequestAndNoToolRuns() {
         AtomicInteger calls = new AtomicInteger();

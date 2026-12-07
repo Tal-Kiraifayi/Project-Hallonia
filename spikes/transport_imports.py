@@ -22,7 +22,7 @@ FOUND = 1
 NOTHING_TO_CHECK = 2
 
 
-def findings(folder):
+def forbidden_names(folder):
     """Returns ['file:line: text', ...] for every place naming a forbidden package, in file and line order. The line is
     the one the name starts on; a line with two names is listed once."""
     found = []
@@ -45,7 +45,7 @@ def main(argv):
     if not any(folder.rglob('*.java')):
         print(f'{folder}: no .java file in it, so nothing was checked', file=sys.stderr)
         return NOTHING_TO_CHECK
-    found = findings(folder)
+    found = forbidden_names(folder)
     for line in found:
         print(line)
     print(f'{len(found)} line(s) naming io.papermc, org.bukkit or net.kyori', file=sys.stderr)

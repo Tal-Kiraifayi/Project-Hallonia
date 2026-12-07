@@ -223,7 +223,7 @@ final class LoopWireChecks {
     }
 
     /**
-     * What the snapshot reads from the companion as it is now (review threads T11, T12 and T13), taken through the
+     * What the snapshot reads from the companion as it is now (loop contract, section 2), taken through the
      * adapter's own read on the main thread: the item in its body's hand, not the pack's slot; no {@code walking} while it
      * walks to work, {@code following} while it walks after its owner; and no distance to a waiting job once its owner is
      * in another world. The companion is made as {@code /companion fresh} makes one; the bread in its hand and the walk

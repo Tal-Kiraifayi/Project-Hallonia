@@ -51,7 +51,7 @@ final class CompanionSnapshot {
 
     /**
      * The item in its live body's main hand, or null for an empty hand (contract, section 2: "the item id in its hand").
-     * The body's hand, not the pack's slot: a meal puts its food in the hand and leaves the slot as it was (review T11).
+     * The body's hand, not the pack's slot: a meal puts its food in the hand and leaves the slot as it was.
      */
     private static String heldIn(Mannequin body) {
         ItemStack inHand = body.getEquipment().getItemInMainHand();
@@ -82,7 +82,7 @@ final class CompanionSnapshot {
 
     /**
      * How it walks after its owner. A walk to work, to a fight or to a bed has no value in the contract's list, so it gives
-     * no {@code walking} at all (review T12).
+     * no {@code walking} at all.
      */
     private static Snapshot.Walking walking(FollowSteering steering) {
         if (steering == null || !steering.isWalking() || !steering.isAfterItsLeader()) {
@@ -100,7 +100,7 @@ final class CompanionSnapshot {
         return steering.isWalkingBack() ? Snapshot.Walking.WALKING_BACK : Snapshot.Walking.FOLLOWING;
     }
 
-    /** A job waiting in another world than its owner's has no distance, as {@code owner.blocks_away} has none (T13). */
+    /** A job waiting in another world than its owner's has no distance, as {@code owner.blocks_away} has none. */
     private static List<Snapshot.WaitingJob> waitingJobs(DemoCompanion companion, Owner owner) {
         Location ownerAt = owner.location();
         return companion.waitingJobList().stream()
