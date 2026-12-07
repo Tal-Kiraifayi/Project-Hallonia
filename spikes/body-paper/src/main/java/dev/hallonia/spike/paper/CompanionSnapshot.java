@@ -17,7 +17,7 @@ import org.bukkit.inventory.ItemStack;
  * contract, section 2, and its "Source on main" column). Call on the main server thread (G-08).
  *
  * @platform.paper ai-loop-snapshot: Reads the mannequin (getLocation, getHealth, the MAX_HEALTH attribute, isDead,
- *     isValid), the pack's inventory slots, the fight's Mob and its EntityType key, and the owner's Location, all through
+ *     isValid, the main hand of its equipment), the pack's inventory slots, the fight's Mob and its EntityType key, and the owner's Location, all through
  *     the public Paper API. Tested headless (loop_wait_returns_queued_request).
  */
 final class CompanionSnapshot {
@@ -31,7 +31,7 @@ final class CompanionSnapshot {
     private static Snapshot.Companion companionPart(DemoCompanion companion, Owner owner) {
         Snapshot.State state = stateOf(companion);
         Mannequin body = state == Snapshot.State.ALIVE || state == Snapshot.State.DEAD ? companion.body() : null;
-        ItemStack held = companion.pack().held();
+        String held = state == Snapshot.State.ALIVE ? heldIn(body) : null;
         Mob opponent = state == Snapshot.State.ALIVE ? companion.opponent() : null;
         return new Snapshot.Companion(DemoCompanion.NAME, state,
                 state == Snapshot.State.ALIVE ? place(body.getLocation()) : null,
@@ -45,8 +45,17 @@ final class CompanionSnapshot {
                         .orElse(null),
                 waitingJobs(companion, owner),
                 pack(companion.pack().storage()),
-                held == null ? null : Items.id(held.getType()),
+                held,
                 opponent == null ? null : opponent.getType().getKey().getKey());
+    }
+
+    /**
+     * The item in its live body's main hand, or null for an empty hand (contract, section 2: "the item id in its hand").
+     * The body's hand, not the pack's slot: a meal puts its food in the hand and leaves the slot as it was (review T11).
+     */
+    private static String heldIn(Mannequin body) {
+        ItemStack inHand = body.getEquipment().getItemInMainHand();
+        return Items.isNothing(inHand) ? null : Items.id(inHand.getType());
     }
 
     /** {@code arriving}: no body yet; {@code unloaded}: its body went with its chunk; {@code dead}: in its return. */
@@ -71,8 +80,12 @@ final class CompanionSnapshot {
         };
     }
 
+    /**
+     * How it walks after its owner. A walk to work, to a fight or to a bed has no value in the contract's list, so it gives
+     * no {@code walking} at all (review T12).
+     */
     private static Snapshot.Walking walking(FollowSteering steering) {
-        if (steering == null || !steering.isWalking()) {
+        if (steering == null || !steering.isWalking() || !steering.isAfterItsLeader()) {
             return null;
         }
         if (steering.hasNoWay()) {
@@ -87,11 +100,16 @@ final class CompanionSnapshot {
         return steering.isWalkingBack() ? Snapshot.Walking.WALKING_BACK : Snapshot.Walking.FOLLOWING;
     }
 
+    /** A job waiting in another world than its owner's has no distance, as {@code owner.blocks_away} has none (T13). */
     private static List<Snapshot.WaitingJob> waitingJobs(DemoCompanion companion, Owner owner) {
         Location ownerAt = owner.location();
         return companion.waitingJobList().stream()
-                .map(job -> new Snapshot.WaitingJob(job.errand().name(), FollowSteering.horizontalDistance(job.place(), ownerAt)))
+                .map(job -> new Snapshot.WaitingJob(job.errand().name(), distance(job.place(), ownerAt)))
                 .toList();
+    }
+
+    private static Double distance(Location place, Location ownerAt) {
+        return place.getWorld().equals(ownerAt.getWorld()) ? FollowSteering.horizontalDistance(place, ownerAt) : null;
     }
 
     private static Map<String, Integer> pack(ItemStack[] storage) {

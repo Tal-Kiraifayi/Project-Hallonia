@@ -2,9 +2,11 @@
 
 Usage: python spikes/transport_imports.py spikes/body-paper/src/main/java/dev/hallonia/spike/paper/transport
 
-Every .java file under the folder is read. Any line that names io.papermc, org.bukkit or net.kyori, in an import or
-anywhere else (a fully qualified name in code, or a comment), is printed as file:line: text. That rule is the
-NeoForge postponed features' rule 3: the network and JSON code stays free of Paper types, so it can be shared as it is.
+Every .java file under the folder is read whole. Any place that names io.papermc, org.bukkit or net.kyori, in an import
+or anywhere else (a fully qualified name in code, or a comment), is printed as file:line: text, with the line it starts
+on. Java allows whitespace and comments between a name's parts (JLS 25, chapter 3: `org . bukkit`, a name split across
+lines, `org/* */.bukkit`), so those count too. That rule is the NeoForge postponed features' rule 3: the network and JSON
+code stays free of Paper types, so it can be shared as it is.
 
 Exit status: 0 none found; 1 at least one found; 2 the folder is missing or holds no .java file, so nothing was checked.
 """
@@ -12,18 +14,23 @@ import pathlib
 import re
 import sys
 
-FORBIDDEN = re.compile(r'\b(io\.papermc|org\.bukkit|net\.kyori)\b')
+# Between a name's parts: whitespace, a /* */ comment or a // comment to the end of its line, any number of them.
+_GAP = r'(?:\s|/\*.*?\*/|//[^\n]*\n)*'
+FORBIDDEN = re.compile(r'\b(?:io' + _GAP + r'\.' + _GAP + r'papermc|org' + _GAP + r'\.' + _GAP + r'bukkit|net' + _GAP
+                       + r'\.' + _GAP + r'kyori)\b', re.DOTALL)
 FOUND = 1
 NOTHING_TO_CHECK = 2
 
 
 def findings(folder):
-    """Returns ['file:line: text', ...] for every line naming a forbidden package, in file and line order."""
+    """Returns ['file:line: text', ...] for every place naming a forbidden package, in file and line order. The line is
+    the one the name starts on; a line with two names is listed once."""
     found = []
     for path in sorted(pathlib.Path(folder).rglob('*.java')):
-        for number, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
-            if FORBIDDEN.search(line):
-                found.append(f'{path}:{number}: {line.strip()}')
+        text = path.read_text(encoding='utf-8')
+        lines = text.splitlines()
+        numbers = sorted({text.count('\n', 0, match.start()) + 1 for match in FORBIDDEN.finditer(text)})
+        found.extend(f'{path}:{number}: {lines[number - 1].strip()}' for number in numbers)
     return found
 
 

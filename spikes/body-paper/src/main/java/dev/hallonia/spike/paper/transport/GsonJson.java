@@ -3,34 +3,55 @@ package dev.hallonia.spike.paper.transport;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParseException;
-import com.google.gson.ToNumberPolicy;
+import com.google.gson.Strictness;
+import com.google.gson.ToNumberStrategy;
 import dev.hallonia.spike.core.loop.JsonWriter;
 import java.io.Reader;
+import java.math.BigInteger;
 
 /**
  * JSON text to plain maps, lists, strings, numbers and true or false, and back, with Gson (loop contract, section 7: the
- * Paper API hands plugins Gson 2.14.0 in its API scope). Whole numbers stay whole, so a JSON-RPC id of 1 comes back as 1,
- * not 1.0. Imports nothing of Paper, Bukkit or Adventure (S0.2.1, criterion 9).
+ * Paper API hands plugins Gson 2.14.0 in its API scope). Imports nothing of Paper, Bukkit or Adventure (S0.2.1, criterion
+ * 9).
+ *
+ * <p>Reading is strict JSON (RFC 8259): Gson's lenient superset, with unquoted names or single quotes, is refused (review
+ * thread T14). A whole number stays whole and exact, so a JSON-RPC id comes back as it was sent, however large (T15);
+ * a number with a fraction or an exponent is read as a double, as before. Writing is unchanged.
  */
 public final class GsonJson implements JsonWriter {
-    private final Gson gson = new GsonBuilder()
-            .setObjectToNumberStrategy(ToNumberPolicy.LONG_OR_DOUBLE)
+    private static final ToNumberStrategy EXACT_WHOLE_NUMBERS = in -> {
+        String number = in.nextString();
+        if (number.contains(".") || number.contains("e") || number.contains("E")) {
+            return Double.parseDouble(number);
+        }
+        try {
+            return Long.parseLong(number);
+        } catch (NumberFormatException beyondALong) {
+            return new BigInteger(number);
+        }
+    };
+
+    private final Gson reader = new GsonBuilder()
+            .setObjectToNumberStrategy(EXACT_WHOLE_NUMBERS)
+            .setStrictness(Strictness.STRICT)
+            .create();
+    private final Gson writer = new GsonBuilder()
             .serializeNulls()
             .disableHtmlEscaping()
             .create();
 
     /** @throws JsonParseException if the text is not JSON */
     public Object parse(String text) {
-        return gson.fromJson(text, Object.class);
+        return reader.fromJson(text, Object.class);
     }
 
     /** @throws JsonParseException if the text is not JSON */
     public Object parse(Reader text) {
-        return gson.fromJson(text, Object.class);
+        return reader.fromJson(text, Object.class);
     }
 
     @Override
     public String write(Object value) {
-        return gson.toJson(value);
+        return writer.toJson(value);
     }
 }
