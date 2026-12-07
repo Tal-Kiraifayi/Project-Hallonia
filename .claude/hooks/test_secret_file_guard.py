@@ -94,7 +94,7 @@ class RuleTableTest(GuardTestCase):
         self.assertRefusedByRow("type config/keys\\deploy.key", 2)
 
     def test_a_name_inside_quotes_is_refused(self):
-        self.assertRefusedByRow('cat "my folder/.env.local"', 1)
+        self.assertRefusedByRow('cat "my folder/server.properties"', 4)
 
     def test_a_name_after_an_equals_sign_is_refused(self):
         self.assertRefusedByRow("docker run --env-file=.env image", 1)
