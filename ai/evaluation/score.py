@@ -64,6 +64,10 @@ def model_of(reported, label):
     return " + ".join(reported) if reported else (label or "unknown")
 
 
+def run_model(run):  # stub: the start line's model is not read yet
+    return None
+
+
 def group_runs(runs):
     """Runs grouped by model, in the order first seen: each group's scores and the model names reported in it."""
     groups = {}

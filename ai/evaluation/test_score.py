@@ -124,23 +124,32 @@ class SpreadTest(unittest.TestCase):
         self.assertEqual(score.spread([0.5, 1.0, 0.25]), (1.75 / 3, 0.25, 1.0))
 
 
+def run(score_value, start_model=None, reported=(), label=None):
+    return {"score": score_value, "start_model": start_model, "reported": list(reported), "label": label}
+
+
 class ModelTest(unittest.TestCase):
-    def test_the_model_reported_in_the_orders_names_the_run(self):
-        self.assertEqual(score.model_of(["model-a"], "label-x"), "model-a")
+    def test_the_start_line_model_names_the_run(self):
+        self.assertEqual(score.run_model(run(1, "claude-x", ["model-a"], "label-x")), ("claude-x", None))
 
-    def test_with_none_reported_the_label_names_the_run(self):
-        self.assertEqual(score.model_of([], "label-x"), "label-x")
+    def test_with_no_start_line_model_the_reported_name_names_the_run_as_a_fallback(self):
+        self.assertEqual(score.run_model(run(1, None, ["model-a"], "label-x")), ("model-a", "reported name"))
 
-    def test_with_none_reported_and_no_label_the_run_is_unknown(self):
-        self.assertEqual(score.model_of([], None), "unknown")
+    def test_with_none_reported_the_label_names_the_run_as_a_fallback(self):
+        self.assertEqual(score.run_model(run(1, None, [], "label-x")), ("label-x", "label"))
 
-    def test_runs_are_grouped_by_reported_model_falling_back_to_the_label(self):
-        runs = [{"score": 1.0, "reported": ["model-a"], "label": None},
-                {"score": 0.5, "reported": [], "label": "model-b"},
-                {"score": 0.75, "reported": ["model-a"], "label": "model-b"}]
+    def test_with_nothing_to_go_on_the_run_is_unknown_as_a_fallback(self):
+        self.assertEqual(score.run_model(run(1)), ("unknown", "unknown"))
+
+    def test_runs_are_grouped_by_the_start_line_model_with_the_reported_names_beside_it(self):
+        runs = [run(1.0, "claude-x", ["model-a"]), run(0.5, "claude-y"), run(0.75, "claude-x", ["model-b"])]
         self.assertEqual(score.group_runs(runs), {
-            "model-a": {"scores": [1.0, 0.75], "names": ["model-a"]},
-            "model-b": {"scores": [0.5], "names": []}})
+            ("claude-x", None): {"scores": [1.0, 0.75], "names": ["model-a", "model-b"]},
+            ("claude-y", None): {"scores": [0.5], "names": []}})
+
+    def test_a_fallback_run_is_not_grouped_with_a_start_line_run_of_the_same_name(self):
+        runs = [run(1.0, "claude-x"), run(0.5, None, ["claude-x"])]
+        self.assertEqual(list(score.group_runs(runs)), [("claude-x", None), ("claude-x", "reported name")])
 
 
 SET = {"version": 2, "cases": [
@@ -148,10 +157,10 @@ SET = {"version": 2, "cases": [
     {"id": "R02", "words": "get me some logs", "expected": WOOD_4_TO_8, "why": "w", "snapshot": {}}]}
 
 
-def record(run, orders_by_case, set_version=2):
-    lines = [{"run": run, "started": "2026-12-06T10:00:00.000Z", "set_version": set_version}]
-    lines += [{"run": run, "case": case_id, "orders": orders} for case_id, orders in orders_by_case.items()]
-    lines.append({"run": run, "ended": "2026-12-06T10:05:00.000Z", "why": "set_done"})
+def record(run_label, orders_by_case, set_version=2, model=None):
+    lines = [{"run": run_label, "started": "2026-12-06T10:00:00.000Z", "set_version": set_version, "model": model}]
+    lines += [{"run": run_label, "case": case_id, "orders": orders} for case_id, orders in orders_by_case.items()]
+    lines.append({"run": run_label, "ended": "2026-12-06T10:05:00.000Z", "why": "set_done"})
     return "".join(json.dumps(line) + "\n" for line in lines)
 
 
@@ -172,22 +181,35 @@ class CommandLineTest(unittest.TestCase):
         # Run 1: (1 + 1) / 2 = 1.00. Run 2: (1 + 0.5) / 2 = 0.75. Run 3: (0 + 0) / 2 = 0.00.
         # Mean 1.75 / 3 = 0.58; lowest 0.00; highest 1.00.
         done = self.run_it({
-            "one.jsonl": record("one", {"R01": [order("follow", model="model-a")], "R02": [order("gather", "wood")]}),
-            "two.jsonl": record("two", {"R01": [order("follow", model="model-a")], "R02": [order("gather", "crops")]}),
-            "three.jsonl": record("three", {"R01": [], "R02": [order("hold", model="model-a")]})})
+            "one.jsonl": record("one", {"R01": [order("follow", model="model-a")], "R02": [order("gather", "wood")]},
+                                model="claude-x"),
+            "two.jsonl": record("two", {"R01": [order("follow", model="model-a")], "R02": [order("gather", "crops")]},
+                                model="claude-x"),
+            "three.jsonl": record("three", {"R01": [], "R02": [order("hold", model="model-b")]}, model="claude-x")})
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("| model-a | 3 | 1.00, 0.75, 0.00 | 0.58 | 0.00 | 1.00 | model-a |", done.stdout)
+        self.assertIn("| claude-x | 3 | 1.00, 0.75, 0.00 | 0.58 | 0.00 | 1.00 | model-a, model-b |", done.stdout)
 
-    def test_a_run_with_no_reported_model_is_named_by_its_label(self):
+    def test_a_run_with_no_start_line_model_says_it_fell_back_to_the_reported_name(self):
+        done = self.run_it({"x.jsonl": record("x", {"R01": [order("follow", model="model-a")]})},
+                           labels=[("cheap", "x.jsonl")])
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("| model-a (fallback: reported name) | 1 | 0.50 | 0.50 | 0.50 | 0.50 | model-a |", done.stdout)
+
+    def test_a_run_with_no_model_at_all_says_it_fell_back_to_the_label(self):
         # R01 right, R02 missing: 1 of 2 = 0.50
         done = self.run_it({"x.jsonl": record("x", {"R01": [order("follow")]})}, labels=[("cheap", "x.jsonl")])
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("| cheap | 1 | 0.50 | 0.50 | 0.50 | 0.50 | none reported |", done.stdout)
+        self.assertIn("| cheap (fallback: label) | 1 | 0.50 | 0.50 | 0.50 | 0.50 | none reported |", done.stdout)
+
+    def test_a_record_written_before_the_start_line_had_a_model_falls_back(self):
+        old = record("x", {"R01": [order("follow")]}).replace(', "model": null', "")
+        done = self.run_it({"x.jsonl": old})
+        self.assertIn("| unknown (fallback: unknown) | 1 | 0.50 |", done.stdout)
 
     def test_the_output_is_a_markdown_table_with_a_header(self):
-        done = self.run_it({"x.jsonl": record("x", {"R01": [order("follow", model="m")]})})
+        done = self.run_it({"x.jsonl": record("x", {"R01": [order("follow", model="m")]}, model="claude-x")})
         lines = done.stdout.splitlines()
-        self.assertEqual(lines[:2], ["| Model | Runs | Scores | Mean | Lowest | Highest | Model names seen |",
+        self.assertEqual(lines[:2], ["| Model | Runs | Scores | Mean | Lowest | Highest | Model names the AI reported |",
                                      "|---|---|---|---|---|---|---|"])
 
     def test_a_record_of_a_case_not_in_the_set_is_refused_naming_it(self):
@@ -208,9 +230,10 @@ class CommandLineTest(unittest.TestCase):
     def test_an_order_for_an_unknown_event_does_not_count_for_any_case(self):
         stray = json.dumps({"run": "x", "case": None, "event_id": "x-R07",
                             "orders": [order("hold", outcome="refused_unknown_event")]}) + "\n"
-        lines = record("x", {"R01": [order("follow", model="m")], "R02": [order("gather", "wood")]}).splitlines(True)
+        lines = record("x", {"R01": [order("follow", model="m")], "R02": [order("gather", "wood")]},
+                       model="claude-x").splitlines(True)
         done = self.run_it({"x.jsonl": "".join(lines[:2] + [stray] + lines[2:])})
-        self.assertIn("| m | 1 | 1.00 | 1.00 | 1.00 | 1.00 | m |", done.stdout)
+        self.assertIn("| claude-x | 1 | 1.00 | 1.00 | 1.00 | 1.00 | m |", done.stdout)
 
 
 if __name__ == "__main__":

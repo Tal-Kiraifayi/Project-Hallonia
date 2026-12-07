@@ -459,7 +459,7 @@ class StandinServer(ThreadingHTTPServer):
 
 
 def build_server(set_path, record_path, port=DEFAULT_PORT, wait_seconds=DEFAULT_WAIT_SECONDS, session_seconds=0,
-                 run_label=None):
+                 run_label=None, model=None):
     """The endpoint for one run, bound to 127.0.0.1 and ready to serve; it shuts itself down when the session ends."""
     the_set = read_set(set_path)
     server = StandinServer(("127.0.0.1", port), McpHandler)

@@ -44,12 +44,12 @@ def write_set(folder, cases, version=1):
 class Endpoint:
     """The stand-in, built for a set the test writes, serving in a thread until it ends itself or the test closes it."""
 
-    def __init__(self, cases, wait_seconds=SHORT_WAIT, session_seconds=0, run_label="t"):
+    def __init__(self, cases, wait_seconds=SHORT_WAIT, session_seconds=0, run_label="t", model=None):
         self.folder = tempfile.TemporaryDirectory()
         self.record_path = Path(self.folder.name, "record.jsonl")
         self.server = standin_endpoint.build_server(write_set(self.folder.name, cases), self.record_path, port=0,
                                                     wait_seconds=wait_seconds, session_seconds=session_seconds,
-                                                    run_label=run_label)
+                                                    run_label=run_label, **({"model": model} if model else {}))
         self.port = self.server.server_address[1]
         self.thread = threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
         self.thread.start()
@@ -332,13 +332,19 @@ class SessionEndTest(EndpointTestCase):
 
 
 class RecordTest(EndpointTestCase):
-    def test_the_first_line_names_the_run_its_start_and_the_set_version(self):
+    def test_the_first_line_names_the_run_its_start_the_set_version_and_the_model(self):
         record = self.endpoint().record()
         self.assertTrue(record, "the record is empty")
         first = record[0]
-        self.assertEqual(sorted(first), ["run", "set_version", "started"])
+        self.assertEqual(sorted(first), ["model", "run", "set_version", "started"])
         self.assertEqual((first["run"], first["set_version"]), ("t", 1))
         self.assertRegex(first["started"], MADE_AT)
+
+    def test_without_a_model_the_first_line_holds_null(self):
+        self.assertIsNone(self.endpoint().record()[0].get("model", "absent"))
+
+    def test_the_first_line_holds_the_exact_model_id_given(self):
+        self.assertEqual(self.endpoint(model="claude-test-5-5").record()[0].get("model"), "claude-test-5-5")
 
     def test_a_whole_run_is_one_start_line_one_line_per_case_and_one_end_line(self):
         endpoint = self.endpoint()
@@ -374,14 +380,20 @@ class GiveOrderTest(EndpointTestCase):
     def test_letter_case_of_the_word_and_kind_is_ignored(self):
         self.assertEqual(answer_and_record(word="Gather", kind="CROPS")[0]["outcome"], "started")
 
-    def test_an_order_is_recorded_with_its_arguments_model_and_outcome(self):
+    def test_an_order_is_recorded_with_its_event_id_arguments_model_and_outcome(self):
         _, orders = answer_and_record(word="gather", kind="wood", count=12, model="some-model")
-        self.assertEqual(orders, [{"word": "gather", "kind": "wood", "count": 12, "model": "some-model",
-                                   "outcome": "started"}])
+        self.assertEqual(orders, [{"event_id": "t-R01", "word": "gather", "kind": "wood", "count": 12,
+                                   "model": "some-model", "outcome": "started"}])
 
     def test_an_order_with_no_arguments_is_recorded_with_them_empty(self):
         _, orders = answer_and_record(word="follow")
-        self.assertEqual(orders, [{"word": "follow", "kind": None, "count": None, "model": None, "outcome": "done"}])
+        self.assertEqual(orders, [{"event_id": "t-R01", "word": "follow", "kind": None, "count": None, "model": None,
+                                   "outcome": "done"}])
+
+    def test_a_refused_order_is_recorded_with_its_event_id(self):
+        _, orders = answer_and_record(word="dance")
+        self.assertEqual([(order.get("event_id"), order["outcome"]) for order in orders],
+                         [("t-R01", "refused_unknown_word")])
 
     def test_a_second_order_for_the_same_event_is_refused_and_recorded(self):
         endpoint = self.endpoint()
@@ -420,7 +432,8 @@ class GiveOrderTest(EndpointTestCase):
         endpoint.call("stop")
         stray = [line for line in endpoint.record() if line.get("case", "") is None]
         self.assertEqual(stray, [{"run": "t", "case": None, "event_id": "t-R99", "orders": [
-            {"word": "follow", "kind": None, "count": None, "model": None, "outcome": "refused_unknown_event"}]}])
+            {"event_id": "t-R99", "word": "follow", "kind": None, "count": None, "model": None,
+             "outcome": "refused_unknown_event"}]}])
         self.assertEqual(endpoint.case_lines()["R01"]["orders"], [])
 
     def test_get_status_answers_the_first_case_snapshot_before_any_wait(self):
