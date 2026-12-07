@@ -35,6 +35,8 @@ jobs:
           python3 spikes/test_platform_notes.py
           python3 spikes/body-paper/test-world/test_town_report.py
           python3 spikes/body-paper/test-world/test_town_datapack.py
+          python3 .claude/hooks/test_secret_file_guard.py
+          python3 scripts/test_read_server_property.py
 
       - name: Platform notes, every tag well formed and every topic on both platforms
         run: python3 spikes/platform_notes.py spikes/body-paper/src spikes/body-paper/core/src spikes/body-neoforge/src > /dev/null
