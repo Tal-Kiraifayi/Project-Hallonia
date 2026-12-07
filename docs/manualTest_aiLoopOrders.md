@@ -2,7 +2,7 @@
 
 What a person checks in a game client for story S0.2.2 of the [Epic 0 design](epic-0-proof-of-direction.md): the owner types `/companion ask <words>`, the AI answers with one order through `give_order`, and the companion does what the same typed command does. The server checks (`loop_ask_*`, `loop_ai_order_*` and the others in the [spike's README](../spikes/body-paper/README.md#ai-loop-endpoint)) prove the same rules with stand-in players; they cannot show what a player sees in chat or how the companion moves in a played world.
 
-- **Covers:** asking with no AI attached and with one; each order word (`follow`, `hold`, `gather`, `resume`, `NO_CHANGE`); a request that changes nothing; a word outside the list; an order typed while the AI waits; an AI order made late by a typed one; asking with no words.
+- **Covers:** asking with no AI attached and with one; each order word (`follow`, `hold`, `gather`, `resume`, `NO_CHANGE`); a request that changes nothing; a word outside the list; an order typed while the AI waits; an AI order made late by a typed one; asking with no words; an order given on the request screen while a request waits (AO-14, added after the first 13 were played).
 - **Test rig:** the Paper body spike in demo mode on the test server, on a copy of a played world ([how to run it](../spikes/body-paper/README.md#visual-demo)), with an unmodded client. The companion is called "Ranger". The endpoint's port is the server's `ai-loop.port`, 25580 unless its settings file says otherwise.
 - **Caller:** the AI's side is played by [`spikes/body-paper/play_the_ai.py`](../spikes/body-paper/play_the_ai.py), run on the server's machine. It calls 127.0.0.1 only. Each result names it as the caller. In S0.2.7 the same cases are played with the AI app as the caller: the steps stay the same, and where a step starts the script with an order, the app is left to choose; each request's words ask for the order the script sends, so the app is expected to send that order.
 - **Does not cover:** two players online, or the `ai-loop.owner` setting (the server checks `loop_two_players_no_owner_setting` and `loop_owner_setting_names_one`; a second client would be needed); the AI going away (S0.2.4); the decision log (S0.2.5).
@@ -27,12 +27,15 @@ Add `--port <n>` if the server's `ai-loop.port` is not 25580. The script prints 
 
 All thirteen cases were played once on 2026-12-07 on `45401d4`, with the test server run from that build on a copy of a played world, an unmodded client, and `play_the_ai.py` as the caller. All thirteen passed. Chat was read from the client's log; Ranger's place from `/data get entity` and `--status`.
 
+AO-14 was added after the thirteen were played, with the rule that an order given on the request screen counts as the typed word it stands for (`craft` or `smelt`), and drops a waiting request as that word typed does. It has not been run.
+
 The cases ran in order, so the version in each event follows from the cases before it. Two set-up steps were made with commands, not by playing: the player was moved to a forest with `/spreadplayers` for AO-05 to AO-07 (no tree stood within 16 blocks of where AO-04 ended), and Ranger, which said once that it could not keep up and waited, was brought after them with `/tp`. Every case's own steps were played as written.
 
 | Result | Cases |
 |---|---|
 | Pass | 13 |
-| **Total** | **13** |
+| Not run | 1 |
+| **Total** | **14** |
 
 ## Cases
 
@@ -53,3 +56,4 @@ Every case starts with the player standing in the world, Ranger beside them on `
 | AO-11 | As every case | 1. Run the caller with `--wait`. 2. Type `/companion hold`. 3. Walk 10 blocks away. 4. Wait for the caller | Ranger stops in the same moment the command is typed and stays put. The caller prints nothing until its 45 seconds are up, then `{"nothing_yet": true, "companion": "here"}`: the typed order needed no AI | Pass. Ranger stood at the same place before and 10 seconds after the player moved 10 blocks away. The caller printed `{"nothing_yet": true, "companion": "here"}` when its 45 seconds were up, and nothing before |
 | AO-12 | As every case | 1. Run the caller with `--wait`. 2. Type `/companion ask follow me`, and note the `event_id` the caller prints. 3. Type `/companion hold`. 4. Run the caller with `follow --event <that id>` | `outcome` `refused_stale`, with the version one above the event's. No chat line. Ranger stays on hold | Pass. Event `1-10` (version 15); after the typed hold, `follow --event 1-10` was answered `outcome` `refused_stale`, `effects` `[]`, `said_to_owner` `[]`, `version` 16. No chat line. Ranger stayed on hold |
 | AO-13 | As every case | 1. Type `/companion ask` with nothing after it | One chat line: "/companion ask <words>". Nothing reaches the AI | Pass. One chat line, "/companion ask <words>". A caller waiting from before the command printed `{"nothing_yet": true, "companion": "here"}` after 45 seconds: nothing reached it |
+| AO-14 | Two oak logs in Ranger's pack and none of your own, made by playing: fell a tree, then right-click Ranger to open its pack and put 2 oak logs in it. An AI attached, made by running the caller with `--wait`, which prints `{"nothing_yet": true, "companion": "here"}` after 45 seconds; stop it then (Ctrl+C) and wait 45 seconds more, so that no wait call is still open. Then type `/companion ask fetch some wood`: no caller is waiting, so the request waits in the queue, and no order is sent for it | 1. Type `/companion trade`. 2. Click the oak planks line. 3. Run the caller with `--wait` and leave it for 45 seconds, then stop it | The screen closes. Chat: "Ranger crafted 4 oak_planks from 1 oak_log. Look in its pack.", the line the request screen gives today (REQ-04 in the [crafting plan](manualTest_companionCrafting.md)). The order chosen on the screen counts as a typed `/companion craft`, so the waiting request is dropped: the caller prints `{"nothing_yet": true, "companion": "here"}` after 45 seconds, never the request | Not run |
