@@ -1,6 +1,6 @@
 # The shared core: design
 
-Status: **Proposed**, 2026-12-07, for the owner's review. The three rulings in section 5 are the owner's. It answers the owner's ruling of 2026-12-06 on the [conventions research](research/mc-java-mod-conventions.md), gap 1: "1, fix this and abstract correctly in alignment with the clean code std."
+Status: the four rulings in section 5 are **Confirmed** by the owner; the rest is Proposed, 2026-12-07. It answers the owner's ruling of 2026-12-06 on the [conventions research](research/mc-java-mod-conventions.md), gap 1: "1, fix this and abstract correctly in alignment with the clean code std."
 
 This file sets the direction and the order. It is not a builder's instruction: the step-by-step criteria are written, and reviewed, when the work is taken up (section 4). Nothing here changes what a companion does.
 

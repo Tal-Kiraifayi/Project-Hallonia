@@ -130,7 +130,7 @@ Then the word's own outcomes, which are the typed command's. The lines are today
 | | `nothing_waiting` | No job is set aside | "Nothing waits: Ranger has no jobs set aside." |
 | | `busy` | An errand is in hand; waiting jobs come after it | "Ranger is busy <doing>. It goes back to its waiting jobs when that is done." |
 | | `waiting_out_of_range` | Every waiting job is more than 16 blocks from the owner; it takes them up as the owner comes near | One line per such job: "Ranger has <doing> waiting <N> blocks to the <way> of you, at <what>. ..." |
-| `NO_CHANGE` | `no_change` | Always, once the checks pass | For a `request` event: "Ranger heard you and carries on as before." (N14). For any other event: nothing |
+| `NO_CHANGE` | `no_change` | Always, once the checks pass | For a `request` event: "Ranger heard you and carries on as before." (N14), also given in `said_to_owner`. For any other event: nothing. A `NO_CHANGE` that fails a check is a refusal and says nothing |
 
 The effects, each with its line:
 
@@ -333,7 +333,7 @@ Tokens per completed goal (#21) uses the definition N12 settles, with the allowa
 
 ## 11. New open points
 
-Choices of behaviour a player or the owner would notice, met while writing the contract. Each was put to the owner with its proposed value, and the owner confirmed them all on 2026-12-06 (the Epic 0 design, decisions 19 and 20). For N2 the confirmed value is option (b).
+Choices of behaviour a player or the owner would notice, met while writing the contract. Each was put to the owner with its proposed value, and the owner confirmed them all on 2026-12-06 (the Epic 0 design, decisions 19 and 20; N14 was added later and confirmed by decision 21). For N2 the confirmed value is option (b).
 
 | # | Open point | Proposed value | Why it is open |
 |---|---|---|---|
@@ -343,7 +343,7 @@ Choices of behaviour a player or the owner would notice, met while writing the c
 | N4 | An order while the companion is dead, in its 5-second return | As the typed command does today, with the snapshot's `dead` state telling the AI. Read from the code: a dead body is not null, so the command's arrival check passes; `follow` and `hold` set the order; a `gather` starts an errand that runs after the return (the work done before death was already forgotten on its first dead tick). S0.2.2 checks this reading first | A player might expect a dead companion to refuse |
 | N5 | A queued goal-finished or timer event when an order comes in between | Dropped (section 6) | The AI does not hear that a goal finished if a new order has already been given |
 | N7 | Events still queued when the AI goes away | Dropped, each with its log line. A request is then neither kept nor lost by which side of the 120 seconds it fell on, as with a request typed while no AI is attached (open point a2: not kept). A queued `no_row_matches` is the exception: it goes to the owner in chat, as row 14 does with no AI attached, because row 14 is never dropped | Keeping them would have a request answered minutes later |
-| N8 | Whether the owner is told when the AI's own order is refused | Not told, for every refusal of the AI's making: unknown event, second order, stale, unknown word, bad argument, no companion, more than one companion, not arrived. The AI is told, in the answer. The owner is told only what a typed command tells them when the order is carried out or triaged (open point c2). So the typed command's usage line and waiting line are not sent for the AI's order | Open point c covers only an unknown word; c2 covers outcomes, not refusals |
+| N8 | Whether the owner is told when the AI's own order is refused (N14 is the one line the owner is told that a typed command would not tell them) | Not told, for every refusal of the AI's making: unknown event, second order, stale, unknown word, bad argument, no companion, more than one companion, not arrived. The AI is told, in the answer. The owner is told only what a typed command tells them when the order is carried out or triaged (open point c2). So the typed command's usage line and waiting line are not sent for the AI's order | Open point c covers only an unknown word; c2 covers outcomes, not refusals |
 | N9 | `/companion ask` typed before the companion has arrived, or with no words | Before arrival: the owner gets the typed command's waiting line ("Ranger is waiting: there is no ground under you it can stand on.") and no event is raised. With no words: a usage line in the form the other commands use, and no event | Neither case raises a usable request |
 | N10 | What the AI's `stop` does | Marks the AI gone; the companion stays and keeps its last order. It does not remove the companion: in Epic 0 the game starts and ends companions, not the AI. (The proposal's journey has `stop` remove the companion; that belongs to the epic that gives the AI a start tool) | The proposal and Epic 0 differ |
 | N11 | A request waits in the queue and the owner then types an order themselves | The owner's typed order is the newer word (`E-05`): the waiting request is dropped with a log line, and it does not count as a break of the hour. An order from the AI does not drop a waiting request; that request is delivered with a fresh snapshot (section 6) | Which order is newer decides whether the request still stands |
