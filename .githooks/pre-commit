@@ -1,7 +1,8 @@
 #!/bin/sh
 # Pre-commit secret scan: scans the changes staged for this commit with gitleaks, using the rules file
 # .gitleaks.toml at the root of the repository, and refuses the commit if it finds what looks like a secret.
-# It never shows a matched value. Without gitleaks on PATH it refuses every commit; it does not skip.
+# For each finding it prints only the rule, the file and the line number: no value and no text from the line.
+# Without gitleaks on PATH it refuses every commit; it does not skip.
 #
 # Turn it on for a clone, from the clone's root:  git config core.hooksPath .githooks
 #
@@ -23,8 +24,40 @@ if [ ! -f "$rules" ]; then
     exit 1
 fi
 
-gitleaks git --pre-commit --staged --redact --no-banner --verbose --ignore-gitleaks-allow --config "$rules" "$root"
+# The report holds each finding's matched text, so it is never printed and is removed on exit.
+report=$(mktemp) || exit 1
+trap 'rm -f "$report"' EXIT
+trap 'exit 1' HUP INT TERM
+
+gitleaks git --pre-commit --staged --redact --no-banner --ignore-gitleaks-allow \
+    --report-format json --report-path "$report" --config "$rules" "$root"
 status=$?
+
+# gitleaks writes its JSON report one field per line. Only the rule, file and line fields of each finding are
+# read; they are printed when the finding's object closes, whatever order they came in.
+if [ -s "$report" ]; then
+    awk '
+        function field_value(line) {
+            sub(/^[ \t]*"[A-Za-z]+":[ \t]*"?/, "", line)
+            sub(/"?,?[ \t\r]*$/, "", line)
+            return line
+        }
+        /^[ \t]*\{[ \t\r]*$/ || /":[ \t]*\{[ \t\r]*$/ {
+            depth++
+            if (depth == 1) { rule = ""; file = ""; line_number = "" }
+            next
+        }
+        /^[ \t]*\},?[ \t\r]*$/ {
+            if (depth == 1) print rule "  " file ":" line_number
+            depth--
+            next
+        }
+        depth == 1 && /^[ \t]*"RuleID":/ { rule = field_value($0) }
+        depth == 1 && /^[ \t]*"File":/ { file = field_value($0) }
+        depth == 1 && /^[ \t]*"StartLine":/ { line_number = field_value($0) }
+    ' "$report" >&2
+fi
+
 if [ "$status" -ne 0 ]; then
     echo "pre-commit: commit refused: the staged changes hold what looks like a secret, or gitleaks could not scan them (see above); no value is shown." >&2
 fi
