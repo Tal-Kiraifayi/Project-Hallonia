@@ -367,6 +367,8 @@ final class DeathAndReturnChecks {
         private HeldArea area;
         private Location place;
         private int goneAt = GONE_AT;
+        /** The tick by which the unload owed for the last departure must have come; -1 while none is owed. */
+        private int unloadDueBy = -1;
         private int backAt = -1;
         private int verdictAt = -1;
 
@@ -406,13 +408,15 @@ final class DeathAndReturnChecks {
             if (tick == goneAt) {
                 owner.moveTo(arena.at(200, 0, 90.0F));
                 area.letGo();
+                unloadDueBy = tick + UNLOAD_WITHIN;
             }
             if (fresh.stream().anyMatch(line -> line.startsWith(UNLOADED))) {
                 unloadedAt.add(tick);
                 toldOnUnload.add(List.copyOf(owner.told()));
                 backAt = tick + BACK_AFTER;
+                unloadDueBy = -1;
             }
-            if (unloadedAt.size() < unloads && tick > goneAt + UNLOAD_WITHIN) {
+            if (unloadDueBy >= 0 && tick > unloadDueBy) {
                 return finish(Outcome.fail(Checks.fmt("not unloaded %d ticks after the chunk was let go on tick %d; owner told: %s;"
                         + " log: %s", UNLOAD_WITHIN, goneAt, owner.told(), log())));
             }
