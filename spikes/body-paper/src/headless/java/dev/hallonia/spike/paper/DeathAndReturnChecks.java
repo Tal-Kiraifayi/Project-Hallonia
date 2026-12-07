@@ -32,10 +32,11 @@ final class DeathAndReturnChecks {
                 new ReturnHeldByAMonster(),
                 new ReturnHeldForGround(),
                 new ReturnTellsItsOwner(),
-                new AreaUnloadedTellsTooFarAway(),
+                new AreaUnloadedTellsTooFarAway(1),
                 new OwnerLeavesInItsReturn(),
                 new ComeAsItsChunkUnloads(),
-                new ReturnHeldWithItsHomeWorldNotLoaded());
+                new ReturnHeldWithItsHomeWorldNotLoaded(),
+                new AreaUnloadedTellsTooFarAway(2));
     }
 
     /** A companion beside a stand-in owner who slept in a bed 2 blocks in front of them, killed on tick 5. */
@@ -300,39 +301,51 @@ final class DeathAndReturnChecks {
     }
 
     /**
-     * Its area unloaded by the scene, not by chance: the companion follows its owner on a stone floor 80 blocks to the side
-     * of the arena, in a chunk nothing else keeps loaded (the arenas' forced chunks are 4 chunks away), which the check
-     * holds loaded with a plugin ticket. On tick 20 its owner goes 200 blocks off and the check takes its ticket away, so
-     * nothing holds the chunk. Its body goes with the chunk, within a tick when this was written: its owner is told
-     * once what the game says today at that moment, that it cannot keep up and where it waits, and then that it is too far
-     * away. Then its owner walks back and the chunk is loaded again: it reappears where it stood, and nothing is said.
-     * The floor is conjured by command and cleared at the end.
+     * Its area unloaded by the scene, not by chance: the companion follows its owner on the floor of a {@link HeldArea}.
+     * On tick 20 its owner goes 200 blocks off and the check takes its ticket away, so nothing holds the chunk. Its body
+     * goes with the chunk, within a tick when this was written: its owner is told what the game says today at that
+     * moment, that it cannot keep up and where it waits, and then that it is too far away. Then its owner walks back and
+     * the chunk is held again: it reappears where it stood, and nothing is said. With two unloads, 20 ticks after it
+     * reappears its owner goes and the chunk is let go again, and the same two lines come again, once: once each time.
      */
     private static final class AreaUnloadedTellsTooFarAway extends ScriptedCompanionCheck {
         private static final int GONE_AT = 20;
         private static final int UNLOAD_WITHIN = 200;
         private static final int BACK_AFTER = 40;
+        private static final int AGAIN_AFTER = 20;
         private static final int WATCH_AFTER_BACK = 30;
+        private static final String UNLOADED = "unloaded with its chunk: waits at ";
+        private final int unloads;
+        private final List<Integer> unloadedAt = new ArrayList<>();
+        private final List<List<String>> toldOnUnload = new ArrayList<>();
         private HeldArea area;
         private Location place;
-        private int unloadedAt = -1;
-        private List<String> toldOnUnload = List.of();
-        private int reappearedAt = -1;
+        private int goneAt = GONE_AT;
+        private int backAt = -1;
+        private int verdictAt = -1;
+
+        AreaUnloadedTellsTooFarAway(int unloads) {
+            this.unloads = unloads;
+        }
 
         @Override
         public String id() {
-            return "demo_area_unloaded_tells_its_owner_too_far_away";
+            return unloads == 1 ? "demo_area_unloaded_tells_its_owner_too_far_away"
+                    : "demo_area_unloaded_twice_tells_its_owner_twice";
         }
 
         @Override
         public String claim() {
-            return "Its area unloaded behind its owner, the demo companion's owner is told that it cannot keep up and where it"
-                    + " waits, then once that it is too far away, and nothing when it reappears";
+            return unloads == 1
+                    ? "Its area unloaded behind its owner, the demo companion's owner is told that it cannot keep up and where it"
+                            + " waits, then once that it is too far away, and nothing when it reappears"
+                    : "Its area unloaded behind its owner twice, the demo companion's owner is told twice, once each time, that it"
+                            + " cannot keep up and where it waits, then that it is too far away";
         }
 
         @Override
         public int timeoutTicks() {
-            return GONE_AT + UNLOAD_WITHIN + BACK_AFTER + WATCH_AFTER_BACK + 40;
+            return unloads * (GONE_AT + UNLOAD_WITHIN + BACK_AFTER + AGAIN_AFTER + WATCH_AFTER_BACK) + 40;
         }
 
         @Override
@@ -344,42 +357,50 @@ final class DeathAndReturnChecks {
 
         @Override
         Outcome observe(Arena arena, int tick, List<String> fresh) {
-            if (tick == GONE_AT) {
+            if (tick == goneAt) {
                 owner.moveTo(arena.at(200, 0, 90.0F));
                 area.letGo();
             }
-            if (unloadedAt < 0 && fresh.stream().anyMatch(line -> line.startsWith("unloaded with its chunk"))) {
-                unloadedAt = tick;
-                toldOnUnload = List.copyOf(owner.told());
+            if (fresh.stream().anyMatch(line -> line.startsWith(UNLOADED))) {
+                unloadedAt.add(tick);
+                toldOnUnload.add(List.copyOf(owner.told()));
+                backAt = tick + BACK_AFTER;
             }
-            if (unloadedAt < 0) {
-                return tick > GONE_AT + UNLOAD_WITHIN ? finish(Outcome.fail(Checks.fmt("not unloaded %d ticks after the chunk was let"
-                        + " go; owner told: %s; log: %s", UNLOAD_WITHIN, owner.told(), log()))) : null;
+            if (unloadedAt.size() < unloads && tick > goneAt + UNLOAD_WITHIN) {
+                return finish(Outcome.fail(Checks.fmt("not unloaded %d ticks after the chunk was let go on tick %d; owner told: %s;"
+                        + " log: %s", UNLOAD_WITHIN, goneAt, owner.told(), log())));
             }
-            if (tick == unloadedAt + BACK_AFTER) {
+            if (tick == backAt) {
                 owner.moveTo(place);
                 area.hold();
             }
-            if (reappearedAt < 0 && tick > unloadedAt && fresh.contains("body spawned")) {
-                reappearedAt = tick;
+            if (!unloadedAt.isEmpty() && tick > unloadedAt.getLast() && fresh.contains("body spawned")) {
+                if (unloadedAt.size() < unloads) {
+                    goneAt = tick + AGAIN_AFTER;
+                } else {
+                    verdictAt = tick + WATCH_AFTER_BACK;
+                }
             }
-            if (reappearedAt < 0 || tick < reappearedAt + WATCH_AFTER_BACK) {
+            if (tick != verdictAt) {
                 return null;
             }
-            String waits = Checks.fmt("Ranger cannot keep up with you. It waits at %s.", waitedAt());
-            List<String> expected = List.of(waits, "Ranger is too far away");
-            String detail = Checks.fmt("chunk let go at tick %d, its body gone with it at tick %d, owner told then: %s; loaded again"
-                            + " at tick %d, reappeared at tick %d; owner told in all: %s; log: %s", GONE_AT, unloadedAt, toldOnUnload,
-                    unloadedAt + BACK_AFTER, reappearedAt, owner.told(), log());
-            boolean once = timesSaid("unloaded with its chunk") == 1 && timesSaid("body spawned") == 2;
-            return finish(verdict(once && toldOnUnload.equals(expected) && owner.told().equals(expected), detail));
+            List<String> expected = new ArrayList<>();
+            boolean toldOnEachTick = true;
+            for (int each = 0; each < unloads; each++) {
+                expected.add(Checks.fmt("Ranger cannot keep up with you. It waits at %s.", waitedAt().get(each)));
+                expected.add("Ranger is too far away");
+                toldOnEachTick &= toldOnUnload.get(each).equals(expected);
+            }
+            String detail = Checks.fmt("bodies gone with the chunk at ticks %s, owner told by then: %s; owner told in all: %s; log: %s",
+                    unloadedAt, toldOnUnload, owner.told(), log());
+            boolean counted = timesSaid("unloaded with its chunk") == unloads && timesSaid("body spawned") == unloads + 1;
+            return finish(verdict(counted && toldOnEachTick && owner.told().equals(expected), detail));
         }
 
-        /** Where the log says it waits, as whole blocks: "x y z". */
-        private String waitedAt() {
-            String prefix = "unloaded with its chunk: waits at ";
-            return said.stream().filter(line -> line.startsWith(prefix)).findFirst()
-                    .map(line -> line.substring(prefix.length(), line.indexOf(" until"))).orElse("nowhere");
+        /** Where the log says it waited each time its body went with the chunk, as whole blocks: "x y z". */
+        private List<String> waitedAt() {
+            return said.stream().filter(line -> line.startsWith(UNLOADED))
+                    .map(line -> line.substring(UNLOADED.length(), line.indexOf(" until"))).toList();
         }
 
         private Outcome finish(Outcome outcome) {
