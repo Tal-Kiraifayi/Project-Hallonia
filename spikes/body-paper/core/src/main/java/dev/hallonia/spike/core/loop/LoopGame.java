@@ -2,6 +2,7 @@ package dev.hallonia.spike.core.loop;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Future;
@@ -9,8 +10,10 @@ import java.util.concurrent.Future;
 /**
  * The one interface through which the loop's core reaches the game (Epic 0 design, "What the one interface carries";
  * NeoForge postponed features, rule 2). It speaks only the loop contract's terms. S0.2.1 gives it what waiting needs;
- * later stories add to it. The game, for its part, tells the core when a companion is made or ends by calling
- * {@link Loop#companionMade} and {@link Loop#companionEnded}.
+ * later stories add to it: S0.2.2 adds applying an order and telling the owner a line that is not an order's own. The
+ * game, for its part, tells the core when a companion is made or ends ({@link Loop#companionMade},
+ * {@link Loop#companionEnded}), when its owner asks ({@link Loop#request}) and when an order the owner typed raised the
+ * version ({@link Loop#typedOrderRaisedVersion}).
  */
 public interface LoopGame {
     /**
@@ -26,8 +29,25 @@ public interface LoopGame {
      */
     Optional<Snapshot> snapshot(String companionKey);
 
+    /**
+     * Applies an order to this companion through the typed command's entry point (loop contract, section 3): its
+     * arguments are checked there ({@code refused_bad_argument}), then whether the companion has arrived
+     * ({@code refused_not_arrived}), then the word does what the typed word does. For the AI's order a refusal tells the
+     * owner nothing (contract N8). {@code NO_CHANGE} meets the same two checks and applies nothing. Call only on the main
+     * server thread (G-08).
+     *
+     * @param arguments the word's own arguments, as the AI gave them
+     */
+    OrderResult applyOrder(String companionKey, OrderWord word, Map<String, Object> arguments);
+
+    /** Tells this companion's owner a line that is not an order's own, and returns it as told. Main server thread only. */
+    String tellOwner(String companionKey, OwnerLine line);
+
     /** Hands work to the main server thread (G-08); the future holds its result. */
     <T> Future<T> onMainThread(Callable<T> work);
+
+    /** True if the calling thread is the main server thread (G-08). Any thread may ask. */
+    boolean isMainServerThread();
 
     /** The server's time, in UTC, to the millisecond. */
     Instant now();

@@ -1,13 +1,48 @@
 package dev.hallonia.spike.core.loop;
 
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+
 /**
- * What the loop keeps for one companion while it exists: its id for this server run, its version (E-05) and its queue.
+ * What the loop keeps for one companion while it exists: its id for this server run, its version (E-05), its queue and
+ * the events delivered to it.
  * A {@code /companion fresh} companion of the same owner is a new one, with a new id and its version back at 0.
  */
 final class TrackedCompanion {
+    /** An event a wait call returned: the version it was delivered with, its kind, and whether an order came for it. */
+    static final class Delivered {
+        private final long version;
+        private final EventKind kind;
+        private boolean answered;
+
+        private Delivered(long version, EventKind kind) {
+            this.version = version;
+            this.kind = kind;
+        }
+
+        long version() {
+            return version;
+        }
+
+        EventKind kind() {
+            return kind;
+        }
+
+        /** True once an order for it was received: open point d counts every one, a refused one included. */
+        boolean answered() {
+            return answered;
+        }
+
+        void markAnswered() {
+            answered = true;
+        }
+    }
+
     private final String key;
     private final String id;
     private final EventQueue queue;
+    private final Map<String, Delivered> delivered = new HashMap<>();
     private long version;
     private long eventsMade;
 
@@ -35,6 +70,19 @@ final class TrackedCompanion {
 
     void raiseVersion() {
         version++;
+    }
+
+    /** A wait call returned this event, as it was then: the AI may answer it with one order (contract, section 6). */
+    void noteDelivered(QueuedEvent event) {
+        delivered.put(event.id(), new Delivered(event.version(), event.kind()));
+    }
+
+    /**
+     * The event delivered to this companion under this id, or empty: {@code refused_unknown_event}. A companion keeps
+     * what it was delivered while it exists: at a request every 2 to 3 minutes, a few dozen ids an hour.
+     */
+    Optional<Delivered> delivered(String eventId) {
+        return Optional.ofNullable(eventId == null ? null : delivered.get(eventId));
     }
 
     /** {@code <companion id>-<event serial>}: unique in the server run and bound to this companion (contract, section 6). */

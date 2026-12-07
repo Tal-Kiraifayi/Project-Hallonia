@@ -1,8 +1,12 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.loop.AskRule;
 import dev.hallonia.spike.core.loop.Loop;
 import dev.hallonia.spike.core.loop.LoopGame;
 import dev.hallonia.spike.core.loop.LoopSettings;
+import dev.hallonia.spike.core.loop.OrderResult;
+import dev.hallonia.spike.core.loop.OrderWord;
+import dev.hallonia.spike.core.loop.OwnerLine;
 import dev.hallonia.spike.core.loop.Snapshot;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -52,6 +56,42 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
         companions.remove(ownerId.toString());
     }
 
+    @Override
+    public AskRule.Answer ask(UUID ownerId, String typedWords, boolean arrived) {
+        return loop.request(ownerId.toString(), typedWords, arrived);
+    }
+
+    @Override
+    public void typedOrderApplied(UUID ownerId) {
+        loop.typedOrderRaisedVersion(ownerId.toString());
+    }
+
+    /**
+     * @platform.paper ai-loop-orders: The AI's order is applied to the demo companion through CompanionOrders, the entry
+     *     point the typed /companion command reaches, on the main server thread the scheduler hands it to. Tested headless
+     *     (loop_ai_order_same_as_typed and the other loop_ai_order checks).
+     */
+    @Override
+    public OrderResult applyOrder(String companionKey, OrderWord word, Map<String, Object> arguments) {
+        return CompanionOrders.apply(known(companionKey).companion(), word, arguments, CompanionOrders.WhenRefused.AI_ORDER);
+    }
+
+    @Override
+    public String tellOwner(String companionKey, OwnerLine line) {
+        String text = line.text(DemoCompanion.NAME);
+        known(companionKey).companion().tellOwner(text);
+        return text;
+    }
+
+    /** The loop asks only of a candidate it has just found here, on the main server thread, which alone changes the map. */
+    private Known known(String companionKey) {
+        Known known = companions.get(companionKey);
+        if (known == null) {
+            throw new IllegalStateException("the loop asked about a companion the game does not know: " + companionKey);
+        }
+        return known;
+    }
+
     /** A companion exists only while its owner is online (the demo ends it on quit), so every known one is online. */
     @Override
     public List<String> candidates() {
@@ -76,6 +116,16 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
     @Override
     public <T> Future<T> onMainThread(Callable<T> work) {
         return Bukkit.getScheduler().callSyncMethod(plugin, work);
+    }
+
+    /**
+     * @platform.paper main-thread-guard: Bukkit.isPrimaryThread() says whether the calling thread is the server's main
+     *     thread; the core asks it before an order of the AI's reaches the entry point (S0.2.2, criterion 9). Unit-tested
+     *     on a fake (LoopOrderTest); every passing give_order in the headless checks went through it.
+     */
+    @Override
+    public boolean isMainServerThread() {
+        return Bukkit.isPrimaryThread();
     }
 
     @Override

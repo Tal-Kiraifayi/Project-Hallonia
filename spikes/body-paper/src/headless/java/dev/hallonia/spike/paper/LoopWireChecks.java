@@ -30,7 +30,7 @@ import org.bukkit.inventory.ItemStack;
 final class LoopWireChecks {
     /** The repository's tool list file, passed to the server by the Gradle task; never the copy in the plugin jar. */
     static final String TOOL_FILE_PROPERTY = "hallonia.loopTools";
-    private static final Set<String> SERVED_TOOLS = Set.of("wait_for_event", "get_status");
+    private static final Set<String> SERVED_TOOLS = Set.of("wait_for_event", "give_order", "get_status");
 
     private LoopWireChecks() {
     }
@@ -50,7 +50,7 @@ final class LoopWireChecks {
 
         @Override
         public String claim() {
-            return "tools/list over HTTP serves wait_for_event and get_status word for word as ai/loop-tools.json in the "
+            return "tools/list over HTTP serves wait_for_event, give_order and get_status word for word as ai/loop-tools.json in the "
                     + "repository has them, in the file's order";
         }
 

@@ -63,6 +63,12 @@ final class LoopHttp {
         return "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"" + tool + "\",\"arguments\":{}}}";
     }
 
+    /** A {@code tools/call} with these arguments, as an app writes it. */
+    static String toolCall(String tool, Map<String, ?> arguments) {
+        return JSON.write(Map.of("jsonrpc", "2.0", "id", 1L, "method", "tools/call",
+                "params", Map.of("name", tool, "arguments", arguments)));
+    }
+
     static String ping() {
         return "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"ping\"}";
     }

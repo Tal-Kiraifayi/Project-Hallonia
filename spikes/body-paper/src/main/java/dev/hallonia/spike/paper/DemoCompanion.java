@@ -1,11 +1,13 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Hunger;
+import dev.hallonia.spike.core.loop.Effect;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import org.bukkit.Location;
 import org.bukkit.Tag;
 import org.bukkit.block.Block;
@@ -36,7 +38,8 @@ final class DemoCompanion {
 
     static final String NAME = "Ranger";
 
-    private final Owner owner;
+    /** Every part of the companion tells its owner through this, so an order can give the lines it caused. */
+    private final RecordingOwner owner;
     private final Consumer<String> events;
     private final CompanionPack pack = new CompanionPack(NAME);
     private final Hunger hunger = new Hunger();
@@ -73,16 +76,16 @@ final class DemoCompanion {
     }
 
     private DemoCompanion(Owner owner, Consumer<String> events, Consumer<Arrival> firstPlace) {
-        this.owner = owner;
+        this.owner = new RecordingOwner(owner);
         this.events = events;
-        this.hungerUpkeep = new HungerUpkeep(hunger, this::say, owner::tell);
-        this.fight = new Fight(owner, hunger, this::say);
+        this.hungerUpkeep = new HungerUpkeep(hunger, this::say, this.owner::tell);
+        this.fight = new Fight(this.owner, hunger, this::say);
         this.healthWatch = new HealthWatch(this::say, hungerUpkeep);
-        this.posture = new Posture(owner, sleep, this::say);
-        this.arrival = new Arrival(owner, this::say);
-        this.noWay = new NoWayNotice(owner, this::say);
-        this.respawn = new Respawn(owner, hunger, this::say, this::letGo, this::spawnBody);
-        this.work = new Workload(owner, this::say);
+        this.posture = new Posture(this.owner, sleep, this::say);
+        this.arrival = new Arrival(this.owner, this::say);
+        this.noWay = new NoWayNotice(this.owner, this::say);
+        this.respawn = new Respawn(this.owner, hunger, this::say, this::letGo, this::spawnBody);
+        this.work = new Workload(this.owner, this::say);
         pack.giveIronKit();
         pack.giveRations();
         firstPlace.accept(arrival);
@@ -138,12 +141,16 @@ final class DemoCompanion {
 
     /**
      * Follow or hold, obeyed at once: the owner has said what they want now. An errand in hand is set aside on
-     * the backlog as it is ({@link Workload}), and nothing waiting is taken up again until the owner says so.
+     * the backlog as it is ({@link Workload}), and nothing waiting is taken up again until the owner says so. Returns
+     * what it did to the work in hand, or empty if the triage table did not weigh it; its owner is told nothing here
+     * ({@link CompanionOrders} says who is told what).
      */
-    void order(Order newOrder) {
-        if (work.obey(newOrder.word(), worker)) {
+    Optional<List<Effect>> order(Order newOrder) {
+        Optional<List<Effect>> obeyed = work.obey(newOrder.word(), worker);
+        if (obeyed.isPresent()) {
             order = newOrder;
         }
+        return obeyed;
     }
 
     /**
@@ -151,6 +158,19 @@ final class DemoCompanion {
      * it did not take the errand on; its owner has been told why.
      */
     boolean start(Errand newErrand) {
+        Optional<WorkOutcome> weighed = weigh(newErrand);
+        if (weighed.isEmpty()) {
+            tellOwner(TriageLines.cannotWeigh(newErrand.orderWord()));
+        }
+        return weighed.map(WorkOutcome::carriedOut).orElse(false);
+    }
+
+    /**
+     * As {@link #start}, with what came of it in the loop contract's words (section 3): started, started after the unit
+     * in hand, or refused with the backlog full, and what it did to the work in hand. Empty if the triage table did not
+     * weigh it; its owner is told nothing here ({@link CompanionOrders} says who is told what).
+     */
+    Optional<WorkOutcome> weigh(Errand newErrand) {
         return work.schedule(newErrand, worker);
     }
 
@@ -188,14 +208,24 @@ final class DemoCompanion {
         work.tellBacklog();
     }
 
-    /** {@code /companion resume}. */
-    void resume() {
-        work.resume(worker);
+    /** {@code /companion resume}, with what came of it in the loop contract's words (section 3). */
+    WorkOutcome resume() {
+        return work.resume(worker);
     }
 
-    /** {@code /companion drop}. */
-    void dropBacklog() {
-        work.drop();
+    /** A chat line for its owner that no part of it says on its own: an order's line, or the loop's. */
+    void tellOwner(String line) {
+        owner.tell(line);
+    }
+
+    /** Runs the work, and gives the lines its owner was told meanwhile, in the order sent. */
+    <T> RecordingOwner.Recorded<T> recordingWhatTheOwnerIsTold(Supplier<T> work) {
+        return owner.recording(work);
+    }
+
+    /** {@code /companion drop}. True if at least one waiting job was forgotten. */
+    boolean dropBacklog() {
+        return work.drop();
     }
 
     void skin(ResolvableProfile newSkin) {
@@ -232,19 +262,21 @@ final class DemoCompanion {
     /**
      * At its owner's word: brought beside them at once, if there is ground there to stand on. The one way, with
      * {@code /companion fresh}, that it is put beside them (owner, 2026-12-05: "Only on /companion come"). With
-     * no body, its last one unloaded with a chunk far off, a body is made beside them.
+     * no body, its last one unloaded with a chunk far off, a body is made beside them. True if it was brought; false,
+     * and nothing done, with no ground there, or when its body could not be moved (it is dead, in its return). Only a
+     * companion brought counts as taken on (loop contract, section 6).
      */
-    void comeToOwner() {
+    boolean comeToOwner() {
         Location place = arrival.placeNow();
         if (place == null) {
-            return;
+            return false;
         }
         if (body == null) {
             stoodWhenUnloaded = null;
             spawnBodyAt(place);
-        } else {
-            moveTo(place);
+            return true;
         }
+        return moveTo(place);
     }
 
     /** The companion is gone: its owner left, it was made fresh, or the plugin stopped. Its work goes with it. */
@@ -355,12 +387,13 @@ final class DemoCompanion {
         }
     }
 
-    /** Brought to a standing place beside its owner; with none, it stays where it is. */
-    private void moveTo(Location place) {
-        if (place != null) {
-            steering.putAt(place);
-            hungerUpkeep.forgetMovement();
+    /** Brought to a standing place beside its owner; with none, or a body that cannot be moved, it stays. True if moved. */
+    private boolean moveTo(Location place) {
+        if (place == null || !steering.putAt(place)) {
+            return false;
         }
+        hungerUpkeep.forgetMovement();
+        return true;
     }
 
     private void say(String event) {

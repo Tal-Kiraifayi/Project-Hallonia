@@ -14,6 +14,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 
 /**
  * A game for the unit tests (xUnit: a fake): candidates set by the test, a clock it moves, a main thread it can stall.
@@ -46,6 +47,47 @@ final class FakeGame implements LoopGame {
     volatile boolean cancelsWork;
     /** True: handing work over interrupts the thread that hands it, as the listener stopping would. */
     volatile boolean interruptsTheCaller;
+    /** Each order the game was asked to apply, in the order asked. */
+    final List<Applied> applied = new CopyOnWriteArrayList<>();
+    /** What the game's entry point answers for each word; by default, a passing order with no effect and no line. */
+    volatile Function<OrderWord, OrderResult> entryPoint = FakeGame::passing;
+    /** The lines told to an owner that are not an order's own, in the order told. */
+    final List<String> told = new CopyOnWriteArrayList<>();
+    /** Companions the game knows no longer, though the loop still does: a snapshot of one is empty. */
+    final Set<String> noSnapshotOf = ConcurrentHashMap.newKeySet();
+    /** What the game does just before each snapshot it takes, for as long as it is set. */
+    volatile Runnable beforeEachSnapshot;
+    /** True: work handed over runs, but not on the main server thread, as a broken hand-off would run it. */
+    volatile boolean handOffRunsOffTheMainThread;
+    /** True on a thread while it runs work handed over: that is this fake's main server thread. */
+    private final ThreadLocal<Boolean> runningHandedWork = ThreadLocal.withInitial(() -> false);
+
+    /** An order the game applied: the companion, word and arguments, and the thread it was applied on. */
+    record Applied(String key, OrderWord word, Map<String, Object> arguments, String thread) {
+    }
+
+    static OrderResult passing(OrderWord word) {
+        Outcome outcome = switch (word) {
+            case FOLLOW, HOLD -> Outcome.DONE;
+            case GATHER -> Outcome.STARTED;
+            case RESUME -> Outcome.RESUMED;
+            case NO_CHANGE -> Outcome.NO_CHANGE;
+        };
+        return new OrderResult(outcome, List.of(), List.of());
+    }
+
+    @Override
+    public OrderResult applyOrder(String companionKey, OrderWord word, Map<String, Object> arguments) {
+        applied.add(new Applied(companionKey, word, arguments, Thread.currentThread().getName()));
+        return entryPoint.apply(word);
+    }
+
+    @Override
+    public String tellOwner(String companionKey, OwnerLine line) {
+        String text = line.text("Ranger");
+        told.add(text);
+        return text;
+    }
 
     @Override
     public List<String> candidates() {
@@ -57,6 +99,13 @@ final class FakeGame implements LoopGame {
     public Optional<Snapshot> snapshot(String companionKey) {
         if (endedKeys.contains(companionKey)) {
             throw new IllegalStateException("asked for a snapshot of an ended companion");
+        }
+        Runnable before = beforeEachSnapshot;
+        if (before != null) {
+            before.run();
+        }
+        if (noSnapshotOf.contains(companionKey)) {
+            return Optional.empty();
         }
         return Optional.of(snapshotNumbered(snapshotsTaken.incrementAndGet()));
     }
@@ -76,6 +125,14 @@ final class FakeGame implements LoopGame {
             cancelled.cancel(false);
             return cancelled;
         }
+        Callable<T> asTheMainThread = () -> {
+            runningHandedWork.set(true);
+            try {
+                return work.call();
+            } finally {
+                runningHandedWork.set(false);
+            }
+        };
         Runnable meanwhile = whileTheNextHandOffWaits.getAndSet(null);
         if (meanwhile != null) {
             meanwhile.run();
@@ -89,16 +146,21 @@ final class FakeGame implements LoopGame {
                 if (first != null) {
                     first.run();
                 }
-                return work.call();
+                return asTheMainThread.call();
             });
         }
-        FutureTask<T> task = new FutureTask<>(work);
+        FutureTask<T> task = new FutureTask<>(asTheMainThread);
         task.run();
         Runnable after = afterEveryHandOff;
         if (after != null) {
             after.run();
         }
         return task;
+    }
+
+    @Override
+    public boolean isMainServerThread() {
+        return runningHandedWork.get() && !handOffRunsOffTheMainThread;
     }
 
     @Override

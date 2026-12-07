@@ -49,10 +49,12 @@ final class RequestScreens implements Listener {
     }
 
     private final Plugin plugin;
+    private final LoopCompanions loop;
     private final Map<UUID, Screen> open = new HashMap<>();
 
-    RequestScreens(Plugin plugin) {
+    RequestScreens(Plugin plugin, LoopCompanions loop) {
         this.plugin = plugin;
+        this.loop = loop;
     }
 
     void open(Player player, DemoCompanion companion) {
@@ -106,9 +108,14 @@ final class RequestScreens implements Listener {
         }
     }
 
-    /** A screen may not be closed from inside one of its own events, so that waits for the next tick. */
+    /**
+     * The order a line stands for: the typed {@code craft} or {@code smelt} it is ({@link Errand#orderWord}), weighed by the
+     * same triage table and noted to the AI loop by the same rule as that word typed ({@link LoopCompanions#ownerOrdered}):
+     * taken on, it raises the version and does to queued events what a typed order does (contract, section 6; N11). A
+     * screen may not be closed from inside one of its own events, so that waits for the next tick.
+     */
     private void ask(Player player, DemoCompanion companion, Errand errand) {
-        companion.start(errand);
+        loop.ownerOrdered(player.getUniqueId(), errand.orderWord(), companion.start(errand));
         Bukkit.getScheduler().runTask(plugin, () -> {
             player.closeInventory();
             if (errand instanceof SmeltErrand) {

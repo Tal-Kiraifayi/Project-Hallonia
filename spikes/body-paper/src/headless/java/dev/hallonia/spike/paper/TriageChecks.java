@@ -468,6 +468,8 @@ final class TriageChecks {
             if (tick < followAt + VERDICT_AFTER) {
                 return null;
             }
+            // The loop contract's section 3, outcome nothing_waiting, word for word.
+            String nothingWaits = "Nothing waits: Ranger has no jobs set aside.";
             String dropped = DemoCompanion.NAME + " has forgotten 1 waiting job. Nothing will finish the oak at "
                     + GatherChecks.GatherCheck.place(foot) + ", which is part cut.";
             List<String> told = owner.told();
@@ -478,7 +480,7 @@ final class TriageChecks {
             return verdict(standingAtDrop == LOGS - 1 && GatherChecks.GatherCheck.logsStanding(foot, LOGS) == LOGS - 1
                     && waitingAfterDrop == 0 && timesSaid("backlog dropped: 1 waiting") == 1
                     && timesSaid("errand taken up again") == 0 && !companion.isOnErrand()
-                    && told.equals(List.of(setAsideMidTree(foot), dropped, TriageLines.NOTHING_WAITS, TriageLines.NOTHING_WAITS)),
+                    && told.equals(List.of(setAsideMidTree(foot), dropped, nothingWaits, nothingWaits)),
                     detail);
         }
     }
