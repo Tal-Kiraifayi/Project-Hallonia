@@ -641,8 +641,8 @@ final class GatherChecks {
     }
 
     /**
-     * With its pack full it stops and tells its owner (E-06, row 7; the player heuristics for a full pack), so it
-     * judges the room for another log only once nothing it cut is still falling. The pack has room for exactly two
+     * With its pack full it stops and tells its owner (E-06, row 7; player heuristic K4), so it starts no log on
+     * room that a drop still falling may take. The pack has room for exactly two
      * more logs, and the 4-log tree is conjured by command in the headless arena (rule R11).
      *
      * <p>Nothing here is left to the game's dice. The check itself takes the first log's drop, on the tick it
@@ -737,8 +737,8 @@ final class GatherChecks {
     }
 
     /**
-     * With its pack full it stops and tells its owner whether or not a log still stands (E-06, row 7; the player
-     * heuristics for a full pack). The pack, filled by command, has room for exactly the two logs of a 2-log oak
+     * With its pack full it stops and tells its owner whether or not a log still stands (E-06, row 7; player
+     * heuristic K4). The pack, filled by command, has room for exactly the two logs of a 2-log oak
      * conjured by command in the headless arena, and none for a sapling: the log that fills the pack is the tree's
      * last, and no sapling it could plant fits. Nothing is left to the game's dice: each log's drop lands within
      * walking reach of the stump once the tree is down, and the stop comes before any leaf is broken.

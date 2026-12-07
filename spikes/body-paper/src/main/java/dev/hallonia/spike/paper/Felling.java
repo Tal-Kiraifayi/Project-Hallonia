@@ -12,6 +12,10 @@ import org.bukkit.inventory.ItemStack;
  * sapling to replant; then, with no leaf left in reach, it waits at the stump for the leaves higher up to
  * decay, fetching what falls, until it holds a sapling or a minute has gone; then the tree is done.
  *
+ * <p>With its pack full it stops, whether or not a log still stands, as soon as the next thing to do needs room
+ * it does not have: a log to cut, a log lying at the tree to fetch, or the sapling it would plant. It does not
+ * trim leaves or wait for a sapling it cannot carry (E-06, row 7; player heuristic K4).
+ *
  * <p>The minute is counted only while it waits at the stump: not while it fetches a drop, and not while a
  * fight or a meal has paused the errand.
  */
