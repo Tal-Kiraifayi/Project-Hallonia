@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import java.util.List;
+import java.util.Set;
 import org.bukkit.Material;
 import org.bukkit.entity.Blaze;
 import org.bukkit.entity.Breeze;
@@ -25,6 +26,10 @@ import org.bukkit.entity.Warden;
 import org.bukkit.entity.Witch;
 import org.bukkit.entity.Zombie;
 import org.bukkit.entity.memory.MemoryKey;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.HandlerList;
+import org.bukkit.event.Listener;
+import org.bukkit.event.entity.ProjectileLaunchEvent;
 import org.bukkit.inventory.ItemStack;
 
 /** Checks that prove how a mob picks a mannequin as its target: no help, a goal, setTarget, memory and anger. */
@@ -97,7 +102,20 @@ final class TargetingChecks {
         }
     }
 
-    private static final class HuntGoal implements Check {
+    /**
+     * A mob with the hunt goal attacks the mannequin. For a mob that hits in melee the attack is the damage. A mob that
+     * shoots or throws attacks when it launches its projectile at its target, and a vex when it charges at its target;
+     * whether that lands is the game's aim, so the attack itself passes, as does damage, whichever comes first. The check
+     * still watches to the end for damage and says whether and when it came.
+     *
+     * @platform.paper attack-seen: ProjectileLaunchEvent with the mob as shooter, for an arrow, a crossbow bolt, a small
+     *     fireball and a thrown potion; Vex#isCharging for a vex's charge. Tested.
+     * @platform.neoforge attack-seen: EntityJoinLevelEvent for a projectile whose owner is the mob; the game's
+     *     Vex#isCharging. Not built.
+     */
+    private static final class HuntGoal implements Check, Listener {
+        /** The mobs whose attack is a projectile, launched at their target. */
+        private static final Set<Class<? extends Mob>> SHOOTERS = Set.of(Skeleton.class, Pillager.class, Blaze.class, Witch.class);
         private final String id;
         private final Class<? extends Mob> type;
         private final int distance;
@@ -105,6 +123,10 @@ final class TargetingChecks {
         private Mannequin mannequin;
         private Mob mob;
         private int acquiredAt = -1;
+        private int tick;
+        private int firstAttackAt = -1;
+        private String firstAttack;
+        private boolean listening;
 
         HuntGoal(String id, Class<? extends Mob> type, int distance, Material weapon) {
             this.id = id;
@@ -140,23 +162,73 @@ final class TargetingChecks {
                 mob.getEquipment().setItemInMainHand(new ItemStack(weapon));
             }
             HuntCompanionGoal.attachTo(mob);
+            if (SHOOTERS.contains(type)) {
+                Checks.listen(this);
+                listening = true;
+            }
+        }
+
+        /** The game fires this as the projectile enters the world, in the middle of a server tick. */
+        @EventHandler
+        public void onLaunch(ProjectileLaunchEvent event) {
+            if (firstAttackAt < 0 && mob.equals(event.getEntity().getShooter()) && mannequin.equals(mob.getTarget())) {
+                attacked(event.getEntity().getType().getKey().getKey() + " launched at it");
+            }
+        }
+
+        private void attacked(String how) {
+            firstAttackAt = tick;
+            firstAttack = how;
         }
 
         @Override
         public Outcome tick(Arena arena, int tick) {
+            this.tick = tick;
+            try {
+                Outcome outcome = watch();
+                if (outcome != null) {
+                    stopListening();
+                }
+                return outcome;
+            } catch (RuntimeException | Error e) {
+                stopListening();
+                throw e;
+            }
+        }
+
+        private Outcome watch() {
             if (acquiredAt < 0 && mannequin.equals(mob.getTarget())) {
                 acquiredAt = tick;
             }
+            if (firstAttackAt < 0 && mob instanceof Vex vex && vex.isCharging() && mannequin.equals(vex.getTarget())) {
+                attacked("charged at it");
+            }
             if (Checks.isHurt(mannequin)) {
-                return Outcome.pass(Checks.fmt("targeted at tick %d, first damage at tick %d, mannequin health %.1f",
-                        acquiredAt, tick, mannequin.getHealth()));
+                if (firstAttackAt < 0) {
+                    return Outcome.pass(Checks.fmt("targeted at tick %d, first damage at tick %d, mannequin health %.1f",
+                            acquiredAt, tick, mannequin.getHealth()));
+                }
+                return Outcome.pass(Checks.fmt("targeted at tick %d, first attack at tick %d (%s), first damage at tick %d, "
+                        + "mannequin health %.1f", acquiredAt, firstAttackAt, firstAttack, tick, mannequin.getHealth()));
             }
             return null;
         }
 
         @Override
         public Outcome onTimeout(Arena arena) {
+            stopListening();
+            if (firstAttackAt >= 0) {
+                return Outcome.pass(Checks.fmt("targeted at tick %d, first attack at tick %d (%s), no damage in %d ticks: "
+                        + "every attack missed", acquiredAt, firstAttackAt, firstAttack, timeoutTicks()));
+            }
             return Outcome.fail(acquiredAt < 0 ? "never targeted" : "targeted at tick " + acquiredAt + " but no damage");
+        }
+
+        private void stopListening() {
+            if (listening) {
+                HandlerList.unregisterAll(this);
+                listening = false;
+            }
         }
     }
 
