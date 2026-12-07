@@ -550,8 +550,22 @@ final class AiOrderChecks {
         @Override
         @SuppressWarnings("unchecked")
         void play() throws Exception {
+            CompletableFuture<Map<String, Object>> waiting = callInTheBackground("wait_for_event");
+            untilAWaitIsOpen();
             int heard = heardCount(owner);
-            Map<String, Object> event = askedWhileWaiting(owner, "", "stay", "here", "while", "I", "look", "around", "");
+            onMain(() -> owner.type("ask"));
+            // Contract N9: no words, the usage line in the form the other commands use, and no event.
+            expectEqual(List.of("/companion ask <words>"), heardSince(owner, heard), "lines for /companion ask with no words");
+            expectEqual(0, onMain(() -> own.loop().loop().queued(owner.key()).size()), "events queued for no words");
+            expect(!waiting.isDone(), "the open wait call was answered after /companion ask with no words");
+            heard = heardCount(owner);
+            onMain(() -> owner.type("ask", "", "stay", "here", "while", "I", "look", "around", ""));
+            Map<String, Object> answered = waiting.get(10, TimeUnit.SECONDS);
+            if (!(answered.get("event") instanceof Map<?, ?> found)) {
+                throw new IllegalStateException("the wait call answered " + answered + " to a request");
+            }
+            Map<String, Object> event = (Map<String, Object>) found;
+            seen.add("no words: the usage line, nothing queued, the wait call still open");
             expectEqual("request", event.get("kind"), "kind");
             expectEqual(Map.of("text", "stay here while I look around", "from", "owner", "cut", false), event.get("words"), "words");
             expectEqual(0L, event.get("version"), "version");
