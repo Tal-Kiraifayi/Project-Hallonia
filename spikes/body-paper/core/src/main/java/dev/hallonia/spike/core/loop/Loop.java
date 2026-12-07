@@ -234,7 +234,9 @@ public final class Loop {
      * <p>Criterion 9 (G-08) is held here as a guard, before anything is read or marked: off the main server thread the
      * order is not applied and the call fails with an exception that names the rule. An exception, not a refusal code,
      * because it is a fault of the hand-off, not an answer the contract gives the AI: the listener logs the failed call,
-     * and the AI gets an error, never an outcome that looks like a decision. The event is not used up.
+     * and the AI gets an error, never an outcome that looks like a decision. The event is not used up. The guard covers
+     * the AI's path only: an order the owner types reaches the entry point from the game's own command, which the
+     * platform always runs on the main server thread, so it never comes through here.
      */
     private Map<String, Object> orderOnTheMainThread(GiveOrderCall call) {
         if (!game.isMainServerThread()) {
