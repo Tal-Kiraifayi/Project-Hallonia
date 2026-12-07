@@ -15,7 +15,8 @@ import org.bukkit.inventory.ItemStack;
  * Fetching what fell at a tree: the logs before anything else, then the nearest. The companion walks over a
  * drop to pick it up. A drop that came to rest on a leaf is brought down the way a leaf in its path is: it
  * breaks the leaf under it. It keeps at one drop until it has it or gives it up: a drop it has made no headway
- * towards for 4 seconds is left, that one drop only. It waits for what is still falling.
+ * towards for 4 seconds is left, that one drop only. It waits for what is still falling, up to 2 seconds at a
+ * time; a drop still in the air above walking height after that is left as one it could not get to.
  */
 final class TreeDrops {
     private static final double PICKUP_DISTANCE = 0.5;
@@ -79,9 +80,32 @@ final class TreeDrops {
                 .sum();
     }
 
-    /** True while something that dropped is still on its way down and it has not waited too long for it. */
+    /**
+     * True while something that dropped is still on its way down and it has waited less than {@link #FALL_BUDGET}
+     * ticks for it. When the wait runs out, a drop still in the air above walking height is one it cannot get to: it
+     * gives it up, says so, and returns true once more, so that the next choice, the room for a log among them, is
+     * made without it. A drop still falling at walking height is left to the fetching. The wait starts again once
+     * nothing is falling.
+     */
     boolean waitForFalling(Worker worker, Tree tree) {
-        return dropsAreFalling(worker, tree) && waitedForDrops++ < FALL_BUDGET;
+        Collection<Item> falling = falling(worker, tree);
+        if (falling.isEmpty()) {
+            waitedForDrops = 0;
+            return false;
+        }
+        if (waitedForDrops++ < FALL_BUDGET) {
+            return true;
+        }
+        Set<UUID> walkable = drops.walkableNear(worker, tree.standPoint()).stream()
+                .map(Item::getUniqueId)
+                .collect(Collectors.toSet());
+        List<Item> outOfReach = falling.stream().filter(item -> !walkable.contains(item.getUniqueId())).toList();
+        if (outOfReach.isEmpty()) {
+            return false;
+        }
+        outOfReach.forEach(drop -> giveUpOn(worker, drop));
+        waitedForDrops = 0;
+        return true;
     }
 
     /** True if something lies at walking height, or rests on a leaf it can break from here. */
@@ -162,11 +186,6 @@ final class TreeDrops {
                 .min(Comparator.comparingDouble(item -> item.getLocation().distanceSquared(here)))
                 .map(TreeDrops::perchOf)
                 .orElse(null);
-    }
-
-    /** True while something that dropped near the trunk, and that it has not given up on, is still on its way down. */
-    private boolean dropsAreFalling(Worker worker, Tree tree) {
-        return !falling(worker, tree).isEmpty();
     }
 
     /** What dropped near the trunk, that it has not given up on, and that is still on its way down. */
