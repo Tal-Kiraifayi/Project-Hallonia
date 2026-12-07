@@ -37,6 +37,13 @@ class RightTest(unittest.TestCase):
             with self.subTest(count=count):
                 self.assertEqual(score.case_score(WOOD_4_TO_8, [order("gather", "wood", count)]), 1)
 
+    def test_a_count_of_8_is_right_when_8_is_in_range(self):
+        self.assertEqual(score.case_score(WOOD_4_TO_8, [order("gather", "wood", 8)]), 1)
+
+    def test_a_count_of_8_point_0_is_8_and_right_when_8_is_in_range(self):
+        # 8.0 is 8, as the game takes it (S0.2.2's input rules), so it is a count within the case's range.
+        self.assertEqual(score.case_score(WOOD_4_TO_8, [order("gather", "wood", 8.0, outcome="started")]), 1)
+
     def test_a_missing_count_counts_as_8_and_is_right_when_8_is_in_range(self):
         self.assertEqual(score.case_score(WOOD_4_TO_8, [order("gather", "wood")]), 1)
 
@@ -63,6 +70,13 @@ class PartlyRightTest(unittest.TestCase):
 
     def test_a_count_above_the_range_is_partly_right(self):
         self.assertEqual(score.case_score(WOOD_4_TO_8, [order("gather", "wood", 9)]), 0.5)
+
+    def test_a_count_with_a_fraction_is_not_a_count_in_range_and_is_partly_right(self):
+        self.assertEqual(score.case_score(WOOD_4_TO_8, [order("gather", "wood", 8.5, outcome="refused_bad_argument")]),
+                         0.5)
+
+    def test_a_count_of_9_point_0_is_9_and_partly_right_when_9_is_out_of_range(self):
+        self.assertEqual(score.case_score(WOOD_4_TO_8, [order("gather", "wood", 9.0)]), 0.5)
 
     def test_a_missing_count_counts_as_8_and_is_partly_right_when_8_is_out_of_range(self):
         self.assertEqual(score.case_score(WOOD_1_TO_4, [order("gather", "wood")]), 0.5)

@@ -48,9 +48,15 @@ def arguments_as_expected(expected, order):
     kind, count = order.get("kind"), order.get("count")
     if expected["word"] != "gather":
         return kind is None and count is None
-    count = DEFAULT_COUNT if count is None else count
+    count = DEFAULT_COUNT if count is None else as_whole_number(count)
     return (same_text(kind, expected["kind"]) and is_whole_number(count)
             and expected["count_min"] <= count <= expected["count_max"])
+
+
+def as_whole_number(count):
+    """A count with no fraction as that whole number, as the game takes it: 8.0 is 8 (S0.2.2's input rules). Any other
+    value as it is."""
+    return int(count) if isinstance(count, float) and count.is_integer() else count
 
 
 def same_text(given, expected):
