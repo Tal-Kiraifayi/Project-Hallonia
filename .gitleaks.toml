@@ -1,0 +1,22 @@
+# Rules for the gitleaks secret scan: its built-in rules, plus the rules below.
+# There is no allowlist, ignore file or disabled rule, on purpose: each finding is decided by a person,
+# not suppressed by this file.
+
+[extend]
+useDefault = true
+
+# A secret written as a command-line flag's value. Parts of the regex, in order:
+#   the flag starts a line or follows a space, tab or quote; one or two dashes;
+#   a name that is, or ends in, a listed word (letter case ignored); the name ends there;
+#   one separator: spaces or tabs, "=" or ":";
+#   a literal value: 8 or more non-space characters, or 8 or more characters inside single or double quotes.
+# A value (inside its quotes, if quoted) that starts with $ % < { ( or a dash is a variable, a placeholder
+# or the next flag, so it is not matched. Known limits: slash flags are not matched; a literal secret that
+# starts with a dash is missed; a secret read from a file or a variable is not this rule's business.
+# The file endings in `path` are compared without regard to letter case, as the flag's name is.
+# No keywords: gitleaks' documentation does not say its keyword check ignores letter case.
+[[rules]]
+id = "token-cli-argument"
+description = "A literal secret passed as the value of a command-line flag"
+regex = '''(?im)(?:^|[ \t"'])--?(?:[a-z0-9][a-z0-9_-]*)?(?:token|password|secret|apikey|api-key|api_key)(?:[ \t]+|=|:)(?:[^\s"'$%<{(-]\S{7,}|"[^"\r\n$%<{(-][^"\r\n]{7,}"|'[^'\r\n$%<{(-][^'\r\n]{7,}')'''
+path = '''(?i)\.(?:sh|ps1|py|bat|cmd|yml|yaml|gradle|kts)$'''
