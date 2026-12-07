@@ -32,6 +32,8 @@ repositories {
 val toolList = layout.projectDirectory.file("../../ai/loop-tools.json")
 // The evaluation set (S0.2.6), whose snapshots the adapter's tests compare with the snapshot's wire form.
 val evaluationSet = layout.projectDirectory.file("../../ai/evaluation/set.json")
+// The give_order argument cases, held once for the game and the evaluation stand-in, which the adapter's tests run.
+val orderArgumentCases = layout.projectDirectory.file("../../ai/order-argument-cases.json")
 
 evaluationDependsOn(":core")
 val coreClasses = project(":core").the<SourceSetContainer>()["main"].output
@@ -60,9 +62,12 @@ tasks.test {
     systemProperty("hallonia.loopTools", toolList.asFile.absolutePath)
     // The evaluation set, whose snapshots must be ones the game can send.
     systemProperty("hallonia.evaluationSet", evaluationSet.asFile.absolutePath)
-    // Both files are inputs, so an edit to either runs the tests again rather than leaving them up to date.
+    // The argument cases, which the game's argument checks must answer as each case expects.
+    systemProperty("hallonia.orderArgumentCases", orderArgumentCases.asFile.absolutePath)
+    // The files are inputs, so an edit to any of them runs the tests again rather than leaving them up to date.
     inputs.file(toolList)
     inputs.file(evaluationSet)
+    inputs.file(orderArgumentCases)
 }
 
 // The commit this build was made from, with "-dirty" if files were changed since. It becomes part of the
