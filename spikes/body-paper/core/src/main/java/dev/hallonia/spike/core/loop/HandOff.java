@@ -54,9 +54,9 @@ final class HandOff {
     }
 
     /**
-     * As {@link #run}, for work that changes the game: empty means it was not done and never will be. Cancelling a
-     * future does not stop work the main thread has already begun (BukkitScheduler's future, as Java's, only cancels work
-     * not yet started), so the work and the limit race for one flag: the main thread does the work only if it takes the
+     * As {@link #run}, for work that changes the game: empty means it was not done and never will be. All this needs from
+     * the platform is a future for the work handed to its main thread; cancelling that future may not stop work already
+     * begun (a Java future only cancels work not yet started), so the work and the limit race for one flag: the main thread does the work only if it takes the
      * flag first, and once the limit has run out this thread takes it, or, if the work has begun, waits for its end and
      * reports what it did. So {@code server_busy} always means nothing was applied (contract, section 6).
      */
