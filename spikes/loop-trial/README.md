@@ -25,6 +25,8 @@ Everything runs in folders made for the trial, outside any project. The user-lev
 
 6. **A server that is not running.** A project file naming a port nothing listens on; read the server's status in a headless run.
 
-7. **Time limits.** A project file naming the same server twice, once with no `timeout` and once with `"timeout": 90000`. Call `trial_wait` for 45 seconds and for 70 seconds through the first, and for 70 seconds through the second.
+7. **Time limits.** A project file naming the same server twice, once with no `timeout` and once with `"timeout": 90000`. Call `trial_wait` for 45 seconds and for 70 seconds through the first, and for 70 seconds through the second. Then a third plugin whose server entry carries `"timeout": 90000`, loaded for one run, and `trial_wait` for 70 seconds through it.
+
+The request logs the server writes stay local: `.gitignore` here keeps them out of the repository.
 
 The results are in the contract, section 7.
