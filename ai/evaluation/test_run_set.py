@@ -23,7 +23,7 @@ PROMPT = ("Start the hallonia companion loop: run the hallonia:companion-minion 
 
 def dry_run(out, *extra, model=MODEL, runs="2"):
     command = [sys.executable, str(Path(__file__).with_name("run_set.py")), "--model", model, "--runs", runs,
-               "--out", str(out), "--port", "25591", "--dry-run", *extra]
+               "--out", str(out), "--dry-run", *extra]
     return subprocess.run(command, capture_output=True, text=True)
 
 
@@ -35,6 +35,24 @@ def printed(done, what):
 
 def value_after(words, flag):
     return words[words.index(flag) + 1] if flag in words else None
+
+
+class PortTest(unittest.TestCase):
+    """The app calls the package's port (default 25580), which the runner cannot change; another port would leave the
+    stand-in unheard and send the app's calls to whatever holds 25580."""
+
+    def test_a_port_other_than_the_package_default_is_refused_saying_why(self):
+        with tempfile.TemporaryDirectory() as folder:
+            done = dry_run(Path(folder, "out"), "--port", "25591")
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("25580", done.stderr)
+        self.assertIn("package", done.stderr)
+        self.assertEqual(done.stdout, "")
+
+    def test_the_package_default_is_accepted(self):
+        with tempfile.TemporaryDirectory() as folder:
+            done = dry_run(Path(folder, "out"), "--port", "25580")
+        self.assertEqual(done.returncode, 0, done.stderr)
 
 
 class DryRunTest(unittest.TestCase):
@@ -54,7 +72,7 @@ class DryRunTest(unittest.TestCase):
                 self.assertEqual(value_after(words, "--model"), MODEL)
                 self.assertEqual(value_after(words, "--run-label"), "%s-run%d" % (MODEL, number))
                 self.assertEqual(value_after(words, "--record"), str(self.out / ("%s-run%d.jsonl" % (MODEL, number))))
-                self.assertEqual(value_after(words, "--port"), "25591")
+                self.assertEqual(value_after(words, "--port"), "25580")
                 self.assertEqual(value_after(words, "--set"), str(Path(run_set.__file__).resolve().with_name("set.json")))
 
     def test_each_run_has_an_app_line_with_the_package_the_model_and_the_allow_rule(self):

@@ -1,6 +1,6 @@
 """Runs the evaluation set on one model, a given number of times, through the AI app's command line (story S0.2.6).
 
-    python run_set.py --model <exact model id> --runs 3 --out <folder> [--port 25580] [--plugin-dir <folder>] [--dry-run]
+    python run_set.py --model <exact model id> --runs 3 --out <folder> [--plugin-dir <folder>] [--dry-run]
 
 For each run n, one after the other:
 1. It starts standin_endpoint.py with the set beside this file, --record <out>/<model>-run<n>.jsonl, --model <id>,
@@ -10,7 +10,12 @@ For each run n, one after the other:
    --output-format stream-json --verbose. The app's output is saved beside the record, as
    <out>/<model>-run<n>.stream.jsonl.
 3. It waits for the stand-in to end, and for the app to exit, then starts the next run.
-It writes no user setting and installs nothing. --dry-run prints the command lines it would run, and starts and
+It writes no user setting and installs nothing.
+
+The port is the package's default, 25580, and nothing else: the app calls the port in the package's own `port`
+setting, which the runner does not change (it writes no user setting), so a stand-in on another port would go unheard
+and the app's calls would reach whatever holds 25580. Run the set only while nothing else holds 25580: with the test
+server stopped, or its endpoint off (`ai-loop.enabled: false`, from story S0.2.1 on). --dry-run prints the command lines it would run, and starts and
 writes nothing. Score the records afterwards with score.py.
 
 The package: --plugin-dir defaults to ai/claude-code in this repository. The package is built on another branch, so it
@@ -57,7 +62,7 @@ REPOSITORY = HERE.parents[1]
 STANDIN = HERE / "standin_endpoint.py"
 SET = HERE / "set.json"
 DEFAULT_PLUGIN_DIR = REPOSITORY / "ai" / "claude-code"
-DEFAULT_PORT = 25580  # the loop contract's section 7
+DEFAULT_PORT = 25580  # the loop contract's section 7, and the package's default `port` setting
 
 PROMPT = ("Start the hallonia companion loop: run the hallonia:companion-minion sub-agent in the foreground and wait "
           "until it ends.")
@@ -98,6 +103,15 @@ def plan_runs(model, runs, out, port, plugin_dir):
 def app_environment(model, base):
     """The app's environment: the runner's own, plus the two variables that put the sub-agent on this model."""
     return dict(base, **{SUBAGENT_MODEL: model, SUBAGENT_MODEL_FORCE: "1"})
+
+
+def port_problem(port):
+    """Why the port cannot be used, or None. The app always calls the package's port, so only that one will do."""
+    if port != DEFAULT_PORT:
+        return ("--port must be %d, the package's default: the app calls the package's own port setting, which this "
+                "runner does not change, so on port %d the stand-in would go unheard and the app would call whatever "
+                "holds %d" % (DEFAULT_PORT, port, DEFAULT_PORT))
+    return None
 
 
 def first_problem(model, plan):
@@ -197,7 +211,7 @@ def parse_arguments(argv):
     parser.add_argument("--model", required=True, help="the exact model id, for the app and the record")
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument("--out", required=True, help="the folder for the records, the app output and the app folders")
-    parser.add_argument("--port", type=int, default=DEFAULT_PORT)
+    parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="must be %d, the package's default" % DEFAULT_PORT)
     parser.add_argument("--plugin-dir", default=str(DEFAULT_PLUGIN_DIR), help="the Claude Code package (ai/claude-code)")
     parser.add_argument("--dry-run", action="store_true", help="print the command lines; start and write nothing")
     options = parser.parse_args(argv)
@@ -209,7 +223,7 @@ def parse_arguments(argv):
 def main(argv=None):
     options = parse_arguments(argv)
     plan = plan_runs(options.model, options.runs, options.out, options.port, options.plugin_dir)
-    problem = first_problem(options.model, plan)
+    problem = port_problem(options.port) or first_problem(options.model, plan)
     if problem:
         print("run_set: %s" % problem, file=sys.stderr)
         return 2
