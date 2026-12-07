@@ -1,29 +1,25 @@
 # The shared core: design
 
-Status: **Proposed**, 2026-12-07, for the owner's review. It answers the owner's ruling of 2026-12-06 on the [conventions research](research/mc-java-mod-conventions.md), gap 1: "1, fix this and abstract correctly in alignment with the clean code std."
+Status: **Proposed**, 2026-12-07, for the owner's review. It answers the owner's ruling of 2026-12-06 on the conventions research (`docs/research/mc-java-mod-conventions.md`, gap 1): "1, fix this and abstract correctly in alignment with the clean code std."
 
-This file says **what** the shared core has to become and how each step is judged. How the builds are wired, and how each class is moved, is decided when a step is picked up, inside the limits written here. Nothing here changes what a companion does.
+This file sets the direction and the order. It is not yet a set of instructions a builder can follow: the step-by-step criteria are written, and reviewed, when the work is taken up (section 4). Nothing here changes what a companion does.
 
-Sources: requirement G-02 (Confirmed: "one shared Java core, each with a thin adapter"), [decision record 1](decisions/0001-core-module-now-port-types-later.md), [decision record 2](decisions/0002-check-harness-copied-in-both-spikes.md), the [architecture description](architecture.md), the [standards alignment](standards-alignment.md), and the repository on `main` at `97a7d06`.
+Sources: requirement G-02 (Confirmed: "one shared Java core, each with a thin adapter"), [decision record 1](decisions/0001-core-module-now-port-types-later.md), [decision record 2](decisions/0002-check-harness-copied-in-both-spikes.md), the [architecture description](architecture.md), the [Epic 0 design](epic-0-proof-of-direction.md), and the repository on `main` at `97a7d06`. Counts below were read from the repository on 2026-12-07.
 
 ## 1. Where it stands
 
 | Fact | Value |
 |---|---|
 | Builds | Two separate Gradle builds, `spikes/body-paper` and `spikes/body-neoforge`. No build above them |
-| Core | A subproject inside the Paper build. 33 classes, 1,906 lines, 428 unit tests, no import outside the JDK. About 18% of production lines |
-| NeoForge | Does not use the core. It holds checks only: 5 classes, no companion rule |
-| Ports in the core | One: `Terrain`. Everything else crosses as plain values or functions |
+| Core | A subproject inside the Paper build: 33 classes, 1,906 lines, 428 unit tests, no import outside the JDK |
+| NeoForge | Does not use the core and has nothing that could: 5 classes, checks only, no companion rule |
+| Ports in the core | One, `Terrain`. Everything else crosses as plain values or functions |
 | Ports outside the core | `Owner`, `Worker` and `Errand` sit in the Paper layer and carry Paper types (a position, a mob, the body). The core cannot name them. Decision record 1 allowed this until a second adapter exists |
-| Rule logic stranded on the Paper side | 16 classes, about 1,500 lines, with little or no need of a Paper type, held there by those three ports |
+| Rule logic on the Paper side | Classes that decide but hold a Paper type only through those three ports. Five have no Paper import at all (441 lines); more need little. An estimate puts the whole group near 1,500 lines (Hypothesis) |
 
-Where the dependency rule is broken today, beyond the ports (the rule: nothing inner names anything outer):
+One real break of the dependency rule (nothing inner names anything outer) besides the ports: 21 production classes on the Paper side name the demo's companion class, 16 of them only to read its name, and two inventory screens and the command interface use its type.
 
-| # | Break | Where |
-|---|---|---|
-| 1 | Production classes name the demo: over a dozen read the companion's name from the demo's class, and two screens use the demo's type | `DemoCompanion.NAME` across `src/main`; `PackScreens`, `RequestScreens` |
-| 2 | Rule classes build their own adapter | `WayRound` and `StandingPlace` construct `BlockTerrain` |
-| 3 | The recipe book is a lazy static | `RecipeBook.ofServer()` |
+Two things that look like breaks and are not: rule classes that build their own terrain adapter (`WayRound`, `StandingPlace`), and a recipe book fetched from a static. All of those are adapter classes. They are a construction habit to tidy when the classes are next changed, not a reason for a change of their own.
 
 ## 2. The target
 
@@ -42,80 +38,62 @@ flowchart TB
     checksN[check harness, NeoForge] --> neoforge
 ```
 
-Rules the target holds to:
-
 1. The core is a module of its own, outside either platform's build, and both platform builds compile against it.
 2. The core names no platform, no demo and no harness. Each adapter names the core and its own platform, never the other adapter.
-3. A rule lives in the core once. The same unit test proves it for both platforms (`Q-05`).
-4. A platform difference lives in an adapter, tagged `@platform.*` as today.
+3. A rule lives in the core once, proven by one unit test for both platforms (`Q-05`, Proposed).
+4. A platform difference lives in an adapter, tagged `@platform.*` as today. A class that moves into the core leaves its platform notes in the adapters.
 
-## 3. Two stages
+## 3. How it is done: with the body on NeoForge, not before it
 
-The ruling asks for two different things. They are separated because one is safe to do now and the other is not.
+The fix is the NeoForge adapter using the core through ports in plain types. That needs NeoForge code that wants the core. Today there is none, so a restructure done now would move folders and prove nothing: a NeoForge build "compiling against" a core it never calls cannot fail.
 
-### Stage 1: make the core shared, and close the breaks that need no new type
+The work that gives NeoForge that code already exists in the plan: Epic 0, feature F0.4, the body on NeoForge (it walks, follows and fights, seen in a client). So the shared core is built as F0.4 is built, in this order:
 
-A restructure. No behaviour changes, no port is redesigned.
-
-| # | Acceptance criterion | Proof |
+| Step | What happens | Why here |
 |---|---|---|
-| 1 | The core is a module at the top level of the repository, outside both platform builds. Its 33 classes and their tests move unchanged | Review: the move shows as renames |
-| 2 | The Paper build and the NeoForge build both compile against that one module. Neither holds a copy | The two build checks |
-| 3 | The core still compiles with nothing on its classpath, so a game class in it fails the build | Unit: the build; a note in the pull request of the trial that proved it fails |
-| 4 | The core's 428 unit tests pass, none edited, and CI runs them once | The build check |
-| 5 | No class outside the demo names the demo. The companion's name reaches the classes that say it as a value passed in | Review; a check in CI or a unit test that fails if a class outside the demo group imports or names the demo's class |
-| 6 | No rule class constructs its adapter: `WayRound` and `StandingPlace` are given a `Terrain` | Review |
-| 7 | The recipe book is passed in, not fetched from a static | Review |
-| 8 | Paper's 174 headless checks and NeoForge's 35 read "AS EXPECTED", with both `expected-results.tsv` files unchanged | Server check, run on a workstation as decision record 3 has it |
-| 9 | Everything visible from outside is unchanged: the plugin's name and main class, the mod id, the jar's name, the command, the log lines starting `SPIKE|`, the system properties, the check ids | Review; the two builds; one join on the test server after redeploy |
-| 10 | The platform notes still pass, with the same count of tags and topics as before the move (153 and 77 on `main` today), and CI scans every source root that holds a tag | The build check |
-| 11 | Every path the move changes is corrected where it is written: CI, the README files, the architecture description, the standards alignment, `CLAUDE.md`, the scripts beside the builds | Review: a search for the old path finds nothing |
-| 12 | Decision record 1 is brought up to date: the core's present size, and its revisit trigger pointing at stage 2 | Review |
+| 1 | The core becomes a module at the top level of the repository, and the NeoForge build uses a core class in code that runs | The first moment a NeoForge use exists to prove it |
+| 2 | Before a behaviour is built on NeoForge, the port it needs is lifted into the core in plain types, and both adapters implement it. No companion rule is written a second time | Two adapters shape the port (decision record 1) |
+| 3 | Each rule class that needed only that port moves into the core, with unit tests, in the same change | The rule becomes provable without a server |
+| 4 | The production classes stop naming the demo's companion class: the name is passed in, and the screens and commands work through an interface the companion implements | It is the same seam the ports need; designing it apart would do it twice |
+| 5 | When the last of the three ports has moved, decision record 1's dispensation is closed | — |
 
-Limits for stage 1:
-- The two platform folders stay where they are. Their server folders and the scripts beside them are found by relative path, and the test server lives there.
-- Package names, the plugin's name and the mod id do not change. They wait for the product's name.
-- The check harness stays copied in both spikes (decision record 2).
-- Refactoring only: a failing test is not "fixed" by changing what it expects.
+Decision record 1 set its revisit for "the first V2 behaviour built on NeoForge". The owner's ruling brings it forward: F0.4's behaviours (walk, follow, fight) are the trigger now. The record gets a dated note saying so, with its present numbers, when step 1 is done.
 
-### Stage 2: the ports in plain types, shaped by two adapters
+## 4. What must be settled before a builder starts
 
-`Owner`, `Worker` and `Errand` move into the core in plain types, and the stranded rule logic follows them. This is the "abstract correctly" half of the ruling.
+An independent review of an earlier draft of this file found that a restructure cannot be handed over on the lines above alone. The design for F0.4's first step has to fix each of these, so nobody chooses them while building:
 
-It is **not** done from the Paper side alone. Decision record 1 gives the reason, and it still holds: a port designed from one example is a guess, and the foundation asks for an abstraction when the variation is seen. The second example arrives with the body on NeoForge (Epic 0, feature F0.4), which needs the companion to walk, follow and fight there.
-
-So stage 2 is done port by port, as part of F0.4:
-
-| # | Acceptance criterion | Proof |
+| # | To settle | Why it is not a free choice |
 |---|---|---|
-| 1 | Before a behaviour is built on NeoForge, the port it needs is lifted into the core in plain types, and both adapters implement it. No companion rule is written a second time on NeoForge | Review |
-| 2 | Each rule class that needed only that port moves into the core with unit tests, in the same change | Unit |
-| 3 | The share of production lines in the core is recorded at each step. It is 18% today | Measurement |
-| 4 | When the last of the three ports has moved, decision record 1's dispensation is closed | Review |
+| 1 | How the two builds reach the core (one root build, an included build, or a published artifact), the core's folder and name, its own wrapper and settings | Each changes something visible: CI's commands and run time, whether a build's `check` runs the core's tests, how the core's classes get into the plugin jar |
+| 2 | Where the core's tests run in CI, exactly once | An included build's tests do not run with the including build's `check` (Hypothesis, to be tried) |
+| 3 | The proof that NeoForge uses the core: a named core class used in code that runs, and the check that fails without it | A dependency nothing calls proves nothing |
+| 4 | The first port, and the plain types for a position and a body | The core of the design; shaped by both platforms |
+| 5 | The interface that replaces the demo's companion class for the screens and commands, its methods, and which files count as "the demo" | A new interface is a design choice, not a move |
+| 6 | The full list of what stays unchanged outside the code: plugin name, main class and version stamp, the plugin jar's name and class list, the mod id, the key namespace, the command, the log lines starting `SPIKE|`, the system properties, the check ids, the results file, the server folders, task names, CI job names | A renamed CI job can orphan a required check |
+| 7 | How the checks are run for proof: how many full runs, how the two checks marked as either-result are treated, whether the long check is included, the baseline on `main` first | The project's rule asks five runs of five where an outcome can vary |
+| 8 | The paths to correct in documents and scripts, with the search used and what is exempt (history in decision records and run logs) | "No old path anywhere" is not achievable as a bare rule |
+| 9 | The ignore entries for the new module's build output | The plugin's version stamp reads untracked files as "dirty" |
 
-Stage 2 gets its own design before it starts: which port first, and the plain types for a position and a body. That design is written when F0.4 is taken up.
-
-## 4. What this does to the order of work
-
-- Stage 1 comes before the stories that change the game's code for the AI loop (Epic 0, S0.2.1 to S0.2.5). Reason: they touch the same files (the build files, the demo's classes, the commands), and two changes in the same files at once collide. The loop's new core code is then written in the core's final place.
-- The stories that need no game code (the Claude Code package, the evaluation set and its tools) do not wait.
-- Stage 2 rides with F0.4.
+That design is written when F0.4 is taken up, and reviewed before it reaches the owner.
 
 ## 5. Open points for the owner
 
-| # | Open point | Proposed | Why it is open |
+| # | Open point | Proposed | What it changes |
 |---|---|---|---|
-| SC1 | Fix this in place, in the product's shape, or inside the spikes as throwaway? | In place: the top-level core is the product's core from now on. The spikes' adapters stay spike code until Epic 1 replaces or keeps them | The Epic 0 design calls spike code throwaway and puts the product's core in Epic 1. The core's rules and 428 tests are worth keeping, and doing this twice is waste. It brings one piece of Epic 1 forward, ahead of the Epic 0 gate |
-| SC2 | The ports: plain types now, from Paper alone, or with the NeoForge body? | With the NeoForge body (stage 2 above) | "Abstract correctly" can be read as "now". Doing it now means designing a position and a body from one platform and redoing them when the second arrives |
-| SC3 | Stage 1 before the loop's game-side stories? | Yes | It delays the first loop story by the length of stage 1 |
+| SC1 | Is the core kept as the product's core, or thrown away with the spikes? | Kept: the top-level core is the product's core from then on | The Epic 0 design says spike code is thrown away and lists what carries forward; the core is not on that list. This adds it. The spikes' adapters stay spike code |
+| SC2 | The ports in plain types: now, from the Paper side alone, or with the NeoForge body? | With the NeoForge body (section 3) | "Abstract correctly" can be read as "now". Now means designing a position and a body from one platform and redoing them when the second arrives |
+| SC3 | Which comes first for the one builder: the AI loop's game-side stories (F0.2), or the NeoForge body with the shared core (F0.4)? | The AI loop first | The Epic 0 design orders features by risk, evidence first for what has none, and the loop has none. The cost: the shared core is fixed after the loop's stories, not before. The other order is possible: the two features do not depend on each other |
+
+This file no longer proposes a restructure ahead of both. An earlier draft did; the review showed it would have moved folders without a proof that could fail.
 
 ## 6. Measures
 
 | Measure | Source | Today | Target |
 |---|---|---|---|
-| Share of production lines in the core | Line counts per module | 18% | Rises with each port moved; no threshold set |
-| Classes outside the demo that name the demo | The check of stage 1, criterion 5 | Over a dozen | 0 |
-| Rules written on both platforms | Review at each F0.4 step | 0 (NeoForge has none) | 0 |
+| Share of the Paper side's and the core's lines that are in the core | Line counts: core main against core main plus Paper main | 18% (1,906 of 10,356) | Rises with each port moved; no threshold set |
+| Production classes outside the demo that name the demo's companion class | A script that lists them, with its own test | 21 | 0 after step 4 |
+| Companion rules written on both platforms | Review at each F0.4 step | 0 (NeoForge has none) | 0 |
 | Platform topics tagged on one side only | The platform notes | 0 | 0 |
 
 ## 7. What will need rework, and why that is acceptable
@@ -123,16 +101,17 @@ Stage 2 gets its own design before it starts: which port first, and the plain ty
 - **The spike adapters.** Still spike code. Epic 1 decides what of them is kept.
 - **Names.** Package names, the plugin name and the mod id carry "spike". They change once, with the product's name.
 - **The check harness, copied twice.** Decision record 2 stands until the product's own harness is started.
-- **59 NeoForge notes inside Paper files** describe NeoForge code that is not built. They become real, or are corrected, as stage 2 builds that code.
+- **The loop's core code** (Epic 0, F0.2) is written in the core where it is today and moves with the module in step 1. A folder move, not a rewrite.
+- **61 NeoForge notes inside Paper files** describe NeoForge code that is not built. They become real, or are corrected, as F0.4 builds that code.
 
 ## Standards alignment
 
 | Element | Standard and term | Disposition | Reason |
 |---|---|---|---|
 | Module shape | A Minecraft-free common module with one module per platform (LuckPerms, spark; conventions research, section 4) | Adopt | A Paper and NeoForge pair shares no vanilla layer |
-| Direction of dependencies | Dependency rule (Clean Architecture); Ports and Adapters | Adopt | Section 2, rules 1 and 2 |
-| Stage 1 | Refactoring: behaviour unchanged, proven by the existing tests and checks | Adopt | Section 3 |
-| Ports in plain types | Ports and Adapters: a port speaks in the application's own types | Adapt, staged | Stage 2, with the second adapter. Decision record 1, kept and updated |
+| Direction of dependencies | Dependency rule (Clean Architecture); Ports and Adapters | Adopt | Section 2 |
+| Ports in plain types | Ports and Adapters: a port speaks in the application's own types | Adapt, staged | With the second adapter. Decision record 1, kept, its trigger brought forward to F0.4 |
 | When to abstract | Encapsulate what varies, once the variation is seen | Adopt | SC2 |
-| One test for both platforms | Requirement `Q-05` | Adopt | Section 2, rule 3 |
+| Order of the work | Evidence first for what has none (Epic 0 design, section 4) | Adopt | SC3 |
+| One test for both platforms | Requirement `Q-05` (Proposed) | Adopt | Section 2 |
 | Check harness | No duplication | Deviate, unchanged | Decision record 2 |
