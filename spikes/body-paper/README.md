@@ -115,7 +115,7 @@ Hunting mobs were given one goal through the public `MobGoals` API ([HuntCompani
 | Check | Result | Detail from run 1 |
 |---|---|---|
 | `baseline_zombie_ignores` | PASS | Unaided, a zombie 5 blocks away never targets a mannequin |
-| Zombie, skeleton, creeper, spider, witch, pillager, vindicator, evoker, ravager, drowned, blaze, vex, endermite, silverfish (`*_hunt_goal`) | PASS: 12 every run, blaze 10 runs of 12, vex 11 of 12 | Targeted at tick 1 every time. The blaze and the vex sometimes missed: they shoot or fly, and did not always land a hit inside the arena in time, as on NeoForge. First damage between tick 19 (vex) and tick 252 (blaze). The drowned needed the mannequin in water, as it would a player by day. |
+| Zombie, skeleton, creeper, spider, witch, pillager, vindicator, evoker, ravager, drowned, blaze, vex, endermite, silverfish (`*_hunt_goal`) | PASS: 12 every run, blaze 10 runs of 12, vex 11 of 12 | Targeted at tick 1 every time. The blaze and the vex sometimes missed: they shoot or fly, and did not always land a hit inside the arena in time, as on NeoForge. First damage between tick 19 (vex) and tick 252 (blaze). The drowned needed the mannequin in water, as it would a player by day. Since 2026-12-07 a skeleton, pillager, blaze or witch passes when it launches its projectile at the mannequin while targeting it, and a vex when it charges at it, or on damage, whichever comes first: whether a shot lands is the game's aim. The detail says whether and when damage came. None is listed as accepted either way. |
 | `zombie_set_target_only` | PASS | First damage at tick 54, target still set |
 | `enderman_set_target_only` | PASS | First damage at tick 32 |
 | `piglin_angry_at_memory` | PASS | `setMemory(MemoryKey.ANGRY_AT, uuid)`, first damage at tick 19 |
@@ -219,7 +219,7 @@ Not covered by these: holding ground against a mob on hold (CMB-06), the leash (
 | `hunger_eats_bread` | Unhurt at 16 food: no meal in 30 ticks. At 15: one bread in 32 ticks, food 20, saturation 6.0, health untouched. Hurt at 17: eating within 2 ticks, and 1.00 health back 12 ticks after the meal. |
 | `golden_apple_unaided` | A bare mannequin: Regeneration II for 100 ticks, Absorption I for 2400, 4.0 health back, and a 6-damage hit took 2.0 |
 | `hunger_golden_apple` | Well at 16 food: apples and bread untouched. At 8 health its first meal was the golden apple, before the bread in the slot ahead of it: food 20, saturation 9.6, both effects, health 18.2 after 100 ticks, second apple kept. |
-| `hunger_rotten_flesh` | Ate 4 from food 4 to 20. The Hunger effect arrived. Standing still under it for 100 ticks: 0.500 exhaustion, a player's rate. The game gives the effect 4 times in 5, so this check would fail once in 625 runs. |
+| `hunger_rotten_flesh` | At food 4 it ate one piece at a time until the game gave the Hunger effect (4 times in 5 a piece), its food set back to 4 after a piece that gave none, at most 12 pieces: food 8 and an empty pack when the effect came. Standing still under it for 100 ticks: 0.500 exhaustion, a player's rate, and no meal in that time. All 12 pieces miss with a chance of 0.2^12, about 4.1 in a billion. Until 2026-12-07 it ate 4 pieces and failed when all 4 missed, once in 625 runs. |
 | `hunger_stew_bowl` | Mushroom stew at food 10: food 16, saturation 7.2, the bowl in the pack |
 | `hunger_heals_when_fed` | Food 20, saturation 5: 2.000 health in 30 ticks. Food 18, saturation 0: 1 health at tick 80, food 17 the tick after, and no more healing in the next 109 ticks. |
 | `hunger_starves` | On normal from 3 health: 2 after 80 ticks, 1 after 160, still 1 after 240 |
@@ -271,7 +271,7 @@ Not run at all: a click on the request screen. A trade view needs a player, and 
 | `gather_wood_axe` | 4-log tree, iron axe in the pack: 10 ticks of hitting per log (rule: 10), 16 ticks from one log to the next, axe in hand at every break, axe wear 4, 4 logs in the pack, its one sapling planted at the foot, sword back in hand, owner told once |
 | `gather_wood_hand` | No axe: 61 ticks per log (rule: 61), empty hand at every break, 4 logs in the pack, replanted |
 | `gather_replants` | No sapling in the pack, 3 lying by the tree: felled 3 logs, picked up all 3 saplings, planted 1, kept 2 |
-| `gather_trims_for_sapling` | No sapling anywhere: broke leaves with an empty hand, 6 ticks each, until one dropped a sapling, or the leaves ran out, it waited the minute and told its owner it could not replant. Both endings pass. |
+| `gather_trims_for_sapling` | No sapling anywhere: broke leaves with an empty hand, 6 ticks each, until one dropped a sapling, or the leaves ran out, it waited the minute and told its owner it could not replant. Both endings pass. Since 2026-12-07 a spruce log stands on the outer side of each of the five leaves, so none can decay and drop a sapling before it trims: a leaf beside a log stays at distance 1, and only a leaf at 7 decays. |
 | `gather_stops_at_count` | Asked for 2 with two 3-log trees: felled the nearer whole (3 logs), left the other, "count reached" |
 | `gather_stops_pack_full` | Room for exactly 1 log: broke 1, 3 of 4 left standing, "pack full" |
 | `gather_stops_no_tree` | A bare log post, a log on stone, a log under a leaf a player placed: all untouched, "no tree in range" |

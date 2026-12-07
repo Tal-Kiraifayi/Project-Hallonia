@@ -9,6 +9,4 @@ hoglin_set_target_only	FAIL	A hoglin picks its target through its brain; the pub
 breeze_set_target_only	FAIL	A breeze attacks players only in the game's own code
 creaking_set_target_only	FAIL	A creaking attacks players only in the game's own code
 shield_alone_blocks	FAIL	A raised shield does not block for a mannequin by itself; ShieldRule does the blocking
-blaze_hunt_goal	EITHER	Targets at tick 1 but lands no hit in time about one run in ten
-vex_hunt_goal	EITHER	The same, seen once in 20 runs
 smelt_45_spruce_logs	OPTIONAL	Takes seven and a half minutes; asked for with -Plong
