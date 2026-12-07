@@ -20,11 +20,50 @@ class OrderTest {
         return Order.checked(OrderWord.GATHER, arguments);
     }
 
-    private static Map<String, Object> withNull(String key) {
+    /** The arguments given, name and value in turn; a value may be null, as JSON's null reads. */
+    private static Map<String, Object> given(Object... namesAndValues) {
         Map<String, Object> arguments = new HashMap<>();
-        arguments.put("kind", "wood");
-        arguments.put(key, null);
+        for (int i = 0; i < namesAndValues.length; i += 2) {
+            arguments.put((String) namesAndValues[i], namesAndValues[i + 1]);
+        }
         return arguments;
+    }
+
+    // ---- a null input counts as left out (contract, section 3; Proposed) ----
+
+    @Test
+    void aCountOfNullWithGatherIsLeftOutAndGivesTheDefault() {
+        assertEquals(Optional.of(new Order(OrderWord.GATHER, Order.Kind.WOOD, 8)), gather(given("kind", "wood", "count", null)));
+    }
+
+    @Test
+    void aKindOfNullWithGatherIsAMissingArgument() {
+        assertTrue(gather(given("kind", null)).isEmpty());
+        assertTrue(gather(given("kind", null, "count", 4L)).isEmpty());
+    }
+
+    @Test
+    void aKindOrCountOfNullWithAWordThatTakesNoneIsNoArgument() {
+        assertEquals(Optional.of(new Order(OrderWord.FOLLOW, null, 0)), Order.checked(OrderWord.FOLLOW, given("kind", null)));
+        assertEquals(Optional.of(new Order(OrderWord.HOLD, null, 0)), Order.checked(OrderWord.HOLD, given("count", null)));
+        assertEquals(Optional.of(new Order(OrderWord.NO_CHANGE, null, 0)),
+                Order.checked(OrderWord.NO_CHANGE, given("kind", null, "count", null)));
+    }
+
+    @Test
+    void anUnknownKeyIsAnArgumentEvenWhenNull() {
+        assertTrue(Order.checked(OrderWord.HOLD, given("speed", null)).isEmpty());
+        assertTrue(gather(given("kind", "wood", "speed", null)).isEmpty());
+    }
+
+    @Test
+    void anUnknownKeyWithAValueIsABadArgument() {
+        assertTrue(Order.checked(OrderWord.RESUME, given("speed", 2L)).isEmpty());
+    }
+
+    @Test
+    void aCountOf8Point5IsBad() {
+        assertTrue(gather(given("kind", "wood", "count", 8.5)).isEmpty());
     }
 
     @Test
@@ -79,7 +118,6 @@ class OrderTest {
         assertTrue(gather(Map.of("count", 4L)).isEmpty(), "a count and no kind");
         assertTrue(gather(Map.of("kind", "stone")).isEmpty(), "an unknown kind");
         assertTrue(gather(Map.of("kind", 3L)).isEmpty(), "a kind that is not text");
-        assertTrue(gather(withNull("count")).isEmpty(), "a count of null");
         for (Object count : List.of(0L, 257L, -1L, 8.5, "8", true, BigInteger.TWO.pow(70), Double.NaN)) {
             assertTrue(gather(Map.of("kind", "wood", "count", count)).isEmpty(), "count " + count);
         }

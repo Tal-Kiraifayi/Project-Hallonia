@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -61,7 +62,8 @@ final class AiOrderChecks {
                 new TwoPlayersAndNoOwnerSetting(),
                 new OwnerSettingNamesOne(),
                 new NoChangeAnswers(),
-                new TypedOrderDropsRequestAndStalesAiOrder());
+                new TypedOrderDropsRequestAndStalesAiOrder(),
+                new TypedWordThatComesToNothingKeepsRequest());
     }
 
     // ---- the harness ----
@@ -683,6 +685,9 @@ final class AiOrderChecks {
      * of range the owner is moved, and once the body, directly.
      */
     private static final class AiOrderOutcomesNamed extends AiPlayCheck {
+        /** The outcomes of an order taken on, which raise the version (contract, section 6; Proposed). */
+        private static final Set<String> RAISING_OUTCOMES =
+                Set.of("done", "started", "starts_after_unit", "resumed", "busy", "waiting_out_of_range");
         private TypedScene owner;
         private Arena arena;
 
@@ -695,7 +700,8 @@ final class AiOrderChecks {
         public String claim() {
             return "give_order answers nothing_waiting, busy, refused_backlog_full, done with job_stopped, starts_after_unit, "
                     + "waiting_errand_set_aside, done with job_set_aside and waiting_errand_dropped, waiting_out_of_range, and "
-                    + "resumed with told_out_of_range, each with the typed command's lines in said_to_owner";
+                    + "resumed with told_out_of_range, each with the typed command's lines in said_to_owner, and the version "
+                    + "one higher for each but nothing_waiting and refused_backlog_full";
         }
 
         @Override
@@ -768,6 +774,8 @@ final class AiOrderChecks {
             Map<String, Object> answer = order((String) event.get("event_id"), word, arguments);
             List<String> heard = heardSince(owner, from);
             expectEqual(outcome, answer.get("outcome"), word + " outcome");
+            long raisedBy = RAISING_OUTCOMES.contains(outcome) ? 1L : 0L;
+            expectEqual((Long) event.get("version") + raisedBy, answer.get("version"), word + " " + outcome + " version");
             expectEqual(effects, answer.get("effects"), word + " effects");
             expectEqual(heard, answer.get("said_to_owner"), word + " said_to_owner against the lines heard");
             expect(!heard.isEmpty(), word + " " + outcome + " told the owner nothing");
@@ -1115,6 +1123,76 @@ final class AiOrderChecks {
             expectEqual(DemoCompanion.Order.FOLLOW, onMain(() -> owner.companion().order()), "order after the late order");
             seen.add("the queued request dropped by a typed hold; the AI's hold after a typed follow: " + answer.get("outcome")
                     + " at version " + answer.get("version"));
+        }
+    }
+
+    /**
+     * Contract N11 and section 6 (Proposed): only an order taken on raises the version and drops
+     * a queued request. A typed {@code drop} and {@code resume} with nothing waiting, a {@code gather} with a bad count and
+     * a {@code come} with no ground beside the owner come to nothing and leave the request. For {@code come} the owner is
+     * moved over a pit of lava the check builds, as the arrival checks build it, and back; the job forgotten by the last
+     * {@code drop} is a stand-in put on the backlog directly.
+     */
+    private static final class TypedWordThatComesToNothingKeepsRequest extends AiPlayCheck {
+        private TypedScene owner;
+        private Arena arena;
+
+        @Override
+        public String id() {
+            return "loop_typed_word_that_comes_to_nothing_keeps_request";
+        }
+
+        @Override
+        public String claim() {
+            return "A typed drop or resume with nothing waiting, gather wood 0, and come with no ground beside the owner leave a "
+                    + "queued request, which then comes with the version it was made with; a drop that forgets a job and a come "
+                    + "that brings the companion each drop a queued request and raise the version by one";
+        }
+
+        @Override
+        void setUp(Arena where) {
+            arena = where;
+            owner = TypedScene.joined(arena, own.demo, StandInPlayer.NAME);
+        }
+
+        @Override
+        void play() throws Exception {
+            call("wait_for_event", Map.of());
+            onMain(() -> owner.type("ask", "fetch", "wood"));
+            for (String[] typed : List.of(new String[] {"drop"}, new String[] {"resume"}, new String[] {"gather", "wood", "0"})) {
+                onMain(() -> owner.type(typed));
+                expectEqual(1, queued(), "requests queued after /companion " + String.join(" ", typed));
+            }
+            onMain(() -> {
+                ArrivalChecks.WaitsForGround.lavaPit(arena);
+                owner.player.moveTo(ArrivalChecks.WaitsForGround.overThePit(arena));
+                owner.type("come");
+                owner.player.moveTo(arena.at(ScriptedCompanionCheck.OWNER_DX, 0, Arena.FACING_PLUS_X));
+            });
+            expectEqual(1, queued(), "requests queued after /companion come with no ground");
+            Map<String, Object> kept = nextEvent();
+            expectEqual(Map.of("text", "fetch wood", "from", "owner", "cut", false), kept.get("words"), "the request kept");
+            expectEqual(0L, kept.get("version"), "the kept request's version");
+            onMain(() -> {
+                owner.companion().start(new LoopChecks.Chores("chores to forget"));
+                owner.companion().order(DemoCompanion.Order.FOLLOW);
+                owner.type("ask", "fetch", "wood");
+                owner.type("drop");
+            });
+            expectEqual(0, queued(), "requests queued after a drop that forgot a job");
+            onMain(() -> {
+                owner.type("ask", "fetch", "wood");
+                owner.type("come");
+            });
+            expectEqual(0, queued(), "requests queued after a come that brought the companion");
+            Map<String, Object> after = askedWhileWaiting(owner, "fetch", "wood");
+            expectEqual(2L, after.get("version"), "the version after the drop and the come that were taken on");
+            seen.add("drop, resume, gather wood 0 and come with no ground left the request at version 0; a drop that forgot "
+                    + "a job and a come that brought it dropped requests, version now " + after.get("version"));
+        }
+
+        private int queued() throws Exception {
+            return onMain(() -> own.loop().loop().queued(owner.key()).size());
         }
     }
 }

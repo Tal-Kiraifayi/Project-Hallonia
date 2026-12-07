@@ -238,6 +238,30 @@ class LoopOrderTest {
         assertEquals(5L, loop.version(KEY), "a typed order raises it too");
     }
 
+    /** Contract, section 6 (Proposed): the version rises when the order is taken on, by outcome. */
+    @Test
+    void busyAndWaitingOutOfRangeRaiseTheVersionAndNothingWaitingDoesNot() {
+        companionHere(KEY);
+        game.entryPoint = word -> new OrderResult(Outcome.BUSY, List.of(), List.of("busy line"));
+        assertEquals(1L, order(deliveredRequest(), "resume").get("version"));
+        game.entryPoint = word -> new OrderResult(Outcome.WAITING_OUT_OF_RANGE, List.of(), List.of("far line"));
+        assertEquals(2L, order(deliveredRequest(), "resume").get("version"));
+        game.entryPoint = word -> new OrderResult(Outcome.NOTHING_WAITING, List.of(), List.of("nothing line"));
+        assertEquals(2L, order(deliveredRequest(), "resume").get("version"));
+        assertEquals(2L, loop.version(KEY));
+    }
+
+    /** N11 goes by the same rule: an order from the AI that comes to nothing leaves a queued request as it was. */
+    @Test
+    void anOrderThatComesToNothingLeavesQueuedEventsAsTheyWere() {
+        companionHere(KEY);
+        String id = deliveredRequest();
+        loop.raise(KEY, new EventDetail.GoalFinished("gather wood", EventDetail.ReasonCode.PACK_FULL, "pack full", "3 logs"));
+        game.entryPoint = word -> new OrderResult(Outcome.NOTHING_WAITING, List.of(), List.of());
+        order(id, "resume");
+        assertEquals(List.of(EventKind.GOAL_FINISHED), loop.queued(KEY).stream().map(QueuedEvent::kind).toList());
+    }
+
     @SuppressWarnings("unchecked")
     @Test
     void anEventCarriesTheVersionCurrentWhenItWasMade() {

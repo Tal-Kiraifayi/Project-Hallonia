@@ -3,6 +3,7 @@ package dev.hallonia.spike.core.loop;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -29,10 +30,11 @@ public record Order(OrderWord word, Kind kind, int count) {
 
     /**
      * The order, or empty if an argument is missing, unknown or out of range, or given to a word that takes none: the
-     * outcome {@code refused_bad_argument}. {@code arguments} holds only the word's arguments, keyed {@code kind} and
+     * outcome {@code refused_bad_argument}. {@code given} holds only the word's arguments, keyed {@code kind} and
      * {@code count}.
      */
-    public static Optional<Order> checked(OrderWord word, Map<String, ?> arguments) {
+    public static Optional<Order> checked(OrderWord word, Map<String, ?> given) {
+        Map<String, ?> arguments = withoutNullsLeftOut(given);
         if (word != OrderWord.GATHER) {
             return arguments.isEmpty() ? Optional.of(new Order(word, null, 0)) : Optional.empty();
         }
@@ -44,6 +46,17 @@ public record Order(OrderWord word, Kind kind, int count) {
         return kind.isPresent() && count.isPresent()
                 ? Optional.of(new Order(word, kind.get(), count.get()))
                 : Optional.empty();
+    }
+
+    /**
+     * A {@code kind} or {@code count} given as null counts as left out (loop contract, section 3, "Arguments and letter case"; Proposed, 2026-12-07): with
+     * {@code gather} a null count takes the default and a null kind is missing; with a word that takes none, neither is an
+     * argument at all. A key no word takes is an argument whatever its value, null included.
+     */
+    private static Map<String, ?> withoutNullsLeftOut(Map<String, ?> given) {
+        Map<String, Object> kept = new HashMap<>(given);
+        kept.entrySet().removeIf(entry -> entry.getValue() == null && (KIND.equals(entry.getKey()) || COUNT.equals(entry.getKey())));
+        return kept;
     }
 
     /** {@code wood} or {@code crops}, compared without regard to letter case, as the typed command's are. */

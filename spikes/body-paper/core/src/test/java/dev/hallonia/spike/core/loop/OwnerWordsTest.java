@@ -1,9 +1,11 @@
 package dev.hallonia.spike.core.loop;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -32,6 +34,36 @@ class OwnerWordsTest {
     void theTypedWordsThatRaiseTheVersionAreTheContractsListAndNoOthers() {
         assertEquals(Set.of("follow", "hold", "gather", "craft", "smelt", "resume", "drop", "come"),
                 TypedWords.RAISE_THE_VERSION);
+    }
+
+    /**
+     * Each word on the contract's list raises the version only when the order is taken on, not when it is typed (loop
+     * contract, section 6; Proposed); the words the AI shares go by their outcome, as the AI's order does.
+     */
+    @Test
+    void eachTypedWordSaysWhenItRaisesTheVersion() {
+        assertEquals(Map.of(
+                "follow", "the order is set: done",
+                "hold", "the order is set: done",
+                "gather", "taken on: started, or starts after the unit in hand",
+                "resume", "taken on: resumed, busy, or waiting out of range",
+                "craft", "the errand is taken on",
+                "smelt", "the errand is taken on",
+                "drop", "at least one waiting job is forgotten",
+                "come", "it finds ground and the companion is brought"), TypedWords.RAISE_THE_VERSION_WHEN);
+    }
+
+    /** By outcome, for the AI's order and the typed words it shares (contract, section 6; Proposed). */
+    @Test
+    void theOutcomesThatRaiseTheVersion() {
+        Set<Outcome> raising = Set.of(Outcome.DONE, Outcome.STARTED, Outcome.STARTS_AFTER_UNIT, Outcome.RESUMED,
+                Outcome.BUSY, Outcome.WAITING_OUT_OF_RANGE);
+        for (Outcome outcome : Outcome.values()) {
+            assertEquals(raising.contains(outcome), outcome.raisesTheVersion(), outcome.wire());
+        }
+        assertFalse(Outcome.NO_CHANGE.raisesTheVersion());
+        assertFalse(Outcome.NOTHING_WAITING.raisesTheVersion());
+        assertFalse(Outcome.REFUSED_BACKLOG_FULL.raisesTheVersion());
     }
 
     @Test

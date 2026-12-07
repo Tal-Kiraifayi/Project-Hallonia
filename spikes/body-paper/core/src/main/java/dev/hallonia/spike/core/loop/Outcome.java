@@ -45,4 +45,16 @@ public enum Outcome {
     public boolean isRefusal() {
         return name().startsWith("REFUSED_");
     }
+
+    /**
+     * True if the order was taken on, which raises the companion's version (contract, section 6) and so drops a queued
+     * request when the owner typed it (N11). Not when it comes to nothing: {@code no_change}, {@code nothing_waiting}, or
+     * any refusal, {@code refused_backlog_full} among them (loop contract, section 6, "Versions"; Proposed, 2026-12-07).
+     */
+    public boolean raisesTheVersion() {
+        return switch (this) {
+            case DONE, STARTED, STARTS_AFTER_UNIT, RESUMED, BUSY, WAITING_OUT_OF_RANGE -> true;
+            default -> false;
+        };
+    }
 }

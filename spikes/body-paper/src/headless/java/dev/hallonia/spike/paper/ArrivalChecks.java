@@ -562,7 +562,7 @@ final class ArrivalChecks {
      * place. The companion is not put anywhere; its owner is told once; once the lava has turned to stone it
      * is put there within a second.
      */
-    private static final class WaitsForGround extends ScriptedCompanionCheck {
+    static final class WaitsForGround extends ScriptedCompanionCheck {
         private static final int PIT_DZ = 10;
         private static final int PIT_FROM_DX = (int) OWNER_DX;
         private static final int PIT_TO_DX = (int) OWNER_DX + 2;

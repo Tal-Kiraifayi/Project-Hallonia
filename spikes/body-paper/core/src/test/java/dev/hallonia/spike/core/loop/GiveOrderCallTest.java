@@ -42,6 +42,20 @@ class GiveOrderCallTest {
         assertEquals(Optional.of(exactly64), GiveOrderCall.read(Map.of("event_id", "1-1", "word", "hold", "model", exactly64)).model());
     }
 
+    /** Contract, section 3 (Proposed): a null input counts as left out, for every input. */
+    @Test
+    void aNullEventWordOrModelCountsAsLeftOut() {
+        Map<String, Object> inputs = new java.util.HashMap<>();
+        inputs.put("event_id", null);
+        inputs.put("word", null);
+        inputs.put("model", null);
+        GiveOrderCall call = GiveOrderCall.read(inputs);
+        assertNull(call.eventId());
+        assertEquals(Optional.empty(), call.word());
+        assertEquals(Optional.empty(), call.model());
+        assertEquals(Map.of(), call.arguments());
+    }
+
     @Test
     void aModelThatIsNotTextCountsAsNotGivenAndIsNoArgument() {
         GiveOrderCall call = GiveOrderCall.read(Map.of("event_id", "1-1", "word", "hold", "model", 42L));

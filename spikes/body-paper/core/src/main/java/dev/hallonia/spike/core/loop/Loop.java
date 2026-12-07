@@ -223,7 +223,8 @@ public final class Loop {
     /**
      * Contract, section 3: the checks every order meets, in their order, the first that fails being the outcome with
      * nothing applied; then the typed command's entry point, which makes the last two checks and applies the word. An order
-     * applied raises the version and does to queued events what section 6 says. A {@code NO_CHANGE} that passes, for a
+     * taken on raises the version and does to queued events what section 6 says; one that comes to nothing, such as
+     * {@code nothing_waiting}, does neither ({@link Outcome#raisesTheVersion}). A {@code NO_CHANGE} that passes, for a
      * request, tells the owner the line of open point n (criterion 13).
      */
     private Map<String, Object> orderOnTheMainThread(GiveOrderCall call) {
@@ -253,7 +254,7 @@ public final class Loop {
         if (result.outcome() == Outcome.NO_CHANGE && event.kind() == EventKind.REQUEST) {
             said.add(game.tellOwner(companion.key(), OwnerLine.HEARD_YOU));
         }
-        if (!result.outcome().isRefusal() && word != OrderWord.NO_CHANGE) {
+        if (result.outcome().raisesTheVersion()) {
             raiseVersion(companion.key(), true);
         }
         return Answers.order(result.outcome(), result.effects(), said, versionOf(companion));

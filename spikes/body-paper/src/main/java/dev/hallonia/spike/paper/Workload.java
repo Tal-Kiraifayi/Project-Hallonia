@@ -204,14 +204,15 @@ final class Workload {
     }
 
     /** {@code /companion drop}: forgets every waiting job, and names each piece of work nothing will finish now. */
-    void drop() {
+    boolean drop() {
         List<WaitingJob> forgotten = backlog.clear();
         if (forgotten.isEmpty()) {
             owner.tell(TriageLines.NOTHING_WAITS);
-            return;
+            return false;
         }
         say.accept("backlog dropped: " + forgotten.size() + " waiting");
         owner.tell(TriageLines.dropped(forgotten));
+        return true;
     }
 
     /** The companion is made fresh, its owner leaves, or it dies: the errand in hand ends early and nothing waits. */

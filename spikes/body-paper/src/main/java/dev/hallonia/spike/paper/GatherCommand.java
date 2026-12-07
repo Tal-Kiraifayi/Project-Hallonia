@@ -27,8 +27,8 @@ final class GatherCommand implements Subcommand {
 
     @Override
     public boolean run(Player player, DemoCompanion companion, List<String> words) {
-        return !CompanionOrders.apply(companion, OrderWord.GATHER, arguments(words), CompanionOrders.WhenRefused.TYPED)
-                .outcome().isRefusal();
+        return CompanionOrders.apply(companion, OrderWord.GATHER, arguments(words), CompanionOrders.WhenRefused.TYPED)
+                .outcome().raisesTheVersion();
     }
 
     /**

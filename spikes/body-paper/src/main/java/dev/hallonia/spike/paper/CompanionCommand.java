@@ -98,8 +98,7 @@ final class CompanionCommand implements TabExecutor {
         }
         if (word.equals("come")) {
             // Before the wait below: with its body unloaded far off, come is how its owner fetches it.
-            companion.comeToOwner();
-            noteTypedOrder(player, word, true);
+            noteTypedOrder(player, word, companion.comeToOwner());
             return true;
         }
         if (word.equals("ask")) {
@@ -121,14 +120,20 @@ final class CompanionCommand implements TabExecutor {
         return true;
     }
 
-    /** Through the one entry point the AI's order reaches too (loop contract, section 3). True unless refused. */
+    /**
+     * Through the one entry point the AI's order reaches too (loop contract, section 3). True if taken on, by the same
+     * outcomes as the AI's order ({@link dev.hallonia.spike.core.loop.Outcome#raisesTheVersion}).
+     */
     private static boolean typedOrder(DemoCompanion companion, OrderWord word) {
-        return !CompanionOrders.apply(companion, word, Map.of(), CompanionOrders.WhenRefused.TYPED).outcome().isRefusal();
+        return CompanionOrders.apply(companion, word, Map.of(), CompanionOrders.WhenRefused.TYPED).outcome().raisesTheVersion();
     }
 
-    /** A typed word that changes what the companion does raises its version when carried out (contract, section 6). */
-    private void noteTypedOrder(Player player, String word, boolean carriedOut) {
-        if (carriedOut && TypedWords.raiseTheVersion(word)) {
+    /**
+     * A typed word that changes what the companion does raises its version when taken on, as {@link TypedWords} says for
+     * each (contract, section 6; Proposed); so it drops a queued request (N11) only then.
+     */
+    private void noteTypedOrder(Player player, String word, boolean takenOn) {
+        if (takenOn && TypedWords.raiseTheVersion(word)) {
             loop.typedOrderApplied(player.getUniqueId());
         }
     }
@@ -159,7 +164,7 @@ final class CompanionCommand implements TabExecutor {
         return "/companion " + ASK_USAGE;
     }
 
-    /** Every other word. True unless it was refused; it matters only for a word that raises the version. */
+    /** Every other word. True if taken on; it matters only for a word that raises the version. */
     private boolean runOther(Player player, DemoCompanion companion, String word, String[] args) {
         String argument = args.length > 1 ? args[1] : "";
         switch (word) {
@@ -174,7 +179,9 @@ final class CompanionCommand implements TabExecutor {
             case "pack" -> player.openInventory(companion.pack().getInventory());
             case "trade" -> requests.open(player, companion);
             case "backlog" -> companion.tellBacklog();
-            case "drop" -> companion.dropBacklog();
+            case "drop" -> {
+                return companion.dropBacklog();
+            }
             case "mob" -> {
                 // It switches the world off peaceful, for everyone on the server, so it takes an operator.
                 if (player.isOp()) {

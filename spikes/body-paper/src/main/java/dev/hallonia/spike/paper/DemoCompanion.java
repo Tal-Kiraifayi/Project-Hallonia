@@ -218,9 +218,9 @@ final class DemoCompanion {
         return owner.recording(work);
     }
 
-    /** {@code /companion drop}. */
-    void dropBacklog() {
-        work.drop();
+    /** {@code /companion drop}. True if at least one waiting job was forgotten. */
+    boolean dropBacklog() {
+        return work.drop();
     }
 
     void skin(ResolvableProfile newSkin) {
@@ -257,12 +257,13 @@ final class DemoCompanion {
     /**
      * At its owner's word: brought beside them at once, if there is ground there to stand on. The one way, with
      * {@code /companion fresh}, that it is put beside them (owner, 2026-12-05: "Only on /companion come"). With
-     * no body, its last one unloaded with a chunk far off, a body is made beside them.
+     * no body, its last one unloaded with a chunk far off, a body is made beside them. True if it was brought; false,
+     * and nothing done, with no ground there.
      */
-    void comeToOwner() {
+    boolean comeToOwner() {
         Location place = arrival.placeNow();
         if (place == null) {
-            return;
+            return false;
         }
         if (body == null) {
             stoodWhenUnloaded = null;
@@ -270,6 +271,7 @@ final class DemoCompanion {
         } else {
             moveTo(place);
         }
+        return true;
     }
 
     /** The companion is gone: its owner left, it was made fresh, or the plugin stopped. Its work goes with it. */

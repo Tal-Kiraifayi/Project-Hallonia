@@ -9,9 +9,9 @@ interface Subcommand {
     String usage();
 
     /**
-     * {@code words} are what the player typed after the subcommand's own name. Returns false if the command was
-     * refused (bad words, or the companion would not take it on), the player having been told why; a word that changes
-     * what the companion does raises its version only when carried out (loop contract, section 6).
+     * {@code words} are what the player typed after the subcommand's own name. Returns true if the companion took it
+     * on; false if it was refused (bad words, or the companion would not take it on), the player having been told why. A
+     * word that changes what the companion does raises its version only when taken on (loop contract, section 6).
      */
     boolean run(Player player, DemoCompanion companion, List<String> words);
 
