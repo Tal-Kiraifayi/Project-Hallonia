@@ -4,7 +4,7 @@ Status: **Proposed**. It settles the technical form of the wait, decide, order l
 
 What it builds on:
 
-- The design's F0.2 limits and its open points c, c2, d, e, f2, h2, j and k, and decision 6 (the loop runs on Paper only; the endpoint answers the same machine only; no link code, no token), all Confirmed by the owner on 2026-12-06.
+- The design's F0.2 limits and its open points c, c2, d, e, f2, h2, j and k, and decision 6 (the loop runs on Paper only; the endpoint answers the same machine only; no link code, no token), all ruled by the owner on 2026-12-06. The owner's words and dates are in the design's section 8: decision 6 for the proof's limits, decision 7 for the open points, and decision 4 for an AI app that closes. On `main` the design showed these as Proposed or Open until pull request 56 recorded the rulings; that pull request merges before this contract, so the two agree.
 - The [prior art and outside rules](epic-0-prior-art-and-outside-rules.md) (F0.1), and the trial in section 7, which was done before the rest was written.
 - The body spike as it is on `main` at `7bcf78e`. Code is named by class; line numbers are left out because they move.
 - [Decision record 1](decisions/0001-core-module-now-port-types-later.md): `core` is compiled with no dependency.
@@ -20,7 +20,7 @@ Four tools, on one MCP server named `hallonia` (section 7). Every answer is one 
 | Tool | Inputs | Answer | What it changes |
 |---|---|---|---|
 | `wait_for_event` | None | One of: `{"event": {...}}` (section 2); `{"nothing_yet": true, "companion": "here"}` or `"none"` when the wait timer runs out; `{"session_ended": true}` when the companion ends while the call waits; `{"replaced": true}` when a newer wait call takes this one's place (section 6); `{"refused": "more_than_one_companion"}`, given when the wait timer runs out, so a refused AI does not loop fast | Marks the AI attached (section 4) and takes the event it returns off the queue |
-| `give_order` | `event_id` (string, the event the order answers), `word` (one of `follow`, `hold`, `gather`, `resume`, `NO_CHANGE`), `kind` (`wood` or `crops`, for `gather` only), `count` (whole number 1 to 256, for `gather` only, 8 if left out), `model` (optional, up to 64 characters: the model the AI says it is) | `{"outcome": "<code>", "effects": [...], "said_to_owner": [...], "version": <the companion's version after the order>}`; the codes and effects are in section 3 | Applies the order through the typed command's entry point (section 3), raising the version, unless the outcome is a refusal |
+| `give_order` | `event_id` (string, the event the order answers), `word` (one of `follow`, `hold`, `gather`, `resume`, `NO_CHANGE`), `kind` (`wood` or `crops`, for `gather` only), `count` (whole number 1 to 256, for `gather` only, 8 if left out), `model` (optional, up to 64 characters: the model the AI says it is) | `{"outcome": "<code>", "effects": [...], "said_to_owner": [...], "version": <the companion's version after the order>}`; the codes and effects are in section 3. `version` is given only when one companion was selected: it is left out for `refused_no_companion` and `refused_more_than_one_companion` | Applies the order through the typed command's entry point (section 3), raising the version, unless the outcome is a refusal |
 | `get_status` | None | `{"snapshot": {...}}`, the same snapshot an event carries (section 2), taken now; or `{"refused": "no_companion"}` or `"more_than_one_companion"` | Nothing. It does not take an event off the queue and does not count as a decision |
 | `stop` | None | `{"stopped": true}` | Marks the AI gone at once (section 4). What else it does is as N10 proposes: the companion stays and keeps its last order. What happens to events still queued is as N7 proposes |
 
@@ -153,7 +153,7 @@ Criterion 4: "How the game knows an AI is attached, and that it has gone, with t
 - **Attached** from the first `wait_for_event` call the endpoint receives. An `initialize` alone does not attach: an app connects its tool servers when it starts, whether or not a loop runs.
 - **Gone** when either: the AI calls `stop`; or no `wait_for_event` call is open and none has arrived for `ai-loop.gone-after-seconds` (as N3 proposes: 120). A loop that waits 45 seconds, decides in seconds and waits again is never without a call for that long; an app that was closed is.
 - Going away is reported to the owner once, each time (open point f2), in the owner's words (W2 in section 11).
-- While gone, the companion keeps its last order and its game-side behaviour (decision 4, Confirmed; `B-05`, `X-04`). Rows 6 and 13 raise nothing and row 14 goes to the owner in chat as today (open point f2).
+- While gone, the companion keeps its last order and its game-side behaviour (the design's decision 4, ruled by the owner on 2026-12-06; `B-05`, `X-04`). Rows 6 and 13 raise nothing and row 14 goes to the owner in chat as today (open point f2).
 
 ## 5. The decision log
 
@@ -174,7 +174,7 @@ Criterion 5: "The decision log: its fields, place, line form and how long it is 
 | `gone` | Section 4 | `why`: `stop` or `no_call` | `ai` |
 | `wait_replaced` | A wait call takes an open one's place (section 6) | None | 0 |
 | `event_made` | An event is queued | `event_id`, `kind`, `version`, `snapshot` (the whole snapshot: this line is the snapshot reference the AI decision design asks for), the kind's fields | `owner` for a `request` (the owner asked); 1 for `goal_finished`, `timer` and `no_row_matches` (a row of the table decided to escalate; row 14 is the table's own last row) |
-| `event_sent` | A wait call returns an event | `event_id` | `ai` |
+| `event_sent` | A wait call returns an event | `event_id`, and the `version` and `snapshot` as delivered: the ones the AI decided on, which differ from `event_made`'s when section 6 gave the event a fresh snapshot (then also `refreshed: true`) | `ai` |
 | `event_dropped` | Section 6, N7 or N11 drops it | `event_id`, `why` | 0 |
 | `order_received` | `give_order` is answered | `event_id`, `word`, `kind`, `count`, `outcome`, `effects`, `version` (after), `model` (as the AI gave it, or `unknown`) | `ai` |
 | `server_busy` | A `give_order` or `get_status` call got no answer from the main server thread within 2 seconds (section 6) | `tool`, and for `give_order` the `event_id` and `word` | 0 |
@@ -195,21 +195,21 @@ Criterion 6: "The event queue: the order events are delivered in; its longest le
 
 **Versions.** Each companion has a version, starting at 0 when it is made. It rises by 1 with every order applied to the companion, from the AI or typed. The typed words that raise it are the ones that change what the companion does: `follow`, `hold`, `gather`, `craft`, `smelt`, `resume`, `drop` and `come`. The others do not: `backlog` (it only tells), `pack`, `trade`, `kit`, `pose`, `skin`, `swing`, `hunger`, `mob` and `help`. `NO_CHANGE` and a refused order do not raise it. An event carries the version current when it was made.
 
-**Events belong to one companion.** An `event_id` names the companion it was made for, so an order for an event of an earlier companion (one that ended, or one replaced by `/companion fresh`) is `refused_unknown_event`, even though the new companion's version starts again at 0. When a companion ends, its queued events are dropped (`event_dropped` lines) and an open wait call answers `session_ended`.
+**Events belong to one companion.** An `event_id` names the companion it was made for, so an order for an event of an earlier companion (one that ended, or one replaced by `/companion fresh`) is `refused_unknown_event`, even though the new companion's version starts again at 0. When a companion ends, its queued events are dropped (`event_dropped` lines), a `no_row_matches` included, since what it asked about ended with the companion; an open wait call answers `session_ended`.
 
 | Question | The contract's answer | Why |
 |---|---|---|
 | Order of delivery | First in, first out, by `made_at` | One companion, few events: at a request every 2 to 3 minutes the queue rarely holds more than one |
 | Longest length | 16 events (`ai-loop.queue-length`) | Far above what an hour's play makes |
-| When full | A new event that is not a `request` is dropped if every queued event is a `request`; otherwise the oldest queued event that is not a `request` is dropped. A new `request` arriving at a queue of 16 requests drops the oldest request. Each drop is an `event_dropped` line | A lost request is a break of the hour (open point h2); the other kinds are made again by the game |
+| When full | A `no_row_matches` event is never dropped (E-06 row 14: escalated, never dropped); if the queue holds nothing else, it is queued beyond the limit. A `request` goes only when nothing but requests and `no_row_matches` events is left: a new `goal_finished` or `timer` arriving at such a queue is dropped, and a new `request` or `no_row_matches` arriving at it drops the oldest request. Otherwise the oldest queued `goal_finished` or `timer` is dropped. Each drop is an `event_dropped` line | Row 14 must reach someone; a lost request is a break of the hour (open point h2); a goal-finished or timer event is made again by the game |
 | Merging | `timer` events merge: at most one is queued. `request`, `goal_finished` and `no_row_matches` are never merged | A second timer says nothing new |
 | Delivered once or until answered | Once: a wait call that returns an event takes it off the queue. An event the AI does not answer is not sent again | The game cannot tell a slow answer from no answer; an unanswered request shows as a break in the log |
 | A second wait call while one is open | The open call answers at once `{"replaced": true}`, with a `wait_replaced` line; the new one waits | An app that lost a call's connection can call again without waiting for the old call's timer |
 | A wait call when no companion exists | It waits the full timer for a companion and an event, then answers `nothing_yet` with `"companion": "none"` | No fast loop of empty calls |
-| An event still queued when an order raises the version | After an order from the AI: a queued `request` is given the current version and a fresh snapshot when it is delivered (its `made_at` stays, so the 2-minute clock of open point h2 is not reset); a queued `goal_finished` or `timer` is dropped, as N5 proposes. After an order the owner typed: as N11 proposes | An order answered for an old version is refused as stale (`E-05`), so a request delivered as it was would be lost |
-| Events queued when the AI goes away | As N7 proposes | |
+| An event still queued when an order raises the version | After an order from the AI: a queued `request` or `no_row_matches` is given the current version and a fresh snapshot when it is delivered (its `made_at` stays, so the 2-minute clock of open point h2 is not reset); a queued `goal_finished` or `timer` is dropped, as N5 proposes. After an order the owner typed: a queued `request` as N11 proposes; a queued `no_row_matches` is refreshed as above, never dropped | An order answered for an old version is refused as stale (`E-05`), so a request delivered as it was would be lost |
+| Events queued when the AI goes away | As N7 proposes. A `no_row_matches` among them is not dropped: it goes to the owner in chat, as row 14 does when no AI is attached (open point f2) | Row 14 is escalated, never dropped |
 
-A request typed while no AI is attached is handled as open point a2 says (Confirmed): the owner gets one line and the request is not kept; no event is queued.
+A request typed while no AI is attached is handled as open point a2 says (the design's decision 7): the owner gets one line and the request is not kept; no event is queued.
 
 **Threads (`G-08`).** The HTTP listener's calls run on threads of their own; nothing of the game is touched there. Events are made on the main server thread, by the game, and put into a queue that is safe across threads; a wait call blocks on that queue with the wait timer as its limit. `give_order` and `get_status` hand their work to the main server thread through the scheduler's `callSyncMethod` (public API, `BukkitScheduler`), which returns a future: the order is applied and the snapshot is taken there, and the call waits for the result with a limit of 2 seconds, after which it answers `{"refused": "server_busy"}` and applies nothing. A `server_busy` answer is not an order received for that event (open point d counts orders received), so it does not use up the event's one order: the AI may send the same order for that event again. Each such answer writes a `server_busy` line in the decision log, so a slow server shows in the measures.
 
@@ -274,13 +274,13 @@ Criterion 8: "The timeouts: the settings key of the wait timer, and for each app
 
 | Setting or limit | Value | Source |
 |---|---|---|
-| The wait timer | `ai-loop.wait-seconds`, **45** (open point j, Confirmed) | This contract |
+| The wait timer | `ai-loop.wait-seconds`, **45** (open point j; the design's decision 7) | This contract |
 | Claude Code: the server's tool timeout | `"timeout": 90000` (milliseconds) on the `hallonia` entry of the plugin's `.mcp.json` | Open point j: 90 seconds or more. The MCP page: a per-server `timeout` is a hard limit per call. The trial below |
 | Claude Code: the per-request timer on an HTTP server | The greatest of 60 seconds, the tool timeout and `MCP_TIMEOUT`, so 90 seconds with the setting above | [The MCP page](https://code.claude.com/docs/en/mcp.md), "Time limits on MCP tool calls", read 2026-12-07 (Verified), and the trial below |
 | Claude Code: the idle window on an HTTP server | 5 minutes with no response and no progress | Same page. 45 seconds is under it |
 | Claude Code: a main-conversation call past 2 minutes | Moves to a background task | Same page. 45 seconds is under it |
 | Codex: `tool_timeout_sec` | **90**, set in its configuration for the `hallonia` server; its documented default is 60 | F0.1, finding 4b (F0.3 uses it) |
-| The nudge interval of open point e | `ai-loop.nudge-minutes`, **5**, starting at attach and again at each delivered event | Open point e, Confirmed |
+| The nudge interval of open point e | `ai-loop.nudge-minutes`, **5**, starting at attach and again at each delivered event | Open point e (the design's decision 7) |
 | Gone after | `ai-loop.gone-after-seconds`, as N3 proposes | Section 4 |
 
 Trial, way 10 (Claude Code 2.1.335, plain http, loopback):
@@ -342,7 +342,7 @@ Choices of behaviour a player or the owner would notice, met while writing the c
 | N3 | The time an AI may be silent before it counts as gone | 120 seconds | Open point f2 leaves the number to this contract |
 | N4 | An order while the companion is dead, in its 5-second return | As the typed command does today, with the snapshot's `dead` state telling the AI. Read from the code: a dead body is not null, so the command's arrival check passes; `follow` and `hold` set the order; a `gather` starts an errand that runs after the return (the work done before death was already forgotten on its first dead tick). S0.2.2 checks this reading first | A player might expect a dead companion to refuse |
 | N5 | A queued goal-finished or timer event when an order comes in between | Dropped (section 6) | The AI does not hear that a goal finished if a new order has already been given |
-| N7 | Events still queued when the AI goes away | Dropped, each with its log line. A request is then neither kept nor lost by which side of the 120 seconds it fell on, as with a request typed while no AI is attached (open point a2: not kept) | Keeping them would have a request answered minutes later |
+| N7 | Events still queued when the AI goes away | Dropped, each with its log line. A request is then neither kept nor lost by which side of the 120 seconds it fell on, as with a request typed while no AI is attached (open point a2: not kept). A queued `no_row_matches` is the exception: it goes to the owner in chat, as row 14 does with no AI attached, because row 14 is never dropped | Keeping them would have a request answered minutes later |
 | N8 | Whether the owner is told when the AI's own order is refused | Not told, for every refusal of the AI's making: unknown event, second order, stale, unknown word, bad argument, no companion, more than one companion, not arrived. The AI is told, in the answer. The owner is told only what a typed command tells them when the order is carried out or triaged (open point c2). So the typed command's usage line and waiting line are not sent for the AI's order | Open point c covers only an unknown word; c2 covers outcomes, not refusals |
 | N9 | `/companion ask` typed before the companion has arrived, or with no words | Before arrival: the owner gets the typed command's waiting line ("Ranger is waiting: there is no ground under you it can stand on.") and no event is raised. With no words: a usage line in the form the other commands use, and no event | Neither case raises a usable request |
 | N10 | What the AI's `stop` does | Marks the AI gone; the companion stays and keeps its last order. It does not remove the companion: in Epic 0 the game starts and ends companions, not the AI. (The proposal's journey has `stop` remove the companion; that belongs to the epic that gives the AI a start tool) | The proposal and Epic 0 differ |
@@ -352,7 +352,7 @@ Choices of behaviour a player or the owner would notice, met while writing the c
 | W1 | The line a2 sends when a request is typed with no AI attached | Wording: the owner's, asked for | Open point a2 |
 | W2 | The line f2 sends when an attached AI goes away | Wording: the owner's, asked for | Open point f2 |
 
-There is no N6: a request typed before any AI attaches is open point a2, Confirmed, and section 6 points to it.
+There is no N6: a request typed before any AI attaches is open point a2 (the design's decision 7), and section 6 points to it.
 
 ## Standards alignment
 
