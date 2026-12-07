@@ -1,0 +1,6 @@
+# Rules for the gitleaks secret scan: its built-in rules, plus the rules below.
+# There is no allowlist, ignore file or disabled rule, on purpose: each finding is decided by a person,
+# not suppressed by this file.
+
+[extend]
+useDefault = true
