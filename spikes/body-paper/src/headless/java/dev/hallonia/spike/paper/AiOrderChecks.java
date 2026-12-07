@@ -162,12 +162,16 @@ final class AiOrderChecks {
             this.demo = demo;
         }
 
-        /** {@code settings} are lines under {@code ai-loop:}, each indented two spaces. The loop ends with the check. */
+        /**
+         * {@code settings} are lines under {@code ai-loop:}, each indented two spaces; the wait timer is 5 seconds unless they
+         * set it. The loop ends with the check.
+         */
         static OwnLoop start(String settings, LoopChecks.CheckEnd ending) {
             int port = LoopChecks.freeLoopbackPort();
             YamlConfiguration file = new YamlConfiguration();
+            String waitTimer = settings.contains("wait-seconds:") ? "" : "  wait-seconds: 5\n";
             try {
-                file.loadFromString("ai-loop:\n  port: " + port + "\n  wait-seconds: 5\n" + settings);
+                file.loadFromString("ai-loop:\n  port: " + port + "\n" + waitTimer + settings);
             } catch (InvalidConfigurationException unreadable) {
                 throw new IllegalStateException("the check's settings text did not load", unreadable);
             }
@@ -996,6 +1000,12 @@ final class AiOrderChecks {
     /**
      * The companion is ticked by the check here, as the demo ticks it. Its owner walks 8 blocks off once the order is
      * typed: a companion that follows would walk after them.
+     *
+     * <p>The wait call must still be open 20 ticks after the order, but its timer runs by the clock, not by ticks. So this
+     * check's loop has the longest wait timer the setting takes, 45 seconds: 20 ticks are 1 second at the game's 20 ticks a
+     * second, and run past 45 seconds only on a server more than 45 times slower than that. The owner then leaves, which
+     * ends the companion and answers the open wait call {@code session_ended} at once, so the check does not wait out the
+     * timer.
      */
     private static final class TypedHoldWhileTheAiWaits extends AiPlayCheck {
         private TypedScene owner;
@@ -1011,6 +1021,12 @@ final class AiOrderChecks {
         public String claim() {
             return "With a wait call open, a typed hold is the companion's order in the same tick, with no tool call; it stays "
                     + "put for the next 20 ticks while its owner walks 8 blocks off, and the wait call is not answered meanwhile";
+        }
+
+        /** The longest wait timer {@code ai-loop.wait-seconds} takes (loop contract, section 8). */
+        @Override
+        String settings() {
+            return "  wait-seconds: 45\n";
         }
 
         @Override
@@ -1042,7 +1058,8 @@ final class AiOrderChecks {
             expect(own.loop().loop().hasOpenWait(), "no wait call open 20 ticks after the order");
             seen.add("hold in the tick it was typed; moved " + String.format(Locale.ROOT, "%.2f", moved)
                     + " blocks in 20 ticks; the wait call still open");
-            waiting.get(10, TimeUnit.SECONDS);
+            onMain(owner::quit);
+            expectEqual(Map.of("session_ended", true), waiting.get(10, TimeUnit.SECONDS), "the wait call once the owner left");
         }
     }
 
