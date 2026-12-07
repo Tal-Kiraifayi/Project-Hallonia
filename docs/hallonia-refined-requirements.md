@@ -79,8 +79,8 @@ The modes are modelled on Guild Wars.
 | ID | Requirement | Status |
 |---|---|---|
 | G-01 | Minecraft: Java Edition only. Bedrock is out of scope. | Confirmed |
-| G-02 | Paper and NeoForge are two ways to run the same game. Hallonia ships a Paper plugin and a NeoForge mod on one shared Java core, each with a thin adapter. No other platform is supported. | Confirmed. Owner, 2026-12-06: "We can simply define scope as ONLY Paper and NeoForge are supported here. Vanilla is depreciated too long to be worth the effort." What that means for unmodded clients (G-03) is Open |
-| G-03 | Server-only. Players with unmodded clients must be able to join. Client-side features are a separate project, started after Hallonia has a stable long-term release. | Confirmed |
+| G-02 | Paper and NeoForge are two ways to run the same game. Hallonia ships a Paper plugin and a NeoForge mod on one shared Java core, each with a thin adapter. No other platform is supported. | Confirmed. Owner, 2026-12-06: "We can simply define scope as ONLY Paper and NeoForge are supported here. Vanilla is depreciated too long to be worth the effort." For unmodded clients see G-03 |
+| G-03 | Server-only. Players with unmodded clients are not blocked from joining, but their experience is not guaranteed: Hallonia does not own that domain. (Until 2026-12-06 this read "Players with unmodded clients must be able to join.") Client-side features are a separate project, started after Hallonia has a stable long-term release. | Confirmed. Owner, 2026-12-06: "if they aren't using the mod, the support is not guaranteed. Not a block just not owning that domain" |
 | G-04 | The NeoForge mod adds no new entity types and no required network messages, so unmodded clients can still join. | Proposed (constraint Verified) |
 | G-05 | Pin one Minecraft version that both platforms support and move both adapters together. Both had stable builds for 26.3 at the time of writing. | Proposed (versions Verified) |
 | G-06 | The server runs in normal online mode. | Proposed |
