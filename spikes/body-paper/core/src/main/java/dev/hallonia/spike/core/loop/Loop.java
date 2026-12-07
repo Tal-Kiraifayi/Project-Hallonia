@@ -20,6 +20,7 @@ public final class Loop {
     private final int queueLength;
     private final Duration waitLimit;
     private final HandOff handOff;
+    private final Duration handOffLimit;
     private final ReentrantLock lock = new ReentrantLock();
     private final Condition changed = lock.newCondition();
     private final Map<String, TrackedCompanion> companions = new HashMap<>();
@@ -32,6 +33,7 @@ public final class Loop {
         this.queueLength = queueLength;
         this.waitLimit = waitLimit;
         this.handOff = new HandOff(game, handOffLimit);
+        this.handOffLimit = handOffLimit;
     }
 
     public static Loop of(LoopGame game, LoopSettings settings) {
@@ -214,17 +216,20 @@ public final class Loop {
             companion.queue().remove(head);
             return Optional.of(Answers.event(head));
         }
-        Optional<QueuedEvent> fresh = refreshedOnTheMainThread(companion, head);
+        long triedAt = System.nanoTime();
+        Optional<Optional<QueuedEvent>> answered = refreshedOnTheMainThread(companion, head);
         if (ticket != latestWait) {
             return Optional.of(Answers.replaced());
         }
         if (!exists(companion.id())) {
             return Optional.empty();
         }
-        if (fresh.isEmpty()) {
-            return whenTheMainThreadIsBusyAtDelivery(deadline);
+        if (answered.isEmpty()) {
+            return whenTheMainThreadIsBusyAtDelivery(deadline, triedAt);
         }
-        if (companion.queue().head().orElse(null) != head || fresh.get().version() != companion.version()) {
+        Optional<QueuedEvent> fresh = answered.get();
+        if (fresh.isEmpty() || companion.queue().head().orElse(null) != head
+                || fresh.get().version() != companion.version()) {
             return Optional.empty();
         }
         companion.queue().remove(head);
@@ -233,12 +238,16 @@ public final class Loop {
 
     /**
      * The event with the companion's current version and a snapshot taken now, both read on the main server thread in
-     * one go. The lock is let go meanwhile, so the main thread is never kept waiting on a wait call.
+     * one go. The lock is let go meanwhile, so the main thread is never kept waiting on a wait call, and may end the
+     * companion meanwhile: then no snapshot is asked for, and the inner answer is empty (review F1). The outer answer is
+     * empty when the main thread did not answer.
      */
-    private Optional<QueuedEvent> refreshedOnTheMainThread(TrackedCompanion companion, QueuedEvent head) {
+    private Optional<Optional<QueuedEvent>> refreshedOnTheMainThread(TrackedCompanion companion, QueuedEvent head) {
         lock.unlock();
         try {
-            return handOff.run(() -> head.refreshed(versionOf(companion), game.snapshot(companion.key()).orElseThrow()));
+            return handOff.run(() -> tracked(companion.key()) != companion
+                    ? Optional.<QueuedEvent>empty()
+                    : game.snapshot(companion.key()).map(snapshot -> head.refreshed(versionOf(companion), snapshot)));
         } finally {
             lock.lock();
         }
@@ -250,12 +259,25 @@ public final class Loop {
      * timer has run out with no snapshot does the call answer {@code server_busy}, as {@code more_than_one_companion} is
      * held to the timer, so a busy server never makes a fast loop. The next wait call tries again. So a wait call can
      * take its timer plus one try (47 seconds at the defaults). TPM ruling, 2026-12-06 (Proposed); kept in this one method.
+     *
+     * <p>Tries are at most one a hand-off limit apart, so a main thread that refuses work at once (the plugin disabled)
+     * is not asked in a fast loop; a change to the queue meanwhile wakes the call early. An interrupted call (the
+     * listener stopping) stops trying and answers as when the timer runs out (review F5).
      */
-    private static Optional<Map<String, Object>> whenTheMainThreadIsBusyAtDelivery(long deadline) {
-        if (deadline - System.nanoTime() > 0L) {
-            return Optional.empty();
+    private Optional<Map<String, Object>> whenTheMainThreadIsBusyAtDelivery(long deadline, long triedAt) {
+        if (deadline - System.nanoTime() <= 0L || Thread.currentThread().isInterrupted()) {
+            return Optional.of(Answers.refused(Answers.SERVER_BUSY));
         }
-        return Optional.of(Answers.refused(Answers.SERVER_BUSY));
+        long untilTheNextTry = Math.min(handOffLimit.toNanos() - (System.nanoTime() - triedAt), deadline - System.nanoTime());
+        if (untilTheNextTry > 0L) {
+            try {
+                changed.awaitNanos(untilTheNextTry);
+            } catch (InterruptedException stopping) {
+                Thread.currentThread().interrupt();
+                return Optional.of(Answers.refused(Answers.SERVER_BUSY));
+            }
+        }
+        return Optional.empty();
     }
 
     /** Contract, section 1: refused with more than one candidate, but only when the timer runs out, so no fast loop. */

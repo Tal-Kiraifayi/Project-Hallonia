@@ -56,6 +56,8 @@ tasks.test {
     useJUnitPlatform()
     // The tool list's data file, at the repository root, which the tests compare the served list with.
     systemProperty("hallonia.loopTools", toolList.asFile.absolutePath)
+    // The evaluation set, whose snapshots must be ones the game can send.
+    systemProperty("hallonia.evaluationSet", layout.projectDirectory.file("../../ai/evaluation/set.json").asFile.absolutePath)
 }
 
 // The commit this build was made from, with "-dirty" if files were changed since. It becomes part of the
@@ -141,7 +143,10 @@ val headlessRun = tasks.register<Exec>("headlessRun") {
         writeLoopPortForTheChecks()
         serverLog.get().asFile.parentFile.mkdirs()
         standardOutput = serverLog.get().asFile.outputStream()
-        val asked = mutableListOf(java.get(), "-Xmx2G", "-Dhallonia.spike.mode=checks")
+        // The repository's tool list file, which loop_tools_list_matches_the_file compares the served list with: the
+        // file itself, never the copy in the plugin jar.
+        val asked = mutableListOf(java.get(), "-Xmx2G", "-Dhallonia.spike.mode=checks",
+            "-Dhallonia.loopTools=" + toolList.asFile.absolutePath)
         if (withLongCheck) {
             asked += "-Dhallonia.spike.long=true"
         }

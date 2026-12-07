@@ -13,6 +13,8 @@ import java.util.function.Consumer;
  */
 public record LoopSettings(boolean enabled, int port, int waitSeconds, int nudgeMinutes, int goneAfterSeconds,
                            int queueLength, int logDays, String owner) {
+    /** The key of the settings file the settings are under. */
+    public static final String SECTION = "ai-loop";
     public static final LoopSettings DEFAULTS = new LoopSettings(true, 25580, 45, 5, 120, 16, 30, "");
 
     /**
@@ -22,6 +24,22 @@ public record LoopSettings(boolean enabled, int port, int waitSeconds, int nudge
      */
     public static LoopSettings read(Map<String, ?> section, Consumer<String> log) {
         return new LoopSettingsReader(section, log).read();
+    }
+
+    /**
+     * As {@link #read}, from whatever the settings file holds under {@code ai-loop}: nothing gives every default with no
+     * line; a mapping is read; anything else gives every default and one line (review F6).
+     */
+    @SuppressWarnings("unchecked")
+    public static LoopSettings readSection(Object section, Consumer<String> log) {
+        if (section == null) {
+            return DEFAULTS;
+        }
+        if (section instanceof Map<?, ?> mapping) {
+            return read((Map<String, ?>) mapping, log);
+        }
+        log.accept(LoopLines.sectionNotAMapping(SECTION, LoopSettingsReader.shown(section)));
+        return DEFAULTS;
     }
 
     public LoopSettings withEnabled(boolean newEnabled) {

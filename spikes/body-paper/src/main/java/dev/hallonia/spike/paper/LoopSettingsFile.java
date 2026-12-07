@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.loop.LoopSettings;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.logging.Logger;
 import org.bukkit.configuration.Configuration;
@@ -15,15 +16,21 @@ import org.bukkit.configuration.ConfigurationSection;
  *     (loop_setting_out_of_range_logged).
  */
 final class LoopSettingsFile {
-    static final String SECTION = "ai-loop";
-
     private LoopSettingsFile() {
     }
 
-    /** Each line about a refused value or an unknown key goes to {@code log} as a warning. */
+    /** Each line about a refused value, an unknown key or a section that is no mapping goes to {@code log} as a warning. */
     static LoopSettings read(Configuration config, Logger log) {
-        ConfigurationSection section = config.getConfigurationSection(SECTION);
-        Map<String, Object> values = section == null ? Map.of() : section.getValues(false);
-        return LoopSettings.read(values, log::warning);
+        return LoopSettings.readSection(plain(config.get(LoopSettings.SECTION)), log::warning);
+    }
+
+    /** The platform's nested sections as plain maps, at every depth, so the core sees only plain Java values. */
+    private static Object plain(Object value) {
+        if (value instanceof ConfigurationSection section) {
+            Map<String, Object> map = new LinkedHashMap<>();
+            section.getValues(false).forEach((key, nested) -> map.put(key, plain(nested)));
+            return map;
+        }
+        return value;
     }
 }

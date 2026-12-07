@@ -2,6 +2,9 @@ package dev.hallonia.spike.paper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
 import dev.hallonia.spike.core.loop.Loop;
 import dev.hallonia.spike.core.loop.LoopGame;
 import dev.hallonia.spike.core.loop.LoopSettings;
@@ -70,13 +73,24 @@ class ToolListResourceTest {
         assertEquals(TOOLS_OF_THIS_STORY, expected.stream().map(entry -> ((Map<?, ?>) entry).get("name")).toList());
     }
 
+    /**
+     * The text the endpoint writes, against the raw file text: each parsed on its own into Gson's tree, so the endpoint's
+     * own reading and writing are not on both sides of the comparison (review F3).
+     */
     @Test
-    void theServedListIsTheFilesTextWhenWrittenAgain() throws IOException {
-        List<?> file = fileEntries();
+    void theServedTextEqualsTheFilesEntriesReadSeparately() throws IOException {
         List<Tool> tools = Tool.of(Loop.of(NO_GAME, LoopSettings.DEFAULTS));
         GsonJson json = new GsonJson();
-        String served = json.write(ToolEntries.served(file, tools));
-        String fromFile = json.write(file.stream().filter(entry -> TOOLS_OF_THIS_STORY.contains(((Map<?, ?>) entry).get("name"))).toList());
-        assertEquals(fromFile, served);
+        McpProtocol protocol = new McpProtocol(tools, ToolEntries.served(fileEntries(), tools), "test", json);
+        String servedText = json.write(protocol.handle(Map.of("jsonrpc", "2.0", "id", 1L, "method", "tools/list")).body());
+        JsonElement served = JsonParser.parseString(servedText).getAsJsonObject().getAsJsonObject("result").get("tools");
+        JsonArray expected = new JsonArray();
+        String raw = Files.readString(Path.of(System.getProperty("hallonia.loopTools")));
+        JsonParser.parseString(raw).getAsJsonObject().getAsJsonArray("tools").forEach(entry -> {
+            if (TOOLS_OF_THIS_STORY.contains(entry.getAsJsonObject().get("name").getAsString())) {
+                expected.add(entry);
+            }
+        });
+        assertEquals(expected, served);
     }
 }

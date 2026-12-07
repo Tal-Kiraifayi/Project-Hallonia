@@ -1,5 +1,6 @@
 package dev.hallonia.spike.core.loop;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -50,7 +51,7 @@ final class LoopSettingsReader {
         if (given instanceof Boolean value) {
             return value;
         }
-        refuse(key, String.valueOf(given), "true or false", String.valueOf(byDefault));
+        refuse(key, shown(given), "true or false", String.valueOf(byDefault));
         return byDefault;
     }
 
@@ -64,7 +65,7 @@ final class LoopSettingsReader {
         if (whole && ((Number) given).longValue() >= lowest && ((Number) given).longValue() <= highest) {
             return ((Number) given).intValue();
         }
-        refuse(key, String.valueOf(given), "a whole number from " + lowest + " to " + highest + note, String.valueOf(byDefault));
+        refuse(key, shown(given), "a whole number from " + lowest + " to " + highest + note, String.valueOf(byDefault));
         return byDefault;
     }
 
@@ -77,9 +78,20 @@ final class LoopSettingsReader {
         if (given instanceof String name && (name.isEmpty() || PlayerNames.isValid(name))) {
             return name;
         }
-        String shown = String.valueOf(given);
+        String shown = shown(given);
         refuse(OWNER, shown.substring(0, Math.min(shown.length(), PlayerNames.LONGEST)), OWNER_ACCEPTED, EMPTY_SHOWN);
         return byDefault;
+    }
+
+    /** A value as a line shows it: a nested mapping or list by what it is, not by its own text (review F6). */
+    static String shown(Object given) {
+        if (given instanceof Map<?, ?>) {
+            return "a mapping";
+        }
+        if (given instanceof List<?>) {
+            return "a list";
+        }
+        return String.valueOf(given);
     }
 
     private void refuse(String key, String given, String accepted, String usedInstead) {
