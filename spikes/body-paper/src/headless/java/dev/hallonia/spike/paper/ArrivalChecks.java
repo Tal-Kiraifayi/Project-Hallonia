@@ -735,8 +735,9 @@ final class ArrivalChecks {
      * Its body taken out of the world without being killed, as a chunk with no player near unloads a body that is not
      * saved with the world (here by Entity#remove, the chunk staying loaded): it is not dead, its next body stands where
      * this one stood as soon as that place is loaded, here at once, and its owner is told nothing, watched for 10 seconds
-     * and more: back at once, it is never too far away (the owner's answer of 2026-12-07, "DL4 A"; from the owner's
-     * parts of that day until then, "Ranger is too far away" came at once).
+     * and more: back at once, it is never too far away (the owner, 2026-12-07: told only once it has been gone
+     * 10 seconds; the loop contract, W3; from the owner's parts of that day until then, "Ranger is too far away" came at
+     * once).
      */
     private static final class UnloadedBodyWaitsWhereItStood extends ScriptedCompanionCheck {
         private static final int UNLOADED_AT = 10;

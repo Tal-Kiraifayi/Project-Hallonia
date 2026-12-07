@@ -34,7 +34,7 @@ final class FollowFarChecks {
      * unloaded chunk). In the game the chunk stays unloaded and no new body comes to say anything, so its owner is told
      * that it cannot keep up, and where it waits, on the tick its body goes; and only once, though here a new body
      * stands there at once. Back at once, it is never told that it is too far away: that line comes only after 10
-     * seconds gone (the owner's answer of 2026-12-07, "DL4 A"; until then it came on the same tick, after this one). The
+     * seconds gone (the owner, 2026-12-07; the loop contract, W3; until then it came on the same tick, after this one). The
      * lines are judged as told on the unload's tick, and the whole list 10 seconds and more after it.
      */
     private static final class UnloadedBeforeItsNextTick extends WayRoundChecks.Following {

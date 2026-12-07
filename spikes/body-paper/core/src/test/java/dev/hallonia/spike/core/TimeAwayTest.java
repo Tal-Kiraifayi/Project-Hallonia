@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
 /**
- * Expectations: the owner's answer of 2026-12-07 to when "Ranger is too far away" is told, "DL4 A": only when the
+ * Expectations: the owner, 2026-12-07, on when "Ranger is too far away" is told (the loop contract, W3): only once the
  * companion has been gone with its area for 10 seconds, 200 of its own ticks counted from the tick it finds its body
  * gone; once for each time away; nothing for a time away that ends sooner.
  */

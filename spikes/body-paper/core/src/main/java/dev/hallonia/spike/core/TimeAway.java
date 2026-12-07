@@ -2,9 +2,9 @@ package dev.hallonia.spike.core;
 
 /**
  * A companion's time away with its area, with no game class: asked each of its ticks whether its body is gone with its
- * chunk, it answers whether its owner is told {@link DeathLines#tooFarAway} on this tick. The owner's answer of
- * 2026-12-07, "DL4 A": the line is told only when the companion has been gone with its area for 10 seconds; if it is
- * back sooner, nothing is said. The 10 seconds are counted in the companion's own ticks from the tick it finds its body
+ * chunk, it answers whether its owner is told {@link DeathLines#tooFarAway} on this tick. The owner, 2026-12-07: the
+ * line is told only once the companion has been gone with its area for 10 seconds; if it is back sooner, nothing is
+ * said (the loop contract, W3). The 10 seconds are counted in the companion's own ticks from the tick it finds its body
  * gone, as its return after dying is counted; once for each time away, and a time away that ends starts the count
  * over (Proposed).
  */

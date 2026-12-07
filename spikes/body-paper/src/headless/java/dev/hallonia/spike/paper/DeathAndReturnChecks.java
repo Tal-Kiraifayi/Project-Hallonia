@@ -356,7 +356,8 @@ final class DeathAndReturnChecks {
      * On tick 20 its owner goes 200 blocks off and the check takes its ticket away, so nothing holds the chunk. Its body
      * goes with the chunk, within a tick when this was written: its owner is told what the game says today at that
      * moment, that it cannot keep up and where it waits, and, once it has been gone 200 of its ticks, that it is too far
-     * away (the owner's answer of 2026-12-07, "DL4 A"; until then that line came on the tick its body went). Then, 220
+     * away (the owner, 2026-12-07: told only once it has been gone 10 seconds; the loop contract, W3; until then that
+     * line came on the tick its body went). Then, 220
      * ticks after its body went, its owner walks back and the chunk is held again: it reappears where it stood, and
      * nothing is said. With two unloads, 20 ticks after it reappears its owner goes and the chunk is let go again, and
      * the same two lines come again, once: once each time. Each line is judged with the tick it came on.
@@ -479,7 +480,8 @@ final class DeathAndReturnChecks {
      * On the first tick its body is no longer in the world, before the companion's tick, the owner types {@code come}. It
      * is fetched, as {@code come} fetches a body that has gone with its chunk: put beside its owner, alive. Its owner
      * hears nothing, watched for 10 seconds and more: not that it is dead, and, back before 10 seconds gone, not that it is
-     * too far away (the owner's answer of 2026-12-07, "DL4 A"; until then that line came at once).
+     * too far away (the owner, 2026-12-07: told only once it has been gone 10 seconds; the loop contract, W3; until then
+     * that line came at once).
      */
     private static final class ComeAsItsChunkUnloads extends ScriptedCompanionCheck {
         private static final int HOLD_AT = 5;
@@ -562,7 +564,7 @@ final class DeathAndReturnChecks {
 
     /**
      * When "Ranger is too far away" is told: only when the companion has been gone with its area for 10 seconds, 200 of
-     * its own ticks from the tick it finds its body gone (the owner's answer of 2026-12-07, "DL4 A"). It follows its owner
+     * its own ticks from the tick it finds its body gone (the owner, 2026-12-07; the loop contract, W3). It follows its owner
      * on the floor of a {@link HeldArea}; on tick 20 its owner goes 200 blocks off and the check lets the chunk go. What is
      * said on the tick its body goes is as before: that it cannot keep up, and where it waits.
      * <ul>

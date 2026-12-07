@@ -469,10 +469,10 @@ final class DemoCompanion {
 
     /**
      * Each of its ticks, from the tick it finds its body gone with its chunk: once it has been gone 10 seconds without a
-     * break, its owner is told once that it is too far away; back sooner, nothing is said for that time away (the owner's
-     * answer of 2026-12-07, "DL4 A"; the counting is {@link TimeAway}'s). A time away ends when a body is back, however
-     * that came about: its area loaded again, or {@code /companion come}. It ends with the companion too, when its owner
-     * leaves, and nothing is said then.
+     * break, its owner is told once that it is too far away; back sooner, nothing is said for that time away (the owner,
+     * 2026-12-07: told only once it has been gone 10 seconds; the loop contract, W3; the counting is {@link TimeAway}'s).
+     * A time away ends when a body is back, however that came about: its area loaded again, or {@code /companion come}.
+     * It ends with the companion too, when its owner leaves, and nothing is said then.
      */
     private void tellIfTooFarAway() {
         if (timeAway.tick(waitsUnloaded())) {
