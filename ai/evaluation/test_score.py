@@ -120,8 +120,8 @@ class RunScoreTest(unittest.TestCase):
 
 class SpreadTest(unittest.TestCase):
     def test_mean_lowest_and_highest_over_three_runs(self):
-        # (0.5 + 1 + 0.75) / 3 = 0.75
-        self.assertEqual(score.spread([0.5, 1.0, 0.75]), (0.75, 0.5, 1.0))
+        # (0.5 + 1 + 0.25) / 3 = 1.75 / 3; the middle score, 0.5, is not the mean
+        self.assertEqual(score.spread([0.5, 1.0, 0.25]), (1.75 / 3, 0.25, 1.0))
 
 
 class ModelTest(unittest.TestCase):
@@ -169,13 +169,14 @@ class CommandLineTest(unittest.TestCase):
             return subprocess.run(command, capture_output=True, text=True)
 
     def test_three_runs_of_one_model_give_their_scores_mean_lowest_and_highest(self):
-        # Run 1: 1 + 1 = 2 of 2 = 1.00. Run 2: 1 + 0.5 = 0.75. Run 3: 0 + 1 = 0.50. Mean 2.25 / 3 = 0.75.
+        # Run 1: (1 + 1) / 2 = 1.00. Run 2: (1 + 0.5) / 2 = 0.75. Run 3: (0 + 0) / 2 = 0.00.
+        # Mean 1.75 / 3 = 0.58; lowest 0.00; highest 1.00.
         done = self.run_it({
             "one.jsonl": record("one", {"R01": [order("follow", model="model-a")], "R02": [order("gather", "wood")]}),
             "two.jsonl": record("two", {"R01": [order("follow", model="model-a")], "R02": [order("gather", "crops")]}),
-            "three.jsonl": record("three", {"R01": [], "R02": [order("gather", "wood", 4, model="model-a")]})})
+            "three.jsonl": record("three", {"R01": [], "R02": [order("hold", model="model-a")]})})
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("| model-a | 3 | 1.00, 0.75, 0.50 | 0.75 | 0.50 | 1.00 | model-a |", done.stdout)
+        self.assertIn("| model-a | 3 | 1.00, 0.75, 0.00 | 0.58 | 0.00 | 1.00 | model-a |", done.stdout)
 
     def test_a_run_with_no_reported_model_is_named_by_its_label(self):
         # R01 right, R02 missing: 1 of 2 = 0.50
