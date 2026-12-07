@@ -2,6 +2,7 @@ package dev.hallonia.spike.core.loop;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Future;
 
@@ -19,8 +20,11 @@ public interface LoopGame {
      */
     List<String> candidates();
 
-    /** A snapshot of this companion now. Call only on the main server thread (G-08). */
-    Snapshot snapshot(String companionKey);
+    /**
+     * A snapshot of this companion now, or empty if the game no longer knows it (it ended meanwhile). Call only on the
+     * main server thread (G-08).
+     */
+    Optional<Snapshot> snapshot(String companionKey);
 
     /** Hands work to the main server thread (G-08); the future holds its result. */
     <T> Future<T> onMainThread(Callable<T> work);

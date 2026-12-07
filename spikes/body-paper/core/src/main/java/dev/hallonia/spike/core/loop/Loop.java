@@ -76,13 +76,13 @@ public final class Loop {
         if (companion == null) {
             return Optional.empty();
         }
-        Snapshot snapshot = game.snapshot(key);
+        Optional<Snapshot> snapshot = game.snapshot(key);
         lock.lock();
         try {
-            if (companions.get(key) != companion) {
+            if (companions.get(key) != companion || snapshot.isEmpty()) {
                 return Optional.empty();
             }
-            QueuedEvent event = new QueuedEvent(companion.nextEventId(), detail, game.now(), companion.version(), snapshot);
+            QueuedEvent event = new QueuedEvent(companion.nextEventId(), detail, game.now(), companion.version(), snapshot.get());
             QueueChange change = companion.queue().offer(event);
             changed.signalAll();
             return Optional.of(change);
@@ -150,7 +150,7 @@ public final class Loop {
             lock.unlock();
         }
         Optional<Optional<Snapshot>> taken = handOff.run(
-                () -> tracked(key) == null ? Optional.<Snapshot>empty() : Optional.of(game.snapshot(key)));
+                () -> tracked(key) == null ? Optional.<Snapshot>empty() : game.snapshot(key));
         return taken.map(snapshot -> snapshot.map(Answers::snapshot).orElse(Answers.refused(Answers.NO_COMPANION)))
                 .orElse(Answers.refused(Answers.SERVER_BUSY));
     }
@@ -238,7 +238,7 @@ public final class Loop {
     private Optional<QueuedEvent> refreshedOnTheMainThread(TrackedCompanion companion, QueuedEvent head) {
         lock.unlock();
         try {
-            return handOff.run(() -> head.refreshed(versionOf(companion), game.snapshot(companion.key())));
+            return handOff.run(() -> head.refreshed(versionOf(companion), game.snapshot(companion.key()).orElseThrow()));
         } finally {
             lock.lock();
         }

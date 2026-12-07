@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
@@ -61,9 +62,9 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
     }
 
     @Override
-    public Snapshot snapshot(String companionKey) {
-        Known known = companions.get(companionKey);
-        return CompanionSnapshot.of(known.companion(), known.owner());
+    public Optional<Snapshot> snapshot(String companionKey) {
+        return Optional.ofNullable(companions.get(companionKey))
+                .map(known -> CompanionSnapshot.of(known.companion(), known.owner()));
     }
 
     /**

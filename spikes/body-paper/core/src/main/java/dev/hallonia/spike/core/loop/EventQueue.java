@@ -21,11 +21,11 @@ final class EventQueue {
     /** Events are queued in the order they are made, which is the order of {@code made_at}. */
     QueueChange offer(QueuedEvent event) {
         if (event.kind() == EventKind.TIMER && firstOf(EventKind.TIMER).isPresent()) {
-            return QueueChange.notQueued(List.of());
+            return QueueChange.notQueued(event, List.of());
         }
         if (events.size() < longest) {
             events.add(event);
-            return QueueChange.queuedDropping(List.of());
+            return QueueChange.queuedDropping(event, List.of());
         }
         return offerWhenFull(event);
     }
@@ -41,7 +41,7 @@ final class EventQueue {
             return replace(remakeable.get(), event);
         }
         if (event.kind().isMadeAgainByTheGame()) {
-            return QueueChange.notQueued(List.of(event));
+            return QueueChange.notQueued(event, List.of(event));
         }
         Optional<QueuedEvent> oldestRequest = firstOf(EventKind.REQUEST);
         if (oldestRequest.isPresent()) {
@@ -49,7 +49,7 @@ final class EventQueue {
         }
         if (event.kind() == EventKind.NO_ROW_MATCHES) {
             events.add(event);
-            return QueueChange.queuedDropping(List.of());
+            return QueueChange.queuedDropping(event, List.of());
         }
         return requestAtAQueueOfNoRowMatches(event);
     }
@@ -60,13 +60,13 @@ final class EventQueue {
      * it is dropped. Kept in this one method so that a ruling is a change here only.
      */
     private QueueChange requestAtAQueueOfNoRowMatches(QueuedEvent request) {
-        return QueueChange.notQueued(List.of(request));
+        return QueueChange.notQueued(request, List.of(request));
     }
 
     private QueueChange replace(QueuedEvent dropped, QueuedEvent added) {
         events.remove(dropped);
         events.add(added);
-        return QueueChange.queuedDropping(List.of(dropped));
+        return QueueChange.queuedDropping(added, List.of(dropped));
     }
 
     Optional<QueuedEvent> head() {

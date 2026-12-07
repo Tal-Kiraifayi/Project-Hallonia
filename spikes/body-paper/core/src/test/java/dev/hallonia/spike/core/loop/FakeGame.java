@@ -3,6 +3,7 @@ package dev.hallonia.spike.core.loop;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -31,8 +32,8 @@ final class FakeGame implements LoopGame {
 
     /** Each snapshot says how many were taken before it, as its food level, so a test can tell a fresh one. */
     @Override
-    public Snapshot snapshot(String companionKey) {
-        return snapshotNumbered(snapshotsTaken.incrementAndGet());
+    public Optional<Snapshot> snapshot(String companionKey) {
+        return Optional.of(snapshotNumbered(snapshotsTaken.incrementAndGet()));
     }
 
     @Override

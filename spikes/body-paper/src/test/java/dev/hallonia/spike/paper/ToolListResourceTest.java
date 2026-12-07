@@ -16,6 +16,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Future;
 import org.junit.jupiter.api.Test;
@@ -36,7 +37,7 @@ class ToolListResourceTest {
         }
 
         @Override
-        public Snapshot snapshot(String companionKey) {
+        public Optional<Snapshot> snapshot(String companionKey) {
             throw new IllegalStateException("not asked in this test");
         }
 
