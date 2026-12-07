@@ -20,6 +20,17 @@ final class Arena {
     private static final int HALF_LENGTH = 15;
     private static final int HALF_WIDTH = 6;
     private static final int CENTER_Z = 8;
+    private static final int ROOF_DY = 5;
+    /**
+     * The world is kept from run to run, and an arena moves along whenever a check is added before it, so what an
+     * earlier run left above another arena's roof is cleared when this one is built, up to this height from the floor.
+     * The tallest thing that can stand in an arena is a fancy oak from a replanted sapling: sapling at dy 1, plus a
+     * trunk of up to 11, plus a crown of 4 (26.1.2 source: {@code TreeFeatures} gives the fancy oak
+     * {@code FancyTrunkPlacer(3, 11, 0)} and {@code FancyFoliagePlacer(2, 4, 4)}; {@code FancyTrunkPlacer} puts its
+     * highest cluster at {@code treeHeight + 2 - 5}, at most 11). It covers the game-grown oak's own bound of 14
+     * ({@code gather_game_grown_tree}).
+     */
+    private static final int CLEAR_TO_DY = 16;
 
     final World world;
     private final int centerX;
@@ -44,10 +55,13 @@ final class Arena {
         for (int dx = -HALF_LENGTH; dx <= HALF_LENGTH; dx++) {
             for (int dz = -HALF_WIDTH; dz <= HALF_WIDTH; dz++) {
                 block(dx, 0, dz, Material.STONE);
-                for (int dy = 1; dy <= 4; dy++) {
+                for (int dy = 1; dy < ROOF_DY; dy++) {
                     block(dx, dy, dz, Material.AIR);
                 }
-                block(dx, 5, dz, Material.STONE);
+                block(dx, ROOF_DY, dz, Material.STONE);
+                for (int dy = ROOF_DY + 1; dy <= CLEAR_TO_DY; dy++) {
+                    block(dx, dy, dz, Material.AIR);
+                }
             }
         }
     }

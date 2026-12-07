@@ -949,7 +949,10 @@ final class GatherChecks {
                     && stoppedFor(GatherWood.Stop.NO_TREE, 0, 0, List.of(toOwner)), detail);
         }
 
-        /** The arena is rebuilt only up to its roof, so what this check put above the roof is taken down here. */
+        /**
+         * What this check put above the roof is taken down here, so that it does not stay in the world, which is kept
+         * from run to run, until an arena is next built at this place and clears it ({@link Arena}).
+         */
         @Override
         void tidyUp(Arena arena) {
             for (int dy = 0; dy <= TRUNK + 1; dy++) {
@@ -1019,7 +1022,10 @@ final class GatherChecks {
                     && owner.told().size() == 2 && owner.told().getFirst().equals(toOwner), detail);
         }
 
-        /** The arena is rebuilt only up to its roof, so what this check put above the roof is taken down here. */
+        /**
+         * What this check put above the roof is taken down here, so that it does not stay in the world, which is kept
+         * from run to run, until an arena is next built at this place and clears it ({@link Arena}).
+         */
         @Override
         void tidyUp(Arena arena) {
             for (int dy = 0; dy <= TALL + 1; dy++) {
@@ -1095,7 +1101,10 @@ final class GatherChecks {
                     && inPack + lying == trunkLogs && foot.getType() == Material.OAK_SAPLING && saidTheTruth, detail);
         }
 
-        /** The crown stands above the arena's roof, which the next run does not rebuild, so it is taken down here. */
+        /**
+         * The crown stands above the arena's roof. It is taken down here, so that it does not stay in the world, which is
+         * kept from run to run, until an arena is next built at this place and clears it ({@link Arena}).
+         */
         @Override
         void tidyUp(Arena arena) {
             forEachCrownColumn((dx, dz) -> {
@@ -1699,7 +1708,10 @@ final class GatherChecks {
         /** Called every tick from the first tick of the wait; {@code waited} is 0 on that tick. */
         abstract void whileWaiting(Arena arena, int waited);
 
-        /** The arena is rebuilt only up to its roof, so what this check put above the roof is taken down here. */
+        /**
+         * What this check put above the roof is taken down here, so that it does not stay in the world, which is kept
+         * from run to run, until an arena is next built at this place and clears it ({@link Arena}).
+         */
         @Override
         void tidyUp(Arena arena) {
             for (int dy = 0; dy <= LEAF_DY; dy++) {

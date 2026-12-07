@@ -1,24 +1,41 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Backlog;
+import dev.hallonia.spike.core.CompanionEvents;
+import dev.hallonia.spike.core.CompanionEvents.Event;
+import dev.hallonia.spike.core.CompanionEvents.Waiting;
 import dev.hallonia.spike.core.Triage;
 import dev.hallonia.spike.core.Triage.Decision;
 import dev.hallonia.spike.core.Triage.JobInHand;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
  * Everything a companion has been asked to do and has not done: the errand in hand, a new errand waiting for
- * the piece of work in hand to be finished, and the backlog of errands set aside. A new order is weighed
- * against the job in hand by the triage table ({@link Triage}), and this carries out its answer. Whenever an
- * errand ends, the oldest waiting errand near the owner is taken up again, until none is left; a follow or
- * hold order stops that until the owner sends it back ({@link #resume}) or another errand ends.
+ * the piece of work in hand to be finished, and the backlog of errands set aside. This raises the companion's
+ * events (a new order, its owner more than 16 blocks away, an errand ended), asks the companion events table
+ * ({@link CompanionEvents}, E-06 section 5) what to do, and carries out the answer. Not every row drives what the
+ * companion does yet:
+ * <ul>
+ *   <li>Rows 1, 2 and 4 are decided by the table and carried out here: a new order goes to the triage table
+ *       ({@link Triage}), which weighs it against the job in hand; the owner walking off in the middle of a tree or a
+ *       plot sets the job aside as it is, like a follow order, and nothing takes it up again by itself; when an errand
+ *       ends, the errand waiting for it starts.</li>
+ *   <li>Rows 3 and 3a are carried out by the gathering errands' own owner-far stop, which ends the errand with its
+ *       stop line and tally; here the errand's tick simply runs.</li>
+ *   <li>Rows 5 and 5a are carried out by the idle ticks ({@link #idle}), once an errand has ended: the oldest waiting
+ *       job near the owner is taken up, until none is left, and the owner hears once of each one out of range. Their
+ *       conditions still live in {@code takeUpWaiting}.</li>
+ *   <li>Row 6 does nothing until story S0.2.3.</li>
+ * </ul>
  *
- * <p>Its owner walking more than the leash away in the middle of a tree or a plot is treated like a follow
- * order: the errand is set aside as it is, and not taken up again by itself, rather than dropped with the work
- * half done. With nothing half done, or no room on the backlog, the errand stops as it always did.
+ * <p>Four conditions about this work still live here, not in the table: the "unit done, next waits" branch of
+ * {@link #work}, which finishes the triage table's FINISH_UNIT_THEN_START; "near" and "told once" in
+ * {@code takeUpWaiting}; ending the working off of the backlog when it is empty; and the room check in
+ * {@code setAsideOrStop}, which stops the job for good when the backlog is full.
  *
  * <p>Each path carries out only the answers that belong to its kind of order; any other answer, and an order
  * the table does not know, is put to the owner (functional escalation), never guessed at.
@@ -64,7 +81,7 @@ final class Workload {
      * full, ends early. False if the order was not obeyed, and the owner has been told why.
      */
     boolean obey(String orderWord, Worker worker) {
-        Decision decision = Triage.decide(orderWord, current.jobInHand());
+        Decision decision = triage(orderWord);
         switch (decision) {
             case OBEY_NOW, OBEY_NOW_SHELVING_JOB -> {
                 if (hasErrand()) {
@@ -87,7 +104,7 @@ final class Workload {
      */
     boolean schedule(Errand errand, Worker worker) {
         JobInHand job = current.jobInHand();
-        Decision decision = Triage.decide(errand.orderWord(), job);
+        Decision decision = triage(errand.orderWord());
         if (decision != Decision.START_NOW && decision != Decision.START_NOW_SHELVING_JOB
                 && decision != Decision.FINISH_UNIT_THEN_START) {
             owner.tell(TriageLines.cannotWeigh(errand.orderWord()));
@@ -115,19 +132,22 @@ final class Workload {
 
     /** One tick of work on the errand in hand. Call only with one in hand. */
     void work(Worker worker) {
-        if (ownerLeftMidUnit(worker)) {
-            setAsideOrStop(worker, TriageLines::setAsideOwnerFar);
-            setAsideNext(worker);
-            workingOffBacklog = false;
-        } else if (!current.work(worker)) {
-            afterAnErrandEnded(worker);
+        if (WorkArea.ownerIsFar(worker) && jobSetAsideForOwnerFar(worker)) {
+            return;
+        }
+        if (!current.work(worker)) {
+            errandEnded(worker);
         } else if (next != null && current.jobInHand() != JobInHand.MID_UNIT) {
+            // The unit is finished: the triage table's FINISH_UNIT_THEN_START (E-06 row 1) is carried out to its end.
             setAsideOrStop(worker, TriageLines::setAsideForAnErrand);
             startNext(worker);
         }
     }
 
-    /** With no errand in hand: takes up the oldest waiting job near the owner, if it is working off its backlog. */
+    /**
+     * With no errand in hand: takes up the oldest waiting job near the owner, if it is working off its backlog. This
+     * carries out E-06 rows 5 and 5a over the ticks after an errand ended, as the owner comes near each waiting job.
+     */
     void idle(Worker worker) {
         if (workingOffBacklog) {
             takeUpWaiting(worker, false);
@@ -189,17 +209,73 @@ final class Workload {
         }
     }
 
-    /** Hallonia's own rule, beside the triage table: walking away is not an order, but it is the owner's to make. */
-    private boolean ownerLeftMidUnit(Worker worker) {
-        return current.jobInHand() == JobInHand.MID_UNIT && WorkArea.ownerIsFar(worker) && backlog.hasRoomFor(1);
+    /**
+     * Asks the events table about this event in the companion's state now. An answer of no row (E-06 row 14) is also
+     * written to the log, naming the event, for example "no row matches: owner far"; the owner is told nothing new.
+     */
+    private CompanionEvents.Decision ask(Event event) {
+        CompanionEvents.Decision decision = CompanionEvents.decide(event, state());
+        if (decision == CompanionEvents.Decision.NO_ROW) {
+            say.accept("no row matches: " + event.name().toLowerCase(Locale.ROOT).replace('_', ' '));
+        }
+        return decision;
     }
 
-    private void afterAnErrandEnded(Worker worker) {
-        if (next != null) {
-            startNext(worker);
-            return;
+    /** E-06 row 1: a new order goes to the triage table. Any other answer is put to the owner, as an order it cannot weigh. */
+    private Decision triage(String orderWord) {
+        return ask(Event.NEW_ORDER) == CompanionEvents.Decision.USE_TRIAGE
+                ? Triage.decide(orderWord, current.jobInHand())
+                : Decision.ASK_OWNER;
+    }
+
+    /**
+     * The event OWNER_FAR, raised on each tick its owner is more than the leash away (E-06 rows 2, 3 and 3a). True if
+     * the job was set aside; false if the errand's tick is to run.
+     */
+    private boolean jobSetAsideForOwnerFar(Worker worker) {
+        return switch (ask(Event.OWNER_FAR)) {
+            case SET_JOB_ASIDE -> {
+                setAsideOrStop(worker, TriageLines::setAsideOwnerFar);
+                setAsideNext(worker);
+                workingOffBacklog = false;
+                yield true;
+            }
+            // Row 3 is carried out by handing the tick to the errand: its own owner-far stop, first in its tick, ends it
+            // for good with its stop line and tally. Only GatherWood and HarvestCrops can be mid-unit, and both have it.
+            case STOP_JOB_FOR_GOOD -> false;
+            // Row 3a: the errand's own rule decides.
+            case CARRY_ON -> false;
+            // No other answer comes for this event with an errand in hand (CompanionEventsTest walks every state). Were one
+            // to come, ask() has logged a no-row answer, and the errand's tick runs as it did before the table.
+            default -> false;
+        };
+    }
+
+    /** The event ERRAND_ENDED, raised once each time an errand ends (E-06 rows 4 to 6). */
+    private void errandEnded(Worker worker) {
+        switch (ask(Event.ERRAND_ENDED)) {
+            case START_NEXT -> startNext(worker);
+            // Rows 5 and 5a are carried out on the idle ticks that follow (idle()); row 6 sets the flag too, and so does
+            // a no-row answer, which ask() has logged.
+            default -> workingOffBacklog = true;
         }
-        workingOffBacklog = true;
+    }
+
+    /**
+     * The companion as the events table sees it, in plain values. Both 16-block distances are measured on this side:
+     * {@link WorkArea#ownerIsFar} raises OWNER_FAR, and {@link WaitingJob#isNear} gives what waits near the owner.
+     */
+    private CompanionEvents.State state() {
+        return new CompanionEvents.State(current.jobInHand(), backlog.hasRoomFor(1), next != null, whatWaits());
+    }
+
+    private Waiting whatWaits() {
+        if (backlog.isEmpty()) {
+            return Waiting.NOTHING;
+        }
+        return backlog.waiting().stream().anyMatch(job -> job.isNear(owner))
+                ? Waiting.ONE_NEAR_OWNER
+                : Waiting.ONLY_OUT_OF_RANGE;
     }
 
     private void startNext(Worker worker) {
