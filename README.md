@@ -33,7 +33,9 @@ Built in the [Paper spike](spikes/body-paper/README.md) and Tested headless. Non
 
 From `spikes/body-paper`, run `./gradlew check headlessChecks`. Steps and prerequisites: [How to run](spikes/body-paper/README.md#how-to-run).
 
-CI (`.github/workflows/checks.yml`) runs the build, the unit tests and the script tests. It does not run the server checks: [decision 3](docs/decisions/0003-server-checks-stay-out-of-ci.md).
+CI (`.github/workflows/checks.yml`) runs the build, the unit tests and the script tests. It does not run the server checks: [decision 3](docs/decisions/0003-server-checks-stay-out-of-ci.md). CI also scans the full history for secrets on every pull request and every push to `main`, with the rules in [`.gitleaks.toml`](.gitleaks.toml).
+
+A pre-commit hook scans your staged changes for secrets before each commit. Turn it on for your clone with `git config core.hooksPath .githooks`. It needs [gitleaks installed](https://github.com/gitleaks/gitleaks#installing); without it, the hook refuses every commit. The CI check is the control and the hook is the early warning: the hook can be skipped, and the CI check cannot.
 
 ## Documents
 

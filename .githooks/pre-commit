@@ -1,3 +1,31 @@
 #!/bin/sh
-# Stand-in: does nothing yet.
-exit 0
+# Pre-commit secret scan: scans the changes staged for this commit with gitleaks, using the rules file
+# .gitleaks.toml at the root of the repository, and refuses the commit if it finds what looks like a secret.
+# It never shows a matched value. Without gitleaks on PATH it refuses every commit; it does not skip.
+#
+# Turn it on for a clone, from the clone's root:  git config core.hooksPath .githooks
+#
+# git's own --no-verify skips this hook, so it is only the early warning: the secret scan in CI is the control.
+
+# Never trace this script: a traced line could show a value.
+set +x
+
+root=$(git rev-parse --show-toplevel) || exit 1
+rules="$root/.gitleaks.toml"
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+    echo "pre-commit: commit refused: the gitleaks secret scanner is not installed; the README's \"Build and check\" section says how to install it." >&2
+    exit 1
+fi
+
+if [ ! -f "$rules" ]; then
+    echo "pre-commit: commit refused: the secret scan rules file .gitleaks.toml is missing from the repository root." >&2
+    exit 1
+fi
+
+gitleaks git --pre-commit --staged --redact --no-banner --verbose --ignore-gitleaks-allow --config "$rules" "$root"
+status=$?
+if [ "$status" -ne 0 ]; then
+    echo "pre-commit: commit refused: the staged changes hold what looks like a secret, or gitleaks could not scan them (see above); no value is shown." >&2
+fi
+exit "$status"

@@ -1,5 +1,6 @@
 # Shell scripts must keep LF line endings or Git Bash cannot run them.
 *.sh text eol=lf
+.githooks/* text eol=lf
 gradlew text eol=lf
 *.bat text eol=crlf
 *.jar binary
