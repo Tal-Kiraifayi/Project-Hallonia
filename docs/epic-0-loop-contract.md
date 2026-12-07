@@ -130,7 +130,7 @@ Then the word's own outcomes, which are the typed command's. The lines are today
 | | `nothing_waiting` | No job is set aside | "Nothing waits: Ranger has no jobs set aside." |
 | | `busy` | An errand is in hand; waiting jobs come after it | "Ranger is busy <doing>. It goes back to its waiting jobs when that is done." |
 | | `waiting_out_of_range` | Every waiting job is more than 16 blocks from the owner; it takes them up as the owner comes near | One line per such job: "Ranger has <doing> waiting <N> blocks to the <way> of you, at <what>. ..." |
-| `NO_CHANGE` | `no_change` | Always, once the checks pass | Nothing |
+| `NO_CHANGE` | `no_change` | Always, once the checks pass | For a `request` event: "Ranger heard you and carries on as before." (N14). For any other event: nothing |
 
 The effects, each with its line:
 
@@ -349,6 +349,7 @@ Choices of behaviour a player or the owner would notice, met while writing the c
 | N11 | A request waits in the queue and the owner then types an order themselves | The owner's typed order is the newer word (`E-05`): the waiting request is dropped with a log line, and it does not count as a break of the hour. An order from the AI does not drop a waiting request; that request is delivered with a fresh snapshot (section 6) | Which order is newer decides whether the request still stands |
 | N12 | What counts as a completed goal | A `gather` that reached its count, read from the `goal_finished` event's `reason_code` (`count_reached`), not its English text. A `follow` or `hold` is not a goal | Tokens per completed goal (#21) depends on it |
 | N13 | The protocol layer | A small server of our own, not the official MCP Java SDK, for Epic 0 only, as [decision record 6](decisions/0006-own-mcp-server-for-epic-0.md) sets out with its risks and revisit triggers | F0.1 proposed adopting the SDK, subject to this spike |
+| N14 | The AI answers the owner's request with `NO_CHANGE`. Is the owner told? | Yes, one line from the game: "Ranger heard you and carries on as before." Added after the contract was confirmed; the owner confirmed it on 2026-12-06 (the Epic 0 design, decision 21) | Without it a request that changes nothing looks the same as one that was lost; a Minion cannot speak for itself |
 | W1 | The line a2 sends when a request is typed with no AI attached | "No AI is attached to Ranger." | Open point a2 |
 | W2 | The line f2 sends when an attached AI goes away | "Ranger's AI has gone. It keeps its last order." | Open point f2 |
 

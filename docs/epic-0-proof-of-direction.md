@@ -187,9 +187,9 @@ Before the contract is started: F0.1 has been read against this file (rule 7), o
 | 4 | The endpoint is bound to the loopback addresses the contract names and to no other | Server check |
 | 5 | The queue behaves as the contract says in each case of S0.2.0, criterion 6 | Unit: one test per case |
 | 6 | A call whose `Origin` header the contract does not allow is refused as the contract says (S0.2.0, criterion 7) | Server check |
-| 7 | Proposed. The settings are read from the plugin's settings file under the key `ai-loop`, into one settings record in `core`. Names, defaults and accepted values are those of the table below this one. A missing file or key gives the default. A value outside what is accepted gives the default, and one line in the server's log names the key and the value used | Unit (the record and its rules); server check (the log line) |
+| 7 | The settings are read from the plugin's settings file under the key `ai-loop`, into one settings record in `core`. Names, defaults and accepted values are those of the table below this one. A missing file or key gives the default. A value outside what is accepted gives the default, and one line in the server's log names the key and the value used | Unit (the record and its rules); server check (the log line) |
 
-The settings of S0.2.1, criterion 7 (Proposed; the defaults are the contract's):
+The settings of S0.2.1, criterion 7 (Confirmed, decision 22; the defaults are the contract's):
 
 | Key under `ai-loop` | Default | Accepted | Note |
 |---|---|---|---|
@@ -217,6 +217,7 @@ The settings of S0.2.1, criterion 7 (Proposed; the defaults are the contract's):
 | 10 | A request typed while no AI is attached is handled as open point (a2) says | Server check |
 | 11 | With the `owner` setting empty and two players online, each with a companion, every tool call is refused as the contract's N2 says, and neither companion's order changes | Server check |
 | 12 | With the `owner` setting naming one of them, every call acts on that player's companion only, whoever else is online; with that player offline, calls answer as with no companion | Server check |
+| 13 | When the AI answers the owner's request with `NO_CHANGE`, the owner is told one line: "Ranger heard you and carries on as before." (open point n). A `NO_CHANGE` to any other event says nothing | Unit; server check |
 
 **S0.2.3 The game asks.** As a companion's AI, I am asked when the game meets something its rules do not settle. Rows are those of the table in spike E-06, section 5. In Epic 0 the conditions of rows 8 to 12 raise no event (section 3).
 
@@ -314,13 +315,13 @@ What the sub-agent's instructions say (criterion 3):
 | Every order | Gives its model's name in the `model` field |
 | Always | Says nothing to the owner and keeps no notes between events: this is Minion mode (decision 8) |
 
-Three open points for the owner (Proposed):
+Three points the owner ruled on (decision 21):
 
-| # | Open point | Proposed | Why it is open |
-|---|---|---|---|
-| l | What the AI does when the game tells it an errand finished, nudges it after the quiet interval, or hands it something no rule matched | `NO_CHANGE`. In the proof the AI changes the companion's order only on the owner's request | The contract settles what the game sends, not what the AI should decide. The owner would see the difference |
-| m | How the owner starts and stops the loop in Claude Code | A command from the package's skill, `/hallonia:companion`, starts the companion's AI in the background; telling it to stop, or closing the app, stops it | An owner-facing word (rule 6) |
-| n | The AI answers the owner's request with `NO_CHANGE`. Is the owner told? | Yes, one line from the game: "Ranger heard you and carries on as before." Without it a request that changes nothing looks the same as a request that was lost. The wording is the owner's | The contract has the game say nothing for `NO_CHANGE`; a Minion cannot speak for itself |
+| # | Open point | Value | Why it was open | Status |
+|---|---|---|---|---|
+| l | What the AI does when the game tells it an errand finished, nudges it after the quiet interval, or hands it something no rule matched | `NO_CHANGE`. In the proof the AI changes the companion's order only on the owner's request | The contract settles what the game sends, not what the AI should decide. The owner would see the difference | **Confirmed** (decision 21) |
+| m | How the owner starts and stops the loop in Claude Code | A command from the package's skill, `/hallonia:companion`, starts the companion's AI in the background; telling it to stop, or closing the app, stops it | An owner-facing word (rule 6) | **Confirmed** (decision 21) |
+| n | The AI answers the owner's request with `NO_CHANGE`. Is the owner told? | Yes, one line from the game: "Ranger heard you and carries on as before." Without it a request that changes nothing looks the same as a request that was lost. The wording is the owner's | The contract has the game say nothing for `NO_CHANGE`; a Minion cannot speak for itself | **Confirmed** (decision 21) |
 
 ### F0.3 The same loop with Codex
 
@@ -457,8 +458,8 @@ Every row was put to the owner on 2026-12-06 as a question with a recommended ru
 | 18 | Requirement G-03 no longer guarantees play for a player without the mod (owner, 2026-12-06). Is Epic 0's body proof still judged in an unmodded game, or with the mod on the player's side? | **Confirmed**, owner, 2026-12-06 by the owner's date (2026-12-07 UTC): "keep". Proposed reading: on Paper and on NeoForge alike, as F0.4 has it |
 | 19 | The wording of the two chat lines: when a request is typed with no AI attached (a2), "No AI is attached to Ranger."; when an attached AI goes away (f2), "Ranger's AI has gone. It keeps its last order." | **Confirmed**, owner, 2026-12-06 by the owner's date (2026-12-07 UTC): "yed" (read as yes), to the question "confirm, with the proposed values and the two suggested chat lines" |
 | 20 | The [loop contract](epic-0-loop-contract.md) (S0.2.0, criterion 11), with the proposed values of its section 11: N1 to N5 and N7 to N13, N2 as the setting that names the owner, and N13 as [decision record 6](decisions/0006-own-mcp-server-for-epic-0.md). The owner had the contract's trial results, run earlier the same evening | **Confirmed**, owner, 2026-12-06 by the owner's date (2026-12-07 UTC): "yed" (read as yes), to the same question. Proposed reading: it covers the contract's technical form outside section 11 as well (the port, the queue's length, the two-second limit) |
-| 21 | Open points (l), (m) and (n) of S0.2.8: what the AI does on an event that is not a request; how the owner starts the loop; whether the owner is told when a request changes nothing | Open |
-| 22 | The accepted values of the settings (the table under S0.2.1) | Open |
+| 21 | Open points (l), (m) and (n) of S0.2.8. The rows the owner answered: "on 'errand finished' or a quiet nudge, the AI answers 'no change' and acts only on the owner's requests"; "/hallonia:companion starts it in the background; telling it to stop, or closing the app, ends it"; "one chat line when a request changes nothing: 'Ranger heard you and carries on as before.'" | **Confirmed**, owner, 2026-12-06 by the owner's date (2026-12-07 UTC): "yes all". Proposed reading: (l) covers an event no rule matched as well, which the row did not name |
+| 22 | The accepted values of the settings (the table under S0.2.1). The row the owner answered: "the setting ranges and defaults as listed; out-of-range falls back to the default with one log line" | **Confirmed**, owner, 2026-12-06 by the owner's date (2026-12-07 UTC): "yes all" |
 
 ## 9. Measures, and where the data comes from
 
