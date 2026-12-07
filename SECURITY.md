@@ -25,4 +25,4 @@ These are on `main` as of 2026-12-07.
 
 ## How to report a vulnerability privately
 
-Open: no private channel is set up yet.
+Use GitHub's private vulnerability reporting: on this repository's **Security** tab, choose **Report a vulnerability**. The report is visible only to the maintainers. Do not open a public issue for a vulnerability, and do not put a secret value in the report.
