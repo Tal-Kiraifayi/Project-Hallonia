@@ -36,6 +36,13 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  * @platform.neoforge ai-loop-orders: Not built: the AI loop runs on Paper only in Epic 0 (decision 6). The mod has no
  *     /companion command and no order entry point; once it has both, the AI's order would reach the one entry point the
  *     typed order reaches, on the server thread the server's executor hands work to.
+ *
+ * <p>The death and return checks (Paper's DeathAndReturnChecks) unload a companion's area by the scene. Its note for this
+ * side:
+ *
+ * @platform.neoforge chunk-unload-by-scene: Not built. ServerLevel.setChunkForced(x, z, true) holds the chunk (read in
+ *     the 26.3 game jar), or a ticket of the mod's own through NeoForge's TicketController; setChunkForced(x, z, false)
+ *     lets it go, and it unloads on the chunk system's schedule.
  */
 @Mod(value = SpikeMod.MOD_ID, dist = Dist.DEDICATED_SERVER)
 public final class SpikeMod {

@@ -42,6 +42,7 @@ final class Checks {
         checks.addAll(LoopChecks.all());
         checks.addAll(LoopWireChecks.all());
         checks.addAll(AiOrderChecks.all());
+        checks.addAll(DeathAndReturnChecks.all());
         return checks;
     }
 

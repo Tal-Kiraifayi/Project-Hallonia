@@ -673,7 +673,8 @@ final class DemoChecks {
      * them), then comes back there, though its owner is dead by then: the owner, 2026-12-07, "So why not resurrect the
      * companions while I am dead? That is fine as long as I am still logged into the server". Until that ruling it also
      * stayed away while its owner was dead. Until it came back at its owner's respawn point, the monster was near its
-     * owner and it came back beside them.
+     * owner and it came back beside them. Since the owner's parts of 2026-12-07 its owner hears the hold when it begins
+     * and the return.
      */
     private static final class SafeReturn extends ScriptedCompanionCheck {
         private static final int KILLED_AT = 5;
@@ -730,7 +731,8 @@ final class DemoChecks {
                     KILLED_AT, MONSTER_LEAVES_AT, awayWhileMonsterNear, saidDelayed, owner.isDead(), VERDICT_AT, back, fromBed,
                     owner.told(), log());
             return verdict(awayWhileMonsterNear && saidDelayed && owner.isDead() && back && fromBed <= 0.5
-                    && timesSaid("body spawned") == 2 && owner.told().equals(List.of(Respawn.killedLine(Home.of(owner)))), detail);
+                    && timesSaid("body spawned") == 2 && owner.told().equals(List.of(Respawn.killedLine(Home.of(owner)),
+                            "Ranger cannot resurrect until monsters are gone", "Ranger is resurrected now at your bed.")), detail);
         }
     }
 
@@ -847,7 +849,7 @@ final class DemoChecks {
      * player. The demo is constructed and never started, so it registers no listener and leaves the world's
      * difficulty alone; a check calls the handler it wants to prove.
      */
-    private abstract static class DemoWithStandInPlayer implements Check {
+    abstract static class DemoWithStandInPlayer implements Check {
         final List<String> wrong = new ArrayList<>();
         DemoMode demo;
         StandInPlayer player;

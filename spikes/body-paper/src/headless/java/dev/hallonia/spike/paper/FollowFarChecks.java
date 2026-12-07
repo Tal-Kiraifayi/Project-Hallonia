@@ -32,7 +32,8 @@ final class FollowFarChecks {
      * a tick to see them gone (here by Entity#remove, its chunk staying loaded, as the arrival checks stand in for an
      * unloaded chunk). In the game the chunk stays unloaded and no new body comes to say anything, so its owner is told
      * that it cannot keep up, and where it waits, on the tick its body goes; and only once, though here a new body
-     * stands there at once.
+     * stands there at once. After that line, on the same tick, it is told once that it is too far away (the owner's
+     * part {@code tooFarAway}, 2026-12-07).
      */
     private static final class UnloadedBeforeItsNextTick extends WayRoundChecks.Following {
         private static final int GONE_AT = 20;
@@ -49,7 +50,7 @@ final class FollowFarChecks {
         @Override
         public String claim() {
             return "Its body unloaded with its chunk in the tick its owner went 200 blocks off, the demo companion's owner is told"
-                    + " once, on that tick, that it cannot keep up and where it waits";
+                    + " once, on that tick, that it cannot keep up and where it waits, then that it is too far away";
         }
 
         @Override
@@ -79,7 +80,8 @@ final class FollowFarChecks {
                 return null;
             }
             String detail = Checks.fmt("unloaded at tick %d, its owner told at tick %d: %s; log: %s", unloadedAt, toldAt, owner.told(), log());
-            return verdict(unloadedAt > GONE_AT && toldAt == unloadedAt && owner.told().equals(List.of(NoWayNotice.cannotKeepUp(stood))),
+            return verdict(unloadedAt > GONE_AT && toldAt == unloadedAt
+                    && owner.told().equals(List.of(NoWayNotice.cannotKeepUp(stood), "Ranger is too far away")),
                     detail);
         }
     }

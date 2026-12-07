@@ -43,7 +43,8 @@ final class ArrivalChecks {
      * Killed while its owner has no bed, so that it is to come back at the world's spawn; then, while it is dead, its
      * owner sleeps in a bed with no ground near it (in the stand-in's word, 40 blocks up in the air over the arena).
      * It comes back where its owner's respawn point is now, and while there is no ground there, the line its owner
-     * gets names that place, the bed, not the world's spawn it was aimed at when it died.
+     * gets names that place, the bed, not the world's spawn it was aimed at when it died. Since the owner's parts of
+     * 2026-12-07, the hold for lack of ground is then told as "Ranger cannot manifest here".
      */
     private static final class WaitingNamesTheBedItTries extends ScriptedCompanionCheck {
         private static final int KILLED_AT = 5;
@@ -83,7 +84,7 @@ final class ArrivalChecks {
                 return null;
             }
             List<String> expected = List.of(Respawn.killedLine(new Home(null, Home.WORLD_SPAWN)),
-                    DemoCompanion.NAME + Checks.fmt(Arrival.WAITING_AT, RespawnPoint.BED));
+                    DemoCompanion.NAME + Checks.fmt(Arrival.WAITING_AT, RespawnPoint.BED), "Ranger cannot manifest here");
             String detail = Checks.fmt("owner told: %s; log: %s", owner.told(), log());
             return verdict(owner.told().equals(expected) && timesSaid("body spawned") == 1, detail);
         }
@@ -91,9 +92,11 @@ final class ArrivalChecks {
 
     /**
      * Killed while its owner's bed has no ground near it (40 blocks up in the air over the arena, in the stand-in's
-     * word); while it is dead its owner, standing over the lava pit, calls it with {@code /companion come}. There is no
-     * ground beside them either, and they are told so. When its time to come back is up, there is still no ground at
-     * the bed, and they are told that too: the call that failed does not stand in for the wait at the bed.
+     * word); while it is dead its owner, standing over the lava pit, calls it with {@code /companion come}, on tick 30,
+     * with 76 ticks left on its countdown. There is no ground beside them either; since the owner's parts of 2026-12-07
+     * a call while it is dead is answered that it is dead and when it comes back, "00:04", not with the ground beside
+     * them. When its time to come back is up, there is still no ground at the bed, and they are told that: the call
+     * that failed does not stand in for the wait at the bed.
      */
     private static final class ComeWhileDeadKeepsTheReturnNotice extends ScriptedCompanionCheck {
         private static final int KILLED_AT = 5;
@@ -109,7 +112,7 @@ final class ArrivalChecks {
         @Override
         public String claim() {
             return "Called with /companion come while dead and with no ground beside its owner, the demo companion's owner is told"
-                    + " so, and told again when there is no ground at their bed to come back at";
+                    + " it is dead and when it comes back, and told again when there is no ground at their bed to come back at";
         }
 
         @Override
@@ -137,8 +140,8 @@ final class ArrivalChecks {
                 return null;
             }
             built.forEach(block -> block.setType(Material.AIR));
-            List<String> expected = List.of(Respawn.killedLine(Home.of(owner)), DemoCompanion.NAME + Arrival.WAITING,
-                    DemoCompanion.NAME + Checks.fmt(Arrival.WAITING_AT, RespawnPoint.BED));
+            List<String> expected = List.of(Respawn.killedLine(Home.of(owner)), "Ranger is dead. Resurrection at your bed in 00:04",
+                    DemoCompanion.NAME + Checks.fmt(Arrival.WAITING_AT, RespawnPoint.BED), "Ranger cannot manifest here");
             String detail = Checks.fmt("owner told: %s; log: %s", owner.told(), log());
             return verdict(owner.told().equals(expected), detail);
         }
@@ -553,7 +556,7 @@ final class ArrivalChecks {
                     lowestHealth, timesSaid("killed"), owner.told(), log());
             return verdict(timesSaid("body spawned") == 2 && cameBackFromBed >= 0.0 && cameBackFromBed < 0.01 && onTheFloor()
                     && lowestHealth == 20.0 && timesSaid("killed") == 1
-                    && owner.told().equals(List.of(Respawn.killedLine(Home.of(owner)))), detail);
+                    && owner.told().equals(List.of(Respawn.killedLine(Home.of(owner)), "Ranger is resurrected now at your bed.")), detail);
         }
     }
 
@@ -722,14 +725,16 @@ final class ArrivalChecks {
                             + " ticks; most moved in one tick %.3f; owner told: %s; log: %s", backAt, cameBackFromBed,
                     bedSide.distance(owner.location()), arrivedAt - backAt, mostInOneTick, owner.told(), log());
             return verdict(cameBackFromBed >= 0.0 && cameBackFromBed < 0.01 && mostInOneTick <= 1.0 && arrivedAt - backAt <= ARRIVE_WITHIN
-                    && owner.told().equals(List.of(Respawn.killedLine(Home.of(owner)))) && timesSaid("body spawned") == 2, detail);
+                    && owner.told().equals(List.of(Respawn.killedLine(Home.of(owner)), "Ranger is resurrected now at your bed."))
+                    && timesSaid("body spawned") == 2, detail);
         }
     }
 
     /**
      * Its body taken out of the world without being killed, as a chunk with no player near unloads a body that is not
-     * saved with the world (here by Entity#remove, the chunk staying loaded): it is not dead, its owner is told
-     * nothing, and its next body stands where this one stood as soon as that place is loaded, here at once.
+     * saved with the world (here by Entity#remove, the chunk staying loaded): it is not dead, its owner is told once
+     * that it is too far away (the owner's part {@code tooFarAway}, 2026-12-07; until then, nothing), and its next body
+     * stands where this one stood as soon as that place is loaded, here at once, with nothing more said.
      */
     private static final class UnloadedBodyWaitsWhereItStood extends ScriptedCompanionCheck {
         private static final int UNLOADED_AT = 10;
@@ -744,8 +749,8 @@ final class ArrivalChecks {
 
         @Override
         public String claim() {
-            return "Its body unloaded with its chunk, the demo companion is not taken for dead, its owner is told nothing, and its"
-                    + " next body stands where it stood once that is loaded";
+            return "Its body unloaded with its chunk, the demo companion is not taken for dead, its owner is told once that it is"
+                    + " too far away, and its next body stands where it stood once that is loaded";
         }
 
         @Override
@@ -773,7 +778,8 @@ final class ArrivalChecks {
             String detail = Checks.fmt("back %.2f blocks from where it stood; killed: %d; unloaded: %d; owner told: %s; log: %s",
                     backFromWhereItStood, timesSaid("killed"), timesSaid("unloaded with its chunk"), owner.told(), log());
             return verdict(backFromWhereItStood >= 0.0 && backFromWhereItStood < 0.75 && timesSaid("killed") == 0
-                    && timesSaid("unloaded with its chunk") == 1 && timesSaid("body spawned") == 2 && owner.told().isEmpty(), detail);
+                    && timesSaid("unloaded with its chunk") == 1 && timesSaid("body spawned") == 2
+                    && owner.told().equals(List.of("Ranger is too far away")), detail);
         }
     }
 }

@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.DeathLines;
 import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.loop.Effect;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
@@ -263,10 +264,15 @@ final class DemoCompanion {
      * At its owner's word: brought beside them at once, if there is ground there to stand on. The one way, with
      * {@code /companion fresh}, that it is put beside them (owner, 2026-12-05: "Only on /companion come"). With
      * no body, its last one unloaded with a chunk far off, a body is made beside them. True if it was brought; false,
-     * and nothing done, with no ground there, or when its body could not be moved (it is dead, in its return). Only a
-     * companion brought counts as taken on (loop contract, section 6).
+     * and nothing done, with no ground there, or while it is dead, in its return: then its owner is told that it is
+     * dead and when it comes back, or what holds it ({@link Respawn#comeLine}). Only a companion brought counts as taken
+     * on (loop contract, section 6).
      */
     boolean comeToOwner() {
+        if (body != null && body.isDead()) {
+            owner.tell(respawn.comeLine());
+            return false;
+        }
         Location place = arrival.placeNow();
         if (place == null) {
             return false;
@@ -434,7 +440,9 @@ final class DemoCompanion {
      * It has not gone anywhere: it is not dead, and its next body goes where this one stood, once that is loaded again.
      * If it was following an owner now out of its reach, its owner is told once that it cannot keep up, and where it
      * waits: its steering may have had no tick to say so, and no body comes to say it while the chunk stays unloaded.
-     * Any other unload says nothing.
+     * Then, after that, its owner is told it is too far away, each time its body goes with its chunk (the owner,
+     * 2026-12-07, chose that {@code tooFarAway} is told when its area unloads behind them; when, and after what, is the
+     * loop contract's W3, Proposed). Nothing is said when it reappears.
      */
     private void lostWithItsChunk() {
         stoodWhenUnloaded = body.getLocation();
@@ -443,6 +451,7 @@ final class DemoCompanion {
         if (order == Order.FOLLOW && !work.hasErrand()) {
             steering.whyOutOfReach(owner.location()).ifPresent(why -> noWay.leftBehind(stoodWhenUnloaded, why));
         }
+        owner.tell(DeathLines.tooFarAway.fill(DeathLines.Values.of(NAME)));
         meal.interrupt(body);
         work.pause(worker);
         body = null;

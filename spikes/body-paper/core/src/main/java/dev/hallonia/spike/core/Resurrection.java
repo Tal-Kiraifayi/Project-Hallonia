@@ -1,0 +1,104 @@
+package dev.hallonia.spike.core;
+
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.BooleanSupplier;
+
+/**
+ * A dead companion's return, with no game class: the countdown, what holds the return when it ends, and which of the
+ * owner's parts ({@link DeathLines}) is told when. The game side says whether a monster is near the place it comes back
+ * and puts the body there; this says when to ask and what follows.
+ *
+ * <p>The rules: it comes back when its countdown ends, unless a monster is near that place or there is no ground there,
+ * and then on the first tick neither holds it. Its owner being dead does not hold it (the owner, 2026-12-07: "So why
+ * not resurrect the companions while I am dead? That is fine as long as I am still logged into the server"). Each hold
+ * is told once, when it begins, and the return once, when it comes (the loop contract, W3; Proposed). Each kind of hold
+ * is told once for each death, as the hold by a monster was logged once for each death before.
+ */
+public final class Resurrection {
+    /** 5 seconds of game ticks: a respawned companion's wait, Hallonia's own number. */
+    public static final int COUNTDOWN_TICKS = 100;
+
+    /** What holds the return once its countdown has ended, and the part its owner is told of it. */
+    public enum Hold {
+        /** A monster within the clearance of the place it comes back. */
+        MONSTERS(DeathLines.monsterNearby),
+        /** No ground at that place to put its body on. */
+        NO_GROUND(DeathLines.noValidLocation);
+
+        private final DeathLines part;
+
+        Hold(DeathLines part) {
+            this.part = part;
+        }
+
+        public DeathLines part() {
+            return part;
+        }
+    }
+
+    /** 0 while it has not begun; otherwise the ticks left, held at 1 while the return is held. */
+    private int countdown;
+    private Hold hold;
+    private final Set<Hold> told = EnumSet.noneOf(Hold.class);
+
+    /** True from the first tick dead until it is back. */
+    public boolean hasBegun() {
+        return countdown > 0;
+    }
+
+    /** On the first tick dead: the countdown starts over, and nothing is held or told yet. */
+    public void begin() {
+        countdown = COUNTDOWN_TICKS;
+        hold = null;
+        told.clear();
+    }
+
+    /**
+     * One tick after it has begun. When the countdown has ended, it asks whether a monster is near the place, and if none
+     * is, tries to come back there. Gives the part its owner is told this tick: a hold that begins, or the return.
+     *
+     * @param monsterNear asked only once the countdown has ended
+     * @param comeBack puts the body back; false if there was no ground there, to be tried again on a later tick
+     */
+    public Optional<DeathLines> tick(BooleanSupplier monsterNear, BooleanSupplier comeBack) {
+        if (countdown > 1) {
+            countdown--;
+            return Optional.empty();
+        }
+        if (monsterNear.getAsBoolean()) {
+            return heldBy(Hold.MONSTERS);
+        }
+        if (!comeBack.getAsBoolean()) {
+            return heldBy(Hold.NO_GROUND);
+        }
+        countdown = 0;
+        hold = null;
+        return Optional.of(DeathLines.resurrectedStatus);
+    }
+
+    private Optional<DeathLines> heldBy(Hold now) {
+        hold = now;
+        return told.add(now) ? Optional.of(now.part()) : Optional.empty();
+    }
+
+    /** What holds the return now, if anything. */
+    public Optional<Hold> hold() {
+        return Optional.ofNullable(hold);
+    }
+
+    /** Ticks left on the countdown; before it has begun, the whole countdown it begins with. */
+    public int ticksLeft() {
+        return hasBegun() ? countdown : COUNTDOWN_TICKS;
+    }
+
+    /**
+     * The two parts of the line its owner hears on {@code /companion come} while it is dead: that it is dead, then the
+     * time left, or what holds it.
+     */
+    public List<DeathLines> heardOnCome() {
+        return List.of(DeathLines.deathNotice, hold().map(Hold::part).orElse(DeathLines.resurrectTimer));
+    }
+}
