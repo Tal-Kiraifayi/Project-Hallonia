@@ -777,7 +777,7 @@ python spikes/platform_notes.py spikes/body-paper/src spikes/body-paper/core/src
 ```
 
 It also reports any topic that has a note for only one platform. On 2026-12-03: 27 topics, 54 notes, none one-sided. On 2026-12-04, with the V2 behaviours: 58 topics, 115 notes, none one-sided. With the review fixes: 60 topics, 119 notes, none one-sided. With the structure fixes: 61 topics, 121 notes, none one-sided. With the triage and the backlog: 65 topics, 129 notes, none one-sided. With going round: 67 topics, 133 notes, none one-sided. With its fixes and the owner's rules on where the body is put: 73 topics, 145 notes, none one-sided. On `fcac741` and with the walk-rule fixes after it: 75 topics, 149 notes, none one-sided. The script now exits 1 on a malformed tag or a one-sided topic, and CI runs it.
-With the AI loop's endpoint (S0.2.1): 82 topics, 163 notes, none one-sided. With the request and the AI's orders (S0.2.2): 84 topics, 167 notes, none one-sided.
+With the AI loop's endpoint (S0.2.1): 82 topics, 163 notes, none one-sided. With the request and the AI's orders (S0.2.2): 85 topics, 169 notes, none one-sided.
 
 ## Still to do
 
