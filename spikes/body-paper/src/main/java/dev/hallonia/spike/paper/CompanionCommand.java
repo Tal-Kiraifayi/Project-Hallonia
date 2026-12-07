@@ -1,5 +1,7 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.loop.OrderWord;
+import dev.hallonia.spike.core.loop.OwnerLine;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
 import java.util.List;
 import java.util.Locale;
@@ -28,7 +30,9 @@ import org.bukkit.entity.Zombie;
 final class CompanionCommand implements TabExecutor {
     private static final List<String> SUBCOMMANDS =
             List.of("follow", "hold", "come", "swing", "pose", "skin", "kit", "pack", "trade", "mob", "backlog", "resume",
-                    "drop", "fresh");
+                    "drop", "fresh", "ask");
+    /** The words of {@code /companion ask} (Epic 0 design, open point a). */
+    static final String ASK_USAGE = "ask <words>";
     private static final Map<String, Class<? extends Mob>> MOBS = Map.of(
             "zombie", Zombie.class,
             "skeleton", Skeleton.class,
@@ -48,7 +52,8 @@ final class CompanionCommand implements TabExecutor {
             "smelt", new SmeltCommand(),
             "gather", new GatherCommand());
     static final String HELP = "/companion follow | hold | come | swing | pose <pose> | skin <own, built-in or player name>"
-            + " | kit | pack | trade | mob <type> | backlog | resume | drop | fresh. Right-click the companion for its pack, sneak"
+            + " | kit | pack | trade | mob <type> | backlog | resume | drop | " + ASK_USAGE
+            + " | fresh. Right-click the companion for its pack, sneak"
             + " and right-click to ask it to make something. It follows on foot; come fetches it when it cannot keep up."
             + " A new order is weighed against the job in hand: follow and hold"
             + " set the job aside, backlog lists what waits, resume sends it back, drop forgets it."
@@ -61,10 +66,17 @@ final class CompanionCommand implements TabExecutor {
 
     private final CompanionRoster companions;
     private final RequestScreens requests;
+    private final LoopCompanions loop;
 
-    CompanionCommand(CompanionRoster companions, RequestScreens requests) {
+    CompanionCommand(CompanionRoster companions, RequestScreens requests, LoopCompanions loop) {
         this.companions = companions;
         this.requests = requests;
+        this.loop = loop;
+    }
+
+    /** Every word a player can type after {@code /companion}. Each is on one of {@link TypedWords}' two lists. */
+    static List<String> words() {
+        return Stream.concat(SUBCOMMANDS.stream(), BEHAVIOUR_COMMANDS.keySet().stream()).toList();
     }
 
     @Override
@@ -78,7 +90,6 @@ final class CompanionCommand implements TabExecutor {
             player.sendMessage(Component.text(HELP));
             return true;
         }
-        String argument = args.length > 1 ? args[1] : "";
         String word = args[0].toLowerCase(Locale.ROOT);
         if (word.equals("fresh")) {
             makeFresh(player);
@@ -86,16 +97,75 @@ final class CompanionCommand implements TabExecutor {
         }
         if (word.equals("come")) {
             // Before the wait below: with its body unloaded far off, come is how its owner fetches it.
-            companion.comeToOwner();
+            noteTypedOrder(player, word, companion.comeToOwner());
+            return true;
+        }
+        if (word.equals("ask")) {
+            // Before the wait below: criterion 14 puts "no words" first.
+            ask(player, companion, List.of(args).subList(1, args.length));
             return true;
         }
         if (!companion.hasArrived()) {
             player.sendMessage(Component.text(DemoCompanion.NAME + Arrival.WAITING));
             return true;
         }
+        boolean carriedOut = switch (word) {
+            case "follow" -> typedOrder(companion, OrderWord.FOLLOW);
+            case "hold" -> typedOrder(companion, OrderWord.HOLD);
+            case "resume" -> typedOrder(companion, OrderWord.RESUME);
+            default -> runOther(player, companion, word, args);
+        };
+        noteTypedOrder(player, word, carriedOut);
+        return true;
+    }
+
+    /**
+     * Through the one entry point the AI's order reaches too (loop contract, section 3). True if taken on, by the same
+     * outcomes as the AI's order ({@link dev.hallonia.spike.core.loop.Outcome#raisesTheVersion}).
+     */
+    private static boolean typedOrder(DemoCompanion companion, OrderWord word) {
+        return CompanionOrders.apply(companion, word, Map.of(), CompanionOrders.WhenRefused.TYPED).outcome().raisesTheVersion();
+    }
+
+    /**
+     * A typed word that changes what the companion does raises its version when taken on, as {@link TypedWords} says for
+     * each (contract, section 6; Proposed); so it drops a queued request (N11) only then. The request screen's orders go by
+     * the same rule ({@link LoopCompanions#ownerOrdered}).
+     */
+    private void noteTypedOrder(Player player, String word, boolean takenOn) {
+        loop.ownerOrdered(player.getUniqueId(), word, takenOn);
+    }
+
+    /**
+     * {@code /companion ask <words>} (Epic 0 design, open point a): criterion 14's checks in their order, the first that
+     * applies being all that happens, and nothing is kept. A request taken is told nothing: the contract has no line for
+     * it. The words are never run as a command, matched against order words, or written to a log here.
+     *
+     * @platform.paper companion-ask: A word of the /companion command, through the plugin.yml command and its executor;
+     *     the words are the command's arguments joined by spaces. Tested headless (loop_ask_reaches_the_waiting_ai and the
+     *     other loop_ask checks).
+     */
+    private void ask(Player player, DemoCompanion companion, List<String> words) {
+        String line = switch (loop.ask(player.getUniqueId(), String.join(" ", words), companion.hasArrived())) {
+            case USAGE_LINE -> askUsageLine();
+            case WAITING_LINE -> DemoCompanion.NAME + Arrival.WAITING;
+            case NOT_DRIVEN, NO_AI_ATTACHED, NOT_RAISED -> OwnerLine.NO_AI_ATTACHED.text(DemoCompanion.NAME);
+            case RAISED -> null;
+        };
+        if (line != null) {
+            player.sendMessage(Component.text(line));
+        }
+    }
+
+    /** Contract N9: the usage line for {@code /companion ask} with no words, in the form of the other commands' lines. */
+    static String askUsageLine() {
+        return "/companion " + ASK_USAGE;
+    }
+
+    /** Every other word. True if taken on; it matters only for a word that raises the version. */
+    private boolean runOther(Player player, DemoCompanion companion, String word, String[] args) {
+        String argument = args.length > 1 ? args[1] : "";
         switch (word) {
-            case "follow" -> companion.order(DemoCompanion.Order.FOLLOW);
-            case "hold" -> companion.order(DemoCompanion.Order.HOLD);
             case "swing" -> companion.swing();
             case "pose" -> pose(player, companion, argument);
             case "skin" -> skin(player, companion, argument);
@@ -107,8 +177,9 @@ final class CompanionCommand implements TabExecutor {
             case "pack" -> player.openInventory(companion.pack().getInventory());
             case "trade" -> requests.open(player, companion);
             case "backlog" -> companion.tellBacklog();
-            case "resume" -> companion.resume();
-            case "drop" -> companion.dropBacklog();
+            case "drop" -> {
+                return companion.dropBacklog();
+            }
             case "mob" -> {
                 // It switches the world off peaceful, for everyone on the server, so it takes an operator.
                 if (player.isOp()) {
@@ -117,7 +188,9 @@ final class CompanionCommand implements TabExecutor {
                     player.sendMessage(Component.text("Only an operator can spawn a mob: it changes the difficulty for everyone."));
                 }
             }
-            default -> runBehaviourCommand(player, companion, args);
+            default -> {
+                return runBehaviourCommand(player, companion, args);
+            }
         }
         return true;
     }
@@ -132,13 +205,13 @@ final class CompanionCommand implements TabExecutor {
         player.sendMessage(Component.text(FRESH_REPLY));
     }
 
-    private static void runBehaviourCommand(Player player, DemoCompanion companion, String[] args) {
+    private static boolean runBehaviourCommand(Player player, DemoCompanion companion, String[] args) {
         Subcommand subcommand = BEHAVIOUR_COMMANDS.get(args[0].toLowerCase(Locale.ROOT));
         if (subcommand == null) {
             player.sendMessage(Component.text(HELP));
-            return;
+            return false;
         }
-        subcommand.run(player, companion, List.of(args).subList(1, args.length));
+        return subcommand.run(player, companion, List.of(args).subList(1, args.length));
     }
 
     private static void pose(Player player, DemoCompanion companion, String name) {

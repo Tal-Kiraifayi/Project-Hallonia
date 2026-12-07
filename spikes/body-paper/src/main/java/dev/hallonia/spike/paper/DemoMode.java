@@ -53,8 +53,8 @@ final class DemoMode implements Listener, CompanionRoster {
     DemoMode(Plugin plugin, LoopCompanions loop) {
         this.plugin = plugin;
         this.loop = loop;
-        this.requests = new RequestScreens(plugin);
-        this.command = new CompanionCommand(this, requests);
+        this.requests = new RequestScreens(plugin, loop);
+        this.command = new CompanionCommand(this, requests, loop);
         this.testersAreOperators = listensOnThisMachineOnly(Bukkit.getIp());
     }
 
@@ -74,6 +74,11 @@ final class DemoMode implements Listener, CompanionRoster {
     /** The executor for /companion; the plugin entry point attaches it, because only it can look the command up. */
     TabExecutor command() {
         return command;
+    }
+
+    /** The request screens' listener, which {@link #start()} registers; a check hands it a screen's events itself. */
+    RequestScreens requests() {
+        return requests;
     }
 
     @Override

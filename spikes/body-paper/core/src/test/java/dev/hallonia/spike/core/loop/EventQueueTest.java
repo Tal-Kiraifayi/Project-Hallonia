@@ -145,15 +145,60 @@ class EventQueueTest {
         assertEquals(3, queue.events().size());
     }
 
-    /** Loop contract, section 6: requests are never queued beyond the limit; the arriving request is the one dropped. */
+    /**
+     * Epic 0 design, S0.2.2, criterion 15; loop contract, section 6, "When full": a request arriving at a full queue that
+     * holds only no-row-matches events is queued beyond the limit, as a no-row-matches is.
+     */
     @Test
-    void aRequestAtAFullQueueOfNoRowMatchesIsDropped() {
-        EventQueue queue = new EventQueue(1);
-        queue.offer(noRowMatches());
+    void aRequestAtAFullQueueOfNoRowMatchesIsQueuedBeyondTheLimit() {
+        EventQueue queue = new EventQueue(2);
+        QueuedEvent first = noRowMatches();
+        QueuedEvent second = noRowMatches();
+        queue.offer(first);
+        queue.offer(second);
         QueuedEvent req = request();
         QueueChange change = queue.offer(req);
-        assertFalse(change.queued());
-        assertEquals(List.of(req), change.dropped());
+        assertTrue(change.queued());
+        assertEquals(List.of(), change.dropped());
+        assertEquals(List.of(first.id(), second.id(), req.id()), ids(queue));
+    }
+
+    /** Criterion 15: at most one request is ever beyond the limit; the next one drops the oldest request, by the rule. */
+    @Test
+    void atMostOneRequestIsEverBeyondTheLimit() {
+        EventQueue queue = new EventQueue(2);
+        queue.offer(noRowMatches());
+        queue.offer(noRowMatches());
+        QueuedEvent beyond = request();
+        queue.offer(beyond);
+        QueuedEvent next = request();
+        QueueChange change = queue.offer(next);
+        assertTrue(change.queued());
+        assertEquals(List.of(beyond), change.dropped());
+        assertEquals(3, queue.events().size());
+        assertEquals(1, queue.events().stream().filter(queued -> queued.kind() == EventKind.REQUEST).count());
+    }
+
+    /**
+     * The queue's answer lets the caller tell an event made and dropped at once from one queued (S0.2.5 writes the
+     * {@code event_made} line before the {@code event_dropped} line for the first), and from a timer merged.
+     */
+    @Test
+    void theAnswerTellsMadeAndDroppedAtOnceFromQueuedAndFromMerged() {
+        EventQueue full = new EventQueue(1);
+        full.offer(request());
+        QueuedEvent goal = goalFinished();
+        QueueChange droppedAtOnce = full.offer(goal);
+        assertFalse(droppedAtOnce.queued());
+        assertTrue(droppedAtOnce.droppedAsItArrived());
+        QueueChange queued = new EventQueue(1).offer(request());
+        assertTrue(queued.queued());
+        assertFalse(queued.droppedAsItArrived());
+        EventQueue timers = new EventQueue(4);
+        timers.offer(timer());
+        QueueChange merged = timers.offer(timer());
+        assertFalse(merged.queued());
+        assertFalse(merged.droppedAsItArrived());
     }
 
     @Test

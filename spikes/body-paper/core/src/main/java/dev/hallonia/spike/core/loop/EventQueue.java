@@ -32,8 +32,10 @@ final class EventQueue {
 
     /**
      * Contract, section 6, "When full": the oldest goal-finished or timer goes first. With none left, a new one of those
-     * is dropped, and a new request or no-row-matches drops the oldest request. A no-row-matches is never dropped: with
-     * nothing but those queued, it is queued beyond the limit.
+     * is dropped, and a new request or no-row-matches drops the oldest request. With no request queued either, the queue
+     * holds only no-row-matches events: a no-row-matches is never dropped, and a request is not lost to events the owner
+     * did not ask for (Epic 0 design, S0.2.2, criterion 15), so either is queued beyond the limit. At most one request is
+     * ever beyond it: the next request to arrive drops the oldest request, by the rule before.
      */
     private QueueChange offerWhenFull(QueuedEvent event) {
         Optional<QueuedEvent> remakeable = first(queued -> queued.kind().isMadeAgainByTheGame());
@@ -47,20 +49,8 @@ final class EventQueue {
         if (oldestRequest.isPresent()) {
             return replace(oldestRequest.get(), event);
         }
-        if (event.kind() == EventKind.NO_ROW_MATCHES) {
-            events.add(event);
-            return QueueChange.queuedDropping(event, List.of());
-        }
-        return requestAtAQueueOfNoRowMatches(event);
-    }
-
-    /**
-     * A request arriving at a full queue that holds only no-row-matches events is dropped, with its line: requests are
-     * never queued beyond the limit (loop contract, section 6). The contract's "a new request ... drops the oldest
-     * request" read here: the oldest request in that queue is the new one.
-     */
-    private QueueChange requestAtAQueueOfNoRowMatches(QueuedEvent request) {
-        return QueueChange.notQueued(request, List.of(request));
+        events.add(event);
+        return QueueChange.queuedDropping(event, List.of());
     }
 
     private QueueChange replace(QueuedEvent dropped, QueuedEvent added) {

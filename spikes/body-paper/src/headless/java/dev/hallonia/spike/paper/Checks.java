@@ -41,6 +41,7 @@ final class Checks {
         checks.addAll(FollowFarChecks.all());
         checks.addAll(LoopChecks.all());
         checks.addAll(LoopWireChecks.all());
+        checks.addAll(AiOrderChecks.all());
         return checks;
     }
 

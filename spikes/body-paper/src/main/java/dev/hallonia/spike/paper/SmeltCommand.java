@@ -17,12 +17,10 @@ final class SmeltCommand implements Subcommand {
     }
 
     @Override
-    public void run(Player player, DemoCompanion companion, List<String> words) {
+    public boolean run(Player player, DemoCompanion companion, List<String> words) {
         ItemWords asked = ItemWords.read(player, words, SmeltErrand.ALL, USAGE);
-        if (asked != null) {
-            companion.start(new SmeltErrand(asked.item(), asked.count(), RecipeBook.ofServer(),
-                    FuelRule.withPlanksBeforeLogs()));
-        }
+        return asked != null && companion.start(new SmeltErrand(asked.item(), asked.count(), RecipeBook.ofServer(),
+                FuelRule.withPlanksBeforeLogs()));
     }
 
     /** What comes out of the furnace, not what goes in. Any item id is accepted. */

@@ -23,10 +23,19 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  *     plain map; a NeoForge configuration file would fill it.
  * @platform.neoforge main-thread-hand-off: Not built: the AI loop runs on Paper only in Epic 0 (decision 6); see
  *     docs/neoforge-postponed-features.md, feature 2. The server's own executor would run the work on its main thread.
+ * @platform.neoforge main-thread-guard: Not built: the AI loop runs on Paper only in Epic 0 (decision 6). The server
+ *     says whether the calling thread is its own (isSameThread, which MinecraftServer has from BlockableEventLoop; read
+ *     in the 26.3 game jar), which the guard would ask.
  * @platform.neoforge ai-loop-snapshot: Not built: the AI loop runs on Paper only in Epic 0 (decision 6); see
  *     docs/neoforge-postponed-features.md, feature 2. It needs the reads behind a snapshot, which F0.4 lifts into ports.
  * @platform.neoforge ai-loop-tool-list: Not built: the AI loop runs on Paper only in Epic 0 (decision 6); see
  *     docs/neoforge-postponed-features.md, feature 2. The mod jar would carry the same data file as a resource.
+ * @platform.neoforge companion-ask: Not built: /companion ask is Paper only for now (Epic 0 design, S0.2.2). The mod
+ *     has no /companion command; one would be a Brigadier command, and ask would take its words as a greedy string
+ *     argument.
+ * @platform.neoforge ai-loop-orders: Not built: the AI loop runs on Paper only in Epic 0 (decision 6). The mod has no
+ *     /companion command and no order entry point; once it has both, the AI's order would reach the one entry point the
+ *     typed order reaches, on the server thread the server's executor hands work to.
  */
 @Mod(value = SpikeMod.MOD_ID, dist = Dist.DEDICATED_SERVER)
 public final class SpikeMod {

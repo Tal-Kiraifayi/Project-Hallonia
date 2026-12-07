@@ -18,5 +18,7 @@ for item in "$SOURCE"/*; do
   esac
   cp -r "$item" server/
 done
-sed -i -e "s/^server-port=.*/server-port=$PORT/" -e "s/^level-name=.*/level-name=world/" server/server.properties
+# The management-server secret is removed, never blanked: the copy then generates its own on first start.
+sed -i -e "s/^server-port=.*/server-port=$PORT/" -e "s/^level-name=.*/level-name=world/" \
+  -e "/^management-server-secret=/d" server/server.properties
 echo "copied to $(pwd)/server, port $PORT"

@@ -1,6 +1,7 @@
 package dev.hallonia.spike.core.loop;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -10,10 +11,11 @@ import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
 
 /**
- * The AI loop's core: the companions it knows, their versions and queues, and the two tools of S0.2.1. The game calls
- * the notices on its main server thread; the listener calls the tools on threads of its own, which never touch the game
- * (loop contract, section 6, "Threads"). One lock guards everything here; a wait call blocks on it with the wait timer
- * as its limit, and lets it go while the main server thread works for it.
+ * The AI loop's core: the companions it knows, their versions and queues, whether an AI is attached, and the tools of
+ * S0.2.1 and S0.2.2. The game calls the notices on its main server thread; the listener calls the tools on threads of
+ * its own, which never touch the game (loop contract, section 6, "Threads"): what a tool needs of the game is handed to
+ * the main server thread. One lock guards everything here; a wait call blocks on it with the wait timer as its limit,
+ * and lets it go while the main server thread works for it.
  */
 public final class Loop {
     private final LoopGame game;
@@ -27,6 +29,8 @@ public final class Loop {
     private long companionsMade;
     private long latestWait;
     private int openWaits;
+    /** Contract, section 4; see {@link #isAttached}. */
+    private boolean attached;
 
     public Loop(LoopGame game, int queueLength, Duration waitLimit, Duration handOffLimit) {
         this.game = game;
@@ -127,6 +131,7 @@ public final class Loop {
         try {
             long ticket = ++latestWait;
             openWaits++;
+            attached = true;
             changed.signalAll();
             try {
                 return waitAs(ticket);
@@ -157,6 +162,56 @@ public final class Loop {
                 .orElse(Answers.refused(Answers.SERVER_BUSY));
     }
 
+    /**
+     * {@code give_order} (contract, sections 1, 3 and 6): the checks, the entry point and the version, all on the main
+     * server thread, so no order the owner types can come in between. When the main thread does not take the work up
+     * within the hand-off limit, nothing is applied and the answer is {@code server_busy}, which is not an order received
+     * for the event: the same order may come again.
+     */
+    public Map<String, Object> giveOrder(Map<String, Object> inputs) {
+        GiveOrderCall call = GiveOrderCall.read(inputs);
+        return handOff.runUnlessLate(() -> orderOnTheMainThread(call)).orElse(Answers.refused(Answers.SERVER_BUSY));
+    }
+
+    /**
+     * {@code /companion ask}, typed by this companion's owner: criterion 14's checks in their order, the first that
+     * applies being all that happens. Raised only for the one companion the calls act on, with an AI attached, with a
+     * snapshot and the version taken now. If no event can be made after all (the companion ended in that instant, or no
+     * snapshot could be taken), the answer is {@link AskRule.Answer#NOT_RAISED} and nothing is kept, never a silent
+     * {@code RAISED}. Call on the main server thread, from the command.
+     */
+    public AskRule.Answer request(String key, String typedWords, boolean arrived) {
+        Optional<String> words = AskRule.words(typedWords);
+        AskRule.Answer answer;
+        lock.lock();
+        try {
+            boolean driven = candidates().stream().map(TrackedCompanion::key).toList().equals(List.of(key));
+            answer = AskRule.answer(words, arrived, driven, attached);
+        } finally {
+            lock.unlock();
+        }
+        if (answer != AskRule.Answer.RAISED) {
+            return answer;
+        }
+        return raise(key, new EventDetail.Request(PersonText.byOwner(words.orElseThrow())))
+                .map(queued -> AskRule.Answer.RAISED)
+                .orElse(AskRule.Answer.NOT_RAISED);
+    }
+
+    /**
+     * Contract, section 4: attached from the first {@code wait_for_event} call the endpoint receives. It belongs to no
+     * companion, so a fresh companion or its owner joining again keeps it. Until "gone" is built (S0.2.4), nothing ends it
+     * while the server runs.
+     */
+    public boolean isAttached() {
+        lock.lock();
+        try {
+            return attached;
+        } finally {
+            lock.unlock();
+        }
+    }
+
     /** True while a {@code wait_for_event} call is open. Section 4's "gone" (S0.2.4) asks this too. */
     public boolean hasOpenWait() {
         lock.lock();
@@ -165,6 +220,79 @@ public final class Loop {
         } finally {
             lock.unlock();
         }
+    }
+
+    // ---- the order, on the main server thread ----
+
+    /**
+     * Contract, section 3: the checks every order meets, in their order, the first that fails being the outcome with
+     * nothing applied; then the typed command's entry point, which makes the last two checks and applies the word. An order
+     * taken on raises the version and does to queued events what section 6 says; one that comes to nothing, such as
+     * {@code nothing_waiting}, does neither ({@link Outcome#raisesTheVersion}). A {@code NO_CHANGE} that passes, for a
+     * request, tells the owner the line of open point n (criterion 13).
+     *
+     * <p>Criterion 9 (G-08) is held here as a guard, before anything is read or marked: off the main server thread the
+     * order is not applied and the call fails with an exception that names the rule. An exception, not a refusal code,
+     * because it is a fault of the hand-off, not an answer the contract gives the AI: the listener logs the failed call,
+     * and the AI gets an error, never an outcome that looks like a decision. The event is not used up. The guard covers
+     * the AI's path only: an order the owner types reaches the entry point from the game's own command, which the
+     * platform always runs on the main server thread, so it never comes through here.
+     */
+    private Map<String, Object> orderOnTheMainThread(GiveOrderCall call) {
+        if (!game.isMainServerThread()) {
+            throw new IllegalStateException("an order may be applied only on the main server thread (S0.2.2, criterion 9;"
+                    + " G-08), and this is " + Thread.currentThread().getName());
+        }
+        TrackedCompanion companion;
+        TrackedCompanion.Delivered event;
+        lock.lock();
+        try {
+            List<TrackedCompanion> found = candidates();
+            if (found.size() != 1) {
+                return Answers.orderRefused(found.isEmpty()
+                        ? Outcome.REFUSED_NO_COMPANION : Outcome.REFUSED_MORE_THAN_ONE_COMPANION);
+            }
+            companion = found.getFirst();
+            Optional<TrackedCompanion.Delivered> delivered = companion.delivered(call.eventId());
+            Optional<Outcome> refusal = refusalBeforeTheEntryPoint(companion, delivered, call.word());
+            delivered.ifPresent(TrackedCompanion.Delivered::markAnswered);
+            if (refusal.isPresent()) {
+                return Answers.order(refusal.get(), List.of(), List.of(), companion.version());
+            }
+            event = delivered.orElseThrow();
+        } finally {
+            lock.unlock();
+        }
+        OrderWord word = call.word().orElseThrow();
+        OrderResult result = game.applyOrder(companion.key(), word, call.arguments());
+        List<String> said = new ArrayList<>(result.saidToOwner());
+        if (result.outcome() == Outcome.NO_CHANGE && event.kind() == EventKind.REQUEST) {
+            said.add(game.tellOwner(companion.key(), OwnerLine.HEARD_YOU));
+        }
+        if (result.outcome().raisesTheVersion()) {
+            raiseVersion(companion.key(), true);
+        }
+        return Answers.order(result.outcome(), result.effects(), said, versionOf(companion));
+    }
+
+    /**
+     * The third to sixth of section 3's checks, which the loop makes: an event not delivered to this companion, a second
+     * order for it (open point d), an event older than the companion's version (E-05), a word outside the list (open
+     * point c). Empty if the order passes them all.
+     */
+    private static Optional<Outcome> refusalBeforeTheEntryPoint(TrackedCompanion companion,
+                                                                Optional<TrackedCompanion.Delivered> delivered,
+                                                                Optional<OrderWord> word) {
+        if (delivered.isEmpty()) {
+            return Optional.of(Outcome.REFUSED_UNKNOWN_EVENT);
+        }
+        if (delivered.get().answered()) {
+            return Optional.of(Outcome.REFUSED_SECOND_ORDER);
+        }
+        if (delivered.get().version() < companion.version()) {
+            return Optional.of(Outcome.REFUSED_STALE);
+        }
+        return word.isEmpty() ? Optional.of(Outcome.REFUSED_UNKNOWN_WORD) : Optional.empty();
     }
 
     // ---- the wait, with the lock held ----
@@ -213,8 +341,7 @@ public final class Loop {
      */
     private Optional<Map<String, Object>> deliver(TrackedCompanion companion, QueuedEvent head, long ticket, long deadline) {
         if (!head.needsRefresh()) {
-            companion.queue().remove(head);
-            return Optional.of(Answers.event(head));
+            return Optional.of(handedOut(companion, head, head));
         }
         if (deadline - System.nanoTime() <= 0L) {
             // No new hand-off once the wait timer has run out, whatever made the last one stale, so a wait call takes at
@@ -238,8 +365,14 @@ public final class Loop {
                 || fresh.get().version() != companion.version()) {
             return Optional.empty();
         }
-        companion.queue().remove(head);
-        return Optional.of(Answers.event(fresh.get()));
+        return Optional.of(handedOut(companion, head, fresh.get()));
+    }
+
+    /** Taken off the queue, and noted as delivered as it goes out, so the AI can answer it with one order. */
+    private static Map<String, Object> handedOut(TrackedCompanion companion, QueuedEvent queued, QueuedEvent asDelivered) {
+        companion.queue().remove(queued);
+        companion.noteDelivered(asDelivered);
+        return Answers.event(asDelivered);
     }
 
     /**
@@ -322,9 +455,8 @@ public final class Loop {
         }
     }
 
-    // ---- for the unit tests ----
-
-    List<QueuedEvent> queued(String key) {
+    /** What waits on this companion's queue now, oldest first; empty for a companion the loop does not know. */
+    public List<QueuedEvent> queued(String key) {
         lock.lock();
         try {
             TrackedCompanion companion = companions.get(key);
@@ -333,6 +465,8 @@ public final class Loop {
             lock.unlock();
         }
     }
+
+    // ---- for the unit tests ----
 
     long version(String key) {
         lock.lock();

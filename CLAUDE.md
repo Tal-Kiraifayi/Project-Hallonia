@@ -11,6 +11,7 @@ Hallonia is AI-directed companion bots for Minecraft: Java Edition, as a Paper p
 - **A build someone tests is pushed first.** Commit and push before asking anyone to test it.
 - **Game source is read locally, never committed.**
 - **Status labels:** Confirmed, Proposed, Verified, Tested, Open, Hypothesis. A decision by the owner is quoted in their words with its date.
+- **One rule set, two files.** `CLAUDE.md` and `AGENTS.md` (the file Codex and other agents read) hold the same text. Change both in the same commit; CI fails if they differ.
 - **Decisions** that depart from a standard are recorded in [docs/decisions/](docs/decisions/), following the [standards alignment](docs/standards-alignment.md): comply or explain.
 
 ## Proof

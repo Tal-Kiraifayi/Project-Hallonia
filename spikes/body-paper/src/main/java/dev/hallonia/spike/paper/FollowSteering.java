@@ -230,14 +230,22 @@ final class FollowSteering {
 
     /**
      * Puts its body at a place, as {@code /companion come} and lying down in a bed do: everything that moves the body
-     * other than walking goes through here, so that the way-finding knows it was put there ({@link WayRound#put}).
+     * other than walking goes through here, so that the way-finding knows it was put there ({@link WayRound#put}). True
+     * if the body was put there; false, and the way-finding left as it was, if the game refused (a dead body cannot be
+     * moved).
      *
-     * @platform.paper put-body: Entity#teleport, to any world. Tested headless.
-     * @platform.neoforge put-body: Entity.teleportTo(ServerLevel, x, y, z, relatives, yaw, pitch, true). Not built.
+     * @platform.paper put-body: Entity#teleport, to any world; it answers false and moves nothing for an entity that is
+     *     not alive or not valid (CraftEntity#teleport0, read on Paper's main branch). Tested headless
+     *     (loop_typed_come_while_dead_keeps_request for a dead body).
+     * @platform.neoforge put-body: Entity.teleportTo(ServerLevel, x, y, z, relatives, yaw, pitch, true), which answers a
+     *     boolean too (the 26.3 game jar); whether it refuses a dead entity is not read. Not built.
      */
-    void putAt(Location place) {
-        mannequin.teleport(place);
+    boolean putAt(Location place) {
+        if (!mannequin.teleport(place)) {
+            return false;
+        }
         wayRound.put();
+        return true;
     }
 
     /** Stands still; friction does the braking. Any way round it had is forgotten. */

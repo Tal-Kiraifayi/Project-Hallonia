@@ -116,19 +116,38 @@ public final class McpProtocol {
 
     private Map<String, Object> call(Object id, Object params) {
         Optional<Tool> tool = Optional.empty();
+        Map<String, Object> arguments = Map.of();
         if (params instanceof Map<?, ?> asked && asked.get("name") instanceof String name) {
             tool = Optional.ofNullable(tools.get(name));
+            arguments = argumentsOf(asked);
         }
         if (tool.isEmpty()) {
             return error(id, INVALID_PARAMS, "Unknown tool");
         }
         Map<String, Object> text = new LinkedHashMap<>();
         text.put("type", "text");
-        text.put("text", json.write(tool.get().answer().get()));
+        text.put("text", json.write(tool.get().answer().apply(arguments)));
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("content", List.of(text));
         result.put("isError", false);
         return result(id, result);
+    }
+
+    /**
+     * MCP 2025-11-25, tools: a call's {@code arguments} are an object. Anything else, or none, is read as no arguments,
+     * so the tool answers by its own checks (for {@code give_order}, an event it does not know).
+     */
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> argumentsOf(Map<?, ?> params) {
+        Map<String, Object> arguments = new HashMap<>();
+        if (params.get("arguments") instanceof Map<?, ?> given) {
+            given.forEach((key, value) -> {
+                if (key instanceof String name) {
+                    arguments.put(name, value);
+                }
+            });
+        }
+        return arguments;
     }
 
     private static Map<String, Object> result(Object id, Map<String, Object> result) {
