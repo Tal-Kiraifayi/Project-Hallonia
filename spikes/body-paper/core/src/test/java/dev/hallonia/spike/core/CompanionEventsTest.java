@@ -15,8 +15,7 @@ import org.junit.jupiter.api.Test;
 /**
  * Expectations: the companion events table as spike E-06, section 5 gives it, hit policy First. One test per row
  * (1, 2, 3, 3a, 4, 5, 5a, 6), a walk over every event and state the companion can raise, and the case that matches
- * no row (row 14). Issue 39's three cases are the tests of rows 2, 3 and 3a. "Owner more than 16 blocks away" is
- * the event OWNER_FAR itself; that the owner within 16 blocks raises no event is the adapter's, not the table's.
+ * no row (row 14). "Owner more than 16 blocks away" is the event OWNER_FAR itself; that the owner within 16 blocks raises no event is the adapter's, not the table's.
  */
 class CompanionEventsTest {
     /** Every state there is: each job in hand, backlog room or not, a next errand or not, each kind of waiting. */
@@ -50,7 +49,7 @@ class CompanionEventsTest {
         }
     }
 
-    /** Issue 39, first case. */
+    /** E-06, section 5, row 2: owner more than 16 blocks away, job mid-unit, backlog has room. */
     @Test
     void row2OwnerFarMidUnitWithRoomOnTheBacklogSetsTheJobAside() {
         for (State state : statesWhere(JobInHand.MID_UNIT, true, null, null)) {
@@ -58,7 +57,7 @@ class CompanionEventsTest {
         }
     }
 
-    /** Issue 39, second case, the failure case: the backlog is full (8 jobs, {@link Backlog#MOST_WAITING}). */
+    /** E-06, section 5, row 3: as row 2, but the backlog is full (8 jobs, {@link Backlog#MOST_WAITING}). */
     @Test
     void row3OwnerFarMidUnitWithTheBacklogFullStopsTheJobForGood() {
         for (State state : statesWhere(JobInHand.MID_UNIT, false, null, null)) {
@@ -66,7 +65,7 @@ class CompanionEventsTest {
         }
     }
 
-    /** Issue 39, third case: with the job not mid-unit, rows 2 and 3 do not match; row 3a does. */
+    /** E-06, section 5, row 3a: with the job not mid-unit, rows 2 and 3 do not match; row 3a does. */
     @Test
     void row3aOwnerFarWithTheJobNotMidUnitCarriesOnAndTheErrandsOwnRuleDecides() {
         for (JobInHand job : List.of(JobInHand.TIDY, JobInHand.NONE)) {
