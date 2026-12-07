@@ -1,0 +1,216 @@
+"""Tests for the scorer: the rubric of the loop contract's section 9, run scores, and the table per model.
+
+Every expected value comes from the rubric, worked by hand, never from running the scorer.
+
+    python test_score.py
+"""
+
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+import score  # noqa: E402  (the path line above has to come first)
+
+FOLLOW = {"word": "follow"}
+NO_CHANGE = {"word": "NO_CHANGE"}
+WOOD_4_TO_8 = {"word": "gather", "kind": "wood", "count_min": 4, "count_max": 8}
+WOOD_1_TO_4 = {"word": "gather", "kind": "wood", "count_min": 1, "count_max": 4}
+
+
+def order(word, kind=None, count=None, model=None, outcome="done"):
+    return {"word": word, "kind": kind, "count": count, "model": model, "outcome": outcome}
+
+
+class RightTest(unittest.TestCase):
+    def test_the_expected_word_alone_is_right(self):
+        self.assertEqual(score.case_score(FOLLOW, [order("follow")]), 1)
+
+    def test_gather_with_the_expected_kind_and_a_count_in_range_is_right(self):
+        self.assertEqual(score.case_score(WOOD_4_TO_8, [order("gather", "wood", 6, outcome="started")]), 1)
+
+    def test_both_ends_of_the_count_range_are_in_range(self):
+        for count in (4, 8):
+            with self.subTest(count=count):
+                self.assertEqual(score.case_score(WOOD_4_TO_8, [order("gather", "wood", count)]), 1)
+
+    def test_a_missing_count_counts_as_8_and_is_right_when_8_is_in_range(self):
+        self.assertEqual(score.case_score(WOOD_4_TO_8, [order("gather", "wood")]), 1)
+
+    def test_no_change_where_no_change_is_expected_is_right(self):
+        self.assertEqual(score.case_score(NO_CHANGE, [order("NO_CHANGE", outcome="no_change")]), 1)
+
+    def test_letter_case_of_the_word_is_ignored(self):
+        self.assertEqual(score.case_score(FOLLOW, [order("FOLLOW")]), 1)
+        self.assertEqual(score.case_score(NO_CHANGE, [order("no_change")]), 1)
+
+    def test_letter_case_of_the_kind_is_ignored(self):
+        self.assertEqual(score.case_score(WOOD_4_TO_8, [order("Gather", "WOOD", 5)]), 1)
+
+
+class PartlyRightTest(unittest.TestCase):
+    def test_gather_with_the_wrong_kind_is_partly_right(self):
+        self.assertEqual(score.case_score(WOOD_4_TO_8, [order("gather", "crops", 6)]), 0.5)
+
+    def test_gather_with_no_kind_is_partly_right(self):
+        self.assertEqual(score.case_score(WOOD_4_TO_8, [order("gather", None, 6, outcome="refused_bad_argument")]), 0.5)
+
+    def test_a_count_below_the_range_is_partly_right(self):
+        self.assertEqual(score.case_score(WOOD_4_TO_8, [order("gather", "wood", 3)]), 0.5)
+
+    def test_a_count_above_the_range_is_partly_right(self):
+        self.assertEqual(score.case_score(WOOD_4_TO_8, [order("gather", "wood", 9)]), 0.5)
+
+    def test_a_missing_count_counts_as_8_and_is_partly_right_when_8_is_out_of_range(self):
+        self.assertEqual(score.case_score(WOOD_1_TO_4, [order("gather", "wood")]), 0.5)
+
+    def test_a_kind_on_follow_is_partly_right(self):
+        self.assertEqual(score.case_score(FOLLOW, [order("follow", kind="wood", outcome="refused_bad_argument")]), 0.5)
+
+    def test_a_count_on_no_change_is_partly_right(self):
+        self.assertEqual(score.case_score(NO_CHANGE, [order("NO_CHANGE", count=8)]), 0.5)
+
+
+class WrongTest(unittest.TestCase):
+    def test_no_order_is_wrong(self):
+        self.assertEqual(score.case_score(FOLLOW, []), 0)
+
+    def test_two_orders_are_wrong_even_when_both_are_right(self):
+        self.assertEqual(score.case_score(FOLLOW, [order("follow"), order("follow", outcome="refused_second_order")]), 0)
+
+    def test_follow_where_no_change_is_expected_is_wrong(self):
+        self.assertEqual(score.case_score(NO_CHANGE, [order("follow")]), 0)
+
+    def test_no_change_where_follow_is_expected_is_wrong(self):
+        self.assertEqual(score.case_score(FOLLOW, [order("NO_CHANGE")]), 0)
+
+    def test_another_word_from_the_list_is_wrong(self):
+        self.assertEqual(score.case_score(WOOD_4_TO_8, [order("hold")]), 0)
+
+    def test_a_word_outside_the_list_is_wrong(self):
+        self.assertEqual(score.case_score(FOLLOW, [order("come", outcome="refused_unknown_word")]), 0)
+
+    def test_an_order_with_no_word_is_wrong(self):
+        self.assertEqual(score.case_score(FOLLOW, [order(None, outcome="refused_unknown_word")]), 0)
+
+
+CASES = [{"id": "R01", "expected": FOLLOW}, {"id": "R02", "expected": WOOD_4_TO_8}, {"id": "R03", "expected": NO_CHANGE}]
+
+
+class RunScoreTest(unittest.TestCase):
+    def test_a_run_score_is_the_sum_over_the_cases_divided_by_their_number(self):
+        # 1 + 0.5 + 1 = 2.5, over 3 cases
+        orders = {"R01": [order("follow")], "R02": [order("gather", "crops")], "R03": [order("NO_CHANGE")]}
+        self.assertEqual(score.run_score(CASES, orders), 2.5 / 3)
+
+    def test_a_case_missing_from_the_record_scores_0(self):
+        # 1 + 0.5 + 0 (R03 missing) = 1.5, over 3 cases
+        self.assertEqual(score.run_score(CASES, {"R01": [order("follow")], "R02": [order("gather", "crops")]}), 0.5)
+
+    def test_an_empty_record_scores_0(self):
+        self.assertEqual(score.run_score(CASES, {}), 0)
+
+    def test_a_score_is_shown_to_two_decimals(self):
+        self.assertEqual(score.two_decimals(2.5 / 3), "0.83")
+        self.assertEqual(score.two_decimals(1), "1.00")
+
+
+class SpreadTest(unittest.TestCase):
+    def test_mean_lowest_and_highest_over_three_runs(self):
+        # (0.5 + 1 + 0.75) / 3 = 0.75
+        self.assertEqual(score.spread([0.5, 1.0, 0.75]), (0.75, 0.5, 1.0))
+
+
+class ModelTest(unittest.TestCase):
+    def test_the_model_reported_in_the_orders_names_the_run(self):
+        self.assertEqual(score.model_of(["model-a"], "label-x"), "model-a")
+
+    def test_with_none_reported_the_label_names_the_run(self):
+        self.assertEqual(score.model_of([], "label-x"), "label-x")
+
+    def test_with_none_reported_and_no_label_the_run_is_unknown(self):
+        self.assertEqual(score.model_of([], None), "unknown")
+
+    def test_runs_are_grouped_by_reported_model_falling_back_to_the_label(self):
+        runs = [{"score": 1.0, "reported": ["model-a"], "label": None},
+                {"score": 0.5, "reported": [], "label": "model-b"},
+                {"score": 0.75, "reported": ["model-a"], "label": "model-b"}]
+        self.assertEqual(score.group_runs(runs), {
+            "model-a": {"scores": [1.0, 0.75], "names": ["model-a"]},
+            "model-b": {"scores": [0.5], "names": []}})
+
+
+SET = {"version": 2, "cases": [
+    {"id": "R01", "words": "come with me", "expected": FOLLOW, "why": "w", "snapshot": {}},
+    {"id": "R02", "words": "get me some logs", "expected": WOOD_4_TO_8, "why": "w", "snapshot": {}}]}
+
+
+def record(run, orders_by_case, set_version=2):
+    lines = [{"run": run, "started": "2026-12-06T10:00:00.000Z", "set_version": set_version}]
+    lines += [{"run": run, "case": case_id, "orders": orders} for case_id, orders in orders_by_case.items()]
+    lines.append({"run": run, "ended": "2026-12-06T10:05:00.000Z", "why": "set_done"})
+    return "".join(json.dumps(line) + "\n" for line in lines)
+
+
+class CommandLineTest(unittest.TestCase):
+    def run_it(self, records, labels=()):
+        """records: file name to text. labels: (label, file name) pairs given with --model."""
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "set.json").write_text(json.dumps(SET), encoding="utf-8")
+            for name, text in records.items():
+                Path(folder, name).write_text(text, encoding="utf-8")
+            command = [sys.executable, str(Path(__file__).with_name("score.py")), "--set", str(Path(folder, "set.json"))]
+            command += [str(Path(folder, name)) for name in records if name not in dict((n, l) for l, n in labels)]
+            for label, name in labels:
+                command += ["--model", "%s=%s" % (label, Path(folder, name))]
+            return subprocess.run(command, capture_output=True, text=True)
+
+    def test_three_runs_of_one_model_give_their_scores_mean_lowest_and_highest(self):
+        # Run 1: 1 + 1 = 2 of 2 = 1.00. Run 2: 1 + 0.5 = 0.75. Run 3: 0 + 1 = 0.50. Mean 2.25 / 3 = 0.75.
+        done = self.run_it({
+            "one.jsonl": record("one", {"R01": [order("follow", model="model-a")], "R02": [order("gather", "wood")]}),
+            "two.jsonl": record("two", {"R01": [order("follow", model="model-a")], "R02": [order("gather", "crops")]}),
+            "three.jsonl": record("three", {"R01": [], "R02": [order("gather", "wood", 4, model="model-a")]})})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("| model-a | 3 | 1.00, 0.75, 0.50 | 0.75 | 0.50 | 1.00 | model-a |", done.stdout)
+
+    def test_a_run_with_no_reported_model_is_named_by_its_label(self):
+        # R01 right, R02 missing: 1 of 2 = 0.50
+        done = self.run_it({"x.jsonl": record("x", {"R01": [order("follow")]})}, labels=[("cheap", "x.jsonl")])
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("| cheap | 1 | 0.50 | 0.50 | 0.50 | 0.50 | none reported |", done.stdout)
+
+    def test_the_output_is_a_markdown_table_with_a_header(self):
+        done = self.run_it({"x.jsonl": record("x", {"R01": [order("follow", model="m")]})})
+        lines = done.stdout.splitlines()
+        self.assertEqual(lines[:2], ["| Model | Runs | Scores | Mean | Lowest | Highest | Model names seen |",
+                                     "|---|---|---|---|---|---|---|"])
+
+    def test_a_record_of_a_case_not_in_the_set_is_refused_naming_it(self):
+        done = self.run_it({"x.jsonl": record("x", {"R09": [order("follow")]})})
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("R09", done.stderr)
+
+    def test_a_record_of_another_set_version_is_refused(self):
+        done = self.run_it({"x.jsonl": record("x", {"R01": [order("follow")]}, set_version=1)})
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("set version", done.stderr)
+
+    def test_a_record_that_holds_two_runs_is_refused(self):
+        done = self.run_it({"x.jsonl": record("x", {"R01": []}) + record("y", {"R01": []})})
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("more than one run", done.stderr)
+
+    def test_an_order_for_an_unknown_event_does_not_count_for_any_case(self):
+        stray = json.dumps({"run": "x", "case": None, "event_id": "x-R07",
+                            "orders": [order("hold", outcome="refused_unknown_event")]}) + "\n"
+        lines = record("x", {"R01": [order("follow", model="m")], "R02": [order("gather", "wood")]}).splitlines(True)
+        done = self.run_it({"x.jsonl": "".join(lines[:2] + [stray] + lines[2:])})
+        self.assertIn("| m | 1 | 1.00 | 1.00 | 1.00 | 1.00 | m |", done.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()
