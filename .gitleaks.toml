@@ -13,9 +13,10 @@ useDefault = true
 # A value (inside its quotes, if quoted) that starts with $ % < { ( or a dash is a variable, a placeholder
 # or the next flag, so it is not matched. Known limits: slash flags are not matched; a literal secret that
 # starts with a dash is missed; a secret read from a file or a variable is not this rule's business.
+# The file endings in `path` are compared without regard to letter case, as the flag's name is.
 # No keywords: gitleaks' documentation does not say its keyword check ignores letter case.
 [[rules]]
 id = "token-cli-argument"
 description = "A literal secret passed as the value of a command-line flag"
 regex = '''(?im)(?:^|[ \t"'])--?(?:[a-z0-9][a-z0-9_-]*)?(?:token|password|secret|apikey|api-key|api_key)(?:[ \t]+|=|:)(?:[^\s"'$%<{(-]\S{7,}|"[^"\r\n$%<{(-][^"\r\n]{7,}"|'[^'\r\n$%<{(-][^'\r\n]{7,}')'''
-path = '''\.(?:sh|ps1|py|bat|cmd|yml|yaml|gradle|kts)$'''
+path = '''(?i)\.(?:sh|ps1|py|bat|cmd|yml|yaml|gradle|kts)$'''
