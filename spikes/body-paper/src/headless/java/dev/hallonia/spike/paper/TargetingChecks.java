@@ -108,8 +108,8 @@ final class TargetingChecks {
      * whether that lands is the game's aim, so the attack itself passes, as does damage, whichever comes first. The check
      * still watches to the end for damage and says whether and when it came.
      *
-     * @platform.paper attack-seen: ProjectileLaunchEvent with the mob as shooter, for an arrow, a crossbow bolt, a small
-     *     fireball and a thrown potion; Vex#isCharging for a vex's charge. Tested.
+     * @platform.paper attack-seen: ProjectileLaunchEvent with the mob as shooter, for an arrow from a bow or a crossbow,
+     *     a small fireball and a thrown potion; Vex#isCharging for a vex's charge. Tested.
      * @platform.neoforge attack-seen: EntityJoinLevelEvent for a projectile whose owner is the mob; the game's
      *     Vex#isCharging. Not built.
      */
