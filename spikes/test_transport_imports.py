@@ -8,6 +8,7 @@ import pathlib
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
@@ -86,6 +87,16 @@ class ForbiddenNamesTest(FolderTest):
     def test_a_comment_between_the_parts_fails(self):
         self.write('Bad.java', 'import io/* a comment */.papermc.paper.Thing;\n')
         self.assertEqual(run(self.folder).returncode, 1)
+
+    def test_a_comment_ends_at_its_first_close_so_clean_names_beside_it_pass(self):
+        self.write('Clean.java', 'import org/* first */.example.Type;\nimport com/* second */.bukkit.Other;\n')
+        self.assertEqual(run(self.folder).returncode, 0)
+
+    def test_many_empty_comments_before_a_clean_name_end_quickly(self):
+        self.write('Clean.java', 'import org' + '/**/' * 40 + '.example.Type;\n')
+        started = time.monotonic()
+        self.assertEqual(run(self.folder).returncode, 0)
+        self.assertLess(time.monotonic() - started, 5)
 
     def test_a_name_that_only_starts_like_one_is_not_found(self):
         self.write('Clean.java', 'import org.bukkitish.Thing;\nimport net.kyorix.Other;\nimport com.io.papermcs.X;\n')

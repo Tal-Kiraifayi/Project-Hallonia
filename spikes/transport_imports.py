@@ -14,8 +14,11 @@ import pathlib
 import re
 import sys
 
-# Between a name's parts: whitespace, a /* */ comment or a // comment to the end of its line, any number of them.
-_GAP = r'(?:\s|/\*.*?\*/|//[^\n]*\n)*'
+# Between a name's parts: whitespace, a /* */ comment or a // comment to the end of its line, any number of them. A block
+# comment ends at its first */ (JLS 25, section 3.7), so its pattern can never run past that close: "/*", then anything
+# but a "*", or "*"s not followed by "/", then "*/". That also keeps the search linear on many comments in a row.
+_BLOCK_COMMENT = r'/\*[^*]*\*+(?:[^/*][^*]*\*+)*/'
+_GAP = r'(?:\s|' + _BLOCK_COMMENT + r'|//[^\n]*\n)*'
 FORBIDDEN = re.compile(r'\b(?:io' + _GAP + r'\.' + _GAP + r'papermc|org' + _GAP + r'\.' + _GAP + r'bukkit|net' + _GAP
                        + r'\.' + _GAP + r'kyori)\b', re.DOTALL)
 FOUND = 1
