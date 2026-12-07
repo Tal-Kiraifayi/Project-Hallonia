@@ -1,0 +1,427 @@
+# Epic 0: Proof of direction
+
+Status: **Proposed**, revised 2026-12-07 after F0.1's findings were read against it (rule 7). Feature F0.1 and the rulings marked Confirmed in section 8 are the owner's, with their date. Everything else is Proposed until the owner says so, feature by feature (requirements section 11: "Confirm an epic's feature list first, then go one feature at a time").
+
+This file is the design for Epic 0: its features, user stories and acceptance criteria. It says **what** must be proven and how it is judged. How each item is built, tested and run is decided when the item is picked up, inside the limits written here. A behaviour this file does not settle is never the builder's to choose: it is listed as an open point for the owner, or as a question the contract spike (S0.2.0) must answer.
+
+Sources: the [refined requirements](hallonia-refined-requirements.md) (section 10, Epic 0; the requirement IDs), the [V1 proposal](v1-companion-proposal.md) (sections 4, 5, 8.1 and 9), the [AI decision design](ai-decision-design.md), [spike E-06](spike-e06-decision-events.md), the [player heuristics](player-heuristics.md) and the [body test plan](manualTest_companionBody.md). "F0.1, finding N" is a finding of `docs/epic-0-prior-art-and-outside-rules.md`, section 1.
+
+Words used here:
+
+- **Status labels** are the repository's: Confirmed, Proposed, Verified, Tested, Open, Hypothesis.
+- **Test results** use the body test plan's words: Pass, Partial, Fail, "Fixed, needs retest", Not run, Known gap, Retired.
+- **Research findings** are marked Verified, Not verified or Conflicting.
+
+## 1. Goal
+
+From the requirements, section 10: "Two proofs that gate the rest. (1) An AI app drives a bot through the wait-for-event loop, in Claude Code and in Codex. (2) A player-shaped bot walks, follows and fights on both Paper and NeoForge, visible to unmodded players."
+
+Scope is the proposal's proof-of-concept stage (section 4): one companion, on the owner's own server, the AI app on the same PC.
+
+## 2. Where it stands (read on `main` at `e89f198`)
+
+| Proof | Part | State | Evidence |
+|---|---|---|---|
+| 2. Body | Paper | Built well past the proof, and seen in a client. Of the 15 proof cases in F0.4: 5 Pass, 2 Partial, 1 fixed and needing a retest, 6 Not run, 1 not written. Two of the 5 are weak: MOV-01 passed before the steering code changed and is to be rerun; MOV-02 was judged from screenshots | [Body test plan](manualTest_companionBody.md) |
+| 2. Body | NeoForge | Server checks only. Of 35: 31 pass on every run, 2 pass on some runs only (two flying mobs do not always land a hit), 2 are known gaps. No demo; nothing seen in a client | [NeoForge spike](../spikes/body-neoforge/README.md) |
+| 1. AI loop | Claude Code | Not started (spike 8) | Proposal section 9 |
+| 1. AI loop | Codex | Not started (spike 9) | Proposal section 9 |
+| Prior art | — | Researched; the findings document is in review (F0.1) | `docs/epic-0-prior-art-and-outside-rules.md` |
+
+The proposal marks the decision loop a Hypothesis (section 5.1, step 5: "Epic 0 proof 1") and lists "AI usage per hour of play is unmeasured" as a main risk. It is the part of the direction with no evidence yet.
+
+## 3. What Epic 0 does not build
+
+Each belongs to a later epic. A spike here may stub it, never build it.
+
+| Not in Epic 0 | Where it belongs | What the proof uses in its place |
+|---|---|---|
+| Link code (`O-03`) and tying each call to an owner (`T-02`) | Epics 3 and 2 | The endpoint listens on the local machine only. **No secret is created.** If a build finds it needs one, it stops and asks (decision 6) |
+| The loop on NeoForge | Epics 1 and 2 | Proof 1 runs on Paper, the only platform with a demo companion (decision 6) |
+| Cohort mode (`C-04`, `C-05`): continuity, a chat line with an order | Epic 9 | Minion mode, one companion (decision 8, Confirmed) |
+| Profiles, points, mode lock | Epics 6 and 7 | One companion, started as the demo starts it |
+| Squads of 2 to 5 | Epic 8 | One companion |
+| Marketplace install | Epic 5 | Installed by hand from the repository. The tools are approved by one allow rule in the owner's own or the project's settings; a plugin cannot approve its own tools (F0.1, finding 1) |
+| A product `core` module and platform adapters | Epic 1 | Spike code under `spikes/`, throwaway by intent |
+| Rows 8 to 12 of the table in spike E-06 (pack nearly full, tool worn, badly hurt, path blocked) | Not yet assigned to an epic: Open | In Epic 0 these conditions raise no event. The companion does what it does on `main` today (E-06, section 4, column "Today") |
+| AI order words beyond those of open point (b) | The epic that takes up each | `follow`, `hold`, `gather`, `resume`, `NO_CHANGE` |
+| New body behaviours, and the movement limits in issues 42 to 47 | Backlog | Only a defect that stops one of the 15 proof cases, or the hour, from being run is fixed (S0.5.7) |
+| "AI allowance used up" (`X-04`) | Epic 11 | Recorded if it happens during a run |
+
+## 4. Features
+
+Seven features. The order is the order of risk: evidence first for what has none.
+
+```mermaid
+flowchart LR
+    F1[F0.1 Prior art and outside rules] --> F2[F0.2 Decision loop, Claude Code]
+    F2 --> F3[F0.3 Same loop, Codex]
+    F4[F0.4 Body on NeoForge, in a client]
+    F5[F0.5 Close the body proof on Paper]
+    F2 --> F6[F0.6 Usage at scale]
+    F3 --> F6
+    F3 --> F7[F0.7 Gate review]
+    F4 --> F7
+    F5 --> F7
+    F6 --> F7
+```
+
+| # | Feature | Proves | Requirements | Proposal spikes | Status |
+|---|---|---|---|---|---|
+| F0.1 | Prior art and outside rules | Nothing already built, and no outside rule, changes the design before code is written | Section 8 (unverified items); section 11 heuristic, itself Proposed: "check outside rules, such as terms of service and platform limits, before committing to a feature" | 10 | **Confirmed** (decision 2a) |
+| F0.2 | Decision loop with Claude Code | Proof 1: an AI app keeps the wait, decide, order loop going for an hour | `AI-03` to `AI-09`, `T-01`, `T-03`, `E-01` to `E-05`, `B-05`, `G-08`, `O-07` | 8 | Proposed |
+| F0.3 | The same loop with Codex | Proof 1 on the second app | `AI-02`, `AI-10`, `Q-02` | 9 | Proposed |
+| F0.4 | The body on NeoForge, seen in a client | Proof 2 on the second platform | `G-02` to `G-04`, `B-05`, `B-06`, `Q-01` | 2, 3, 6, 7, 11 | Proposed |
+| F0.5 | Close the body proof on Paper | Proof 2's open points on the first platform | `B-05`, `B-06`; proposal section 1, main risks | 1, 3, 4, 5, 6, 11 | Proposed |
+| F0.6 | Usage at scale | How many companions a plan carries | Proposal 8.1 | 13 | Proposed |
+| F0.7 | Gate review | The owner's go or no-go, from measured results | `Q-03`; requirements section 12, item 1 | — | Proposed |
+
+## 5. Rules for every story
+
+1. **Acceptance criteria are the test basis.** Each criterion names how it is proven:
+   - **Unit:** a unit test in `core` (logic with no game class).
+   - **Server check:** a headless check; one whose outcome can vary passes five full runs out of five.
+   - **Manual:** a case in `docs/manualTest_<name>.md`, run by a person in an unmodded client. The requirements call this "confirm via human in the loop".
+   - **Evaluation:** a scored set for what a model produces (rubric, not exact match).
+   - **Measurement:** a number recorded from a run, with its method. It has no pass line in Epic 0 unless the criterion gives one.
+   - **Review:** a document the owner reads.
+2. **A failing check comes first** for every criterion that code can check, and expected values come from this file and its sources, never from running the code.
+3. **Builders do not choose behaviour.** If a criterion leaves a behaviour open, the builder stops and the question comes back for the owner. Choices of build, tooling and layout are free inside the limits below.
+4. **A story is ready only when what it depends on is settled.** Every open point and decision a story names is Confirmed before the story is handed over, or the story is a spike whose job is to settle it.
+5. **Platform differences are tagged** `@platform.*` beside the code, in the same commit.
+6. **Owner-facing words are the owner's.** A new command word or chat line is an open point until the owner confirms it; the product name is still Open (requirements section 12, item 11).
+7. **F0.1 is read first.** No F0.2 story is handed over before F0.1's findings have been read against this file. A finding that changes F0.2 changes this file first.
+
+## 6. Stories and acceptance criteria
+
+### F0.1 Prior art and outside rules
+
+No code. The findings are one document, `docs/epic-0-prior-art-and-outside-rules.md`. Every finding carries a link or a file path and is marked Verified, Not verified or Conflicting.
+
+**S0.1.1 Prior art.** As the owner, I want existing projects checked before anything is designed, so we reuse or learn instead of rebuilding.
+
+| # | Acceptance criterion | Proof |
+|---|---|---|
+| 1 | Numen, Blockpal AI, RPP (proposal spike 10) and `yuniko-software/minecraft-mcp-server` (requirements 7.5) are each described: what it does, how it connects an AI to the game, its licence as its repository states it | Review |
+| 2 | For the bridge and the tool endpoint the result is Adopt, Adapt or build our own, with the reason (comply or explain) | Review |
+| 3 | A project that could not be found or opened is recorded as Not verified, with what was tried | Review |
+
+**S0.1.2 Outside rules.** As the owner, I want the unverified items in requirements section 8 settled or listed.
+
+| # | Acceptance criterion | Proof |
+|---|---|---|
+| 1 | The Minecraft EULA and usage guidelines are read in full for anything on NPCs, AI or bots; the finding is stated with the link | Review |
+| 2 | Whether a Claude Code plugin can pre-approve its own tools is settled; the conflict noted at the top of the requirements (`AI-09`) is closed either way | Review |
+| 3 | Whether each app accepts a plain `http://` tool server on the local machine is settled, or passed to the contract spike as a question (S0.2.0, criterion 7) | Review |
+| 4 | "Long play sessions against 'ordinary, individual usage' limits": what each provider's terms say about an hour-long loop is stated with the link | Review |
+| 5 | The other items of section 8 (Copilot's capabilities and billing, OpenAI's position on a program calling Codex, the release cadence) are each marked "bears on Epic 0" or "does not", with the reason | Review |
+| 6 | Anything that would block F0.2, or change a limit or open point of F0.2 in this file, is listed first, with the line of this file it touches | Review |
+
+### F0.2 Decision loop with Claude Code
+
+The loop runs in **Minion mode with one companion** (decision 8, Confirmed): the sub-agent sends orders only. As the proposal sets a Minion out (section 6.5), it has no personality, is not asked to remember earlier requests, and says nothing in chat.
+
+**Limits the build works inside** (from the sources; not the builder's to change). The last column is how each is proven.
+
+| Limit | Source | Proof |
+|---|---|---|
+| The AI app calls the game and waits. The game never starts an AI program | `AI-05`, `AI-06`; proposal 5.2 | Review of the code: no process is launched |
+| Tools are MCP tools; instructions are a skill and a sub-agent definition (`AI-03`, `AI-04`). Each is a file in the repository with one purpose | Requirements; the [agentic engineering standards](https://github.com/Tal-Kiraifayi/Claude/blob/main/standards/agentic-engineering-standards.md), section 7 | Review: the files exist and are named for what they do |
+| The wait tool answers "nothing yet" on a timer held in settings (open point j); the app's tool timeout is set explicitly above it | Proposal 5.3; `AI-08` | Review of the settings; no timeout error in the hour's log |
+| The owner approves the tools once, by one allow rule in their own or the project's settings, and is not asked again during play | `AI-09`; F0.1, finding 1 | Manual: no approval prompt during the hour |
+| World changes happen on the main server thread | `G-08` | Server check |
+| Hallonia never sees an AI credential | `O-07` | Review: none in code, settings or the log |
+| The sub-agent is pinned to a cheaper model than the session's (open point i) | Proposal 5.3 | Review of the sub-agent file |
+| Text written by other players (chat, signs, item names) is marked untrusted in a snapshot, in the form the contract gives (S0.2.0, criterion 2) | AI decision design, section 8 (OWASP LLM01) | Unit |
+| The server decides what is allowed, whatever the AI says: an order reaches the companion only through the same entry point as a typed command, so every check a typed command meets, the AI's order meets | AI decision design, section 8 | Server check (S0.2.2, criterion 2) |
+| Each order carries a version, and an order older than the companion's current one is discarded | `E-05`; AI decision design, section 4 (optimistic concurrency control, Adopt) | Unit (S0.2.2, criterion 5) |
+
+**Open points for the owner.** Each is a behaviour or an early number that no source settles. A story that names an open point is not ready until that point is Confirmed (rule 4). "Confirmed" rows quote the ruling of section 8.
+
+| # | Open point | Value | Status | Why it was open |
+|---|---|---|---|---|
+| a | The in-game word for a plain-words request | `/companion ask <words>` | Proposed | The proposal's `/hero ask` is a placeholder; the demo has no such command |
+| a2 | A request typed with that word while no AI is attached | The owner gets one line saying no AI is attached, each time such a request is typed. The request is not kept for later. The line's wording is the owner's: Open. This would be an exception to decision 10 ("silent if never attached"): the line answers a request the owner has just typed. The other choice is silence, with the request lost | Proposed | No source covers it |
+| b | The AI's order words for the proof | `follow`, `hold`, `gather`, `resume`, `NO_CHANGE`. Every other word is outside the list, the demo's other typed words included (`come`, `craft`, `smelt`, `backlog`, `drop`, `hunger`, `swing`, `pose`, `skin`, `kit`, `pack`, `trade`, `mob`, `fresh`) | **Confirmed** (decision 9) | E-06 decision 5 says "the typed command words" with `NO_CHANGE` added; it does not list them |
+| c | An order word outside the list | Refused in the tool's answer, with the reason in words the contract lists, so the AI can read why. The active order does not change. The owner is not told | Proposed | `X-03` (whether errors tell the AI) is Open in general |
+| c2 | A listed order that triage does not start at once (a `gather` while a job in hand would leave a mess; the backlog full at 8 jobs) | The companion does what a typed command does today (player heuristics, section 8). The tool's answer says which happened, in words the contract lists: started, started after the job in hand, or refused because the backlog is full. Every other outcome a typed command has today is answered in the contract's words too (S0.2.0, criterion 3). The owner is told what a typed command tells them today | Proposed | The triage table settles the companion; nothing settles what the AI is told |
+| d | Orders per event | One. A second order for the same event is refused as stale. No retry: a refused order waits for the next event | Proposed | AI decision design, section 6: "A cap on decisions per event, and on retries: Open" |
+| e | The interval of "no event for an interval" (E-06 row 13) | 5 minutes, in settings. Any event delivered to the AI starts the interval again. At a request every 2 to 3 minutes the timer does not fire during the hour, so row 13 is proven by its unit test | Proposed | E-06 defers the value |
+| f | What the owner is told when no AI is attached | If no AI was ever attached: nothing. When an attached AI goes away: one chat line | **Confirmed** (decision 10) | The agentic engineering standards, section 5: "graceful degradation to the last safe state, reported once" |
+| f2 | The rest of (f) | The line's wording is the owner's: Open. The line is sent once each time an attached AI goes away. "Attached" and "gone" are as the contract defines them (S0.2.0, criterion 4); the time limit is not part of this point: the contract proposes it and the owner confirms it with the contract (S0.2.0, criterion 11). With no AI attached, rows 6 and 13 raise nothing and the companion idles or follows as on `main`; row 14 goes to the owner in chat, as today's ask-the-owner does | Proposed | E-06 decision 2 sends every escalation to chat when no AI drives the bot; with rows 6 and 13 that would add chat lines to play with typed commands |
+| g | The size of the evaluation set | 20 requests | Proposed | No source gives a number |
+| h | The hour | The owner makes a request every 2 to 3 minutes. The hour passes when the owner did not restart the loop and each request was answered within 2 minutes | **Confirmed** (decision 11) | Spike 8 says only "for an hour" |
+| h2 | The rest of (h) | "Answered" means an order for that request reached the game (applied, `NO_CHANGE`, or refused with a reason) within 120 seconds of the request being typed, read from the decision log. A request not answered in time is a break and fails the hour. 60 minutes is 20 to 30 requests | Proposed | — |
+| i | The models | The sub-agent is pinned to the cheapest model tier the app offers. The evaluation set is scored on that model and on the next tier up. The results name each model exactly | Proposed | Proposal 5.3 says "a cheaper model" and names none |
+| k | An errand ends while jobs wait only beyond 16 blocks of the owner (rows 4, 5 and 6 of the E-06 table do not apply) | As on `main` today, with or without an AI: the owner is told once for each such job that it waits out of range, the companion goes on working off the backlog as the owner comes near, and no event is raised. It is a built rule the E-06 table has no row for; giving it a row is a change to that table | Proposed | The table has no row for it |
+| j | The wait timer | 45 seconds, in settings; the app's tool timeout at least twice that, so 90 seconds or more. On Codex that means setting it: its documented default is 60 seconds. 45 seconds is under every limit F0.1 read for either app (findings 4a and 4b) | Proposed | Proposal 5.3 gives a range, 30 to 60 seconds |
+
+**During the hour, three rulings are still Open** (issue [#40](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/40): night, defending others, where it returns after death). The hour runs with the behaviour on `main`. A night or a death during the hour is recorded; it fails the hour only if it causes a break.
+
+**S0.2.0 Spike: the loop's contract.** Technical questions the sources leave open are answered in one short contract before any other F0.2 story is built (requirements section 11: "Open technical questions become spikes"). The contract settles technical form. If it meets a choice of behaviour a player or the owner would notice, it lists that as a new open point here; it does not decide it.
+
+Before the contract is started: F0.1 has been read against this file (rule 7), open points c, c2, d, e, f2, h2, j and k are Confirmed, and so is decision 6 (local machine only, no link code, no token), because the contract builds on them. Points a, a2, g and i are needed by later stories, not by the contract.
+
+| # | The contract states | Proof |
+|---|---|---|
+| 1 | The tool list for the proof, with each tool's inputs and outputs. The proposal (section 7) expects: give order, get status, wait for next event, stop; "The exact list is a spike". For get status and stop: what each returns and changes. How the proof's companion is started, and which companion a call acts on; with more than one candidate the call is refused, never guessed | Review |
+| 2 | The snapshot's fields (`E-04`); which hold text written by a player; the form of the untrusted mark; the longest length of each text field and how longer text is cut | Review |
+| 3 | The order's form: for each word of open point (b), its arguments (what `gather` takes); how letter case is treated; the answer's words for every outcome an order can have: those of open points (c), (c2) and (d), and every other outcome the typed command has today (for example `resume` with nothing waiting, a `gather` it cannot start, a body that has not arrived) | Review |
+| 4 | How the game knows an AI is attached, and that it has gone, with the time limit in seconds, held in settings | Review |
+| 5 | The decision log: its fields, place, line form and how long it is kept. The AI decision design (section 3) asks for "event, snapshot reference, decision, outcome, provider and model" and says "Where the log lives is Open"; where the server cannot know the provider or model, how they are recorded. How a line's tier is recorded, or which tiers cannot be counted from this log and why | Review |
+| 6 | The event queue: the order events are delivered in; its longest length and what happens when it is full; whether events of one kind are merged; whether an event is delivered once or until it is answered; what a second wait call gets while one is open; what a wait call gets when no companion exists yet; what happens to an event still queued when an order raises the companion's version (S0.2.2, criterion 5): dropped, given a fresh snapshot, or delivered as it is | Review |
+| 7 | The transport: the protocol between the app and the game; whether a bridge process is part of the proof (`T-03`); the address, port and where they are set; which loopback addresses are bound; the MCP server and plugin names as the app's allow rule needs them. Tried hands-on before the rest of the contract is written: whether Claude Code accepts a plain `http://` tool server on a loopback address when a user, a project file or a plugin adds it (F0.1, finding 2b, with its checklist); a refusal changes the answer on the bridge. Also: how the `Origin` header is validated, which the MCP specification requires of a Streamable HTTP server (F0.1, finding 3); whether the protocol layer is the official MCP Java SDK or a small server of our own (F0.1, section 2, criterion 2). If the contract finds the loopback endpoint needs a token, it stops and asks: no secret is created in Epic 0 (section 3) | Review |
+| 8 | The timeouts: the settings key of the wait timer, and for each app the name and value of its tool-timeout setting, with the app's other limits the wait call must stay under for the transport chosen (F0.1, findings 4a and 4b) | Review |
+| 9 | The evaluation method: the rubric (what scores right, partly right and wrong, a right word with a wrong argument included); who or what scores; whether the set is run through the loop or by direct calls | Review |
+| 10 | The measures' definitions: "hour of play", "decision", "unbroken session", "restarting the loop", "completed goal", "Paper internals used" | Review |
+| 11 | The contract is checked against this file and confirmed by the owner before S0.2.1 is started | Review: confirm via human in the loop |
+
+**S0.2.1 Waiting.** As a companion's AI, I call "wait for the next event" and get either an event or "nothing yet".
+
+| # | Acceptance criterion | Proof |
+|---|---|---|
+| 1 | With an event queued, the call returns it with the snapshot the contract defines (`E-04`) | Unit; server check |
+| 2 | With none queued, the call returns "nothing yet" when the timer of open point (j) runs out, not an error | Unit |
+| 3 | When the companion leaves (its owner logs out, or it is ended), a waiting call returns "session ended" | Server check |
+| 4 | The endpoint is bound to the loopback addresses the contract names and to no other | Server check |
+| 5 | The queue behaves as the contract says in each case of S0.2.0, criterion 6 | Unit: one test per case |
+| 6 | A call whose `Origin` header the contract does not allow is refused as the contract says (S0.2.0, criterion 7) | Server check |
+
+**S0.2.2 A request becomes an order.** As the owner, I ask in plain words in game and my companion acts on it. The proposal's first milestone: "`/hero hold` and `/hero ask stay here while I look around` end in the same Java method".
+
+| # | Acceptance criterion | Proof |
+|---|---|---|
+| 1 | A request typed with the word of open point (a) reaches the waiting sub-agent as an event (`E-03`) carrying the owner's words and a snapshot (`E-04`) | Server check |
+| 2 | `follow`, `hold`, `gather` or `resume`, sent back, enters by the same entry point as the typed command and has the same effect, triage included | Server check |
+| 3 | `NO_CHANGE` leaves the active order as it is | Unit |
+| 4 | A word outside the list is handled as open point (c) says (`E-01`) | Unit; server check |
+| 5 | Every order applied to a companion, typed or from the AI, raises that companion's order version. An event carries the version current when it was made. An order whose event is older than the companion's current version is discarded (`E-05`) | Unit |
+| 6 | A second order for the same event is refused as open point (d) says | Unit |
+| 7 | The tool's answer for a listed order names the outcome as open point (c2) says | Unit; server check |
+| 8 | A typed command takes effect within one second, with no AI call, while the loop runs (`B-05`). The one second is Hallonia's own early value | Server check |
+| 9 | An order is applied on the main server thread (`G-08`) | Server check |
+| 10 | A request typed while no AI is attached is handled as open point (a2) says | Server check |
+
+**S0.2.3 The game asks.** As a companion's AI, I am asked when the game meets something its rules do not settle. Rows are those of the table in spike E-06, section 5. In Epic 0 the conditions of rows 8 to 12 raise no event (section 3).
+
+Issues [#38](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/38) and [#39](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/39) are done first (E-06, decision 4: the two side rules folded into the table as rows 2 and 3, with their test). The table is then one table, held as data in `core`, and this story adds rows 6, 13 and 14 to it.
+
+| # | Acceptance criterion | Proof |
+|---|---|---|
+| 1 | Row 6: when an errand ends and nothing waits (no next errand, an empty backlog), the sub-agent gets the event "goal finished" | Unit; server check |
+| 2 | Row 13: after the interval of open point (e) with no event delivered, it gets the event "timer" | Unit |
+| 3 | Row 14: an event no row matches is escalated, never dropped. The test uses an event kind made for the test | Unit |
+| 4 | With no AI attached, rows 6, 13 and 14 do what open point (f2) says | Unit; server check |
+| 5 | An errand that ends while jobs wait only beyond 16 blocks of the owner raises no event and is handled as open point (k) says | Unit |
+
+**S0.2.4 The AI goes away.** As the owner, my companion keeps working when the AI app closes.
+
+| # | Acceptance criterion | Proof |
+|---|---|---|
+| 1 | With the AI app closed mid-play, the companion keeps its last order and its game-side behaviour (`B-05`, `X-04`) | Manual |
+| 2 | When an attached AI goes away, the owner gets one chat line, once. In play where no AI was ever attached, there is no such line (open point f) | Server check: both cases |
+| 3 | What the owner has to do to get the loop back after opening the app again is recorded, with whether the server had to be restarted. A restart being needed is a finding for the gate; it does not fail this story | Review |
+
+This story is written as "keeps its last order", the proposal's recommendation (section 10, decision 5). The owner's ruling is still Open ([#40](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/40); decision 4), so the story is not ready until it is made.
+
+**S0.2.5 The decision log and the measures.** As the owner, I can see what the loop costs and how fast it is.
+
+| # | Acceptance criterion | Proof |
+|---|---|---|
+| 1 | Every event sent and every order received is one log line with the fields the contract defines (S0.2.0, criterion 5), plus the times needed for criterion 2 | Unit |
+| 2 | A script turns a log into: time from event to order applied; AI decisions per hour of play; longest unbroken session (proposal 8.1); escalations per hour; and the share of decisions at each tier as far as the contract makes them countable ([#21](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/21)). Each uses the contract's definition (S0.2.0, criterion 10) | Unit (the script's own tests) |
+| 3 | Allowance used is read from the app's own usage display before and after a run; the method and the display's smallest step are written down. Tokens per completed goal (#21) is worked out from it, or recorded as not measurable with the reason | Measurement |
+| 4 | The log holds no secret and, of players' text, only what the contract lists | Review |
+| 5 | "Paper internals used (target 0)" is counted in the spike by the contract's definition | Measurement |
+| 6 | "Hours to move to the next Minecraft release" is recorded if a release lands during the epic. If none does, it is recorded as not measured. It is not judged in Epic 0 | Measurement |
+
+**S0.2.6 The evaluation set.** As the owner, I know whether the AI picks the right order before I trust it with a companion.
+
+| # | Acceptance criterion | Proof |
+|---|---|---|
+| 1 | A set of owner requests of the size of open point (g). Each has the order word and argument a person would expect, and why, taken from the order list of open point (b) and the [player heuristics](player-heuristics.md). The owner reads and accepts the set | Review: confirm via human in the loop |
+| 2 | The set is scored on each model of open point (i), by the method the contract gives (S0.2.0, criterion 9). The score and the exact model are recorded | Evaluation |
+| 3 | The acceptance threshold is **deferred**: it is set at the gate from this first score (requirements section 11: limits are left undefined until testing requires them) | Review |
+
+**S0.2.7 The hour.** The pass line of spike 8: "A Claude Code sub-agent keeps the wait, decide, order loop going for an hour, with decisions per hour and allowance used recorded."
+
+| # | Acceptance criterion | Proof |
+|---|---|---|
+| 1 | The owner plays for 60 minutes with one companion on the test server, making a request every 2 to 3 minutes. The hour passes when the owner did not restart the loop and every request was answered within 2 minutes (open points h and h2) | Manual, with the decision log |
+| 2 | Every break is recorded with its cause | Review (from the log) |
+| 3 | The measures of S0.2.5 are recorded for the run | Measurement |
+| 4 | The owner says, in their own words, whether the companion felt responsive. It is recorded for the gate; it is not a pass line | Manual: confirm via human in the loop |
+
+### F0.3 The same loop with Codex
+
+Starts after F0.2 passes. One bridge and one tool list, with a thin package per app (`AI-10`).
+
+**S0.3.1 The Codex package.**
+
+| # | Acceptance criterion | Proof |
+|---|---|---|
+| 1 | A Codex package exists in the repository: the instructions and settings that connect Codex to the tool list of F0.2, which is used unchanged. What differs for Codex is listed (tool timeout, approvals, where instructions live) | Review |
+| 2 | The Codex half of [#23](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/23) is answered first: can its sub-agent run on a cheaper model. If it cannot, the loop runs on the session's model and the usage is recorded as such | Review |
+
+**S0.3.2 Evaluation and the hour, on Codex.** F0.3 passes when criteria 1 and 2 are met.
+
+| # | Acceptance criterion | Proof |
+|---|---|---|
+| 1 | The evaluation set of S0.2.6 is scored on Codex | Evaluation |
+| 2 | The hour is run on Codex with the same pass line as S0.2.7, criterion 1, and the same measures | Manual; measurement |
+| 3 | Each other criterion of F0.2 that fails on Codex is recorded against the Codex package (Proposed, by the pattern of `Q-01`, which covers platforms, not apps) | Review |
+
+### F0.4 The body on NeoForge, seen in a client
+
+The proof's behaviours only: it is there, it walks and follows, it fights, its pack opens. No sleep, no V2 behaviours.
+
+**The proof cases.** The same 15 cases judge the body on both platforms. Fourteen are in the [body test plan](manualTest_companionBody.md) today; one is to be written (S0.5.6). On NeoForge each is run under the same ID, with the platform named in the result. The expected result is the plan's, word for word, on both platforms, as the plan stands at the commit the results name. A case whose expected result was rewritten after 2026-12-06 is flagged in the results.
+
+| Group | Cases | From | Must pass? (Proposed reading of decision 12) |
+|---|---|---|---|
+| It is there | SES-01 joining gives a companion; APP-01 default skin; APP-03 name plate | `B-02`, `B-06`, `B-08`; spike 7 | No: recorded |
+| It walks and follows | MOV-01 follows and stops; MOV-02 legs and arms; MOV-03 smoothness; MOV-05 step up; MOV-06 sprint to catch up; MOV-09 water; a new case for ice | `B-05`; proposal decision 9; spikes 1, 2 and 3 (spike 1: "walks at a normal pace, slows in water, slides on ice and is knocked back when hit, as seen on an unmodded 26.3 client") | **Yes** |
+| It fights | CMB-02 mobs go for it; CMB-03 faces and closes in; CMB-04 strikes; CMB-05 being hit | `B-05`; proposal decision 4; spike 6 | **Yes** |
+| Its pack | PCK-02 opening the pack | Spike 11 | No: recorded |
+
+**The pass rule.** Confirmed (decision 12): walk, follow and fight must pass; known gaps are allowed for the rest. Proposed (decision 15), the reading of that ruling used in this file: "walk, follow and fight" are the 11 cases of the groups "It walks and follows" and "It fights", MOV-02, MOV-03 and the ice case included. Each must be Pass on a platform for proof 2 to pass there, and proof 2 fails on a platform when any of the 11 is not Pass at the gate. The other 4 do not decide proof 2: each is recorded with the result it has, in the plan's words, and anything short of Pass is listed with its reason.
+
+One rule of the owner's holds on both platforms and shapes SES-01: a companion is never put beside its owner except by the owner's own order (player heuristics M8; owner, 2026-12-05: "Ranger should not be teleporting to me", and "Only on /companion come").
+
+**S0.4.1 A demo on NeoForge.** As a player with an unmodded 26.3 client, I join a NeoForge server and see a companion.
+
+| # | Acceptance criterion | Proof |
+|---|---|---|
+| 1 | An unmodded client joins with the mod installed and is still connected after 10 minutes of play (`G-03`, `G-04`). The 10 minutes is Hallonia's own early value | Manual |
+| 2 | A companion appears for its owner when the owner joins. This is a criterion of its own and must hold: without it no case can be run, and S0.4.1 fails. SES-01 as a whole (where it appears, where it is after a rejoin) is recorded with its own result under the pass rule above | Manual |
+| 3 | The companion's ID is not a real player's: with a player of the companion's name online, the two have different IDs and the player keeps their own (`B-08`). What happens to the companion's name in that case is not settled here: it is recorded as seen | Server check. If a check cannot put a player of that name on the server, that comes back as a question; the builder does not swap the check for a review |
+| 4 | A second player on an unmodded client sees the companion, its gear and its movement (`B-06`) | Manual |
+
+**S0.4.2 The proof cases on NeoForge.**
+
+| # | Acceptance criterion | Proof |
+|---|---|---|
+| 1 | Each of the 15 proof cases has a result on NeoForge, and the results meet the pass rule above | Manual |
+| 2 | A check that proves the same claim carries the same ID as on Paper; where the route differs, the ID says so | Review |
+
+**S0.4.3 Eating and the shield.** Spike 11: "worn armour shows and reduces damage; the attack-damage attribute can be added without breaking an unmodded client; the companion eats and raises a shield". The proposal (section 9) says armour and the attribute passed on both platforms; eating and the shield passed headless on Paper, "the shield needs a plugin-side rule there", and both are unchecked on NeoForge.
+
+| # | Acceptance criterion | Proof |
+|---|---|---|
+| 1 | Paper's checks `eat_bread` and `shield_against_zombie` pass on NeoForge under the same IDs | Server check |
+| 2 | `shield_alone_blocks` is run on NeoForge under the same ID and its result is recorded. On Paper it is a known failure: a raised shield does not block by itself there, and the plugin's rule does the blocking (`shield_rule_blocks`) | Server check |
+| 3 | If `shield_alone_blocks` fails on NeoForge too, a rule on the mod's side does the blocking and `shield_rule_blocks` passes there under the same ID. If it passes, no rule is built and `shield_rule_blocks` is recorded as not applicable on NeoForge. Either way the existing pair of `@platform.*` tags on the shield rule is brought in line with what was seen, on both sides | Server check; review |
+| 4 | In the unmodded client of S0.4.1, worn armour shows on the companion and the client stays connected with the attack-damage attribute set | Manual |
+
+### F0.5 Close the body proof on Paper
+
+No new behaviour. The proposal (section 9) still lists as open on Paper: "smoothness of movement, jumping, catch-up, fighting back and being punched".
+
+| Story | Acceptance criterion | Proof |
+|---|---|---|
+| S0.5.1 The proof cases on Paper | Each of the 15 proof cases has a result on Paper, and the results meet the pass rule of F0.4. MOV-01 and MOV-02 are run again on the build under test. Today: 5 Pass (APP-01, APP-03, MOV-01, MOV-02, PCK-02); 2 Partial (SES-01, CMB-02); 1 fixed and needing a retest (CMB-03); 6 Not run (MOV-03, MOV-05, MOV-06, MOV-09, CMB-04, CMB-05); 1 to write (ice) | Manual |
+| S0.5.2 Smoothness | MOV-03 is among them and is judged by eyes or a recording. Its own note: "The case that decides the Paper walking route" | Manual: confirm via human in the loop |
+| S0.5.3 A second player | A second player on an unmodded client sees the companion, its gear and its movement (`B-06`) | Manual |
+| S0.5.4 Server cost | Tick time is recorded on each platform with 200 mobs of one goal-based type that carries the extra target rule (spike 4), near one companion, for 5 minutes: the mean and the 95th percentile, with the rule and without it. The mob type and the place are written in the result. No pass line in Epic 0; a threshold is proposed at the gate (S0.7.2) | Measurement |
+| S0.5.5 Special mobs | Spike 5's list is piglin, piglin brute, hoglin, breeze, creaking, warden, enderman and phantom: "a working route on each platform, or a recorded gap". The phantom is checked attacking under open sky, or recorded as a gap. The result names each of the eight as working or a gap, per platform. The slime, magma cube, ghast and ender dragon are outside spike 5's list and wait for the owner's ruling on mob coverage (proposal section 10, decision 6) | Server check |
+| S0.5.6 The cases cover spike 1 | The ice case is written into the body test plan under the next free MOV number, with steps a person can follow on a copy of a played world. For each clause of spike 1 ("normal pace", "slows in water", "slides on ice", "knocked back when hit") the plan names the case and what the tester looks for, with the game's own number it is compared to, cited from the game's source. A clause the eye cannot judge is proven by a server check, and the case says which | Review |
+| S0.5.7 Open movement issues against the cases | Each of issues 42 to 47 is marked against the 15 proof cases: it stops a named case from being run, or it does not. Only one that stops a case is fixed in Epic 0, defect first: a failing check, then the fix | Review |
+
+### F0.6 Usage at scale
+
+Spike 13 asks for allowance used per hour "for 1, 3 and 5 minions on one session, and for 1 and 2 Cohort sessions". Squads and Cohort sessions are not built in Epic 0, so only the first figure can be measured here. See decision 3.
+
+| Story | Acceptance criterion | Proof |
+|---|---|---|
+| S0.6.1 One companion | The allowance used per hour with 1 minion, from S0.2.5 criterion 3 and S0.3.2 criterion 2, is recorded against spike 13 for each app. The other four figures are recorded as not measured, with where decision 3 puts them | Measurement |
+
+### F0.7 Gate review
+
+| Story | Acceptance criterion | Proof |
+|---|---|---|
+| S0.7.1 Results | One results document: each criterion above with its result and evidence, and the measured baseline | Review |
+| S0.7.2 Thresholds | Thresholds for the proposal's measures (8.1: "Thresholds are set from the Epic 0 baseline"), for tick time and for the evaluation score are proposed from the baseline | Review |
+| S0.7.3 Integration | On one final commit: every unit test and server check of this epic passes together, and the hour is run once more on that build with Claude Code, the first app in the provider order (`AI-02`) | Server check; manual |
+| S0.7.4 Bug bash | The bug bash that closes an epic (`Q-03`), run with Codex. Copilot is left to Epic 5 ([decision record 5](decisions/0005-copilot-joins-the-bug-bash-in-epic-5.md)). Every finding is listed and marked "blocks" or "does not block"; which bugs block is the owner's call (`Q-06`, Open), made at S0.7.5 | Review |
+| S0.7.5 The owner's call | For each proof the owner says go, improve or stop, recorded in their words with the date. For proof 1 the owner has F0.1's finding 6 in front of them: no terms read cap how long a session may loop, and none says whether an hour-long loop is "ordinary, individual usage" | Manual: confirm via human in the loop |
+
+If proof 2 fails on a platform (the pass rule of F0.4), the accepted fallback is body option 4, not player-shaped (owner, 2026-12-05: "yes to both"). If proof 1 fails, no fallback has been agreed; what happens then is the owner's call at the gate.
+
+## 7. The companion agent, recorded
+
+Proposed; the owner accepts the risk and the acceptance criteria.
+
+| Item | Value |
+|---|---|
+| Accountable owner | The repository owner |
+| What it is | One sub-agent for one companion in the owner's own AI app, in Minion mode, with the game's tools. Solution type: single agent with tools |
+| Risk | Proposed: low. It can send only `follow`, `hold`, `gather`, `resume` or `NO_CHANGE` to a companion on the owner's own server. A wrong order is not always undone by the next one: a wrong `follow` or `hold` sets the job in hand aside, and with 8 jobs waiting ends it for good; a wrong `resume` starts a waiting job; a wrong `gather` cuts a tree or harvests a plot. Each stays within what the typed command already does, under the same checks |
+| Worth it? | That is the question Epic 0 answers. Baseline first (S0.2.5 to S0.2.7); stop criteria at the gate (S0.7.5): go, improve or stop |
+| Limits | The wait timer (open point j), one order per event (open point d), and the order list (open point b) |
+| When the model is absent | As S0.2.4 says. "Keeps its last order" is the proposal's recommendation; the ruling is Open (decision 4). The owner is told as open point (f) says |
+
+## 8. Decisions for the owner
+
+Rows marked Confirmed with the date 2026-12-06 were put to the owner as a list of recommended rulings, each with a short text, and the owner answered: "Yes to all." The short text the owner saw is quoted in the row. Anything this file says beyond that text is marked Proposed where it stands.
+
+| # | Decision | Status |
+|---|---|---|
+| 1 | Does Epic 0 gate the other epics (requirements section 12, item 1)? Recommended: yes | Owner, 2026-12-06: "Hallonia Epic 0 yes". To be confirmed with this file |
+| 2 | The feature list F0.1 to F0.7. Recommended: confirm, cut or reorder | Open, except 2a |
+| 2a | F0.1 first | **Confirmed**, owner, 2026-12-06: "Confirm the research feature (F0.1) alone as the first ready item: Yes." |
+| 3 | Spike 13: build squads and Cohort inside Epic 0 just to measure them, or measure 3 and 5 minions at the first step of Epic 8 and Cohort at the first step of Epic 9? Recommended: move them; Epic 0 records 1 companion | Open |
+| 4 | AI app closed mid-play, for the proof: keep the last order, or leave ([#40](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/40))? Recommended: keep, as the proposal recommends | Open |
+| 5 | The bug bash at the end of Epic 0 (`Q-03`): is Copilot, not yet vetted (requirements 7.3), run through the loop too? | **Confirmed**, owner, 2026-12-06: "Copilot left out of the Epic 0 bug bash: leave it to Epic 5, recorded as a decision." [Decision record 5](decisions/0005-copilot-joins-the-bug-bash-in-epic-5.md) |
+| 6 | Two things the proof leaves out: the loop runs on Paper only, and its endpoint is reachable from the local machine only, with no link code and no token. Recommended: accept both for the proof | Open |
+| 7 | The open points of F0.2 still Proposed: a, a2, c, c2, d, e, f2, g, h2, i, j, k | Open. Each is Confirmed before a story that names it is handed over (rule 4) |
+| 8 | The mode of proof 1 | **Confirmed**, owner, 2026-12-06: "Mode for the hour-long AI proof: Minion, one companion." |
+| 9 | The AI's order words | **Confirmed**, owner, 2026-12-06: "AI order words for the proof: follow, hold, gather, resume, NO_CHANGE only." |
+| 10 | No AI attached | **Confirmed**, owner, 2026-12-06: "No AI attached: silent if never attached; one chat line when it goes away." |
+| 11 | The hour | **Confirmed**, owner, 2026-12-06: "The hour: a request every 2 to 3 minutes; pass is no manual restart and each answered within 2 minutes." |
+| 12 | Which proof cases must pass | **Confirmed**, owner, 2026-12-06: "Body proof, which cases must pass: walk, follow and fight must pass; known gaps allowed for the rest." |
+| 13 | The three other rulings of issue #40 (night, defending others, return after death), which the hour will meet. Until ruled, the hour runs with the behaviour on `main` | Open |
+| 14 | The epic that owns rows 8 to 12 of the E-06 table | Open |
+| 15 | The reading of decision 12: "walk, follow and fight" are the 11 cases of the groups "It walks and follows" and "It fights" (F0.4), and the other 4 are recorded and do not decide the proof. Recommended: yes | Open |
+| 16 | From F0.1, finding 9, outside this epic's build: the Minecraft usage guidelines ask for a prominent "not an official Minecraft product" disclaimer and contact details, and that "Minecraft" is not the dominant part of a name. Recommended: add the disclaimer to the README now; weigh the naming rule in the product name decision (requirements section 12, item 11) | Open |
+
+## 9. Measures, and where the data comes from
+
+| Measure | Source | Threshold |
+|---|---|---|
+| Time from event to order applied | Decision log (S0.2.5) | Deferred to the gate. Within the hour: each request answered within 2 minutes |
+| AI decisions per hour of play | Decision log | Deferred. The proposal's cost estimate for Copilot (section 7) assumes a loop of 60 to 120 decisions an hour; at a request every 2 to 3 minutes the hour gives 20 to 30 from requests, plus those from "goal finished". Proposed: the result says how far the hour tests that figure |
+| Longest unbroken session | Decision log | 60 minutes is the pass line of spike 8 |
+| Escalations per hour; share of decisions at each tier | Decision log | Deferred |
+| Allowance used per hour | The app's usage display | Deferred |
+| Evaluation score per model | Evaluation set (S0.2.6) | Deferred |
+| Paper internals used | Counted in the spike | Target 0 (proposal 8.1) |
+| Tick time with 200 mobs carrying the target rule | S0.5.4 | Deferred to the gate |
+| Must-pass proof cases at Pass, per platform | Body test plan | 11 of 11, by the reading of decision 15. Today on Paper: 2, both to be run again (MOV-01, MOV-02). On NeoForge: 0 |
+| V1 definition-of-done lines in part or done | Proposal section 8, counted for this file on 2026-12-06: 3 of 11 in part (play, mobs, inventory), none done. "In part" means some of the line's behaviour is built and checked, and not all. This count is a floor: other lines have built parts it did not credit (joining and leaving, for one) | Counted again at the gate, by that rule |
+
+## 10. What will need rework, and why that is acceptable
+
+- **Spike code is thrown away.** It answers a question. What carries forward is the contract (S0.2.0), the evaluation set, the measures script and the manual cases.
+- **The bridge** may be rebuilt in Epic 5 if F0.1 finds one worth adopting.
+- **Local-only endpoint, no token.** Replaced by the tool endpoint and the owner link in Epics 2 and 3.
+- **Maturity** (AI decision design, section 5): decision logic and the decision log are at level 0. Epic 0 meets part of level 1's exit: decisions logged, and table rows with a test each.
+
+## Standards alignment
+
+| Element | Standard and term | Disposition | Reason |
+|---|---|---|---|
+| Work breakdown | Requirements section 11: Version, Epic, Feature, User Story, Work item | Adopt | The owner's method |
+| What a story must meet | Acceptance criteria as the test basis (ISTQB) | Adopt | — |
+| Ready before build | Definition of Ready (Scrum practice) | Adopt | Rule 4: an item is built only when it traces to a requirement and its criteria and decisions are settled |
+| Open technical questions | Spike: a task marked "Spike:" (requirements section 11) | Adopt | S0.2.0 |
+| Pilot | Baseline and stop criteria before the pilot (Cloud Adoption Framework, AI agents) | Adopt | Sections 7 and 9 |
+| Kind of solution | Single agent with tools (Azure orchestration guide; Anthropic, Building effective agents) | Adopt | One sub-agent for one companion |
+| Tools and instructions | MCP; Agent Skills | Adopt | `AI-03` |
+| Rows that escalate | DMN decision table, hit policy First; ITIL functional escalation | Adopt | Spike E-06 |
+| A late order | Optimistic concurrency control | Adopt | `E-05`; S0.2.2, criterion 5 |
+| AI absent | Graceful degradation | Adopt | `X-04` |
+| Decision log | ITIL monitoring and event management | Adopt | S0.2.5 |
+| Model output | Rubric scoring with an acceptance threshold | Adapt | The threshold is deferred until a baseline exists |
+| Other players' text in a snapshot | OWASP Top 10 for LLM Applications, LLM01 | Adopt | Marked untrusted |
+| Bug bash with Codex and Copilot | Requirement `Q-03` | Deviate | Copilot waits for Epic 5: decision record 5 |
+| The gate | Change enablement: the owner is the change authority | Adopt | S0.7.5 |
