@@ -18,7 +18,7 @@ PAGE = HERE.parent.parent / "docs" / "epic-0-evaluation-set.md"
 
 INTRO = """# Epic 0: the evaluation set
 
-Status: **Proposed**, for the owner to read and accept (story S0.2.6, criterion 1 of the [Epic 0 design](epic-0-proof-of-direction.md)).
+Status: **Confirmed**: accepted by the owner on 2026-12-06 by the owner's date (2026-12-07 UTC), the [Epic 0 design](epic-0-proof-of-direction.md)'s decision 27 (story S0.2.6, criterion 1).
 
 Twenty requests an owner might type with `/companion ask`, each with the order a person would expect the companion's AI to send back, and why. The order words are the five of open point b: `follow`, `hold`, `gather`, `resume` and `NO_CHANGE`. How each answer is scored is the [loop contract](epic-0-loop-contract.md), section 9: right (1), partly right (0.5: the right word with a wrong argument) or wrong (0).
 
