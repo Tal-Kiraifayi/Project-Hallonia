@@ -34,7 +34,7 @@ Then run `/hallonia:companion`. It starts your companion's AI in the background.
 
 ## How long one start lasts
 
-The sub-agent has a cap of **300 turns** (`maxTurns` in its file), so a loop that goes wrong cannot run on for ever. The estimate below counts one turn per tool call. In an hour of play:
+The sub-agent has a cap of **300 turns** (`maxTurns` in its file), so a loop that goes wrong cannot run on for ever. One turn is one tool call. That was measured once with Claude Code 2.1.335 against a stand-in that answers every wait with "nothing yet" at once: one start made **300 tool calls** (299 waits and one status read) before the cap ended it. In an hour of play:
 
 | What | Calls in an hour |
 |---|---|
@@ -43,7 +43,7 @@ The sub-agent has a cap of **300 turns** (`maxTurns` in its file), so a loop tha
 | Other events (an errand finished, a nudge after 5 quiet minutes): one wait, one `NO_CHANGE`, at a generous 10 an hour | 20 |
 | Total | 140 to 160 |
 
-So 300 turns last about 1.9 hours at that pace, enough for the hour with room to spare. When the cap is reached the loop ends: Claude says so in one line and that `/hallonia:companion` starts it again, and after 120 seconds the game tells you "Ranger's AI has gone. It keeps its last order." Your companion keeps working on its last order in the meantime.
+So one start lasts 300 / 160 to 300 / 140, about 1.9 to 2.1 hours at that pace, enough for the hour with room to spare. When the cap is reached the loop ends: Claude says so in one line and that `/hallonia:companion` starts it again, and after 120 seconds the game tells you "Ranger's AI has gone. It keeps its last order." Your companion keeps working on its last order in the meantime.
 
 ## What it does not do
 
