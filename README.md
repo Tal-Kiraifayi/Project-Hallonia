@@ -40,6 +40,7 @@ A pre-commit hook scans your staged changes for secrets before each commit. Turn
 ## Documents
 
 - [CLAUDE.md](CLAUDE.md): working rules for the repository
+- [Security](SECURITY.md): no secrets here, what to do if one leaks, and the controls in place
 - [Architecture and class diagrams](docs/architecture.md)
 - [Refined requirements](docs/hallonia-refined-requirements.md)
 - [V1 companion proposal](docs/v1-companion-proposal.md)
