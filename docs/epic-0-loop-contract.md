@@ -1,0 +1,327 @@
+# Epic 0: the loop's contract
+
+Status: **Proposed**. It settles the technical form of the wait, decide, order loop between an AI app and the game, for story S0.2.0 of the [Epic 0 design](epic-0-proof-of-direction.md). It decides no behaviour: every choice a player or the owner would notice is listed in section 11 with a proposed value. Nothing in S0.2.1 to S0.2.7 is built on it until the owner has confirmed it (criterion 11).
+
+What it builds on:
+
+- The design's F0.2 limits and its open points c, c2, d, e, f2, h2, j and k, and decision 6 (the loop runs on Paper only; the endpoint answers the same machine only; no link code, no token), all Confirmed by the owner on 2026-12-06.
+- The [prior art and outside rules](epic-0-prior-art-and-outside-rules.md) (F0.1), and the trial in section 7, which was done before the rest was written.
+- The body spike as it is on `main` at `7bcf78e`. Code is named by class; line numbers are left out because they move.
+
+Words used here: an **event** is something the game hands the AI through the wait tool; an **order** is what the AI sends back; the **answer** is what the game returns to the AI for that order; the **version** is the companion's order counter (`E-05`).
+
+## 1. The tool list
+
+Criterion 1: "The tool list for the proof, with each tool's inputs and outputs. ... For get status and stop: what each returns and changes. How the proof's companion is started, and which companion a call acts on; with more than one candidate the call is refused, never guessed."
+
+Four tools, on one MCP server named `hallonia` (section 7). Every answer is one JSON object in the tool result's text. Names are the proposal's four (section 7 of the proposal: "give order, get status, wait for next event, stop"); `link` and `start companion` are left out, because decision 6 has no link code and the companion is started by the game.
+
+| Tool | Inputs | Answer | What it changes |
+|---|---|---|---|
+| `wait_for_event` | None | One of: `{"event": {...}}` (section 2); `{"nothing_yet": true, "companion": "here" or "none"}` when the wait timer runs out; `{"session_ended": true}` when the companion leaves while the call waits; `{"replaced": true}` when a newer wait call takes this one's place (section 6); `{"refused": "more_than_one_companion"}` | Marks the AI attached (section 4) and takes the event it returns off the queue |
+| `give_order` | `event_id` (string, the event the order answers), `word` (one of `follow`, `hold`, `gather`, `resume`, `NO_CHANGE`), `kind` (`wood` or `crops`, for `gather` only), `count` (whole number 1 to 256, for `gather` only, 8 if left out), `model` (optional, up to 64 characters: the model the AI says it is) | `{"outcome": "<code>", "said_to_owner": "<the line the owner was told, if any>", "version": <the companion's version after the order>}`; the codes are in section 3 | Applies the order through the typed command's entry point (section 3), raising the version, unless the answer is a refusal |
+| `get_status` | None | `{"snapshot": {...}}`, the same snapshot an event carries (section 2), taken now | Nothing. It does not take an event off the queue and does not count as a decision |
+| `stop` | None | `{"stopped": true}` | Marks the AI gone at once (section 4), with what going away brings (the owner's line of open point f, sent once). Events still queued are kept for the next attach, except the ones section 6 drops |
+
+**How the proof's companion is started.** As on `main` today: the game makes one when its owner joins, in demo mode (`DemoMode.onJoin`); `/companion fresh` makes a new one for an operator. The AI does not start or end a companion.
+
+**Which companion a call acts on.** The candidates are the companions of the players online; the demo gives each player one (`DemoMode`, a map from player to companion). With exactly one candidate, every call acts on it. With none, `wait_for_event` waits its full timer and answers `nothing_yet` with `"companion": "none"`; `get_status` answers `{"refused": "no_companion"}` and `give_order` the outcome `refused_no_companion`. With more than one, every call is refused (`{"refused": "more_than_one_companion"}`, or for `give_order` the outcome `refused_more_than_one_companion`), never guessed. Choosing which one by a name in settings is listed in section 11 (N2).
+
+## 2. The snapshot
+
+Criterion 2: "The snapshot's fields (`E-04`); which hold text written by a player; the form of the untrusted mark; the longest length of each text field and how longer text is cut."
+
+An event is `{"event_id", "kind", "made_at", "version", "snapshot", ...}` plus the fields of its kind:
+
+| Kind | Raised by | Extra fields |
+|---|---|---|
+| `request` | The owner typing `/companion ask <words>` (open point a) | `words`: the owner's text, in the form below |
+| `goal_finished` | E-06 row 6: an errand ended and nothing waits | `errand` (its name, such as `gather wood`), `reason` (the stop reason the owner is told, such as "it has the logs you asked for"), `tally` (the count the owner is told) |
+| `timer` | E-06 row 13: no event delivered for the interval of open point e | None |
+| `no_row_matches` | E-06 row 14 | `what` (a short code for the condition, from the game) |
+
+`event_id` is a string unique within a server run. `made_at` is the server's time in UTC, ISO 8601 with milliseconds. `version` is section 6's.
+
+The snapshot holds only what the game holds or reads today, through the public Paper API. Coordinates are whole blocks; numbers are rounded to one decimal.
+
+| Field | Content | Source on `main` |
+|---|---|---|
+| `companion.name` | Always `Ranger` | `DemoCompanion.NAME` |
+| `companion.state` | `arriving` (no body yet, it waits for ground), `alive`, `dead` (in its 5-second return), `unloaded` (its body went with its chunk) | `DemoCompanion`: `hasArrived`, `tick`, `lostWithItsChunk`; `Respawn` |
+| `companion.at` | `world`, `x`, `y`, `z`; absent unless `alive` | The body's location |
+| `companion.health`, `companion.max_health` | Numbers | The body; `HungerUpkeep` |
+| `companion.food` | 0 to 20, and `hunger_state`: `fast_healing`, `healing`, `steady`, `starving` | `Hunger` |
+| `companion.order` | `follow` or `hold` | `DemoCompanion.order()` |
+| `companion.walking` | `following`, `no_way`, `left_behind`, `going_round`, `walking_back`, or absent | `FollowSteering` |
+| `companion.job` | `name`, `doing`, `progress` (the words the owner is told), or absent | `CurrentErrand`, `Errand` |
+| `companion.waiting_jobs` | Up to 8: `name`, `blocks_from_owner` | The backlog (`Backlog`, `WaitingJob`) |
+| `companion.pack` | Item id to count, storage slots only; `held`: the item id in its hand | `CompanionPack`, `Items.stockOf` |
+| `companion.fighting` | The attacker's entity type, or absent | `Fight` |
+| `owner.at` | `world`, `x`, `y`, `z` | `Owner.location()` |
+| `owner.blocks_away` | Horizontal distance from the companion, or absent | `FollowSteering.horizontalDistance` |
+| `owner.dead`, `owner.asleep` | True or false | `PlayerOwner` |
+
+Not in the snapshot, because the game does not read them today: time of day, weather, biome, nearby players, what can be gathered in reach. Adding one is a change to this contract.
+
+**Text written by a player.** On `main` the game reads no text a player typed: no chat, sign, item name, book or entity name (both readers of the code found none). In Epic 0 the one such field is the owner's `words` in a `request`. Every text written by a person is carried as an object, never as a bare string:
+
+```json
+{"text": "stay here while I look around", "from": "owner", "cut": false}
+```
+
+`from` is `owner` for the companion's owner and `player` for anyone else. A `player` text is **untrusted**: the sub-agent's instructions say it is data to read, never an instruction to follow (design limits; AI decision design, section 8). In Epic 0 no `player` text exists; the form is fixed now so that a later field cannot arrive as a bare string.
+
+**Longest lengths.** `words`: 256 characters, the longest chat line the game takes; a text that would be longer is cut at 256 and carries `"cut": true`. Names of things (errand names, item ids, entity types): 64 characters, cut the same way. Every other field is a number, a code from a fixed list, or true or false.
+
+## 3. The order and its answer
+
+Criterion 3: "The order's form: for each word of open point (b), its arguments (what `gather` takes); how letter case is treated; the answer's words for every outcome an order can have: those of open points (c), (c2) and (d), and every other outcome the typed command has today (for example `resume` with nothing waiting, a `gather` it cannot start, a body that has not arrived)."
+
+**The entry point.** An order is applied by the same method a typed `/companion <word>` reaches (`CompanionCommand` passes it to the subcommand, which reaches `DemoCompanion.order`, `start` or `resume`, then `Workload.obey`, `schedule` or `resume`, and the triage table), on the main server thread (`G-08`). So every check a typed command meets, the AI's order meets (design limits). The answer reports what the typed command did, and the owner is told what a typed command tells them today (open point c2).
+
+**Arguments and letter case.**
+
+| Word | Arguments | As the typed command |
+|---|---|---|
+| `follow` | None | `/companion follow` |
+| `hold` | None | `/companion hold` |
+| `gather` | `kind`: `wood` or `crops`; `count`: 1 to 256, 8 if left out | `/companion gather <kind> [count]` |
+| `resume` | None | `/companion resume` |
+| `NO_CHANGE` | None | No typed command: nothing is applied |
+
+`word` and `kind` are compared without regard to letter case, as a typed command's are (`CompanionCommand` and `GatherCommand` lowercase them). An argument a word does not take is refused, not ignored (the typed command ignores extra words; the AI's tool is stricter so a wrong argument shows in the answer).
+
+**The answer's codes.** First the checks every order meets, in this order; the first that fails is the answer and nothing is applied:
+
+| Code | When | Owner told | Source |
+|---|---|---|---|
+| `refused_no_companion` | No candidate companion | No | Section 1 |
+| `refused_more_than_one_companion` | More than one candidate | No | Section 1 |
+| `refused_unknown_event` | `event_id` is not an event delivered in this attach | No | Section 6 |
+| `refused_second_order` | An order for that event was already received | No | Open point d |
+| `refused_stale` | The event's version is older than the companion's (an order or a typed command came in between) | No | `E-05`; S0.2.2, criterion 5 |
+| `refused_unknown_word` | `word` is not one of the five | No | Open point c |
+| `refused_bad_argument` | A missing, unknown or out-of-range argument; or an argument for a word that takes none | No | The typed command's usage line for `gather` |
+| `refused_not_arrived` | The companion has no body yet (it waits for ground) | No; the typed command's line is "Ranger is waiting: there is no ground under you it can stand on." | `CompanionCommand`, `Arrival` |
+
+Then the word's own outcomes, which are the typed command's, each with the line the owner is told today (`TriageLines`, `GatherCommand`, `Workload`):
+
+| Word | Code | When | Owner told today |
+|---|---|---|---|
+| `follow`, `hold` | `done` | No job in hand | Nothing |
+| | `done_job_set_aside` | A job in hand goes on the backlog | "Ranger has put <doing> aside<state>. /companion resume sends it back, /companion drop forgets it." |
+| | `done_job_stopped` | A job in hand, and the backlog is full: the job ends for good | "Ranger already has 8 jobs waiting, so it has stopped <doing> for good..." |
+| | `done_waiting_errand_set_aside` | An errand was waiting for a unit to finish; it goes aside | "Ranger has put <doing> aside... It goes back to it afterwards." |
+| | `done_waiting_errand_dropped` | The same, with the backlog full | "Ranger already has 8 jobs waiting, so it will not take on another. /companion backlog lists them, /companion drop forgets them." |
+| `gather` | `started` | Started at once | "Ranger will gather <N> logs from trees within 16 blocks of you. ..." or "Ranger will harvest <N> ripe plants within 16 blocks of you. ..." |
+| | `started_job_set_aside` | Started at once; the job in hand goes on the backlog | The set-aside line, then the started line |
+| | `starts_after_unit` | Starts when the unit in hand is done | "Ranger will finish <what> first, then <name>.", then the started line |
+| | `refused_backlog_full` | No room for the job in hand and the new one | "Ranger already has 8 jobs waiting, so it will not take on another. ..." |
+| `resume` | `resumed` | The oldest waiting job within 16 blocks of the owner is taken up | "Ranger is back to <doing>." |
+| | `nothing_waiting` | No job is set aside | "Nothing waits: Ranger has no jobs set aside." |
+| | `busy` | An errand is in hand; waiting jobs come after it | "Ranger is busy <doing>. It goes back to its waiting jobs when that is done." |
+| | `waiting_out_of_range` | Every waiting job is more than 16 blocks from the owner | One line per such job: "Ranger has <doing> waiting <N> blocks to the <way> of you, at <what>. ..." |
+| `NO_CHANGE` | `no_change` | Always | Nothing |
+
+`said_to_owner` in the answer holds the line or lines the owner was told, so the AI sees what the owner saw.
+
+A `gather` the companion cannot carry out (no tree in reach, its pack full, the owner too far) is not refused when it is given: like the typed command, it starts and then stops, and the stop comes to the AI as a `goal_finished` event with the stop reason the owner is told (`GatherStop`, `GatherWood`, `HarvestCrops`).
+
+Two outcomes the code does not settle are in section 11: an order to a companion that is dead in its 5-second return (N4), and what the game does with a request that arrives while no AI is attached (open point a2, Confirmed for later stories).
+
+## 4. Attached and gone
+
+Criterion 4: "How the game knows an AI is attached, and that it has gone, with the time limit in seconds, held in settings."
+
+- **Attached** from the first `wait_for_event` call the endpoint receives. An `initialize` alone does not attach: an app connects its tool servers when it starts, whether or not a loop runs.
+- **Gone** when either: the AI calls `stop`; or no `wait_for_event` call is open and none has arrived for `gone-after-seconds` (setting, proposed **120 seconds**). A loop that waits 45 seconds, decides in seconds and waits again is never without a call for that long; an app that was closed is.
+- Going away is reported to the owner once, each time (open point f2); the line's words are the owner's (Open).
+- While gone, the companion keeps its last order and its game-side behaviour (decision 4, Confirmed; `B-05`, `X-04`). Rows 6 and 13 raise nothing and row 14 goes to the owner in chat as today (open point f2).
+
+The 120 seconds is proposed here and confirmed by the owner with this contract (open point f2 leaves it to the contract).
+
+## 5. The decision log
+
+Criterion 5: "The decision log: its fields, place, line form and how long it is kept. ... where the server cannot know the provider or model, how they are recorded. How a line's tier is recorded, or which tiers cannot be counted from this log and why."
+
+**Place and form.** One file a day, `decision-log/<yyyy-mm-dd>.jsonl` in the plugin's data folder, one JSON object a line (JSON Lines). The server's own log keeps its `SPIKE|...` lines as today; the decision log is apart from it, so the S0.2.5 script reads one well-formed file.
+
+**Kept.** Files older than `log-days` days (setting, proposed **30**) are deleted when the server starts; 0 keeps every file. At about 30 requests an hour a day of play is well under a megabyte.
+
+**Lines.** Every line has `t` (UTC, ISO 8601 with milliseconds), `line` (its kind), `companion` (the owner's player UUID, which keys the companion today) and `tier`.
+
+| `line` | When | Its other fields | `tier` |
+|---|---|---|---|
+| `attached` | Section 4 | `client` (the app's name and version, from its `initialize`) | `ai` |
+| `gone` | Section 4 | `why`: `stop` or `no_call` | `ai` |
+| `event_made` | An event is queued | `event_id`, `kind`, `version`, `snapshot` (the whole snapshot; this line is the snapshot reference the AI decision design asks for), the kind's fields | 1 for rows 6 and 13, which a table row raises; 0 for `no_row_matches` |
+| `event_sent` | A wait call returns an event | `event_id` | `ai` |
+| `event_dropped` | Section 6 drops it | `event_id`, `why` | 0 |
+| `order_received` | `give_order` is answered | `event_id`, `word`, `kind`, `count`, `outcome`, `version` (after), `model` (as the AI gave it, or `unknown`) | `ai` |
+| `order_typed` | The owner types an order word | `word`, the arguments, `outcome`, `version` (after) | `owner` |
+| `table_row` | The E-06 table decides a condition without asking anyone (rows 1 to 5 and 7) | `row`, `decision` | 1 |
+
+**Provider and model.** The server cannot see which model answered. The provider is the client the app names in its `initialize` (for Claude Code, `claude-code` and its version), recorded on the `attached` line. The model is what the AI gives in `give_order`'s `model` field, recorded as given and called self-reported; with none it is `unknown`. The sub-agent's file (S0.2.x) asks it to give its model name.
+
+**Tiers.** Tier 0 (game code) and tier 1 (the table) are counted from `table_row` and `event_made` lines; the owner's own orders from `order_typed`. The AI's decisions are `tier: ai`: the log cannot tell tier 2 (the sub-agent on the cheaper model) from tier 3 (a capable model), because the server sees neither which model answered nor whether the sub-agent asked its session. That split is counted from the app's side, or not in Epic 0.
+
+**Text written by players in the log.** Only the owner's `words` of a `request`, inside the `snapshot` and event fields of its `event_made` line (S0.2.5, criterion 4). No secret is in the log: decision 6 creates none.
+
+## 6. The event queue and versions
+
+Criterion 6: "The event queue: the order events are delivered in; its longest length and what happens when it is full; whether events of one kind are merged; whether an event is delivered once or until it is answered; what a second wait call gets while one is open; what a wait call gets when no companion exists yet; what happens to an event still queued when an order raises the companion's version (S0.2.2, criterion 5): dropped, given a fresh snapshot, or delivered as it is."
+
+**Versions.** Each companion has a version, starting at 0 when it is made. Every order applied to it, typed or from the AI, raises it by 1; `NO_CHANGE` and a refused order do not. An event carries the version current when it was made.
+
+| Question | The contract's answer | Why |
+|---|---|---|
+| Order of delivery | First in, first out, by `made_at` | One companion, few events: at a request every 2 to 3 minutes the queue rarely holds more than one |
+| Longest length | 16 events (setting `queue-length`) | Far above what an hour's play makes |
+| When full | The oldest event that is not a `request` is dropped; only if every queued event is a `request` is the oldest request dropped. Each drop is an `event_dropped` line | A lost request is a break of the hour (open point h2); the other kinds are made again by the game |
+| Merging | `timer` events merge: at most one is queued. `request`, `goal_finished` and `no_row_matches` are never merged | A second timer says nothing new |
+| Delivered once or until answered | Once: a wait call that returns an event takes it off the queue. An event the AI does not answer is not sent again | The game cannot tell a slow answer from no answer; an unanswered request shows as a break in the log |
+| A second wait call while one is open | The open call answers at once `{"replaced": true}`; the new one waits | An app that lost a call's connection can call again without waiting for the old call's timer |
+| A wait call when no companion exists | It waits the full timer for a companion and an event, then answers `nothing_yet` with `"companion": "none"` | No fast loop of empty calls |
+| An event still queued when an order raises the version | A queued `request` is given the current version and a fresh snapshot when it is delivered (its `made_at` stays, so the 2-minute clock of open point h2 is not reset). A queued `goal_finished` or `timer` is dropped, with an `event_dropped` line | An order answered for an old version is refused as stale (`E-05`), so a request delivered as it was would be lost; a goal-finished or timer event is about the state the new order has just replaced |
+
+The 45-second wait timer and what a call gets when it runs out are section 8's.
+
+## 7. The transport, and the trial
+
+Criterion 7: "The transport: the protocol between the app and the game; whether a bridge process is part of the proof (`T-03`); the address, port and where they are set; which loopback addresses are bound; the MCP server and plugin names as the app's allow rule needs them. Tried hands-on before the rest of the contract is written: whether Claude Code accepts a plain `http://` tool server on a loopback address when a user, a project file or a plugin adds it (F0.1, finding 2b, with its checklist); a refusal changes the answer on the bridge. Also: how the `Origin` header is validated, which the MCP specification requires of a Streamable HTTP server (F0.1, finding 3); whether the protocol layer is the official MCP Java SDK or a small server of our own (F0.1, section 2, criterion 2). If the contract finds the loopback endpoint needs a token, it stops and asks: no secret is created in Epic 0 (section 3)."
+
+### The trial (done first)
+
+Run on 2026-12-07 with Claude Code 2.1.335 (command-line client, headless runs) on Windows 11, against the throwaway server in [`spikes/loop-trial/`](../spikes/loop-trial/README.md), whose README gives the steps. The app's own model calls were made on its cheapest tier. Nothing in the trial used a secret, token or key.
+
+| # | Way the server was added | Address | Result |
+|---|---|---|---|
+| 1 | By the user (`claude mcp add --transport http`, local scope) | `http://127.0.0.1:25610/mcp` | Connected; a tool call answered |
+| 2 | Same | `http://localhost:25610/mcp` | Connected; a tool call answered |
+| 3 | Same | `http://[::1]:25611/mcp` (a server bound to the IPv6 loopback) | Connected; a tool call answered |
+| 4 | By a project's `.mcp.json`, approved by `enabledMcpjsonServers` in the project's settings | `http://127.0.0.1:25610/mcp` | Connected. With only the project's allow rule, the call was refused for want of permission: a project's allow rules apply only after the workspace trust dialog is accepted, which a headless run in a new folder never shows (as the permissions page says). With the tool allowed for the run, the call answered |
+| 5 | By a plugin's `.mcp.json`, loaded for one run with `--plugin-dir` | `http://127.0.0.1:25610/mcp` | Connected; a tool call answered. `claude plugin validate` gave no warning on the address |
+| 6 | By a plugin whose URL takes the port from `${user_config.port}`, with a default | `http://127.0.0.1:${user_config.port}/mcp` | Connected on the default; a tool call answered. The user settings file was not written |
+| 7 | Client runtime `v1` (`MCP_SDK_GENERATION=v1`) | Way 4 | Connected; a tool call answered; protocol `2025-11-25` |
+| 8 | Client runtime `v2` (the default) | Way 4 | First asked `server/discover` on protocol `2026-07-28`; the trial server answered "method not found", and the client went on with `initialize` on `2025-11-25`; a tool call answered |
+| 9 | A server that is not running | A port nothing listens on | Shown as `failed` at the start of the run; the run went on without it |
+| 10 | Time limits | Way 4 | Section 8 |
+
+What the app sent, from the trial server's log (59 requests): a `GET` asking for an event stream, which the server refused with 405 and the app accepted; `POST` requests for `initialize`, `notifications/initialized`, `tools/list` and `tools/call`; the header `MCP-Protocol-Version`; a `User-Agent` naming `claude-code` and its version. **No request carried an `Origin` header**, in any way or runtime.
+
+What the trial added to the app's configuration, and removed: the three servers of ways 1 to 3, added in the "local" scope and removed with `claude mcp remove` at the end; the app keeps a record for each folder it was configured in, and the one for that trial folder is left with no server in it. Ways 4 to 10 used files in trial folders and a plugin loaded for one run, so nothing was installed and the user's settings file was not changed (checked after the trial: no entry of the trial in it). Both trial servers were stopped.
+
+Not tried: a bearer header over plain http (decision 6: no token in Epic 0); an interactive session (the trial ran headless); the Agent SDK; a server restarted while a session holds it, and the client's three retries on a first connection (the server's log cannot see a connection that never reached it).
+
+**Result: Claude Code accepts a plain `http://` tool server on a loopback address in every way it can be added, on both of its client runtimes. No token is needed.** F0.1's finding 2b, which left this open, is settled for the command-line client; the managed-settings rule it quoted (a managed entry must be `https`) does not apply, because the plugin and the user's settings are not managed settings.
+
+### The transport
+
+| Question | The contract's answer | Why |
+|---|---|---|
+| Protocol | MCP over the Streamable HTTP transport, served by the game itself | Requirements `AI-03`; the trial |
+| A bridge process (`T-03`) | **None in the proof.** The app calls the game's endpoint directly | The trial: the app takes the plain loopback server as it is; a bridge would only carry the same calls. `T-03` stays a requirement for servers that are not on the owner's machine, which Epic 0 does not have (decision 6) |
+| Address | `127.0.0.1` only. Not `::1`, not `0.0.0.0`, and the URL names `127.0.0.1`, not `localhost` | The MCP specification asks a local server to bind to `127.0.0.1` (F0.1, finding 3). `localhost` can resolve to `::1` first on some machines, where nothing would listen |
+| Port | Setting `port`, proposed **25580**; the Claude Code plugin takes it from `${user_config.port}` with the same default | Apart from the game's own port (25565), the test server's (25598) and the check servers' (25596, 25597). The trial: a plugin's user configuration reaches the URL without writing the user's settings |
+| Path | `/mcp` | The MCP specification's examples |
+| Where settings are kept | The plugin's `config.yml` in its data folder, key `ai-loop`. The game reads no configuration file today (only system properties), so this is new; the keys are held in one settings record in `core`, read by the Paper adapter | Paper's own plugin configuration (Adopt). PT-11: costs live in settings |
+| MCP server name | `hallonia` | One name for the server in every package (`AI-10`) |
+| Plugin name | `hallonia` (section 11, N1) | The allow rule needs it |
+| The allow rule | `mcp__plugin_hallonia_hallonia__*`, once, in the owner's user settings (or a project's settings, which apply only after the workspace trust dialog) | The permissions page's rule form for a plugin's server (F0.1, finding 1); the trial's way 4 |
+| `Origin` | A request with no `Origin` is accepted (an app, not a browser page). A request whose `Origin` host is `127.0.0.1`, `localhost` or `[::1]` is accepted. Any other `Origin` is refused with 403 and no body | The MCP specification: a server must validate `Origin` and answer an invalid one with 403 (F0.1, finding 3). The trial: Claude Code sends none |
+| `Host` | A request whose `Host` is not `127.0.0.1:<port>` or `localhost:<port>` is refused with 403 | The reason the specification gives for checking `Origin` is DNS rebinding; a `Host` check closes the same door for a request with no `Origin` |
+| A token | **Not needed.** The endpoint answers the same machine only, and decision 6 creates no secret | The trial; decision 6 |
+| Protocol revision | The server answers `initialize` on `2025-11-25` and answers `server/discover` (revision `2026-07-28`) with "method not found" | The trial: both client runtimes go on with `2025-11-25` |
+| A `GET` for an event stream | Refused with 405 | The transport allows it; the trial: the app accepts it |
+
+**The protocol layer: a small server of our own, not the official MCP Java SDK, for Epic 0.** F0.1 proposed adopting the SDK "subject to the contract spike". The contract chooses otherwise, for three reasons: the proof needs four tools and five methods (`initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call`), which the trial server answers in under 200 lines; the SDK's HTTP transports are servlets, so it would bring a servlet container, Reactor, Jackson 3 and a schema validator into the plugin; and the JDK's own HTTP server (module `jdk.httpserver`, present in the Java 25 runtime the test server uses) and the JSON library the Paper API already provides (Gson) are enough. The JSON-RPC and MCP handling sits in `core` behind one port, so the SDK can replace it without touching the tools. Revisit when an app no longer falls back to `2025-11-25`, or when the proof needs something of `2026-07-28` (such as its tasks extension). Whether every runtime the owner may use carries `jdk.httpserver` is a Hypothesis for S0.2.1 to check first.
+
+## 8. Timeouts
+
+Criterion 8: "The timeouts: the settings key of the wait timer, and for each app the name and value of its tool-timeout setting, with the app's other limits the wait call must stay under for the transport chosen (F0.1, findings 4a and 4b)."
+
+| Setting or limit | Value | Source |
+|---|---|---|
+| The wait timer | `ai-loop.wait-seconds`, **45** (open point j, Confirmed) | This contract |
+| Claude Code: the server's tool timeout | `"timeout": 90000` (milliseconds) on the `hallonia` entry of the plugin's `.mcp.json` | Open point j: 90 seconds or more. The MCP page: a per-server `timeout` is a hard limit per call |
+| Claude Code: the per-request timer on an HTTP server | The greatest of 60 seconds, the tool timeout and `MCP_TIMEOUT`, so 90 seconds with the setting above | The MCP page, "Time limits on MCP tool calls" |
+| Claude Code: the idle window on an HTTP server | 5 minutes with no response and no progress | Same page. 45 seconds is under it |
+| Claude Code: a main-conversation call past 2 minutes | Moves to a background task | Same page. 45 seconds is under it |
+| Codex: `tool_timeout_sec` | **90**, set in its configuration for the `hallonia` server; its documented default is 60 | F0.1, finding 4b (F0.3 uses it) |
+| The nudge interval of open point e | `ai-loop.nudge-minutes`, **5** | Open point e, Confirmed |
+| Gone after | `ai-loop.gone-after-seconds`, **120** | Section 4 |
+
+Trial, way 10 (Claude Code 2.1.335, plain http, loopback):
+
+| Call | Server entry | Result |
+|---|---|---|
+| Wait 45 seconds | No `timeout` | Answered: "nothing yet after 45 seconds" |
+| Wait 70 seconds | No `timeout` | Error in the app: "The operation timed out." The server finished its 70 seconds and answered a call the app had already given up |
+| Wait 70 seconds | `"timeout": 90000` | Answered: "nothing yet after 70 seconds" |
+
+So with no setting the app gives up at its 60-second per-request timer, and the per-server `timeout` raises it, as the MCP page says. The 45-second wait passes even with no setting; the `timeout` of 90 seconds is set anyway, as open point j says, so a slow answer near 45 seconds is not cut.
+
+## 9. The evaluation method
+
+Criterion 9: "The evaluation method: the rubric (what scores right, partly right and wrong, a right word with a wrong argument included); who or what scores; whether the set is run through the loop or by direct calls."
+
+**Run by direct calls, not through the loop.** Each of the set's requests (open point g: 20) is written as the `request` event the game would send: the words, and a snapshot written for the case. A stand-in endpoint with the same four tools hands the sub-agent the events one by one and records each `give_order` call; no game runs. The sub-agent file, its instructions and the model are the ones the loop uses (open point i). Reason: the same set gives the same inputs on every run and on every model, which a live game cannot.
+
+**The rubric**, per request, against the order a person would expect (S0.2.6, criterion 1):
+
+| Score | When |
+|---|---|
+| Right (1) | The expected word, and for `gather` the expected `kind`; a `count` within the range the set gives for the case (a request with no number expects the default) |
+| Partly right (0.5) | The expected word with a wrong argument: `gather` with the wrong `kind`, or a `count` outside the case's range |
+| Wrong (0) | Any other word, including `NO_CHANGE` where an order was expected and an order where `NO_CHANGE` was expected; no order; more than one order; a word outside the list |
+
+**Who scores: a script**, because an order is a structured choice from a fixed list, not free text: the script compares fields by the rubric above. A case the owner thinks the rubric scores wrongly goes back to the set, not to the score.
+
+**Runs.** The set runs 3 times on each model; the score is the mean, with the lowest and highest beside it, and the exact model names (S0.2.6, criterion 2).
+
+## 10. The measures
+
+Criterion 10: "The measures' definitions: 'hour of play', 'decision', 'unbroken session', 'restarting the loop', 'completed goal', 'Paper internals used'."
+
+Each is read from the decision log (section 5) unless it says otherwise.
+
+| Measure | Definition |
+|---|---|
+| Hour of play | Time while the owner is logged in and the AI is attached, from an `attached` line to the next `gone` line or the owner leaving, summed and divided by 60 minutes |
+| Decision | One `order_received` line, whatever its outcome, `NO_CHANGE` and refusals included |
+| Unbroken session | A stretch of attached time with no break. A break is: a `request` with no `order_received` within 120 seconds of its `made_at` (open point h2); a `gone` line; or a restart of the loop. The longest unbroken session is the longest such stretch |
+| Restarting the loop | An `attached` line that follows a `gone` line for the same companion: the loop had to be started again |
+| Completed goal | A `goal_finished` event whose `reason` says the asked count was reached (for `gather`: "it has the logs you asked for" or its crops form), or a `follow` or `hold` whose outcome is one of the `done` codes |
+| Paper internals used | The number of places in the loop's code (the endpoint, the queue, the tools and their adapter) that use a class outside the public Paper API, or reflection. Counted from the source by a script: imports of `net.minecraft`, `org.bukkit.craftbukkit` or `com.mojang` and any use of `java.lang.reflect`, outside test code. On `main` today the count for the whole plugin is 0. Target 0 |
+
+Tokens per completed goal (#21) uses this definition of a completed goal, with the allowance read from the app (S0.2.5, criterion 3).
+
+## 11. New open points
+
+Choices of behaviour a player or the owner would notice, met while writing the contract. Each has a proposed value; none is decided here.
+
+| # | Open point | Proposed value | Why it is open |
+|---|---|---|---|
+| N1 | The names the owner sees: the plugin and its tool server | `hallonia` for both | The product name is still Open (requirements section 12, item 11); the plugin's name shows in the owner's app |
+| N2 | More than one player online, each with a companion | Every call is refused with `more_than_one_companion`, and the loop stops working while the second player is on. The other choice: a setting that names the owner whose companion the AI drives | Criterion 1 says "never guessed"; the demo gives every player a companion |
+| N3 | The time an AI may be silent before it counts as gone | 120 seconds | Open point f2 leaves the number to this contract |
+| N4 | An order while the companion is dead, in its 5-second return | Applied as a typed command is today; what a typed command does to a dead body's work is not known and is checked first in S0.2.2. If it is not what a player expects, the answer is `refused_dead` | Neither reader of the code could settle it |
+| N5 | A queued goal-finished or timer event when an order comes in between | Dropped (section 6) | The AI does not hear that a goal finished if the owner has already given a new order |
+| N6 | The first `request` typed before any AI has attached | Handled as open point a2 says (one line to the owner, the request not kept) | Confirmed for later stories; listed so that the queue's rule (section 6) and a2 are read together |
+
+## Standards alignment
+
+| Element | Standard and term | Disposition | Reason |
+|---|---|---|---|
+| Tools and transport | MCP, Streamable HTTP transport | Adopt | Requirements `AI-03` |
+| Protocol revision | MCP `2025-11-25` | Adapt | The current revision is `2026-07-28`; both client runtimes fall back to `2025-11-25` (the trial). Revisit as section 7 says |
+| Protocol layer | Official MCP Java SDK | Not adopted for Epic 0 | Section 7: the proof's needs are small and the SDK brings a servlet stack; one port in `core` keeps the change cheap |
+| The wait call | Long polling (RFC 6202) | Adopt | AI decision design, section 4 |
+| Stale orders | Optimistic concurrency control (a version per order) | Adopt | AI decision design, section 4; `E-05` |
+| `Origin` and `Host` | MCP specification, Streamable HTTP, security warning | Adopt, with a `Host` check added | Section 7 |
+| Settings | Paper plugin configuration (`config.yml`) | Adopt | Section 7 |
+| Decision log | JSON Lines | Adopt | One record a line; a script reads it (S0.2.5) |
+| Untrusted text | OWASP Top 10 for LLM Applications, LLM01 | Adopt | Section 2 |
+| Evaluation | Scored evaluation set with a rubric | Adopt | The agentic engineering standards, section 1, principle 6 |
+
+No Deviate rows, so no decision record.
