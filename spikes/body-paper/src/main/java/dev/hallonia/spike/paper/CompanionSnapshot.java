@@ -38,7 +38,7 @@ final class CompanionSnapshot {
                 body == null ? null : body.getHealth(),
                 body == null ? null : body.getAttribute(Attribute.MAX_HEALTH).getValue(),
                 companion.hunger().foodLevel(),
-                hungerState(companion.hunger(), body),
+                hungerState(companion.hunger(), state == Snapshot.State.ALIVE ? body : null),
                 companion.order() == DemoCompanion.Order.HOLD ? Snapshot.Order.HOLD : Snapshot.Order.FOLLOW,
                 state == Snapshot.State.ALIVE ? walking(companion.steering()) : null,
                 companion.errandInHand().map(errand -> new Snapshot.Job(errand.name(), errand.doing(), errand.progress()))
@@ -69,7 +69,10 @@ final class CompanionSnapshot {
         return companion.body().isDead() ? Snapshot.State.DEAD : Snapshot.State.ALIVE;
     }
 
-    /** With no body in the world, nobody is hurt: the game's food tick branch for an unhurt body. */
+    /**
+     * With no live body (none yet, unloaded, or dead in its return), nothing ticks and nobody is hurt: the game's food
+     * tick branch for an unhurt body.
+     */
     private static Snapshot.HungerState hungerState(Hunger hunger, Mannequin body) {
         Hunger.State state = body == null ? hunger.state(false, false) : HungerUpkeep.stateOf(hunger, body);
         return switch (state) {
@@ -121,7 +124,7 @@ final class CompanionSnapshot {
 
     private static Snapshot.Owner ownerPart(DemoCompanion companion, Owner owner) {
         Location ownerAt = owner.location();
-        Mannequin body = companion.hasArrived() && !companion.waitsUnloaded() ? companion.body() : null;
+        Mannequin body = stateOf(companion) == Snapshot.State.ALIVE ? companion.body() : null;
         Double blocksAway = body != null && body.getWorld().equals(ownerAt.getWorld())
                 ? FollowSteering.horizontalDistance(body.getLocation(), ownerAt) : null;
         return new Snapshot.Owner(place(ownerAt), blocksAway, owner.isDead(), owner.isSleeping());

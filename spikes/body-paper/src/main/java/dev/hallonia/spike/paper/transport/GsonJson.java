@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper.transport;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParseException;
+import com.google.gson.JsonSyntaxException;
 import com.google.gson.Strictness;
 import com.google.gson.ToNumberStrategy;
 import dev.hallonia.spike.core.loop.JsonWriter;
@@ -16,13 +17,19 @@ import java.math.BigInteger;
  *
  * <p>Reading is strict JSON (RFC 8259): Gson's lenient superset, with unquoted names or single quotes, is refused. A
  * whole number stays whole and exact, so a JSON-RPC id comes back as it was sent, however large (JSON-RPC 2.0, section 4);
- * a number with a fraction or an exponent is read as a double, as before. Writing is unchanged.
+ * a number with a fraction or an exponent is read as a double, and one beyond a double's range is refused as text
+ * that is not JSON. Writing is unchanged.
  */
 public final class GsonJson implements JsonWriter {
     private static final ToNumberStrategy EXACT_WHOLE_NUMBERS = in -> {
         String number = in.nextString();
         if (number.contains(".") || number.contains("e") || number.contains("E")) {
-            return Double.parseDouble(number);
+            double value = Double.parseDouble(number);
+            if (Double.isInfinite(value) || Double.isNaN(value)) {
+                // RFC 8259, section 6: the range is the reader's to set; beyond a double it cannot be written back.
+                throw new JsonSyntaxException("a number beyond the range of a double: " + number);
+            }
+            return value;
         }
         try {
             return Long.parseLong(number);

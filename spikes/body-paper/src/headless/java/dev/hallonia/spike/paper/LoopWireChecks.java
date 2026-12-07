@@ -111,7 +111,7 @@ final class LoopWireChecks {
     private static final class RefreshedRequestAfterAnAiOrder implements Check {
         /** Unhurt at 17 food it does not eat (hunger_eats_bread), so the level holds until the snapshot is taken. */
         private static final int FOOD_AFTER_THE_ORDER = 17;
-        private final LoopChecks.TurnHold turn = new LoopChecks.TurnHold(this);
+        private final LoopChecks.CheckEnd turn = new LoopChecks.CheckEnd(this);
         private AiLoop loop;
         private LoopChecks.StandInCompanion standIn;
         private String raisedId;
@@ -157,8 +157,8 @@ final class LoopWireChecks {
                 return Outcome.fail("the plugin's AI loop did not start");
             }
             standIn.tick(arena);
-            if (!turn.held()) {
-                if (!turn.take()) {
+            if (!turn.holdsTurn()) {
+                if (!turn.takeTurn()) {
                     return null;
                 }
                 standIn.registerWith(loop, turn);

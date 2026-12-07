@@ -90,66 +90,96 @@ final class LoopChecks {
     }
 
     /**
-     * One check's hold on the {@link Turn}, and what it made that must end with it. However
-     * the check ends, by an outcome, its timeout or an exception from its tick, {@link #end} runs once: each clean-up in
-     * the order it was given, every one of them even if one throws, and the turn is let go last.
+     * How one loop check ends, whatever ends it: an outcome, its timeout, or an exception from its start or its tick.
+     * {@link #end} runs once: each clean-up in the order it was given, every one of them even if one throws, and then the
+     * {@link Turn} is let go, if this check took it. An exception that ends the check is the one reported; a clean-up's
+     * failure is added to it as suppressed, and the first of several clean-up failures carries the later ones.
      */
-    static final class TurnHold {
+    static final class CheckEnd {
         private final Object check;
         private final List<Runnable> cleanUps = new ArrayList<>();
-        private boolean held;
+        private boolean holdsTurn;
         private boolean ended;
 
-        TurnHold(Object check) {
+        CheckEnd(Object check) {
             this.check = check;
         }
 
-        boolean take() {
-            held = Turn.take(check);
-            return held;
+        boolean takeTurn() {
+            holdsTurn = Turn.take(check);
+            return holdsTurn;
         }
 
-        boolean held() {
-            return held;
+        boolean holdsTurn() {
+            return holdsTurn;
         }
 
-        /** Something the check made, to be ended with the turn. */
+        /** Something the check made, to be ended with it. */
         void onEnd(Runnable cleanUp) {
             cleanUps.add(cleanUp);
         }
 
-        /** One step of the check: an outcome ends the turn, and so does anything thrown, which is thrown on. */
-        Check.Outcome guarded(Supplier<Check.Outcome> step) {
+        /** One step of the check: an outcome ends it, and so does anything thrown, which is thrown on. */
+        <T> T guarded(Supplier<T> step, java.util.function.Predicate<T> endsIt) {
+            T result;
             try {
-                Check.Outcome outcome = step.get();
-                if (outcome != null) {
-                    end();
-                }
-                return outcome;
+                result = step.get();
             } catch (RuntimeException | Error thrown) {
-                end();
+                Throwable cleanUpFailed = endCollecting();
+                if (cleanUpFailed != null) {
+                    thrown.addSuppressed(cleanUpFailed);
+                }
                 throw thrown;
             }
+            if (endsIt.test(result)) {
+                end();
+            }
+            return result;
+        }
+
+        Check.Outcome guarded(Supplier<Check.Outcome> step) {
+            return guarded(step, outcome -> outcome != null);
+        }
+
+        /** A start: nothing it returns ends the check, only what it throws. */
+        void guardedStart(Runnable start) {
+            guarded(() -> {
+                start.run();
+                return null;
+            }, nothing -> false);
         }
 
         void end() {
-            if (ended) {
-                return;
+            Throwable cleanUpFailed = endCollecting();
+            if (cleanUpFailed instanceof RuntimeException runtime) {
+                throw runtime;
             }
-            ended = true;
-            runFrom(0);
+            if (cleanUpFailed instanceof Error error) {
+                throw error;
+            }
         }
 
-        private void runFrom(int index) {
-            if (index == cleanUps.size()) {
+        private Throwable endCollecting() {
+            if (ended) {
+                return null;
+            }
+            ended = true;
+            Throwable first = null;
+            for (Runnable cleanUp : cleanUps) {
+                try {
+                    cleanUp.run();
+                } catch (RuntimeException | Error failed) {
+                    if (first == null) {
+                        first = failed;
+                    } else {
+                        first.addSuppressed(failed);
+                    }
+                }
+            }
+            if (holdsTurn) {
                 Turn.release(check);
-                return;
             }
-            try {
-                cleanUps.get(index).run();
-            } finally {
-                runFrom(index + 1);
-            }
+            return first;
         }
     }
 
@@ -180,7 +210,7 @@ final class LoopChecks {
         }
 
         /** Tells the loop of it as the demo tells of a player's companion; the hold ends it with the loop, then removes it. */
-        void registerWith(AiLoop loop, TurnHold hold) {
+        void registerWith(AiLoop loop, CheckEnd hold) {
             hold.onEnd(() -> loop.companions().ended(owner.id()));
             hold.onEnd(companion::remove);
             loop.companions().made(owner.id(), STAND_IN_NAME, companion, owner);
@@ -279,7 +309,7 @@ final class LoopChecks {
          */
         private static final long AT_ONCE_MILLIS = 5_000L;
         private final List<String> wrong = new ArrayList<>();
-        private final TurnHold turn = new TurnHold(this);
+        private final CheckEnd turn = new CheckEnd(this);
         private AiLoop loop;
         private StandInCompanion standIn;
         private boolean raised;
@@ -325,8 +355,8 @@ final class LoopChecks {
                 return Outcome.fail("the plugin's AI loop did not start; see SPIKE|ai-loop| lines in the server log");
             }
             standIn.tick(arena);
-            if (!turn.held()) {
-                if (!turn.take()) {
+            if (!turn.holdsTurn()) {
+                if (!turn.takeTurn()) {
                     return null;
                 }
                 standIn.registerWith(loop, turn);
@@ -487,7 +517,7 @@ final class LoopChecks {
     // ---- criterion 3 ----
 
     private static final class WaitEndsWhenOwnerQuits implements Check {
-        private final TurnHold turn = new TurnHold(this);
+        private final CheckEnd turn = new CheckEnd(this);
         private AiLoop loop;
         private DemoMode demo;
         private StandInPlayer player;
@@ -532,8 +562,8 @@ final class LoopChecks {
             if (loop == null) {
                 return Outcome.fail("the plugin's AI loop did not start; see SPIKE|ai-loop| lines in the server log");
             }
-            if (!turn.held()) {
-                if (!turn.take()) {
+            if (!turn.holdsTurn()) {
+                if (!turn.takeTurn()) {
                     return null;
                 }
                 demo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), loop.companions());
@@ -792,6 +822,8 @@ final class LoopChecks {
      */
     private abstract static class StartAttemptCheck implements Check {
         final List<String> wrong = new ArrayList<>();
+        /** The demo and the port it made are ended with it, on every exit; it takes no turn. */
+        private final CheckEnd ending = new CheckEnd(this);
         private CompletableFuture<String> probe;
         private DemoMode demo;
         private StandInPlayer player;
@@ -820,6 +852,11 @@ final class LoopChecks {
 
         @Override
         public void start(Arena arena) {
+            ending.onEnd(this::release);
+            ending.guardedStart(() -> startAttempt(arena));
+        }
+
+        private void startAttempt(Arena arena) {
             AiLoop own = pluginsLoop();
             if (own == null) {
                 wrong.add("the plugin's own AI loop did not start");
@@ -850,6 +887,7 @@ final class LoopChecks {
             judgeLines(port, lines);
             started = "port " + port + ", lines " + lines;
             demo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), attempt.companions());
+            ending.onEnd(demo::removeAll);
             player = new StandInPlayer(arena.at(ScriptedCompanionCheck.OWNER_DX, 0, Arena.FACING_PLUS_X));
             Location bedSide = arena.at(ScriptedCompanionCheck.OWNER_DX + 2, 0, 90.0F);
             player.sleptIn(bedSide, bedSide);
@@ -864,8 +902,12 @@ final class LoopChecks {
 
         @Override
         public Outcome tick(Arena arena, int tick) {
+            return ending.guarded(() -> step());
+        }
+
+        private Outcome step() {
             if (demo == null) {
-                return finish(Outcome.fail("wrong: " + wrong));
+                return Outcome.fail("wrong: " + wrong);
             }
             demo.tick();
             DemoCompanion companion = demo.of(player.id());
@@ -882,9 +924,9 @@ final class LoopChecks {
             if (found.startsWith("LISTENED") || !found.endsWith(" 200")) {
                 wrong.add(found);
             }
-            return finish(wrong.isEmpty()
+            return wrong.isEmpty()
                     ? Outcome.pass(started + (portStaysShut() ? "; nothing listened there; " : "; ") + found + "; the companion obeyed hold, then follow")
-                    : Outcome.fail("wrong: " + wrong + "; " + started));
+                    : Outcome.fail("wrong: " + wrong + "; " + started);
         }
 
         /** {@code /companion hold}, then {@code /companion follow}, through the command a player types. */
@@ -901,15 +943,8 @@ final class LoopChecks {
 
         @Override
         public Outcome onTimeout(Arena arena) {
-            return finish(Outcome.fail("timed out after " + ordersTyped + " orders; wrong: " + wrong));
-        }
-
-        private Outcome finish(Outcome outcome) {
-            if (demo != null) {
-                demo.removeAll();
-            }
-            release();
-            return outcome;
+            ending.end();
+            return Outcome.fail("timed out after " + ordersTyped + " orders; wrong: " + wrong);
         }
     }
 
