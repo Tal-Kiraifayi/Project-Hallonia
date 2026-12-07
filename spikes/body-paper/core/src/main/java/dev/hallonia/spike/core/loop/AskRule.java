@@ -22,7 +22,13 @@ public final class AskRule {
         /** No AI attached, the loop off included: the line of open point a2 (criterion 10). */
         NO_AI_ATTACHED,
         /** Raised as a {@code request} event. */
-        RAISED
+        RAISED,
+        /**
+         * Every check passed, but no event could be made: the companion ended in that instant, or no snapshot of it
+         * could be taken. Nothing is kept, and the owner gets the line of open point a2, as with no AI attached: a
+         * request is never lost in silence.
+         */
+        NOT_RAISED
     }
 
     private AskRule() {

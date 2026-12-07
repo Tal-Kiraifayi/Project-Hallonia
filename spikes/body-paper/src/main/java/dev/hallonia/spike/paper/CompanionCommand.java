@@ -151,7 +151,7 @@ final class CompanionCommand implements TabExecutor {
         String line = switch (loop.ask(player.getUniqueId(), String.join(" ", words), companion.hasArrived())) {
             case USAGE_LINE -> askUsageLine();
             case WAITING_LINE -> DemoCompanion.NAME + Arrival.WAITING;
-            case NOT_DRIVEN, NO_AI_ATTACHED -> OwnerLine.NO_AI_ATTACHED.text(DemoCompanion.NAME);
+            case NOT_DRIVEN, NO_AI_ATTACHED, NOT_RAISED -> OwnerLine.NO_AI_ATTACHED.text(DemoCompanion.NAME);
             case RAISED -> null;
         };
         if (line != null) {

@@ -455,6 +455,26 @@ class LoopOrderTest {
         assertEquals(List.of(), loop.queued(KEY));
     }
 
+    /** No silent failure: with no snapshot to be had, the request is not raised, nothing is queued, and the owner is told. */
+    @Test
+    void aRequestWithNoSnapshotToBeHadIsNotRaisedAndNothingIsQueued() {
+        companionHere(KEY);
+        loop.waitForEvent();
+        game.noSnapshotOf.add(KEY);
+        assertEquals(AskRule.Answer.NOT_RAISED, loop.request(KEY, "come here", true));
+        assertEquals(List.of(), loop.queued(KEY));
+    }
+
+    /** The same when the companion ends in the instant the request is raised, while its snapshot is taken. */
+    @Test
+    void aRequestForACompanionThatEndsAsItIsRaisedIsNotRaised() {
+        companionHere(KEY);
+        loop.waitForEvent();
+        game.beforeEachSnapshot = () -> loop.companionEnded(KEY);
+        assertEquals(AskRule.Answer.NOT_RAISED, loop.request(KEY, "come here", true));
+        assertEquals(List.of(), loop.queued(KEY));
+    }
+
     @Test
     void noWordsOrNotArrivedRaiseNothing() {
         companionHere(KEY);

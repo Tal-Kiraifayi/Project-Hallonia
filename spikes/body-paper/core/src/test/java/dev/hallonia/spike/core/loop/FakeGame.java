@@ -53,6 +53,10 @@ final class FakeGame implements LoopGame {
     volatile Function<OrderWord, OrderResult> entryPoint = FakeGame::passing;
     /** The lines told to an owner that are not an order's own, in the order told. */
     final List<String> told = new CopyOnWriteArrayList<>();
+    /** Companions the game knows no longer, though the loop still does: a snapshot of one is empty. */
+    final Set<String> noSnapshotOf = ConcurrentHashMap.newKeySet();
+    /** What the game does just before each snapshot it takes, for as long as it is set. */
+    volatile Runnable beforeEachSnapshot;
 
     /** An order the game applied: the companion, word and arguments, and the thread it was applied on. */
     record Applied(String key, OrderWord word, Map<String, Object> arguments, String thread) {
@@ -91,6 +95,13 @@ final class FakeGame implements LoopGame {
     public Optional<Snapshot> snapshot(String companionKey) {
         if (endedKeys.contains(companionKey)) {
             throw new IllegalStateException("asked for a snapshot of an ended companion");
+        }
+        Runnable before = beforeEachSnapshot;
+        if (before != null) {
+            before.run();
+        }
+        if (noSnapshotOf.contains(companionKey)) {
+            return Optional.empty();
         }
         return Optional.of(snapshotNumbered(snapshotsTaken.incrementAndGet()));
     }

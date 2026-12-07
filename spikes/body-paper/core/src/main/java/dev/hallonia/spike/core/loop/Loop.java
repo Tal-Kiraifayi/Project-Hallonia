@@ -176,7 +176,9 @@ public final class Loop {
     /**
      * {@code /companion ask}, typed by this companion's owner: criterion 14's checks in their order, the first that
      * applies being all that happens. Raised only for the one companion the calls act on, with an AI attached, with a
-     * snapshot and the version taken now. Call on the main server thread, from the command.
+     * snapshot and the version taken now. If no event can be made after all (the companion ended in that instant, or no
+     * snapshot could be taken), the answer is {@link AskRule.Answer#NOT_RAISED} and nothing is kept, never a silent
+     * {@code RAISED}. Call on the main server thread, from the command.
      */
     public AskRule.Answer request(String key, String typedWords, boolean arrived) {
         Optional<String> words = AskRule.words(typedWords);
@@ -188,10 +190,12 @@ public final class Loop {
         } finally {
             lock.unlock();
         }
-        if (answer == AskRule.Answer.RAISED) {
-            raise(key, new EventDetail.Request(PersonText.byOwner(words.orElseThrow())));
+        if (answer != AskRule.Answer.RAISED) {
+            return answer;
         }
-        return answer;
+        return raise(key, new EventDetail.Request(PersonText.byOwner(words.orElseThrow())))
+                .map(queued -> AskRule.Answer.RAISED)
+                .orElse(AskRule.Answer.NOT_RAISED);
     }
 
     /**
