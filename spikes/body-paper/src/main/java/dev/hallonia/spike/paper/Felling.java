@@ -15,8 +15,10 @@ import org.bukkit.inventory.ItemStack;
  * gone; then the tree is done.
  *
  * <p>With its pack full it stops, whether or not a log still stands, as soon as the next thing to do needs room
- * it does not have: a log to cut, a log lying at the tree to fetch, or the sapling it would plant. It does not
- * trim leaves or wait for a sapling it cannot carry (E-06, row 7; player heuristic K4).
+ * it does not have: a log to cut, or a sapling to pick up for planting. It does not trim leaves or wait for a
+ * sapling it cannot carry, and leaves the stump bare only then. With a sapling in hand it replants first, since
+ * planting needs no room; a log lying that it cannot carry then ends the errand as pack full, unless the count
+ * was met ({@link GatherWood}) (E-06, row 7; player heuristic K4).
  *
  * <p>The minute is counted only while it waits at the stump: not while it fetches a drop, and not while a
  * fight or a meal has paused the errand.
@@ -28,7 +30,7 @@ final class Felling {
         WORKING,
         /** Something lies on the ground or rests on a leaf to be fetched. */
         FETCH,
-        /** The next thing to do needs room the pack does not have: a log to cut or to fetch, or a sapling to plant. */
+        /** The next thing to do needs room the pack does not have: a log to cut, or a sapling to pick up for planting. */
         PACK_FULL,
         /** Nothing more to do at this tree, or it was not allowed to cut it. */
         TREE_DONE
@@ -77,10 +79,12 @@ final class Felling {
             return Next.FETCH;
         }
         // With its pack full it stops and says so (E-06, row 7), whether or not a log still stands: when the next
-        // thing to do needs room it does not have, a log to cut or to fetch, or the sapling it would plant.
-        if (log != null || drops.logLyingWithoutRoom(worker, tree)) {
+        // thing to do needs room it does not have, a log to cut, or a sapling to pick up for planting.
+        if (log != null) {
             return Next.PACK_FULL;
         }
+        // Replanting needs no room, so with a sapling in hand the tree is done and it replants first; a log lying
+        // that it cannot carry decides only how the errand ends after that (GatherWood#finishTree).
         if (!needsSapling(worker, tree)) {
             return Next.TREE_DONE;
         }

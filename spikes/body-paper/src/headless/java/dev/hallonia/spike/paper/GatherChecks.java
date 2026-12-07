@@ -86,7 +86,9 @@ final class GatherChecks {
                 new NoLogWhileADropFalls(),
                 new StopsWhenTheLastLogFillsThePack(),
                 new GivesUpADropThatNeverLands(),
-                new StopsAfterReplantingWithAFullPack());
+                new StopsAfterReplantingWithAFullPack(),
+                new ReplantsBeforeItEnds(true),
+                new ReplantsBeforeItEnds(false));
     }
 
     /**
@@ -959,6 +961,82 @@ final class GatherChecks {
                     && inPack(Material.OAK_LOG) == TWO_SHORT_OF_A_STACK + LOGS && timesSaid("going to the") == 1
                     && moved >= 0.0 && moved < 0.5 && stoppedFor(GatherWood.Stop.PACK_FULL, LOGS)
                     && lastTold().equals(toOwner), detail);
+        }
+    }
+
+    /**
+     * Replanting needs no room, so it comes first; what it cannot carry decides only how the errand ends after that.
+     * A birch log lies by a 2-log oak, put down at rest by the check; the pack, filled by command, holds two saplings in
+     * one slot, so that planting one frees no slot, and has no room for a birch log. With the count met by the oak's
+     * last log it replants and ends on the count. With the count not met and room for one more oak log, it replants
+     * and ends as pack full, for the birch log it would fetch and cannot carry (E-06, row 7).
+     *
+     * <p>Nothing is left to the game's dice: both oak drops land by the stump with nothing over it once the tree is
+     * down, the top leaf is kept from decaying ({@link #keepTopLeaf}), and the birch log lies where the check put it.
+     * The oak is conjured by command in the headless arena (rule R11).
+     */
+    private static final class ReplantsBeforeItEnds extends GatherCheck {
+        private static final int LOGS = 2;
+        private static final int SAPLINGS = 2;
+        private static final int STRAY_DZ = -2;
+        private final boolean countMet;
+        private Block foot;
+        private int oakLogsBefore;
+
+        ReplantsBeforeItEnds(boolean countMet) {
+            this.countMet = countMet;
+        }
+
+        @Override
+        public String id() {
+            return countMet ? "gather_replants_then_count_reached" : "gather_replants_then_pack_full";
+        }
+
+        @Override
+        public String claim() {
+            return "With a birch log lying by a 2-log oak that its full pack has no room for, two saplings in its pack and "
+                    + (countMet ? "the count met by the oak's last log" : "the count not met")
+                    + ", the demo companion fells the oak, picks up both logs, replants the stump and only then ends, "
+                    + (countMet ? "on the count" : "with its pack full") + ", leaving the birch log lying";
+        }
+
+        @Override
+        int wanted() {
+            return countMet ? LOGS : 2 * LOGS;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            foot = plantTree(arena, TREE_DX, 0, LOGS);
+            keepTopLeaf(arena, TREE_DX, 0, LOGS);
+            lay(arena, arena.at(TREE_DX, STRAY_DZ, 0.0F), new ItemStack(Material.BIRCH_LOG));
+            startCompanion(arena, OWNER_DX, 0);
+            // Count met: room for exactly the oak's two logs. Count not met: room for one more, so that only the
+            // birch log, and not the want of room for another oak log, can end it as pack full.
+            oakLogsBefore = 64 - LOGS - (countMet ? 0 : 1);
+            give(Material.IRON_AXE, 1);
+            give(Material.OAK_SAPLING, SAPLINGS);
+            give(Material.OAK_LOG, oakLogsBefore);
+            while (pack().firstEmpty() >= 0) {
+                pack().setItem(pack().firstEmpty(), new ItemStack(Material.COBBLESTONE, 64));
+            }
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            GatherWood.Stop why = countMet ? GatherWood.Stop.COUNT_REACHED : GatherWood.Stop.PACK_FULL;
+            String toOwner = DemoCompanion.NAME + " has stopped gathering wood: "
+                    + (countMet ? "it has the logs you asked for" : "its pack is full") + ". It picked up 2 logs.";
+            String detail = Checks.fmt("%d of 2 oak logs standing, foot now %s; %d oak logs in the pack (%d before), %d saplings"
+                            + " (2 before); birch logs lying: %d, in the pack: %d; owner told: %s; log: %s",
+                    logsStanding(foot, LOGS), foot.getType(), inPack(Material.OAK_LOG), oakLogsBefore,
+                    inPack(Material.OAK_SAPLING), lyingInArena(arena, Material.BIRCH_LOG), inPack(Material.BIRCH_LOG),
+                    owner.told(), log());
+            return verdict(logsStanding(foot, LOGS) == 0 && foot.getType() == Material.OAK_SAPLING
+                    && inPack(Material.OAK_SAPLING) == SAPLINGS - 1 && inPack(Material.OAK_LOG) == oakLogsBefore + LOGS
+                    && lyingInArena(arena, Material.BIRCH_LOG) == 1 && inPack(Material.BIRCH_LOG) == 0
+                    && timesSaid("replanted oak_sapling") == 1 && timesSaid("going to the") == 1
+                    && stoppedFor(why, LOGS) && lastTold().equals(toOwner), detail);
         }
     }
 
