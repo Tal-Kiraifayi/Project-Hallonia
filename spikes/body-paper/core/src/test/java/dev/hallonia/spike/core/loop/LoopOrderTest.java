@@ -392,6 +392,24 @@ class LoopOrderTest {
         assertEquals(answer("done", 1L), order(id, "hold"));
     }
 
+    /**
+     * The main thread begins the order within the limit, and the order itself outlasts it: the call waits for its end and
+     * answers its real outcome and version, never {@code server_busy}, since the order was applied.
+     */
+    @Test
+    void anOrderBegunInTimeThatOutlastsTheLimitAnswersItsRealOutcome() {
+        mainThread = Executors.newSingleThreadExecutor();
+        game.mainThread = mainThread;
+        companionHere(KEY);
+        String id = deliveredRequest();
+        game.entryPoint = word -> {
+            sleep(HAND_OFF.toMillis() * 3);
+            return FakeGame.passing(word);
+        };
+        assertEquals(answer("done", 1L), order(id, "hold"));
+        assertEquals(1, game.applied.size());
+    }
+
     private static void sleep(long millis) {
         try {
             Thread.sleep(millis);
