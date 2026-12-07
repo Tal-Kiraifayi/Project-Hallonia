@@ -503,10 +503,14 @@ final class GatherChecks {
         void scene(Arena arena) {
             foot = plantTree(arena, TREE_DX, 0, LOGS);
             leaves.add(blockAt(arena, TREE_DX, LOGS + 1, 0));
+            // A spruce log on the outer side of each leaf: a leaf beside any log stays at distance 1 and never decays, so no sapling
+            // falls before the companion trims (LeavesBlock, the game's 26.1.2 source: distance through logs and leaves only, decay at 7).
+            arena.block(TREE_DX, LOGS + 2, 0, Material.SPRUCE_LOG);
             for (int[] side : new int[][] {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
                 Block leaf = blockAt(arena, TREE_DX + side[0], LOGS, side[1]);
                 placeLeaf(leaf, false);
                 leaves.add(leaf);
+                arena.block(TREE_DX + 2 * side[0], LOGS, 2 * side[1], Material.SPRUCE_LOG);
             }
             startCompanion(arena, OWNER_DX, 0);
             give(Material.IRON_AXE, 1);
