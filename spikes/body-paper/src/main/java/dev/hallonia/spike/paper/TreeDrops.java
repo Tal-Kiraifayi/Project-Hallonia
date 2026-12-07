@@ -74,6 +74,16 @@ final class TreeDrops {
         return !lying.isEmpty() || perchInReach(worker, tree) != null;
     }
 
+    /**
+     * True if a log lies at walking height at the tree, one it has not given up on, and the pack has no room for it:
+     * fetching it is the next thing to do, and it cannot be done.
+     */
+    boolean logLyingWithoutRoom(Worker worker, Tree tree) {
+        return drops.walkableNear(worker, tree.standPoint()).stream()
+                .map(item -> item.getItemStack().getType())
+                .anyMatch(kind -> Tree.isTrunk(kind) && !Pickup.hasRoomFor(worker.pack(), kind, 1));
+    }
+
     /** One tick of fetching. Returns false once nothing is left to fetch or wait for. */
     boolean fetch(Worker worker, Tree tree) {
         dropTicks++;
@@ -139,10 +149,11 @@ final class TreeDrops {
                 .orElse(null);
     }
 
-    /** True while something that dropped near the trunk is still on its way down. */
+    /** True while something that dropped near the trunk, and that it has not given up on, is still on its way down. */
     private boolean dropsAreFalling(Worker worker, Tree tree) {
         double floor = tree.standPoint().getY() - Pickup.LYING_BELOW;
         return !worker.body().getWorld().getNearbyEntitiesByType(Item.class, tree.standPoint(), drops.radius(), FALL_HEIGHT,
-                item -> Pickup.isFree(item, worker.owner()) && !item.isOnGround() && item.getLocation().getY() >= floor).isEmpty();
+                item -> Pickup.isFree(item, worker.owner()) && !drops.isGivenUp(item) && !item.isOnGround()
+                        && item.getLocation().getY() >= floor).isEmpty();
     }
 }

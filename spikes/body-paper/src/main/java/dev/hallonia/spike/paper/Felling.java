@@ -22,7 +22,7 @@ final class Felling {
         WORKING,
         /** Something lies on the ground or rests on a leaf to be fetched. */
         FETCH,
-        /** A log is in reach but the pack has no room for it. */
+        /** The next thing to do needs room the pack does not have: a log to cut or to fetch, or a sapling to plant. */
         PACK_FULL,
         /** Nothing more to do at this tree, or it was not allowed to cut it. */
         TREE_DONE
@@ -70,11 +70,16 @@ final class Felling {
         if (drops.anyToFetch(worker, tree, lying)) {
             return Next.FETCH;
         }
-        if (log != null) {
+        // With its pack full it stops and says so (E-06, row 7), whether or not a log still stands: when the next
+        // thing to do needs room it does not have, a log to cut or to fetch, or the sapling it would plant.
+        if (log != null || drops.logLyingWithoutRoom(worker, tree)) {
             return Next.PACK_FULL;
         }
         if (!needsSapling(worker, tree)) {
             return Next.TREE_DONE;
+        }
+        if (!Pickup.hasRoomFor(worker.pack(), tree.sapling(), 1)) {
+            return Next.PACK_FULL;
         }
         Block leaf = tree.leafInReach(eye);
         if (leaf != null) {

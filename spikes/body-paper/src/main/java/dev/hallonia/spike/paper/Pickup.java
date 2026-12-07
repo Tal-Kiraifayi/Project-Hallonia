@@ -79,13 +79,19 @@ final class Pickup {
      * the companion, which may be in the middle of a jump.
      */
     static List<Item> lyingNear(Worker worker, Location centre, double radius, Set<UUID> ignored) {
+        return walkableNear(worker, centre, radius, ignored).stream()
+                .filter(item -> hasRoomFor(worker.pack(), item.getItemStack().getType(), 1))
+                .toList();
+    }
+
+    /** The same items, whether or not the pack has room for them. Nearest to the companion first. */
+    static List<Item> walkableNear(Worker worker, Location centre, double radius, Set<UUID> ignored) {
         Location here = worker.body().getLocation();
         return centre.getWorld().getNearbyEntitiesByType(Item.class, centre, radius, item ->
                         isFree(item, worker.owner())
                                 && !ignored.contains(item.getUniqueId())
                                 && item.getLocation().getY() >= centre.getY() - LYING_BELOW
-                                && item.getLocation().getY() <= centre.getY() + LYING_ABOVE
-                                && hasRoomFor(worker.pack(), item.getItemStack().getType(), 1))
+                                && item.getLocation().getY() <= centre.getY() + LYING_ABOVE)
                 .stream()
                 .sorted(Comparator.comparingDouble(item -> item.getLocation().distanceSquared(here)))
                 .toList();

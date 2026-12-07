@@ -28,6 +28,11 @@ final class NearbyDrops {
         return Pickup.lyingNear(worker, spot, radius, givenUp);
     }
 
+    /** As {@link Pickup#walkableNear}: the same, whether or not the pack has room for them. */
+    List<Item> walkableNear(Worker worker, Location spot) {
+        return Pickup.walkableNear(worker, spot, radius, givenUp);
+    }
+
     /** A drop given up on is not looked at again in this errand. */
     void giveUp(Item drop) {
         givenUp.add(drop.getUniqueId());
