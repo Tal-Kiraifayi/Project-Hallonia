@@ -8,6 +8,13 @@ exits 0 with no output. It never prints the command or anything read from a file
 Only file names are judged: each word of the command, split at whitespace and shell punctuation,
 is cut to the part after its last slash or backslash and looked up in RULE_TABLE.
 
+A name split by quotes or an escape (`.en''v`, `.e\\nv`, a PowerShell backtick) is also checked
+with the quotes and escapes taken out.
+
+Out of scope: commands that print the environment or a credential (`env`, `printenv`,
+`Get-ChildItem Env:`, `gh auth token`). Credentials are kept out of the agent's environment instead
+(secrets standard, section 6); this guard judges file names only.
+
 Known limits: a wildcard (`.env*`) or a program that opens a file the command does not name is not
 caught; this guard supplements keeping secrets out of reach and does not replace it. An ending
 alone, with nothing before its dot (a field called `.key` in a query), names no file and is
@@ -97,11 +104,27 @@ def refusal_for(command, cwd):
     return None
 
 
+# A backslash is taken out only inside a word (a letter, digit, `_` or `-` before it), as in the bash
+# escape `.e\nv`. After a dot, a slash or at the start of a word it is a Windows path separator
+# (`.\env.json`, `C:\repo`), which is how PowerShell reads it on this platform; those are judged by
+# the as-written view, which cuts at separators. So a bash escape right after a dot (`\.\e\nv`) is
+# a known limit.
+QUOTES_AND_ESCAPES = re.compile(r"""["'`]|(?<=[A-Za-z0-9_-])\\(?=[A-Za-z0-9._-])""")
+
+
 def words_of(command):
-    return [word for word in WORD_BREAKS.split(command) if word]
+    """The words of the command as written, and again with quotes and escapes taken out.
+
+    A shell joins `.en''v`, `".e"nv`, `.e\\nv` and the PowerShell form `.e`nv` into one name; the
+    second view sees that name, so splitting a name with empty quotes or an escape does not hide it.
+    """
+    as_written = [word for word in WORD_BREAKS.split(command) if word]
+    unquoted = [word for word in WORD_BREAKS.split(QUOTES_AND_ESCAPES.sub("", command)) if word]
+    return as_written + unquoted
 
 
 def row_for(word):
+    word = word.rstrip("/\\")  # a trailing separator (`.env/`, a sed expression's `name/`) must not hide the name
     name = FOLDER_BREAK.split(word)[-1].lower()
     if not name:
         return None
