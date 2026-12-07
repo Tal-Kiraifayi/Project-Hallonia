@@ -26,7 +26,10 @@ final class TriageChecks {
                 new NinthJobRefused(),
                 new DropNamesTheTree(),
                 new WaitsOutOfRange(),
-                new OwnerWalksOffMidTree());
+                new OwnerWalksOffMidTree(),
+                new OwnerFarMidTreeBacklogFull(),
+                new OwnerFarMidPlotBacklogFull(),
+                new OwnerFarDropsTheNextErrand());
     }
 
     /** The owner's line when a follow or hold order sets aside a tree it has cut into. */
