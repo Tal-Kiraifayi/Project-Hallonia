@@ -1,7 +1,9 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.Backlog;
 import java.util.ArrayList;
 import java.util.List;
+import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.inventory.ItemStack;
@@ -24,7 +26,10 @@ final class TriageChecks {
                 new NinthJobRefused(),
                 new DropNamesTheTree(),
                 new WaitsOutOfRange(),
-                new OwnerWalksOffMidTree());
+                new OwnerWalksOffMidTree(),
+                new OwnerFarMidTreeBacklogFull(),
+                new OwnerFarMidPlotBacklogFull(),
+                new OwnerFarDropsTheNextErrand());
     }
 
     /** The owner's line when a follow or hold order sets aside a tree it has cut into. */
@@ -571,6 +576,367 @@ final class TriageChecks {
                     && !owner.told().isEmpty() && owner.told().getFirst().equals(setAside)
                     && owner.told().contains(BACK_TO_WOOD) && logsStanding(foot, LOGS) == 0
                     && foot.getType() == Material.OAK_SAPLING, detail);
+        }
+    }
+
+    /**
+     * Eight errands wait, the most the backlog holds, when a gathering errand is in the middle of a unit and its owner
+     * walks more than 16 blocks off (E-06, section 5, row 3). With no room to set the job aside it is stopped for good
+     * by the errand's own owner-far stop: its stop line with the tally, on the next tick, and nothing goes on the
+     * backlog. The waiting errands are stand-ins ({@link Chore}) given by the check, as {@code triage_ninth_refused}
+     * gives them; the oak and the wheat are conjured as for every other check here.
+     */
+    private abstract static class OwnerFarWithBacklogFull extends GatherChecks.GatherCheck {
+        private static final int CHORES_AT = 3;
+        private final List<Boolean> choresTaken = new ArrayList<>();
+        private int waitingWhenStarted = -1;
+        private int leftAt = -1;
+        private boolean midUnitWhenLeft;
+        private int stoppedAt = -1;
+        private int waitingAtStop = -1;
+        private double fromOwnerAtStop = -1.0;
+
+        /** The start of the line it logs on the tick it breaks the first block of the unit. */
+        abstract String breakLine();
+
+        /** Where the owner walks to: more than 16 blocks from where the companion works. */
+        abstract Location ownerWalksTo(Arena arena);
+
+        /** The start of its stop line in the log, for example "gather stopped". */
+        abstract String stopWord();
+
+        /** The whole stop line in its log, with the tally. */
+        abstract String stopLog();
+
+        /** The whole line its owner hears when it stops, with the tally. */
+        abstract String stopLine();
+
+        /** The unit as it was when it stopped, for the detail, and whether that is as the claim says. */
+        abstract String unitAtStop();
+
+        abstract boolean unitLeftAsItWas();
+
+        @Override
+        final void watch(Arena arena, int tick, List<String> fresh) {
+            if (tick == CHORES_AT) {
+                for (int number = 1; number <= Backlog.MOST_WAITING; number++) {
+                    choresTaken.add(companion.start(new Chore(number)));
+                }
+            }
+            if (waitingWhenStarted < 0 && fresh.stream().anyMatch(line -> line.startsWith("errand started: gather"))) {
+                waitingWhenStarted = companion.waitingJobs();
+            }
+            if (leftAt < 0 && fresh.stream().anyMatch(line -> line.startsWith(breakLine()))) {
+                leftAt = tick;
+                midUnitWhenLeft = companion.errandInHand().flatMap(Errand::partDone).isPresent();
+                owner.moveTo(ownerWalksTo(arena));
+            }
+            if (stoppedAt < 0 && fresh.stream().anyMatch(line -> line.startsWith(stopWord()))) {
+                stoppedAt = tick;
+                waitingAtStop = companion.waitingJobs();
+                fromOwnerAtStop = FollowSteering.horizontalDistance(body().getLocation(), owner.location());
+            }
+        }
+
+        @Override
+        final Outcome judge(Arena arena) {
+            String name = errand().name();
+            List<String> told = owner.told();
+            List<String> stops = said.stream().filter(line -> line.startsWith(stopWord())).toList();
+            String detail = Checks.fmt("chores taken: %s; %d waiting when it started; owner left at tick %d, mid-unit %b;"
+                            + " stopped at tick %d, %.1f blocks from its owner, %d waiting; %s; owner told: %s; log: %s",
+                    choresTaken, waitingWhenStarted, leftAt, midUnitWhenLeft, stoppedAt, fromOwnerAtStop, waitingAtStop,
+                    unitAtStop(), told, log());
+            boolean choresWait = choresTaken.size() == Backlog.MOST_WAITING
+                    && choresTaken.stream().allMatch(Boolean::booleanValue) && waitingWhenStarted == Backlog.MOST_WAITING;
+            boolean stoppedByItsOwnRule = stoppedAt == leftAt + 1 && fromOwnerAtStop > WorkArea.LEASH
+                    && stops.equals(List.of(stopLog())) && !told.isEmpty() && told.getLast().equals(stopLine())
+                    && told.size() == Backlog.MOST_WAITING + 1;
+            boolean nothingSetAside = waitingAtStop == Backlog.MOST_WAITING && timesSaid("errand shelved: " + name) == 0
+                    && timesSaid("errand ended early: " + name) == 0;
+            return verdict(choresWait && midUnitWhenLeft && stoppedByItsOwnRule && nothingSetAside && unitLeftAsItWas(),
+                    detail);
+        }
+    }
+
+    /**
+     * Row 3 for gathering wood, staged as {@code triage_owner_far_mid_tree} but with the backlog full: on the tick the
+     * first log of an oak breaks, the owner walks off to more than 16 blocks from the companion at the oak.
+     */
+    private static final class OwnerFarMidTreeBacklogFull extends OwnerFarWithBacklogFull {
+        private static final int LOGS = 4;
+        private static final int TREE_AT_DX = 8;
+        private static final double OWNER_STARTS_DX = -2.0;
+        private static final double OWNER_LEAVES_TO_DX = -12.0;
+        private Block foot;
+
+        @Override
+        public String id() {
+            return "triage_owner_far_mid_tree_backlog_full";
+        }
+
+        @Override
+        public String claim() {
+            return "With eight jobs waiting, when its owner walks more than 16 blocks away after the first log of an oak, the"
+                    + " demo companion stops gathering wood on the next tick with its owner-far stop line and tally, and puts"
+                    + " nothing on the backlog";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 400;
+        }
+
+        @Override
+        int wanted() {
+            return LOGS;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            foot = plantTree(arena, TREE_AT_DX, 0, LOGS);
+            startCompanion(arena, OWNER_STARTS_DX, 0);
+            give(Material.IRON_AXE, 1);
+            give(Material.OAK_SAPLING, 1);
+        }
+
+        @Override
+        String breakLine() {
+            return "broke oak_log";
+        }
+
+        @Override
+        Location ownerWalksTo(Arena arena) {
+            return arena.at(OWNER_LEAVES_TO_DX, 0, Arena.FACING_PLUS_X);
+        }
+
+        @Override
+        String stopWord() {
+            return "gather stopped";
+        }
+
+        /** The log it cut lies where it fell: a dropped item waits 10 ticks before it can be picked up ({@link Pickup}). */
+        @Override
+        String stopLog() {
+            return "gather stopped: owner too far; 0 logs gathered, 1 left lying";
+        }
+
+        @Override
+        String stopLine() {
+            return DemoCompanion.NAME + " has stopped gathering wood: you are more than 16 blocks away. It picked up 0 logs."
+                    + " It cut 1 more that it had to leave lying. It left 3 logs standing in a tree it cut.";
+        }
+
+        @Override
+        String unitAtStop() {
+            return Checks.fmt("oak %d of %d standing, foot %s", logsStanding(foot, LOGS), LOGS, foot.getType());
+        }
+
+        @Override
+        boolean unitLeftAsItWas() {
+            return logsStanding(foot, LOGS) == LOGS - 1;
+        }
+    }
+
+    /**
+     * Row 3 for gathering crops: the owner walks off on the tick the first wheat plant breaks, while it is in the
+     * collect step, between harvesting the plot and planting it again.
+     */
+    private static final class OwnerFarMidPlotBacklogFull extends OwnerFarWithBacklogFull {
+        private static final int RIPE = 7;
+        private static final double OWNER_LEAVES_TO_DX = -20.0;
+        private List<Block> plots;
+
+        @Override
+        public String id() {
+            return "triage_owner_far_mid_plot_backlog_full";
+        }
+
+        @Override
+        public String claim() {
+            return "With eight jobs waiting, when its owner walks more than 16 blocks away after it harvests a wheat plot and"
+                    + " before it plants it again, the demo companion stops gathering crops on the next tick with its owner-far"
+                    + " stop line and tally, and puts nothing on the backlog";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 300;
+        }
+
+        @Override
+        int wanted() {
+            return 2;
+        }
+
+        @Override
+        Errand errand() {
+            return new HarvestCrops(wanted());
+        }
+
+        @Override
+        void scene(Arena arena) {
+            plots = GatherChecks.HarvestCheck.plantWheat(arena, RIPE, RIPE);
+            startCompanion(arena, OWNER_DX, 0);
+        }
+
+        @Override
+        String breakLine() {
+            return "broke wheat";
+        }
+
+        @Override
+        Location ownerWalksTo(Arena arena) {
+            return arena.at(OWNER_LEAVES_TO_DX, 0, Arena.FACING_PLUS_X);
+        }
+
+        @Override
+        String stopWord() {
+            return "harvest stopped";
+        }
+
+        @Override
+        String stopLog() {
+            return "harvest stopped: owner too far; 1 plant harvested";
+        }
+
+        @Override
+        String stopLine() {
+            return DemoCompanion.NAME + " has stopped gathering crops: you are more than 16 blocks away. It harvested 1 plant.";
+        }
+
+        @Override
+        String unitAtStop() {
+            return Checks.fmt("wheat ages %s (were [7, 7])", GatherChecks.HarvestCheck.agesOf(plots));
+        }
+
+        /** One plot harvested and not planted again (no wheat block, age -1), the other still ripe. */
+        @Override
+        boolean unitLeftAsItWas() {
+            List<Integer> ages = GatherChecks.HarvestCheck.agesOf(plots);
+            return ages.stream().filter(age -> age == -1).count() == 1 && ages.contains(RIPE)
+                    && timesSaid("replanted") == 0;
+        }
+
+        @Override
+        void tidyUp(Arena arena) {
+            GatherChecks.HarvestCheck.drainWheatRow(arena, 0);
+        }
+    }
+
+    /**
+     * E-06, section 5, row 2 with the backlog one short of full. Seven errands wait; on the tick the first log of an oak
+     * breaks, a new errand is given, which waits for the oak (the triage table's FINISH_UNIT_THEN_START), and the owner
+     * walks off to more than 16 blocks from the companion. On the next tick gathering wood goes on the backlog as the
+     * eighth job, and the errand that waited for the oak is dropped, as there is no room left for it. The waiting
+     * errands are stand-ins ({@link Chore}) given by the check; the oak is conjured as for every other check here.
+     */
+    private static final class OwnerFarDropsTheNextErrand extends ScriptedCompanionCheck {
+        private static final int LOGS = 4;
+        private static final int TREE_AT_DX = 8;
+        private static final double OWNER_STARTS_DX = -2.0;
+        private static final double OWNER_LEAVES_TO_DX = -12.0;
+        private static final int CHORES_AT = 3;
+        private static final int WOOD_AT = 5;
+        private static final int WAITING_BEFORE = Backlog.MOST_WAITING - 1;
+        private static final int NEXT = Backlog.MOST_WAITING;
+        private final List<Boolean> choresTaken = new ArrayList<>();
+        private Block foot;
+        private int waitingWhenWoodStarted = -1;
+        private int leftAt = -1;
+        private boolean nextTaken;
+        private boolean midUnitWhenOrdered;
+        private int waitingWhenOrdered = -1;
+
+        @Override
+        public String id() {
+            return "triage_owner_far_next_errand_dropped";
+        }
+
+        @Override
+        public String claim() {
+            return "With seven jobs waiting and a new errand waiting for the oak it has cut into, when its owner walks more than"
+                    + " 16 blocks away the demo companion puts gathering wood aside as the eighth waiting job and says so, then"
+                    + " drops the errand that waited and says it already has 8 jobs waiting";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 400;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            GatherChecks.GatherCheck.removeItems(arena);
+            foot = GatherChecks.GatherCheck.plantTree(arena, TREE_AT_DX, 0, LOGS);
+            startCompanion(arena, OWNER_STARTS_DX, 0);
+            companion.pack().getInventory().addItem(new ItemStack(Material.IRON_AXE), new ItemStack(Material.OAK_SAPLING));
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == CHORES_AT) {
+                for (int number = 1; number <= WAITING_BEFORE; number++) {
+                    choresTaken.add(companion.start(new Chore(number)));
+                }
+            }
+            if (tick == WOOD_AT) {
+                companion.start(new GatherWood(LOGS));
+            }
+            if (waitingWhenWoodStarted < 0 && fresh.contains("errand started: gather wood")) {
+                waitingWhenWoodStarted = companion.waitingJobs();
+            }
+            if (leftAt < 0 && fresh.stream().anyMatch(line -> line.startsWith("broke oak_log"))) {
+                leftAt = tick;
+                midUnitWhenOrdered = companion.errandInHand().flatMap(Errand::partDone).isPresent();
+                waitingWhenOrdered = companion.waitingJobs();
+                nextTaken = companion.start(new Chore(NEXT));
+                owner.moveTo(arena.at(OWNER_LEAVES_TO_DX, 0, Arena.FACING_PLUS_X));
+                return null;
+            }
+            if (leftAt < 0 || !fresh.contains("errand shelved: gather wood")) {
+                return null;
+            }
+            Outcome outcome = judge(tick);
+            GatherChecks.GatherCheck.removeItems(arena);
+            return outcome;
+        }
+
+        private Outcome judge(int setAsideAt) {
+            String place = GatherChecks.GatherCheck.place(foot);
+            String finishFirst = DemoCompanion.NAME + " will finish the oak at " + place + " first, then chore " + NEXT + ".";
+            String setAside = DemoCompanion.NAME + " has put gathering wood aside: you are more than 16 blocks away, and the"
+                    + " oak at " + place + " is part cut. /companion resume sends it back, /companion drop forgets it.";
+            String full = DemoCompanion.NAME + " already has 8 jobs waiting, so it will not take on another."
+                    + " /companion backlog lists them, /companion drop forgets them.";
+            List<String> told = owner.told();
+            List<WaitingJob> waiting = companion.waitingJobList();
+            double fromOwner = FollowSteering.horizontalDistance(body().getLocation(), owner.location());
+            int standing = GatherChecks.GatherCheck.logsStanding(foot, LOGS);
+            String detail = Checks.fmt("chores taken: %s; %d waiting when wood started; at the first log (tick %d) mid-unit %b,"
+                            + " %d waiting, next errand taken %b; set aside at tick %d, %.1f blocks from its owner; now %d"
+                            + " waiting, the last %s, on an errand %b; oak %d of %d standing; owner told: %s; log: %s",
+                    choresTaken, waitingWhenWoodStarted, leftAt, midUnitWhenOrdered, waitingWhenOrdered, nextTaken, setAsideAt,
+                    fromOwner, waiting.size(), waiting.isEmpty() ? "none" : waiting.getLast().errand().name(),
+                    companion.isOnErrand(), standing, LOGS, told, log());
+            boolean staged = choresTaken.size() == WAITING_BEFORE && choresTaken.stream().allMatch(Boolean::booleanValue)
+                    && waitingWhenWoodStarted == WAITING_BEFORE && midUnitWhenOrdered
+                    && waitingWhenOrdered == WAITING_BEFORE && nextTaken;
+            boolean woodEighth = setAsideAt == leftAt + 1 && fromOwner > WorkArea.LEASH
+                    && waiting.size() == Backlog.MOST_WAITING && waiting.getLast().errand().name().equals("gather wood")
+                    && !companion.isOnErrand() && standing == LOGS - 1;
+            boolean nextDropped = timesSaid("errand dropped: chore " + NEXT) == 1 && timesSaid("errand started: chore " + NEXT) == 0
+                    && timesSaid("errand shelved: chore " + NEXT) == 0;
+            boolean toldInOrder = told.size() == WAITING_BEFORE + 3 && told.get(WAITING_BEFORE).equals(finishFirst)
+                    && told.subList(WAITING_BEFORE + 1, told.size()).equals(List.of(setAside, full));
+            return verdict(staged && woodEighth && nextDropped && toldInOrder, detail);
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            GatherChecks.GatherCheck.removeItems(arena);
+            return Outcome.fail("gathering wood was not set aside after " + timeoutTicks() + " ticks; owner told: "
+                    + owner.told() + "; log: " + log());
         }
     }
 
