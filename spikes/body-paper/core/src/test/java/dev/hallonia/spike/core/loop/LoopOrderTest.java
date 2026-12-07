@@ -272,6 +272,22 @@ class LoopOrderTest {
         assertEquals(1L, ((Map<String, Object>) loop.waitForEvent().get("event")).get("version"));
     }
 
+    /**
+     * Section 6: a request queued when the AI's order raised the version is delivered with the new version and a fresh
+     * snapshot, so the order for it is applied, not refused as stale.
+     */
+    @SuppressWarnings("unchecked")
+    @Test
+    void aRequestDeliveredRefreshedAfterAnAiOrderTakesItsOrder() {
+        companionHere(KEY);
+        String first = deliveredRequest();
+        loop.raise(KEY, new EventDetail.Request(PersonText.byOwner("still waiting")));
+        assertEquals(answer("done", 1L), order(first, "hold"));
+        Map<String, Object> refreshed = (Map<String, Object>) loop.waitForEvent().get("event");
+        assertEquals(1L, refreshed.get("version"));
+        assertEquals(answer("done", 2L), order((String) refreshed.get("event_id"), "follow"));
+    }
+
     // ---- criterion 3: NO_CHANGE ----
 
     @Test
