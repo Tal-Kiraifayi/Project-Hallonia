@@ -12,7 +12,7 @@ public final class TimeAway {
     /** 10 seconds of game ticks, at 20 a second. */
     public static final int TOO_FAR_AWAY_TICKS = 200;
 
-    /** Ticks since the tick it found its body gone; -1 while its body is there. */
+    /** Ticks since the tick it found its body gone, up to 200, where the count stops; -1 while its body is there. */
     private int ticksGone = -1;
 
     /**
@@ -24,7 +24,7 @@ public final class TimeAway {
             ticksGone = -1;
             return false;
         }
-        if (ticksGone > TOO_FAR_AWAY_TICKS) {
+        if (ticksGone >= TOO_FAR_AWAY_TICKS) {
             return false;
         }
         ticksGone++;

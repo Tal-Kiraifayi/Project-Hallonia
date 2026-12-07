@@ -307,8 +307,10 @@ final class DemoCompanion {
     }
 
     /**
-     * One game tick, highest priority first: waiting to return while dead, then damage taken and hunger,
-     * then a fight if something is after it or its owner, otherwise sleep, its errand or following, and a
+     * One game tick, highest priority first. First its body: one gone with its chunk is noticed, and with no body a new
+     * one is tried; then its time away is counted from what is true after that, so the tick a body is made counts as back
+     * ({@link #tellIfTooFarAway}); with still no body, nothing more. Then waiting to return while dead, then damage taken
+     * and hunger, then a fight if something is after it or its owner, otherwise sleep, its errand or following, and a
      * meal. The pose comes last, from what it ended up doing.
      */
     void tick() {
