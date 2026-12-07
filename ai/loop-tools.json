@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "tools": [
+    {
+      "name": "wait_for_event",
+      "description": "Waits for the next event for the companion and returns it: {\"event\": {...}}, with its event_id, kind, version and the companion's snapshot. When the wait timer runs out with no event: {\"nothing_yet\": true, \"companion\": \"here\"}, or \"none\" when there is no companion. Other answers: {\"session_ended\": true} when the companion ends while the call waits; {\"replaced\": true} when a newer wait call takes this one's place; {\"refused\": \"more_than_one_companion\"}, after the wait timer; {\"refused\": \"server_busy\"} when the game could not refresh the event in time, which then stays first in the queue.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "give_order",
+      "description": "Gives the companion one order in answer to one event. Returns {\"outcome\", \"effects\", \"said_to_owner\", \"version\"}. outcome is one code: done, started, starts_after_unit, refused_backlog_full, resumed, nothing_waiting, busy, waiting_out_of_range or no_change; or a refusal that applies nothing: refused_no_companion, refused_more_than_one_companion, refused_unknown_event, refused_second_order, refused_stale, refused_unknown_word, refused_bad_argument, refused_not_arrived. effects lists, in the order they happened, any of job_set_aside, job_stopped, waiting_errand_set_aside, waiting_errand_dropped, told_out_of_range. said_to_owner holds the lines the owner was told. version is the companion's version after the order, left out for refused_no_companion and refused_more_than_one_companion. {\"refused\": \"server_busy\"} when the game did not answer within 2 seconds: nothing was applied, and it does not count as the event's order.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "description": "The event the order answers."
+          },
+          "word": {
+            "type": "string",
+            "description": "One of follow, hold, gather, resume, NO_CHANGE; letter case is ignored."
+          },
+          "kind": {
+            "type": "string",
+            "description": "For gather only, and needed for it: wood or crops; letter case is ignored."
+          },
+          "count": {
+            "type": "integer",
+            "description": "For gather only: a whole number from 1 to 256; 8 if left out."
+          },
+          "model": {
+            "type": "string",
+            "description": "Optional, up to 64 characters: the model you are."
+          }
+        },
+        "required": [
+          "event_id",
+          "word"
+        ]
+      }
+    },
+    {
+      "name": "get_status",
+      "description": "Returns the companion's snapshot now: {\"snapshot\": {...}}. Changes nothing and takes no event off the queue. Refusals: {\"refused\": \"no_companion\"}, {\"refused\": \"more_than_one_companion\"}, or {\"refused\": \"server_busy\"} when the game did not answer within 2 seconds.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "stop",
+      "description": "Marks the companion's AI as gone at once: {\"stopped\": true}. The companion stays and keeps its last order.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    }
+  ]
+}

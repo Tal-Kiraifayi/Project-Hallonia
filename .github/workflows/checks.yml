@@ -41,6 +41,7 @@ jobs:
           python3 ai/evaluation/test_score.py
           python3 ai/evaluation/test_set.py
           python3 ai/evaluation/test_run_set.py
+          python3 ai/test_loop_tools.py
 
       - name: Platform notes, every tag well formed and every topic on both platforms
         run: python3 spikes/platform_notes.py spikes/body-paper/src spikes/body-paper/core/src spikes/body-neoforge/src > /dev/null

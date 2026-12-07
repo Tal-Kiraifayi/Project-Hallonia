@@ -22,6 +22,8 @@ import standin_endpoint  # noqa: E402  (the path line above has to come first)
 
 SNAPSHOT_ONE = {"companion": {"name": "Ranger", "state": "alive", "order": "follow"}, "owner": {"dead": False}}
 SNAPSHOT_TWO = {"companion": {"name": "Ranger", "state": "alive", "order": "hold"}, "owner": {"asleep": True}}
+# The tools file, read here on its own so the comparison does not go through the endpoint's reading of it.
+TOOLS_FILE_DATA = json.loads(Path(__file__).resolve().parents[1].joinpath("loop-tools.json").read_text(encoding="utf-8"))
 MADE_AT = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$")
 SHORT_WAIT = 1
 
@@ -200,6 +202,10 @@ class ToolListTest(EndpointTestCase):
     def test_the_four_tools_of_the_contract_are_listed(self):
         self.assertEqual(sorted(self.tools()), ["get_status", "give_order", "stop", "wait_for_event"])
 
+    def test_the_tools_are_listed_word_for_word_as_the_tools_file_has_them_in_its_order(self):
+        listed = self.endpoint().rpc("tools/list")["result"]["tools"]
+        self.assertEqual(listed, TOOLS_FILE_DATA["tools"])
+
     def test_give_order_takes_event_id_and_word_and_three_optional_inputs(self):
         schema = self.tools()["give_order"]["inputSchema"]
         self.assertEqual(sorted(schema["required"]), ["event_id", "word"])
@@ -332,12 +338,13 @@ class SessionEndTest(EndpointTestCase):
 
 
 class RecordTest(EndpointTestCase):
-    def test_the_first_line_names_the_run_its_start_the_set_version_and_the_model(self):
+    def test_the_first_line_names_the_run_its_start_the_set_version_the_tool_words_and_the_model(self):
         record = self.endpoint().record()
         self.assertTrue(record, "the record is empty")
         first = record[0]
-        self.assertEqual(sorted(first), ["model", "run", "set_version", "started"])
+        self.assertEqual(sorted(first), ["model", "run", "set_version", "started", "tools_version"])
         self.assertEqual((first["run"], first["set_version"]), ("t", 1))
+        self.assertEqual(first["tools_version"], TOOLS_FILE_DATA["version"])
         self.assertRegex(first["started"], MADE_AT)
 
     def test_without_a_model_the_first_line_holds_null(self):

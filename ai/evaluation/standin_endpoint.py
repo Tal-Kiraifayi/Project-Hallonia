@@ -11,6 +11,10 @@ loop"). Python 3 standard library only. It binds to 127.0.0.1 only, holds no sec
 --model names the model the run was started on; it goes into the record's first line, so score.py can group runs by
 it (null without it). It changes nothing else: the endpoint cannot see which model answers.
 
+The tools' names, descriptions and inputs are read from ai/loop-tools.json, the file the game's endpoint serves too,
+so the set is scored on the words the loop plays with. Its version goes into the record's first line as
+`tools_version`.
+
 The session ends when the AI waits again after the last case (--session-seconds 0), when that many seconds have
 passed since the first wait call and every case is out (above 0), or when the AI calls stop. The endpoint then shuts
 itself down and exits with status 0, so a recorded run can wrap it.
@@ -44,43 +48,23 @@ VERSION_RAISING_OUTCOMES = {"done", "started", "resumed"}
 SERVER_INFO = {"name": "hallonia", "version": "standin-1"}
 SESSION_ENDED = {"session_ended": True}
 
-NO_INPUT = {"type": "object", "properties": {}}
-TOOLS = [
-    {
-        "name": "wait_for_event",
-        "description": "Waits for the next event for the companion and returns it: {\"event\": {...}}. Returns "
-                       "{\"nothing_yet\": true, \"companion\": \"here\"} when the wait timer runs out, "
-                       "{\"session_ended\": true} when the session ends, {\"replaced\": true} when a newer wait "
-                       "call takes this one's place.",
-        "inputSchema": NO_INPUT,
-    },
-    {
-        "name": "give_order",
-        "description": "Gives the companion one order in answer to one event. Returns {\"outcome\", \"effects\", "
-                       "\"said_to_owner\", \"version\"}.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "event_id": {"type": "string", "description": "The event the order answers."},
-                "word": {"type": "string", "description": "One of follow, hold, gather, resume, NO_CHANGE."},
-                "kind": {"type": "string", "description": "For gather only: wood or crops."},
-                "count": {"type": "integer", "description": "For gather only: 1 to 256; 8 if left out."},
-                "model": {"type": "string", "description": "Optional, up to 64 characters: the model you are."},
-            },
-            "required": ["event_id", "word"],
-        },
-    },
-    {
-        "name": "get_status",
-        "description": "Returns the companion's snapshot now: {\"snapshot\": {...}}. Changes nothing.",
-        "inputSchema": NO_INPUT,
-    },
-    {
-        "name": "stop",
-        "description": "Ends the session: {\"stopped\": true}.",
-        "inputSchema": NO_INPUT,
-    },
-]
+# The tools' words: one file, read by the game's endpoint too, so the set is scored on the words the loop plays with.
+TOOLS_FILE = Path(__file__).resolve().parents[1] / "loop-tools.json"
+
+
+def read_tools(path):
+    """The tool file's version and its tools, as the endpoint lists them. Raises ValueError if it is malformed."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    version, tools = data.get("version"), data.get("tools")
+    if not (isinstance(version, int) and not isinstance(version, bool) and version >= 1):
+        raise ValueError("%s: 'version' must be a whole number from 1" % path)
+    if not isinstance(tools, list) or not all(isinstance(tool, dict) and set(tool) == {"name", "description", "inputSchema"}
+                                              for tool in tools):
+        raise ValueError("%s: 'tools' must be a list of objects with name, description and inputSchema" % path)
+    return version, tools
+
+
+TOOLS_VERSION, TOOLS = read_tools(TOOLS_FILE)
 
 
 # --- The set file -----------------------------------------------------------------------------------------------
@@ -205,7 +189,8 @@ class Session:
         self._first_wait_at = None
         self._open_wait = None
         self.ended_why = None
-        record.write({"run": run_label, "started": utc_now(), "set_version": the_set["version"], "model": model})
+        record.write({"run": run_label, "started": utc_now(), "set_version": the_set["version"],
+                      "tools_version": TOOLS_VERSION, "model": model})
 
     # The four tools.
 
