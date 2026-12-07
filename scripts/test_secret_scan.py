@@ -181,6 +181,11 @@ class FileEndingTest(ScanTestCase):
             with self.subTest(ending=ending):
                 self.assert_found_by_custom_rule(scan({"example" + ending: flag_line("--token", literal_value())}))
 
+    def test_a_script_file_ending_in_upper_case_is_found(self):
+        for ending in (".PS1", ".BAT", ".CMD"):
+            with self.subTest(ending=ending):
+                self.assert_found_by_custom_rule(scan({"EXAMPLE" + ending: flag_line("--token", literal_value())}))
+
     def test_a_text_or_markdown_file_is_not_found_by_the_custom_rule(self):
         for ending in (".txt", ".md"):
             with self.subTest(ending=ending):
