@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 /**
  * The MCP methods the endpoint answers, as JSON-RPC 2.0 on plain maps (loop contract, section 7; decision record 6):
@@ -27,13 +28,19 @@ public final class McpProtocol {
     private final List<Map<String, Object>> toolEntries;
     private final String serverVersion;
     private final JsonWriter json;
+    private final Consumer<String> log;
 
-    /** @param toolEntries the tool list's entries as {@link ToolEntries#served} gives them */
-    public McpProtocol(List<Tool> tools, List<Map<String, Object>> toolEntries, String serverVersion, JsonWriter json) {
+    /**
+     * @param toolEntries the tool list's entries as {@link ToolEntries#served} gives them
+     * @param log where a line goes for a call that failed (review F4); the core has no logger of its own
+     */
+    public McpProtocol(List<Tool> tools, List<Map<String, Object>> toolEntries, String serverVersion, JsonWriter json,
+                       Consumer<String> log) {
         tools.forEach(tool -> this.tools.put(tool.name(), tool));
         this.toolEntries = List.copyOf(toolEntries);
         this.serverVersion = serverVersion;
         this.json = json;
+        this.log = log;
     }
 
     /** The reply to one message, parsed from the request's body. */
@@ -53,8 +60,17 @@ public final class McpProtocol {
         try {
             return RpcReply.answer(answer(id, method, request.get("params")));
         } catch (RuntimeException failed) {
+            log.accept(LoopLines.callFailed(whatWasCalled(method, request.get("params")), failed.toString()));
             return RpcReply.answer(error(id, INTERNAL_ERROR, "Internal error"));
         }
+    }
+
+    /** The tool's name for a tool call, else the method's. */
+    private static String whatWasCalled(String method, Object params) {
+        if (params instanceof Map<?, ?> asked && asked.get("name") instanceof String tool) {
+            return tool;
+        }
+        return method;
     }
 
     /** A body that is not JSON. */

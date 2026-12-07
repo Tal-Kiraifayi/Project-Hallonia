@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import java.util.Optional;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -20,8 +21,8 @@ public final class SpikePlugin extends JavaPlugin {
     private static final String DEMO = "demo";
     private static final String CHECKS = "checks";
     private DemoMode demo;
-    /** The AI loop as started, or null when it is off or could not start. */
-    private AiLoop aiLoop;
+    /** What starting the AI loop left: the running loop, or none. */
+    private AiLoop.Started aiLoop = new AiLoop.Started(Optional.empty());
 
     @Override
     public void onEnable() {
@@ -41,12 +42,12 @@ public final class SpikePlugin extends JavaPlugin {
 
     /** The AI loop as the plugin started it, or null. The checks read its settings and its core here. */
     AiLoop aiLoop() {
-        return aiLoop;
+        return aiLoop.running().orElse(null);
     }
 
-    /** Every setting is read once, here, as the plugin starts. */
+    /** The one start of the loop: everything of it, its settings file read included, is in {@link AiLoop#start}. */
     private void startAiLoop() {
-        aiLoop = AiLoop.start(this, LoopSettingsFile.read(getConfig(), getLogger())).orElse(null);
+        aiLoop = AiLoop.start(this, getConfig());
     }
 
     private void startChecks() {
@@ -61,14 +62,12 @@ public final class SpikePlugin extends JavaPlugin {
         if (demo != null) {
             demo.removeAll();
         }
-        if (aiLoop != null) {
-            aiLoop.stop();
-        }
+        aiLoop.running().ifPresent(AiLoop::stop);
     }
 
     private void startDemo() {
         startAiLoop();
-        demo = new DemoMode(this, aiLoop == null ? LoopCompanions.NONE : aiLoop.companions());
+        demo = new DemoMode(this, aiLoop.companions());
         demo.start();
         getCommand("companion").setExecutor(demo.command());
         Bukkit.getPluginManager().registerEvents(new ShieldRule(demo::noteBlocked), this);

@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.logging.Logger;
+import org.bukkit.configuration.Configuration;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
@@ -38,28 +39,47 @@ final class AiLoop {
         this.listener = listener;
     }
 
-    /** The running loop, or empty when it is off or could not start; either way one line is in the server's log. */
-    static Optional<AiLoop> start(JavaPlugin plugin, LoopSettings settings) {
+    /**
+     * What a start of the loop left: the running loop, or none, and where the game tells it of companions (nowhere, with
+     * none).
+     */
+    record Started(Optional<AiLoop> running) {
+        LoopCompanions companions() {
+            return running.map(AiLoop::companions).orElse(LoopCompanions.NONE);
+        }
+    }
+
+    /**
+     * The one start of the loop, which the plugin's start-up calls and the checks call too (TPM ruling, 2026-12-06): reads
+     * the settings from the settings file, once; with the loop off, logs the off line; else reads the tool list and opens
+     * the listener. Nothing is thrown: when it cannot start, one line says why and the game runs on without it.
+     */
+    static Started start(JavaPlugin plugin, Configuration settingsFile) {
         Logger log = plugin.getLogger();
+        LoopSettings settings = LoopSettingsFile.read(settingsFile, log);
         EndpointStart start = EndpointStart.of(settings);
         if (!start.opens()) {
             start.offLine().ifPresent(log::info);
-            return Optional.empty();
+            return new Started(Optional.empty());
         }
+        try {
+            return new Started(Optional.of(open(plugin, settings, log)));
+        } catch (IOException | RuntimeException cannotStart) {
+            log.warning(LoopLines.notStarted(settings.port(), String.valueOf(cannotStart.getMessage())));
+            return new Started(Optional.empty());
+        }
+    }
+
+    private static AiLoop open(JavaPlugin plugin, LoopSettings settings, Logger log) throws IOException {
         PaperLoopGame game = new PaperLoopGame(plugin, settings);
         Loop loop = Loop.of(game, settings);
         game.tell(loop);
         List<Tool> tools = Tool.of(loop);
-        try {
-            List<Map<String, Object>> entries = ToolEntries.served(ToolListResource.read(plugin), tools);
-            McpProtocol protocol = new McpProtocol(tools, entries, plugin.getPluginMeta().getVersion(), new GsonJson());
-            LoopListener listener = LoopListener.open(new McpEndpoint(settings.port(), protocol));
-            log.info(LoopLines.listening(settings.port()));
-            return Optional.of(new AiLoop(settings, loop, game, listener));
-        } catch (IOException | IllegalArgumentException cannotStart) {
-            log.warning(LoopLines.notStarted(settings.port(), String.valueOf(cannotStart.getMessage())));
-            return Optional.empty();
-        }
+        List<Map<String, Object>> entries = ToolEntries.served(ToolListResource.read(plugin), tools);
+        McpProtocol protocol = new McpProtocol(tools, entries, plugin.getPluginMeta().getVersion(), new GsonJson(), log::warning);
+        LoopListener listener = LoopListener.open(new McpEndpoint(settings.port(), protocol));
+        log.info(LoopLines.listening(settings.port()));
+        return new AiLoop(settings, loop, game, listener);
     }
 
     /** The settings it started with. Checks read its port here, never from a constant. */
