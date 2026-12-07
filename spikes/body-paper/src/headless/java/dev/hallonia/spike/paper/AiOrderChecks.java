@@ -1141,7 +1141,11 @@ final class AiOrderChecks {
             expectEqual("done", held.get("outcome"), "the named player's order");
             expectEqual(DemoCompanion.Order.HOLD, onMain(() -> named.companion().order()), "the named player's companion");
             expectEqual(DemoCompanion.Order.FOLLOW, onMain(() -> other.companion().order()), "the other player's companion");
-            expect(call("get_status", Map.of()).get("snapshot") instanceof Map, "get_status gave no snapshot");
+            // The named player's companion is on hold, the other's on follow: the snapshot says whose it is.
+            Map<String, Object> status = call("get_status", Map.of());
+            expect(status.get("snapshot") instanceof Map<?, ?> snapshot && snapshot.get("companion") instanceof Map<?, ?> companion
+                    && "hold".equals(companion.get("order")), "get_status gave no snapshot of the named player's companion,"
+                    + " on hold: " + status);
             int from = heardCount(other);
             onMain(() -> other.type("ask", "come", "here"));
             expectEqual(List.of(A2_LINE), heardSince(other, from), "the other player's request");
