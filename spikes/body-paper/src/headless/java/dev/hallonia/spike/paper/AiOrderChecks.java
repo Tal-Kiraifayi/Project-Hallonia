@@ -2,8 +2,6 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.RequestList;
 import dev.hallonia.spike.core.loop.EventDetail;
-import dev.hallonia.spike.core.loop.Order;
-import dev.hallonia.spike.core.loop.OrderWord;
 import dev.hallonia.spike.core.loop.PersonText;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -57,6 +55,21 @@ final class AiOrderChecks {
      */
     private static final String BACKLOG_FULL = "Ranger already has 8 jobs waiting, so it will not take on another."
             + " /companion backlog lists them, /companion drop forgets them.";
+    /*
+     * The typed gather's lines, word for word as GatherCommand said them before S0.2.2 moved them to the entry point
+     * (its usage(), and the lines it built for wood and crops), with each check's own count filled in. Written out here,
+     * not read from the code that now says them.
+     */
+    /** The usage line for a bad argument. */
+    private static final String GATHER_USAGE_LINE = "/companion gather <wood|crops> [count]: a count from 1 to 256, 8 if you"
+            + " give none.";
+    /** {@code gather wood} with no count, so 8. */
+    private static final String WILL_GATHER_8_LOGS = "Ranger will gather 8 logs from trees within 16 blocks of you. It takes"
+            + " only a tree it can take whole, and replants it. /companion follow brings it back to you and sets the job aside"
+            + " until /companion resume.";
+    /** {@code gather crops 4}. */
+    private static final String WILL_HARVEST_4_PLANTS = "Ranger will harvest 4 ripe plants within 16 blocks of you. It plants"
+            + " each one again. /companion follow brings it back to you and sets the job aside until /companion resume.";
 
     private AiOrderChecks() {
     }
@@ -494,8 +507,7 @@ final class AiOrderChecks {
             scene.type("gather", "wood");
             expect(companion.isOnErrand(), "a typed gather while dead started no errand");
             List<String> lines = scene.heardSince(heard);
-            expect(lines.size() == 1 && lines.getFirst().startsWith(DemoCompanion.NAME + " will gather 8 logs"),
-                    "while dead the owner heard " + lines);
+            expectEqual(List.of(WILL_GATHER_8_LOGS), lines, "while dead the owner heard");
             expect(companion.body() == deadBody && deadBody.isDead(), "the orders were not all typed while it was dead");
             seen.add("hold, follow and gather wood typed at tick " + tick + ", heard " + lines);
             ordersTypedAt = tick;
@@ -701,15 +713,18 @@ final class AiOrderChecks {
 
         @Override
         void play() throws Exception {
-            same("gather", List.of("gather", "crops", "4"), "started", List.of("job_set_aside"), "kind", "crops", "count", 4L);
+            List<String> gatherLines =
+                    same("gather", List.of("gather", "crops", "4"), "started", List.of("job_set_aside"), "kind", "crops", "count", 4L);
+            expectEqual(WILL_HARVEST_4_PLANTS, gatherLines.isEmpty() ? "no line" : gatherLines.getLast(), "gather crops 4 last line");
             same("hold", List.of("hold"), "done", List.of("job_set_aside"));
             same("resume", List.of("resume"), "resumed", List.of());
             same("follow", List.of("follow"), "done", List.of("job_set_aside"));
             expectEqual(List.of(), onMain(() -> List.copyOf(byAi.player.heardOffTheMainThread())), "lines told off the main thread");
         }
 
-        private void same(String word, List<String> typedWords, String outcome, List<String> effects, Object... arguments)
-                throws Exception {
+        /** Returns the lines the typed order told its owner. */
+        private List<String> same(String word, List<String> typedWords, String outcome, List<String> effects,
+                                  Object... arguments) throws Exception {
             int typedFrom = heardCount(typed);
             onMain(() -> typed.type(typedWords.toArray(String[]::new)));
             List<String> typedLines = heardSince(typed, typedFrom);
@@ -724,6 +739,7 @@ final class AiOrderChecks {
             expectEqual(onMain(() -> state(typed)), onMain(() -> state(byAi)), word + " state, the AI's against the typed");
             seen.add(word + ": " + answer.get("outcome") + " " + answer.get("effects") + ", " + aiLines.size() + " lines, state "
                     + onMain(() -> state(byAi)));
+            return typedLines;
         }
 
         private static String state(TypedScene scene) {
@@ -813,8 +829,7 @@ final class AiOrderChecks {
             });
             step("gather", "starts_after_unit", List.of(), List.of(
                     DemoCompanion.NAME + " will finish the test tree first, then gather wood.",
-                    CompanionOrders.willGatherLine(new Order(
-                            OrderWord.GATHER, Order.Kind.WOOD, 8))),
+                    WILL_GATHER_8_LOGS),
                     "kind", "wood");
             step("gather", "starts_after_unit", List.of("waiting_errand_set_aside"), null, "kind", "crops", "count", 2L);
             onMain(() -> {
@@ -904,7 +919,7 @@ final class AiOrderChecks {
             expectEqual(DemoCompanion.Order.HOLD, onMain(() -> owner.companion().order()), "order after a second order");
             from = heardCount(owner);
             onMain(() -> owner.type("gather", "wood", "0"));
-            expectEqual(List.of(CompanionOrders.gatherUsageLine()), heardSince(owner, from), "lines for the same bad argument typed");
+            expectEqual(List.of(GATHER_USAGE_LINE), heardSince(owner, from), "lines for the same bad argument typed");
             seen.add("typed gather wood 0 got the usage line");
         }
 
