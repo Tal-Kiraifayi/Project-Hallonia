@@ -35,6 +35,16 @@ class GsonJsonTest {
         assertEquals("{\"id\":9223372036854775809}", json.write(json.parse("{\"id\":9223372036854775809}")));
     }
 
+    /**
+     * RFC 8259, section 6, leaves the range of numbers to the reader; a double cannot hold 1e999, and the writer refuses
+     * an infinite one. So such a number is not JSON the endpoint can take, and reading it fails as unreadable text does.
+     */
+    @Test
+    void aNumberBeyondADoubleIsNotJson() {
+        assertThrows(JsonParseException.class, () -> json.parse("{\"jsonrpc\":\"2.0\",\"id\":1e999,\"method\":\"ping\"}"));
+        assertThrows(JsonParseException.class, () -> json.parse("{\"id\":-1e999}"));
+    }
+
     @Test
     void anIdWithAFractionStillWorks() {
         assertEquals("{\"id\":1.5}", json.write(json.parse("{\"id\":1.5}")));

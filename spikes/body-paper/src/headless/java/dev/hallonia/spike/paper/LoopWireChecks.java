@@ -6,6 +6,7 @@ import com.google.gson.JsonParser;
 import dev.hallonia.spike.core.loop.EventDetail;
 import dev.hallonia.spike.core.loop.PersonText;
 import dev.hallonia.spike.core.loop.QueueChange;
+import dev.hallonia.spike.core.loop.Snapshot;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -236,6 +237,8 @@ final class LoopWireChecks {
         private static final int FOLLOWING_SNAPSHOT_AT = 45;
         private static final int OTHER_WORLD_AT = 50;
         private static final int OTHER_WORLD_SNAPSHOT_AT = 52;
+        private static final int OWNER_BACK_AT = 55;
+        private static final int DEAD_SNAPSHOT_AT = 57;
         private final List<String> wrong = new ArrayList<>();
         private final List<String> seen = new ArrayList<>();
         private LoopChecks.StandInCompanion standIn;
@@ -249,8 +252,8 @@ final class LoopWireChecks {
         @Override
         public String claim() {
             return "The snapshot's held is the item in the companion's hand, it has no walking while the companion walks to "
-                    + "work and following while it walks after its owner, and a waiting job has no distance once its owner "
-                    + "is in another world";
+                    + "work and following while it walks after its owner, a waiting job has no distance once its owner is in "
+                    + "another world, and while dead its hunger reads as with no body and its owner has no distance";
         }
 
         @Override
@@ -309,10 +312,32 @@ final class LoopWireChecks {
                 seen.add("owner in another world: waiting " + read.get("waiting_jobs"));
                 expect(!firstWaitingJob(read).containsKey("blocks_from_owner"),
                         "a distance to the waiting job with its owner in another world: " + read.get("waiting_jobs"));
-                return end(wrong.isEmpty() ? Outcome.pass(String.join("; ", seen))
-                        : Outcome.fail("wrong: " + wrong + " / " + String.join("; ", seen)));
+            } else if (tick == OWNER_BACK_AT) {
+                standIn.owner().moveTo(arena.at(ScriptedCompanionCheck.OWNER_DX, 0, Arena.FACING_PLUS_X));
+            } else if (tick == DEAD_SNAPSHOT_AT) {
+                return deadSnapshot();
             }
             return null;
+        }
+
+        /**
+         * Killed, in its 5-second return: no body ticks, so its hunger reads as with no body at all (steady at this food
+         * level), and there is no distance from a body that is not standing anywhere (contract, section 2: {@code at} only
+         * while alive). The check kills it directly, with its owner back in its world.
+         */
+        @SuppressWarnings("unchecked")
+        private Outcome deadSnapshot() {
+            standIn.companion().body().setHealth(0.0);
+            Snapshot snapshot = CompanionSnapshot.of(standIn.companion(), standIn.owner());
+            Map<String, Object> read = (Map<String, Object>) snapshot.toMap().get("companion");
+            Map<String, Object> owner = (Map<String, Object>) snapshot.toMap().get("owner");
+            seen.add("dead: state " + read.get("state") + ", hunger_state " + read.get("hunger_state") + ", owner "
+                    + owner.keySet());
+            expect("dead".equals(read.get("state")), "state " + read.get("state") + " after it was killed");
+            expect("steady".equals(read.get("hunger_state")), "hunger_state " + read.get("hunger_state") + " while dead");
+            expect(!owner.containsKey("blocks_away"), "owner.blocks_away " + owner.get("blocks_away") + " while dead");
+            return end(wrong.isEmpty() ? Outcome.pass(String.join("; ", seen))
+                    : Outcome.fail("wrong: " + wrong + " / " + String.join("; ", seen)));
         }
 
         @Override
