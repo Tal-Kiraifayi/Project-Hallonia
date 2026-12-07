@@ -1016,7 +1016,9 @@ final class DemoChecks {
                     "after kit it does not hold its sword");
             for (String word : List.of("backlog", "resume", "drop")) {
                 run(word);
-                expect(lastHeard().equals(TriageLines.NOTHING_WAITS), word + " with nothing waiting answered " + lastHeard());
+                // The loop contract's section 3, outcome nothing_waiting, word for word.
+                expect(lastHeard().equals("Nothing waits: Ranger has no jobs set aside."),
+                        word + " with nothing waiting answered " + lastHeard());
             }
             player.asPlayer().setOp(false);
             run("mob", "zombie");

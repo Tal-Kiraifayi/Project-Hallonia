@@ -49,6 +49,14 @@ final class AiOrderChecks {
     private static final String SECOND_NAME = "stand-in-two";
     private static final String A2_LINE = "No AI is attached to Ranger.";
     private static final String N_LINE = "Ranger heard you and carries on as before.";
+    /** The loop contract's section 3, outcome {@code nothing_waiting}, word for word. */
+    private static final String NOTHING_WAITS = "Nothing waits: Ranger has no jobs set aside.";
+    /**
+     * The loop contract's section 3, outcome {@code refused_backlog_full}: its words, given in full under the effect
+     * {@code waiting_errand_dropped}, which has the same line.
+     */
+    private static final String BACKLOG_FULL = "Ranger already has 8 jobs waiting, so it will not take on another."
+            + " /companion backlog lists them, /companion drop forgets them.";
 
     private AiOrderChecks() {
     }
@@ -719,7 +727,7 @@ final class AiOrderChecks {
         @Override
         void play() throws Exception {
             DemoCompanion companion = onMain(() -> owner.companion());
-            step("resume", "nothing_waiting", List.of(), List.of(TriageLines.NOTHING_WAITS));
+            step("resume", "nothing_waiting", List.of(), List.of(NOTHING_WAITS));
             onMain(() -> {
                 companion.start(new LoopChecks.Chores("chores x"));
                 companion.order(DemoCompanion.Order.FOLLOW);
@@ -732,7 +740,7 @@ final class AiOrderChecks {
                 }
             });
             expectEqual(8, onMain(companion::waitingJobs), "waiting jobs before the full-backlog steps");
-            step("gather", "refused_backlog_full", List.of(), List.of(TriageLines.backlogFull()), "kind", "wood");
+            step("gather", "refused_backlog_full", List.of(), List.of(BACKLOG_FULL), "kind", "wood");
             step("follow", "done", List.of("job_stopped"), null);
             onMain(() -> {
                 companion.dropBacklog();
