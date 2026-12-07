@@ -84,5 +84,15 @@ jobs:
       - name: Secret scan rules, their tests
         run: python3 scripts/test_secret_scan.py
 
-      - name: Secret scan of the full history of the checked-out ref, output redacted
-        run: gitleaks git --config .gitleaks.toml --redact --no-banner --verbose --ignore-gitleaks-allow .
+      # A finding is shown as its rule, file, line and commit and nothing else: not the value, not the commit's author.
+      - name: Secret scan of the full history of the checked-out ref
+        run: |
+          set -euo pipefail
+          findings="$RUNNER_TEMP/secret-scan-findings.json"
+          status=0
+          gitleaks git --config .gitleaks.toml --redact --no-banner --ignore-gitleaks-allow \
+            --report-format json --report-path "$findings" . || status=$?
+          if [ -s "$findings" ]; then
+            jq -r '.[] | "\(.RuleID)  \(.File):\(.StartLine)  commit \(.Commit)"' "$findings"
+          fi
+          exit "$status"
