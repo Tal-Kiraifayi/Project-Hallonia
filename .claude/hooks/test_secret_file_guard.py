@@ -122,7 +122,7 @@ def rows_that_match_by_ending():
 
 
 class BareEndingTest(GuardTestCase):
-    """An ending alone, with no file name before its dot, names no file; a name before the ending still does."""
+    """An ending standing bare, with no file name before its dot, names no file; a name or a folder before it does."""
 
     def test_a_word_that_is_only_an_ending_is_allowed(self):
         for row in rows_that_match_by_ending():
@@ -133,6 +133,17 @@ class BareEndingTest(GuardTestCase):
     def test_a_bare_field_reference_after_an_opening_parenthesis_in_a_quoted_filter_is_allowed(self):
         field = "." + "key"
         self.assertAllowed("jq '" + f"to_entries | map({field})" + "' entries.json")
+
+    # The same endings standing bare are allowed: test_a_word_that_is_only_an_ending_is_allowed.
+    def test_an_ending_alone_behind_a_forward_slash_is_refused(self):
+        for row in rows_that_match_by_ending():
+            with self.subTest(row=row.number):
+                self.assertRefusedByRow(f"cat keys/{row.suffixes[0]}", row.number)
+
+    def test_an_ending_alone_behind_a_backslash_is_refused(self):
+        for row in rows_that_match_by_ending():
+            with self.subTest(row=row.number):
+                self.assertRefusedByRow(f"type keys\\{row.suffixes[0]}", row.number)
 
     def test_a_one_letter_name_before_an_ending_is_refused(self):
         for row in rows_that_match_by_ending():
