@@ -2,7 +2,6 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.loop.OrderWord;
 import dev.hallonia.spike.core.loop.OwnerLine;
-import dev.hallonia.spike.core.loop.TypedWords;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
 import java.util.List;
 import java.util.Locale;
@@ -130,12 +129,11 @@ final class CompanionCommand implements TabExecutor {
 
     /**
      * A typed word that changes what the companion does raises its version when taken on, as {@link TypedWords} says for
-     * each (contract, section 6; Proposed); so it drops a queued request (N11) only then.
+     * each (contract, section 6; Proposed); so it drops a queued request (N11) only then. The request screen's orders go by
+     * the same rule ({@link LoopCompanions#ownerOrdered}).
      */
     private void noteTypedOrder(Player player, String word, boolean takenOn) {
-        if (takenOn && TypedWords.raiseTheVersion(word)) {
-            loop.typedOrderApplied(player.getUniqueId());
-        }
+        loop.ownerOrdered(player.getUniqueId(), word, takenOn);
     }
 
     /**

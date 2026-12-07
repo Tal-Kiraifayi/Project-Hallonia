@@ -1,9 +1,11 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.RequestList;
 import dev.hallonia.spike.core.loop.EventDetail;
 import dev.hallonia.spike.core.loop.Order;
 import dev.hallonia.spike.core.loop.OrderWord;
 import dev.hallonia.spike.core.loop.PersonText;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -19,11 +21,14 @@ import java.util.function.BooleanSupplier;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Mannequin;
+import org.bukkit.event.inventory.TradeSelectEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.inventory.view.MerchantView;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
@@ -63,7 +68,8 @@ final class AiOrderChecks {
                 new OwnerSettingNamesOne(),
                 new NoChangeAnswers(),
                 new TypedOrderDropsRequestAndStalesAiOrder(),
-                new TypedWordThatComesToNothingKeepsRequest());
+                new TypedWordThatComesToNothingKeepsRequest(),
+                new RequestScreenOrderAsTyped());
     }
 
     // ---- the harness ----
@@ -1189,6 +1195,90 @@ final class AiOrderChecks {
             expectEqual(2L, after.get("version"), "the version after the drop and the come that were taken on");
             seen.add("drop, resume, gather wood 0 and come with no ground left the request at version 0; a drop that forgot "
                     + "a job and a come that brought it dropped requests, version now " + after.get("version"));
+        }
+
+        private int queued() throws Exception {
+            return onMain(() -> own.loop().loop().queued(owner.key()).size());
+        }
+    }
+
+    // ---- the request screen: an order given there counts as the typed word it stands for ----
+
+    /**
+     * A craft chosen on the request screen is the typed {@code craft} it stands for (loop contract, section 6, "Versions";
+     * N11): taken on, it raises the version and drops a queued request, as the same word typed does. The screen is opened
+     * by the typed {@code /companion trade}; the line is chosen by handing the demo's own request-screen listener the event
+     * the game raises when a player picks a line, with a stand-in for the screen. The logs in the pack are stand-ins put
+     * there directly. The companion is not ticked, so the errands stay in hand.
+     */
+    private static final class RequestScreenOrderAsTyped extends AiPlayCheck {
+        private TypedScene owner;
+
+        @Override
+        public String id() {
+            return "loop_request_screen_order_as_typed";
+        }
+
+        @Override
+        public String claim() {
+            return "A craft chosen on the request screen is taken on, raises the version by one and drops a queued request, as "
+                    + "the same craft typed does";
+        }
+
+        @Override
+        void setUp(Arena arena) {
+            owner = TypedScene.joined(arena, own.demo, StandInPlayer.NAME);
+            PackStore.of(owner.companion().pack()).add(Material.OAK_LOG, 2);
+        }
+
+        @Override
+        void play() throws Exception {
+            call("wait_for_event", Map.of());
+            onMain(() -> owner.type("ask", "fetch", "wood"));
+            expectEqual(1, queued(), "requests queued before the screen's order");
+            boolean chosen = onMain(this::chooseACraftOnTheScreen);
+            expect(chosen, "the screen took no line: no craft from the pack alone was on it");
+            expect(onMain(() -> owner.companion().isOnErrand()), "the screen's craft was not taken on");
+            expectEqual(0, queued(), "requests queued after the screen's order");
+            Map<String, Object> afterScreen = askedWhileWaiting(owner, "fetch", "wood");
+            expectEqual(1L, afterScreen.get("version"), "the version after the screen's order");
+            onMain(() -> owner.type("ask", "fetch", "wood"));
+            onMain(() -> owner.type("craft", "oak_planks"));
+            expectEqual(0, queued(), "requests queued after the same craft typed");
+            Map<String, Object> afterTyped = askedWhileWaiting(owner, "fetch", "wood");
+            expectEqual(2L, afterTyped.get("version"), "the version after the same craft typed");
+            seen.add("the screen's craft: request dropped, version " + afterScreen.get("version") + "; the same craft typed: "
+                    + "request dropped, version " + afterTyped.get("version"));
+        }
+
+        /** {@code /companion trade}, then the first line the pack can fill alone with a craft, picked as a player picks it. */
+        private boolean chooseACraftOnTheScreen() {
+            owner.type("trade");
+            DemoCompanion companion = owner.companion();
+            List<RequestList.Offer> offers = RequestMenu.of(companion.pack(),
+                    Items.stockOf(owner.player.asPlayer().getInventory().getStorageContents()), RecipeBook.ofServer()).offers();
+            for (int line = 0; line < offers.size(); line++) {
+                if (!offers.get(line).needsOwnersItems() && !offers.get(line).smelted()) {
+                    TradeSelectEvent picked = new TradeSelectEvent(screenOf(owner.player), line);
+                    own.demo.requests().onLineChosen(picked);
+                    seen.add("picked line " + line + ", " + offers.get(line).makes());
+                    return picked.isCancelled();
+                }
+            }
+            return false;
+        }
+
+        /** A stand-in for the open trade screen: it answers only whose it is, as the listener asks nothing else. */
+        private static MerchantView screenOf(StandInPlayer player) {
+            return (MerchantView) Proxy.newProxyInstance(MerchantView.class.getClassLoader(), new Class<?>[] {MerchantView.class},
+                    (proxy, method, args) -> switch (method.getName()) {
+                        case "getPlayer" -> player.asPlayer();
+                        case "equals" -> proxy == args[0];
+                        case "hashCode" -> System.identityHashCode(proxy);
+                        case "toString" -> "a stand-in trade screen";
+                        default -> method.getReturnType() == boolean.class ? Boolean.FALSE
+                                : method.getReturnType() == int.class ? Integer.valueOf(0) : null;
+                    });
         }
 
         private int queued() throws Exception {
