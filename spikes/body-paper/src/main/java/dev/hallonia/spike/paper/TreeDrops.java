@@ -1,8 +1,11 @@
 package dev.hallonia.spike.paper;
 
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.bukkit.Location;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Item;
@@ -12,7 +15,8 @@ import org.bukkit.inventory.ItemStack;
  * Fetching what fell at a tree: the logs before anything else, then the nearest. The companion walks over a
  * drop to pick it up. A drop that came to rest on a leaf is brought down the way a leaf in its path is: it
  * breaks the leaf under it. It keeps at one drop until it has it or gives it up: a drop it has made no headway
- * towards for 4 seconds is left, that one drop only. It waits for what is still falling.
+ * towards for 4 seconds is left, that one drop only. It waits for what is still falling, up to 2 seconds at a
+ * time; a drop still in the air above walking height after that is left as one it could not get to.
  */
 final class TreeDrops {
     private static final double PICKUP_DISTANCE = 0.5;
@@ -21,7 +25,8 @@ final class TreeDrops {
     /** For each drop on its own, not for all that fell together as in {@link HarvestCrops}. */
     private static final int COLLECT_BUDGET = 80;
     private static final double FALL_HEIGHT = 12.0;
-    private static final int FALL_BUDGET = 40;
+    /** How many ticks in a row it waits for what is still falling: 2 seconds. Hallonia's own number. */
+    static final int FALL_BUDGET = 40;
     private static final double RESTING_ON = 0.1;
 
     private final NearbyDrops drops = new NearbyDrops(COLLECT_RADIUS);
@@ -54,24 +59,76 @@ final class TreeDrops {
                 .toList();
     }
 
-    /** Room for the next log on top of the logs already lying at the tree, which it has yet to pick up. */
+    /**
+     * Room for the next log on top of the logs at the tree that it has yet to pick up: those lying there, and those
+     * still falling, which count until they land. Where the falling ones would leave no room, it waits for them to
+     * land ({@link #waitForFalling}) and asks again: one that lands out of its reach and is given up no longer counts.
+     * So no log is started on room a falling drop may take, and no drop it will never carry stops it.
+     *
+     * <p>A log that has come to rest on a leaf above walking height is neither lying nor falling, so it is not
+     * counted here until it is fetched, as before falling drops were counted.
+     */
     boolean hasRoomForOneMoreLog(Worker worker, Tree tree, List<Item> lying) {
-        int logsLying = lying.stream()
+        Set<UUID> counted = lying.stream().map(Item::getUniqueId).collect(Collectors.toSet());
+        List<Item> stillFalling = falling(worker, tree).stream()
+                .filter(item -> !counted.contains(item.getUniqueId()))
+                .toList();
+        return Pickup.hasRoomFor(worker.pack(), tree.trunk(), logsAmong(tree, lying) + logsAmong(tree, stillFalling) + 1);
+    }
+
+    private static int logsAmong(Tree tree, Collection<Item> items) {
+        return items.stream()
                 .map(Item::getItemStack)
                 .filter(item -> item.getType() == tree.trunk())
                 .mapToInt(ItemStack::getAmount)
                 .sum();
-        return Pickup.hasRoomFor(worker.pack(), tree.trunk(), logsLying + 1);
     }
 
-    /** True while something that dropped is still on its way down and it has not waited too long for it. */
+    /**
+     * True while something that dropped is still on its way down and it has waited less than {@link #FALL_BUDGET}
+     * ticks for it. When the wait runs out, a drop still in the air above walking height is one it cannot get to: it
+     * gives it up, says so, and returns true once more, so that the next choice, the room for a log among them, is
+     * made without it. A drop still falling at walking height is left to the fetching. The wait starts again once
+     * nothing is falling.
+     */
     boolean waitForFalling(Worker worker, Tree tree) {
-        return dropsAreFalling(worker, tree) && waitedForDrops++ < FALL_BUDGET;
+        Collection<Item> falling = falling(worker, tree);
+        if (falling.isEmpty()) {
+            waitedForDrops = 0;
+            return false;
+        }
+        if (waitedForDrops++ < FALL_BUDGET) {
+            return true;
+        }
+        Set<UUID> walkable = drops.walkableNear(worker, tree.standPoint()).stream()
+                .map(Item::getUniqueId)
+                .collect(Collectors.toSet());
+        List<Item> outOfReach = falling.stream().filter(item -> !walkable.contains(item.getUniqueId())).toList();
+        if (outOfReach.isEmpty()) {
+            return false;
+        }
+        outOfReach.forEach(drop -> giveUpOn(worker, drop));
+        waitedForDrops = 0;
+        return true;
     }
 
     /** True if something lies at walking height, or rests on a leaf it can break from here. */
     boolean anyToFetch(Worker worker, Tree tree, List<Item> lying) {
         return !lying.isEmpty() || perchInReach(worker, tree) != null;
+    }
+
+    /**
+     * True if a log lies at walking height at the tree, one it has not given up on, and the pack has no room for it:
+     * fetching it is the next thing to do, and it cannot be done.
+     *
+     * <p>A log of any wood counts, not only this tree's: the errand fetches whatever lies in reach when it has room
+     * ({@link #lyingAround}), so it would fetch that log too. A stray log of another wood that it has no room for
+     * therefore ends the tree as pack full, on purpose.
+     */
+    boolean logLyingWithoutRoom(Worker worker, Tree tree) {
+        return drops.walkableNear(worker, tree.standPoint()).stream()
+                .map(item -> item.getItemStack().getType())
+                .anyMatch(kind -> Tree.isTrunk(kind) && !Pickup.hasRoomFor(worker.pack(), kind, 1));
     }
 
     /** One tick of fetching. Returns false once nothing is left to fetch or wait for. */
@@ -139,10 +196,11 @@ final class TreeDrops {
                 .orElse(null);
     }
 
-    /** True while something that dropped near the trunk is still on its way down. */
-    private boolean dropsAreFalling(Worker worker, Tree tree) {
+    /** What dropped near the trunk, that it has not given up on, and that is still on its way down. */
+    private Collection<Item> falling(Worker worker, Tree tree) {
         double floor = tree.standPoint().getY() - Pickup.LYING_BELOW;
-        return !worker.body().getWorld().getNearbyEntitiesByType(Item.class, tree.standPoint(), drops.radius(), FALL_HEIGHT,
-                item -> Pickup.isFree(item, worker.owner()) && !item.isOnGround() && item.getLocation().getY() >= floor).isEmpty();
+        return worker.body().getWorld().getNearbyEntitiesByType(Item.class, tree.standPoint(), drops.radius(), FALL_HEIGHT,
+                item -> Pickup.isFree(item, worker.owner()) && !drops.isGivenUp(item) && !item.isOnGround()
+                        && item.getLocation().getY() >= floor);
     }
 }
