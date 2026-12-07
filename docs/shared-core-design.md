@@ -79,11 +79,13 @@ That design is written when F0.4 is taken up, and reviewed before it reaches the
 
 ## 5. Open points for the owner
 
-| # | Open point | Proposed | What it changes |
-|---|---|---|---|
-| SC1 | Is the core kept as the product's core, or thrown away with the spikes? | Kept: the top-level core is the product's core from then on | The Epic 0 design says spike code is thrown away and lists what carries forward; the core is not on that list. This adds it. The spikes' adapters stay spike code |
-| SC2 | The ports in plain types: now, from the Paper side alone, or with the NeoForge body? | With the NeoForge body (section 3) | "Abstract correctly" can be read as "now". Now means designing a position and a body from one platform and redoing them when the second arrives |
-| SC3 | Which comes first for the one builder: the AI loop's game-side stories (F0.2), or the NeoForge body with the shared core (F0.4)? | The AI loop first | The Epic 0 design orders features by risk, evidence first for what has none, and the loop has none. The cost: the shared core is fixed after the loop's stories, not before. The other order is possible: the two features do not depend on each other |
+What keeps the space open for NeoForge meanwhile, feature by feature, is in [NeoForge: postponed features and their seams](neoforge-postponed-features.md), written at the owner's word.
+
+| # | Open point | Proposed | What it changes | Status |
+|---|---|---|---|---|
+| SC1 | Is the core kept as the product's core, or thrown away with the spikes? | Kept: the top-level core is the product's core from then on | The Epic 0 design says spike code is thrown away and lists what carries forward; the core is not on that list. This adds it. The spikes' adapters stay spike code | **Confirmed**, owner, 2026-12-06: "8# yes", to the three open points of this file as they then stood |
+| SC2 | The ports in plain types: now, from the Paper side alone, or with the NeoForge body? | With the NeoForge body (section 3) | "Abstract correctly" can be read as "now". Now means designing a position and a body from one platform and redoing them when the second arrives | **Confirmed**, owner, 2026-12-06: "8# yes" |
+| SC3 | Which comes first for the one builder: the AI loop's game-side stories (F0.2), or the NeoForge body with the shared core (F0.4)? | The AI loop first | The Epic 0 design orders features by risk, evidence first for what has none, and the loop has none. The cost: the shared core is fixed after the loop's stories, not before. The other order is possible: the two features do not depend on each other | **Open.** The owner's "8# yes" answered an earlier form of this point: a restructure of the core ahead of the loop's stories. This file no longer proposes that restructure, so the answer does not carry over |
 
 This file no longer proposes a restructure ahead of both. An earlier draft did; the review showed it would have moved folders without a proof that could fail.
 
