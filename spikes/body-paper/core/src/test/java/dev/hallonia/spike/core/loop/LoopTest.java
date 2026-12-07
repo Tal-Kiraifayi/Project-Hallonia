@@ -289,6 +289,29 @@ class LoopTest {
         assertEquals(3, FakeGame.foodOf(event), "not refreshed through the hand-off");
     }
 
+    /**
+     * Review thread T2: each refresh is made stale by a version rise before it lands, over and over. No new hand-off is
+     * started once the wait timer has run out: the call ends by its timer, with server_busy and the event still first.
+     */
+    @Test
+    void repeatedVersionRisesDuringOneWaitEndTheCallByItsTimer() throws Exception {
+        companionHere(KEY);
+        request(KEY, "made stale again and again");
+        loop.aiOrderRaisedVersion(KEY);
+        game.afterEveryHandOff = () -> loop.aiOrderRaisedVersion(KEY);
+        long started = System.nanoTime();
+        Future<Map<String, Object>> call = calls.submit(loop::waitForEvent);
+        try {
+            assertEquals(Map.of("refused", "server_busy"), call.get(3, TimeUnit.SECONDS));
+        } finally {
+            game.afterEveryHandOff = null;
+        }
+        long tookMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
+        assertTrue(tookMillis < WAIT.toMillis() + HAND_OFF.toMillis() + 500,
+                "the call took " + tookMillis + " ms, past its timer and one hand-off");
+        assertEquals(1, loop.queued(KEY).size(), "the event did not stay first in the queue");
+    }
+
     @Test
     void anEventNotMarkedForRefreshIsDeliveredWithNoHandOff() {
         companionHere(KEY);

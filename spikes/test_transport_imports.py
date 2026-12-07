@@ -70,6 +70,23 @@ class FindingsTest(FolderTest):
         self.write('Bad.java', 'import org.bukkit.A;\nimport org.bukkit.B;\n')
         self.assertEqual(len(transport_imports.findings(self.folder)), 2)
 
+    def test_spaces_around_the_dot_fail(self):
+        """Review thread T16: Java allows whitespace between a name's parts; the name is the same."""
+        path = self.write('Bad.java', 'package x;\n\nimport org . bukkit.Bukkit;\n')
+        result = run(self.folder)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(f'{path}:3:', result.stdout)
+
+    def test_a_name_split_across_lines_fails_naming_its_first_line(self):
+        path = self.write('Bad.java', 'package x;\n\nimport net.\n    kyori.adventure.text.Component;\n')
+        result = run(self.folder)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(f'{path}:3:', result.stdout)
+
+    def test_a_comment_between_the_parts_fails(self):
+        self.write('Bad.java', 'import io/* a comment */.papermc.paper.Thing;\n')
+        self.assertEqual(run(self.folder).returncode, 1)
+
     def test_a_name_that_only_starts_like_one_is_not_a_finding(self):
         self.write('Clean.java', 'import org.bukkitish.Thing;\nimport net.kyorix.Other;\nimport com.io.papermcs.X;\n')
         self.assertEqual(run(self.folder).returncode, 0)

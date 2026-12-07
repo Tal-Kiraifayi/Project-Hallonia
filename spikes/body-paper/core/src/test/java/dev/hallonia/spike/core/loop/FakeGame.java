@@ -36,6 +36,8 @@ final class FakeGame implements LoopGame {
     final Set<String> endedKeys = ConcurrentHashMap.newKeySet();
     /** When set, the one thread main-thread work runs on. */
     volatile ExecutorService mainThread;
+    /** What the game does just after each piece of work handed over is done, for as long as it is set. */
+    volatile Runnable afterEveryHandOff;
     /** What the main thread does once, before the next piece of work handed to it. */
     final AtomicReference<Runnable> onTheMainThreadFirst = new AtomicReference<>();
     /** True: handing work over fails, as the scheduler does once the plugin is disabled. */
@@ -92,6 +94,10 @@ final class FakeGame implements LoopGame {
         }
         FutureTask<T> task = new FutureTask<>(work);
         task.run();
+        Runnable after = afterEveryHandOff;
+        if (after != null) {
+            after.run();
+        }
         return task;
     }
 

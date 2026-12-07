@@ -26,7 +26,11 @@ import java.util.function.Supplier;
  * needs that thread for {@code get_status}.
  */
 final class LoopHttp {
-    record Answer(int status, Map<String, String> headers, String body) {
+    /** @param millis how long the call took, from just before it was sent to its answer read */
+    record Answer(int status, Map<String, String> headers, String body, long millis) {
+        Answer timed(long startedNanos) {
+            return new Answer(status, headers, body, (System.nanoTime() - startedNanos) / 1_000_000L);
+        }
     }
 
     /** One request. {@code origin} is null for none. With {@code sendBody} false only the headers are sent. */
@@ -69,6 +73,11 @@ final class LoopHttp {
 
     /** On the caller's thread: only ever from a background thread. */
     static Answer sendNow(int port, Request request) {
+        long started = System.nanoTime();
+        return exchange(port, request).timed(started);
+    }
+
+    private static Answer exchange(int port, Request request) {
         try (Socket socket = new Socket()) {
             socket.connect(new InetSocketAddress(address("127.0.0.1"), port), CONNECT_LIMIT_MILLIS);
             socket.setSoTimeout(READ_LIMIT_MILLIS);
@@ -90,7 +99,7 @@ final class LoopHttp {
             out.flush();
             return read(new BufferedInputStream(socket.getInputStream()));
         } catch (IOException failed) {
-            return new Answer(-1, Map.of(), failed.toString());
+            return new Answer(-1, Map.of(), failed.toString(), 0L);
         }
     }
 
@@ -104,7 +113,7 @@ final class LoopHttp {
         }
         String length = headers.get("content-length");
         byte[] body = length != null ? in.readNBytes(Integer.parseInt(length)) : in.readAllBytes();
-        return new Answer(status, headers, new String(body, StandardCharsets.UTF_8));
+        return new Answer(status, headers, new String(body, StandardCharsets.UTF_8), 0L);
     }
 
     private static String line(InputStream in) throws IOException {
