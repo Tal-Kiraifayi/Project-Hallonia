@@ -315,9 +315,11 @@ final class DemoCompanion {
         if (body != null && wasUnloaded(body)) {
             lostWithItsChunk();
         }
-        tellIfTooFarAway();
         if (body == null) {
             spawnBody();
+        }
+        tellIfTooFarAway();
+        if (body == null) {
             return;
         }
         if (body.isDead()) {

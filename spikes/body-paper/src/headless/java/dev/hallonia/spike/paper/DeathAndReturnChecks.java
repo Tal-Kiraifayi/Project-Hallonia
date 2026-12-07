@@ -41,7 +41,8 @@ final class DeathAndReturnChecks {
                 new ComeInTheTickOfDeath(),
                 new TooFarAwayAfterTenSeconds(false),
                 new TooFarAwayAfterTenSeconds(true),
-                new ComeBeforeTenSeconds());
+                new ComeBeforeTenSeconds(),
+                new BackOnTheTenthSecond());
     }
 
     /** A companion beside a stand-in owner who slept in a bed 2 blocks in front of them, killed on tick 5. */
@@ -740,6 +741,89 @@ final class DeathAndReturnChecks {
             String detail = Checks.fmt("body gone with the chunk at tick %d; come at tick %d: brought %b, alive beside its owner %b;"
                     + " owner told: %s; log: %s", unloadedAt, unloadedAt + COME_AFTER, brought, aliveBesideOwner, heard.lines(), log());
             return finish(verdict(brought && aliveBesideOwner && heard.lines().equals(List.of()), detail));
+        }
+
+        private Outcome finish(Outcome outcome) {
+            companion.remove();
+            area.clear();
+            return outcome;
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return finish(Outcome.fail("timed out; owner told: " + heard.lines() + "; log: " + log()));
+        }
+    }
+
+    /**
+     * A body made again on exactly the 200th tick after its body went is told nothing: the tick a body is made counts as
+     * back. It holds at its post on the floor of a {@link HeldArea}, its owner standing there; on tick 20 the check lets
+     * the chunk go. Its next body is tried where it stood every 20 ticks from the tick it found its body gone, so the
+     * check holds the chunk again 190 ticks after that, and the try on the 200th tick makes the body. Nothing is said,
+     * watched to 260 ticks after its body went.
+     */
+    private static final class BackOnTheTenthSecond extends ScriptedCompanionCheck {
+        private static final int HOLD_AT = 5;
+        private static final int GONE_AT = 20;
+        private static final int UNLOAD_WITHIN = 200;
+        private static final int HELD_AGAIN_AFTER = 190;
+        private static final int VERDICT_AFTER = 260;
+        private final HeardByTick heard = new HeardByTick();
+        private HeldArea area;
+        private int unloadedAt = -1;
+        private int reappearedAt = -1;
+
+        @Override
+        public String id() {
+            return "demo_back_on_the_tenth_second_tells_nothing_too_far";
+        }
+
+        @Override
+        public String claim() {
+            return "Its area loaded again so that its body is made on exactly the 200th tick after it went, the demo companion's"
+                    + " owner is never told it is too far away";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return GONE_AT + UNLOAD_WITHIN + VERDICT_AFTER + 20;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            area = HeldArea.besideArena(arena);
+            startCompanion(area.place());
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            heard.note(tick, owner.told());
+            if (tick == HOLD_AT) {
+                companion.order(DemoCompanion.Order.HOLD);
+            }
+            if (tick == GONE_AT) {
+                area.letGo();
+            }
+            if (unloadedAt < 0 && fresh.stream().anyMatch(line -> line.startsWith("unloaded with its chunk"))) {
+                unloadedAt = tick;
+            }
+            if (unloadedAt < 0) {
+                return tick > GONE_AT + UNLOAD_WITHIN ? finish(Outcome.fail("its body never went with its chunk; log: " + log()))
+                        : null;
+            }
+            if (tick == unloadedAt + HELD_AGAIN_AFTER) {
+                area.hold();
+            }
+            if (reappearedAt < 0 && tick > unloadedAt && fresh.contains("body spawned")) {
+                reappearedAt = tick;
+            }
+            if (tick < unloadedAt + VERDICT_AFTER) {
+                return null;
+            }
+            String detail = Checks.fmt("body gone with the chunk at tick %d; made again at tick %d; owner told: %s; log: %s", unloadedAt,
+                    reappearedAt, heard.lines(), log());
+            return finish(verdict(reappearedAt == unloadedAt + TimeAway.TOO_FAR_AWAY_TICKS && heard.lines().equals(List.of()),
+                    detail));
         }
 
         private Outcome finish(Outcome outcome) {
