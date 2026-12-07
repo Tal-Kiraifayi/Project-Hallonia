@@ -1,8 +1,12 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.loop.AskRule;
 import dev.hallonia.spike.core.loop.Loop;
 import dev.hallonia.spike.core.loop.LoopGame;
 import dev.hallonia.spike.core.loop.LoopSettings;
+import dev.hallonia.spike.core.loop.OrderResult;
+import dev.hallonia.spike.core.loop.OrderWord;
+import dev.hallonia.spike.core.loop.OwnerLine;
 import dev.hallonia.spike.core.loop.Snapshot;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -50,6 +54,42 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
     public void ended(UUID ownerId) {
         loop.companionEnded(ownerId.toString());
         companions.remove(ownerId.toString());
+    }
+
+    @Override
+    public AskRule.Answer ask(UUID ownerId, String typedWords, boolean arrived) {
+        return loop.request(ownerId.toString(), typedWords, arrived);
+    }
+
+    @Override
+    public void typedOrderApplied(UUID ownerId) {
+        loop.typedOrderRaisedVersion(ownerId.toString());
+    }
+
+    /**
+     * @platform.paper ai-loop-orders: The AI's order is applied to the demo companion through CompanionOrders, the entry
+     *     point the typed /companion command reaches, on the main server thread the scheduler hands it to. Tested headless
+     *     (loop_ai_order_same_as_typed and the other loop_ai_order checks).
+     */
+    @Override
+    public OrderResult applyOrder(String companionKey, OrderWord word, Map<String, Object> arguments) {
+        return CompanionOrders.apply(known(companionKey).companion(), word, arguments, CompanionOrders.WhenRefused.AI_ORDER);
+    }
+
+    @Override
+    public String tellOwner(String companionKey, OwnerLine line) {
+        String text = line.text(DemoCompanion.NAME);
+        known(companionKey).companion().tellOwner(text);
+        return text;
+    }
+
+    /** The loop asks only of a candidate it has just found here, on the main server thread, which alone changes the map. */
+    private Known known(String companionKey) {
+        Known known = companions.get(companionKey);
+        if (known == null) {
+            throw new IllegalStateException("the loop asked about a companion the game does not know: " + companionKey);
+        }
+        return known;
     }
 
     /** A companion exists only while its owner is online (the demo ends it on quit), so every known one is online. */

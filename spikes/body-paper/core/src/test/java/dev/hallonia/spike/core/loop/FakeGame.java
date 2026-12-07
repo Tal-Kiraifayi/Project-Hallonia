@@ -14,6 +14,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 
 /**
  * A game for the unit tests (xUnit: a fake): candidates set by the test, a clock it moves, a main thread it can stall.
@@ -46,6 +47,39 @@ final class FakeGame implements LoopGame {
     volatile boolean cancelsWork;
     /** True: handing work over interrupts the thread that hands it, as the listener stopping would. */
     volatile boolean interruptsTheCaller;
+    /** Each order the game was asked to apply, in the order asked. */
+    final List<Applied> applied = new CopyOnWriteArrayList<>();
+    /** What the game's entry point answers for each word; by default, a passing order with no effect and no line. */
+    volatile Function<OrderWord, OrderResult> entryPoint = FakeGame::passing;
+    /** The lines told to an owner that are not an order's own, in the order told. */
+    final List<String> told = new CopyOnWriteArrayList<>();
+
+    /** An order the game applied: the companion, word and arguments, and the thread it was applied on. */
+    record Applied(String key, OrderWord word, Map<String, Object> arguments, String thread) {
+    }
+
+    static OrderResult passing(OrderWord word) {
+        Outcome outcome = switch (word) {
+            case FOLLOW, HOLD -> Outcome.DONE;
+            case GATHER -> Outcome.STARTED;
+            case RESUME -> Outcome.RESUMED;
+            case NO_CHANGE -> Outcome.NO_CHANGE;
+        };
+        return new OrderResult(outcome, List.of(), List.of());
+    }
+
+    @Override
+    public OrderResult applyOrder(String companionKey, OrderWord word, Map<String, Object> arguments) {
+        applied.add(new Applied(companionKey, word, arguments, Thread.currentThread().getName()));
+        return entryPoint.apply(word);
+    }
+
+    @Override
+    public String tellOwner(String companionKey, OwnerLine line) {
+        String text = line.text("Ranger");
+        told.add(text);
+        return text;
+    }
 
     @Override
     public List<String> candidates() {

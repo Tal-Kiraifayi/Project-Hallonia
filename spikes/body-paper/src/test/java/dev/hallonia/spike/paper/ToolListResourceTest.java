@@ -9,6 +9,9 @@ import dev.hallonia.spike.core.loop.Loop;
 import dev.hallonia.spike.core.loop.LoopGame;
 import dev.hallonia.spike.core.loop.LoopSettings;
 import dev.hallonia.spike.core.loop.McpProtocol;
+import dev.hallonia.spike.core.loop.OrderResult;
+import dev.hallonia.spike.core.loop.OrderWord;
+import dev.hallonia.spike.core.loop.OwnerLine;
 import dev.hallonia.spike.core.loop.Snapshot;
 import dev.hallonia.spike.core.loop.Tool;
 import dev.hallonia.spike.core.loop.ToolEntries;
@@ -30,7 +33,7 @@ import org.junit.jupiter.api.Test;
  * adapter's Gson and handed to the core as the plugin hands it.
  */
 class ToolListResourceTest {
-    private static final List<String> TOOLS_OF_THIS_STORY = List.of("wait_for_event", "get_status");
+    private static final List<String> TOOLS_OF_THIS_STORY = List.of("wait_for_event", "give_order", "get_status");
 
     /** A game with no companion; tools/list touches none. */
     private static final LoopGame NO_GAME = new LoopGame() {
@@ -41,6 +44,16 @@ class ToolListResourceTest {
 
         @Override
         public Optional<Snapshot> snapshot(String companionKey) {
+            throw new IllegalStateException("not asked in this test");
+        }
+
+        @Override
+        public OrderResult applyOrder(String companionKey, OrderWord word, Map<String, Object> arguments) {
+            throw new IllegalStateException("not asked in this test");
+        }
+
+        @Override
+        public String tellOwner(String companionKey, OwnerLine line) {
             throw new IllegalStateException("not asked in this test");
         }
 

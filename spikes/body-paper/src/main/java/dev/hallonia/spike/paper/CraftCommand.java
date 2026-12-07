@@ -16,11 +16,9 @@ final class CraftCommand implements Subcommand {
     }
 
     @Override
-    public void run(Player player, DemoCompanion companion, List<String> words) {
+    public boolean run(Player player, DemoCompanion companion, List<String> words) {
         ItemWords asked = ItemWords.read(player, words, 1, USAGE);
-        if (asked != null) {
-            companion.start(new CraftErrand(asked.item(), asked.count(), RecipeBook.ofServer()));
-        }
+        return asked != null && companion.start(new CraftErrand(asked.item(), asked.count(), RecipeBook.ofServer()));
     }
 
     /** A few things worth trying first. Any item id is accepted. */

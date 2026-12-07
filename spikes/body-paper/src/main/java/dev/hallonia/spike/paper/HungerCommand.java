@@ -36,8 +36,9 @@ final class HungerCommand implements Subcommand {
     }
 
     @Override
-    public void run(Player player, DemoCompanion companion, List<String> words) {
+    public boolean run(Player player, DemoCompanion companion, List<String> words) {
         player.sendMessage(Component.text(answer(companion, words)));
+        return true;
     }
 
     /** Does what the words ask and returns the line for the player. Kept apart from the player so a check can call it. */

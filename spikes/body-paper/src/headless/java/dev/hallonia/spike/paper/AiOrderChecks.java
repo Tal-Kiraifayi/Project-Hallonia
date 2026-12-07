@@ -1,11 +1,28 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.loop.EventDetail;
+import dev.hallonia.spike.core.loop.Order;
+import dev.hallonia.spike.core.loop.OrderWord;
+import dev.hallonia.spike.core.loop.PersonText;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.configuration.InvalidConfigurationException;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
@@ -13,20 +30,43 @@ import org.bukkit.plugin.java.JavaPlugin;
  * {@code /companion ask}, and the AI's {@code give_order} through the typed command's entry point (loop contract,
  * section 3).
  *
- * <p>How each set-up came to be: the companions are made by a demo's own join handler, for stand-in players who join;
- * the orders and requests are typed through the command a player types, and the AI's calls go over HTTP to
- * 127.0.0.1 as an app sends them; errands the checks give are stand-ins, put in hand directly. Nothing a player built is
- * touched.
+ * <p>How each set-up came to be: each check starts a loop of its own through the one method the plugin's start-up calls
+ * ({@link AiLoop#start}), on a free loopback port, with a settings file the check writes (the wait timer at its least,
+ * 5 seconds); a demo is told of it as the plugin tells its own. The companions are made by that demo's join handler, for
+ * stand-in players who join. Orders and requests are typed through the command a player types; the AI's calls go over
+ * HTTP to 127.0.0.1, as an app sends them, from a thread of the check's own, which does what a player does on the main
+ * server thread through the scheduler and never blocks that thread. Errands put in hand before an order are stand-ins,
+ * put there directly; so are events no typed command can raise, and a body moved, each said where it is done. Nothing a
+ * player built is touched.
  */
 final class AiOrderChecks {
+    private static final String SECOND_NAME = "stand-in-two";
+    private static final String A2_LINE = "No AI is attached to Ranger.";
+    private static final String N_LINE = "Ranger heard you and carries on as before.";
+
     private AiOrderChecks() {
     }
 
     static List<Check> all() {
-        return List.of(new OrderWhileDeadInReturn());
+        return List.of(
+                new OrderWhileDeadInReturn(),
+                new AskReachesTheWaitingAi(),
+                new AskWithNoAiAttached(),
+                new AskWithTheLoopOff(),
+                new AiOrderSameAsTyped(),
+                new AiOrderOutcomesNamed(),
+                new AiOrderRefusalsTellNothing(),
+                new AiOrderToACompanionNotArrived(),
+                new TypedHoldWhileTheAiWaits(),
+                new TwoPlayersAndNoOwnerSetting(),
+                new OwnerSettingNamesOne(),
+                new NoChangeAnswers(),
+                new TypedOrderDropsRequestAndStalesAiOrder());
     }
 
-    /** A demo the AI loop is not told of, with one stand-in player who has joined it, ticked by the check. */
+    // ---- the harness ----
+
+    /** A demo with one stand-in player who has joined it. */
     static final class TypedScene {
         final DemoMode demo;
         final StandInPlayer player;
@@ -36,17 +76,25 @@ final class AiOrderChecks {
             this.player = player;
         }
 
-        /** The stand-in joins at the owner's place in the arena, its bed beside it, so a companion comes back there. */
-        static TypedScene joined(Arena arena, DemoMode demo, String name) {
-            StandInPlayer player = new StandInPlayer(arena.at(ScriptedCompanionCheck.OWNER_DX, 0, Arena.FACING_PLUS_X), name);
-            Location bedSide = arena.at(ScriptedCompanionCheck.OWNER_DX + 2, 0, 90.0F);
+        /** The stand-in joins at the owner's place in the arena, {@code dz} to the side, its bed beside it. */
+        static TypedScene joined(Arena arena, DemoMode demo, String name, int dz) {
+            StandInPlayer player = new StandInPlayer(arena.at(ScriptedCompanionCheck.OWNER_DX, dz, Arena.FACING_PLUS_X), name);
+            Location bedSide = arena.at(ScriptedCompanionCheck.OWNER_DX + 2, dz, 90.0F);
             player.sleptIn(bedSide, bedSide);
             demo.onJoin(new PlayerJoinEvent(player.asPlayer(), Component.empty()));
             return new TypedScene(demo, player);
         }
 
+        static TypedScene joined(Arena arena, DemoMode demo, String name) {
+            return joined(arena, demo, name, 0);
+        }
+
         DemoCompanion companion() {
             return demo.of(player.id());
+        }
+
+        String key() {
+            return player.id().toString();
         }
 
         /** {@code /companion <words>}, through the command a player types. */
@@ -58,7 +106,233 @@ final class AiOrderChecks {
         List<String> heardSince(int from) {
             return List.copyOf(player.heard().subList(from, player.heard().size()));
         }
+
+        void quit() {
+            demo.onQuit(new PlayerQuitEvent(player.asPlayer(), Component.empty()));
+        }
     }
+
+    /** A loop of the check's own, started as the plugin starts its own, and a demo told of it. */
+    static final class OwnLoop {
+        final AiLoop.Started started;
+        final DemoMode demo;
+
+        private OwnLoop(AiLoop.Started started, DemoMode demo) {
+            this.started = started;
+            this.demo = demo;
+        }
+
+        /** {@code settings} are lines under {@code ai-loop:}, each indented two spaces. The loop ends with the check. */
+        static OwnLoop start(String settings, LoopChecks.CheckEnd ending) {
+            int port = LoopChecks.freeLoopbackPort();
+            YamlConfiguration file = new YamlConfiguration();
+            try {
+                file.loadFromString("ai-loop:\n  port: " + port + "\n  wait-seconds: 5\n" + settings);
+            } catch (InvalidConfigurationException unreadable) {
+                throw new IllegalStateException("the check's settings text did not load", unreadable);
+            }
+            AiLoop.Started started = AiLoop.start(JavaPlugin.getPlugin(SpikePlugin.class), file);
+            DemoMode demo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), started.companions());
+            ending.onEnd(() -> {
+                demo.removeAll();
+                started.running().ifPresent(AiLoop::stop);
+            });
+            return new OwnLoop(started, demo);
+        }
+
+        AiLoop loop() {
+            return started.running().orElseThrow(() -> new IllegalStateException("the check's own loop did not start"));
+        }
+
+        int port() {
+            return loop().settings().port();
+        }
+    }
+
+    /**
+     * A check that plays the AI from a thread of its own, over HTTP, while the main server thread runs the game. The
+     * set-up is made in {@link #setUp} on the main thread; {@link #play} runs in the background and reaches the game only
+     * through {@link #onMain}.
+     */
+    private abstract static class AiPlayCheck implements Check {
+        private static final long MAIN_THREAD_LIMIT_SECONDS = 10;
+        final List<String> wrong = Collections.synchronizedList(new ArrayList<>());
+        final List<String> seen = Collections.synchronizedList(new ArrayList<>());
+        /** Ends what the check made, on every exit; a set-up adds its own clean-ups. */
+        final LoopChecks.CheckEnd ending = new LoopChecks.CheckEnd(this);
+        private CompletableFuture<Throwable> script;
+        OwnLoop own;
+
+        /** Settings under {@code ai-loop:} beyond the port and the wait timer, each line indented two spaces. */
+        String settings() {
+            return "";
+        }
+
+        abstract void setUp(Arena arena);
+
+        abstract void play() throws Exception;
+
+        /** Runs on the main thread each tick while the AI plays. */
+        void everyTick(int tick) {
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 1200;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            ending.guardedStart(() -> {
+                own = OwnLoop.start(settings(), ending);
+                setUp(arena);
+                script = LoopHttp.inTheBackground(() -> {
+                    try {
+                        play();
+                        return null;
+                    } catch (Exception | Error failed) {
+                        return failed;
+                    }
+                });
+            });
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            return ending.guarded(() -> {
+                everyTick(tick);
+                if (!script.isDone()) {
+                    return null;
+                }
+                Throwable failed = script.join();
+                if (failed != null) {
+                    return Outcome.fail("the AI's side threw " + failed + "; wrong " + wrong + "; seen " + seen);
+                }
+                return wrong.isEmpty() ? Outcome.pass(String.join("; ", seen))
+                        : Outcome.fail("wrong: " + wrong + " / seen: " + String.join("; ", seen));
+            });
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            ending.end();
+            return Outcome.fail("timed out; wrong " + wrong + "; seen " + seen);
+        }
+
+        // ---- what the AI's side does ----
+
+        /** Work on the main server thread, waited for here; never called from the main thread. */
+        <T> T onMain(Callable<T> work) throws Exception {
+            return Bukkit.getScheduler().callSyncMethod(JavaPlugin.getPlugin(SpikePlugin.class), work)
+                    .get(MAIN_THREAD_LIMIT_SECONDS, TimeUnit.SECONDS);
+        }
+
+        void onMain(Runnable work) throws Exception {
+            onMain(() -> {
+                work.run();
+                return null;
+            });
+        }
+
+        /** One tool call over HTTP, as an app sends it, and the JSON object the tool answered with. */
+        Map<String, Object> call(String tool, Map<String, ?> arguments) {
+            int port = own.port();
+            LoopHttp.Answer answer = LoopHttp.sendNow(port, LoopHttp.post(port, LoopHttp.toolCall(tool, arguments)));
+            if (answer.status() != 200) {
+                throw new IllegalStateException(tool + " answered HTTP " + answer.status() + " " + answer.body());
+            }
+            return LoopHttp.toolAnswer(answer);
+        }
+
+        CompletableFuture<Map<String, Object>> callInTheBackground(String tool) {
+            return LoopHttp.inTheBackground(() -> call(tool, Map.of()));
+        }
+
+        /** The AI's {@code give_order}; {@code arguments} are name, value pairs beyond the event and the word. */
+        Map<String, Object> order(String eventId, String word, Object... arguments) {
+            Map<String, Object> inputs = new HashMap<>();
+            inputs.put("event_id", eventId);
+            inputs.put("word", word);
+            for (int i = 0; i < arguments.length; i += 2) {
+                inputs.put((String) arguments[i], arguments[i + 1]);
+            }
+            return call("give_order", inputs);
+        }
+
+        /** Until a wait call is open at the loop, or 5 seconds. */
+        void untilAWaitIsOpen() throws InterruptedException {
+            until(() -> own.loop().loop().hasOpenWait(), "no wait call was open within 5 seconds");
+        }
+
+        static void until(BooleanSupplier holds, String otherwise) throws InterruptedException {
+            long giveUp = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (!holds.getAsBoolean()) {
+                if (System.nanoTime() > giveUp) {
+                    throw new IllegalStateException(otherwise);
+                }
+                Thread.sleep(10);
+            }
+        }
+
+        /**
+         * The owner asks with these words while the AI waits, as the loop runs: a wait call is opened, then the request is
+         * typed. Returns the event the wait call answered with, or fails the check.
+         */
+        @SuppressWarnings("unchecked")
+        Map<String, Object> askedWhileWaiting(TypedScene scene, String... words) throws Exception {
+            CompletableFuture<Map<String, Object>> waiting = callInTheBackground("wait_for_event");
+            untilAWaitIsOpen();
+            String[] typed = new String[words.length + 1];
+            typed[0] = "ask";
+            System.arraycopy(words, 0, typed, 1, words.length);
+            onMain(() -> scene.type(typed));
+            Map<String, Object> answer = waiting.get(10, TimeUnit.SECONDS);
+            if (!(answer.get("event") instanceof Map<?, ?> event)) {
+                throw new IllegalStateException("the wait call answered " + answer + " to a request");
+            }
+            return (Map<String, Object>) event;
+        }
+
+        /** The wait call answers an event put on the queue meanwhile, or fails the check. */
+        @SuppressWarnings("unchecked")
+        Map<String, Object> nextEvent() {
+            Map<String, Object> answer = call("wait_for_event", Map.of());
+            if (!(answer.get("event") instanceof Map<?, ?> event)) {
+                throw new IllegalStateException("the wait call answered " + answer + ", not an event");
+            }
+            return (Map<String, Object>) event;
+        }
+
+        int heardCount(TypedScene scene) throws Exception {
+            return onMain(() -> scene.player.heard().size());
+        }
+
+        List<String> heardSince(TypedScene scene, int from) throws Exception {
+            return onMain(() -> scene.heardSince(from));
+        }
+
+        void expect(boolean holds, String otherwise) {
+            if (!holds) {
+                wrong.add(otherwise);
+            }
+        }
+
+        void expectEqual(Object expected, Object found, String what) {
+            expect(expected.equals(found), what + ": " + found + ", not " + expected);
+        }
+
+        /** The answer the contract gives an order (section 1). */
+        static Map<String, Object> answer(String outcome, List<String> effects, List<String> said, long version) {
+            Map<String, Object> answer = new HashMap<>();
+            answer.put("outcome", outcome);
+            answer.put("effects", effects);
+            answer.put("said_to_owner", said);
+            answer.put("version", version);
+            return answer;
+        }
+    }
+
+    // ---- contract N4, checked first ----
 
     /**
      * Contract N4: an order to a companion that is dead in its 5-second return passes the checks, as a typed command does,
@@ -94,7 +368,7 @@ final class AiOrderChecks {
 
         @Override
         public void start(Arena arena) {
-            scene = TypedScene.joined(arena, new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class)), "stand-in");
+            scene = TypedScene.joined(arena, new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class)), StandInPlayer.NAME);
         }
 
         @Override
@@ -180,6 +454,666 @@ final class AiOrderChecks {
         @Override
         public Outcome onTimeout(Arena arena) {
             return end(Outcome.fail("timed out; wrong " + wrong + "; seen " + seen));
+        }
+    }
+
+    // ---- criterion 1 ----
+
+    private static final class AskReachesTheWaitingAi extends AiPlayCheck {
+        private TypedScene owner;
+
+        @Override
+        public String id() {
+            return "loop_ask_reaches_the_waiting_ai";
+        }
+
+        @Override
+        public String claim() {
+            return "A typed /companion ask reaches the waiting AI as a request event with the owner's words trimmed, as an owner's "
+                    + "text, the version and a snapshot of the companion; the owner is told nothing; words over 256 characters "
+                    + "come cut at 256 and marked cut";
+        }
+
+        @Override
+        void setUp(Arena arena) {
+            owner = TypedScene.joined(arena, own.demo, StandInPlayer.NAME);
+        }
+
+        @Override
+        @SuppressWarnings("unchecked")
+        void play() throws Exception {
+            int heard = heardCount(owner);
+            Map<String, Object> event = askedWhileWaiting(owner, "", "stay", "here", "while", "I", "look", "around", "");
+            expectEqual("request", event.get("kind"), "kind");
+            expectEqual(Map.of("text", "stay here while I look around", "from", "owner", "cut", false), event.get("words"), "words");
+            expectEqual(0L, event.get("version"), "version");
+            expect(event.get("event_id") instanceof String && event.get("made_at") instanceof String,
+                    "event_id " + event.get("event_id") + ", made_at " + event.get("made_at"));
+            Map<String, Object> snapshot = (Map<String, Object>) event.get("snapshot");
+            Map<String, Object> companion = snapshot == null ? Map.of() : (Map<String, Object>) snapshot.get("companion");
+            expect(companion != null && "Ranger".equals(companion.get("name")) && "alive".equals(companion.get("state"))
+                    && snapshot.get("owner") instanceof Map, "snapshot " + snapshot);
+            expectEqual(List.of(), heardSince(owner, heard), "lines the owner was told for a request taken");
+            seen.add("event " + event.get("event_id") + " kind " + event.get("kind") + " words " + event.get("words"));
+            Map<String, Object> long300 = askedWhileWaiting(owner, "w".repeat(300));
+            expectEqual(Map.of("text", "w".repeat(256), "from", "owner", "cut", true), long300.get("words"), "300 characters");
+            seen.add("300 characters came as 256, cut " + ((Map<String, Object>) long300.get("words")).get("cut"));
+        }
+    }
+
+    // ---- criterion 10, open point a2 ----
+
+    private static final class AskWithNoAiAttached extends AiPlayCheck {
+        private TypedScene owner;
+
+        @Override
+        public String id() {
+            return "loop_ask_with_no_ai_attached";
+        }
+
+        @Override
+        public String claim() {
+            return "With no AI ever attached, /companion ask tells the owner \"No AI is attached to Ranger.\" and keeps nothing, so "
+                    + "the first wait call gets nothing yet; once a wait call has come, the next request reaches the AI";
+        }
+
+        @Override
+        void setUp(Arena arena) {
+            owner = TypedScene.joined(arena, own.demo, StandInPlayer.NAME);
+        }
+
+        @Override
+        void play() throws Exception {
+            expect(!own.loop().loop().isAttached(), "attached before any wait call");
+            int heard = heardCount(owner);
+            onMain(() -> owner.type("ask", "come", "here"));
+            expectEqual(List.of(A2_LINE), heardSince(owner, heard), "lines for a request with no AI attached");
+            expectEqual(0, onMain(() -> own.loop().loop().queued(owner.key()).size()), "events queued");
+            Map<String, Object> first = call("wait_for_event", Map.of());
+            expectEqual(Map.of("nothing_yet", true, "companion", "here"), first, "the first wait call");
+            seen.add("told " + A2_LINE + "; the first wait answered " + first);
+            Map<String, Object> event = askedWhileWaiting(owner, "come", "here");
+            expectEqual("request", event.get("kind"), "kind once attached");
+            seen.add("attached by that wait; the next request came as event " + event.get("event_id"));
+        }
+    }
+
+    // ---- S0.2.1, criterion 10: the loop off ----
+
+    /** The settings file turns the loop off; the check starts it through {@link AiLoop#start}, as the plugin does. */
+    private static final class AskWithTheLoopOff extends AiPlayCheck {
+        private TypedScene owner;
+
+        @Override
+        public String id() {
+            return "loop_off_ask_says_no_ai_attached";
+        }
+
+        @Override
+        public String claim() {
+            return "With ai-loop.enabled false, /companion ask tells the owner \"No AI is attached to Ranger.\", no loop exists "
+                    + "to queue it, and the plugin's own loop holds nothing for that player";
+        }
+
+        @Override
+        String settings() {
+            return "  enabled: false\n";
+        }
+
+        @Override
+        void setUp(Arena arena) {
+            owner = TypedScene.joined(arena, own.demo, StandInPlayer.NAME);
+        }
+
+        @Override
+        void play() throws Exception {
+            expect(own.started.running().isEmpty(), "a loop was started with enabled false");
+            int heard = heardCount(owner);
+            onMain(() -> owner.type("ask", "come", "here"));
+            expectEqual(List.of(A2_LINE), heardSince(owner, heard), "lines for a request with the loop off");
+            AiLoop plugins = LoopChecks.pluginsLoop();
+            expect(plugins != null, "the plugin's own loop did not start");
+            if (plugins != null) {
+                expectEqual(0, onMain(() -> plugins.loop().queued(owner.key()).size()), "events queued in the plugin's loop");
+            }
+            seen.add("no loop started; the owner heard " + heardSince(owner, heard));
+        }
+    }
+
+    // ---- criteria 2 and 9 ----
+
+    /**
+     * The same scene twice: one companion given orders typed by its owner, one given the same orders by the AI's
+     * {@code give_order}. Each starts with a stand-in errand in hand and one set aside, put there directly. Neither
+     * companion is ticked meanwhile, so nothing but the orders changes either.
+     */
+    private static final class AiOrderSameAsTyped extends AiPlayCheck {
+        private TypedScene typed;
+        private TypedScene byAi;
+
+        @Override
+        public String id() {
+            return "loop_ai_order_same_as_typed";
+        }
+
+        @Override
+        public String claim() {
+            return "gather crops 4, hold, resume and follow given by the AI's give_order end, after each, in the same order, the "
+                    + "same errand in hand, the same backlog and the same lines to the owner as the same orders typed, the answer's "
+                    + "said_to_owner being those lines, each told on the main server thread";
+        }
+
+        @Override
+        void setUp(Arena arena) {
+            DemoMode typedDemo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class));
+            ending.onEnd(typedDemo::removeAll);
+            typed = TypedScene.joined(arena, typedDemo, StandInPlayer.NAME, 0);
+            byAi = TypedScene.joined(arena, own.demo, SECOND_NAME, 4);
+            for (TypedScene scene : List.of(typed, byAi)) {
+                DemoCompanion companion = scene.companion();
+                companion.start(new LoopChecks.Chores("chores set aside"));
+                companion.order(DemoCompanion.Order.FOLLOW);
+                companion.start(new LoopChecks.Chores("chores in hand"));
+            }
+        }
+
+        @Override
+        void play() throws Exception {
+            same("gather", List.of("gather", "crops", "4"), "started", List.of("job_set_aside"), "kind", "crops", "count", 4L);
+            same("hold", List.of("hold"), "done", List.of("job_set_aside"));
+            same("resume", List.of("resume"), "resumed", List.of());
+            same("follow", List.of("follow"), "done", List.of("job_set_aside"));
+            expectEqual(List.of(), onMain(() -> List.copyOf(byAi.player.heardOffTheMainThread())), "lines told off the main thread");
+        }
+
+        private void same(String word, List<String> typedWords, String outcome, List<String> effects, Object... arguments)
+                throws Exception {
+            int typedFrom = heardCount(typed);
+            onMain(() -> typed.type(typedWords.toArray(String[]::new)));
+            List<String> typedLines = heardSince(typed, typedFrom);
+            Map<String, Object> event = askedWhileWaiting(byAi, "do", "it");
+            int aiFrom = heardCount(byAi);
+            Map<String, Object> answer = order((String) event.get("event_id"), word, arguments);
+            List<String> aiLines = heardSince(byAi, aiFrom);
+            expectEqual(outcome, answer.get("outcome"), word + " outcome");
+            expectEqual(effects, answer.get("effects"), word + " effects");
+            expectEqual(aiLines, answer.get("said_to_owner"), word + " said_to_owner against the lines heard");
+            expectEqual(typedLines, aiLines, word + " lines, the AI's against the typed");
+            expectEqual(onMain(() -> state(typed)), onMain(() -> state(byAi)), word + " state, the AI's against the typed");
+            seen.add(word + ": " + answer.get("outcome") + " " + answer.get("effects") + ", " + aiLines.size() + " lines, state "
+                    + onMain(() -> state(byAi)));
+        }
+
+        private static String state(TypedScene scene) {
+            DemoCompanion companion = scene.companion();
+            return companion.order() + ", in hand " + companion.errandInHand().map(Errand::name).orElse("nothing") + ", waiting "
+                    + companion.waitingJobList().stream().map(job -> job.errand().name()).toList();
+        }
+    }
+
+    // ---- criterion 7, open point c2, and every effect ----
+
+    /** An errand put in hand directly, in the middle of a unit it must finish: as a tree cut into is. */
+    private record HalfDone(Location place) implements Errand {
+        @Override
+        public String name() {
+            return "fell the test tree";
+        }
+
+        @Override
+        public String orderWord() {
+            return "gather";
+        }
+
+        @Override
+        public Optional<PartDone> partDone() {
+            return Optional.of(new PartDone("the test tree", "is part cut", place));
+        }
+
+        @Override
+        public boolean tick(Worker worker) {
+            return true;
+        }
+    }
+
+    /**
+     * Each outcome and effect of the contract's section 3 that the scene can reach, from the AI's {@code give_order}, with
+     * the lines the owner hears. The errands in hand and on the backlog are stand-ins put there directly; for the jobs out
+     * of range the owner is moved, and once the body, directly.
+     */
+    private static final class AiOrderOutcomesNamed extends AiPlayCheck {
+        private TypedScene owner;
+        private Arena arena;
+
+        @Override
+        public String id() {
+            return "loop_ai_order_outcomes_named";
+        }
+
+        @Override
+        public String claim() {
+            return "give_order answers nothing_waiting, busy, refused_backlog_full, done with job_stopped, starts_after_unit, "
+                    + "waiting_errand_set_aside, done with job_set_aside and waiting_errand_dropped, waiting_out_of_range, and "
+                    + "resumed with told_out_of_range, each with the typed command's lines in said_to_owner";
+        }
+
+        @Override
+        void setUp(Arena where) {
+            arena = where;
+            owner = TypedScene.joined(arena, own.demo, StandInPlayer.NAME);
+        }
+
+        @Override
+        void play() throws Exception {
+            DemoCompanion companion = onMain(() -> owner.companion());
+            step("resume", "nothing_waiting", List.of(), List.of(TriageLines.NOTHING_WAITS));
+            onMain(() -> {
+                companion.start(new LoopChecks.Chores("chores x"));
+                companion.order(DemoCompanion.Order.FOLLOW);
+                companion.start(new LoopChecks.Chores("chores y"));
+            });
+            step("resume", "busy", List.of(), List.of(DemoCompanion.NAME + " is busy chores y. It goes back to its waiting jobs when that is done."));
+            onMain(() -> {
+                for (int i = 0; i < 7; i++) {
+                    companion.start(new LoopChecks.Chores("chores " + i));
+                }
+            });
+            expectEqual(8, onMain(companion::waitingJobs), "waiting jobs before the full-backlog steps");
+            step("gather", "refused_backlog_full", List.of(), List.of(TriageLines.backlogFull()), "kind", "wood");
+            step("follow", "done", List.of("job_stopped"), null);
+            onMain(() -> {
+                companion.dropBacklog();
+                companion.start(new HalfDone(arena.at(0, 0, 0.0F)));
+            });
+            step("gather", "starts_after_unit", List.of(), List.of(
+                    DemoCompanion.NAME + " will finish the test tree first, then gather wood.",
+                    CompanionOrders.willGatherLine(new Order(
+                            OrderWord.GATHER, Order.Kind.WOOD, 8))),
+                    "kind", "wood");
+            step("gather", "starts_after_unit", List.of("waiting_errand_set_aside"), null, "kind", "crops", "count", 2L);
+            onMain(() -> {
+                for (int i = 0; i < 6; i++) {
+                    companion.start(new LoopChecks.Chores("more chores " + i));
+                }
+            });
+            expectEqual(7, onMain(companion::waitingJobs), "waiting jobs, with one errand waiting for the unit");
+            step("hold", "done", List.of("job_set_aside", "waiting_errand_dropped"), null);
+            outOfRange(companion);
+        }
+
+        /** One job set aside where the body stands, then the owner walks 20 blocks off, and the body is put beside them. */
+        private void outOfRange(DemoCompanion companion) throws Exception {
+            onMain(() -> {
+                companion.dropBacklog();
+                companion.order(DemoCompanion.Order.FOLLOW);
+                companion.start(new LoopChecks.Chores("far chores"));
+                companion.order(DemoCompanion.Order.FOLLOW);
+                owner.player.moveTo(arena.at(ScriptedCompanionCheck.OWNER_DX + 20, 0, Arena.FACING_PLUS_X));
+            });
+            step("resume", "waiting_out_of_range", List.of(), null);
+            onMain(() -> {
+                companion.body().teleport(arena.at(ScriptedCompanionCheck.OWNER_DX + 19, 0, Arena.FACING_PLUS_X));
+                companion.start(new LoopChecks.Chores("near chores"));
+                companion.order(DemoCompanion.Order.FOLLOW);
+            });
+            step("resume", "resumed", List.of("told_out_of_range"), null);
+        }
+
+        /** One request and one order; {@code lines}, when given, are the lines the owner must hear, in order. */
+        private void step(String word, String outcome, List<String> effects, List<String> lines, Object... arguments)
+                throws Exception {
+            Map<String, Object> event = askedWhileWaiting(owner, "please");
+            int from = heardCount(owner);
+            Map<String, Object> answer = order((String) event.get("event_id"), word, arguments);
+            List<String> heard = heardSince(owner, from);
+            expectEqual(outcome, answer.get("outcome"), word + " outcome");
+            expectEqual(effects, answer.get("effects"), word + " effects");
+            expectEqual(heard, answer.get("said_to_owner"), word + " said_to_owner against the lines heard");
+            expect(!heard.isEmpty(), word + " " + outcome + " told the owner nothing");
+            if (lines != null) {
+                expectEqual(lines, heard, word + " lines");
+            }
+            seen.add(word + ": " + answer.get("outcome") + " " + answer.get("effects") + " with " + heard.size() + " lines");
+        }
+    }
+
+    // ---- criterion 4, open point c; contract N8 ----
+
+    private static final class AiOrderRefusalsTellNothing extends AiPlayCheck {
+        private TypedScene owner;
+
+        @Override
+        public String id() {
+            return "loop_ai_order_refusals_tell_nothing";
+        }
+
+        @Override
+        public String claim() {
+            return "give_order with a word outside the list, a bad argument or a second order for an event is refused in the "
+                    + "answer, the order and the errand unchanged and the owner told nothing; the same bad argument typed gets "
+                    + "the usage line";
+        }
+
+        @Override
+        void setUp(Arena arena) {
+            owner = TypedScene.joined(arena, own.demo, StandInPlayer.NAME);
+        }
+
+        @Override
+        void play() throws Exception {
+            refused("come", "refused_unknown_word");
+            refused("craft", "refused_unknown_word");
+            refused("gather", "refused_bad_argument", "kind", "wood", "count", 0L);
+            refused("gather", "refused_bad_argument", "kind", "stone");
+            refused("follow", "refused_bad_argument", "kind", "wood");
+            Map<String, Object> event = askedWhileWaiting(owner, "hold", "on");
+            String id = (String) event.get("event_id");
+            order(id, "hold");
+            int from = heardCount(owner);
+            Map<String, Object> second = order(id, "follow");
+            expectEqual(answer("refused_second_order", List.of(), List.of(), 1L), second, "a second order");
+            expectEqual(List.of(), heardSince(owner, from), "lines for a second order");
+            expectEqual(DemoCompanion.Order.HOLD, onMain(() -> owner.companion().order()), "order after a second order");
+            from = heardCount(owner);
+            onMain(() -> owner.type("gather", "wood", "0"));
+            expectEqual(List.of(CompanionOrders.gatherUsageLine()), heardSince(owner, from), "lines for the same bad argument typed");
+            seen.add("typed gather wood 0 got the usage line");
+        }
+
+        private void refused(String word, String outcome, Object... arguments) throws Exception {
+            Map<String, Object> event = askedWhileWaiting(owner, "something");
+            long version = (Long) event.get("version");
+            int from = heardCount(owner);
+            Map<String, Object> answer = order((String) event.get("event_id"), word, arguments);
+            expectEqual(answer(outcome, List.of(), List.of(), version), answer, word + " " + List.of(arguments));
+            expectEqual(List.of(), heardSince(owner, from), "lines for " + word);
+            expectEqual(DemoCompanion.Order.FOLLOW, onMain(() -> owner.companion().order()), "order after " + word);
+            expect(!onMain(() -> owner.companion().isOnErrand()), "an errand in hand after " + word);
+            seen.add(word + " " + List.of(arguments) + ": " + answer.get("outcome"));
+        }
+    }
+
+    /**
+     * Contract N8 for a companion not arrived: its owner stands 40 blocks up in the air over the arena, where no ground
+     * is near (as the arrival checks have it), so it waits for ground. The game raises no request for it (N9), so the
+     * events are put on the queue through the core, directly.
+     */
+    private static final class AiOrderToACompanionNotArrived extends AiPlayCheck {
+        private TypedScene owner;
+
+        @Override
+        public String id() {
+            return "loop_ai_order_to_a_companion_not_arrived";
+        }
+
+        @Override
+        public String claim() {
+            return "To a companion that has not arrived, /companion ask gets the waiting line and raises nothing; give_order "
+                    + "follow and NO_CHANGE for a request are refused_not_arrived and tell the owner nothing";
+        }
+
+        @Override
+        void setUp(Arena arena) {
+            Location inTheAir = arena.at(ScriptedCompanionCheck.OWNER_DX, 0, Arena.FACING_PLUS_X).add(0.0, 40.0, 0.0);
+            StandInPlayer player = new StandInPlayer(inTheAir, StandInPlayer.NAME);
+            player.sleptIn(inTheAir, inTheAir);
+            own.demo.onJoin(new PlayerJoinEvent(player.asPlayer(), Component.empty()));
+            owner = new TypedScene(own.demo, player);
+        }
+
+        @Override
+        void play() throws Exception {
+            expect(!onMain(() -> owner.companion().hasArrived()), "the companion arrived, so this proves nothing");
+            call("wait_for_event", Map.of());
+            int from = heardCount(owner);
+            onMain(() -> owner.type("ask", "come", "here"));
+            expectEqual(List.of(DemoCompanion.NAME + Arrival.WAITING), heardSince(owner, from), "lines for a request before arrival");
+            expectEqual(0, onMain(() -> own.loop().loop().queued(owner.key()).size()), "events queued before arrival");
+            for (String word : List.of("follow", "NO_CHANGE")) {
+                onMain(() -> own.loop().loop().raise(owner.key(), new EventDetail.Request(PersonText.byOwner("come here"))));
+                Map<String, Object> event = nextEvent();
+                from = heardCount(owner);
+                Map<String, Object> answer = order((String) event.get("event_id"), word);
+                expectEqual(answer("refused_not_arrived", List.of(), List.of(), 0L), answer, word);
+                expectEqual(List.of(), heardSince(owner, from), "lines for " + word);
+                seen.add(word + ": " + answer.get("outcome"));
+            }
+            expectEqual(DemoCompanion.Order.FOLLOW, onMain(() -> owner.companion().order()), "order");
+        }
+    }
+
+    // ---- criterion 8 ----
+
+    /**
+     * The companion is ticked by the check here, as the demo ticks it. Its owner walks 8 blocks off once the order is
+     * typed: a companion that follows would walk after them.
+     */
+    private static final class TypedHoldWhileTheAiWaits extends AiPlayCheck {
+        private TypedScene owner;
+        private Arena arena;
+        private volatile Location stoodAtTheOrder;
+
+        @Override
+        public String id() {
+            return "loop_typed_hold_while_the_ai_waits";
+        }
+
+        @Override
+        public String claim() {
+            return "With a wait call open, a typed hold is the companion's order in the same tick, with no tool call; it stays "
+                    + "put for the next 20 ticks while its owner walks 8 blocks off, and the wait call is not answered meanwhile";
+        }
+
+        @Override
+        void setUp(Arena where) {
+            arena = where;
+            owner = TypedScene.joined(arena, own.demo, StandInPlayer.NAME);
+        }
+
+        @Override
+        void everyTick(int tick) {
+            own.demo.tick();
+        }
+
+        @Override
+        void play() throws Exception {
+            CompletableFuture<Map<String, Object>> waiting = callInTheBackground("wait_for_event");
+            untilAWaitIsOpen();
+            int typedAt = onMain(() -> {
+                owner.type("hold");
+                expectEqual(DemoCompanion.Order.HOLD, owner.companion().order(), "order in the tick hold was typed");
+                stoodAtTheOrder = owner.companion().body().getLocation();
+                owner.player.moveTo(arena.at(ScriptedCompanionCheck.OWNER_DX - 8, 0, Arena.FACING_PLUS_X));
+                return Bukkit.getCurrentTick();
+            });
+            until(() -> Bukkit.getCurrentTick() >= typedAt + 20, "20 ticks did not pass");
+            double moved = onMain(() -> owner.companion().body().getLocation().distance(stoodAtTheOrder));
+            expect(moved < 0.5, "it moved " + moved + " blocks in 20 ticks on hold");
+            expect(!waiting.isDone(), "the wait call was answered: " + (waiting.isDone() ? waiting.join() : ""));
+            expect(own.loop().loop().hasOpenWait(), "no wait call open 20 ticks after the order");
+            seen.add("hold in the tick it was typed; moved " + String.format(Locale.ROOT, "%.2f", moved)
+                    + " blocks in 20 ticks; the wait call still open");
+            waiting.get(10, TimeUnit.SECONDS);
+        }
+    }
+
+    // ---- criteria 11 and 14: no owner named, two players online ----
+
+    private static final class TwoPlayersAndNoOwnerSetting extends AiPlayCheck {
+        private TypedScene first;
+        private TypedScene second;
+
+        @Override
+        public String id() {
+            return "loop_two_players_no_owner_setting";
+        }
+
+        @Override
+        public String claim() {
+            return "With the owner setting empty and two players online, each with a companion, give_order, get_status and "
+                    + "wait_for_event are refused as more_than_one_companion, neither companion's order changes, and each "
+                    + "player's /companion ask gets \"No AI is attached to Ranger.\" and is not kept";
+        }
+
+        @Override
+        void setUp(Arena arena) {
+            first = TypedScene.joined(arena, own.demo, StandInPlayer.NAME, 0);
+            second = TypedScene.joined(arena, own.demo, SECOND_NAME, 4);
+        }
+
+        @Override
+        void play() throws Exception {
+            Map<String, Object> refused = answer("refused_more_than_one_companion", List.of(), List.of(), 0L);
+            refused.remove("version");
+            expectEqual(refused, order("1-1", "hold"), "give_order");
+            expectEqual(Map.of("refused", "more_than_one_companion"), call("get_status", Map.of()), "get_status");
+            expectEqual(Map.of("refused", "more_than_one_companion"), call("wait_for_event", Map.of()), "wait_for_event");
+            for (TypedScene player : List.of(first, second)) {
+                int from = heardCount(player);
+                onMain(() -> player.type("ask", "come", "here"));
+                expectEqual(List.of(A2_LINE), heardSince(player, from), player.player.asPlayer().getName() + "'s request");
+                expectEqual(0, onMain(() -> own.loop().loop().queued(player.key()).size()), "events queued");
+                expectEqual(DemoCompanion.Order.FOLLOW, onMain(() -> player.companion().order()), "order");
+            }
+            seen.add("all three tools refused as more_than_one_companion; both requests got the a2 line");
+        }
+    }
+
+    // ---- criteria 12 and 14: the owner setting names one ----
+
+    private static final class OwnerSettingNamesOne extends AiPlayCheck {
+        private TypedScene named;
+        private TypedScene other;
+
+        @Override
+        public String id() {
+            return "loop_owner_setting_names_one";
+        }
+
+        @Override
+        public String claim() {
+            return "With the owner setting naming one of two players online, every call acts on that player's companion only "
+                    + "and the other's /companion ask gets \"No AI is attached to Ranger.\"; with the named player offline, the "
+                    + "calls answer as with no companion";
+        }
+
+        @Override
+        String settings() {
+            return "  owner: Stand-In-Two\n";
+        }
+
+        @Override
+        void setUp(Arena arena) {
+            other = TypedScene.joined(arena, own.demo, StandInPlayer.NAME, 0);
+            named = TypedScene.joined(arena, own.demo, SECOND_NAME, 4);
+        }
+
+        @Override
+        void play() throws Exception {
+            Map<String, Object> event = askedWhileWaiting(named, "hold", "there");
+            Map<String, Object> held = order((String) event.get("event_id"), "hold");
+            expectEqual("done", held.get("outcome"), "the named player's order");
+            expectEqual(DemoCompanion.Order.HOLD, onMain(() -> named.companion().order()), "the named player's companion");
+            expectEqual(DemoCompanion.Order.FOLLOW, onMain(() -> other.companion().order()), "the other player's companion");
+            expect(call("get_status", Map.of()).get("snapshot") instanceof Map, "get_status gave no snapshot");
+            int from = heardCount(other);
+            onMain(() -> other.type("ask", "come", "here"));
+            expectEqual(List.of(A2_LINE), heardSince(other, from), "the other player's request");
+            expectEqual(0, onMain(() -> own.loop().loop().queued(other.key()).size()), "events queued for the other");
+            onMain(named::quit);
+            Map<String, Object> none = answer("refused_no_companion", List.of(), List.of(), 0L);
+            none.remove("version");
+            expectEqual(none, order((String) event.get("event_id"), "follow"), "give_order with the named player gone");
+            expectEqual(Map.of("refused", "no_companion"), call("get_status", Map.of()), "get_status with the named player gone");
+            expectEqual(Map.of("nothing_yet", true, "companion", "none"), call("wait_for_event", Map.of()),
+                    "wait_for_event with the named player gone");
+            expectEqual(DemoCompanion.Order.FOLLOW, onMain(() -> other.companion().order()), "the other player's companion at the end");
+            seen.add("the named player's hold applied, the other's request got the a2 line; with the named player gone, no companion");
+        }
+    }
+
+    // ---- criterion 13, open point n ----
+
+    private static final class NoChangeAnswers extends AiPlayCheck {
+        private TypedScene owner;
+
+        @Override
+        public String id() {
+            return "loop_no_change_answers";
+        }
+
+        @Override
+        public String claim() {
+            return "NO_CHANGE to a request tells the owner one line, \"Ranger heard you and carries on as before.\", which the "
+                    + "answer carries in said_to_owner, and changes no order and no version; a second NO_CHANGE for it, and a "
+                    + "NO_CHANGE to an event that is not a request, tell nothing";
+        }
+
+        @Override
+        void setUp(Arena arena) {
+            owner = TypedScene.joined(arena, own.demo, StandInPlayer.NAME);
+        }
+
+        @Override
+        void play() throws Exception {
+            onMain(() -> owner.type("hold"));
+            Map<String, Object> event = askedWhileWaiting(owner, "just", "watch");
+            String id = (String) event.get("event_id");
+            long version = (Long) event.get("version");
+            int from = heardCount(owner);
+            expectEqual(answer("no_change", List.of(), List.of(N_LINE), version), order(id, "NO_CHANGE"), "NO_CHANGE");
+            expectEqual(List.of(N_LINE), heardSince(owner, from), "lines for NO_CHANGE to a request");
+            expectEqual(DemoCompanion.Order.HOLD, onMain(() -> owner.companion().order()), "order after NO_CHANGE");
+            from = heardCount(owner);
+            expectEqual(answer("refused_second_order", List.of(), List.of(), version), order(id, "NO_CHANGE"), "a second NO_CHANGE");
+            onMain(() -> own.loop().loop().raise(owner.key(), new EventDetail.NoRowMatches("check_made")));
+            Map<String, Object> notARequest = nextEvent();
+            expectEqual(answer("no_change", List.of(), List.of(), version),
+                    order((String) notARequest.get("event_id"), "no_change"), "NO_CHANGE to " + notARequest.get("kind"));
+            expectEqual(List.of(), heardSince(owner, from), "lines after the second NO_CHANGE and the one to " + notARequest.get("kind"));
+            seen.add("one line for the request's NO_CHANGE; none for the second, none for " + notARequest.get("kind")
+                    + " (put on the queue through the core, directly)");
+        }
+    }
+
+    // ---- contract N11, and criterion 5 on a server ----
+
+    private static final class TypedOrderDropsRequestAndStalesAiOrder extends AiPlayCheck {
+        private TypedScene owner;
+
+        @Override
+        public String id() {
+            return "loop_typed_order_drops_request_and_stales_ai_order";
+        }
+
+        @Override
+        public String claim() {
+            return "A typed hold drops a request still queued, so the next wait call gets nothing yet; an AI order for a request "
+                    + "delivered before a typed follow is refused_stale with the new version, and the order stays follow";
+        }
+
+        @Override
+        void setUp(Arena arena) {
+            owner = TypedScene.joined(arena, own.demo, StandInPlayer.NAME);
+        }
+
+        @Override
+        void play() throws Exception {
+            call("wait_for_event", Map.of());
+            onMain(() -> owner.type("ask", "fetch", "wood"));
+            expectEqual(1, onMain(() -> own.loop().loop().queued(owner.key()).size()), "requests queued before the typed hold");
+            onMain(() -> owner.type("hold"));
+            expectEqual(0, onMain(() -> own.loop().loop().queued(owner.key()).size()), "requests queued after the typed hold");
+            expectEqual(Map.of("nothing_yet", true, "companion", "here"), call("wait_for_event", Map.of()), "the next wait");
+            Map<String, Object> event = askedWhileWaiting(owner, "hold", "here");
+            onMain(() -> owner.type("follow"));
+            int from = heardCount(owner);
+            Map<String, Object> answer = order((String) event.get("event_id"), "hold");
+            expectEqual(answer("refused_stale", List.of(), List.of(), (Long) event.get("version") + 1), answer, "the late order");
+            expectEqual(List.of(), heardSince(owner, from), "lines for the late order");
+            expectEqual(DemoCompanion.Order.FOLLOW, onMain(() -> owner.companion().order()), "order after the late order");
+            seen.add("the queued request dropped by a typed hold; the AI's hold after a typed follow: " + answer.get("outcome")
+                    + " at version " + answer.get("version"));
         }
     }
 }

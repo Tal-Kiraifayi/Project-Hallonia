@@ -25,8 +25,8 @@ class McpProtocolTest {
             Map.of("name", "get_status", "description", "status", "inputSchema", SCHEMA),
             Map.of("name", "stop", "description", "stops", "inputSchema", SCHEMA));
     private static final List<Tool> TOOLS = List.of(
-            new Tool("wait_for_event", () -> Map.of("nothing_yet", true, "companion", "none")),
-            new Tool("get_status", () -> Map.of("refused", "no_companion")));
+            new Tool("wait_for_event", arguments -> Map.of("nothing_yet", true, "companion", "none")),
+            new Tool("get_status", arguments -> Map.of("refused", "no_companion")));
 
     private final List<String> lines = new ArrayList<>();
     private final McpProtocol protocol =
@@ -47,7 +47,7 @@ class McpProtocolTest {
     @Test
     void aRequestWhoseJsonrpcIsNot20IsAnInvalidRequestAndNoToolRuns() {
         AtomicInteger calls = new AtomicInteger();
-        List<Tool> counting = List.of(new Tool("wait_for_event", () -> {
+        List<Tool> counting = List.of(new Tool("wait_for_event", arguments -> {
             calls.incrementAndGet();
             return Map.of("nothing_yet", true, "companion", "none");
         }), TOOLS.get(1));
@@ -70,7 +70,7 @@ class McpProtocolTest {
     @Test
     void aRequestWhoseIdIsNotTextOrAWholeNumberIsAnInvalidRequestAndNoToolRuns() {
         AtomicInteger calls = new AtomicInteger();
-        List<Tool> counting = List.of(new Tool("wait_for_event", () -> {
+        List<Tool> counting = List.of(new Tool("wait_for_event", arguments -> {
             calls.incrementAndGet();
             return Map.of("nothing_yet", true, "companion", "none");
         }), TOOLS.get(1));
@@ -141,7 +141,7 @@ class McpProtocolTest {
     /** A call that fails is answered with an internal error and logged once, the cause made safe and cut. */
     @Test
     void aToolThatFailsIsAnInternalErrorAndOneLogLine() {
-        List<Tool> failing = List.of(new Tool("wait_for_event", () -> {
+        List<Tool> failing = List.of(new Tool("wait_for_event", arguments -> {
             throw new IllegalStateException("broken\nSPIKE|ai-loop|forged " + "x".repeat(300));
         }), TOOLS.get(1));
         McpProtocol withAFailingTool =
@@ -205,5 +205,22 @@ class McpProtocolTest {
     @Test
     void aToolListEntryNotInTheFilesFormIsRefused() {
         assertThrows(IllegalArgumentException.class, () -> ToolEntries.served(List.of(Map.of("name", "wait_for_event")), TOOLS));
+    }
+
+    /** MCP 2025-11-25, tools: a call's {@code arguments} object reaches the tool as it was sent; anything else is none. */
+    @Test
+    void aToolCallsArgumentsReachTheTool() {
+        List<Map<String, Object>> seen = new ArrayList<>();
+        List<Tool> recording = List.of(new Tool("give_order", arguments -> {
+            seen.add(arguments);
+            return Map.of("outcome", "done");
+        }));
+        McpProtocol withOrders = new McpProtocol(recording, ToolEntries.served(FILE, recording), "0.0.1+test",
+                value -> "JSON " + value, lines::add);
+        Map<String, Object> sent = Map.of("event_id", "1-1", "word", "gather", "kind", "wood", "count", 12L);
+        withOrders.handle(request(5L, "tools/call", Map.of("name", "give_order", "arguments", sent)));
+        withOrders.handle(request(6L, "tools/call", Map.of("name", "give_order", "arguments", "not an object")));
+        withOrders.handle(request(7L, "tools/call", Map.of("name", "give_order")));
+        assertEquals(List.of(sent, Map.of(), Map.of()), seen);
     }
 }

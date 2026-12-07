@@ -54,7 +54,7 @@ final class DemoMode implements Listener, CompanionRoster {
         this.plugin = plugin;
         this.loop = loop;
         this.requests = new RequestScreens(plugin);
-        this.command = new CompanionCommand(this, requests);
+        this.command = new CompanionCommand(this, requests, loop);
         this.testersAreOperators = listensOnThisMachineOnly(Bukkit.getIp());
     }
 

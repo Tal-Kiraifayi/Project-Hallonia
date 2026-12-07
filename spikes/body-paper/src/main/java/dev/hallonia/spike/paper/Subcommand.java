@@ -8,8 +8,12 @@ interface Subcommand {
     /** For the help message, for example {@code gather <logs|saplings>}. */
     String usage();
 
-    /** {@code words} are what the player typed after the subcommand's own name. */
-    void run(Player player, DemoCompanion companion, List<String> words);
+    /**
+     * {@code words} are what the player typed after the subcommand's own name. Returns false if the command was
+     * refused (bad words, or the companion would not take it on), the player having been told why; a word that changes
+     * what the companion does raises its version only when carried out (loop contract, section 6).
+     */
+    boolean run(Player player, DemoCompanion companion, List<String> words);
 
     /** What tab completion offers for the first word after the subcommand's name. */
     default List<String> options() {
