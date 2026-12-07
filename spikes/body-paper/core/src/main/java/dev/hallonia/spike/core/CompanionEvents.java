@@ -88,7 +88,7 @@ public final class CompanionEvents {
     private static final List<Row> TABLE = List.of(
             // 1
             new Row(Event.NEW_ORDER, ANY_JOB, EITHER, EITHER, ANY_WAITING, Decision.USE_TRIAGE),
-            // 2
+            // 2: walking away is not an order, but it is the owner's to make (E-06, section 4.2)
             new Row(Event.OWNER_FAR, EnumSet.of(JobInHand.MID_UNIT), YES, EITHER, ANY_WAITING, Decision.SET_JOB_ASIDE),
             // 3
             new Row(Event.OWNER_FAR, EnumSet.of(JobInHand.MID_UNIT), NO, EITHER, ANY_WAITING, Decision.STOP_JOB_FOR_GOOD),
