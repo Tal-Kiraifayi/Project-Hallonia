@@ -6,8 +6,10 @@ Each record file is one run, as standin_endpoint.py writes it. A run's model is 
 line: the exact model id the run was started on (run_set.py gives it). Beside it the table lists the model names the
 AI itself reported in its orders, as seen. A record whose first line has no model falls back, and its row says so: to
 the name the AI reported, else the label given with --model (a file given with --model is a run too), else "unknown",
-as the contract's decision log has it. Prints a Markdown table to standard output: per model, the number of runs,
-each run's score, the mean, the lowest and the highest, and the model names the AI reported.
+as the contract's decision log has it. Runs are also kept apart by the version of the tools' words they were made
+with (`tools_version` on the first line, from ai/loop-tools.json), so a score names the words it was scored with.
+Prints a Markdown table to standard output: per model and tool words, the number of runs, each run's score, the mean,
+the lowest and the highest, and the model names the AI reported.
 
 The rubric, per case (contract section 9):
   right (1)         exactly one order, the expected word (letter case ignored), and for gather the expected kind
@@ -26,8 +28,8 @@ from standin_endpoint import SetError, is_whole_number, read_set
 
 RIGHT, PARTLY_RIGHT, WRONG = 1, 0.5, 0
 DEFAULT_COUNT = 8  # the contract's section 1: gather's count is 8 if left out
-TABLE_HEADER = ["| Model | Runs | Scores | Mean | Lowest | Highest | Model names the AI reported |",
-                "|---|---|---|---|---|---|---|"]
+TABLE_HEADER = ["| Model | Tool words | Runs | Scores | Mean | Lowest | Highest | Model names the AI reported |",
+                "|---|---|---|---|---|---|---|---|"]
 
 
 # --- The rubric -------------------------------------------------------------------------------------------------
@@ -74,10 +76,11 @@ def run_model(run):
 
 
 def group_runs(runs):
-    """Runs grouped by (model, fallback), in the order first seen: each group's scores and the names reported in it."""
+    """Runs grouped by (model, fallback, tools version), in the order first seen: each group's scores and the names
+    reported in it."""
     groups = {}
     for run in runs:
-        group = groups.setdefault(run_model(run), {"scores": [], "names": []})
+        group = groups.setdefault(run_model(run) + (run.get("tools_version"),), {"scores": [], "names": []})
         group["scores"].append(run["score"])
         group["names"] = sorted(set(group["names"]) | set(run["reported"]))
     return groups
@@ -93,13 +96,22 @@ def two_decimals(value):
 
 def table(groups):
     rows = []
-    for (model, fallback), group in groups.items():
+    for (model, fallback, tools_version), group in groups.items():
         mean, lowest, highest = spread(group["scores"])
-        rows.append("| %s | %d | %s | %s | %s | %s | %s |" % (
-            cell(model + (" (fallback: %s)" % fallback if fallback else "")), len(group["scores"]), ", ".join(two_decimals(s) for s in group["scores"]),
+        rows.append("| %s | %s | %d | %s | %s | %s | %s | %s |" % (
+            cell(model_text(model, fallback)), tool_words_text(tools_version), len(group["scores"]),
+            ", ".join(two_decimals(s) for s in group["scores"]),
             two_decimals(mean), two_decimals(lowest), two_decimals(highest),
             cell(", ".join(group["names"]) or "none reported")))
     return "\n".join(TABLE_HEADER + rows)
+
+
+def model_text(model, fallback):
+    return model + (" (fallback: %s)" % fallback if fallback else "")
+
+
+def tool_words_text(tools_version):
+    return "version %d" % tools_version if tools_version is not None else "not recorded"
 
 
 def cell(text):
@@ -119,7 +131,7 @@ def read_record(path, the_set):
     except OSError as error:
         raise RecordError("%s: cannot be read (%s)" % (path, error)) from None
     case_ids = {case["id"] for case in the_set["cases"]}
-    starts, start_model, orders_by_case, reported = 0, None, {}, set()
+    starts, start_model, tools_version, orders_by_case, reported = 0, None, None, {}, set()
     for number, raw in enumerate(text.splitlines(), 1):
         if not raw.strip():
             continue
@@ -128,6 +140,7 @@ def read_record(path, the_set):
             starts += 1
             check_start(path, number, line, starts, the_set["version"])
             start_model = line.get("model") if isinstance(line.get("model"), str) and line.get("model") else None
+            tools_version = line.get("tools_version") if is_whole_number(line.get("tools_version")) else None
         elif "case" in line:
             orders = orders_of(path, number, line)
             reported.update(order["model"] for order in orders if isinstance(order.get("model"), str) and order["model"])
@@ -140,7 +153,9 @@ def read_record(path, the_set):
             orders_by_case[line["case"]] = orders
     if starts == 0:
         raise RecordError("%s: has no start line, so it is not a record of standin_endpoint.py" % path)
-    return {"orders": orders_by_case, "start_model": start_model, "reported": sorted(reported)}
+    return {"orders": orders_by_case, "start_model": start_model, "tools_version": tools_version,
+            "reported": sorted(reported)}
+
 
 
 def parse_line(path, number, raw):
@@ -201,7 +216,7 @@ def main(argv=None):
         for path, label in runs:
             run = read_record(path, the_set)
             scored.append({"score": run_score(the_set["cases"], run["orders"]), "start_model": run["start_model"],
-                           "reported": run["reported"], "label": label})
+                           "tools_version": run["tools_version"], "reported": run["reported"], "label": label})
     except (SetError, RecordError) as error:
         print("score: %s" % error, file=sys.stderr)
         return 2

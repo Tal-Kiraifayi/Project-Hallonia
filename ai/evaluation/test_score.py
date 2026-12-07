@@ -124,8 +124,9 @@ class SpreadTest(unittest.TestCase):
         self.assertEqual(score.spread([0.5, 1.0, 0.25]), (1.75 / 3, 0.25, 1.0))
 
 
-def run(score_value, start_model=None, reported=(), label=None):
-    return {"score": score_value, "start_model": start_model, "reported": list(reported), "label": label}
+def run(score_value, start_model=None, reported=(), label=None, tools_version=1):
+    return {"score": score_value, "start_model": start_model, "reported": list(reported), "label": label,
+            "tools_version": tools_version}
 
 
 class ModelTest(unittest.TestCase):
@@ -144,12 +145,18 @@ class ModelTest(unittest.TestCase):
     def test_runs_are_grouped_by_the_start_line_model_with_the_reported_names_beside_it(self):
         runs = [run(1.0, "claude-x", ["model-a"]), run(0.5, "claude-y"), run(0.75, "claude-x", ["model-b"])]
         self.assertEqual(score.group_runs(runs), {
-            ("claude-x", None): {"scores": [1.0, 0.75], "names": ["model-a", "model-b"]},
-            ("claude-y", None): {"scores": [0.5], "names": []}})
+            ("claude-x", None, 1): {"scores": [1.0, 0.75], "names": ["model-a", "model-b"]},
+            ("claude-y", None, 1): {"scores": [0.5], "names": []}})
 
     def test_a_fallback_run_is_not_grouped_with_a_start_line_run_of_the_same_name(self):
         runs = [run(1.0, "claude-x"), run(0.5, None, ["claude-x"])]
-        self.assertEqual(list(score.group_runs(runs)), [("claude-x", None), ("claude-x", "reported name")])
+        self.assertEqual(list(score.group_runs(runs)), [("claude-x", None, 1), ("claude-x", "reported name", 1)])
+
+    def test_runs_made_with_other_tool_words_are_not_grouped_together(self):
+        runs = [run(1.0, "claude-x", tools_version=1), run(0.5, "claude-x", tools_version=2),
+                run(0.75, "claude-x", tools_version=None)]
+        self.assertEqual(list(score.group_runs(runs)), [("claude-x", None, 1), ("claude-x", None, 2),
+                                                        ("claude-x", None, None)])
 
 
 SET = {"version": 2, "cases": [
@@ -157,8 +164,9 @@ SET = {"version": 2, "cases": [
     {"id": "R02", "words": "get me some logs", "expected": WOOD_4_TO_8, "why": "w", "snapshot": {}}]}
 
 
-def record(run_label, orders_by_case, set_version=2, model=None):
-    lines = [{"run": run_label, "started": "2026-12-06T10:00:00.000Z", "set_version": set_version, "model": model}]
+def record(run_label, orders_by_case, set_version=2, model=None, tools_version=1):
+    lines = [{"run": run_label, "started": "2026-12-06T10:00:00.000Z", "set_version": set_version,
+              "tools_version": tools_version, "model": model}]
     lines += [{"run": run_label, "case": case_id, "orders": orders} for case_id, orders in orders_by_case.items()]
     lines.append({"run": run_label, "ended": "2026-12-06T10:05:00.000Z", "why": "set_done"})
     return "".join(json.dumps(line) + "\n" for line in lines)
@@ -187,30 +195,40 @@ class CommandLineTest(unittest.TestCase):
                                 model="claude-x"),
             "three.jsonl": record("three", {"R01": [], "R02": [order("hold", model="model-b")]}, model="claude-x")})
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("| claude-x | 3 | 1.00, 0.75, 0.00 | 0.58 | 0.00 | 1.00 | model-a, model-b |", done.stdout)
+        self.assertIn("| claude-x | version 1 | 3 | 1.00, 0.75, 0.00 | 0.58 | 0.00 | 1.00 | model-a, model-b |", done.stdout)
 
     def test_a_run_with_no_start_line_model_says_it_fell_back_to_the_reported_name(self):
         done = self.run_it({"x.jsonl": record("x", {"R01": [order("follow", model="model-a")]})},
                            labels=[("cheap", "x.jsonl")])
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("| model-a (fallback: reported name) | 1 | 0.50 | 0.50 | 0.50 | 0.50 | model-a |", done.stdout)
+        self.assertIn("| model-a (fallback: reported name) | version 1 | 1 | 0.50 | 0.50 | 0.50 | 0.50 | model-a |", done.stdout)
 
     def test_a_run_with_no_model_at_all_says_it_fell_back_to_the_label(self):
         # R01 right, R02 missing: 1 of 2 = 0.50
         done = self.run_it({"x.jsonl": record("x", {"R01": [order("follow")]})}, labels=[("cheap", "x.jsonl")])
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("| cheap (fallback: label) | 1 | 0.50 | 0.50 | 0.50 | 0.50 | none reported |", done.stdout)
+        self.assertIn("| cheap (fallback: label) | version 1 | 1 | 0.50 | 0.50 | 0.50 | 0.50 | none reported |", done.stdout)
 
     def test_a_record_written_before_the_start_line_had_a_model_falls_back(self):
         old = record("x", {"R01": [order("follow")]}).replace(', "model": null', "")
         done = self.run_it({"x.jsonl": old})
-        self.assertIn("| unknown (fallback: unknown) | 1 | 0.50 |", done.stdout)
+        self.assertIn("| unknown (fallback: unknown) | version 1 | 1 | 0.50 |", done.stdout)
+
+    def test_a_record_with_no_tool_words_version_says_it_was_not_recorded(self):
+        old = record("x", {"R01": [order("follow")]}, model="claude-x").replace('"tools_version": 1, ', "")
+        done = self.run_it({"x.jsonl": old})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("| claude-x | not recorded | 1 | 0.50 |", done.stdout)
+
+    def test_the_table_names_the_tool_words_version_of_the_runs(self):
+        done = self.run_it({"x.jsonl": record("x", {"R01": [order("follow")]}, model="claude-x", tools_version=3)})
+        self.assertIn("| claude-x | version 3 | 1 | 0.50 |", done.stdout)
 
     def test_the_output_is_a_markdown_table_with_a_header(self):
         done = self.run_it({"x.jsonl": record("x", {"R01": [order("follow", model="m")]}, model="claude-x")})
         lines = done.stdout.splitlines()
-        self.assertEqual(lines[:2], ["| Model | Runs | Scores | Mean | Lowest | Highest | Model names the AI reported |",
-                                     "|---|---|---|---|---|---|---|"])
+        self.assertEqual(lines[:2], ["| Model | Tool words | Runs | Scores | Mean | Lowest | Highest "
+                                     "| Model names the AI reported |", "|---|---|---|---|---|---|---|---|"])
 
     def test_a_record_of_a_case_not_in_the_set_is_refused_naming_it(self):
         done = self.run_it({"x.jsonl": record("x", {"R09": [order("follow")]})})
@@ -233,7 +251,7 @@ class CommandLineTest(unittest.TestCase):
         lines = record("x", {"R01": [order("follow", model="m")], "R02": [order("gather", "wood")]},
                        model="claude-x").splitlines(True)
         done = self.run_it({"x.jsonl": "".join(lines[:2] + [stray] + lines[2:])})
-        self.assertIn("| claude-x | 1 | 1.00 | 1.00 | 1.00 | 1.00 | m |", done.stdout)
+        self.assertIn("| claude-x | version 1 | 1 | 1.00 | 1.00 | 1.00 | 1.00 | m |", done.stdout)
 
 
 if __name__ == "__main__":

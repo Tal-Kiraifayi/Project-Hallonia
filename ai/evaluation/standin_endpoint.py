@@ -11,6 +11,10 @@ loop"). Python 3 standard library only. It binds to 127.0.0.1 only, holds no sec
 --model names the model the run was started on; it goes into the record's first line, so score.py can group runs by
 it (null without it). It changes nothing else: the endpoint cannot see which model answers.
 
+The tools' names, descriptions and inputs are read from ai/loop-tools.json, the file the game's endpoint reads from
+story S0.2.1 on, so the set is scored on the words the loop plays with. Its version goes into the record's first line as
+`tools_version`.
+
 The session ends when the AI waits again after the last case (--session-seconds 0), when that many seconds have
 passed since the first wait call and every case is out (above 0), or when the AI calls stop. The endpoint then shuts
 itself down and exits with status 0, so a recorded run can wrap it.
@@ -44,43 +48,38 @@ VERSION_RAISING_OUTCOMES = {"done", "started", "resumed"}
 SERVER_INFO = {"name": "hallonia", "version": "standin-1"}
 SESSION_ENDED = {"session_ended": True}
 
-NO_INPUT = {"type": "object", "properties": {}}
-TOOLS = [
-    {
-        "name": "wait_for_event",
-        "description": "Waits for the next event for the companion and returns it: {\"event\": {...}}. Returns "
-                       "{\"nothing_yet\": true, \"companion\": \"here\"} when the wait timer runs out, "
-                       "{\"session_ended\": true} when the session ends, {\"replaced\": true} when a newer wait "
-                       "call takes this one's place.",
-        "inputSchema": NO_INPUT,
-    },
-    {
-        "name": "give_order",
-        "description": "Gives the companion one order in answer to one event. Returns {\"outcome\", \"effects\", "
-                       "\"said_to_owner\", \"version\"}.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "event_id": {"type": "string", "description": "The event the order answers."},
-                "word": {"type": "string", "description": "One of follow, hold, gather, resume, NO_CHANGE."},
-                "kind": {"type": "string", "description": "For gather only: wood or crops."},
-                "count": {"type": "integer", "description": "For gather only: 1 to 256; 8 if left out."},
-                "model": {"type": "string", "description": "Optional, up to 64 characters: the model you are."},
-            },
-            "required": ["event_id", "word"],
-        },
-    },
-    {
-        "name": "get_status",
-        "description": "Returns the companion's snapshot now: {\"snapshot\": {...}}. Changes nothing.",
-        "inputSchema": NO_INPUT,
-    },
-    {
-        "name": "stop",
-        "description": "Ends the session: {\"stopped\": true}.",
-        "inputSchema": NO_INPUT,
-    },
-]
+# The tools' words: one file, read by the game's endpoint too, so the set is scored on the words the loop plays with.
+TOOLS_FILE = Path(__file__).resolve().parents[1] / "loop-tools.json"
+
+
+class ToolsError(ValueError):
+    """The tools file cannot be used. The message is one line and names the file."""
+
+
+def read_tools(path):
+    """The tools file's version and its tools, as the endpoint lists them. Raises ToolsError for any malformed file."""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except OSError as error:
+        raise ToolsError("%s: cannot be read (%s)" % (path, error)) from None
+    except ValueError as error:
+        raise ToolsError("%s: is not JSON (%s)" % (path, error)) from None
+    if not isinstance(data, dict):
+        raise ToolsError("%s: must be a JSON object with 'version' and 'tools'" % path)
+    version, tools = data.get("version"), data.get("tools")
+    if not (is_whole_number(version) and version >= 1):
+        raise ToolsError("%s: 'version' must be a whole number from 1" % path)
+    if not isinstance(tools, list) or not tools:
+        raise ToolsError("%s: 'tools' must be a list that is not empty" % path)
+    for tool in tools:
+        if not (isinstance(tool, dict) and set(tool) == {"name", "description", "inputSchema"}):
+            raise ToolsError("%s: each tool must be an object with name, description and inputSchema only" % path)
+        if not (isinstance(tool["name"], str) and tool["name"]):
+            raise ToolsError("%s: a tool's name must be text that is not empty" % path)
+    names = [tool["name"] for tool in tools]
+    if len(set(names)) != len(names):
+        raise ToolsError("%s: a tool name is given twice" % path)
+    return version, tools
 
 
 # --- The set file -----------------------------------------------------------------------------------------------
@@ -155,6 +154,9 @@ def is_whole_number(value):
     return isinstance(value, int) and not isinstance(value, bool)
 
 
+TOOLS_VERSION, TOOLS = read_tools(TOOLS_FILE)
+
+
 def is_count(value):
     return is_whole_number(value) and LOWEST_COUNT <= value <= HIGHEST_COUNT
 
@@ -205,7 +207,8 @@ class Session:
         self._first_wait_at = None
         self._open_wait = None
         self.ended_why = None
-        record.write({"run": run_label, "started": utc_now(), "set_version": the_set["version"], "model": model})
+        record.write({"run": run_label, "started": utc_now(), "set_version": the_set["version"],
+                      "tools_version": TOOLS_VERSION, "model": model})
 
     # The four tools.
 

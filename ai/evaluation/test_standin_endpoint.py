@@ -22,6 +22,8 @@ import standin_endpoint  # noqa: E402  (the path line above has to come first)
 
 SNAPSHOT_ONE = {"companion": {"name": "Ranger", "state": "alive", "order": "follow"}, "owner": {"dead": False}}
 SNAPSHOT_TWO = {"companion": {"name": "Ranger", "state": "alive", "order": "hold"}, "owner": {"asleep": True}}
+# The tools file, read here on its own so the comparison does not go through the endpoint's reading of it.
+TOOLS_FILE_DATA = json.loads(Path(__file__).resolve().parents[1].joinpath("loop-tools.json").read_text(encoding="utf-8"))
 MADE_AT = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$")
 SHORT_WAIT = 1
 
@@ -193,12 +195,76 @@ class TransportTest(EndpointTestCase):
         self.assertEqual([(reply["id"], "result" in reply) for reply in replies], [(1, True), (2, False)])
 
 
+class ReadToolsTest(unittest.TestCase):
+    """Every malformed tools file is one ToolsError naming the file."""
+
+    GOOD_TOOL = {"name": "wait_for_event", "description": "d", "inputSchema": {"type": "object", "properties": {}}}
+
+    def refused(self, text):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "loop-tools.json")
+            if text is not None:
+                path.write_text(text, encoding="utf-8")
+            with self.assertRaises(standin_endpoint.ToolsError) as caught:
+                standin_endpoint.read_tools(path)
+            self.assertIn(str(path), str(caught.exception))
+
+    def file_with(self, version=1, tools=None):
+        return json.dumps({"version": version, "tools": [self.GOOD_TOOL] if tools is None else tools})
+
+    def test_a_good_file_gives_its_version_and_tools(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "loop-tools.json")
+            path.write_text(self.file_with(), encoding="utf-8")
+            self.assertEqual(standin_endpoint.read_tools(path), (1, [self.GOOD_TOOL]))
+
+    def test_no_file(self):
+        self.refused(None)
+
+    def test_not_json(self):
+        self.refused("{not json")
+
+    def test_top_level_not_an_object(self):
+        self.refused(json.dumps([self.GOOD_TOOL]))
+
+    def test_no_version(self):
+        self.refused(json.dumps({"tools": [self.GOOD_TOOL]}))
+
+    def test_a_version_that_is_not_a_whole_number_from_1(self):
+        for version in (0, -1, 1.5, "1", True, None):
+            with self.subTest(version=version):
+                self.refused(self.file_with(version=version))
+
+    def test_tools_missing_not_a_list_or_empty(self):
+        for tools in ({"name": "x"}, "x", []):
+            with self.subTest(tools=tools):
+                self.refused(json.dumps({"version": 1, "tools": tools}))
+        self.refused(json.dumps({"version": 1}))
+
+    def test_a_tool_without_a_name_or_with_another_key(self):
+        for tool in ({"description": "d", "inputSchema": {}}, dict(self.GOOD_TOOL, extra=1), "wait_for_event"):
+            with self.subTest(tool=tool):
+                self.refused(self.file_with(tools=[tool]))
+
+    def test_a_name_that_is_not_text_or_is_empty(self):
+        for name in (7, "", None):
+            with self.subTest(name=name):
+                self.refused(self.file_with(tools=[dict(self.GOOD_TOOL, name=name)]))
+
+    def test_a_name_given_twice(self):
+        self.refused(self.file_with(tools=[self.GOOD_TOOL, dict(self.GOOD_TOOL)]))
+
+
 class ToolListTest(EndpointTestCase):
     def tools(self):
         return {tool["name"]: tool for tool in self.endpoint().rpc("tools/list")["result"]["tools"]}
 
     def test_the_four_tools_of_the_contract_are_listed(self):
         self.assertEqual(sorted(self.tools()), ["get_status", "give_order", "stop", "wait_for_event"])
+
+    def test_the_tools_are_listed_word_for_word_as_the_tools_file_has_them_in_its_order(self):
+        listed = self.endpoint().rpc("tools/list")["result"]["tools"]
+        self.assertEqual(listed, TOOLS_FILE_DATA["tools"])
 
     def test_give_order_takes_event_id_and_word_and_three_optional_inputs(self):
         schema = self.tools()["give_order"]["inputSchema"]
@@ -332,12 +398,13 @@ class SessionEndTest(EndpointTestCase):
 
 
 class RecordTest(EndpointTestCase):
-    def test_the_first_line_names_the_run_its_start_the_set_version_and_the_model(self):
+    def test_the_first_line_names_the_run_its_start_the_set_version_the_tool_words_and_the_model(self):
         record = self.endpoint().record()
         self.assertTrue(record, "the record is empty")
         first = record[0]
-        self.assertEqual(sorted(first), ["model", "run", "set_version", "started"])
+        self.assertEqual(sorted(first), ["model", "run", "set_version", "started", "tools_version"])
         self.assertEqual((first["run"], first["set_version"]), ("t", 1))
+        self.assertEqual(first["tools_version"], TOOLS_FILE_DATA["version"])
         self.assertRegex(first["started"], MADE_AT)
 
     def test_without_a_model_the_first_line_holds_null(self):
