@@ -84,6 +84,17 @@ class ResurrectionTest {
     }
 
     @Test
+    void aHoldThatSwitchesTellsEachKindOnceAndComeNamesTheHoldInForce() {
+        countDown();
+        assertEquals(Optional.of(DeathLines.monsterNearby), resurrection.tick(MONSTER, GROUND));
+        assertEquals(List.of(DeathLines.deathNotice, DeathLines.monsterNearby), resurrection.heardOnCome());
+        assertEquals(Optional.of(DeathLines.noValidLocation), resurrection.tick(NO_MONSTER, NO_GROUND));
+        assertEquals(List.of(DeathLines.deathNotice, DeathLines.noValidLocation), resurrection.heardOnCome());
+        assertEquals(Optional.empty(), resurrection.tick(MONSTER, GROUND));
+        assertEquals(List.of(DeathLines.deathNotice, DeathLines.monsterNearby), resurrection.heardOnCome());
+    }
+
+    @Test
     void eachDeathTellsItsHoldsAgain() {
         countDown();
         resurrection.tick(MONSTER, GROUND);
