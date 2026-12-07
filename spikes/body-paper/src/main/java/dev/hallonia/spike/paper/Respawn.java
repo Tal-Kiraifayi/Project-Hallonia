@@ -67,9 +67,17 @@ final class Respawn {
     }
 
     /**
-     * What its owner hears on {@code /companion come} while it is dead: that it is dead, then the time left to its return
-     * or what holds it, for example "Ranger is dead. Resurrection at your bed in 00:04" (loop contract, W3; Proposed). In
-     * the tick it is killed, before its countdown has begun, the time left is the whole countdown it begins with.
+     * True from its first tick dead until it is back: the companion's own state, not what the game says of its body. In
+     * the tick it is killed, before that first tick, it is not yet underway.
+     */
+    boolean isUnderway() {
+        return resurrection.hasBegun();
+    }
+
+    /**
+     * What its owner hears on {@code /companion come} while its return is underway: that it is dead, then the time left to
+     * its return or what holds it, for example "Ranger is dead. Resurrection at your bed in 00:04" (loop contract, W3;
+     * Proposed).
      */
     String comeLine() {
         DeathLines.Values values = DeathLines.Values.of(DemoCompanion.NAME).at(Home.of(owner).called()).in(resurrection.ticksLeft());

@@ -33,7 +33,8 @@ final class DeathAndReturnChecks {
                 new ReturnHeldForGround(),
                 new ReturnTellsItsOwner(),
                 new AreaUnloadedTellsTooFarAway(),
-                new OwnerLeavesInItsReturn());
+                new OwnerLeavesInItsReturn(),
+                new ComeAsItsChunkUnloads());
     }
 
     /** A companion beside a stand-in owner who slept in a bed 2 blocks in front of them, killed on tick 5. */
@@ -256,21 +257,13 @@ final class DeathAndReturnChecks {
      * once what the game says today at that moment, that it cannot keep up and where it waits, and then that it is too far
      * away. Then its owner walks back and the chunk is loaded again: it reappears where it stood, and nothing is said.
      * The floor is conjured by command and cleared at the end.
-     *
-     * @platform.paper chunk-unload-by-scene: World#addPluginChunkTicket loads and holds a chunk; removePluginChunkTicket
-     *     lets it go, and with nothing else holding it the body in it is unloaded. Tested headless.
      */
     private static final class AreaUnloadedTellsTooFarAway extends ScriptedCompanionCheck {
-        private static final double PLACE_DZ = 80.0;
-        private static final int FLOOR_HALF = 4;
         private static final int GONE_AT = 20;
         private static final int UNLOAD_WITHIN = 200;
         private static final int BACK_AFTER = 40;
         private static final int WATCH_AFTER_BACK = 30;
-        private final List<Block> built = new ArrayList<>();
-        private World world;
-        private int chunkX;
-        private int chunkZ;
+        private HeldArea area;
         private Location place;
         private int unloadedAt = -1;
         private List<String> toldOnUnload = List.of();
@@ -294,21 +287,8 @@ final class DeathAndReturnChecks {
 
         @Override
         public void start(Arena arena) {
-            world = arena.world;
-            place = arena.at(0, PLACE_DZ, Arena.FACING_PLUS_X);
-            chunkX = place.getBlockX() >> 4;
-            chunkZ = place.getBlockZ() >> 4;
-            world.addPluginChunkTicket(chunkX, chunkZ, JavaPlugin.getPlugin(SpikePlugin.class));
-            for (int dx = -FLOOR_HALF; dx <= FLOOR_HALF; dx++) {
-                for (int dz = -FLOOR_HALF; dz <= FLOOR_HALF; dz++) {
-                    Block floor = place.getBlock().getRelative(dx, -1, dz);
-                    floor.setType(Material.STONE);
-                    built.add(floor);
-                    for (int dy = 0; dy <= 2; dy++) {
-                        floor.getRelative(0, dy + 1, 0).setType(Material.AIR);
-                    }
-                }
-            }
+            area = HeldArea.besideArena(arena);
+            place = area.place();
             startCompanion(place);
         }
 
@@ -316,7 +296,7 @@ final class DeathAndReturnChecks {
         Outcome observe(Arena arena, int tick, List<String> fresh) {
             if (tick == GONE_AT) {
                 owner.moveTo(arena.at(200, 0, 90.0F));
-                world.removePluginChunkTicket(chunkX, chunkZ, JavaPlugin.getPlugin(SpikePlugin.class));
+                area.letGo();
             }
             if (unloadedAt < 0 && fresh.stream().anyMatch(line -> line.startsWith("unloaded with its chunk"))) {
                 unloadedAt = tick;
@@ -328,7 +308,7 @@ final class DeathAndReturnChecks {
             }
             if (tick == unloadedAt + BACK_AFTER) {
                 owner.moveTo(place);
-                world.addPluginChunkTicket(chunkX, chunkZ, JavaPlugin.getPlugin(SpikePlugin.class));
+                area.hold();
             }
             if (reappearedAt < 0 && tick > unloadedAt && fresh.contains("body spawned")) {
                 reappearedAt = tick;
@@ -354,15 +334,165 @@ final class DeathAndReturnChecks {
 
         private Outcome finish(Outcome outcome) {
             companion.remove();
-            world.addPluginChunkTicket(chunkX, chunkZ, JavaPlugin.getPlugin(SpikePlugin.class));
-            built.forEach(block -> block.setType(Material.AIR));
-            world.removePluginChunkTicket(chunkX, chunkZ, JavaPlugin.getPlugin(SpikePlugin.class));
+            area.clear();
             return outcome;
         }
 
         @Override
         public Outcome onTimeout(Arena arena) {
             return finish(Outcome.fail("timed out; owner told: " + owner.told() + "; log: " + log()));
+        }
+    }
+
+    /**
+     * {@code /companion come} typed in the gap between its body going with its chunk and the companion's next tick, when
+     * the body is gone from the world but the companion has not yet looked. It holds at its post on the floor of a
+     * {@link HeldArea}; on tick 20 its owner is put on the arena's floor, 80 blocks off, and the check lets the chunk go.
+     * On the first tick its body is no longer in the world, before the companion's tick, the owner types {@code come}. It
+     * is fetched, as {@code come} fetches a body that has gone with its chunk: put beside its owner, alive. The owner hears
+     * that it is too far away, as on any unload, and not that it is dead.
+     */
+    private static final class ComeAsItsChunkUnloads extends ScriptedCompanionCheck {
+        private static final int HOLD_AT = 5;
+        private static final int GONE_AT = 20;
+        private static final int UNLOAD_WITHIN = 200;
+        private static final int WATCH_AFTER = 5;
+        private HeldArea area;
+        private int calledAt = -1;
+        private boolean brought;
+        private boolean bodyGoneWhenCalled;
+
+        @Override
+        public String id() {
+            return "demo_come_as_its_chunk_unloads_fetches_it";
+        }
+
+        @Override
+        public String claim() {
+            return "Called with /companion come after its body went with its chunk and before its next tick, the demo companion is"
+                    + " brought beside its owner, alive, and its owner is not told it is dead";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return GONE_AT + UNLOAD_WITHIN + WATCH_AFTER + 10;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            area = HeldArea.besideArena(arena);
+            startCompanion(area.place());
+        }
+
+        @Override
+        void beforeCompanionTick(int tick) {
+            if (calledAt < 0 && tick > GONE_AT && !body().isValid()) {
+                calledAt = tick;
+                // The companion still holds the body it had: gone from the world, not killed.
+                bodyGoneWhenCalled = body().getHealth() > 0.0;
+                brought = companion.comeToOwner();
+            }
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == HOLD_AT) {
+                companion.order(DemoCompanion.Order.HOLD);
+            }
+            if (tick == GONE_AT) {
+                owner.moveTo(arena.at(OWNER_DX, 0, Arena.FACING_PLUS_X));
+                area.letGo();
+            }
+            if (calledAt < 0) {
+                return tick > GONE_AT + UNLOAD_WITHIN ? finish(Outcome.fail("its body never went with its chunk; log: " + log()))
+                        : null;
+            }
+            if (tick < calledAt + WATCH_AFTER) {
+                return null;
+            }
+            boolean alive = body() != null && body().isValid() && !body().isDead();
+            double fromOwner = alive ? FollowSteering.horizontalDistance(body().getLocation(), owner.location()) : -1.0;
+            String detail = Checks.fmt("let go at tick %d; called at tick %d, its body gone from the world: %b; brought: %b; alive"
+                            + " %.2f blocks from its owner: %b; owner told: %s; log: %s", GONE_AT, calledAt, bodyGoneWhenCalled, brought,
+                    fromOwner, alive, owner.told(), log());
+            return finish(verdict(bodyGoneWhenCalled && brought && alive && fromOwner <= 3.0
+                    && owner.told().equals(List.of("Ranger is too far away")), detail));
+        }
+
+        private Outcome finish(Outcome outcome) {
+            companion.remove();
+            area.clear();
+            return outcome;
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return finish(Outcome.fail("timed out; owner told: " + owner.told() + "; log: " + log()));
+        }
+    }
+
+    /**
+     * A stone floor 80 blocks to the side of an arena, in a chunk nothing else keeps loaded (the arenas' forced chunks are
+     * 4 chunks away), held loaded by the check's own plugin ticket until it lets go. Conjured by command, and cleared by
+     * {@link #clear}.
+     *
+     * @platform.paper chunk-unload-by-scene: World#addPluginChunkTicket loads and holds a chunk; removePluginChunkTicket
+     *     lets it go, and with nothing else holding it the body in it is unloaded. Tested headless.
+     */
+    private static final class HeldArea {
+        private static final double PLACE_DZ = 80.0;
+        private static final int FLOOR_HALF = 4;
+        private final List<Block> built = new ArrayList<>();
+        private final World world;
+        private final Location place;
+        private final int chunkX;
+        private final int chunkZ;
+
+        private HeldArea(Arena arena) {
+            world = arena.world;
+            place = arena.at(0, PLACE_DZ, Arena.FACING_PLUS_X);
+            chunkX = place.getBlockX() >> 4;
+            chunkZ = place.getBlockZ() >> 4;
+        }
+
+        static HeldArea besideArena(Arena arena) {
+            HeldArea area = new HeldArea(arena);
+            area.hold();
+            area.build();
+            return area;
+        }
+
+        private void build() {
+            for (int dx = -FLOOR_HALF; dx <= FLOOR_HALF; dx++) {
+                for (int dz = -FLOOR_HALF; dz <= FLOOR_HALF; dz++) {
+                    Block floor = place.getBlock().getRelative(dx, -1, dz);
+                    floor.setType(Material.STONE);
+                    built.add(floor);
+                    for (int dy = 0; dy <= 2; dy++) {
+                        floor.getRelative(0, dy + 1, 0).setType(Material.AIR);
+                    }
+                }
+            }
+        }
+
+        /** Where an owner stands on the floor, facing +X. */
+        Location place() {
+            return place.clone();
+        }
+
+        void hold() {
+            world.addPluginChunkTicket(chunkX, chunkZ, JavaPlugin.getPlugin(SpikePlugin.class));
+        }
+
+        void letGo() {
+            world.removePluginChunkTicket(chunkX, chunkZ, JavaPlugin.getPlugin(SpikePlugin.class));
+        }
+
+        /** Takes the floor away and lets the chunk go. */
+        void clear() {
+            hold();
+            built.forEach(block -> block.setType(Material.AIR));
+            letGo();
         }
     }
 

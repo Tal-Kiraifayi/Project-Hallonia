@@ -263,13 +263,17 @@ final class DemoCompanion {
     /**
      * At its owner's word: brought beside them at once, if there is ground there to stand on. The one way, with
      * {@code /companion fresh}, that it is put beside them (owner, 2026-12-05: "Only on /companion come"). With
-     * no body, its last one unloaded with a chunk far off, a body is made beside them. True if it was brought; false,
-     * and nothing done, with no ground there, or while it is dead, in its return: then its owner is told that it is
-     * dead and when it comes back, or what holds it ({@link Respawn#comeLine}). Only a companion brought counts as taken
-     * on (loop contract, section 6).
+     * no body, its last one unloaded with a chunk far off, a body is made beside them; a body gone with its chunk that its
+     * own tick has not yet seen is taken for gone first, as its tick would. True if it was brought; false, and nothing
+     * done, with no ground there, or while it is dead, in its return: then its owner is told that it is dead and when it
+     * comes back, or what holds it ({@link Respawn#comeLine}). Whether it is in its return is its own state, not what the
+     * game says of a body taken out of the world. Only a companion brought counts as taken on (loop contract, section 6).
      */
     boolean comeToOwner() {
-        if (body != null && body.isDead()) {
+        if (body != null && wasUnloaded(body)) {
+            lostWithItsChunk();
+        }
+        if (respawn.isUnderway()) {
             owner.tell(respawn.comeLine());
             return false;
         }
