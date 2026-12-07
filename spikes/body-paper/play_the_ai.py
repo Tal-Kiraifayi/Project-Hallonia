@@ -12,6 +12,11 @@ AI app until S0.2.7 plays the same cases with the real one: the steps are the sa
 --event sends the order for that event id without waiting first. --wait only waits and prints the event; it is how an
 AI attaches (loop contract, section 4). The port is the game's ai-loop.port, 25580 by default.
 
+Waiting asks again after each "nothing yet", up to 20 wait calls (about 15 minutes at the game's 45-second timer). If
+none brings an event, the script prints that it timed out and exits with status 1, having sent no order. A wait the
+game ends ("session_ended": the companion ended) or replaces (a newer wait call took its place) is printed as the game
+answered it, and the script exits with status 0, sending no order.
+
 Python 3 standard library only. The host is fixed: no argument, setting or environment variable can point it anywhere
 but 127.0.0.1, and no proxy is used (http.client reads none).
 """
@@ -79,8 +84,15 @@ def show(label, answer):
     sys.stdout.flush()
 
 
+class TimedOut(Exception):
+    """No wait call brought an event, in all the calls the script makes."""
+
+
 def next_event(port):
-    """Waits until an event comes, printing each answer that is not one. None if the loop says to stop."""
+    """
+    Waits until an event comes, printing each answer that is not one. None if the game ended or replaced the wait.
+    Raises TimedOut if MOST_WAITS calls brought none.
+    """
     for _ in range(MOST_WAITS):
         answer = call_tool(port, "wait_for_event", {})
         show("wait_for_event answered", answer)
@@ -88,7 +100,7 @@ def next_event(port):
             return answer["event"]
         if answer.get("session_ended") or answer.get("replaced"):
             return None
-    return None
+    raise TimedOut()
 
 
 def order_arguments(args, event_id):
@@ -122,7 +134,12 @@ def main(argv=None):
         return 0
     event_id = args.event
     if event_id is None:
-        event = next_event(args.port)
+        try:
+            event = next_event(args.port)
+        except TimedOut:
+            print(f"Timed out: no event came in {MOST_WAITS} wait calls. No order was sent.")
+            sys.stdout.flush()
+            return 1
         if event is None or args.wait:
             return 0
         event_id = event["event_id"]
