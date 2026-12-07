@@ -40,10 +40,6 @@ final class StandInOwner implements Owner {
         dead = true;
     }
 
-    void revive() {
-        dead = false;
-    }
-
     /** The id an item this owner threw would carry. */
     UUID id() {
         return id;

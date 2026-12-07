@@ -40,9 +40,11 @@ final class Respawn {
 
     /**
      * Call every tick the body is dead. It comes back at its owner's respawn point, or the world's spawn
-     * ({@link Home}), 5 seconds after dying, or later: not while its owner is dead, not while a monster is close
-     * enough to that place to put it straight into a fight, and not until there is ground there to put it on.
-     * Then it follows on foot, as at any other time.
+     * ({@link Home}), 5 seconds after dying, or later: not while a monster is close enough to that place to put it
+     * straight into a fight, and not until there is ground there to put it on. Its owner being dead does not hold it
+     * back (the owner, 2026-12-07: "So why not resurrect the companions while I am dead? That is fine as long as I am
+     * still logged into the server"); an owner who leaves ends it with their visit, as at any other time. Then it
+     * follows on foot, as at any other time.
      */
     void tick() {
         if (countdown == 0) {
@@ -72,13 +74,13 @@ final class Respawn {
     private void sayDelayedOnce() {
         if (!returnDelayed) {
             returnDelayed = true;
-            say.accept("return delayed: its owner is dead or a monster is near where it comes back");
+            say.accept("return delayed: a monster is near where it comes back");
         }
     }
 
     private boolean safeToReturn() {
         Location at = Home.of(owner).at();
-        return !owner.isDead() && at.getWorld().getNearbyEntities(at, RETURN_CLEARANCE, RETURN_CLEARANCE, RETURN_CLEARANCE).stream()
+        return at.getWorld().getNearbyEntities(at, RETURN_CLEARANCE, RETURN_CLEARANCE, RETURN_CLEARANCE).stream()
                 .noneMatch(near -> near instanceof Enemy && !near.isDead());
     }
 
