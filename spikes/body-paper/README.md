@@ -40,6 +40,8 @@ The server's own output of a headless run is in `build/headless-server.log`.
 
 The server binds to `127.0.0.1:25598`, runs every check at once, writes `server/spike-results.tsv`, logs `SPIKE|...` lines and stops itself. One run takes about 30 seconds.
 
+The check world is kept from run to run, and an arena is cleared when it is built, from its floor up to 16 blocks above it (the roof is at 5), so nothing an earlier run left there stands in a check's way.
+
 Settings files (the `server/` folder is not in git):
 
 | File | Content | Why |
