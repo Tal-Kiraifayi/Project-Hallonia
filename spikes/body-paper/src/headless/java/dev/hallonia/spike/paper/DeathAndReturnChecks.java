@@ -1,0 +1,692 @@
+package dev.hallonia.spike.paper;
+
+import java.util.ArrayList;
+import java.util.List;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.World;
+import org.bukkit.block.Block;
+import org.bukkit.entity.Zombie;
+import org.bukkit.plugin.java.JavaPlugin;
+
+/**
+ * What its owner hears around a companion's death and return: the owner's parts of 2026-12-07 ({@code DeathLines} in
+ * the core), told in chat, with when each is told from the loop contract's row W3 (Proposed). Each check acts on ticks
+ * it chooses, so the time in a line is fixed: killed at tick 5, its countdown begins on tick 6 with 100 ticks, so on tick
+ * {@code t} it has {@code 106 - t} left, and it ends on tick 106. The lines are written out as the owner hears them. A
+ * monster is placed by the check and held there with no AI. They prove what the server does, not what a client draws.
+ */
+final class DeathAndReturnChecks {
+    private static final int KILLED_AT = 5;
+    /** The tick its countdown ends, the return first tried. */
+    private static final int COUNTDOWN_ENDS_AT = 106;
+    private static final String KILLED_AT_BED =
+            "Ranger was killed. It comes back at your bed in 5 seconds, once no monster is within 10 blocks there.";
+
+    private DeathAndReturnChecks() {
+    }
+
+    static List<Check> all() {
+        return List.of(
+                new ComeWhileDeadTellsTheTimeLeft(),
+                new ReturnHeldByAMonster(),
+                new ReturnHeldForGround(),
+                new ReturnTellsItsOwner(),
+                new AreaUnloadedTellsTooFarAway(1),
+                new OwnerLeavesInItsReturn(),
+                new ComeAsItsChunkUnloads(),
+                new ReturnHeldWithItsHomeWorldNotLoaded(),
+                new AreaUnloadedTellsTooFarAway(2),
+                new ComeInTheTickOfDeath());
+    }
+
+    /** A companion beside a stand-in owner who slept in a bed 2 blocks in front of them, killed on tick 5. */
+    private abstract static class KilledBesideItsOwner extends ScriptedCompanionCheck {
+        @Override
+        public void start(Arena arena) {
+            startCompanion(arena, OWNER_DX, 0);
+            owner.sleptIn(arena.at(OWNER_DX + 2, 0, 0.0F));
+        }
+
+        @Override
+        final Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == KILLED_AT) {
+                body().setHealth(0.0);
+            }
+            return afterKill(arena, tick);
+        }
+
+        abstract Outcome afterKill(Arena arena, int tick);
+
+        Outcome toldExactly(List<String> expected) {
+            return verdict(owner.told().equals(expected), Checks.fmt("owner told: %s; log: %s", owner.told(), log()));
+        }
+    }
+
+    /**
+     * {@code /companion come} twice while it is dead and its countdown runs, on tick 25 with 81 ticks left and on tick 66
+     * with 40 left: each time its owner hears that it is dead, where it comes back and the time left, the seconds rounded
+     * up. The owner's words: "ok could we append a timer var into the string making it : "$name is dead. Resurrection at
+     * $location in $MM:SS"". It is still dead after each, and not moved.
+     */
+    private static final class ComeWhileDeadTellsTheTimeLeft extends KilledBesideItsOwner {
+        private static final int FIRST_COME_AT = 25;
+        private static final int SECOND_COME_AT = 66;
+        private Location diedAt;
+        private boolean broughtByAny;
+
+        @Override
+        public String id() {
+            return "demo_come_while_dead_tells_the_time_left";
+        }
+
+        @Override
+        public String claim() {
+            return "Called with /companion come twice while dead in its countdown, the demo companion's owner hears each time that"
+                    + " it is dead and the time left to its return at their bed, 00:05 and then 00:02, and it is not brought";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return SECOND_COME_AT + 10;
+        }
+
+        @Override
+        Outcome afterKill(Arena arena, int tick) {
+            if (tick == FIRST_COME_AT) {
+                diedAt = body().getLocation();
+                broughtByAny |= companion.comeToOwner();
+            }
+            if (tick == SECOND_COME_AT) {
+                broughtByAny |= companion.comeToOwner();
+            }
+            if (tick <= SECOND_COME_AT) {
+                return null;
+            }
+            boolean stayedDead = body().isDead() && body().getLocation().equals(diedAt);
+            if (broughtByAny || !stayedDead) {
+                return Outcome.fail(Checks.fmt("brought: %b; still dead where it died: %b; owner told: %s; log: %s", broughtByAny,
+                        stayedDead, owner.told(), log()));
+            }
+            return toldExactly(List.of(KILLED_AT_BED,
+                    "Ranger is dead. Resurrection at your bed in 00:05",
+                    "Ranger is dead. Resurrection at your bed in 00:02"));
+        }
+    }
+
+    /**
+     * {@code /companion come} typed in the very tick it is killed, before the companion's first tick dead, when its return
+     * has not begun: it counts as dead all the same, its body being in the world and dead. Its owner hears that it is dead
+     * and the whole countdown, "00:05"; it is not brought, so the typed word is not taken on and raises no version (loop
+     * contract, section 6); its body stays where it died. The line that it was killed follows on its next tick.
+     */
+    private static final class ComeInTheTickOfDeath extends KilledBesideItsOwner {
+        private static final int VERDICT_AT = KILLED_AT + 5;
+        private Location diedAt;
+        private boolean brought;
+
+        @Override
+        public String id() {
+            return "demo_come_in_the_tick_of_death_tells_the_whole_countdown";
+        }
+
+        @Override
+        public String claim() {
+            return "Called with /companion come in the tick it is killed, before its first tick dead, the demo companion's owner"
+                    + " hears that it is dead and 00:05 to its return at their bed, and it is not brought";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return VERDICT_AT + 10;
+        }
+
+        @Override
+        Outcome afterKill(Arena arena, int tick) {
+            if (tick == KILLED_AT) {
+                diedAt = body().getLocation();
+                brought = companion.comeToOwner();
+            }
+            if (tick < VERDICT_AT) {
+                return null;
+            }
+            boolean stayed = body().isDead() && body().getLocation().equals(diedAt);
+            if (brought || !stayed) {
+                return Outcome.fail(Checks.fmt("brought: %b; still dead where it died: %b; owner told: %s; log: %s", brought, stayed,
+                        owner.told(), log()));
+            }
+            return toldExactly(List.of("Ranger is dead. Resurrection at your bed in 00:05", KILLED_AT_BED));
+        }
+    }
+
+    /**
+     * A zombie, placed by the check with no AI, 3 blocks from its owner's bed: when its countdown ends on tick 106 the
+     * return is held, and its owner is told once, then; {@code /companion come} on tick 120 hears that it is dead and what
+     * holds it. The zombie is taken away on tick 130, and it comes back on the next tick, its owner told so. The log
+     * keeps its line for the hold.
+     */
+    private static final class ReturnHeldByAMonster extends KilledBesideItsOwner {
+        private static final int COME_AT = 120;
+        private static final int MONSTER_LEAVES_AT = 130;
+        private static final int VERDICT_AT = 140;
+        private Zombie monster;
+
+        @Override
+        public String id() {
+            return "demo_return_held_by_a_monster_tells_its_owner";
+        }
+
+        @Override
+        public String claim() {
+            return "Its return held by a monster near its owner's bed, the demo companion's owner is told once when the hold begins"
+                    + " that it cannot resurrect until monsters are gone, hears that it is dead and why on /companion come, and is"
+                    + " told when it is back";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return VERDICT_AT + 10;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            super.start(arena);
+            monster = arena.mob(Zombie.class, OWNER_DX + 5, 0);
+            // It only has to stand near the bed; with no AI it starts no fight and stays put.
+            monster.setAI(false);
+        }
+
+        @Override
+        Outcome afterKill(Arena arena, int tick) {
+            if (tick == COME_AT) {
+                companion.comeToOwner();
+            }
+            if (tick == MONSTER_LEAVES_AT) {
+                monster.remove();
+            }
+            if (tick < VERDICT_AT) {
+                return null;
+            }
+            if (timesSaid("return delayed") != 1 || timesSaid("body spawned") != 2) {
+                return Outcome.fail("held in the log " + timesSaid("return delayed") + " times, bodies " + timesSaid("body spawned")
+                        + "; log: " + log());
+            }
+            return toldExactly(List.of(KILLED_AT_BED,
+                    "Ranger cannot resurrect until monsters are gone",
+                    "Ranger is dead. Ranger cannot resurrect until monsters are gone",
+                    "Ranger is resurrected now at your bed."));
+        }
+    }
+
+    /**
+     * Its owner's bed in the air (40 blocks over the arena, in the stand-in's word), so there is no ground there when its
+     * countdown ends on tick 106: the wait for ground is told as before, and then, once, that it cannot manifest there,
+     * "here" being the place it would come back. {@code /companion come} on tick 120 hears that it is dead and what holds
+     * it.
+     */
+    private static final class ReturnHeldForGround extends KilledBesideItsOwner {
+        private static final int COME_AT = 120;
+        private static final int VERDICT_AT = 130;
+
+        @Override
+        public String id() {
+            return "demo_return_held_for_ground_tells_its_owner";
+        }
+
+        @Override
+        public String claim() {
+            return "Its return held for lack of ground at its owner's bed, the demo companion's owner is told once when the hold"
+                    + " begins that it cannot manifest here, and hears that it is dead and why on /companion come";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return VERDICT_AT + 10;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            super.start(arena);
+            owner.sleptIn(ArrivalChecks.inTheAir(arena));
+        }
+
+        @Override
+        Outcome afterKill(Arena arena, int tick) {
+            if (tick == COME_AT) {
+                companion.comeToOwner();
+            }
+            if (tick < VERDICT_AT) {
+                return null;
+            }
+            return toldExactly(List.of(KILLED_AT_BED,
+                    "Ranger is waiting: there is no ground it can stand on at your bed.",
+                    "Ranger cannot manifest here",
+                    "Ranger is dead. Ranger cannot manifest here"));
+        }
+    }
+
+    /**
+     * Its owner's bed in a world that is not loaded: held as lack of ground, with that hold's lines, and nothing thrown.
+     * The stand-in's bed is a place with no world, which Location#isWorldLoaded reports as not loaded, as it does for a
+     * world unloaded since; a world made and unloaded during the run was not staged, as making one holds up every other
+     * check's ticks. When its countdown ends on tick 106 the wait is told naming the bed, then once that it cannot
+     * manifest here; {@code /companion come} on tick 120 hears that it is dead and what holds it.
+     */
+    private static final class ReturnHeldWithItsHomeWorldNotLoaded extends KilledBesideItsOwner {
+        private static final int COME_AT = 120;
+        private static final int VERDICT_AT = 130;
+
+        @Override
+        public String id() {
+            return "demo_return_held_with_its_home_world_not_loaded";
+        }
+
+        @Override
+        public String claim() {
+            return "Its owner's bed in a world that is not loaded, the demo companion's return is held as for lack of ground, its"
+                    + " owner told so once when the hold begins and on /companion come, and nothing is thrown";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return VERDICT_AT + 10;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            super.start(arena);
+            Location bed = arena.at(OWNER_DX + 2, 0, 0.0F);
+            owner.sleptIn(new Location(null, bed.getX(), bed.getY(), bed.getZ()));
+        }
+
+        @Override
+        Outcome afterKill(Arena arena, int tick) {
+            if (tick == COME_AT) {
+                companion.comeToOwner();
+            }
+            if (tick < VERDICT_AT) {
+                return null;
+            }
+            return toldExactly(List.of(KILLED_AT_BED,
+                    "Ranger is waiting: there is no ground it can stand on at your bed.",
+                    "Ranger cannot manifest here",
+                    "Ranger is dead. Ranger cannot manifest here"));
+        }
+    }
+
+    /** Back at its owner's bed when its countdown ends on tick 106: its owner is told so once, and nothing more by tick 146. */
+    private static final class ReturnTellsItsOwner extends KilledBesideItsOwner {
+        private static final int VERDICT_AT = COUNTDOWN_ENDS_AT + 40;
+
+        @Override
+        public String id() {
+            return "demo_return_tells_its_owner_once";
+        }
+
+        @Override
+        public String claim() {
+            return "Back at its owner's bed after dying, the demo companion's owner is told once that it is resurrected now at"
+                    + " their bed";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return VERDICT_AT + 10;
+        }
+
+        @Override
+        Outcome afterKill(Arena arena, int tick) {
+            if (tick < VERDICT_AT) {
+                return null;
+            }
+            if (body().isDead() || timesSaid("body spawned") != 2) {
+                return Outcome.fail("not back by tick " + tick + "; log: " + log());
+            }
+            return toldExactly(List.of(KILLED_AT_BED, "Ranger is resurrected now at your bed."));
+        }
+    }
+
+    /**
+     * Its area unloaded by the scene, not by chance: the companion follows its owner on the floor of a {@link HeldArea}.
+     * On tick 20 its owner goes 200 blocks off and the check takes its ticket away, so nothing holds the chunk. Its body
+     * goes with the chunk, within a tick when this was written: its owner is told what the game says today at that
+     * moment, that it cannot keep up and where it waits, and then that it is too far away. Then its owner walks back and
+     * the chunk is held again: it reappears where it stood, and nothing is said. With two unloads, 20 ticks after it
+     * reappears its owner goes and the chunk is let go again, and the same two lines come again, once: once each time.
+     */
+    private static final class AreaUnloadedTellsTooFarAway extends ScriptedCompanionCheck {
+        private static final int GONE_AT = 20;
+        private static final int UNLOAD_WITHIN = 200;
+        private static final int BACK_AFTER = 40;
+        private static final int AGAIN_AFTER = 20;
+        private static final int WATCH_AFTER_BACK = 30;
+        private static final String UNLOADED = "unloaded with its chunk: waits at ";
+        private final int unloads;
+        private final List<Integer> unloadedAt = new ArrayList<>();
+        private final List<List<String>> toldOnUnload = new ArrayList<>();
+        private HeldArea area;
+        private Location place;
+        private int goneAt = GONE_AT;
+        /** The tick by which the unload owed for the last departure must have come; -1 while none is owed. */
+        private int unloadDueBy = -1;
+        private int backAt = -1;
+        private int verdictAt = -1;
+
+        AreaUnloadedTellsTooFarAway(int unloads) {
+            this.unloads = unloads;
+        }
+
+        @Override
+        public String id() {
+            return unloads == 1 ? "demo_area_unloaded_tells_its_owner_too_far_away"
+                    : "demo_area_unloaded_twice_tells_its_owner_twice";
+        }
+
+        @Override
+        public String claim() {
+            return unloads == 1
+                    ? "Its area unloaded behind its owner, the demo companion's owner is told that it cannot keep up and where it"
+                            + " waits, then once that it is too far away, and nothing when it reappears"
+                    : "Its area unloaded behind its owner twice, the demo companion's owner is told twice, once each time, that it"
+                            + " cannot keep up and where it waits, then that it is too far away";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return unloads * (GONE_AT + UNLOAD_WITHIN + BACK_AFTER + AGAIN_AFTER + WATCH_AFTER_BACK) + 40;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            area = HeldArea.besideArena(arena);
+            place = area.place();
+            startCompanion(place);
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == goneAt) {
+                owner.moveTo(arena.at(200, 0, 90.0F));
+                area.letGo();
+                unloadDueBy = tick + UNLOAD_WITHIN;
+            }
+            if (fresh.stream().anyMatch(line -> line.startsWith(UNLOADED))) {
+                unloadedAt.add(tick);
+                toldOnUnload.add(List.copyOf(owner.told()));
+                backAt = tick + BACK_AFTER;
+                unloadDueBy = -1;
+            }
+            if (unloadDueBy >= 0 && tick > unloadDueBy) {
+                return finish(Outcome.fail(Checks.fmt("not unloaded %d ticks after the chunk was let go on tick %d; owner told: %s;"
+                        + " log: %s", UNLOAD_WITHIN, goneAt, owner.told(), log())));
+            }
+            if (tick == backAt) {
+                owner.moveTo(place);
+                area.hold();
+            }
+            if (!unloadedAt.isEmpty() && tick > unloadedAt.getLast() && fresh.contains("body spawned")) {
+                if (unloadedAt.size() < unloads) {
+                    goneAt = tick + AGAIN_AFTER;
+                } else {
+                    verdictAt = tick + WATCH_AFTER_BACK;
+                }
+            }
+            if (tick != verdictAt) {
+                return null;
+            }
+            List<String> expected = new ArrayList<>();
+            boolean toldOnEachTick = true;
+            for (int each = 0; each < unloads; each++) {
+                expected.add(Checks.fmt("Ranger cannot keep up with you. It waits at %s.", waitedAt().get(each)));
+                expected.add("Ranger is too far away");
+                toldOnEachTick &= toldOnUnload.get(each).equals(expected);
+            }
+            String detail = Checks.fmt("bodies gone with the chunk at ticks %s, owner told by then: %s; owner told in all: %s; log: %s",
+                    unloadedAt, toldOnUnload, owner.told(), log());
+            boolean counted = timesSaid("unloaded with its chunk") == unloads && timesSaid("body spawned") == unloads + 1;
+            return finish(verdict(counted && toldOnEachTick && owner.told().equals(expected), detail));
+        }
+
+        /** Where the log says it waited each time its body went with the chunk, as whole blocks: "x y z". */
+        private List<String> waitedAt() {
+            return said.stream().filter(line -> line.startsWith(UNLOADED))
+                    .map(line -> line.substring(UNLOADED.length(), line.indexOf(" until"))).toList();
+        }
+
+        private Outcome finish(Outcome outcome) {
+            companion.remove();
+            area.clear();
+            return outcome;
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return finish(Outcome.fail("timed out; owner told: " + owner.told() + "; log: " + log()));
+        }
+    }
+
+    /**
+     * {@code /companion come} typed in the gap between its body going with its chunk and the companion's next tick, when
+     * the body is gone from the world but the companion has not yet looked. It holds at its post on the floor of a
+     * {@link HeldArea}; on tick 20 its owner is put on the arena's floor, 80 blocks off, and the check lets the chunk go.
+     * On the first tick its body is no longer in the world, before the companion's tick, the owner types {@code come}. It
+     * is fetched, as {@code come} fetches a body that has gone with its chunk: put beside its owner, alive. The owner hears
+     * that it is too far away, as on any unload, and not that it is dead.
+     */
+    private static final class ComeAsItsChunkUnloads extends ScriptedCompanionCheck {
+        private static final int HOLD_AT = 5;
+        private static final int GONE_AT = 20;
+        private static final int UNLOAD_WITHIN = 200;
+        private static final int WATCH_AFTER = 5;
+        private HeldArea area;
+        private int calledAt = -1;
+        private boolean brought;
+        private boolean bodyGoneWhenCalled;
+
+        @Override
+        public String id() {
+            return "demo_come_as_its_chunk_unloads_fetches_it";
+        }
+
+        @Override
+        public String claim() {
+            return "Called with /companion come after its body went with its chunk and before its next tick, the demo companion is"
+                    + " brought beside its owner, alive, and its owner is not told it is dead";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return GONE_AT + UNLOAD_WITHIN + WATCH_AFTER + 10;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            area = HeldArea.besideArena(arena);
+            startCompanion(area.place());
+        }
+
+        @Override
+        void beforeCompanionTick(int tick) {
+            if (calledAt < 0 && tick > GONE_AT && !body().isValid()) {
+                calledAt = tick;
+                // The companion still holds the body it had: gone from the world, not killed.
+                bodyGoneWhenCalled = body().getHealth() > 0.0;
+                brought = companion.comeToOwner();
+            }
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == HOLD_AT) {
+                companion.order(DemoCompanion.Order.HOLD);
+            }
+            if (tick == GONE_AT) {
+                owner.moveTo(arena.at(OWNER_DX, 0, Arena.FACING_PLUS_X));
+                area.letGo();
+            }
+            if (calledAt < 0) {
+                return tick > GONE_AT + UNLOAD_WITHIN ? finish(Outcome.fail("its body never went with its chunk; log: " + log()))
+                        : null;
+            }
+            if (tick < calledAt + WATCH_AFTER) {
+                return null;
+            }
+            boolean alive = body() != null && body().isValid() && !body().isDead();
+            double fromOwner = alive ? FollowSteering.horizontalDistance(body().getLocation(), owner.location()) : -1.0;
+            String detail = Checks.fmt("let go at tick %d; called at tick %d, its body gone from the world: %b; brought: %b; alive"
+                            + " %.2f blocks from its owner: %b; owner told: %s; log: %s", GONE_AT, calledAt, bodyGoneWhenCalled, brought,
+                    fromOwner, alive, owner.told(), log());
+            return finish(verdict(bodyGoneWhenCalled && brought && alive && fromOwner <= 3.0
+                    && owner.told().equals(List.of("Ranger is too far away")), detail));
+        }
+
+        private Outcome finish(Outcome outcome) {
+            companion.remove();
+            area.clear();
+            return outcome;
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return finish(Outcome.fail("timed out; owner told: " + owner.told() + "; log: " + log()));
+        }
+    }
+
+    /**
+     * A stone floor 80 blocks to the side of an arena, in a chunk nothing else keeps loaded (the arenas' forced chunks are
+     * 4 chunks away), held loaded by the check's own plugin ticket until it lets go. Conjured by command, and cleared by
+     * {@link #clear}.
+     *
+     * @platform.paper chunk-unload-by-scene: World#addPluginChunkTicket loads and holds a chunk; removePluginChunkTicket
+     *     lets it go, and with nothing else holding it the body in it is unloaded. Tested headless.
+     */
+    private static final class HeldArea {
+        private static final double PLACE_DZ = 80.0;
+        private static final int FLOOR_HALF = 4;
+        private final List<Block> built = new ArrayList<>();
+        private final World world;
+        private final Location place;
+        private final int chunkX;
+        private final int chunkZ;
+
+        private HeldArea(Arena arena) {
+            world = arena.world;
+            place = arena.at(0, PLACE_DZ, Arena.FACING_PLUS_X);
+            chunkX = place.getBlockX() >> 4;
+            chunkZ = place.getBlockZ() >> 4;
+        }
+
+        static HeldArea besideArena(Arena arena) {
+            HeldArea area = new HeldArea(arena);
+            area.hold();
+            area.build();
+            return area;
+        }
+
+        private void build() {
+            for (int dx = -FLOOR_HALF; dx <= FLOOR_HALF; dx++) {
+                for (int dz = -FLOOR_HALF; dz <= FLOOR_HALF; dz++) {
+                    Block floor = place.getBlock().getRelative(dx, -1, dz);
+                    floor.setType(Material.STONE);
+                    built.add(floor);
+                    for (int dy = 0; dy <= 2; dy++) {
+                        floor.getRelative(0, dy + 1, 0).setType(Material.AIR);
+                    }
+                }
+            }
+        }
+
+        /** Where an owner stands on the floor, facing +X. */
+        Location place() {
+            return place.clone();
+        }
+
+        void hold() {
+            world.addPluginChunkTicket(chunkX, chunkZ, JavaPlugin.getPlugin(SpikePlugin.class));
+        }
+
+        void letGo() {
+            world.removePluginChunkTicket(chunkX, chunkZ, JavaPlugin.getPlugin(SpikePlugin.class));
+        }
+
+        /** Takes the floor away and lets the chunk go. */
+        void clear() {
+            hold();
+            built.forEach(block -> block.setType(Material.AIR));
+            letGo();
+        }
+    }
+
+    /**
+     * Its owner leaves while it is dead, in its return, and joins again: a companion is at its home, the respawn point
+     * the stand-in slept at, and alive, then and 20 ticks later. Nothing is built for this: the companion ends with its
+     * owner's visit, and a dead one stood nowhere, so the next join puts a new one at the home. That fits the owner's
+     * ruling of 2026-12-07, "That is fine as long as I am still logged into the server".
+     */
+    private static final class OwnerLeavesInItsReturn extends DemoChecks.DemoWithStandInPlayer {
+        private static final int OWNER_WALKS_AT = 5;
+        private static final int KILL_AT = 40;
+        private static final int QUIT_AT = 45;
+        private static final int REJOIN_AT = 50;
+        private static final int VERDICT_AT = REJOIN_AT + 20;
+
+        @Override
+        public String id() {
+            return "demo_owner_leaves_in_its_return_finds_it_at_home_alive";
+        }
+
+        @Override
+        public String claim() {
+            return "Its owner having left while it was dead in its return, the demo companion is at their respawn point and alive"
+                    + " when they join again";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return VERDICT_AT + 5;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            join(arena);
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            demo.tick();
+            if (tick == OWNER_WALKS_AT) {
+                player.moveTo(arena.at(8, 2, Arena.FACING_PLUS_X));
+            }
+            if (tick == KILL_AT) {
+                companion.body().setHealth(0.0);
+            }
+            if (tick == QUIT_AT) {
+                expect(companion.body().isDead(), "it was not dead when its owner left");
+                quit();
+            }
+            if (tick == REJOIN_AT) {
+                rejoin();
+                if (companion == null || companion.body() == null) {
+                    expect(false, "no companion body on joining again");
+                    demo.removeAll();
+                    return verdict("");
+                }
+                Location home = arena.at(ScriptedCompanionCheck.OWNER_DX + 2, 0, 0.0F);
+                double fromHome = FollowSteering.horizontalDistance(companion.body().getLocation(), home);
+                expect(fromHome < 0.75, Checks.fmt("on joining again it appeared %.2f blocks from its home", fromHome));
+                expectAlive("on joining again");
+            }
+            if (tick < VERDICT_AT) {
+                return null;
+            }
+            expectAlive("20 ticks after joining again");
+            demo.removeAll();
+            return verdict("at its owner's respawn point and alive on joining again, and alive 20 ticks later");
+        }
+
+        private void expectAlive(String when) {
+            expect(!companion.body().isDead() && companion.body().getHealth() == 20.0,
+                    Checks.fmt("%s: dead %b, health %.1f", when, companion.body().isDead(), companion.body().getHealth()));
+        }
+    }
+}

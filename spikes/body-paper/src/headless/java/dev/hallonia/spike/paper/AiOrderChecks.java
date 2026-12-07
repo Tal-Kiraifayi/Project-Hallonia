@@ -1446,9 +1446,26 @@ final class AiOrderChecks {
      * when it is taken on; {@code come} is taken on when the companion is brought. Dead, in its 5-second return, its body
      * cannot be moved, so a typed {@code come} brings nothing and must leave the request and the version as they were. The
      * body is killed directly; the request and the {@code come} are typed; the demo ticks the companion, as it does.
+     *
+     * <p>The owner hears the typed {@code come} answered once with the owner's parts of 2026-12-07, deathNotice and
+     * resurrectTimer. The time in it is fixed by the tick the {@code come} is typed on: the body is killed between two
+     * ticks of the check, after tick {@code k}; the companion's tick {@code k + 1} starts its countdown at 100, so after
+     * its tick {@code k + 41} 60 ticks are left, 3 seconds, "00:03". The {@code come} is typed on the main thread right
+     * after that tick, once the scene before it is done; a scene not done by then fails the check rather than move the
+     * time. The stand-in's respawn point has no bed or anchor block, so it is called "your respawn point".
      */
     private static final class TypedComeWhileDeadKeepsRequest extends AiPlayCheck {
+        /** Ticks of the companion from the kill to the typed come: the first starts the countdown, 40 more take it to 60. */
+        private static final int COME_TICKS_AFTER_KILL = 41;
+        private static final String HEARD_ON_COME = "Ranger is dead. Resurrection at your respawn point in 00:03";
+        private final CompletableFuture<List<String>> heardOnCome = new CompletableFuture<>();
         private TypedScene owner;
+        /** The check's last tick; read and written on the main thread only. */
+        private int lastTick;
+        /** The tick after which the body was killed, or -1; main thread only. */
+        private int killedAfter = -1;
+        /** True once everything before the come is done; main thread only. */
+        private boolean readyToCome;
 
         @Override
         public String id() {
@@ -1458,7 +1475,8 @@ final class AiOrderChecks {
         @Override
         public String claim() {
             return "A typed /companion come while the companion is dead in its 5-second return does not move the body, leaves a "
-                    + "waiting request queued, and the request then comes with the version it was made with";
+                    + "waiting request queued, and the request then comes with the version it was made with; its owner hears once "
+                    + "that it is dead and the time left to its return";
         }
 
         @Override
@@ -1469,6 +1487,17 @@ final class AiOrderChecks {
         @Override
         void everyTick(int tick) {
             own.demo.tick();
+            lastTick = tick;
+            if (killedAfter >= 0 && tick == killedAfter + COME_TICKS_AFTER_KILL && !heardOnCome.isDone()) {
+                if (!readyToCome) {
+                    heardOnCome.completeExceptionally(new IllegalStateException("the scene before the come was not done "
+                            + COME_TICKS_AFTER_KILL + " ticks after the kill, so the come's time would not be fixed"));
+                    return;
+                }
+                int heard = owner.player.heard().size();
+                owner.type("come");
+                heardOnCome.complete(owner.heardSince(heard));
+            }
         }
 
         @Override
@@ -1477,17 +1506,20 @@ final class AiOrderChecks {
             Mannequin deadBody = onMain(() -> {
                 Mannequin body = owner.companion().body();
                 body.setHealth(0.0);
+                killedAfter = lastTick;
                 return body;
             });
             onMain(() -> owner.type("ask", "fetch", "wood"));
             expectEqual(1, queued(), "requests queued before the typed come");
-            int heard = heardCount(owner);
             Location before = onMain(() -> deadBody.getLocation());
-            onMain(() -> owner.type("come"));
+            onMain(() -> {
+                readyToCome = true;
+            });
+            List<String> lines = heardOnCome.get(10, TimeUnit.SECONDS);
             expect(onMain(() -> owner.companion().body() == deadBody && deadBody.isDead()),
                     "the body was not still dead when come was typed, so this proves nothing");
             expect(onMain(() -> deadBody.getLocation()).equals(before), "the dead body moved");
-            List<String> lines = heardSince(owner, heard);
+            expectEqual(List.of(HEARD_ON_COME), lines, "what the owner heard on the typed come");
             expectEqual(1, queued(), "requests queued after the typed come");
             Map<String, Object> kept = nextEvent();
             expectEqual(Map.of("text", "fetch wood", "from", "owner", "cut", false), kept.get("words"), "the request kept");

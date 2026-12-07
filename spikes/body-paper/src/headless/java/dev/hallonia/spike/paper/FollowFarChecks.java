@@ -32,14 +32,17 @@ final class FollowFarChecks {
      * a tick to see them gone (here by Entity#remove, its chunk staying loaded, as the arrival checks stand in for an
      * unloaded chunk). In the game the chunk stays unloaded and no new body comes to say anything, so its owner is told
      * that it cannot keep up, and where it waits, on the tick its body goes; and only once, though here a new body
-     * stands there at once.
+     * stands there at once. After that line, on the same tick, it is told once that it is too far away (the owner's
+     * part {@code tooFarAway}, 2026-12-07). Both lines are judged as told on the unload's tick, in that order, and the
+     * whole list at the end.
      */
     private static final class UnloadedBeforeItsNextTick extends WayRoundChecks.Following {
         private static final int GONE_AT = 20;
         private static final int VERDICT_AT = 60;
         private Location stood;
-        private int toldAt = -1;
         private int unloadedAt = -1;
+        private List<String> toldOnUnloadTick = List.of();
+        private int heardBeforeThisTick;
 
         @Override
         public String id() {
@@ -49,7 +52,7 @@ final class FollowFarChecks {
         @Override
         public String claim() {
             return "Its body unloaded with its chunk in the tick its owner went 200 blocks off, the demo companion's owner is told"
-                    + " once, on that tick, that it cannot keep up and where it waits";
+                    + " once, on that tick, that it cannot keep up and where it waits, then that it is too far away";
         }
 
         @Override
@@ -66,10 +69,9 @@ final class FollowFarChecks {
         Outcome observe(Arena arena, int tick, List<String> fresh) {
             if (unloadedAt < 0 && fresh.stream().anyMatch(line -> line.startsWith("unloaded with its chunk"))) {
                 unloadedAt = tick;
+                toldOnUnloadTick = List.copyOf(owner.told().subList(heardBeforeThisTick, owner.told().size()));
             }
-            if (toldAt < 0 && !owner.told().isEmpty()) {
-                toldAt = tick;
-            }
+            heardBeforeThisTick = owner.told().size();
             if (tick == GONE_AT) {
                 stood = body().getLocation();
                 owner.moveTo(arena.at(200, 0, 90.0F));
@@ -78,9 +80,10 @@ final class FollowFarChecks {
             if (tick < VERDICT_AT) {
                 return null;
             }
-            String detail = Checks.fmt("unloaded at tick %d, its owner told at tick %d: %s; log: %s", unloadedAt, toldAt, owner.told(), log());
-            return verdict(unloadedAt > GONE_AT && toldAt == unloadedAt && owner.told().equals(List.of(NoWayNotice.cannotKeepUp(stood))),
-                    detail);
+            List<String> expected = List.of(NoWayNotice.cannotKeepUp(stood), "Ranger is too far away");
+            String detail = Checks.fmt("unloaded at tick %d, its owner told on that tick: %s; told in all: %s; log: %s", unloadedAt,
+                    toldOnUnloadTick, owner.told(), log());
+            return verdict(unloadedAt > GONE_AT && toldOnUnloadTick.equals(expected) && owner.told().equals(expected), detail);
         }
     }
 

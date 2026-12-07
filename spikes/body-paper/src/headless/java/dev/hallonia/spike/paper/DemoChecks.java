@@ -670,18 +670,19 @@ final class DemoChecks {
 
     /**
      * After dying it stays away while a monster is near where it comes back (its owner's bed, 2 blocks in front of
-     * them) or its owner is dead, then comes back there. Until it came back at its owner's respawn point, the
-     * monster was near its owner and it came back beside them.
+     * them), then comes back there, though its owner is dead by then: the owner, 2026-12-07, "So why not resurrect the
+     * companions while I am dead? That is fine as long as I am still logged into the server". Until that ruling it also
+     * stayed away while its owner was dead. Until it came back at its owner's respawn point, the monster was near its
+     * owner and it came back beside them. Since the owner's parts of 2026-12-07 its owner hears the hold when it begins
+     * and the return.
      */
     private static final class SafeReturn extends ScriptedCompanionCheck {
         private static final int KILLED_AT = 5;
         private static final int MONSTER_LEAVES_AT = 150;
-        private static final int OWNER_ALIVE_AT = 170;
-        private static final int VERDICT_AT = 173;
+        private static final int VERDICT_AT = 153;
         private Zombie monster;
         private boolean awayWhileMonsterNear;
         private boolean saidDelayed;
-        private boolean awayWhileOwnerDead;
 
         @Override
         public String id() {
@@ -690,8 +691,8 @@ final class DemoChecks {
 
         @Override
         public String claim() {
-            return "After dying, the demo companion does not come back while a monster is within 10 blocks of its owner's bed "
-                    + "or its owner is dead, and appears at the bed once neither is true";
+            return "After dying, the demo companion does not come back while a monster is within 10 blocks of its owner's bed, "
+                    + "and appears at the bed once none is, though its owner is dead then";
         }
 
         @Override
@@ -719,22 +720,19 @@ final class DemoChecks {
                 monster.remove();
                 owner.die();
             }
-            if (tick == OWNER_ALIVE_AT) {
-                awayWhileOwnerDead = body().isDead();
-                owner.revive();
-            }
             if (tick < VERDICT_AT) {
                 return null;
             }
             boolean back = !body().isDead();
             double fromBed = FollowSteering.horizontalDistance(body().getLocation(), arena.at(OWNER_DX + 2, 0, 0.0F));
             String detail = Checks.fmt("killed at tick %d; still away at tick %d with a monster near: %b, and said so: %b; "
-                            + "still away at tick %d with its owner dead: %b; back at tick %d: %b, %.1f blocks from its owner's bed; "
+                            + "its owner dead from then on: %b; back at tick %d: %b, %.1f blocks from its owner's bed; "
                             + "owner was told: %s; log: %s",
-                    KILLED_AT, MONSTER_LEAVES_AT, awayWhileMonsterNear, saidDelayed, OWNER_ALIVE_AT, awayWhileOwnerDead,
-                    VERDICT_AT, back, fromBed, owner.told(), log());
-            return verdict(awayWhileMonsterNear && saidDelayed && awayWhileOwnerDead && back && fromBed <= 0.5
-                    && timesSaid("body spawned") == 2 && owner.told().equals(List.of(Respawn.killedLine(Home.of(owner)))), detail);
+                    KILLED_AT, MONSTER_LEAVES_AT, awayWhileMonsterNear, saidDelayed, owner.isDead(), VERDICT_AT, back, fromBed,
+                    owner.told(), log());
+            return verdict(awayWhileMonsterNear && saidDelayed && owner.isDead() && back && fromBed <= 0.5
+                    && timesSaid("body spawned") == 2 && owner.told().equals(List.of(Respawn.killedLine(Home.of(owner)),
+                            "Ranger cannot resurrect until monsters are gone", "Ranger is resurrected now at your bed.")), detail);
         }
     }
 
@@ -851,7 +849,7 @@ final class DemoChecks {
      * player. The demo is constructed and never started, so it registers no listener and leaves the world's
      * difficulty alone; a check calls the handler it wants to prove.
      */
-    private abstract static class DemoWithStandInPlayer implements Check {
+    abstract static class DemoWithStandInPlayer implements Check {
         final List<String> wrong = new ArrayList<>();
         DemoMode demo;
         StandInPlayer player;

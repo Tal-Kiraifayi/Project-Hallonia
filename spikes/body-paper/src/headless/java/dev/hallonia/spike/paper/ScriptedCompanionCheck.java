@@ -31,6 +31,7 @@ abstract class ScriptedCompanionCheck implements Check {
 
     @Override
     public final Outcome tick(Arena arena, int tick) {
+        beforeCompanionTick(tick);
         companion.tick();
         if (companion.body() != null && companion.body() != tracked) {
             tracked = arena.track(companion.body());
@@ -38,6 +39,13 @@ abstract class ScriptedCompanionCheck implements Check {
         List<String> fresh = List.copyOf(said.subList(heard, said.size()));
         heard = said.size();
         return observe(arena, tick, fresh);
+    }
+
+    /**
+     * Called every tick before the companion's own tick: for what a player does between the game's last change and the
+     * companion's next look at it. Nothing by default.
+     */
+    void beforeCompanionTick(int tick) {
     }
 
     /** Called every tick after the companion's own tick. {@code fresh} is what it reported this tick. */
