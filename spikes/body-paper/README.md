@@ -108,7 +108,7 @@ The S0.2.2 checks (`AiOrderChecks`) each start a loop of their own through `AiLo
 
 | Check | What an AI app or the owner would see |
 |---|---|
-| `loop_order_while_dead_in_return` | Contract N4, checked first: killed and in its 5-second return, the companion has already forgotten its errand and backlog, takes the AI's `give_order` `hold` as `done` with the version one higher, obeys a typed `hold` and `follow` at once, takes a typed `gather` as started, and works that errand once it is back |
+| `loop_order_while_dead_in_return` | Contract N4, checked first: killed and in its 5-second return, the companion has already forgotten its errand and backlog, takes the AI's `give_order` `hold` as `done` with the version one higher, obeys a typed `follow`, `hold` and `follow` at once, takes a typed `gather` as started, and works that errand once it is back |
 | `loop_ask_reaches_the_waiting_ai` | `/companion ask` reaches a waiting AI as a `request` event with the words trimmed, as an owner's text, the version and a snapshot; the owner is told nothing; 300 characters come cut at 256 and marked cut; `/companion ask` with no words gets the usage line "/companion ask <words>" and nothing reaches the AI |
 | `loop_ask_with_no_ai_attached` | With no AI ever attached, the request gets "No AI is attached to Ranger." and is not kept: the first wait call gets nothing yet; after it, a request reaches the AI |
 | `loop_off_ask_says_no_ai_attached` | With `ai-loop.enabled` false, the request gets the same line and nothing is queued anywhere |

@@ -400,7 +400,7 @@ final class AiOrderChecks {
         @Override
         public String claim() {
             return "Killed and in its 5-second return, the companion has already forgotten its errand and backlog, takes the AI's "
-                    + "give_order hold as done with the version one higher, obeys a typed hold and follow at once, takes a typed "
+                    + "give_order hold as done with the version one higher, obeys a typed follow, hold and follow at once, takes a typed "
                     + "gather as started, and works that errand once it is back";
         }
 
@@ -503,6 +503,9 @@ final class AiOrderChecks {
             expect(companion.body() == deadBody && deadBody.isDead(), "the AI's hold was not answered while it was dead");
             seen.add("the AI's hold at tick " + tick + ": " + answer.get("outcome") + ", version " + answer.get("version"));
             int heard = scene.player.heard().size();
+            // From the AI's HOLD to FOLLOW first, so the typed hold has an order to change.
+            scene.type("follow");
+            expect(companion.order() == DemoCompanion.Order.FOLLOW, "a typed follow while dead left the order " + companion.order());
             scene.type("hold");
             expect(companion.order() == DemoCompanion.Order.HOLD, "a typed hold while dead left the order " + companion.order());
             scene.type("follow");
@@ -512,7 +515,7 @@ final class AiOrderChecks {
             List<String> lines = scene.heardSince(heard);
             expectEqual(List.of(WILL_GATHER_8_LOGS), lines, "while dead the owner heard");
             expect(companion.body() == deadBody && deadBody.isDead(), "the orders were not all typed while it was dead");
-            seen.add("hold, follow and gather wood typed at tick " + tick + ", heard " + lines);
+            seen.add("follow, hold, follow and gather wood typed at tick " + tick + ", heard " + lines);
             ordersTypedAt = tick;
             return null;
         }
