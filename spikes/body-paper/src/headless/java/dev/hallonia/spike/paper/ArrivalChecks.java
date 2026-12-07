@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.TimeAway;
 import java.util.ArrayList;
 import java.util.List;
 import org.bukkit.Location;
@@ -732,13 +733,14 @@ final class ArrivalChecks {
 
     /**
      * Its body taken out of the world without being killed, as a chunk with no player near unloads a body that is not
-     * saved with the world (here by Entity#remove, the chunk staying loaded): it is not dead, its owner is told once
-     * that it is too far away (the owner's part {@code tooFarAway}, 2026-12-07; until then, nothing), and its next body
-     * stands where this one stood as soon as that place is loaded, here at once, with nothing more said.
+     * saved with the world (here by Entity#remove, the chunk staying loaded): it is not dead, its next body stands where
+     * this one stood as soon as that place is loaded, here at once, and its owner is told nothing, watched for 10 seconds
+     * and more: back at once, it is never too far away (the owner's answer of 2026-12-07, "DL4 A"; from the owner's
+     * parts of that day until then, "Ranger is too far away" came at once).
      */
     private static final class UnloadedBodyWaitsWhereItStood extends ScriptedCompanionCheck {
         private static final int UNLOADED_AT = 10;
-        private static final int VERDICT_AT = 40;
+        private static final int VERDICT_AT = UNLOADED_AT + TimeAway.TOO_FAR_AWAY_TICKS + 20;
         private Location stood;
         private double backFromWhereItStood = -1.0;
 
@@ -749,8 +751,8 @@ final class ArrivalChecks {
 
         @Override
         public String claim() {
-            return "Its body unloaded with its chunk, the demo companion is not taken for dead, its owner is told once that it is"
-                    + " too far away, and its next body stands where it stood once that is loaded";
+            return "Its body unloaded with its chunk, the demo companion is not taken for dead, its next body stands where it stood"
+                    + " once that is loaded, and, back at once, its owner is told nothing";
         }
 
         @Override
@@ -779,7 +781,7 @@ final class ArrivalChecks {
                     backFromWhereItStood, timesSaid("killed"), timesSaid("unloaded with its chunk"), owner.told(), log());
             return verdict(backFromWhereItStood >= 0.0 && backFromWhereItStood < 0.75 && timesSaid("killed") == 0
                     && timesSaid("unloaded with its chunk") == 1 && timesSaid("body spawned") == 2
-                    && owner.told().equals(List.of("Ranger is too far away")), detail);
+                    && owner.told().isEmpty(), detail);
         }
     }
 }

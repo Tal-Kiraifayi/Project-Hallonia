@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.TimeAway;
 import java.util.List;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -32,13 +33,13 @@ final class FollowFarChecks {
      * a tick to see them gone (here by Entity#remove, its chunk staying loaded, as the arrival checks stand in for an
      * unloaded chunk). In the game the chunk stays unloaded and no new body comes to say anything, so its owner is told
      * that it cannot keep up, and where it waits, on the tick its body goes; and only once, though here a new body
-     * stands there at once. After that line, on the same tick, it is told once that it is too far away (the owner's
-     * part {@code tooFarAway}, 2026-12-07). Both lines are judged as told on the unload's tick, in that order, and the
-     * whole list at the end.
+     * stands there at once. Back at once, it is never told that it is too far away: that line comes only after 10
+     * seconds gone (the owner's answer of 2026-12-07, "DL4 A"; until then it came on the same tick, after this one). The
+     * lines are judged as told on the unload's tick, and the whole list 10 seconds and more after it.
      */
     private static final class UnloadedBeforeItsNextTick extends WayRoundChecks.Following {
         private static final int GONE_AT = 20;
-        private static final int VERDICT_AT = 60;
+        private static final int VERDICT_AT = GONE_AT + TimeAway.TOO_FAR_AWAY_TICKS + 20;
         private Location stood;
         private int unloadedAt = -1;
         private List<String> toldOnUnloadTick = List.of();
@@ -52,7 +53,8 @@ final class FollowFarChecks {
         @Override
         public String claim() {
             return "Its body unloaded with its chunk in the tick its owner went 200 blocks off, the demo companion's owner is told"
-                    + " once, on that tick, that it cannot keep up and where it waits, then that it is too far away";
+                    + " once, on that tick, that it cannot keep up and where it waits, and, back at once, never that it is too far"
+                    + " away";
         }
 
         @Override
@@ -80,7 +82,7 @@ final class FollowFarChecks {
             if (tick < VERDICT_AT) {
                 return null;
             }
-            List<String> expected = List.of(NoWayNotice.cannotKeepUp(stood), "Ranger is too far away");
+            List<String> expected = List.of(NoWayNotice.cannotKeepUp(stood));
             String detail = Checks.fmt("unloaded at tick %d, its owner told on that tick: %s; told in all: %s; log: %s", unloadedAt,
                     toldOnUnloadTick, owner.told(), log());
             return verdict(unloadedAt > GONE_AT && toldOnUnloadTick.equals(expected) && owner.told().equals(expected), detail);
