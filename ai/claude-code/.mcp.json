@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "hallonia": {
+      "type": "http",
+      "url": "http://127.0.0.1:${user_config.port}/mcp",
+      "timeout": 90000
+    }
+  }
+}
