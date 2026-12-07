@@ -177,6 +177,7 @@ Criterion 5: "The decision log: its fields, place, line form and how long it is 
 | `event_sent` | A wait call returns an event | `event_id` | `ai` |
 | `event_dropped` | Section 6, N7 or N11 drops it | `event_id`, `why` | 0 |
 | `order_received` | `give_order` is answered | `event_id`, `word`, `kind`, `count`, `outcome`, `effects`, `version` (after), `model` (as the AI gave it, or `unknown`) | `ai` |
+| `server_busy` | A `give_order` or `get_status` call got no answer from the main server thread within 2 seconds (section 6) | `tool`, and for `give_order` the `event_id` and `word` | 0 |
 | `order_typed` | The owner types a word that raises the version (section 6) | `word`, the arguments, `outcome`, `version` (after) | `owner` |
 | `table_row` | A row of the E-06 table, as `core` holds it after S0.2.3, decides a condition without asking anyone | `row`, `decision` | The row's tier in the table |
 
@@ -210,7 +211,7 @@ Criterion 6: "The event queue: the order events are delivered in; its longest le
 
 A request typed while no AI is attached is handled as open point a2 says (Confirmed): the owner gets one line and the request is not kept; no event is queued.
 
-**Threads (`G-08`).** The HTTP listener's calls run on threads of their own; nothing of the game is touched there. Events are made on the main server thread, by the game, and put into a queue that is safe across threads; a wait call blocks on that queue with the wait timer as its limit. `give_order` and `get_status` hand their work to the main server thread through the scheduler's `callSyncMethod` (public API, `BukkitScheduler`), which returns a future: the order is applied and the snapshot is taken there, and the call waits for the result with a limit of 2 seconds, after which it answers `{"refused": "server_busy"}` and applies nothing.
+**Threads (`G-08`).** The HTTP listener's calls run on threads of their own; nothing of the game is touched there. Events are made on the main server thread, by the game, and put into a queue that is safe across threads; a wait call blocks on that queue with the wait timer as its limit. `give_order` and `get_status` hand their work to the main server thread through the scheduler's `callSyncMethod` (public API, `BukkitScheduler`), which returns a future: the order is applied and the snapshot is taken there, and the call waits for the result with a limit of 2 seconds, after which it answers `{"refused": "server_busy"}` and applies nothing. A `server_busy` answer is not an order received for that event (open point d counts orders received), so it does not use up the event's one order: the AI may send the same order for that event again. Each such answer writes a `server_busy` line in the decision log, so a slow server shows in the measures.
 
 ## 7. The transport, and the trial
 
