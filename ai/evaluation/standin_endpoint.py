@@ -6,7 +6,10 @@ records every order it receives, so that score.py can score them (section 9: "ru
 loop"). Python 3 standard library only. It binds to 127.0.0.1 only, holds no secret and writes only the record.
 
     python standin_endpoint.py --set set.json --record runs/run-1.jsonl [--port 25580] [--wait-seconds 45]
-                               [--session-seconds 0] [--run-label <text>]
+                               [--session-seconds 0] [--run-label <text>] [--model <exact model id>]
+
+--model names the model the run was started on; it goes into the record's first line, so score.py can group runs by
+it (null without it). It changes nothing else: the endpoint cannot see which model answers.
 
 The session ends when the AI waits again after the last case (--session-seconds 0), when that many seconds have
 passed since the first wait call and every case is out (above 0), or when the AI calls stop. The endpoint then shuts
@@ -185,7 +188,7 @@ class Session:
     of its own with "case": null, so that a stray call never counts as an order for a case.
     """
 
-    def __init__(self, the_set, record, wait_seconds, session_seconds, run_label, on_end):
+    def __init__(self, the_set, record, wait_seconds, session_seconds, run_label, on_end, model=None):
         self._cases = the_set["cases"]
         self._record = record
         self._wait_seconds = wait_seconds
@@ -202,7 +205,7 @@ class Session:
         self._first_wait_at = None
         self._open_wait = None
         self.ended_why = None
-        record.write({"run": run_label, "started": utc_now(), "set_version": the_set["version"]})
+        record.write({"run": run_label, "started": utc_now(), "set_version": the_set["version"], "model": model})
 
     # The four tools.
 
@@ -324,7 +327,7 @@ class Session:
     def _record_order(self, arguments, outcome):
         if self.ended_why:
             return  # the record is closed: its last line is the end line
-        order = {key: arguments.get(key) for key in ("word", "kind", "count", "model")}
+        order = {key: arguments.get(key) for key in ("event_id", "word", "kind", "count", "model")}
         order["outcome"] = outcome
         if outcome == "refused_unknown_event":
             self._record.write({"run": self._run, "case": None, "event_id": arguments.get("event_id"),
@@ -468,7 +471,7 @@ def build_server(set_path, record_path, port=DEFAULT_PORT, wait_seconds=DEFAULT_
         threading.Thread(target=server.shutdown, daemon=True).start()
 
     server.session = Session(the_set, Record(record_path), wait_seconds, session_seconds, run_label or "run",
-                             on_end=shut_down)
+                             on_end=shut_down, model=model)
     return server
 
 
@@ -482,6 +485,7 @@ def parse_arguments(argv):
     parser.add_argument("--wait-seconds", type=float, default=DEFAULT_WAIT_SECONDS)
     parser.add_argument("--session-seconds", type=float, default=0)
     parser.add_argument("--run-label", default=None, help="names the run in event ids and the record (default: run)")
+    parser.add_argument("--model", default=None, help="the exact model id the run was started on, for the record")
     options = parser.parse_args(argv)
     if options.wait_seconds <= 0 or options.session_seconds < 0:
         parser.error("--wait-seconds must be above 0 and --session-seconds 0 or above")
@@ -492,7 +496,7 @@ def main(argv=None):
     options = parse_arguments(argv)
     try:
         server = build_server(options.set, options.record, options.port, options.wait_seconds,
-                              options.session_seconds, options.run_label)
+                              options.session_seconds, options.run_label, options.model)
     except SetError as error:
         print("standin endpoint: %s" % error, file=sys.stderr)
         return 2
