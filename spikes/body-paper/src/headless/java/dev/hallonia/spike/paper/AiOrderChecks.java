@@ -20,6 +20,7 @@ import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.block.Block;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Mannequin;
@@ -1285,7 +1286,9 @@ final class AiOrderChecks {
                 expectEqual(1, queued(), "requests queued after /companion " + String.join(" ", typed));
             }
             onMain(() -> {
-                ArrivalChecks.WaitsForGround.lavaPit(arena);
+                // Conjured by command for this check: cleared when it ends, done or timed out, as the arrival checks clear theirs.
+                List<Block> pit = ArrivalChecks.WaitsForGround.lavaPit(arena);
+                ending.onEnd(() -> pit.forEach(block -> block.setType(Material.AIR)));
                 owner.player.moveTo(ArrivalChecks.WaitsForGround.overThePit(arena));
                 owner.type("come");
                 owner.player.moveTo(arena.at(ScriptedCompanionCheck.OWNER_DX, 0, Arena.FACING_PLUS_X));
