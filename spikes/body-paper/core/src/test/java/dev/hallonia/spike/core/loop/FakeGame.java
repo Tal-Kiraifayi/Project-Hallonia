@@ -4,15 +4,23 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
-/** A game for the unit tests (xUnit: a fake): candidates set by the test, a clock it moves, a main thread it can stall. */
+/**
+ * A game for the unit tests (xUnit: a fake): candidates set by the test, a clock it moves, a main thread it can stall.
+ * By default work handed to the main thread runs at once on the caller's thread. With {@link #mainThread} set, it runs
+ * on that executor's one thread instead, as on a server, so a test can have the "main thread" act while a wait call is
+ * in the middle of a hand-off.
+ */
 final class FakeGame implements LoopGame {
     final List<String> candidates = new CopyOnWriteArrayList<>();
     final AtomicInteger snapshotsTaken = new AtomicInteger();
@@ -24,6 +32,18 @@ final class FakeGame implements LoopGame {
     final AtomicInteger handOffs = new AtomicInteger();
     /** What the game does once, as the next hand-off is made: the loop has let its lock go by then. */
     final AtomicReference<Runnable> whileTheNextHandOffWaits = new AtomicReference<>();
+    /** Companions the game has ended: asked for a snapshot of one, it fails, as a game that lost track would. */
+    final Set<String> endedKeys = ConcurrentHashMap.newKeySet();
+    /** When set, the one thread main-thread work runs on. */
+    volatile ExecutorService mainThread;
+    /** What the main thread does once, before the next piece of work handed to it. */
+    final AtomicReference<Runnable> onTheMainThreadFirst = new AtomicReference<>();
+    /** True: handing work over fails, as the scheduler does once the plugin is disabled. */
+    volatile boolean schedulingFails;
+    /** True: the work handed over is cancelled before it runs. */
+    volatile boolean cancelsWork;
+    /** True: handing work over interrupts the thread that hands it, as the listener stopping would. */
+    volatile boolean interruptsTheCaller;
 
     @Override
     public List<String> candidates() {
@@ -33,18 +53,42 @@ final class FakeGame implements LoopGame {
     /** Each snapshot says how many were taken before it, as its food level, so a test can tell a fresh one. */
     @Override
     public Optional<Snapshot> snapshot(String companionKey) {
+        if (endedKeys.contains(companionKey)) {
+            throw new IllegalStateException("asked for a snapshot of an ended companion");
+        }
         return Optional.of(snapshotNumbered(snapshotsTaken.incrementAndGet()));
     }
 
     @Override
     public <T> Future<T> onMainThread(Callable<T> work) {
         handOffs.incrementAndGet();
+        if (schedulingFails) {
+            throw new IllegalStateException("the plugin is disabled");
+        }
+        if (interruptsTheCaller) {
+            Thread.currentThread().interrupt();
+            return new CompletableFuture<>();
+        }
+        if (cancelsWork) {
+            CompletableFuture<T> cancelled = new CompletableFuture<>();
+            cancelled.cancel(false);
+            return cancelled;
+        }
         Runnable meanwhile = whileTheNextHandOffWaits.getAndSet(null);
         if (meanwhile != null) {
             meanwhile.run();
         }
         if (mainThreadBusy || unansweredTries.getAndUpdate(left -> Math.max(0, left - 1)) > 0) {
             return new CompletableFuture<>();
+        }
+        if (mainThread != null) {
+            return mainThread.submit(() -> {
+                Runnable first = onTheMainThreadFirst.getAndSet(null);
+                if (first != null) {
+                    first.run();
+                }
+                return work.call();
+            });
         }
         FutureTask<T> task = new FutureTask<>(work);
         task.run();

@@ -595,7 +595,10 @@ final class LoopChecks {
     // ---- criterion 7 ----
 
     private static final class SettingOutOfRangeLogged implements Check {
-        private static final String YAML = "ai-loop:\n  wait-seconds: 90\n  colour: blue\n";
+        /** One value out of range, one nested where a number goes (review F6), and one unknown key (TPM ruling). */
+        private static final String YAML = "ai-loop:\n  wait-seconds: 90\n  port:\n    a: 1\n  colour: blue\n";
+        /** A section that is not a mapping at all (review F6). */
+        private static final String NOT_A_MAPPING = "ai-loop: 5\n";
         private Outcome outcome;
 
         @Override
@@ -605,8 +608,9 @@ final class LoopChecks {
 
         @Override
         public String claim() {
-            return "A settings file with wait-seconds 90 and an unknown key gives a wait of 45 seconds, one line naming "
-                    + "wait-seconds, 90 and 45, and one line naming the unknown key";
+            return "A settings file with wait-seconds 90, a mapping for the port and an unknown key gives a wait of 45 seconds "
+                    + "and port 25580, with one line for each, the mapping shown as a mapping; an ai-loop that is not a "
+                    + "mapping gives every default and one line";
         }
 
         @Override
@@ -616,23 +620,40 @@ final class LoopChecks {
 
         @Override
         public void start(Arena arena) {
-            YamlConfiguration file = new YamlConfiguration();
-            try {
-                file.loadFromString(YAML);
-            } catch (InvalidConfigurationException unreadable) {
-                outcome = Outcome.fail("the YAML text did not load: " + unreadable);
-                return;
-            }
-            LoopLog log = LoopLog.listen();
+            List<String> wrong = new ArrayList<>();
             Logger plugins = JavaPlugin.getPlugin(SpikePlugin.class).getLogger();
-            LoopSettings settings = LoopSettingsFile.read(file, plugins);
+            LoopLog log = LoopLog.listen();
+            LoopSettings settings = LoopSettingsFile.read(yaml(YAML), plugins);
             List<String> lines = log.stop();
             List<String> expected = List.of(
+                    "SPIKE|ai-loop|setting|port|a mapping is not accepted (a whole number from 1024 to 65535); using 25580",
                     "SPIKE|ai-loop|setting|wait-seconds|90 is not accepted (a whole number from 5 to 45); using 45",
                     "SPIKE|ai-loop|setting|colour|unknown key, ignored");
-            boolean pass = settings.waitSeconds() == 45 && lines.equals(expected);
-            outcome = pass ? Outcome.pass("wait " + settings.waitSeconds() + " seconds; lines " + lines)
-                    : Outcome.fail("wait " + settings.waitSeconds() + " seconds; lines " + lines);
+            if (settings.waitSeconds() != 45 || settings.port() != 25580 || !lines.equals(expected)) {
+                wrong.add("wait " + settings.waitSeconds() + " seconds, port " + settings.port() + ", lines " + lines);
+            }
+            log = LoopLog.listen();
+            LoopSettings fromFive = LoopSettingsFile.read(yaml(NOT_A_MAPPING), plugins);
+            List<String> fiveLines = log.stop();
+            List<String> fiveExpected = List.of(
+                    "SPIKE|ai-loop|setting|ai-loop|5 is not accepted (a mapping of settings); using every default");
+            if (!fromFive.equals(LoopSettings.DEFAULTS) || !fiveLines.equals(fiveExpected)) {
+                wrong.add("ai-loop: 5 gave " + fromFive + ", lines " + fiveLines);
+            }
+            outcome = wrong.isEmpty()
+                    ? Outcome.pass("wait " + settings.waitSeconds() + " seconds, port " + settings.port() + "; lines " + lines
+                            + "; ai-loop: 5 gave the defaults and " + fiveLines)
+                    : Outcome.fail("wrong: " + wrong);
+        }
+
+        private static YamlConfiguration yaml(String text) {
+            YamlConfiguration file = new YamlConfiguration();
+            try {
+                file.loadFromString(text);
+            } catch (InvalidConfigurationException unreadable) {
+                throw new IllegalStateException("the YAML text did not load", unreadable);
+            }
+            return file;
         }
 
         @Override

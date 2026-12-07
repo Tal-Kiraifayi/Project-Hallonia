@@ -142,6 +142,45 @@ class LoopSettingsTest {
                 "SPIKE|ai-loop|setting|wait-secs|unknown key, ignored"), lines);
     }
 
+    /** Review F6: a nested value is shown as what it is, not as the platform's own object text. */
+    @Test
+    void aMappingGivenForANumberIsShownAsAMapping() {
+        readOne("port", Map.of("a", 1));
+        assertEquals(List.of("SPIKE|ai-loop|setting|port|a mapping is not accepted (a whole number from 1024 to 65535); "
+                + "using 25580"), lines);
+    }
+
+    @Test
+    void aListGivenForANumberIsShownAsAList() {
+        readOne("queue-length", List.of(1, 2));
+        assertEquals(List.of("SPIKE|ai-loop|setting|queue-length|a list is not accepted (a whole number from 1 to 256); "
+                + "using 16"), lines);
+    }
+
+    /** Review F7: text from the file cannot start a second line, or flood one. */
+    @Test
+    void aNewLineOrOtherControlCharacterInAGivenValueBecomesASpace() {
+        readOne("enabled", "yes\nSPIKE|ai-loop|listening|forged\r\tend");
+        assertEquals(1, lines.size());
+        assertEquals("SPIKE|ai-loop|setting|enabled|yes SPIKE|ai-loop|listening|forged  end is not accepted "
+                + "(true or false); using true", lines.getFirst());
+    }
+
+    @Test
+    void anUnknownKeyWithANewLineIsOneLineCutTo64Characters() {
+        Map<String, Object> section = new HashMap<>();
+        section.put("bad\nkey" + "k".repeat(100), 1);
+        read(section);
+        assertEquals(List.of("SPIKE|ai-loop|setting|bad key" + "k".repeat(57) + "|unknown key, ignored"), lines);
+    }
+
+    @Test
+    void aLongGivenValueIsCutTo64Characters() {
+        readOne("port", "p".repeat(100));
+        assertEquals(List.of("SPIKE|ai-loop|setting|port|" + "p".repeat(64)
+                + " is not accepted (a whole number from 1024 to 65535); using 25580"), lines);
+    }
+
     @Test
     void withNoOwnerNamedEveryPlayersCompanionIsDriven() {
         assertTrue(LoopSettings.DEFAULTS.drives("Alex"));
