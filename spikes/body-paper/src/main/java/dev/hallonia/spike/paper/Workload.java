@@ -42,7 +42,8 @@ import java.util.function.Function;
  * {@code setAsideOrStop}, which stops the job for good when the backlog is full.
  *
  * <p>Each path carries out only the answers that belong to its kind of order; any other answer, and an order
- * the table does not know, is put to the owner (functional escalation), never guessed at.
+ * the table does not know, is answered as not weighed, never guessed at. Whoever gave the order escalates it: the owner
+ * who typed it hears that it cannot be weighed, and the AI's order is refused ({@link CompanionOrders}).
  *
  * <p>Known limits: Paper only, as the rest of the demo companion. Nothing here survives a restart.
  */
@@ -82,8 +83,9 @@ final class Workload {
 
     /**
      * A follow or hold order. Obeyed at once; the job in hand goes on the backlog as it is, or, with the backlog
-     * full, ends early. Empty if the order was not obeyed, and the owner has been told why; otherwise what it did to the
-     * work in hand, the job first, then the errand that waited for it (loop contract, section 3).
+     * full, ends early. Empty if the triage table did not weigh it, the owner told nothing here: whoever gave the order
+     * says who is told what ({@link CompanionOrders}); otherwise what it did to the work in hand, the job first, then the
+     * errand that waited for it (loop contract, section 3).
      */
     Optional<List<Effect>> obey(String orderWord, Worker worker) {
         Decision decision = triage(orderWord);
@@ -98,7 +100,6 @@ final class Workload {
                 return Optional.of(effects);
             }
             default -> {
-                owner.tell(TriageLines.cannotWeigh(orderWord));
                 return Optional.empty();
             }
         }
@@ -106,15 +107,14 @@ final class Workload {
 
     /**
      * A new errand: started now, or once the piece of work in hand is finished, with the job in hand set aside; or
-     * refused, the backlog having no room for what would be set aside. Empty if the triage table did not weigh it, and the
-     * owner has been told so.
+     * refused, the backlog having no room for what would be set aside. Empty if the triage table did not weigh it, the
+     * owner told nothing here: whoever gave the order says who is told what.
      */
     Optional<WorkOutcome> schedule(Errand errand, Worker worker) {
         JobInHand job = current.jobInHand();
         Decision decision = triage(errand.orderWord());
         if (decision != Decision.START_NOW && decision != Decision.START_NOW_SHELVING_JOB
                 && decision != Decision.FINISH_UNIT_THEN_START) {
-            owner.tell(TriageLines.cannotWeigh(errand.orderWord()));
             return Optional.empty();
         }
         int toSetAside = (job == JobInHand.NONE ? 0 : 1) + (next == null ? 0 : 1);
@@ -238,7 +238,7 @@ final class Workload {
         return decision;
     }
 
-    /** E-06 row 1: a new order goes to the triage table. Any other answer is put to the owner, as an order it cannot weigh. */
+    /** E-06 row 1: a new order goes to the triage table. Any other answer is taken as an order it cannot weigh. */
     private Decision triage(String orderWord) {
         return ask(Event.NEW_ORDER) == CompanionEvents.Decision.USE_TRIAGE
                 ? Triage.decide(orderWord, current.jobInHand())

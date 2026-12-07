@@ -142,7 +142,8 @@ final class DemoCompanion {
     /**
      * Follow or hold, obeyed at once: the owner has said what they want now. An errand in hand is set aside on
      * the backlog as it is ({@link Workload}), and nothing waiting is taken up again until the owner says so. Returns
-     * what it did to the work in hand, or empty if it was not obeyed and its owner has been told why.
+     * what it did to the work in hand, or empty if the triage table did not weigh it; its owner is told nothing here
+     * ({@link CompanionOrders} says who is told what).
      */
     Optional<List<Effect>> order(Order newOrder) {
         Optional<List<Effect>> obeyed = work.obey(newOrder.word(), worker);
@@ -157,13 +158,17 @@ final class DemoCompanion {
      * it did not take the errand on; its owner has been told why.
      */
     boolean start(Errand newErrand) {
-        return weigh(newErrand).map(WorkOutcome::carriedOut).orElse(false);
+        Optional<WorkOutcome> weighed = weigh(newErrand);
+        if (weighed.isEmpty()) {
+            tellOwner(TriageLines.cannotWeigh(newErrand.orderWord()));
+        }
+        return weighed.map(WorkOutcome::carriedOut).orElse(false);
     }
 
     /**
      * As {@link #start}, with what came of it in the loop contract's words (section 3): started, started after the unit
      * in hand, or refused with the backlog full, and what it did to the work in hand. Empty if the triage table did not
-     * weigh it, and its owner has been told so.
+     * weigh it; its owner is told nothing here ({@link CompanionOrders} says who is told what).
      */
     Optional<WorkOutcome> weigh(Errand newErrand) {
         return work.schedule(newErrand, worker);

@@ -8,6 +8,7 @@ import dev.hallonia.spike.core.loop.Outcome;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 /**
  * The one entry point where a {@code follow}, {@code hold}, {@code gather} or {@code resume} is applied to a companion,
@@ -35,29 +36,41 @@ final class CompanionOrders {
     enum WhenRefused {
         TYPED {
             @Override
-            void badArgument(DemoCompanion companion) {
-                companion.tellOwner(gatherUsageLine());
+            void badArgument(Consumer<String> owner) {
+                owner.accept(gatherUsageLine());
             }
 
             @Override
-            void notArrived(DemoCompanion companion) {
-                companion.tellOwner(DemoCompanion.NAME + Arrival.WAITING);
+            void notArrived(Consumer<String> owner) {
+                owner.accept(DemoCompanion.NAME + Arrival.WAITING);
+            }
+
+            @Override
+            void cannotWeigh(OrderWord word, Consumer<String> owner) {
+                owner.accept(TriageLines.cannotWeigh(word.wire()));
             }
         },
         AI_ORDER {
             @Override
-            void badArgument(DemoCompanion companion) {
+            void badArgument(Consumer<String> owner) {
             }
 
             @Override
-            void notArrived(DemoCompanion companion) {
+            void notArrived(Consumer<String> owner) {
+            }
+
+            @Override
+            void cannotWeigh(OrderWord word, Consumer<String> owner) {
             }
         };
 
         /** Only {@code gather} takes arguments when typed, so the typed command's line is its usage line. */
-        abstract void badArgument(DemoCompanion companion);
+        abstract void badArgument(Consumer<String> owner);
 
-        abstract void notArrived(DemoCompanion companion);
+        abstract void notArrived(Consumer<String> owner);
+
+        /** The triage table did not weigh the word: typed, the owner hears the line the typed command always gave. */
+        abstract void cannotWeigh(OrderWord word, Consumer<String> owner);
     }
 
     private CompanionOrders() {
@@ -67,8 +80,6 @@ final class CompanionOrders {
      * Applies the order, and gives its outcome, its effects and the lines the owner was told while it was applied.
      *
      * @param arguments the word's own arguments: {@code kind} and {@code count} for {@code gather}, none for the others
-     * @throws IllegalStateException if the triage table did not weigh a word it has a row for: the contract has no
-     *     outcome for that, and the owner has been told so
      */
     static OrderResult apply(DemoCompanion companion, OrderWord word, Map<String, ?> arguments, WhenRefused whenRefused) {
         RecordingOwner.Recorded<OrderResult> applied = companion.recordingWhatTheOwnerIsTold(
@@ -81,39 +92,51 @@ final class CompanionOrders {
                                              WhenRefused whenRefused) {
         Optional<Order> order = Order.checked(word, arguments);
         if (order.isEmpty()) {
-            whenRefused.badArgument(companion);
+            whenRefused.badArgument(companion::tellOwner);
             return outcomeOnly(Outcome.REFUSED_BAD_ARGUMENT);
         }
         if (!companion.hasArrived()) {
-            whenRefused.notArrived(companion);
+            whenRefused.notArrived(companion::tellOwner);
             return outcomeOnly(Outcome.REFUSED_NOT_ARRIVED);
         }
-        WorkOutcome done = switch (word) {
-            case FOLLOW -> obeyed(companion.order(DemoCompanion.Order.FOLLOW), word);
-            case HOLD -> obeyed(companion.order(DemoCompanion.Order.HOLD), word);
+        Optional<WorkOutcome> done = switch (word) {
+            case FOLLOW -> obeyed(companion.order(DemoCompanion.Order.FOLLOW));
+            case HOLD -> obeyed(companion.order(DemoCompanion.Order.HOLD));
             case GATHER -> gather(companion, order.get());
-            case RESUME -> companion.resume();
-            case NO_CHANGE -> WorkOutcome.of(Outcome.NO_CHANGE);
+            case RESUME -> Optional.of(companion.resume());
+            case NO_CHANGE -> Optional.of(WorkOutcome.of(Outcome.NO_CHANGE));
         };
-        return new OrderResult(done.outcome(), done.effects(), List.of());
+        return done.map(weighed -> new OrderResult(weighed.outcome(), weighed.effects(), List.of()))
+                .orElseGet(() -> notWeighed(word, whenRefused, companion::tellOwner));
     }
 
-    private static WorkOutcome obeyed(Optional<List<Effect>> effects, OrderWord word) {
-        return new WorkOutcome(Outcome.DONE, effects.orElseThrow(() -> notWeighed(word)));
+    /** Empty if the triage table did not weigh it. */
+    private static Optional<WorkOutcome> obeyed(Optional<List<Effect>> effects) {
+        return effects.map(done -> new WorkOutcome(Outcome.DONE, done));
     }
 
-    /** Started, or started after the unit in hand: the owner then hears what it will gather (contract, section 3). */
-    private static WorkOutcome gather(DemoCompanion companion, Order order) {
+    /**
+     * Started, or started after the unit in hand: the owner then hears what it will gather (contract, section 3). Empty if
+     * the triage table did not weigh it.
+     */
+    private static Optional<WorkOutcome> gather(DemoCompanion companion, Order order) {
         Errand errand = order.kind() == Order.Kind.WOOD ? new GatherWood(order.count()) : new HarvestCrops(order.count());
-        WorkOutcome weighed = companion.weigh(errand).orElseThrow(() -> notWeighed(order.word()));
-        if (weighed.carriedOut()) {
+        Optional<WorkOutcome> weighed = companion.weigh(errand);
+        if (weighed.isPresent() && weighed.get().carriedOut()) {
             companion.tellOwner(willGatherLine(order));
         }
         return weighed;
     }
 
-    private static IllegalStateException notWeighed(OrderWord word) {
-        return new IllegalStateException("the triage table did not weigh " + word.wire() + ", which it has a row for");
+    /**
+     * The triage table did not weigh a word it has a row for (E-06 row 1 answered other than "use the triage table"; the
+     * workload has written its no-row line to the log). The contract has no outcome of its own for this, so the order is
+     * refused as a word the companion cannot take, {@code refused_unknown_word}, and nothing is applied. Typed, the owner
+     * hears the line the typed command gave before S0.2.2; for the AI's order nobody is told (contract N8).
+     */
+    static OrderResult notWeighed(OrderWord word, WhenRefused whenRefused, Consumer<String> owner) {
+        whenRefused.cannotWeigh(word, owner);
+        return outcomeOnly(Outcome.REFUSED_UNKNOWN_WORD);
     }
 
     private static OrderResult outcomeOnly(Outcome outcome) {
