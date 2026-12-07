@@ -51,7 +51,7 @@ class Endpoint:
                                                     wait_seconds=wait_seconds, session_seconds=session_seconds,
                                                     run_label=run_label)
         self.port = self.server.server_address[1]
-        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread = threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
         self.thread.start()
         self.next_id = 0
 
@@ -392,6 +392,13 @@ class GiveOrderTest(EndpointTestCase):
         endpoint.call("wait_for_event")
         self.assertEqual([order["outcome"] for order in endpoint.case_lines()["R01"]["orders"]],
                          ["done", "refused_second_order"])
+
+    def test_a_second_order_is_refused_as_second_before_its_word_is_looked_at(self):
+        endpoint = self.endpoint()
+        event_id = endpoint.call("wait_for_event")["event"]["event_id"]
+        endpoint.call("give_order", event_id=event_id, word="follow")
+        self.assertEqual(endpoint.call("give_order", event_id=event_id, word="dance")["outcome"],
+                         "refused_second_order")
 
     def test_an_order_for_an_event_never_handed_out_is_refused_as_unknown(self):
         endpoint = self.endpoint()
