@@ -1,5 +1,7 @@
 # Hallonia
 
+**NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.** Contact: this repository's [issues page](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues).
+
 AI-directed companion bots for Minecraft: Java Edition, driven from the owner's own AI app (Claude Code first, then Codex, then Copilot).
 
 The plan is a Paper plugin and a NeoForge mod on one shared Java core. Today there are two spikes: Paper (companion body, V2 behaviours and a demo) and NeoForge (body checks only).

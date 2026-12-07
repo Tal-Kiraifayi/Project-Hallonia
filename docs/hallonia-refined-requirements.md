@@ -6,7 +6,7 @@
 
 **Open conflicts** (stated, not resolved; for the owner):
 
-- AI-09 and section 7.1 say "whether a plugin can pre-approve its own tools was not verified". The proposal, section 5.1, says a plugin cannot approve its own tools. Open.
+- Closed 2026-12-06. AI-09 and section 7.1 say "whether a plugin can pre-approve its own tools was not verified"; the proposal, section 5.1, says a plugin cannot approve its own tools. The research of Epic 0 settled it ([prior art and outside rules](epic-0-prior-art-and-outside-rules.md), finding 1, Verified): a plugin cannot; one allow rule in the owner's own or the project's settings approves the tools once. The proposal's section 5.1 stands, and AI-09 holds through that rule. The owner closed the conflict on that basis.
 - "V2" means the mode roadmap here (section 9). In the proposal it means the behaviour version: crafting, gathering and hunger (decision 8, section 4.1). Open.
 
 **Purpose of this file:** a self-contained handover of everything decided, proposed, verified and still open for Hallonia, so a fresh session can build the project management structure (epics, features, user stories, work items) from it.
