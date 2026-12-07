@@ -10,7 +10,7 @@ AI app until S0.2.7 plays the same cases with the real one: the steps are the sa
 
 <word> is the order to send: follow, hold, gather, resume or NO_CHANGE, or any other word, which the game refuses.
 --event sends the order for that event id without waiting first. --wait only waits and prints the event; it is how an
-AI attaches (loop contract, section 4). The port is the game's ai-loop.port, 25580 by default.
+AI attaches (loop contract, section 4). --wait with --event is refused before anything is sent: --wait sends no order. The port is the game's ai-loop.port, 25580 by default.
 
 Waiting asks again after each "nothing yet", up to 20 wait calls (about 15 minutes at the game's 45-second timer). If
 none brings an event, the script prints that it timed out and exits with status 1, having sent no order. A wait the
@@ -127,6 +127,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if not (args.word or args.wait or args.status):
         parser.error("give an order word, --wait or --status")
+    if args.wait and args.event is not None:
+        parser.error("--wait only waits and sends no order, so it cannot be given with --event")
 
     connect(args.port)
     if args.status:
