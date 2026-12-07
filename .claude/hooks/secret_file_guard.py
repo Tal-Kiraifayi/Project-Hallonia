@@ -104,7 +104,12 @@ def refusal_for(command, cwd):
     return None
 
 
-QUOTES_AND_ESCAPES = re.compile(r"""["'`]|\\(?=[A-Za-z0-9._-])""")
+# A backslash is taken out only inside a word (a letter, digit, `_` or `-` before it), as in the bash
+# escape `.e\nv`. After a dot, a slash or at the start of a word it is a Windows path separator
+# (`.\env.json`, `C:\repo`), which is how PowerShell reads it on this platform; those are judged by
+# the as-written view, which cuts at separators. So a bash escape right after a dot (`\.\e\nv`) is
+# a known limit.
+QUOTES_AND_ESCAPES = re.compile(r"""["'`]|(?<=[A-Za-z0-9_-])\\(?=[A-Za-z0-9._-])""")
 
 
 def words_of(command):

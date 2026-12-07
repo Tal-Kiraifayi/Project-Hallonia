@@ -105,6 +105,11 @@ class RuleTableTest(GuardTestCase):
         self.assertRefusedByRow("cat .e\\nv", 1)
         self.assertRefusedByRow("Get-Content .e`nv", 1)
 
+    def test_a_backslash_after_a_dot_is_a_path_separator_not_an_escape(self):
+        self.assertAllowed("Get-Content .\\env.json")
+        self.assertAllowed("Get-Content ..\\env.example")
+        self.assertRefusedByRow("Get-Content .\\.env", 1)
+
     def test_powershell_and_prefixed_path_forms_are_refused(self):
         for command in ("Get-Content .\\.env", "Get-Content C:\\repo\\server.properties",
                         "cat ../deploy.pem", "cat $PWD/.env", "Get-Content $env:USERPROFILE\\.git-credentials",
