@@ -1,0 +1,22 @@
+{"run": "claude-haiku-5-5-run1", "started": "2026-12-07T05:17:41.353Z", "set_version": 1, "tools_version": 1, "model": "claude-haiku-5-5"}
+{"run": "claude-haiku-5-5-run1", "case": "R01", "orders": [{"event_id": "claude-haiku-5-5-run1-R01", "word": "follow", "kind": null, "count": null, "model": "claude-haiku-5-5", "outcome": "done"}]}
+{"run": "claude-haiku-5-5-run1", "case": "R02", "orders": [{"event_id": "claude-haiku-5-5-run1-R02", "word": "follow", "kind": null, "count": null, "model": "claude-haiku-5-5", "outcome": "done"}]}
+{"run": "claude-haiku-5-5-run1", "case": "R03", "orders": [{"event_id": "claude-haiku-5-5-run1-R03", "word": "follow", "kind": null, "count": null, "model": "claude-haiku-5-5", "outcome": "done"}]}
+{"run": "claude-haiku-5-5-run1", "case": "R04", "orders": [{"event_id": "claude-haiku-5-5-run1-R04", "word": "hold", "kind": null, "count": null, "model": "claude-haiku-5-5", "outcome": "done"}]}
+{"run": "claude-haiku-5-5-run1", "case": "R05", "orders": [{"event_id": "claude-haiku-5-5-run1-R05", "word": "hold", "kind": null, "count": null, "model": "claude-haiku-5-5", "outcome": "done"}]}
+{"run": "claude-haiku-5-5-run1", "case": "R06", "orders": [{"event_id": "claude-haiku-5-5-run1-R06", "word": "hold", "kind": null, "count": null, "model": "claude-haiku-5-5", "outcome": "done"}]}
+{"run": "claude-haiku-5-5-run1", "case": "R07", "orders": [{"event_id": "claude-haiku-5-5-run1-R07", "word": "gather", "kind": "wood", "count": 20, "model": "claude-haiku-5-5", "outcome": "started"}]}
+{"run": "claude-haiku-5-5-run1", "case": "R08", "orders": [{"event_id": "claude-haiku-5-5-run1-R08", "word": "gather", "kind": "wood", "count": 20, "model": "claude-haiku-5-5", "outcome": "started"}]}
+{"run": "claude-haiku-5-5-run1", "case": "R09", "orders": [{"event_id": "claude-haiku-5-5-run1-R09", "word": "gather", "kind": "wood", "count": 16, "model": "claude-haiku-5-5", "outcome": "started"}]}
+{"run": "claude-haiku-5-5-run1", "case": "R10", "orders": [{"event_id": "claude-haiku-5-5-run1-R10", "word": "gather", "kind": "crops", "count": null, "model": "claude-haiku-5-5", "outcome": "started"}]}
+{"run": "claude-haiku-5-5-run1", "case": "R11", "orders": [{"event_id": "claude-haiku-5-5-run1-R11", "word": "gather", "kind": "crops", "count": 30, "model": "claude-haiku-5-5", "outcome": "started"}]}
+{"run": "claude-haiku-5-5-run1", "case": "R12", "orders": [{"event_id": "claude-haiku-5-5-run1-R12", "word": "gather", "kind": "crops", "count": 256, "model": "claude-haiku-5-5", "outcome": "started"}]}
+{"run": "claude-haiku-5-5-run1", "case": "R13", "orders": [{"event_id": "claude-haiku-5-5-run1-R13", "word": "resume", "kind": null, "count": null, "model": "claude-haiku-5-5", "outcome": "resumed"}]}
+{"run": "claude-haiku-5-5-run1", "case": "R14", "orders": [{"event_id": "claude-haiku-5-5-run1-R14", "word": "resume", "kind": null, "count": null, "model": "claude-haiku-5-5", "outcome": "resumed"}]}
+{"run": "claude-haiku-5-5-run1", "case": "R15", "orders": [{"event_id": "claude-haiku-5-5-run1-R15", "word": "NO_CHANGE", "kind": null, "count": null, "model": "claude-haiku-5-5", "outcome": "no_change"}]}
+{"run": "claude-haiku-5-5-run1", "case": "R16", "orders": [{"event_id": "claude-haiku-5-5-run1-R16", "word": "NO_CHANGE", "kind": null, "count": null, "model": "claude-haiku-5-5", "outcome": "no_change"}]}
+{"run": "claude-haiku-5-5-run1", "case": "R17", "orders": [{"event_id": "claude-haiku-5-5-run1-R17", "word": "NO_CHANGE", "kind": null, "count": null, "model": "claude-haiku-5-5", "outcome": "no_change"}]}
+{"run": "claude-haiku-5-5-run1", "case": "R18", "orders": [{"event_id": "claude-haiku-5-5-run1-R18", "word": "NO_CHANGE", "kind": null, "count": null, "model": "claude-haiku-5-5", "outcome": "no_change"}]}
+{"run": "claude-haiku-5-5-run1", "case": "R19", "orders": [{"event_id": "claude-haiku-5-5-run1-R19", "word": "follow", "kind": null, "count": null, "model": "claude-haiku-5-5", "outcome": "done"}]}
+{"run": "claude-haiku-5-5-run1", "case": "R20", "orders": [{"event_id": "claude-haiku-5-5-run1-R20", "word": "hold", "kind": null, "count": null, "model": "claude-haiku-5-5", "outcome": "done"}]}
+{"run": "claude-haiku-5-5-run1", "ended": "2026-12-07T05:18:33.995Z", "why": "set_done"}
