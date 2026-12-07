@@ -1,6 +1,6 @@
 # Epic 0: the loop's contract
 
-Status: **Proposed**. It settles the technical form of the wait, decide, order loop between an AI app and the game, for story S0.2.0 of the [Epic 0 design](epic-0-proof-of-direction.md). It decides no behaviour: every choice a player or the owner would notice is in section 11 with a proposed value, and where the body depends on such a choice it says "as N-x proposes". Nothing in S0.2.1 to S0.2.7 is built on it until the owner has confirmed it (criterion 11).
+Status: **Confirmed** by the owner on 2026-12-06 (the [Epic 0 design](epic-0-proof-of-direction.md), decision 20). It settles the technical form of the wait, decide, order loop between an AI app and the game, for story S0.2.0 of the [Epic 0 design](epic-0-proof-of-direction.md). It decides no behaviour: every choice a player or the owner would notice is in section 11 with a proposed value, and where the body depends on such a choice it says "as N-x proposes". Nothing in S0.2.1 to S0.2.7 is built on it until the owner has confirmed it (criterion 11).
 
 What it builds on:
 
@@ -333,7 +333,7 @@ Tokens per completed goal (#21) uses the definition N12 settles, with the allowa
 
 ## 11. New open points
 
-Choices of behaviour a player or the owner would notice, met while writing the contract. Each has a proposed value; none is decided here. The owner answers them with the contract.
+Choices of behaviour a player or the owner would notice, met while writing the contract. Each was put to the owner with its proposed value, and the owner confirmed them all on 2026-12-06 (the Epic 0 design, decisions 19 and 20). For N2 the confirmed value is option (b).
 
 | # | Open point | Proposed value | Why it is open |
 |---|---|---|---|
@@ -349,8 +349,8 @@ Choices of behaviour a player or the owner would notice, met while writing the c
 | N11 | A request waits in the queue and the owner then types an order themselves | The owner's typed order is the newer word (`E-05`): the waiting request is dropped with a log line, and it does not count as a break of the hour. An order from the AI does not drop a waiting request; that request is delivered with a fresh snapshot (section 6) | Which order is newer decides whether the request still stands |
 | N12 | What counts as a completed goal | A `gather` that reached its count, read from the `goal_finished` event's `reason_code` (`count_reached`), not its English text. A `follow` or `hold` is not a goal | Tokens per completed goal (#21) depends on it |
 | N13 | The protocol layer | A small server of our own, not the official MCP Java SDK, for Epic 0 only, as [decision record 6](decisions/0006-own-mcp-server-for-epic-0.md) sets out with its risks and revisit triggers | F0.1 proposed adopting the SDK, subject to this spike |
-| W1 | The line a2 sends when a request is typed with no AI attached | Wording: the owner's, asked for | Open point a2 |
-| W2 | The line f2 sends when an attached AI goes away | Wording: the owner's, asked for | Open point f2 |
+| W1 | The line a2 sends when a request is typed with no AI attached | "No AI is attached to Ranger." | Open point a2 |
+| W2 | The line f2 sends when an attached AI goes away | "Ranger's AI has gone. It keeps its last order." | Open point f2 |
 
 There is no N6: a request typed before any AI attaches is open point a2 (the design's decision 7), and section 6 points to it.
 

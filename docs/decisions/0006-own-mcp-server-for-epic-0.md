@@ -1,6 +1,6 @@
 # 6. A small MCP tool server of our own for Epic 0, not the official MCP Java SDK
 
-- **Status:** proposed, 2026-12-07, with the [loop contract](../epic-0-loop-contract.md) (section 11, N13); the owner confirms it with the contract
+- **Status:** accepted, 2026-12-06. Proposed with the [loop contract](../epic-0-loop-contract.md) (section 11, N13); the owner confirmed it with the contract (the Epic 0 design, decision 20)
 - **Standard:** the Model Context Protocol (MCP), Streamable HTTP transport; the official MCP Java SDK as its reference implementation
 - **Disposition:** Adopt the protocol. **Deviate** from its implementation for Epic 0 only, with the revisit triggers below.
 
