@@ -238,7 +238,8 @@ final class AiOrderChecks {
         Map<String, Object> call(String tool, Map<String, ?> arguments) {
             int port = own.port();
             LoopHttp.Answer answer = LoopHttp.sendNow(port, LoopHttp.post(port, LoopHttp.toolCall(tool, arguments)));
-            if (answer.status() != 200) {
+            if (answer.status() != 200 || !(LoopHttp.JSON.parse(answer.body()) instanceof Map<?, ?> reply)
+                    || !reply.containsKey("result")) {
                 throw new IllegalStateException(tool + " answered HTTP " + answer.status() + " " + answer.body());
             }
             return LoopHttp.toolAnswer(answer);

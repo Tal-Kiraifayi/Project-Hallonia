@@ -27,6 +27,10 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  *     docs/neoforge-postponed-features.md, feature 2. It needs the reads behind a snapshot, which F0.4 lifts into ports.
  * @platform.neoforge ai-loop-tool-list: Not built: the AI loop runs on Paper only in Epic 0 (decision 6); see
  *     docs/neoforge-postponed-features.md, feature 2. The mod jar would carry the same data file as a resource.
+ * @platform.neoforge companion-ask: Not built: /companion ask is Paper only for now (Epic 0 design, S0.2.2). The mod
+ *     would add the word to its Brigadier /companion command, with a greedy string argument for the words.
+ * @platform.neoforge ai-loop-orders: Not built: the AI loop runs on Paper only in Epic 0 (decision 6). The AI's order
+ *     would reach the same entry point as the mod's typed command, on the server thread its executor hands work to.
  */
 @Mod(value = SpikeMod.MOD_ID, dist = Dist.DEDICATED_SERVER)
 public final class SpikeMod {

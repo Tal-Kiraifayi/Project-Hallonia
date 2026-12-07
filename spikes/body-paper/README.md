@@ -52,7 +52,11 @@ Settings files (the `server/` folder is not in git):
 
 ## AI loop endpoint
 
-Epic 0, story S0.2.1 ("Waiting"), built to the [loop contract](../../docs/epic-0-loop-contract.md): an AI app calls `wait_for_event` and gets an event or "nothing yet". The plugin serves the contract's MCP tool server `hallonia` itself, with no bridge process. Since S0.2.1 it serves two tools, `wait_for_event` and `get_status`; `give_order` and `stop` come with S0.2.2 and S0.2.4.
+Epic 0, stories S0.2.1 ("Waiting") and S0.2.2 ("A request becomes an order"), built to the [loop contract](../../docs/epic-0-loop-contract.md): an AI app calls `wait_for_event` and gets an event or "nothing yet", and answers an event with `give_order`. The plugin serves the contract's MCP tool server `hallonia` itself, with no bridge process. Since S0.2.2 it serves three tools, `wait_for_event`, `give_order` and `get_status`; `stop` comes with S0.2.4.
+
+**A request becomes an order (S0.2.2).** The owner types `/companion ask <words>`; with an AI attached and the typing player's companion the one the calls act on, that raises a `request` event with the words (trimmed, cut at 256 characters) and a snapshot taken then, and tells the owner nothing. Otherwise the first that applies, in this order, is all that happens and nothing is kept: no words, the usage line `/companion ask <words>`; the companion not arrived, the waiting line; the companion not the one driven (the `owner` setting names someone else, or it is empty and more than one player is online), "No AI is attached to Ranger."; no AI attached, the same line. The AI answers with `give_order`, which meets the contract's checks in their order and then goes through the one entry point the typed `/companion follow`, `hold`, `gather` and `resume` reach ([CompanionOrders.java](src/main/java/dev/hallonia/spike/paper/CompanionOrders.java)), so it has the same effect and says the same lines; the answer gives the outcome, the effects, the lines the owner was told (`said_to_owner`) and the version. A refusal of the AI's order tells the owner nothing. `NO_CHANGE` to a request tells the owner "Ranger heard you and carries on as before." Each order applied, and each typed word on the contract's list (`follow`, `hold`, `gather`, `craft`, `smelt`, `resume`, `drop`, `come`) carried out, raises the companion's version; an order the owner types drops a request still queued.
+
+**Attached, until S0.2.4.** An AI counts as attached from the first `wait_for_event` call the endpoint receives, for the whole endpoint, whichever companion. Nothing ends it yet: "gone" comes with S0.2.4. So until then, an AI that has waited once counts as attached for as long as the server runs. A request typed after the app closes waits unanswered, and the owner is told nothing.
 
 | What | Where |
 |---|---|
@@ -95,10 +99,30 @@ ai-loop:
 | `loop_endpoint_refuses_foreign_origin` | A foreign `Origin` gets 403 and no body; no `Origin` and a `localhost` one are answered; a wrong `Host` gets 403, a body over 64 KiB 413, a `GET` 405 |
 | `loop_setting_out_of_range_logged` | `wait-seconds: 90` gives 45 and one line naming the key, 90 and 45; a mapping where the port goes gives 25580 and a line that says "a mapping"; an unknown key one line of its own; `ai-loop: 5` gives every default and one line |
 | `loop_off_opens_no_port` | With the AI endpoint turned off, the plugin starts, nothing listens on its port, the off line naming the port is logged, and the companion still obeys typed orders (`hold`, then `follow`) |
-| `loop_tools_list_matches_the_file` | `tools/list` over HTTP serves `wait_for_event` and `get_status` word for word as the repository's `ai/loop-tools.json` has them; the Gradle task passes the server that file's path, so the copy in the jar is not the reference |
+| `loop_tools_list_matches_the_file` | `tools/list` over HTTP serves `wait_for_event`, `give_order` and `get_status` word for word as the repository's `ai/loop-tools.json` has them; the Gradle task passes the server that file's path, so the copy in the jar is not the reference |
 | `loop_refreshed_request_after_ai_order` | A request queued before an order from the AI comes back with the new version, a snapshot taken at delivery through the main-thread hand-off, and its `made_at` unchanged |
 | `loop_snapshot_reads_the_live_companion` | The snapshot's `held` is the item in the companion's hand (bread put there, not the sword in its pack's slot); it has no `walking` while the companion walks to work, and `following` while it walks after its owner; a waiting job has no `blocks_from_owner` once its owner is in another world; while dead, `hunger_state` reads as with no body and `owner.blocks_away` is left out |
 | `loop_port_taken_server_runs_on` | With the endpoint's port already taken, the plugin starts without it, one line names the port and the reason, the server's own endpoint answers on, and the companion still obeys typed orders |
+
+The S0.2.2 checks (`AiOrderChecks`) each start a loop of their own through `AiLoop.start`, on a free loopback port with the wait timer at 5 seconds, and a demo told of it; stand-in players join it. They play the AI from a thread of their own, over HTTP on 127.0.0.1, and do what a player does on the main server thread through the scheduler.
+
+| Check | What an AI app or the owner would see |
+|---|---|
+| `loop_order_while_dead_in_return` | Contract N4, checked first: killed and in its 5-second return, the companion has already forgotten its errand and backlog, obeys a typed `hold` and `follow` at once, takes a typed `gather` as started, and works that errand once it is back |
+| `loop_ask_reaches_the_waiting_ai` | `/companion ask` reaches a waiting AI as a `request` event with the words trimmed, as an owner's text, the version and a snapshot; the owner is told nothing; 300 characters come cut at 256 and marked cut |
+| `loop_ask_with_no_ai_attached` | With no AI ever attached, the request gets "No AI is attached to Ranger." and is not kept: the first wait call gets nothing yet; after it, a request reaches the AI |
+| `loop_off_ask_says_no_ai_attached` | With `ai-loop.enabled` false, the request gets the same line and nothing is queued anywhere |
+| `loop_ai_order_same_as_typed` | `gather crops 4`, `hold`, `resume` and `follow` from `give_order` end in the same order, errand in hand, backlog and lines as the same orders typed; `said_to_owner` is those lines, each told on the main server thread |
+| `loop_ai_order_outcomes_named` | `give_order` answers `nothing_waiting`, `busy`, `refused_backlog_full`, `done` with `job_stopped`, `starts_after_unit`, `waiting_errand_set_aside`, `done` with `job_set_aside` and `waiting_errand_dropped`, `waiting_out_of_range`, and `resumed` with `told_out_of_range`, each with the typed command's lines |
+| `loop_ai_order_refusals_tell_nothing` | A word outside the list, a bad argument and a second order are refused in the answer and tell the owner nothing; the same bad argument typed gets the usage line |
+| `loop_ai_order_to_a_companion_not_arrived` | Before arrival, `/companion ask` gets the waiting line and raises nothing; `follow` and `NO_CHANGE` are `refused_not_arrived` and tell nothing |
+| `loop_typed_hold_while_the_ai_waits` | With a wait call open, a typed `hold` is the order in the same tick, the companion stays put for 20 ticks as its owner walks off, and the wait call is not answered |
+| `loop_two_players_no_owner_setting` | With no owner named and two players online, all three tools are refused as `more_than_one_companion`, neither order changes, and each player's request gets "No AI is attached to Ranger." |
+| `loop_owner_setting_names_one` | With the owner setting naming one of two players, calls act on that player's companion only and the other's request gets the a2 line; with the named player gone, calls answer as with no companion |
+| `loop_no_change_answers` | `NO_CHANGE` to a request tells the owner "Ranger heard you and carries on as before." and carries it in `said_to_owner`; a second `NO_CHANGE`, and one to an event that is not a request, tell nothing |
+| `loop_typed_order_drops_request_and_stales_ai_order` | A typed `hold` drops a queued request; the AI's order for a request delivered before a typed `follow` is `refused_stale` |
+
+The cases a person plays with a client are in the [manual test plan for orders](../../docs/manualTest_aiLoopOrders.md), with a script, [`play_the_ai.py`](play_the_ai.py), that plays the AI over 127.0.0.1 (Python standard library only; `python play_the_ai.py --help`). None has been played yet.
 
 **Known limits in Epic 0.** A body sent in chunks, with no `Content-Length`, is read up to the 64 KiB limit before it is refused. There is no read timeout, so a process on this machine can hold the listener's 8 threads. Both are left as they are because in Epic 0 the local machine is trusted: the endpoint has no token (Epic 0 design, decision 6), so such a process could already give orders. Revisit when authentication is designed (Epics 2 and 3).
 
@@ -609,6 +633,7 @@ On peaceful a companion's food level never drops, as a player's does not. To see
 | `/companion smelt <item> [count]` | Smelts what its pack holds at a furnace within 8 blocks (`/companion smelt charcoal`). With no count, everything. |
 | `/companion gather wood [count]` | Fells trees within 16 blocks of you until it has that many logs (8 if you give none). It takes only a tree it can take whole, leaves a trunk of 7 logs or more, and replants it. |
 | `/companion gather crops [count]` | Harvests that many ripe plants within 16 blocks of you and plants each one again. |
+| `/companion ask <words>` | Puts a request in your own words to the companion's AI ([AI loop endpoint](#ai-loop-endpoint)). Taken, it is answered by the AI's order. With no AI attached, or another player's companion driven, you are told "No AI is attached to Ranger." and nothing is kept. Paper only for now. |
 
 ### Following rules
 
@@ -751,7 +776,7 @@ python spikes/platform_notes.py spikes/body-paper/src spikes/body-paper/core/src
 ```
 
 It also reports any topic that has a note for only one platform. On 2026-12-03: 27 topics, 54 notes, none one-sided. On 2026-12-04, with the V2 behaviours: 58 topics, 115 notes, none one-sided. With the review fixes: 60 topics, 119 notes, none one-sided. With the structure fixes: 61 topics, 121 notes, none one-sided. With the triage and the backlog: 65 topics, 129 notes, none one-sided. With going round: 67 topics, 133 notes, none one-sided. With its fixes and the owner's rules on where the body is put: 73 topics, 145 notes, none one-sided. On `fcac741` and with the walk-rule fixes after it: 75 topics, 149 notes, none one-sided. The script now exits 1 on a malformed tag or a one-sided topic, and CI runs it.
-With the AI loop's endpoint (S0.2.1): 82 topics, 163 notes, none one-sided.
+With the AI loop's endpoint (S0.2.1): 82 topics, 163 notes, none one-sided. With the request and the AI's orders (S0.2.2): 84 topics, 167 notes, none one-sided.
 
 ## Still to do
 
