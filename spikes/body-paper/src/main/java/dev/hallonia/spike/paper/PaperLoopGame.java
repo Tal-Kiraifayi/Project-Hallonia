@@ -118,6 +118,16 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
         return Bukkit.getScheduler().callSyncMethod(plugin, work);
     }
 
+    /**
+     * @platform.paper main-thread-guard: Bukkit.isPrimaryThread() says whether the calling thread is the server's main
+     *     thread; the core asks it before an order of the AI's reaches the entry point (S0.2.2, criterion 9). Unit-tested
+     *     on a fake (LoopOrderTest); every passing give_order in the headless checks went through it.
+     */
+    @Override
+    public boolean isMainServerThread() {
+        return Bukkit.isPrimaryThread();
+    }
+
     @Override
     public Instant now() {
         return Instant.now().truncatedTo(ChronoUnit.MILLIS);

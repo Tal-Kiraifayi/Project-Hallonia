@@ -46,6 +46,9 @@ public interface LoopGame {
     /** Hands work to the main server thread (G-08); the future holds its result. */
     <T> Future<T> onMainThread(Callable<T> work);
 
+    /** True if the calling thread is the main server thread (G-08). Any thread may ask. */
+    boolean isMainServerThread();
+
     /** The server's time, in UTC, to the millisecond. */
     Instant now();
 }

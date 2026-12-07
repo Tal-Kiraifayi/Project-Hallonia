@@ -63,6 +63,11 @@ class ToolListResourceTest {
         }
 
         @Override
+        public boolean isMainServerThread() {
+            throw new IllegalStateException("not asked in this test");
+        }
+
+        @Override
         public Instant now() {
             return Instant.EPOCH;
         }

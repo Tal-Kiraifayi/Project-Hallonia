@@ -2,6 +2,7 @@ package dev.hallonia.spike.core.loop;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
@@ -345,6 +346,24 @@ class LoopOrderTest {
         companionHere(KEY);
         order(deliveredRequest(), "hold");
         assertEquals("the-main-thread", game.applied.getFirst().thread());
+    }
+
+    /**
+     * Criterion 9 as a guard: work handed over that runs off the main server thread fails loudly, with an exception naming
+     * the rule, and applies nothing; the event is not used up, so the same order may come again.
+     */
+    @Test
+    void anOrderOffTheMainServerThreadFailsLoudlyAndAppliesNothing() {
+        companionHere(KEY);
+        String id = deliveredRequest();
+        game.handOffRunsOffTheMainThread = true;
+        IllegalStateException failed = assertThrows(IllegalStateException.class, () -> order(id, "hold"));
+        assertTrue(failed.toString().contains("an order may be applied only on the main server thread"),
+                "the text the listener logs for the call: " + failed);
+        assertEquals(List.of(), game.applied);
+        assertEquals(0L, loop.version(KEY));
+        game.handOffRunsOffTheMainThread = false;
+        assertEquals(answer("done", 1L), order(id, "hold"), "the event was not used up");
     }
 
     @Test

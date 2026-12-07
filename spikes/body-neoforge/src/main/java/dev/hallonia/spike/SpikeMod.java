@@ -23,6 +23,9 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  *     plain map; a NeoForge configuration file would fill it.
  * @platform.neoforge main-thread-hand-off: Not built: the AI loop runs on Paper only in Epic 0 (decision 6); see
  *     docs/neoforge-postponed-features.md, feature 2. The server's own executor would run the work on its main thread.
+ * @platform.neoforge main-thread-guard: Not built: the AI loop runs on Paper only in Epic 0 (decision 6). The server
+ *     says whether the calling thread is its own (isSameThread, which MinecraftServer has from BlockableEventLoop; read
+ *     in the 26.3 game jar), which the guard would ask.
  * @platform.neoforge ai-loop-snapshot: Not built: the AI loop runs on Paper only in Epic 0 (decision 6); see
  *     docs/neoforge-postponed-features.md, feature 2. It needs the reads behind a snapshot, which F0.4 lifts into ports.
  * @platform.neoforge ai-loop-tool-list: Not built: the AI loop runs on Paper only in Epic 0 (decision 6); see

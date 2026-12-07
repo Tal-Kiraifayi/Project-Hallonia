@@ -230,8 +230,17 @@ public final class Loop {
      * taken on raises the version and does to queued events what section 6 says; one that comes to nothing, such as
      * {@code nothing_waiting}, does neither ({@link Outcome#raisesTheVersion}). A {@code NO_CHANGE} that passes, for a
      * request, tells the owner the line of open point n (criterion 13).
+     *
+     * <p>Criterion 9 (G-08) is held here as a guard, before anything is read or marked: off the main server thread the
+     * order is not applied and the call fails with an exception that names the rule. An exception, not a refusal code,
+     * because it is a fault of the hand-off, not an answer the contract gives the AI: the listener logs the failed call,
+     * and the AI gets an error, never an outcome that looks like a decision. The event is not used up.
      */
     private Map<String, Object> orderOnTheMainThread(GiveOrderCall call) {
+        if (!game.isMainServerThread()) {
+            throw new IllegalStateException("an order may be applied only on the main server thread (S0.2.2, criterion 9;"
+                    + " G-08), and this is " + Thread.currentThread().getName());
+        }
         TrackedCompanion companion;
         TrackedCompanion.Delivered event;
         lock.lock();

@@ -49,7 +49,7 @@ final class HandOff {
         } catch (CancellationException cancelled) {
             return Optional.empty();
         } catch (ExecutionException failed) {
-            throw new IllegalStateException("the main server thread failed the loop's work", failed.getCause());
+            throw failedOnTheMainThread(failed);
         }
     }
 
@@ -78,8 +78,14 @@ final class HandOff {
         } catch (CancellationException cancelled) {
             return Optional.empty();
         } catch (ExecutionException failed) {
-            throw new IllegalStateException("the main server thread failed the loop's work", failed.getCause());
+            throw failedOnTheMainThread(failed);
         }
+    }
+
+    /** The work's own failure, named in the message too, so the one line the listener logs for the call says why. */
+    private static IllegalStateException failedOnTheMainThread(ExecutionException failed) {
+        return new IllegalStateException("the main server thread failed the loop's work: " + failed.getCause(),
+                failed.getCause());
     }
 
     /** Past the limit: the flag taken here calls the work off; taken already, the work has begun and is waited for. */

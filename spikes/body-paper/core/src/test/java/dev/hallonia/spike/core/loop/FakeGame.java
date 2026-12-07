@@ -57,6 +57,10 @@ final class FakeGame implements LoopGame {
     final Set<String> noSnapshotOf = ConcurrentHashMap.newKeySet();
     /** What the game does just before each snapshot it takes, for as long as it is set. */
     volatile Runnable beforeEachSnapshot;
+    /** True: work handed over runs, but not on the main server thread, as a broken hand-off would run it. */
+    volatile boolean handOffRunsOffTheMainThread;
+    /** True on a thread while it runs work handed over: that is this fake's main server thread. */
+    private final ThreadLocal<Boolean> runningHandedWork = ThreadLocal.withInitial(() -> false);
 
     /** An order the game applied: the companion, word and arguments, and the thread it was applied on. */
     record Applied(String key, OrderWord word, Map<String, Object> arguments, String thread) {
@@ -121,6 +125,14 @@ final class FakeGame implements LoopGame {
             cancelled.cancel(false);
             return cancelled;
         }
+        Callable<T> asTheMainThread = () -> {
+            runningHandedWork.set(true);
+            try {
+                return work.call();
+            } finally {
+                runningHandedWork.set(false);
+            }
+        };
         Runnable meanwhile = whileTheNextHandOffWaits.getAndSet(null);
         if (meanwhile != null) {
             meanwhile.run();
@@ -134,16 +146,21 @@ final class FakeGame implements LoopGame {
                 if (first != null) {
                     first.run();
                 }
-                return work.call();
+                return asTheMainThread.call();
             });
         }
-        FutureTask<T> task = new FutureTask<>(work);
+        FutureTask<T> task = new FutureTask<>(asTheMainThread);
         task.run();
         Runnable after = afterEveryHandOff;
         if (after != null) {
             after.run();
         }
         return task;
+    }
+
+    @Override
+    public boolean isMainServerThread() {
+        return runningHandedWork.get() && !handOffRunsOffTheMainThread;
     }
 
     @Override
