@@ -480,7 +480,9 @@ final class AiOrderChecks {
                     + companion.isOnErrand() + ") or " + companion.waitingJobs() + " waiting jobs");
             scene.type("ask", "hold", "on");
             int port = own.port();
-            aiHold = waiting.thenApply(answer -> {
+            // Async: were the wait call already answered, a plain thenApply would send give_order from this, the main
+            // server thread, which would then wait on itself for the order.
+            aiHold = waiting.thenApplyAsync(answer -> {
                 if (!(answer.get("event") instanceof Map<?, ?> event)) {
                     throw new IllegalStateException("the wait call answered " + answer + " to a request");
                 }
