@@ -82,6 +82,16 @@ final class AiOrderChecks {
 
     // ---- the harness ----
 
+    /** One tool call over HTTP to the loop on this port, as an app sends it, and the JSON object the tool answered with. */
+    static Map<String, Object> callTool(int port, String tool, Map<String, ?> arguments) {
+        LoopHttp.Answer answer = LoopHttp.sendNow(port, LoopHttp.post(port, LoopHttp.toolCall(tool, arguments)));
+        if (answer.status() != 200 || !(LoopHttp.JSON.parse(answer.body()) instanceof Map<?, ?> reply)
+                || !reply.containsKey("result")) {
+            throw new IllegalStateException(tool + " answered HTTP " + answer.status() + " " + answer.body());
+        }
+        return LoopHttp.toolAnswer(answer);
+    }
+
     /** A demo with one stand-in player who has joined it. */
     static final class TypedScene {
         final DemoMode demo;
@@ -252,13 +262,7 @@ final class AiOrderChecks {
 
         /** One tool call over HTTP, as an app sends it, and the JSON object the tool answered with. */
         Map<String, Object> call(String tool, Map<String, ?> arguments) {
-            int port = own.port();
-            LoopHttp.Answer answer = LoopHttp.sendNow(port, LoopHttp.post(port, LoopHttp.toolCall(tool, arguments)));
-            if (answer.status() != 200 || !(LoopHttp.JSON.parse(answer.body()) instanceof Map<?, ?> reply)
-                    || !reply.containsKey("result")) {
-                throw new IllegalStateException(tool + " answered HTTP " + answer.status() + " " + answer.body());
-            }
-            return LoopHttp.toolAnswer(answer);
+            return callTool(own.port(), tool, arguments);
         }
 
         CompletableFuture<Map<String, Object>> callInTheBackground(String tool) {
@@ -355,14 +359,21 @@ final class AiOrderChecks {
      * Contract N4: an order to a companion that is dead in its 5-second return passes the checks, as a typed command does,
      * since its body is not null; {@code follow} and {@code hold} set the order; a {@code gather} starts an errand that
      * runs after the return; the work done before death was already forgotten on its first dead tick. The check kills the
-     * body directly; the errands it had before are stand-ins put in hand directly; the orders are typed.
+     * body directly; the errands it had before are stand-ins put in hand directly; the orders are typed, and one
+     * {@code hold} is the AI's: a loop of the check's own, started as the plugin starts its own, gets the owner's typed
+     * request while the body is dead, and the AI's side answers it over HTTP from a thread of its own.
      */
     private static final class OrderWhileDeadInReturn implements Check {
         private static final int KILL_AT = 10;
         private final List<String> wrong = new ArrayList<>();
         private final List<String> seen = new ArrayList<>();
+        private final LoopChecks.CheckEnd ending = new LoopChecks.CheckEnd(this);
+        private OwnLoop own;
         private TypedScene scene;
         private Mannequin deadBody;
+        private CompletableFuture<Map<String, Object>> waiting;
+        private CompletableFuture<Map<String, Object>> aiHold;
+        private long requestVersion;
         private int ordersTypedAt = -1;
         private int heardBeforeReturn;
         private boolean returned;
@@ -374,8 +385,9 @@ final class AiOrderChecks {
 
         @Override
         public String claim() {
-            return "Killed and in its 5-second return, the companion has already forgotten its errand and backlog, obeys a typed "
-                    + "hold and follow at once, takes a typed gather as started, and works that errand once it is back";
+            return "Killed and in its 5-second return, the companion has already forgotten its errand and backlog, takes the AI's "
+                    + "give_order hold as done with the version one higher, obeys a typed hold and follow at once, takes a typed "
+                    + "gather as started, and works that errand once it is back";
         }
 
         @Override
@@ -385,18 +397,18 @@ final class AiOrderChecks {
 
         @Override
         public void start(Arena arena) {
-            scene = TypedScene.joined(arena, new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class)), StandInPlayer.NAME);
+            ending.guardedStart(() -> {
+                own = OwnLoop.start("", ending);
+                scene = TypedScene.joined(arena, own.demo, StandInPlayer.NAME);
+            });
         }
 
         @Override
         public Outcome tick(Arena arena, int tick) {
-            try {
+            return ending.guarded(() -> {
                 scene.demo.tick();
                 return step(tick);
-            } catch (RuntimeException | Error thrown) {
-                scene.demo.removeAll();
-                throw thrown;
-            }
+            });
         }
 
         private Outcome step(int tick) {
@@ -410,10 +422,15 @@ final class AiOrderChecks {
                 companion.start(new LoopChecks.Chores("chores in hand"));
                 deadBody = companion.body();
                 deadBody.setHealth(0.0);
+                int port = own.port();
+                waiting = LoopHttp.inTheBackground(() -> callTool(port, "wait_for_event", Map.of()));
                 return null;
             }
+            if (aiHold == null) {
+                return askWhileDead(companion, tick);
+            }
             if (ordersTypedAt < 0) {
-                return typeWhileDead(companion, tick);
+                return aiHold.isDone() ? typeWhileDead(companion, tick) : null;
             }
             if (!returned) {
                 if (companion.body() == deadBody || companion.body() == null || companion.body().isDead()) {
@@ -434,13 +451,41 @@ final class AiOrderChecks {
                     : Outcome.fail("wrong: " + wrong + " / " + String.join("; ", seen)));
         }
 
-        /** On the first tick its body is dead, its return has begun; the orders are typed on the tick after. */
-        private Outcome typeWhileDead(DemoCompanion companion, int tick) {
+        /**
+         * On the first tick its body is dead, its return has begun. Once the AI's wait call is open, the owner asks, and the
+         * AI's side answers the request with {@code hold}, applied on the main server thread on a tick to come.
+         */
+        private Outcome askWhileDead(DemoCompanion companion, int tick) {
             if (!deadBody.isDead()) {
                 return end(Outcome.fail("the body was not dead after it was killed"));
             }
+            if (!own.loop().loop().hasOpenWait()) {
+                return tick - KILL_AT > 40 ? end(Outcome.fail("the AI's wait call was not open 40 ticks after the kill")) : null;
+            }
             expect(!companion.isOnErrand() && companion.waitingJobs() == 0, "after its first dead tick it still had an errand ("
                     + companion.isOnErrand() + ") or " + companion.waitingJobs() + " waiting jobs");
+            scene.type("ask", "hold", "on");
+            int port = own.port();
+            aiHold = waiting.thenApply(answer -> {
+                if (!(answer.get("event") instanceof Map<?, ?> event)) {
+                    throw new IllegalStateException("the wait call answered " + answer + " to a request");
+                }
+                requestVersion = (Long) event.get("version");
+                return callTool(port, "give_order", Map.of("event_id", event.get("event_id"), "word", "hold"));
+            });
+            seen.add("dead at tick " + (KILL_AT + 1) + "; asked at tick " + tick);
+            return null;
+        }
+
+        /** Once the AI's hold is answered, still dead: the outcome N4 gives, then the orders are typed. */
+        private Outcome typeWhileDead(DemoCompanion companion, int tick) {
+            Map<String, Object> answer = aiHold.join();
+            // Contract N4 and section 3: a hold passes the checks while dead, and is done; nothing was in hand to set aside.
+            expectEqual(Map.of("outcome", "done", "effects", List.of(), "said_to_owner", List.of(), "version", requestVersion + 1),
+                    answer, "the AI's hold while dead");
+            expect(companion.order() == DemoCompanion.Order.HOLD, "the AI's hold while dead left the order " + companion.order());
+            expect(companion.body() == deadBody && deadBody.isDead(), "the AI's hold was not answered while it was dead");
+            seen.add("the AI's hold at tick " + tick + ": " + answer.get("outcome") + ", version " + answer.get("version"));
             int heard = scene.player.heard().size();
             scene.type("hold");
             expect(companion.order() == DemoCompanion.Order.HOLD, "a typed hold while dead left the order " + companion.order());
@@ -452,7 +497,7 @@ final class AiOrderChecks {
             expect(lines.size() == 1 && lines.getFirst().startsWith(DemoCompanion.NAME + " will gather 8 logs"),
                     "while dead the owner heard " + lines);
             expect(companion.body() == deadBody && deadBody.isDead(), "the orders were not all typed while it was dead");
-            seen.add("dead from tick " + (tick - 1) + "; hold, follow and gather wood typed at tick " + tick + ", heard " + lines);
+            seen.add("hold, follow and gather wood typed at tick " + tick + ", heard " + lines);
             ordersTypedAt = tick;
             return null;
         }
@@ -463,14 +508,19 @@ final class AiOrderChecks {
             }
         }
 
+        private void expectEqual(Object expected, Object found, String what) {
+            expect(expected.equals(found), what + ": " + found + ", not " + expected);
+        }
+
+        /** The outcome, returned to the harness, which ends the loop and the demo with it ({@link #ending}). */
         private Outcome end(Outcome outcome) {
-            scene.demo.removeAll();
             return outcome;
         }
 
         @Override
         public Outcome onTimeout(Arena arena) {
-            return end(Outcome.fail("timed out; wrong " + wrong + "; seen " + seen));
+            ending.end();
+            return Outcome.fail("timed out; wrong " + wrong + "; seen " + seen);
         }
     }
 
@@ -488,7 +538,8 @@ final class AiOrderChecks {
         public String claim() {
             return "A typed /companion ask reaches the waiting AI as a request event with the owner's words trimmed, as an owner's "
                     + "text, the version and a snapshot of the companion; the owner is told nothing; words over 256 characters "
-                    + "come cut at 256 and marked cut";
+                    + "come cut at 256 and marked cut; /companion ask with no words gets the usage line \"/companion ask <words>\" "
+                    + "and nothing reaches the AI";
         }
 
         @Override
