@@ -1,0 +1,92 @@
+"""Tests for transport_imports: what counts as naming a Paper, Bukkit or Adventure type, and the exit status of each case.
+Each test writes its own small Java files in a temporary folder.
+
+    python test_transport_imports.py
+"""
+
+import pathlib
+import subprocess
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+import transport_imports  # noqa: E402  (the path line above has to come first)
+
+SCRIPT = pathlib.Path(__file__).parent / 'transport_imports.py'
+CLEAN = 'package dev.hallonia.spike.paper.transport;\n\nimport com.google.gson.Gson;\n\nfinal class Clean {\n}\n'
+
+
+def run(folder):
+    return subprocess.run([sys.executable, str(SCRIPT), str(folder)], capture_output=True, text=True)
+
+
+class FolderTest(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.folder = pathlib.Path(self.temporary.name)
+
+    def tearDown(self):
+        self.temporary.cleanup()
+
+    def write(self, name, text):
+        path = self.folder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding='utf-8')
+        return path
+
+
+class FindingsTest(FolderTest):
+    def test_clean_files_pass_with_status_0(self):
+        self.write('Clean.java', CLEAN)
+        result = run(self.folder)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, '')
+
+    def test_each_forbidden_import_fails_with_status_1_naming_file_and_line(self):
+        for package in ('io.papermc.paper.Thing', 'org.bukkit.Bukkit', 'net.kyori.adventure.text.Component'):
+            with self.subTest(package=package):
+                path = self.write('Bad.java', f'package x;\n\nimport {package};\n')
+                result = run(self.folder)
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stdout.strip(), f'{path}:3: import {package};')
+
+    def test_a_static_import_fails(self):
+        self.write('Bad.java', 'import static org.bukkit.Bukkit.getServer;\n')
+        self.assertEqual(run(self.folder).returncode, 1)
+
+    def test_a_fully_qualified_name_in_code_fails(self):
+        path = self.write('Bad.java', 'final class Bad {\n    Object server = org.bukkit.Bukkit.getServer();\n}\n')
+        result = run(self.folder)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(f'{path}:2:', result.stdout)
+
+    def test_a_file_in_a_sub_folder_is_read(self):
+        self.write('Clean.java', CLEAN)
+        self.write('deeper/Bad.java', 'import net.kyori.adventure.text.Component;\n')
+        self.assertEqual(run(self.folder).returncode, 1)
+
+    def test_every_line_found_is_listed(self):
+        self.write('Bad.java', 'import org.bukkit.A;\nimport org.bukkit.B;\n')
+        self.assertEqual(len(transport_imports.findings(self.folder)), 2)
+
+    def test_a_name_that_only_starts_like_one_is_not_a_finding(self):
+        self.write('Clean.java', 'import org.bukkitish.Thing;\nimport net.kyorix.Other;\nimport com.io.papermcs.X;\n')
+        self.assertEqual(run(self.folder).returncode, 0)
+
+
+class NothingToCheckTest(FolderTest):
+    def test_a_missing_folder_fails_with_status_2(self):
+        self.assertEqual(run(self.folder / 'not-there').returncode, 2)
+
+    def test_a_folder_with_no_java_file_fails_with_status_2(self):
+        self.write('notes.txt', 'org.bukkit is mentioned here but this is not Java\n')
+        self.assertEqual(run(self.folder).returncode, 2)
+
+    def test_no_folder_given_fails_with_status_2(self):
+        result = subprocess.run([sys.executable, str(SCRIPT)], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 2)
+
+
+if __name__ == '__main__':
+    unittest.main()
