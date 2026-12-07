@@ -35,6 +35,7 @@ jobs:
           python3 spikes/test_platform_notes.py
           python3 spikes/body-paper/test-world/test_town_report.py
           python3 spikes/body-paper/test-world/test_town_datapack.py
+          python3 spikes/body-paper/test_copy_scripts.py
           python3 .claude/hooks/test_secret_file_guard.py
           python3 scripts/test_read_server_property.py
           python3 ai/evaluation/test_standin_endpoint.py
@@ -46,6 +47,9 @@ jobs:
 
       - name: AI loop transport, no Paper, Bukkit or Adventure name in the listener and JSON code
         run: python3 spikes/transport_imports.py spikes/body-paper/src/main/java/dev/hallonia/spike/paper/transport
+
+      - name: Agent rules, CLAUDE.md and AGENTS.md hold the same text
+        run: cmp CLAUDE.md AGENTS.md || { echo "CLAUDE.md and AGENTS.md differ; change both in the same commit."; exit 1; }
 
       - name: Platform notes, every tag well formed and every topic on both platforms
         run: python3 spikes/platform_notes.py spikes/body-paper/src spikes/body-paper/core/src spikes/body-neoforge/src > /dev/null

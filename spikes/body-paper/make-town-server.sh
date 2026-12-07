@@ -47,7 +47,9 @@ fi
 rm -f "$TARGET/town/session.lock"
 # A played world should stand still while nobody is in it, so this server pauses when it is empty.
 sed -i -e "s/^server-port=.*/server-port=$PORT/" -e "s/^level-name=.*/level-name=town/" \
-  -e "s/^pause-when-empty-seconds=.*/pause-when-empty-seconds=60/" "$TARGET/server.properties"
+  -e "s/^pause-when-empty-seconds=.*/pause-when-empty-seconds=60/" \
+  -e "/^management-server-secret=/d" "$TARGET/server.properties"
+# The management-server secret is removed above, never blanked: this server generates its own on first start.
 echo "copied to $TARGET, port $PORT"
 echo "install the plugin into it before the first start, and after every rebuild: ./gradlew jar installPlugin -PserverDir=$TARGET"
 echo "start it in that folder with --world town, as the README's visual demo does with --world demo"

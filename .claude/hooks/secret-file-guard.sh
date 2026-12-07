@@ -22,7 +22,14 @@ fi
 
 for interpreter in python3 python; do
   if "$interpreter" -c "" </dev/null >/dev/null 2>&1; then
-    exec "$interpreter" "$guard"
+    # Not exec: a guard that dies on import, or any exit other than 0 or 2, must still refuse.
+    "$interpreter" "$guard"
+    status=$?
+    if [ "$status" -eq 0 ] || [ "$status" -eq 2 ]; then
+      exit "$status"
+    fi
+    echo "Refused: the secret file guard failed (exit $status), so no shell command is allowed." >&2
+    exit 2
   fi
 done
 
