@@ -93,6 +93,39 @@ class RuleTableTest(GuardTestCase):
     def test_a_path_with_folders_in_both_slash_styles_is_refused(self):
         self.assertRefusedByRow("type config/keys\\deploy.key", 2)
 
+    def test_a_name_split_by_empty_quotes_is_refused(self):
+        self.assertRefusedByRow("cat .en''v", 1)
+        self.assertRefusedByRow('cat ".e"nv', 1)
+
+    def test_a_name_split_by_an_escape_is_refused(self):
+        self.assertRefusedByRow("cat .e\\nv", 1)
+        self.assertRefusedByRow("Get-Content .e`nv", 1)
+
+    def test_powershell_and_prefixed_path_forms_are_refused(self):
+        for command in ("Get-Content .\\.env", "Get-Content C:\\repo\\server.properties",
+                        "cat ../deploy.pem", "cat $PWD/.env", "Get-Content $env:USERPROFILE\\.git-credentials",
+                        "Get-Content -Path:server.properties"):
+            with self.subTest(command=command):
+                self.assertIsNotNone(refusal(command))
+
+    def test_the_launcher_refuses_when_the_guard_dies_on_import(self):
+        import shutil, subprocess, tempfile
+        sh = shutil.which("sh") or shutil.which("bash")
+        if sh is None:
+            self.skipTest("no sh on this machine")
+        with tempfile.TemporaryDirectory() as tmp:
+            shutil.copy(HOOKS / "secret-file-guard.sh", tmp)
+            Path(tmp, "secret_file_guard.py").write_text("this is not python (\n", encoding="utf-8")
+            result = subprocess.run([sh, str(Path(tmp, "secret-file-guard.sh"))], input=hook_input("git status"),
+                                    capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 2, result.stderr)
+
+    def test_a_very_long_ordinary_command_is_judged_quickly(self):
+        import time
+        start = time.monotonic()
+        self.assertAllowed("echo " + "word " * 200000)
+        self.assertLess(time.monotonic() - start, 5)
+
     def test_a_name_inside_quotes_is_refused(self):
         self.assertRefusedByRow('cat "my folder/server.properties"', 4)
 
