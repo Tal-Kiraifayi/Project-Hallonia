@@ -34,9 +34,9 @@ The server's own output of a headless run is in `build/headless-server.log`.
 
 **A second checkout.** In a git worktree, `bash copy-server.sh <an existing server folder> <port>` copies a working `server/` folder into it and gives it a port of its own. Builds and runs there then leave the first folder alone, so a demo server can stay up while the checks run elsewhere.
 
-**The test server runs a played world.** `bash make-town-server.sh <an existing server folder> <a saved world folder> <port>` makes `<server folder>-town` beside the server folder, with a copy of the saved world in `town/`. The save is only read: the server runs the copy, and the copy can be thrown away and made again from the save. Close the game or server that owns the save while it is copied; a link to a world folder is refused, so that the copy is never the save itself. The copy starts with the plugin its source server had: after every rebuild, with the town server stopped, run `./gradlew jar installPlugin -PserverDir=server-town` before starting it. Start it as the [visual demo](#visual-demo) is started, in that folder and with `--world town`. Since 2026-12-05 this is the test server on `localhost:25598`: a companion is tried where people have built, by playing ([player heuristics](../../docs/player-heuristics.md)). The folder is not in git, and a played world never goes into this repository. Demo mode sets it to peaceful at every start, and Claude's test runs leave it there: the owner's rule is peaceful until a companion can be expected to survive. A person playing may raise it.
+**The test server runs a played world.** `bash make-town-server.sh <an existing server folder> <a saved world folder> <port>` makes `<server folder>-town` beside the server folder, with a copy of the saved world in `town/`. The save is only read: the server runs the copy, and the copy can be thrown away and made again from the save. Close the game or server that owns the save while it is copied; a link to a world folder is refused, so that the copy is never the save itself. The copy starts with the plugin its source server had: a new build goes in with `bash redeploy.sh server-town`, with the town server stopped, as [Deploying a build for testing](#deploying-a-build-for-testing) says. Start it as the [visual demo](#visual-demo) is started, in that folder and with `--world town`. Since 2026-12-05 this is the test server on `localhost:25598`: a companion is tried where people have built, by playing ([player heuristics](../../docs/player-heuristics.md)). The folder is not in git, and a played world never goes into this repository. Demo mode sets it to peaceful at every start, and Claude's test runs leave it there: the owner's rule is peaceful until a companion can be expected to survive. A person playing may raise it.
 
-**Other tests, no server needed:** `python ../test_check_results.py`, `python ../test_platform_notes.py`, and in `test-world/`, `python test_town_report.py` and `python test_town_datapack.py`.
+**Other tests, no server needed:** `python ../test_check_results.py`, `python ../test_deploy_gate.py`, `python ../test_platform_notes.py`, and in `test-world/`, `python test_town_report.py` and `python test_town_datapack.py`.
 
 The server binds to `127.0.0.1:25598`, runs every check at once, writes `server/spike-results.tsv`, logs `SPIKE|...` lines and stops itself. One run takes about 30 seconds.
 
@@ -49,6 +49,32 @@ Settings files (the `server/` folder is not in git):
 | `server.properties` | `level-type=minecraft\:flat`, `server-port=25598`, `server-ip=127.0.0.1`, `pause-when-empty-seconds=0` | Fast start, local only, keeps ticking with nobody online |
 | `spigot.yml` | every `world-settings.default.entity-activation-range` value set to `0` | With no player online Paper treats all entities as inactive. A real companion is always near its owner, so this only matters for the headless test. |
 | `plugins/bStats/config.yml` | `enabled: false` | Stops the server sending usage statistics |
+
+## Deploying a build for testing
+
+No build is deployed for testing unless `gradlew headlessChecks` said "AS EXPECTED" on its commit ([decision 3](../../docs/decisions/0003-server-checks-stay-out-of-ci.md), and its amendment of 2026-12-08, which has the rule enforced). [`redeploy.sh`](redeploy.sh) enforces it: it builds the plugin and installs it into a server folder only when the rule, [`../deploy_gate.py`](../deploy_gate.py), says "deploy" for the commit of the worktree it runs in. It does not stop or start a server.
+
+**What the rule reads.** Every run that `check_results.py` judges, which `gradlew headlessChecks` runs at its end, is added as one line to a run record kept in the clone's own git folder (`<git common dir>/hallonia/run-record.jsonl`), shared by all its worktrees and never committed: the commit, whether the worktree was clean, the time (UTC), the spike, the summary line and the verdict. The rule also reads `verified-versions.json` at the commit.
+
+| # | When | Answer |
+|---|---|---|
+| 1 | The worktree has uncommitted changes | Refuse |
+| 2 | The commit cannot be read, or git fails | Refuse |
+| 3 | The run record has a run of the Paper spike on this commit, in a clean worktree, AS EXPECTED | Deploy |
+| 4 | It has such a run on another commit, and every file that differs between the two is a document | Deploy |
+| 5 | `verified-versions.json` at this commit names a commit under `paper.checks.commit`, with `full_runs` equal to `as_expected` and at least 1, and every file that differs between the two is a document | Deploy |
+| 6 | Anything else | Refuse |
+
+The first row that applies is the answer, printed as one line. A document is a file under `docs/`, a file whose name ends `.md`, or `verified-versions.json`; anything else that differs makes the answer "refuse". A run of the NeoForge spike never counts here. An error the rule does not expect refuses. Rows 3 and 4 can be switched off in one place, `LOCAL_RECORD_COUNTS` in `deploy_gate.py`, leaving the declaration (row 5) as the only way to deploy; whether a run recorded on a workstation counts is the owner's decision, still open.
+
+**In order,** from Git Bash in this folder of a build worktree that has the commit to deploy checked out and no uncommitted changes:
+
+1. Ask the rule without touching anything: `python ../deploy_gate.py HEAD .`. It prints the line it would deploy or refuse with.
+2. On "deploying …": stop the test server (`stop` in its console; Windows locks the plugin jar while it runs).
+3. `bash redeploy.sh <the test server's folder>`. It prints the rule's line again, builds, installs into `<folder>/plugins` and ends with "installed into …".
+4. Start the test server again as before, and check the build it runs: `/version HalloniaBodySpike`, or `SPIKE|build|` in its log.
+
+**On a refusal** nothing is built or changed, and the line says why. Run the checks on that commit, in a worktree with a check server of its own (`copy-server.sh`, a port of its own): `./gradlew check headlessChecks`. When they say "AS EXPECTED" the record has its line, and `redeploy.sh` deploys. A commit with uncommitted changes is never deployed: commit or discard them first.
 
 ## AI loop endpoint
 
