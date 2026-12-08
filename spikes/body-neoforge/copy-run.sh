@@ -60,6 +60,13 @@ awk -v port="$PORT" '
     exit 1
   }
   {
+    # The game joins a line ending in a backslash to the next, which would hide a key from this filter.
+    if ($0 ~ /\\\r?$/) {
+      print "refused: line " NR " of the source settings ends in a backslash; join it there first" > "/dev/stderr"
+      failed = 1
+      exit 1
+    }
+    if ($0 ~ /^[ \t\f]*[#!].*management-server-secret/) next
     if (!parse($0)) { print; next }
     if (key == "management-server-secret") next
     if (key == "server-port") { print "server-port=" port; has_port = 1; next }

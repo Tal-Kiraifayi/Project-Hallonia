@@ -53,6 +53,13 @@ awk -v port="$PORT" '
   }
   function warn(k) { print "warning: " k " is set in the source settings; the copy carries it" > "/dev/stderr" }
   {
+    # The game joins a line ending in a backslash to the next, which would hide a key from this filter.
+    if ($0 ~ /\\\r?$/) {
+      print "refused: line " NR " of the source settings ends in a backslash; join it there first" > "/dev/stderr"
+      failed = 1
+      exit 1
+    }
+    if ($0 ~ /^[ \t\f]*[#!].*management-server-secret/) next
     if (!parse($0)) { print; next }
     if (key == "management-server-secret") next
     if (key == "server-port") { print "server-port=" port; has_port = 1; next }
@@ -61,7 +68,7 @@ awk -v port="$PORT" '
     if ((key == "rcon.password" || key == "management-server-tls-keystore-password") && value != "") warn(key)
     print
   }
-  END { if (!has_port) print "server-port=" port; if (!has_level) print "level-name=world" }
+  END { if (failed) exit 1; if (!has_port) print "server-port=" port; if (!has_level) print "level-name=world" }
 ' "$SOURCE/$SETTINGS" > "$STAGE/$SETTINGS"
 mv "$STAGE" server
 trap - EXIT

@@ -70,6 +70,27 @@ class CopyCase(unittest.TestCase):
 
 
 class BothScriptsTest(CopyCase):
+    def test_a_continued_line_is_refused_by_number_and_nothing_is_made(self):
+        for script in BOTH:
+            for text in ("enable-rcon=\\\ntrue\n", f"management-server-secret=\\\n{MADE_UP}\n"):
+                with self.subTest(script=script[0], form=text.replace(MADE_UP, "<made-up>")):
+                    self.settings("server-port=1\n" + text)
+                    result, work = self.run_script(script, "25609")
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("line 2", result.stderr)
+                    self.assertNotIn(MADE_UP, result.stdout + result.stderr)
+                    self.assert_nothing_left(script, work)
+
+    def test_a_commented_out_secret_is_not_copied(self):
+        for script in BOTH:
+            with self.subTest(script=script[0]):
+                self.settings(f"server-port=1\n# {SECRET_KEY}{MADE_UP}\n# kept comment\n")
+                result, work = self.run_script(script, "25610")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                copied = self.copied_settings(script, work)
+                self.assertFalse(any(MADE_UP in line for line in copied), "the commented secret was copied")
+                self.assertIn("# kept comment", copied)
+
     def test_the_secret_is_dropped_port_and_level_are_set_and_the_rest_kept(self):
         for script in BOTH:
             with self.subTest(script=script[0]):
