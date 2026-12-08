@@ -39,7 +39,8 @@ final class DeathAndReturnChecks {
                 new TooFarAwayAfterTenSeconds(false),
                 new TooFarAwayAfterTenSeconds(true),
                 new ComeBeforeTenSeconds(),
-                new BackOnTheTenthSecond());
+                new BackOnTheTenthSecond(),
+                new HungerWhileDead());
     }
 
     /** A companion beside a stand-in owner who slept in a bed 2 blocks in front of them, killed on tick 5. */
@@ -76,7 +77,6 @@ final class DeathAndReturnChecks {
         private static final int SECOND_COME_AT = 66;
         private Location diedAt;
         private boolean broughtByAny;
-        private String hungerWhileDead;
 
         @Override
         public String id() {
@@ -86,8 +86,7 @@ final class DeathAndReturnChecks {
         @Override
         public String claim() {
             return "Called with /companion come twice while dead in its countdown, the demo companion's owner hears each time that"
-                    + " it is dead and the time left to its return at their bed, 00:05 and then 00:02, and it is not brought;"
-                    + " /companion hunger then answers \"Ranger: is away until they return.\"";
+                    + " it is dead and the time left to its return at their bed, 00:05 and then 00:02, and it is not brought";
         }
 
         @Override
@@ -100,7 +99,6 @@ final class DeathAndReturnChecks {
             if (tick == FIRST_COME_AT) {
                 diedAt = body().getLocation();
                 broughtByAny |= companion.comeToOwner();
-                hungerWhileDead = new HungerCommand().answer(companion, List.of());
             }
             if (tick == SECOND_COME_AT) {
                 broughtByAny |= companion.comeToOwner();
@@ -112,9 +110,6 @@ final class DeathAndReturnChecks {
             if (broughtByAny || !stayedDead) {
                 return Outcome.fail(Checks.fmt("brought: %b; still dead where it died: %b; owner told: %s; log: %s", broughtByAny,
                         stayedDead, owner.told(), log()));
-            }
-            if (!"Ranger: is away until they return.".equals(hungerWhileDead)) {
-                return Outcome.fail("the hunger command while dead answered: " + hungerWhileDead);
             }
             return toldExactly(List.of(KILLED_AT_BED,
                     "Ranger is dead. Resurrection at your bed in 00:05",
@@ -167,6 +162,44 @@ final class DeathAndReturnChecks {
         }
     }
 
+    /**
+     * {@code /companion hunger} typed on tick 25, while Ranger is dead and their countdown runs: the answer says they are
+     * away until they return, in place of their food and health.
+     */
+    private static final class HungerWhileDead extends KilledBesideItsOwner {
+        private static final int ASKED_AT = 25;
+        private String answer;
+        private boolean deadWhenAsked;
+
+        @Override
+        public String id() {
+            return "demo_hunger_while_dead_tells_away_until_they_return";
+        }
+
+        @Override
+        public String claim() {
+            return "Asked with /companion hunger while dead in their countdown, the demo companion answers"
+                    + " \"Ranger: is away until they return.\"";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return ASKED_AT + 10;
+        }
+
+        @Override
+        Outcome afterKill(Arena arena, int tick) {
+            if (tick == ASKED_AT) {
+                deadWhenAsked = body().isDead();
+                answer = new HungerCommand().answer(companion, List.of());
+            }
+            if (tick <= ASKED_AT) {
+                return null;
+            }
+            return verdict(deadWhenAsked && "Ranger: is away until they return.".equals(answer),
+                    Checks.fmt("dead when asked: %b; answered: %s; log: %s", deadWhenAsked, answer, log()));
+        }
+    }
     /**
      * A zombie, placed by the check with no AI, 3 blocks from its owner's bed: when its countdown ends on tick 106 the
      * return is held, and its owner is told once, then; {@code /companion come} on tick 120 hears that it is dead and what
