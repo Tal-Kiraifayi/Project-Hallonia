@@ -81,12 +81,12 @@ public final class Escalation {
      *   <li>"Escalate: goal finished" (row 6): the AI gets {@code goal_finished} with how the errand ended.</li>
      *   <li>"Escalate: timer" (row 13): the AI gets {@code timer}.</li>
      *   <li>"Escalate" (row 14, no row matches): the AI gets {@code no_row_matches}, its {@code what} the event's name.</li>
-     * </ul>
-     * With no AI driving the companion (open point f2; decision 28 for a companion the calls do not act on), rows 6 and 13
-     * ask nobody; row 14 goes to the owner in chat as today's ask-the-owner does, which is for an order word the triage
-     * table cannot weigh, and for any other event asks nobody: its one line in the server's log is written where the table
-     * is asked, whoever is asked (E-06, row 14: "today {@code ASK_OWNER} for orders only, and for the other events one line
-     * in the server's log"). Every other answer is the companion's own to carry out (rows 1 to 5a) and asks nobody.
+     * </ul> With no AI driving the companion (open point f2; decision 28, extended to rows 6, 13 and 14 by the Epic 0
+     * design's S0.2.3 (Proposed), for a companion the calls do not act on), rows 6 and 13 ask nobody; row 14 goes to
+     * the owner in chat as today's ask-the-owner does, which is for an order word the triage table cannot weigh, and
+     * for any other event asks nobody: its one line in the server's log is written where the table is asked, whoever is
+     * asked (E-06, row 14: "today {@code ASK_OWNER} for orders only, and for the other events one line in the server's
+     * log"). Every other answer is the companion's own to carry out (rows 1 to 5a) and asks nobody.
      *
      * <p>Nothing here asks where the companion is: an errand cannot end by its own tick while they are away, since with no
      * body their tick returns before any work.

@@ -10,11 +10,12 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * Whether an AI drives a companion: an AI attached (loop contract, section 4) and this companion the one the calls act on
- * (section 1; N2). Spike E-06's escalation target is "the AI ... when an AI session drives the bot; the owner, in chat,
- * when none does", and the Epic 0 design's decision 28 treats a companion the calls do not act on as having no AI. The
- * request and the route ask the same question, {@link Loop#drives}. With the {@code owner} setting naming one player, the
- * game's candidates are that player's companion only, as the fake's candidates are set here.
+ * Whether an AI drives a companion: an AI attached (loop contract, section 4) and this companion the one the calls act
+ * on (section 1; N2). Spike E-06's escalation target is "the AI ... when an AI session drives the bot; the owner, in
+ * chat, when none does", and the Epic 0 design's decision 28, extended to rows 6, 13 and 14 by the Epic 0 design's
+ * S0.2.3 (Proposed), treats a companion the calls do not act on as having no AI. The request and the route ask the same
+ * question, {@link Loop#drives}. With the {@code owner} setting naming one player, the game's candidates are that
+ * player's companion only, as the fake's candidates are set here.
  */
 class LoopDrivesTest {
     private static final EventDetail.GoalFinished ENDED = new EventDetail.GoalFinished("gather crops",

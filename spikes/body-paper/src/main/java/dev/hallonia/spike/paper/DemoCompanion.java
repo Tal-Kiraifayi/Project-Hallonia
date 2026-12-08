@@ -239,7 +239,6 @@ final class DemoCompanion {
         work.timePassed();
     }
 
-
     /**
      * As {@link #start}, with what came of it in the loop contract's words (section 3): started, started after the unit
      * in hand, or refused with the backlog full, and what it did to the work in hand. Empty if the triage table did not

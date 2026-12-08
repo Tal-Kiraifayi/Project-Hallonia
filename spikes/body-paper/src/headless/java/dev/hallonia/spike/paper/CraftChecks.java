@@ -47,6 +47,7 @@ final class CraftChecks {
     static List<Check> all() {
         List<Check> checks = new ArrayList<>(everyRun());
         if (Boolean.getBoolean(LONG_CHECKS_PROPERTY)) {
+            // The tally's "fuel used: ..." is the fuel list below in the words the owner is told, written out.
             checks.add(new Smelts("smelt_45_spruce_logs",
                     "The owner's example: a companion with 45 spruce logs makes charcoal, and the charcoal fuels the rest",
                     Map.of(Material.SPRUCE_LOG, 45), true, FuelRule.withPlanksBeforeLogs(),
@@ -97,6 +98,8 @@ final class CraftChecks {
                         "cannot craft oak_planks: their pack has no room for 4 oak_planks", "2176 cobblestone, 2 oak_log",
                         refused(ReasonCode.PACK_FULL, "their pack has no room for 4 oak_planks"), List.of(LONG_FULL_PACK_LINE)),
                 new FuelOrder(),
+                // A smelt's tally ends "fuel used: ...": the scenario's fuel list in the words the owner is told, each
+                // run of one fuel counted and the runs joined by ", then", written out here beside the list.
                 new Smelts("smelt_charcoal",
                         "Logs are smelted to charcoal in a real furnace: planks from one log light it, and the first"
                                 + " charcoal is the next fuel",

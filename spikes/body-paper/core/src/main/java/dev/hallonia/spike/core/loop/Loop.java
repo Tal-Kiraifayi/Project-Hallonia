@@ -255,10 +255,11 @@ public final class Loop {
     }
 
     /**
-     * Whether an AI drives this companion: an AI is attached (contract, section 4) and this companion is the one the calls
-     * act on, the one candidate (section 1; N2). Spike E-06's escalation target asks the AI "when an AI session drives the
-     * bot"; the Epic 0 design's decision 28 treats a companion the calls do not act on as having no AI. The request and the
-     * route of what the table escalates both ask this.
+     * Whether an AI drives this companion: an AI is attached (contract, section 4) and this companion is the one the
+     * calls act on, the one candidate (section 1; N2). Spike E-06's escalation target asks the AI "when an AI session
+     * drives the bot"; the Epic 0 design's decision 28, extended to rows 6, 13 and 14 by the Epic 0 design's S0.2.3
+     * (Proposed), treats a companion the calls do not act on as having no AI. The request and the route of what the
+     * table escalates both ask this.
      */
     public boolean drives(String key) {
         lock.lock();

@@ -6,9 +6,12 @@ import dev.hallonia.spike.core.CompanionEvents.Event;
 import dev.hallonia.spike.core.CompanionEvents.Waiting;
 import dev.hallonia.spike.core.GameTime;
 import dev.hallonia.spike.core.loop.EventKind;
+import dev.hallonia.spike.core.loop.Loop;
+import dev.hallonia.spike.core.loop.LoopSettings;
 import dev.hallonia.spike.core.loop.OrderResult;
 import dev.hallonia.spike.core.loop.OrderWord;
 import dev.hallonia.spike.core.loop.QueuedEvent;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
@@ -16,14 +19,16 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import org.bukkit.plugin.java.JavaPlugin;
 
 /**
- * Story S0.2.3 of the Epic 0 design, "The game asks", as an AI app and the owner would meet it: an errand that ends with
- * nothing waiting reaches a waiting AI as {@code goal_finished} (spike E-06, section 5, row 6; the loop contract, section
- * 2); with no AI driving the companion nothing is raised and nothing new is said (open point f2; decision 28 for a
- * companion the calls do not act on); jobs waiting only out of range raise nothing (row 5a, open point k); an order
- * typed before the AI waits drops a queued goal-finished event (contract N5); the workload acts on whatever its table
- * answers; an answer of no row is written to the server's log whoever is asked.
+ * Story S0.2.3 of the Epic 0 design, "The game asks", as an AI app and the owner would meet it: an errand that ends
+ * with nothing waiting reaches a waiting AI as {@code goal_finished} (spike E-06, section 5, row 6; the loop contract,
+ * section 2); with no AI driving the companion nothing is raised and nothing new is said (open point f2; decision 28,
+ * extended to rows 6, 13 and 14 by the Epic 0 design's S0.2.3 (Proposed), for a companion the calls do not act on);
+ * jobs waiting only out of range raise nothing (row 5a, open point k); an order typed before the AI waits drops a
+ * queued goal-finished event (contract N5); the workload acts on whatever its table answers; an answer of no row is
+ * written to the server's log whoever is asked.
  *
  * <p>Expected values are written out here, from the contract's section 2 (the fields), the stop lines the gathering
  * checks read in full, and the typed command's lines (the contract's section 3, as S0.2.2 wrote them out).
@@ -76,7 +81,8 @@ final class GameAsksChecks {
                 new TypedOrderDropsGoalFinished(),
                 new WorkloadFollowsItsTable(),
                 new NoRowForAnOrderIsLogged(),
-                new OtherPlayersGatherRaisesNothing());
+                new OtherPlayersGatherRaisesNothing(),
+                new TimerReachesTheWaitingAi());
     }
 
     /** A check of this story: the scene ticks while the AI plays, and what the AI's side waits for in the game, it waits for by ticks. */
@@ -499,9 +505,10 @@ final class GameAsksChecks {
     // ---- "driven": the companion the calls act on ----
 
     /**
-     * Spike E-06's escalation target asks the AI "when an AI session drives the bot"; the Epic 0 design's decision 28
-     * treats a companion the calls do not act on as having no AI. With the {@code owner} setting naming the second
-     * player, the first player's gather that ends raises nothing for the AI; the named player's raises its goal_finished.
+     * Spike E-06's escalation target asks the AI "when an AI session drives the bot"; the Epic 0 design's decision 28,
+     * extended to rows 6, 13 and 14 by the Epic 0 design's S0.2.3 (Proposed), treats a companion the calls do not act
+     * on as having no AI. With the {@code owner} setting naming the second player, the first player's gather that ends
+     * raises nothing for the AI; the named player's raises its goal_finished.
      */
     private static final class OtherPlayersGatherRaisesNothing extends GameAsksCheck {
         private AiOrderChecks.TypedScene named;
@@ -538,6 +545,97 @@ final class GameAsksChecks {
             untilTheErrandHasEnded(onMain(named::companion));
             expectEqual(List.of("goal_finished"), queuedKinds(named.key()), "events queued for the named player");
             seen.add("the player not named: nothing queued; the named player: goal_finished queued");
+        }
+    }
+
+    // ---- criterion 2: row 13, from the once-a-second question to the event ----
+
+    /**
+     * E-06 row 13 end to end on the game side: the once-a-second question the loop's clock task asks
+     * ({@link PaperLoopGame#askWhetherTimeHasPassed}) reaches the companion ({@link DemoCompanion#timePassed}), whose
+     * workload asks its table ({@link Workload#timePassed}); the route gives an AI driving the companion a
+     * {@code timer}, and the open wait call returns it. A loop built from settings cannot have an interval under a
+     * minute ({@code nudge-minutes} is 1 to 60), so this check builds its own loop with the core's constructor and an
+     * interval of 2 seconds, and asks the question itself every 20 ticks, as the task does; the task's being started
+     * with the loop is {@code loop_clock_runs_with_the_loop}'s. When the timer comes is not judged here: the interval's
+     * arithmetic is the core's unit tests'. How the set-up came to be: the Paper side of the loop's interface and the
+     * loop are made by the check, with the default settings; the companion is a stand-in made as
+     * {@code /companion fresh} makes one and told to that loop as the demo tells it; the wait call is the loop's own,
+     * from a thread of the check's own, with no listener.
+     */
+    private static final class TimerReachesTheWaitingAi implements Check {
+        /** The interval this check's loop is built with. */
+        private static final Duration INTERVAL = Duration.ofSeconds(2);
+        /** The wait timer, longer than the interval: the timer comes to the open call; the least the setting takes. */
+        private static final Duration WAIT = Duration.ofSeconds(5);
+        /** The main thread's limit for a hand-off (loop contract, section 6). */
+        private static final Duration HAND_OFF = Duration.ofSeconds(2);
+        private final LoopChecks.CheckEnd ending = new LoopChecks.CheckEnd(this);
+        private PaperLoopGame game;
+        private Loop loop;
+        private LoopChecks.StandInCompanion standIn;
+        private CompletableFuture<Map<String, Object>> waiting;
+        private int asked;
+
+        @Override
+        public String id() {
+            return "loop_timer_reaches_the_waiting_ai";
+        }
+
+        @Override
+        public String claim() {
+            return "With an AI driving the companion, the once-a-second question asked once the loop's interval has "
+                    + "run out gives the open wait call a timer event, through the companion and their workload table";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 400;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            ending.guardedStart(() -> {
+                game = new PaperLoopGame(JavaPlugin.getPlugin(SpikePlugin.class), LoopSettings.DEFAULTS);
+                loop = new Loop(game, LoopSettings.DEFAULTS.queueLength(), WAIT, HAND_OFF, INTERVAL);
+                game.tell(loop);
+                standIn = LoopChecks.StandInCompanion.beside(arena);
+                ending.onEnd(standIn.companion()::remove);
+                ending.onEnd(() -> game.ended(standIn.owner().id()));
+                game.made(standIn.owner().id(), StandInPlayer.NAME, standIn.companion(), standIn.owner());
+            });
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            return ending.guarded(() -> step(arena, tick));
+        }
+
+        private Outcome step(Arena arena, int tick) {
+            standIn.tick(arena);
+            if (waiting == null) {
+                if (standIn.companion().body() != null) {
+                    waiting = LoopHttp.inTheBackground(loop::waitForEvent);
+                }
+                return null;
+            }
+            if (!waiting.isDone()) {
+                if (tick % GameTime.TICKS_PER_SECOND == 0) {
+                    game.askWhetherTimeHasPassed();
+                    asked++;
+                }
+                return null;
+            }
+            Map<String, Object> answer = waiting.join();
+            boolean timer = answer.get("event") instanceof Map<?, ?> event && "timer".equals(event.get("kind"));
+            String found = "the wait call answered " + answer + " after the question was asked " + asked + " times";
+            return timer ? Outcome.pass(found) : Outcome.fail(found);
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            ending.end();
+            return Outcome.fail("timed out; asked " + asked + " times");
         }
     }
 }

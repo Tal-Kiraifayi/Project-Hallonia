@@ -21,9 +21,10 @@ import org.junit.jupiter.params.provider.EnumSource;
  * Who is asked when the companion events table escalates. Expected values: spike E-06, section 5, rows 6, 13 and 14 and
  * the escalation target ("the AI, as an event through the wait tool, when an AI session drives the bot; the owner, in
  * chat, when none does"); the Epic 0 design's open point f2 ("With no AI attached, rows 6 and 13 raise nothing ...; row
- * 14 goes to the owner in chat, as today's ask-the-owner does"), its decision 28 (a companion the calls do not act on
- * has no AI) and S0.2.3; the loop contract, section 2 (the kinds and their fields). "Driven" is an AI attached and this
- * companion the one the calls act on ({@link Loop#drives}).
+ * 14 goes to the owner in chat, as today's ask-the-owner does"), its decision 28, extended to rows 6, 13 and 14 by the
+ * Epic 0 design's S0.2.3 (Proposed): a companion the calls do not act on has no AI; and S0.2.3; the loop contract,
+ * section 2 (the kinds and their fields). "Driven" is an AI attached and this companion the one the calls act on
+ * ({@link Loop#drives}).
  */
 class EscalationTest {
     /** A gather that reached its count: the field values are the contract's section 2 example and a stop line's words. */
@@ -42,7 +43,10 @@ class EscalationTest {
         assertEquals(new Asked.TheAi(COUNT_REACHED), Escalation.whoIsAsked(Decision.ESCALATE_GOAL_FINISHED, ENDED, true));
     }
 
-    /** Open point f2, and decision 28 for a companion the calls do not act on: row 6 raises nothing, tells nothing new. */
+    /**
+     * Open point f2, and decision 28, extended to rows 6, 13 and 14 by the Epic 0 design's S0.2.3 (Proposed), for a
+     * companion the calls do not act on: row 6 raises nothing, tells nothing new.
+     */
     @Test
     void row6WithNoAiDrivingTheCompanionNobodyIsAsked() {
         assertEquals(NOBODY, Escalation.whoIsAsked(Decision.ESCALATE_GOAL_FINISHED, ENDED, false));
@@ -87,7 +91,10 @@ class EscalationTest {
                 Escalation.whoIsAsked(Decision.ESCALATE_TIMER, Raised.of(Event.TIME_PASSED), true));
     }
 
-    /** Open point f2, and decision 28: with no AI driving the companion, row 13 raises nothing and tells nothing new. */
+    /**
+     * Open point f2, and decision 28, extended to rows 6, 13 and 14 by the Epic 0 design's S0.2.3 (Proposed): with no
+     * AI driving the companion, row 13 raises nothing and tells nothing new.
+     */
     @Test
     void row13WithNoAiDrivingTheCompanionNobodyIsAsked() {
         assertEquals(NOBODY, Escalation.whoIsAsked(Decision.ESCALATE_TIMER, Raised.of(Event.TIME_PASSED), false));

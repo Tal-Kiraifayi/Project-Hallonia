@@ -58,10 +58,10 @@ interface LoopCompanions {
     void typedOrderApplied(UUID ownerId);
 
     /**
-     * The one route of what a companion's events table escalated (E-06 rows 6, 13 and 14), with the table's answer as it
-     * gave it: the core says who is asked ({@link Escalation#whoIsAsked}), and this carries it out ({@link EscalationRoute}).
-     * With no loop, or a companion the loop does not know or does not act on, as with no AI attached (open point f2;
-     * decision 28).
+     * The one route of what a companion's events table escalated (E-06 rows 6, 13 and 14), with the table's answer as
+     * it gave it: the core says who is asked ({@link Escalation#whoIsAsked}), and this carries it out
+     * ({@link EscalationRoute}). With no loop, or a companion the loop does not know or does not act on, as with no AI
+     * attached (open point f2; decision 28, extended to rows 6, 13 and 14 by the Epic 0 design's S0.2.3 (Proposed)).
      */
     void escalated(DemoCompanion companion, CompanionEvents.Decision decision, Escalation.Raised raised);
 
