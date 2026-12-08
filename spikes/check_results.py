@@ -14,10 +14,17 @@ Every check that is not listed must pass. A result of ERROR means the check itse
 accepted, not even for a known gap. An id that appears twice in the results is not accepted either, nor a
 results file whose first line is not the header. An id given on the command line has to be in the results:
 that is how a run that was asked for an optional check is held to it. Lines that start with # are comments.
+
+Every judged run is added to the local run record (run_record.py): the commit of the worktree the expected file is
+in, whether it was clean, the time, the spike, the summary line and the verdict. deploy_gate.py reads it, to enforce
+decision record 3 and its amendment. Writing the record never changes the verdict or the output: when it cannot be
+written, one line on the error output says the run was not recorded, and the verdict stands.
 """
 
 import sys
 from pathlib import Path
+
+import run_record
 
 PASS, FAIL, EITHER, OPTIONAL, ERROR = "PASS", "FAIL", "EITHER", "OPTIONAL", "ERROR"
 HEADER_STARTS = "id\tresult"
@@ -94,6 +101,15 @@ def problems(results, total, expected, repeated=(), required=()):
     return found
 
 
+def record_the_run(spike_folder, summary, verdict):
+    """Adds the run to the local run record. A failure to do so is reported in one line and changes nothing else."""
+    try:
+        run_record.append(lambda args: run_record.run_git(args, spike_folder), summary, verdict)
+    except Exception as error:  # The verdict must stand whatever happens here.
+        reason = str(error) if isinstance(error, run_record.GitFailed) else type(error).__name__
+        print(f"this run was not recorded in the local run record ({reason})", file=sys.stderr)
+
+
 def main():
     if len(sys.argv) < 3:
         sys.exit(__doc__)
@@ -109,13 +125,17 @@ def main():
     total, expected = read_expected(expected_path.read_text(encoding="utf-8"))
     found = problems(results, total, expected, repeated_ids(results_text), required)
     passed = sum(1 for result in results.values() if result == PASS)
-    print(f"{len(results)} checks: {passed} passed, {len(results) - passed} failed; "
-          f"{sum(1 for kind in expected.values() if kind == FAIL)} known gaps, "
-          f"{sum(1 for kind in expected.values() if kind == EITHER)} accepted either way")
+    summary = (f"{len(results)} checks: {passed} passed, {len(results) - passed} failed; "
+               f"{sum(1 for kind in expected.values() if kind == FAIL)} known gaps, "
+               f"{sum(1 for kind in expected.values() if kind == EITHER)} accepted either way")
+    print(summary)
     if found:
         print("FAILED:\n  " + "\n  ".join(found))
-        sys.exit(1)
-    print("AS EXPECTED")
+    else:
+        print("AS EXPECTED")
+    sys.stdout.flush()
+    record_the_run(expected_path.resolve().parent, summary, run_record.FAILED if found else run_record.AS_EXPECTED)
+    sys.exit(1 if found else 0)
 
 
 if __name__ == "__main__":

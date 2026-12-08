@@ -1,0 +1,542 @@
+"""Tests for the deploy rule, the run record the judge writes, and the redeploy script's refusal. No server, no Gradle.
+
+    python test_deploy_gate.py
+
+Decision record 3 (docs/decisions/0003-server-checks-stay-out-of-ci.md): "no build is deployed for testing unless
+that command said AS EXPECTED on its commit"; its amendment of 2026-12-08 has the rule enforced by a script. The
+expected lines below are the rule's table, word for word.
+"""
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import deploy_gate  # noqa: E402  (the path line above has to come first)
+import run_record  # noqa: E402
+
+C = "c0ffee" + "0" * 34
+R = "beef00" + "1" * 34
+OLDER = "dead00" + "2" * 34
+TOP = "/work/tree"
+TIME = "2026-12-08T10:00:00Z"
+SUMMARY = "238 checks: 234 passed, 4 failed; 4 known gaps, 0 accepted either way"
+PAPER = "spikes/body-paper"
+NEOFORGE = "spikes/body-neoforge"
+
+ROW_1 = f"refused: uncommitted changes in {TOP}; commit or discard them"
+ROW_2 = "refused: cannot read commit {asked}"
+ROW_3 = f"deploying {C}: checks AS EXPECTED on this commit, {TIME}, {SUMMARY}"
+ROW_4 = "deploying {c}: checks AS EXPECTED on {r}, which differs only in documents ({n} files)"
+ROW_5 = "deploying {c}: declared verified at {r}, which differs only in documents ({n} files)"
+ROW_6 = ("refused: no AS EXPECTED full run recorded for {c} or for a commit that differs from it only in documents; "
+         "run gradlew headlessChecks on {c}")
+
+
+def record(commit=C, clean=True, time=TIME, spike=PAPER, summary=SUMMARY, verdict="AS EXPECTED"):
+    return json.dumps({"commit": commit, "clean": clean, "time": time, "spike": spike, "summary": summary,
+                       "verdict": verdict})
+
+
+def declaration(commit=R, full_runs=5, as_expected=5):
+    return json.dumps({"paper": {"checks": {"commit": commit, "full_runs": full_runs, "as_expected": as_expected}}})
+
+
+class FakeGit:
+    """The rule's one git function, answering from a table the test fills in. A call it was not given fails, as git
+    would; the calls are kept so a test can see what was asked."""
+
+    def __init__(self, record_folder, changes="", declared=None, diffs=None, unknown=()):
+        self.calls = []
+        self.answers = {
+            ("rev-parse", "--show-toplevel"): TOP + "\n",
+            ("status", "--porcelain", "--untracked-files=all"): changes,
+            ("rev-parse", "--path-format=absolute", "--git-common-dir"): str(record_folder) + "\n",
+            ("ls-tree", "-z", "--name-only", C, "--", deploy_gate.DECLARATION):
+                "" if declared is None else deploy_gate.DECLARATION + "\0",
+            ("show", f"{C}:{deploy_gate.DECLARATION}"): declared,
+        }
+        for commit in (C, R, OLDER):
+            if commit not in unknown:
+                self.answers[("rev-parse", "--verify", "--end-of-options", f"{commit}^{{commit}}")] = commit + "\n"
+        for (older, newer), names in (diffs or {}).items():
+            self.answers[("diff", "--name-only", "--no-renames", "--no-relative", "-z", older, newer)] = \
+                "".join(name + "\0" for name in names)
+
+    def __call__(self, args):
+        self.calls.append(tuple(args))
+        answer = self.answers.get(tuple(args))
+        if answer is None:
+            raise run_record.GitFailed(f"no answer for git {' '.join(args)}")
+        return answer
+
+
+class RuleCase(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.git_folder = Path(self._tmp.name)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def write_record(self, *lines):
+        path = self.git_folder / "hallonia" / "run-record.jsonl"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("".join(line + "\n" for line in lines), encoding="utf-8")
+
+    def decide(self, asked=C, **fake):
+        self.git = FakeGit(self.git_folder, **fake)
+        return deploy_gate.decide(asked, self.git)
+
+
+class TableTest(RuleCase):
+    """One test per row of the table, and the no-match case. Hit policy First."""
+
+    def test_row_1_uncommitted_changes_refuse(self):
+        self.write_record(record())
+        answer = self.decide(changes=" M spikes/body-paper/src/A.java\n")
+        self.assertEqual((answer.deploy, answer.line), (False, ROW_1))
+
+    def test_row_2_a_commit_that_cannot_be_resolved_refuses(self):
+        answer = self.decide(asked="no-such-branch")
+        self.assertEqual((answer.deploy, answer.line), (False, ROW_2.format(asked="no-such-branch")))
+
+    def test_row_2_git_failing_refuses(self):
+        self.git = FakeGit(self.git_folder)
+        del self.git.answers[("status", "--porcelain", "--untracked-files=all")]
+        answer = deploy_gate.decide(C, self.git)
+        self.assertEqual((answer.deploy, answer.line), (False, ROW_2.format(asked=C)))
+
+    def test_row_3_a_clean_full_as_expected_run_on_the_commit_itself_deploys(self):
+        self.write_record(record())
+        answer = self.decide()
+        self.assertEqual((answer.deploy, answer.line), (True, ROW_3))
+
+    def test_row_4_a_run_on_a_commit_that_differs_only_in_documents_deploys(self):
+        self.write_record(record(commit=R))
+        answer = self.decide(diffs={(R, C): ["docs/known-issues.md", "spikes/body-paper/README.md",
+                                             "verified-versions.json"]})
+        self.assertEqual((answer.deploy, answer.line), (True, ROW_4.format(c=C, r=R, n=3)))
+
+    def test_row_5_the_declaration_at_the_commit_names_a_run_that_differs_only_in_documents_deploys(self):
+        answer = self.decide(declared=declaration(), diffs={(R, C): ["docs/known-issues.md", "README.md"]})
+        self.assertEqual((answer.deploy, answer.line), (True, ROW_5.format(c=C, r=R, n=2)))
+
+    def test_row_6_nothing_recorded_and_nothing_declared_refuses(self):
+        answer = self.decide()
+        self.assertEqual((answer.deploy, answer.line), (False, ROW_6.format(c=C)))
+
+
+class HitPolicyTest(RuleCase):
+    def test_row_1_comes_before_a_record_on_the_commit(self):
+        self.write_record(record())
+        self.assertEqual(self.decide(changes="?? new.txt\n").line, ROW_1)
+
+    def test_row_3_comes_before_row_4_and_row_5(self):
+        self.write_record(record(commit=R), record())
+        answer = self.decide(declared=declaration(), diffs={(R, C): ["docs/a.md"]})
+        self.assertEqual(answer.line, ROW_3)
+
+    def test_row_4_comes_before_row_5(self):
+        self.write_record(record(commit=R))
+        answer = self.decide(declared=declaration(), diffs={(R, C): ["docs/a.md"]})
+        self.assertEqual(answer.line, ROW_4.format(c=C, r=R, n=1))
+
+
+class RecordLineTest(RuleCase):
+    """What a line of the run record must be to count for rows 3 and 4."""
+
+    def test_a_run_with_uncommitted_changes_never_counts(self):
+        self.write_record(record(clean=False))
+        self.assertEqual(self.decide().line, ROW_6.format(c=C))
+
+    def test_a_run_that_was_not_as_expected_never_counts(self):
+        self.write_record(record(verdict="FAILED"))
+        self.assertEqual(self.decide().line, ROW_6.format(c=C))
+
+    def test_a_neoforge_run_never_counts_for_paper(self):
+        self.write_record(record(spike=NEOFORGE), record(commit=R, spike=NEOFORGE))
+        self.assertEqual(self.decide(diffs={(R, C): ["docs/a.md"]}).line, ROW_6.format(c=C))
+
+    def test_row_3_names_the_newest_line_for_the_commit(self):
+        self.write_record(record(time="2026-12-07T09:00:00Z"), record())
+        self.assertEqual(self.decide().line, ROW_3)
+
+    def test_row_4_takes_the_newest_record_that_fits_and_stops(self):
+        self.write_record(record(commit=OLDER), record(commit=R))
+        answer = self.decide(diffs={(R, C): ["docs/a.md"], (OLDER, C): ["docs/a.md", "docs/b.md"]})
+        self.assertEqual(answer.line, ROW_4.format(c=C, r=R, n=1))
+        self.assertNotIn(OLDER, " ".join(" ".join(call) for call in self.git.calls))
+
+    def test_row_4_passes_over_a_newer_record_that_differs_in_code(self):
+        self.write_record(record(commit=OLDER), record(commit=R))
+        answer = self.decide(diffs={(R, C): ["spikes/body-paper/src/A.java"], (OLDER, C): ["docs/a.md"]})
+        self.assertEqual(answer.line, ROW_4.format(c=C, r=OLDER, n=1))
+
+    def test_lines_it_cannot_read_are_skipped_and_counted(self):
+        broken = ["not json", json.dumps({"commit": C, "clean": True}), "[]", record(clean="yes"),
+                  record(commit="abc")]
+        self.write_record(*broken, record())
+        answer = self.decide()
+        self.assertEqual((answer.line, answer.skipped), (ROW_3, 5))
+
+    def test_the_answer_never_rests_on_a_line_it_cannot_read(self):
+        self.write_record(record()[:-1])
+        answer = self.decide()
+        self.assertEqual((answer.line, answer.skipped), (ROW_6.format(c=C), 1))
+
+    def test_no_record_file_is_no_record(self):
+        answer = self.decide()
+        self.assertEqual((answer.line, answer.skipped), (ROW_6.format(c=C), 0))
+
+
+class DocumentsTest(RuleCase):
+    """A document is a file under docs/, a file whose name ends .md, or verified-versions.json. Nothing else."""
+
+    def answer_for(self, names):
+        self.write_record(record(commit=R))
+        return self.decide(diffs={(R, C): names})
+
+    def test_documents(self):
+        for name in ("docs/decisions/0003-server-checks-stay-out-of-ci.md", "docs/research/table.tsv", "README.md",
+                     "spikes/body-paper/README.md", "CLAUDE.md", "verified-versions.json"):
+            with self.subTest(name=name):
+                answer = self.answer_for([name])
+                self.assertEqual((answer.deploy, answer.line), (True, ROW_4.format(c=C, r=R, n=1)))
+
+    def test_not_documents(self):
+        for name in ("ai/loop-tools.json", "spikes/deploy_gate.py", "spikes/body-paper/redeploy.sh",
+                     ".github/workflows/checks.yml", ".claude/settings.json", "spikes/body-paper/expected-results.tsv",
+                     "spikes/body-paper/src/main/java/A.java", "notes.MD", "readme.md.bak", "src/docs/a.java",
+                     "spikes/verified-versions.json"):
+            with self.subTest(name=name):
+                answer = self.answer_for(["docs/a.md", name])
+                self.assertEqual((answer.deploy, answer.line), (False, ROW_6.format(c=C)))
+
+    def test_trees_that_are_the_same_count_as_differing_only_in_documents(self):
+        self.write_record(record(commit=R))
+        self.assertEqual(self.decide(diffs={(R, C): []}).line, ROW_4.format(c=C, r=R, n=0))
+
+
+class DeclarationTest(RuleCase):
+    """Row 5: verified-versions.json at the commit, paper.checks.commit with full_runs equal to as_expected, >= 1."""
+
+    def test_what_does_not_count(self):
+        cases = {
+            "fewer as expected than full runs": declaration(full_runs=5, as_expected=4),
+            "no runs": declaration(full_runs=0, as_expected=0),
+            "runs as text": declaration(full_runs="5", as_expected="5"),
+            "runs as true": declaration(full_runs=True, as_expected=True),
+            "no commit": json.dumps({"paper": {"checks": {"full_runs": 5, "as_expected": 5}}}),
+            "a commit that is not a commit name": declaration(commit=5),
+            "not JSON": "{",
+            "the NeoForge declaration": json.dumps({"neoforge": {"checks": {"commit": R, "full_runs": 5,
+                                                                            "as_expected": 5}}}),
+        }
+        for name, text in cases.items():
+            with self.subTest(case=name):
+                answer = self.decide(declared=text, diffs={(R, C): ["docs/a.md"]})
+                self.assertEqual(answer.line, ROW_6.format(c=C))
+
+    def test_a_declared_run_that_differs_in_code_does_not_count(self):
+        answer = self.decide(declared=declaration(), diffs={(R, C): ["docs/a.md", "ai/loop-tools.json"]})
+        self.assertEqual(answer.line, ROW_6.format(c=C))
+
+    def test_a_declared_commit_git_cannot_read_refuses_as_git_failing(self):
+        answer = self.decide(declared=declaration(), unknown=(R,))
+        self.assertEqual(answer.line, ROW_2.format(asked=C))
+
+
+class FlagTest(RuleCase):
+    def test_the_declaration_only_is_one_flag(self):
+        self.write_record(record())
+        self.git = FakeGit(self.git_folder)
+        answer = deploy_gate.decide(C, self.git, local_record_counts=False)
+        self.assertEqual(answer.line, ROW_6.format(c=C))
+        self.git = FakeGit(self.git_folder, declared=declaration(), diffs={(R, C): ["docs/a.md"]})
+        self.assertEqual(deploy_gate.decide(C, self.git, local_record_counts=False).line,
+                         ROW_5.format(c=C, r=R, n=1))
+
+    def test_the_flag_counts_the_local_record_as_built(self):
+        self.assertIs(deploy_gate.LOCAL_RECORD_COUNTS, True)
+
+
+class FailClosedTest(RuleCase):
+    def test_an_error_it_does_not_expect_refuses(self):
+        def broken(args):
+            raise RuntimeError("unexpected")
+        answer = deploy_gate.decide(C, broken)
+        self.assertFalse(answer.deploy)
+        self.assertEqual(answer.line, ROW_6.format(c=C))
+
+    def test_an_unreadable_record_refuses(self):
+        (self.git_folder / "hallonia" / "run-record.jsonl").mkdir(parents=True)
+        answer = self.decide(declared=declaration(), diffs={(R, C): ["docs/a.md"]})
+        self.assertEqual((answer.deploy, answer.line), (False, ROW_6.format(c=C)))
+
+
+class CommandLineTest(RuleCase):
+    def test_the_line_is_printed_once_and_the_exit_status_says_the_answer(self):
+        for deploy, status in ((True, 0), (False, 1)):
+            with self.subTest(deploy=deploy):
+                printed = []
+                code = deploy_gate.report(deploy_gate.Answer(deploy, "the line", 0), printed.append)
+                self.assertEqual((code, printed), (status, ["the line"]))
+
+    def test_the_count_of_skipped_lines_comes_after_the_answer(self):
+        printed = []
+        deploy_gate.report(deploy_gate.Answer(False, "the line", 2), printed.append)
+        self.assertEqual(printed, ["the line", "2 lines of the run record could not be read and were skipped"])
+
+
+# ---- with real git: the judge writes the record, the rule reads it ----
+
+def git(folder, *args):
+    return subprocess.run(["git", "-C", str(folder), "-c", "user.name=test", "-c", "user.email=test@example.invalid",
+                           "-c", "commit.gpgsign=false", *args],
+                          capture_output=True, text=True, check=True).stdout
+
+
+HEADER = "id\tresult\tclaim\tdetail"
+EXPECTED = "total\t3\ngap\tFAIL\tno route\n"
+AS_EXPECTED_RESULTS = HEADER + "\nplain\tPASS\tc\td\ngap\tFAIL\tc\td\nother\tPASS\tc\td\n"
+AS_EXPECTED_STDOUT = "3 checks: 2 passed, 1 failed; 1 known gaps, 0 accepted either way\nAS EXPECTED\n"
+
+
+class RealGitCase(unittest.TestCase):
+    """A repository made for the test, with the two spike folders and their expected files, committed."""
+
+    def setUp(self):
+        if shutil.which("git") is None:
+            self.skipTest("no git on this machine")
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._tmp.name)
+        self.repo = self.tmp / "repo"
+        self.repo.mkdir()
+        git(self.repo, "init", "-q")
+        for spike in (PAPER, NEOFORGE):
+            (self.repo / spike).mkdir(parents=True)
+            (self.repo / spike / "expected-results.tsv").write_text(EXPECTED, encoding="utf-8")
+        (self.repo / "docs").mkdir()
+        (self.repo / "docs" / "a.md").write_text("one\n", encoding="utf-8")
+        (self.repo / PAPER / "A.java").write_text("class A {}\n", encoding="utf-8")
+        self.commit("first")
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def commit(self, message):
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", message)
+        return git(self.repo, "rev-parse", "HEAD").strip()
+
+    def judge(self, results=AS_EXPECTED_RESULTS, spike=PAPER, expected_folder=None):
+        results_path = self.tmp / "spike-results.tsv"
+        results_path.write_text(results, encoding="utf-8")
+        expected = (expected_folder or self.repo / spike) / "expected-results.tsv"
+        return subprocess.run([sys.executable, str(HERE / "check_results.py"), str(results_path), str(expected)],
+                              capture_output=True, text=True)
+
+    def record_lines(self):
+        path = self.repo / ".git" / "hallonia" / "run-record.jsonl"
+        if not path.exists():
+            return []
+        return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+    def rule(self, asked="HEAD"):
+        return deploy_gate.decide(asked, lambda args: run_record.run_git(args, self.repo))
+
+
+class JudgeWritesTheRecordTest(RealGitCase):
+    def test_a_clean_as_expected_run_is_recorded_and_the_output_is_unchanged(self):
+        done = self.judge()
+        self.assertEqual((done.returncode, done.stdout, done.stderr), (0, AS_EXPECTED_STDOUT, ""))
+        [line] = self.record_lines()
+        self.assertEqual(line["commit"], git(self.repo, "rev-parse", "HEAD").strip())
+        self.assertEqual((line["clean"], line["spike"], line["verdict"]), (True, PAPER, "AS EXPECTED"))
+        self.assertEqual(line["summary"], AS_EXPECTED_STDOUT.splitlines()[0])
+        self.assertRegex(line["time"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+
+    def test_the_record_holds_these_fields_and_nothing_else(self):
+        self.judge()
+        [line] = self.record_lines()
+        self.assertEqual(sorted(line), sorted(["commit", "clean", "time", "spike", "summary", "verdict"]))
+        text = json.dumps(line)
+        self.assertNotIn(str(self.tmp), text)
+        self.assertNotIn(self.tmp.as_posix(), text)
+
+    def test_a_run_with_uncommitted_changes_is_recorded_as_not_clean(self):
+        (self.repo / "new.txt").write_text("x\n", encoding="utf-8")
+        self.judge()
+        self.assertIs(self.record_lines()[0]["clean"], False)
+
+    def test_a_run_that_was_not_as_expected_is_recorded_as_failed(self):
+        done = self.judge(HEADER + "\nplain\tFAIL\tc\td\ngap\tFAIL\tc\td\nother\tPASS\tc\td\n")
+        self.assertEqual(done.returncode, 1)
+        self.assertEqual(self.record_lines()[0]["verdict"], "FAILED")
+
+    def test_a_run_of_fewer_checks_than_the_expected_file_lists_is_recorded_as_failed(self):
+        done = self.judge(HEADER + "\nplain\tPASS\tc\td\ngap\tFAIL\tc\td\n")
+        self.assertEqual(done.returncode, 1)
+        self.assertEqual(self.record_lines()[0]["verdict"], "FAILED")
+
+    def test_a_neoforge_run_is_recorded_under_its_own_spike(self):
+        self.judge(spike=NEOFORGE)
+        self.assertEqual(self.record_lines()[0]["spike"], NEOFORGE)
+
+    def test_when_the_record_cannot_be_written_the_verdict_stands_and_one_line_says_so(self):
+        (self.repo / ".git" / "hallonia").write_text("a file where the folder would go\n", encoding="utf-8")
+        done = self.judge()
+        self.assertEqual((done.returncode, done.stdout), (0, AS_EXPECTED_STDOUT))
+        self.assertEqual(len(done.stderr.splitlines()), 1, done.stderr)
+        self.assertIn("not recorded", done.stderr)
+
+    def test_with_no_git_folder_the_verdict_stands_and_one_line_says_so(self):
+        outside = self.tmp / "outside"
+        outside.mkdir()
+        (outside / "expected-results.tsv").write_text(EXPECTED, encoding="utf-8")
+        for results, status in ((AS_EXPECTED_RESULTS, 0), (HEADER + "\nplain\tFAIL\tc\td\n", 1)):
+            with self.subTest(status=status):
+                done = self.judge(results, expected_folder=outside)
+                self.assertEqual(done.returncode, status)
+                self.assertEqual(len(done.stderr.splitlines()), 1, done.stderr)
+                self.assertIn("not recorded", done.stderr)
+
+
+class RuleWithRealGitTest(RealGitCase):
+    def test_a_judged_run_lets_its_own_commit_deploy(self):
+        self.judge()
+        answer = self.rule()
+        self.assertTrue(answer.deploy, answer.line)
+        self.assertIn("on this commit", answer.line)
+
+    def test_a_documents_only_commit_after_the_run_deploys(self):
+        tested = git(self.repo, "rev-parse", "HEAD").strip()
+        self.judge()
+        (self.repo / "docs" / "a.md").write_text("two\n", encoding="utf-8")
+        head = self.commit("documents")
+        self.assertEqual(self.rule().line, ROW_4.format(c=head, r=tested, n=1))
+
+    def test_a_merge_whose_tree_is_the_tested_tree_deploys(self):
+        git(self.repo, "checkout", "-q", "-b", "feature")
+        (self.repo / PAPER / "B.java").write_text("class B {}\n", encoding="utf-8")
+        tested = self.commit("code")
+        self.judge()
+        git(self.repo, "checkout", "-q", "-")
+        git(self.repo, "-c", "user.name=test", "merge", "-q", "--no-ff", "-m", "merge", "feature")
+        head = git(self.repo, "rev-parse", "HEAD").strip()
+        self.assertEqual(self.rule().line, ROW_4.format(c=head, r=tested, n=0))
+
+    def test_a_code_file_renamed_into_docs_is_not_a_document(self):
+        self.judge()
+        git(self.repo, "mv", f"{PAPER}/A.java", "docs/A.java")
+        head = self.commit("rename")
+        self.assertEqual(self.rule().line, ROW_6.format(c=head))
+
+    def test_a_code_change_after_the_run_refuses(self):
+        self.judge()
+        (self.repo / PAPER / "A.java").write_text("class A { int x; }\n", encoding="utf-8")
+        head = self.commit("code")
+        self.assertEqual(self.rule().line, ROW_6.format(c=head))
+
+    def test_a_neoforge_run_on_the_commit_refuses(self):
+        self.judge(spike=NEOFORGE)
+        head = git(self.repo, "rev-parse", "HEAD").strip()
+        self.assertEqual(self.rule().line, ROW_6.format(c=head))
+
+    def test_uncommitted_changes_refuse_with_the_worktree_named(self):
+        self.judge()
+        (self.repo / "new.txt").write_text("x\n", encoding="utf-8")
+        top = git(self.repo, "rev-parse", "--show-toplevel").strip()
+        self.assertEqual(self.rule().line, f"refused: uncommitted changes in {top}; commit or discard them")
+
+    def test_a_name_that_is_not_a_commit_refuses(self):
+        self.assertEqual(self.rule("--no-such-thing").line, ROW_2.format(asked="--no-such-thing"))
+
+
+# ---- the redeploy script, with the rule and Gradle stubbed ----
+
+REFUSAL = "refused: a stand-in refusal from the stubbed rule"
+STUB_RULE = """import sys
+print({line!r})
+sys.exit({status})
+"""
+STUB_GRADLEW = """#!/usr/bin/env bash
+printf '%s\\n' "$@" > "$(dirname "$0")/gradle-was-run"
+"""
+
+
+class RedeployScriptTest(unittest.TestCase):
+    """The script copied into a folder of its own, beside a stub rule and a stub gradlew that leaves a mark if run."""
+
+    def setUp(self):
+        if shutil.which("bash") is None:
+            self.skipTest("no bash on this machine")
+        self._tmp = tempfile.TemporaryDirectory()
+        tmp = Path(self._tmp.name)
+        self.spike = tmp / "spikes" / "body-paper"
+        self.spike.mkdir(parents=True)
+        shutil.copy(HERE / "body-paper" / "redeploy.sh", self.spike)
+        (self.spike / "gradlew").write_text(STUB_GRADLEW, encoding="utf-8", newline="\n")
+        os.chmod(self.spike / "gradlew", 0o755)
+        self.server = tmp / "server"
+        (self.server / "plugins").mkdir(parents=True)
+        (self.server / "plugins" / "old.jar").write_text("old\n", encoding="utf-8")
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def run_with_rule(self, line, status):
+        (self.spike.parent / "deploy_gate.py").write_text(STUB_RULE.format(line=line, status=status),
+                                                          encoding="utf-8")
+        return subprocess.run([shutil.which("bash"), str(self.spike / "redeploy.sh"), str(self.server)],
+                              capture_output=True, text=True, timeout=60)
+
+    def assert_nothing_built_or_changed(self):
+        self.assertFalse((self.spike / "gradle-was-run").exists(), "Gradle was run")
+        self.assertEqual(sorted(p.name for p in self.server.rglob("*")), ["old.jar", "plugins"])
+
+    def test_a_refusal_builds_nothing_exits_non_zero_and_prints_the_line_once(self):
+        done = self.run_with_rule(REFUSAL, 1)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual((done.stdout + done.stderr).count(REFUSAL), 1, done.stdout + done.stderr)
+        self.assert_nothing_built_or_changed()
+
+    def test_a_deploy_line_with_a_failing_status_is_a_refusal(self):
+        done = self.run_with_rule("deploying x: checks AS EXPECTED on this commit", 1)
+        self.assertNotEqual(done.returncode, 0)
+        self.assert_nothing_built_or_changed()
+
+    def test_a_success_status_without_a_deploy_line_is_a_refusal(self):
+        done = self.run_with_rule("anything else", 0)
+        self.assertNotEqual(done.returncode, 0)
+        self.assert_nothing_built_or_changed()
+
+    def test_a_missing_folder_is_refused_before_the_rule_is_asked(self):
+        shutil.rmtree(self.server)
+        done = self.run_with_rule("deploying x: stub", 0)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertFalse((self.spike / "gradle-was-run").exists(), "Gradle was run")
+
+    def test_a_deploy_runs_the_build_and_install_for_that_folder(self):
+        done = self.run_with_rule("deploying x: stub", 0)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(done.stdout.count("deploying x: stub"), 1)
+        asked = (self.spike / "gradle-was-run").read_text(encoding="utf-8").split()
+        self.assertEqual(asked[:2], ["jar", "installPlugin"])
+        self.assertTrue(re.fullmatch(r"-PserverDir=.*server", asked[2]), asked)
+
+    def test_the_script_names_no_settings_file(self):
+        text = (HERE / "body-paper" / "redeploy.sh").read_text(encoding="utf-8")
+        self.assertNotIn("properties", text)
+
+
+if __name__ == "__main__":
+    unittest.main()
