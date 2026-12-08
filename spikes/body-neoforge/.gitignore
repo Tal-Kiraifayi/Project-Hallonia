@@ -1,4 +1,6 @@
 .gradle/
 build/
 run/
+# copy-run.sh builds its copy here; a hard kill can leave it, with filtered settings inside.
+.run-partial.*/
 run-output.log
