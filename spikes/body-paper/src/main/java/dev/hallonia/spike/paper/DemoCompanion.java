@@ -6,6 +6,7 @@ import dev.hallonia.spike.core.KeptHealth;
 import dev.hallonia.spike.core.TimeAway;
 import dev.hallonia.spike.core.loop.Effect;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
+import java.time.InstantSource;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -58,6 +59,8 @@ final class DemoCompanion {
     private final Respawn respawn;
     private final Arrival arrival;
     private final NoWayNotice noWay;
+    /** Kept for the owner's visit, as this object is, so the 30 minutes of the full-pack lines end with it. */
+    private final FullPackNotice fullPack;
     private final TimeAway timeAway = new TimeAway();
     private ResolvableProfile skin = Skins.builtIn(Skins.DEFAULT_BUILT_IN);
     private Order order = Order.FOLLOW;
@@ -94,6 +97,7 @@ final class DemoCompanion {
         this.noWay = new NoWayNotice(this.owner, this::say);
         this.respawn = new Respawn(this.owner, hunger, this::say, this::letGo, this::spawnBody);
         this.work = new Workload(this.owner, this::say);
+        this.fullPack = new FullPackNotice(this.owner, InstantSource.system());
         pack.giveIronKit();
         pack.giveRations();
         firstPlace.accept(arrival);
@@ -531,7 +535,7 @@ final class DemoCompanion {
         pack.dress(body);
         steering = new FollowSteering(body, hunger::canSprint);
         hungerUpkeep.forgetMovement();
-        worker = new Worker(body, steering, pack, hunger, owner, this::say);
+        worker = new Worker(body, steering, pack, hunger, owner, this::say, fullPack);
         fight.forgetOpponent();
         healthWatch.watch(body);
         say("body spawned");
