@@ -191,8 +191,6 @@ final class ItemUseChecks {
          * which Item#getUseDuration returns (decompiled 26.3).
          */
         private static final int BREAD_USE_TICKS = 32;
-        /** Hallonia's own allowance, kept from the earlier verdict: a meal on time counts 32 here. */
-        private static final int LATEST_END = BREAD_USE_TICKS + 2;
         private Mannequin mannequin;
         private double healthBefore;
         private int useTicksAtStart;
@@ -240,7 +238,9 @@ final class ItemUseChecks {
             String detail = Checks.fmt("use time %d ticks at the start, the game's %d for bread; meal ended by itself after %d ticks, "
                             + "%d of %d pieces left, health %.1f before and %.1f after (the game feeds only players)",
                     useTicksAtStart, BREAD_USE_TICKS, mealTicks, left, PIECES, healthBefore, healthAfter);
-            boolean byTheGamesRule = useTicksAtStart == BREAD_USE_TICKS && mealTicks <= LATEST_END
+            // No later than the game's use time: a meal on time counts exactly 32 here, and Paper's wall-clock
+            // rule can only shorten a meal, so a count above 32 is a finding, not noise.
+            boolean byTheGamesRule = useTicksAtStart == BREAD_USE_TICKS && mealTicks <= BREAD_USE_TICKS
                     && left == PIECES - 1 && healthAfter == healthBefore;
             return byTheGamesRule ? Outcome.pass(detail) : Outcome.fail(detail);
         }
