@@ -51,7 +51,7 @@ abstract class ScriptedCompanionCheck implements Check {
      * which is the name the checks' expected lines carry, written out.
      */
     static DemoCompanion makeCompanion(Owner owner, Consumer<String> events, CompanionEvents.Table table) {
-        return makeCompanion(DemoCompanion.NAME, owner, events, table);
+        return makeCompanion(DemoMode.COMPANION_NAME, owner, events, table);
     }
 
     private void heard(String line) {

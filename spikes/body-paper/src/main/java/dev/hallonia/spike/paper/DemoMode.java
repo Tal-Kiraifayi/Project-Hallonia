@@ -26,6 +26,12 @@ import org.bukkit.plugin.Plugin;
  * Constructing it changes nothing on the server; {@link #start()} wires it in.
  */
 final class DemoMode implements Listener, CompanionRoster {
+    /**
+     * The name the demo gives each companion it makes, on join and on {@code /companion fresh}: defined here, where
+     * companions are made, and read only by the makers. Every other part gets the name from what it holds: the companion,
+     * their worker, or the name it was made with (known issue M8).
+     */
+    static final String COMPANION_NAME = "Ranger";
     private final Plugin plugin;
     /** 127.0.0.0 to 127.255.255.255, written out in full: the addresses that never leave the machine. */
     private static final Pattern LOOPBACK_IPV4 = Pattern.compile("127(\\.(25[0-5]|2[0-4]\\d|1?\\d?\\d)){3}");
@@ -120,8 +126,9 @@ final class DemoMode implements Listener, CompanionRoster {
                 .forEach(companion -> companion.noteBlocked(damage));
     }
 
-    private void logEvent(String event) {
-        plugin.getLogger().info("SPIKE|demo|" + DemoCompanion.NAME + "|" + event);
+    /** A line of the server's log for the companion who has this name; the makers bind it with the name they give. */
+    private void logEvent(String name, String event) {
+        plugin.getLogger().info("SPIKE|demo|" + name + "|" + event);
     }
 
     /**
@@ -147,7 +154,8 @@ final class DemoMode implements Listener, CompanionRoster {
             madeOperator.put(player.getUniqueId(), player);
         }
         PlayerOwner owner = new PlayerOwner(player);
-        DemoCompanion companion = keep(player, DemoCompanion.joining(DemoCompanion.NAME, owner, this::logEvent, lastPlaces.get(player.getUniqueId())));
+        DemoCompanion companion = keep(player, DemoCompanion.joining(COMPANION_NAME, owner,
+                line -> logEvent(COMPANION_NAME, line), lastPlaces.get(player.getUniqueId())));
         loop.made(player.getUniqueId(), player.getName(), companion, owner);
         player.sendMessage(Component.text(companion.name() + " is your companion. " + CompanionCommand.HELP));
     }
@@ -161,9 +169,10 @@ final class DemoMode implements Listener, CompanionRoster {
             old.remove();
         }
         PlayerOwner freshOwner = new PlayerOwner(owner);
-        DemoCompanion fresh = keep(owner, new DemoCompanion(DemoCompanion.NAME, freshOwner, this::logEvent));
+        DemoCompanion fresh = keep(owner, new DemoCompanion(COMPANION_NAME, freshOwner,
+                line -> logEvent(COMPANION_NAME, line)));
         loop.made(owner.getUniqueId(), owner.getName(), fresh, freshOwner);
-        logEvent("made fresh");
+        logEvent(fresh.name(), "made fresh");
         return fresh;
     }
 

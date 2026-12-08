@@ -63,8 +63,6 @@ final class DemoCompanion {
         AWAY
     }
 
-    static final String NAME = "Ranger";
-
     /** The name they were given when they were made, which every line that names them carries. */
     private final String name;
     /** Every part of the companion tells its owner through this, so an order can give the lines it caused. */
