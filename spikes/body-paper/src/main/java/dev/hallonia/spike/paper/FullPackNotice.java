@@ -1,0 +1,30 @@
+package dev.hallonia.spike.paper;
+
+import dev.hallonia.spike.core.FullPackLineRule;
+import java.time.InstantSource;
+
+/**
+ * What its owner hears after a full pack has ended gathering wood or crops: one of the owner's lines, as the next chat
+ * line after the errand's own stop line, in the same tick, with the companion's name and a colon in front (the owner,
+ * 2026-12-07; the Epic 0 design's decision 34 and the loop contract's W4, section 11). Which line is
+ * {@link FullPackLineRule}'s answer; the line is no part of the errand's reason or tally.
+ *
+ * <p>A companion holds one for its owner's visit ({@link DemoCompanion}), in memory only: the count ends with it, when
+ * the owner leaves, when the companion is made fresh, or when the server stops (Proposed in the design: logging out and
+ * in starts the 30 minutes again). The wall clock is read here and nowhere else, through the clock it is given.
+ */
+final class FullPackNotice {
+    private final FullPackLineRule rule = new FullPackLineRule();
+    private final Owner owner;
+    private final InstantSource clock;
+
+    FullPackNotice(Owner owner, InstantSource clock) {
+        this.owner = owner;
+        this.clock = clock;
+    }
+
+    /** A full pack has just ended an errand, and its stop line has been told: the owner's line follows it. */
+    void tell() {
+        owner.tell(DemoCompanion.NAME + ": " + rule.lineForEndingAt(clock.instant()).words());
+    }
+}

@@ -276,8 +276,13 @@ final class GatherWood implements Errand {
         }
     }
 
+    /** A full pack's stop line is followed by the owner's full-pack line ({@link FullPackNotice}). */
     private boolean stop(Worker worker, Stop why) {
-        return stop(worker, why.reason);
+        boolean goesOn = stop(worker, why.reason);
+        if (why == Stop.PACK_FULL) {
+            worker.fullPack().tell();
+        }
+        return goesOn;
     }
 
     private boolean stop(Worker worker, GatherStop.Reason why) {

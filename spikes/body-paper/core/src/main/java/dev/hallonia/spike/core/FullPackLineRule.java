@@ -1,0 +1,36 @@
+package dev.hallonia.spike.core;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Objects;
+
+/**
+ * Which of the owner's {@link FullPackLines} a full-pack ending tells. The owner, 2026-12-07: "This verbose should be 1x
+ * every 30 mins. Each issue after will simply say, \"Aren't you gonna get that?\"" (the Epic 0 design's decision 34 and
+ * the loop contract's W4, section 11). The first ending tells the long line; an ending 30 minutes or more after the long
+ * line was last told tells it again, and the 30 minutes count from there; any ending before that tells the short line,
+ * which does not move the count. Proposed in the design: the time is wall-clock time, given by the caller.
+ *
+ * <p>One rule holds one count. Whoever holds it decides how long the count lasts: the demo keeps one with a companion's
+ * state for its owner's visit, in memory only, so that leaving and joining again, or a restart, starts it again.
+ */
+public final class FullPackLineRule {
+    /** How long after the long line the short line is told instead (the owner's "1x every 30 mins"). */
+    public static final Duration THIRTY_MINUTES = Duration.ofMinutes(30);
+
+    /** When the long line was last told; null before the first ending. */
+    private Instant longLineToldAt;
+
+    /**
+     * A full pack has ended an errand at this time: the line to tell. Telling the long line starts the 30 minutes again
+     * (C3 Adapt: the answer and the count it moves are one step, so that no caller can ask without counting).
+     */
+    public FullPackLines lineForEndingAt(Instant endedAt) {
+        Objects.requireNonNull(endedAt, "endedAt");
+        if (longLineToldAt != null && endedAt.isBefore(longLineToldAt.plus(THIRTY_MINUTES))) {
+            return FullPackLines.SHORT;
+        }
+        longLineToldAt = endedAt;
+        return FullPackLines.LONG;
+    }
+}
