@@ -68,6 +68,10 @@ final class AwayOrderChecks {
     private AwayOrderChecks() {
     }
 
+    /** The lines the owner heard for words typed in one main-thread task, and the check's last tick before that task. */
+    private record Typed(int afterTick, List<String> heard) {
+    }
+
     static List<Check> all() {
         return List.of(
                 new TypedOrderWhileAway(),
@@ -170,10 +174,18 @@ final class AwayOrderChecks {
 
         /** The words typed one after another in one tick, and the lines the owner heard for them. */
         List<String> typed(List<List<String>> words) throws Exception {
+            return typedAfterTick(words).heard();
+        }
+
+        /**
+         * As {@link #typed}, with the check's last tick read in the same main-thread task that types the words and gathers
+         * the lines: the words were typed after that tick and before the next.
+         */
+        Typed typedAfterTick(List<List<String>> words) throws Exception {
             return onMain(() -> {
                 int from = owner.player.heard().size();
                 words.forEach(each -> owner.type(each.toArray(String[]::new)));
-                return owner.heardSince(from);
+                return new Typed(lastTick, owner.heardSince(from));
             });
         }
 
@@ -245,9 +257,10 @@ final class AwayOrderChecks {
             call("wait_for_event", Map.of());
             untilItsOwnTickSawTheBodyGo();
             requestQueued("fetch wood");
-            List<String> heard = typed(List.of(List.of("follow"), List.of("gather", "wood"), List.of("resume"),
+            Typed fiveWords = typedAfterTick(List.of(List.of("follow"), List.of("gather", "wood"), List.of("resume"),
                     List.of("backlog"), List.of("follow")));
-            int typedAt = lastTick;
+            List<String> heard = fiveWords.heard();
+            int typedAt = fiveWords.afterTick();
             expect(typedAt < wentAt + TimeAway.TOO_FAR_AWAY_TICKS, "the five words were typed at tick " + typedAt
                     + ", not before the line told once after 10 seconds away was due at tick "
                     + (wentAt + TimeAway.TOO_FAR_AWAY_TICKS) + ", so they prove nothing about it");
