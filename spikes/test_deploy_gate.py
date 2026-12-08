@@ -460,6 +460,18 @@ class RuleWithRealGitTest(RealGitCase):
     def test_a_name_that_is_not_a_commit_refuses(self):
         self.assertEqual(self.rule("--no-such-thing").line, ROW_2.format(asked="--no-such-thing"))
 
+    def test_the_command_line_answers_for_a_folder_in_the_worktree(self):
+        self.judge()
+        head = git(self.repo, "rev-parse", "HEAD").strip()
+        for folder, status, starts in ((self.repo / PAPER, 0, f"deploying {head}: checks AS EXPECTED on this commit"),
+                                       (self.tmp, 1, "refused: cannot read commit HEAD")):
+            with self.subTest(status=status):
+                done = subprocess.run([sys.executable, str(HERE / "deploy_gate.py"), "HEAD", str(folder)],
+                                      capture_output=True, text=True)
+                self.assertEqual(done.returncode, status, done.stderr)
+                self.assertEqual(len(done.stdout.splitlines()), 1, done.stdout)
+                self.assertTrue(done.stdout.startswith(starts), done.stdout)
+
 
 # ---- the redeploy script, with the rule and Gradle stubbed ----
 

@@ -145,9 +145,10 @@ def decide(asked, git, local_record_counts=LOCAL_RECORD_COUNTS):
         if git(["status", "--porcelain", "--untracked-files=all"]).strip():
             return refuse_uncommitted(git(["rev-parse", "--show-toplevel"]).strip())
         commit = resolve(git, asked)
-        lines, skipped = run_record.read(git) if local_record_counts else ([], 0)
-        recorded = (on_this_commit(lines, commit) or on_a_documents_only_commit(git, lines, commit)
-                    if local_record_counts else None)
+        recorded, skipped = None, 0
+        if local_record_counts:
+            lines, skipped = run_record.read(git)
+            recorded = on_this_commit(lines, commit) or on_a_documents_only_commit(git, lines, commit)
         answer = recorded or declared_run(git, commit) or refuse_no_match(commit)
         return Answer(answer.deploy, answer.line, skipped)
     except run_record.GitFailed:
