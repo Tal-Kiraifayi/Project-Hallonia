@@ -1,6 +1,8 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.KeptIdsFile;
 import dev.hallonia.spike.core.TickGuard;
+import dev.hallonia.spike.core.VisitOperatorRights;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.HashMap;
@@ -39,8 +41,14 @@ final class DemoMode implements Listener, CompanionRoster {
      * only: a restart forgets it, and the first join after one is at the owner's respawn point or the world's spawn.
      */
     private final Map<UUID, Location> lastPlaces = new HashMap<>();
-    /** The players this demo made operators, so that it can take exactly those rights back. */
-    private final Map<UUID, Player> madeOperator = new HashMap<>();
+    /**
+     * The players on the server now, by id, from their join to their quit. It only finds the player for an id, so that
+     * a right is given and taken back through the player object the join gave. Who holds a right the demo gave is not
+     * read here: {@link #operators} answers that from its record and its memory.
+     */
+    private final Map<UUID, Player> playersPresent = new HashMap<>();
+    /** The rule for the operator rights given for a visit, with its kept record. */
+    private final VisitOperatorRights operators;
     private final TickGuard<UUID> tickGuard = new TickGuard<>(this::logTickTrouble);
     private final RequestScreens requests;
     private final CompanionCommand command;
@@ -62,9 +70,15 @@ final class DemoMode implements Listener, CompanionRoster {
         this.requests = new RequestScreens(plugin, loop);
         this.command = new CompanionCommand(this, requests, loop);
         this.testersAreOperators = listensOnThisMachineOnly(Bukkit.getIp());
+        this.operators = new VisitOperatorRights(testersAreOperators, new KeptIdsFile(recordFolder.resolve(RIGHTS_RECORD)),
+                new OperatorRightsById(playersPresent::get), line -> logOperators(Level.INFO, line),
+                line -> logOperators(Level.WARNING, line));
     }
 
-    /** Registers the demo's listeners and makes every world peaceful. */
+    /**
+     * Takes back the operator rights a stop left behind, then registers the demo's listeners and makes every world
+     * peaceful.
+     */
     void start() {
         takeBackRightsLeftFromAStop();
         if (!testersAreOperators) {
@@ -78,8 +92,15 @@ final class DemoMode implements Listener, CompanionRoster {
         Bukkit.getPluginManager().registerEvents(new MobHunting(), plugin);
     }
 
-    /** As the demo does it today: nothing is taken back at start. */
+    /**
+     * Reconciling: every id in the record is a right the demo gave and did not take back, because the server was
+     * stopped without a quit or the plugin's stop. Each is taken back, whatever the server listens on now, the player
+     * online or not. {@link #start()} calls this before it registers anything: the plugin is enabled while the server
+     * loads its worlds, before its first tick, and a joining player is only handled in a tick (MinecraftServer#loadLevel
+     * and #tickChildren in the game's source), so nobody has joined yet. A check calls it directly.
+     */
     void takeBackRightsLeftFromAStop() {
+        operators.reconcile();
     }
 
     /** The executor for /companion; the plugin entry point attaches it, because only it can look the command up. */
@@ -135,28 +156,32 @@ final class DemoMode implements Listener, CompanionRoster {
         plugin.getLogger().info("SPIKE|demo|" + DemoCompanion.NAME + "|" + event);
     }
 
+    /** The rule's lines give counts only, never a player's name or id. */
+    private void logOperators(Level level, String line) {
+        plugin.getLogger().log(level, "SPIKE|demo|operators|" + line);
+    }
+
     /**
      * Called when the plugin stops. A server stops its plugins before it lets its players go, so no quit
-     * event comes for whoever is still online: their companions and their operator rights end here.
+     * event comes for whoever is still online: their companions end here, and every operator right the demo gave,
+     * the player online or not.
      */
     void removeAll() {
         companions.keySet().forEach(loop::ended);
         companions.values().forEach(DemoCompanion::remove);
         companions.clear();
-        madeOperator.values().forEach(player -> player.setOp(false));
-        madeOperator.clear();
+        operators.stopping();
+        playersPresent.clear();
     }
 
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
+        playersPresent.put(player.getUniqueId(), player);
         // Operator rights let the tester use /time, /gamemode and /summon. Only on a server nobody else can
-        // reach, and only for the visit: they are taken back on quit and when the plugin stops, so they do not
-        // outlive a changed setting. A server that is killed takes nothing back: /deop the player then.
-        if (testersAreOperators && !player.isOp()) {
-            player.setOp(true);
-            madeOperator.put(player.getUniqueId(), player);
-        }
+        // reach, and only for the visit: they are taken back on quit, when the plugin stops, and at the next start
+        // after a stop that took nothing back, so they do not outlive a changed setting (VisitOperatorRights).
+        operators.joined(player.getUniqueId(), player.isOp());
         PlayerOwner owner = new PlayerOwner(player);
         DemoCompanion companion = keep(player, DemoCompanion.joining(owner, this::logEvent, lastPlaces.get(player.getUniqueId())));
         loop.made(player.getUniqueId(), player.getName(), companion, owner);
@@ -189,9 +214,8 @@ final class DemoMode implements Listener, CompanionRoster {
     public void onQuit(PlayerQuitEvent event) {
         DemoCompanion companion = companions.remove(event.getPlayer().getUniqueId());
         tickGuard.forget(event.getPlayer().getUniqueId());
-        if (madeOperator.remove(event.getPlayer().getUniqueId()) != null) {
-            event.getPlayer().setOp(false);
-        }
+        operators.left(event.getPlayer().getUniqueId());
+        playersPresent.remove(event.getPlayer().getUniqueId());
         if (companion != null) {
             loop.ended(event.getPlayer().getUniqueId());
             // Dead, or never put anywhere, it stood nowhere this visit: a place from an earlier one is not kept.
