@@ -49,12 +49,12 @@ A pre-commit hook scans your staged changes for secrets before each commit. Turn
 | Paper | 26.3, build 273, stable | verified |
 | NeoForge | 26.3.0.119 | built, not verified |
 
-A version is declared verified for `main` only when the full checks read "AS EXPECTED" on it in five runs of five, a played case passed on it, and the owner has given the go.
+A version is declared verified for `main` only when the full checks read "AS EXPECTED" on it in five runs of five, a played case passed on it, and the owner has given the go. The go is the owner's go for the merge of the change that sets or changes the declaration.
 
-- **Paper, verified:** five full runs at `9d7ae94`, each "238 checks: 234 passed, 4 failed; 4 known gaps, 0 accepted either way" (the code is the same at `5d8cbce`, which differs only in documents), and the played case SES-09 in the [body test plan](docs/manualTest_companionBody.md), passed on `84f7665` on 2026-12-08.
-- **NeoForge, built, not verified:** CI builds it, and its 35 headless checks were last recorded as run on 2026-12-08 at `5d8cbce`, after its code last changed: one full run, AS EXPECTED (32 of 35; the 2 known gaps failed, and of the 2 checks accepted either way the vex failed and the blaze passed), with no five-run record and no played case.
+- **Paper, verified:** the full runs and the played cases it rests on are named in the file.
+- **NeoForge, built, not verified:** CI builds it and its headless checks have been run since its code last changed, but it has neither the runs nor the played case that "verified" asks for; the file names the run it has.
 
-CI runs `spikes/verified_versions.py`, which fails when the build files or this table differ from the declaration.
+CI runs `spikes/verified_versions.py`, which fails when the build files, the Paper spike's server jar or this table differ from the declaration.
 
 ## Documents
 
