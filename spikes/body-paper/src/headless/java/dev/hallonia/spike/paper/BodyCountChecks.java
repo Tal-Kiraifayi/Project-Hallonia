@@ -40,7 +40,8 @@ final class BodyCountChecks {
                 new OneBodyAfterItsAreaLoadsAgain(Scene.HELD_AGAIN_AFTER_SEVEN_SECONDS),
                 new OneBodyAfterItsAreaLoadsAgain(Scene.LET_GO_AS_ITS_FIRST_BODY_IS_MADE),
                 new OneBodyAfterItsAreaLoadsAgain(Scene.UNLOADED_FAR_FROM_EVERY_HELD_CHUNK),
-                new OneBodyAfterItsAreaLoadsAgain(Scene.HURT_BEFORE_ITS_AREA_UNLOADS));
+                new OneBodyAfterItsAreaLoadsAgain(Scene.HURT_BEFORE_ITS_AREA_UNLOADS),
+                new OneBodyAfterItDiesAsItsAreaUnloads());
     }
 
     /** How the area is unloaded, and how long it stays so. */
@@ -228,6 +229,100 @@ final class BodyCountChecks {
         public Outcome onTimeout(Arena arena) {
             return finish(Outcome.fail(Checks.fmt("timed out: let go at tick %d, its body went at tick %d, held again at tick %d,"
                     + " new body at tick %d; log: %s", letGoAt, wentAt, heldAgainAt, newBodyAt, log())));
+        }
+    }
+    /**
+     * Killed on its floor in the tick the check lets the area go, so its dead body is left in a chunk below full, where it
+     * does not tick and so is not cleared away by the game's own end of a death, which runs on the body's ticks. It comes
+     * back at its owner's bed when its countdown ends; 10 ticks after that the area is held again, and on the first tick
+     * its floor is full the bodies are counted: none where it died, and one, its own, at the bed. The companion still
+     * refers to the dead body when the return makes its next one, so this is the scene in which the return takes an
+     * earlier body out of the world.
+     */
+    private static final class OneBodyAfterItDiesAsItsAreaUnloads extends ScriptedCompanionCheck {
+        private static final int HOLD_AT = 2;
+        private static final int KILLED_AT = 5;
+        /** Its return comes 100 ticks after its first tick dead; this leaves room for it. */
+        private static final int RETURN_WITHIN = 140;
+        private static final int HOLD_AGAIN_AFTER_RETURN = 10;
+        private HeldArea area;
+        private FloorCount floor;
+        private Location bed;
+        private Mannequin dead;
+        private int returnedAt = -1;
+        private String deadWhenHeldAgain = "not held again";
+
+        @Override
+        public String id() {
+            return "demo_one_body_after_it_dies_as_its_area_unloads";
+        }
+
+        @Override
+        public String claim() {
+            return "Killed as its area unloads, the demo companion has exactly one body after its return: none where it died once"
+                    + " that area is full again, and its own at its owner's bed";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return KILLED_AT + RETURN_WITHIN + HOLD_AGAIN_AFTER_RETURN + FloorCount.FULL_WITHIN + 20;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            area = HeldArea.besideArena(arena);
+            floor = new FloorCount(area);
+            startCompanion(area.place());
+            bed = arena.at(OWNER_DX + 2, 0, 0.0F);
+            owner.sleptIn(bed);
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            floor.watch(tick);
+            if (tick == HOLD_AT) {
+                companion.order(DemoCompanion.Order.HOLD);
+            }
+            if (tick == KILLED_AT) {
+                dead = body();
+                dead.setHealth(0.0);
+                owner.moveTo(arena.at(OWNER_DX, 0, Arena.FACING_PLUS_X));
+                area.letGo();
+            }
+            if (dead == null) {
+                return null;
+            }
+            if (returnedAt < 0 && fresh.contains("body spawned")) {
+                returnedAt = tick;
+            }
+            if (returnedAt < 0) {
+                return tick > KILLED_AT + RETURN_WITHIN ? finish(Outcome.fail("it never came back; log: " + log())) : null;
+            }
+            if (tick == returnedAt + HOLD_AGAIN_AFTER_RETURN) {
+                deadWhenHeldAgain = Checks.fmt("dead %b, valid %b, lived %d ticks", dead.isDead(), dead.isValid(),
+                        dead.getTicksLived());
+                floor.holdAgain(tick);
+            }
+            if (!floor.isFull()) {
+                return floor.gaveUp(tick) ? finish(Outcome.fail("its floor " + floor.detail() + "; log: " + log())) : null;
+            }
+            List<Mannequin> whereItDied = floor.mannequins();
+            List<Mannequin> atTheBed = mannequinsNear(bed);
+            String detail = Checks.fmt("killed and let go at tick %d; back at tick %d; the dead body when held again: %s; its floor"
+                            + " %s; where it died: %s; at the bed: %s; log: %s", KILLED_AT, returnedAt, deadWhenHeldAgain, floor.detail(),
+                    bodiesFound(whereItDied), bodiesFound(atTheBed), log());
+            return finish(verdict(whereItDied.isEmpty() && isOnlyItsBody(atTheBed), detail));
+        }
+
+        private Outcome finish(Outcome outcome) {
+            companion.remove();
+            area.clear();
+            return outcome;
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return finish(Outcome.fail("timed out; its floor " + floor.detail() + "; log: " + log()));
         }
     }
 }
