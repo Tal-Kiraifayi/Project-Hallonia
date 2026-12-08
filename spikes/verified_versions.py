@@ -4,14 +4,17 @@ Usage: python spikes/verified_versions.py .
 
 The argument is the repository's root. The declaration, verified-versions.json there, is compared with:
 - the Paper API in spikes/body-paper/build.gradle.kts, io.papermc.paper:paper-api:<version>.build.<build>-<channel>:
-  its version and its build;
+  its version, its build and its channel;
+- the server jar, paper-<version>-<build>.jar, named in a comment of that build file and in the Paper spike's README
+  step "Put `paper-<version>-<build>.jar` in `server/`";
 - api-version in spikes/body-paper/src/main/resources/plugin.yml;
 - neoforge.version in spikes/body-neoforge/gradle.properties;
 - the version that the "minecraft" dependency's versionRange starts at, in the NeoForge mod file;
 - the table under "## Verified versions" in README.md: the Minecraft, Paper and NeoForge versions, and each
   platform's status.
 It also fails when a field the declaration needs is missing or empty, or a platform's status is not one of the two
-words in REQUIRED below, which also lists what each status needs.
+words in REQUIRED below, which also lists what each status needs, or when the declaration's Paper version is not its
+Minecraft version.
 
 Each difference is printed as one line.
 Exit status: 0 all match; 1 at least one difference or missing field; 2 a file is missing, the declaration is not
@@ -25,6 +28,7 @@ import tomllib
 
 DECLARATION = 'verified-versions.json'
 PAPER_BUILD = 'spikes/body-paper/build.gradle.kts'
+PAPER_README = 'spikes/body-paper/README.md'
 PLUGIN_FILE = 'spikes/body-paper/src/main/resources/plugin.yml'
 NEOFORGE_PROPERTIES = 'spikes/body-neoforge/gradle.properties'
 MOD_FILE = 'spikes/body-neoforge/src/main/resources/META-INF/neoforge.mods.toml'
@@ -54,6 +58,11 @@ NEOFORGE_VERSION = re.compile(r'^neoforge\.version=(.*)$', re.MULTILINE)
 # A top-level key, so at the start of its line; its value bare or in single or double quotes.
 PLUGIN_API_VERSION = re.compile(r'''^api-version:\s*(['"]?)([^'"\s]+)\1\s*$''', re.MULTILINE)
 RANGE_START = re.compile(r'^[\[(]([^,\])]+)')
+# The server jar as Paper's downloads name it, paper-<version>-<build>.jar (the Paper spike's README, "How to run",
+# step 1: paper-26.3-273.jar from papermc.io). The build file names it in a comment only.
+SERVER_JAR_IN_A_COMMENT = re.compile(r'^\s*//.*?\bserver/(paper-[^\s/]+?\.jar)', re.MULTILINE)
+SERVER_JAR_STEP = re.compile(r'Put `(paper-[^`\s]+\.jar)` in `server/`')
+SERVER_JAR_STEP_SHOWN = 'Put `paper-....jar` in `server/`'
 DIFFERENCE = 1
 NOTHING_TO_COMPARE = 2
 
@@ -90,27 +99,40 @@ def read_declaration(root):
         raise NothingToCompare(f'{DECLARATION}: not valid JSON ({error}), so nothing was compared') from error
 
 
+def found_once(found, where, what):
+    """The one thing found; when there are none or several, nothing can be compared."""
+    if len(found) != 1:
+        raise NothingToCompare(f'{where}: {what} found {len(found)} times, not once')
+    return found[0]
+
+
 def paper_api(root):
     """{'version': ..., 'build': ..., 'channel': ...} from the Paper build file's one paper-api coordinate."""
-    found = list(PAPER_API.finditer(read_text(root, PAPER_BUILD)))
-    if len(found) != 1:
-        raise NothingToCompare(f'{PAPER_BUILD}: the paper-api coordinate found {len(found)} times, not once')
-    return found[0].groupdict()
+    found = [match.groupdict() for match in PAPER_API.finditer(read_text(root, PAPER_BUILD))]
+    return found_once(found, PAPER_BUILD, 'the paper-api coordinate')
+
+
+def server_jar_in_build_file(root):
+    """paper-26.3-273.jar from the build file's comment "The version is the server's own: server/paper-26.3-273.jar."""
+    found = SERVER_JAR_IN_A_COMMENT.findall(read_text(root, PAPER_BUILD))
+    return found_once(found, PAPER_BUILD, 'the server jar in a comment')
+
+
+def server_jar_in_paper_readme(root):
+    """paper-26.3-273.jar from the Paper spike README's step "Put `paper-26.3-273.jar` in `server/`"."""
+    found = SERVER_JAR_STEP.findall(read_text(root, PAPER_README))
+    return found_once(found, PAPER_README, f'the server jar in "{SERVER_JAR_STEP_SHOWN}"')
 
 
 def plugin_api_version(root):
     """The api-version the Paper plugin file declares: 26.3 for api-version: '26.3'."""
     found = PLUGIN_API_VERSION.findall(read_text(root, PLUGIN_FILE))
-    if len(found) != 1:
-        raise NothingToCompare(f'{PLUGIN_FILE}: api-version found {len(found)} times, not once')
-    return found[0][1]
+    return found_once(found, PLUGIN_FILE, 'api-version')[1]
 
 
 def neoforge_version(root):
     found = NEOFORGE_VERSION.findall(read_text(root, NEOFORGE_PROPERTIES))
-    if len(found) != 1:
-        raise NothingToCompare(f'{NEOFORGE_PROPERTIES}: neoforge.version found {len(found)} times, not once')
-    return found[0].strip()
+    return found_once(found, NEOFORGE_PROPERTIES, 'neoforge.version').strip()
 
 
 def minecraft_range_start(root):
@@ -164,10 +186,29 @@ def compared(where, what, found, declared):
     return [f'{where}: {what} {found}, the declaration says {declared}']
 
 
+def declared_server_jar(declared):
+    """paper-<version>-<build>.jar from the declaration, or None when it lacks either (reported as missing)."""
+    version, build = field(declared, 'paper.version'), field(declared, 'paper.build')
+    return None if is_missing(version) or is_missing(build) else f'paper-{version}-{build}.jar'
+
+
+def paper_named_for_minecraft(declared):
+    """A Paper version is the Minecraft version it runs (Paper 26.3 downloads Mojang's 26.3 server jar: the Paper
+    spike's README, "How to run", step 2), so the declaration's two must be the same."""
+    paper, minecraft = field(declared, 'paper.version'), field(declared, 'minecraft')
+    if is_missing(paper) or is_missing(minecraft) or str(paper) == str(minecraft):
+        return []
+    return [f'{DECLARATION}: paper.version {paper}, the declaration says minecraft {minecraft}']
+
+
 def build_file_differences(root, declared):
     paper = paper_api(root)
+    server_jar = declared_server_jar(declared)
     return (compared(PAPER_BUILD, 'Paper API version', paper['version'], field(declared, 'paper.version'))
             + compared(PAPER_BUILD, 'Paper API build', paper['build'], field(declared, 'paper.build'))
+            + compared(PAPER_BUILD, 'Paper API channel', paper['channel'], field(declared, 'paper.channel'))
+            + compared(PAPER_BUILD, 'server jar', server_jar_in_build_file(root), server_jar)
+            + compared(PAPER_README, 'server jar', server_jar_in_paper_readme(root), server_jar)
             + compared(PLUGIN_FILE, 'api-version', plugin_api_version(root), field(declared, 'paper.api_version'))
             + compared(NEOFORGE_PROPERTIES, 'neoforge.version', neoforge_version(root),
                        field(declared, 'neoforge.version'))
@@ -226,7 +267,8 @@ def main(argv):
     root = pathlib.Path(argv[1])
     try:
         declared = read_declaration(root)
-        found = missing_fields(declared) + build_file_differences(root, declared) + readme_differences(root, declared)
+        found = (missing_fields(declared) + paper_named_for_minecraft(declared) + build_file_differences(root, declared)
+                 + readme_differences(root, declared))
     except NothingToCompare as error:
         print(error, file=sys.stderr)
         return NOTHING_TO_COMPARE

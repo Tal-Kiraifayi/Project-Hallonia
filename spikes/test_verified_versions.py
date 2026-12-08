@@ -13,7 +13,15 @@ import unittest
 
 SCRIPT = pathlib.Path(__file__).parent / 'verified_versions.py'
 
-PAPER_BUILD = '// The version is the server\'s own.\nval paperApi = "io.papermc.paper:paper-api:26.3.build.273-stable"\n'
+PAPER_BUILD = ('// The version is the server\'s own: server/paper-26.3-273.jar.\n'
+               'val paperApi = "io.papermc.paper:paper-api:26.3.build.273-stable"\n')
+PAPER_README = '''# Spike: companion body on Paper
+
+## How to run
+
+1. Put `paper-26.3-273.jar` in `server/` (from papermc.io).
+2. In `server/`, run `java -Dpaperclip.patchonly=true -jar paper-26.3-273.jar` once.
+'''
 PLUGIN_FILE = "name: HalloniaBodySpike\nversion: 0.0.1+${buildCommit}\napi-version: '26.3'\ncommands:\n  companion:\n"
 NEOFORGE_PROPERTIES ='# Minecraft 26.3.\nneoforge.version=26.3.0.119\norg.gradle.jvmargs=-Xmx2g\n'
 MOD_FILE = '''modLoader = "javafml"
@@ -77,6 +85,7 @@ class RepositoryTest(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory()
         self.root = pathlib.Path(self.temporary.name)
         self.write('spikes/body-paper/build.gradle.kts', PAPER_BUILD)
+        self.write('spikes/body-paper/README.md', PAPER_README)
         self.write('spikes/body-paper/src/main/resources/plugin.yml', PLUGIN_FILE)
         self.write('spikes/body-neoforge/gradle.properties', NEOFORGE_PROPERTIES)
         self.write('spikes/body-neoforge/src/main/resources/META-INF/neoforge.mods.toml', MOD_FILE)
@@ -127,6 +136,31 @@ class BuildFileTest(RepositoryTest):
     def test_a_different_paper_api_build_fails(self):
         self.edit('spikes/body-paper/build.gradle.kts', '.build.273-', '.build.274-')
         self.assert_differences('spikes/body-paper/build.gradle.kts: Paper API build 274, the declaration says 273')
+
+    def test_a_different_paper_api_channel_fails(self):
+        self.edit('spikes/body-paper/build.gradle.kts', '.build.273-stable"', '.build.273-beta"')
+        self.assert_differences('spikes/body-paper/build.gradle.kts: Paper API channel beta, the declaration says stable')
+
+    def test_a_paper_version_other_than_the_minecraft_version_fails(self):
+        """The declaration, the mod file and the README all say Minecraft 26.4; only Paper's 26.3 is left."""
+        declared = declaration()
+        declared['minecraft'] = '26.4'
+        self.declare(declared)
+        self.edit('spikes/body-neoforge/src/main/resources/META-INF/neoforge.mods.toml', '"[26.3,26.4)"',
+                  '"[26.4,26.5)"')
+        self.edit('README.md', '| Minecraft: Java Edition | 26.3 |', '| Minecraft: Java Edition | 26.4 |')
+        self.assert_differences('verified-versions.json: paper.version 26.3, the declaration says minecraft 26.4')
+
+    def test_a_different_server_jar_fails_in_either_place(self):
+        for name in ('spikes/body-paper/build.gradle.kts', 'spikes/body-paper/README.md'):
+            with self.subTest(name=name):
+                text = (self.root / name).read_text(encoding='utf-8')
+                self.edit(name, 'paper-26.3-273.jar', 'paper-26.3-274.jar')
+                result = self.run_script()
+                self.write(name, text)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertEqual(result.stdout.splitlines(),
+                                 [f'{name}: server jar paper-26.3-274.jar, the declaration says paper-26.3-273.jar'])
 
     def test_a_different_plugin_api_version_fails(self):
         self.edit('spikes/body-paper/src/main/resources/plugin.yml', "api-version: '26.3'", "api-version: '26.4'")
@@ -300,7 +334,7 @@ class ReadmeTest(RepositoryTest):
 
 class NothingToCompareTest(RepositoryTest):
     def test_each_missing_file_fails_with_status_2(self):
-        for name in ('verified-versions.json', 'spikes/body-paper/build.gradle.kts',
+        for name in ('verified-versions.json', 'spikes/body-paper/build.gradle.kts', 'spikes/body-paper/README.md',
                      'spikes/body-paper/src/main/resources/plugin.yml', 'spikes/body-neoforge/gradle.properties',
                      'spikes/body-neoforge/src/main/resources/META-INF/neoforge.mods.toml', 'README.md'):
             with self.subTest(name=name):
@@ -318,6 +352,24 @@ class NothingToCompareTest(RepositoryTest):
         self.assertEqual(result.returncode, 2)
         self.assertEqual(result.stderr.strip(),
                          'spikes/body-paper/build.gradle.kts: the paper-api coordinate found 0 times, not once')
+
+    def test_a_server_jar_not_named_once_fails_with_status_2(self):
+        for name, old, new, message in (
+                ('spikes/body-paper/build.gradle.kts', ': server/paper-26.3-273.jar.', '.',
+                 'spikes/body-paper/build.gradle.kts: the server jar in a comment found 0 times, not once'),
+                ('spikes/body-paper/build.gradle.kts', '// The version',
+                 '// Was server/paper-26.2-100.jar.\n// The version',
+                 'spikes/body-paper/build.gradle.kts: the server jar in a comment found 2 times, not once'),
+                ('spikes/body-paper/README.md', '1. Put `paper-26.3-273.jar` in `server/`', '1. Get the jar',
+                 'spikes/body-paper/README.md: the server jar in "Put `paper-....jar` in `server/`" found 0 times,'
+                 ' not once')):
+            with self.subTest(name=name, new=new):
+                text = (self.root / name).read_text(encoding='utf-8')
+                self.edit(name, old, new)
+                result = self.run_script()
+                self.write(name, text)
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stderr.strip(), message)
 
     def test_a_plugin_file_without_an_api_version_fails_with_status_2(self):
         self.edit('spikes/body-paper/src/main/resources/plugin.yml', "api-version: '26.3'\n", '')
