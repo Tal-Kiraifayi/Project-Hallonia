@@ -43,7 +43,8 @@ final class BodyCountChecks {
                 new OneBodyAfterItsAreaLoadsAgain(Scene.HURT_BEFORE_ITS_AREA_UNLOADS),
                 new OneBodyAfterItDiesAsItsAreaUnloads(),
                 new ComeKeepsItsHealth(),
-                new ReturnAfterDeathAtFullHealth());
+                new ReturnAfterDeathAtFullHealth(),
+                new StrangerOnTheFloorStays());
     }
 
     /** How the area is unloaded, and how long it stays so. */
@@ -556,6 +557,98 @@ final class BodyCountChecks {
                     + " health %.1f; killed at tick %d; returned at tick %d with health %.1f; log: %s", wentAt, wentHealth,
                     floor.detail(), backAt, back, killedAt, returnedAt, returned, log());
             return finish(verdict(wentHealth < FULL_HEALTH && back == wentHealth && returned == FULL_HEALTH, detail));
+        }
+
+        private Outcome finish(Outcome outcome) {
+            companion.remove();
+            area.clear();
+            return outcome;
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return finish(Outcome.fail("timed out; its floor " + floor.detail() + "; log: " + log()));
+        }
+    }
+    /**
+     * A second mannequin named Ranger, a bare body the check made that belongs to no companion, stands on the held floor
+     * 3 blocks from the companion's post. The companion follows its owner there; on tick 20 its owner goes 200 blocks off
+     * and the check lets the area go; 220 ticks after its body went the owner walks back and the area is held again. Once
+     * the floor is full and 30 ticks after its next body is made, the stranger is still there and valid, the companion
+     * has one body, and the floor counts 2: the companion takes out only the body it had, never another by its name or
+     * by where it stands.
+     */
+    private static final class StrangerOnTheFloorStays extends ScriptedCompanionCheck {
+        private static final double STRANGER_DZ = 3.0;
+        private HeldArea area;
+        private FloorCount floor;
+        private Location place;
+        private Location away;
+        private Mannequin stranger;
+        private int wentAt = -1;
+        private int newBodyAt = -1;
+
+        @Override
+        public String id() {
+            return "demo_stranger_named_ranger_on_its_floor_stays";
+        }
+
+        @Override
+        public String claim() {
+            return "Another mannequin named Ranger standing on its area's floor, the demo companion's area unloaded and loaded"
+                    + " again leaves that mannequin there and valid, and the companion with one body: 2 on the floor";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return LET_GO_AT + UNLOAD_WITHIN + ELEVEN_SECONDS + FloorCount.FULL_WITHIN + WATCH_AFTER_BACK + 20;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            area = HeldArea.besideArena(arena);
+            floor = new FloorCount(area);
+            place = area.place();
+            away = arena.at(200, 0, 90.0F);
+            stranger = arena.track(DemoCompanion.bareBody(place.clone().add(0.0, 0.0, STRANGER_DZ),
+                    Skins.builtIn(Skins.DEFAULT_BUILT_IN)));
+            startCompanion(place);
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            floor.watch(tick);
+            if (tick == LET_GO_AT) {
+                owner.moveTo(away);
+                area.letGo();
+            }
+            if (wentAt < 0 && fresh.stream().anyMatch(line -> line.startsWith(UNLOADED))) {
+                wentAt = tick;
+            }
+            if (wentAt < 0) {
+                return tick > LET_GO_AT + UNLOAD_WITHIN
+                        ? finish(Outcome.fail("its body never went with its chunk; log: " + log())) : null;
+            }
+            if (tick == wentAt + ELEVEN_SECONDS) {
+                owner.moveTo(place);
+                floor.holdAgain(tick);
+            }
+            if (tick > wentAt + ELEVEN_SECONDS && newBodyAt < 0 && fresh.contains("body spawned")) {
+                newBodyAt = tick;
+            }
+            if (newBodyAt < 0 || tick < newBodyAt + WATCH_AFTER_BACK) {
+                return null;
+            }
+            if (!floor.isFull()) {
+                return floor.gaveUp(tick) ? finish(Outcome.fail("its floor " + floor.detail() + "; log: " + log())) : null;
+            }
+            List<Mannequin> found = floor.mannequins();
+            boolean strangerStays = stranger.isValid() && found.contains(stranger);
+            boolean oneOwnBody = found.stream().filter(companion::hasBody).count() == 1;
+            String detail = Checks.fmt("let go at tick %d; its body went with the chunk at tick %d; its floor %s; new body at tick"
+                            + " %d; the stranger valid %b, on the floor %b; on the floor at tick %d: %s; log: %s", LET_GO_AT, wentAt,
+                    floor.detail(), newBodyAt, stranger.isValid(), found.contains(stranger), tick, bodiesFound(found), log());
+            return finish(verdict(strangerStays && oneOwnBody && found.size() == 2, detail));
         }
 
         private Outcome finish(Outcome outcome) {
