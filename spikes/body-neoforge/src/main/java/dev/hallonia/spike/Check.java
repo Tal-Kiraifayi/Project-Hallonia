@@ -1,5 +1,7 @@
 package dev.hallonia.spike;
 
+import net.minecraft.world.entity.Entity;
+
 /** One claim about the companion body, proven or disproven inside its own arena. */
 interface Check {
     String id();
@@ -10,6 +12,13 @@ interface Check {
     int timeoutTicks();
 
     void start(Arena arena);
+
+    /**
+     * Called for every entity that joins the level while the check runs, in the middle of a server tick and so before
+     * that tick's {@link #tick}: a check can see a projectile as it is launched. Most checks ignore it.
+     */
+    default void entityJoined(Entity entity) {
+    }
 
     /** Called once per server tick after {@link #start}. Returns an outcome to finish, or null to keep going. */
     Outcome tick(Arena arena, int tick);

@@ -3,7 +3,9 @@ package dev.hallonia.spike;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -16,9 +18,11 @@ import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.sensing.SensorType;
 import net.minecraft.world.entity.decoration.Mannequin;
+import net.minecraft.world.entity.monster.Vex;
 import net.minecraft.world.entity.monster.hoglin.Hoglin;
 import net.minecraft.world.entity.monster.piglin.Piglin;
 import net.minecraft.world.entity.monster.warden.Warden;
+import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.component.SwingAnimation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -177,10 +181,29 @@ final class Checks {
     }
 
     /**
+     * A mob with the added target goal attacks the mannequin. For a mob that hits in melee the attack is the damage. A
+     * mob that shoots or throws attacks when it launches its projectile at its target, and a vex when it charges at its
+     * target; whether that lands is the game's aim, so the attack itself passes, as does damage, whichever comes first.
+     * After an attack the check watches for damage until its limit, tick 400, and says whether and when damage came.
+     * This is the judge of the Paper spike's TargetingChecks.HuntGoal. Paper watches until tick 400 or 100 ticks after
+     * the attack, whichever is later, but no later than the check's limit; every limit here is 400, so the watch ends at
+     * tick 400.
+     *
      * @platform.neoforge mob-targeting: Add the game's own NearestAttackableTargetGoal for Mannequin to the mob's
      *     public targetSelector; no goal of our own is needed. Tested on 26.1.2 for 14 mob types.
+     * @platform.neoforge attack-seen: EntityJoinLevelEvent, which Level#addFreshEntity fires, for a projectile whose
+     *     owner is the mob, while the mob's target is the mannequin; the game's Vex#isCharging for a vex's charge.
+     *     Tested on 26.3.
      */
     private static final class TargetGoal implements Check {
+        /** The mobs whose attack is a projectile, launched at their target, as in the Paper spike. */
+        private static final Set<EntityType<?>> SHOOTERS =
+                Set.of(EntityTypes.SKELETON, EntityTypes.PILLAGER, EntityTypes.BLAZE, EntityTypes.WITCH);
+        /** Vex.VexRandomMoveGoal's reach round its origin: nextInt(15) - 7 in x and z, nextInt(11) - 5 in y. */
+        private static final int VEX_PICK_XZ = 7;
+        private static final int VEX_PICK_Y = 5;
+        /** The mannequin stands in the block over the floor, the vex's bound origin. */
+        private static final int MANNEQUIN_DY = 1;
         private final String id;
         private final EntityType<? extends Mob> type;
         private final int distance;
@@ -188,6 +211,10 @@ final class Checks {
         private Mannequin mannequin;
         private Mob mob;
         private int acquiredAt = -1;
+        /** The mob's first projectile launched at the mannequin, seen as it joined the level and not yet judged. */
+        private Optional<String> launch = Optional.empty();
+        private int firstAttackAt = -1;
+        private String firstAttack;
 
         TargetGoal(String id, EntityType<? extends Mob> type, int distance, net.minecraft.world.item.Item weapon) {
             this.id = id;
@@ -217,12 +244,83 @@ final class Checks {
                 // Vanilla rule: by day a drowned only attacks targets that are in water, players included.
                 flood(arena);
             }
+            if (type == EntityTypes.SILVERFISH) {
+                smoothStoneFloor(arena);
+            }
             mannequin = arena.mannequin(0, 0, Arena.FACING_PLUS_X);
             mob = arena.mob(type, distance, 0);
             if (weapon != null) {
                 mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(weapon));
             }
+            if (mob instanceof Vex vex) {
+                closeRoomRoundMannequin(arena, vex);
+            }
             mob.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(mob, Mannequin.class, true));
+        }
+
+        /**
+         * The silverfish's scene: a floor of smooth stone. With no target, the game's
+         * Silverfish.SilverfishMergeWithStoneGoal may turn a neighbouring host block into its infested form and remove
+         * the silverfish. The host blocks are the keys of InfestedBlock's map, which the InfestedBlock constructor fills
+         * as Blocks builds the infested blocks: stone, cobblestone, stone bricks, mossy, cracked and chiseled stone
+         * bricks, and deepslate. Smooth stone is not one of them. On the arena's stone floor the silverfish went into the
+         * floor before the added goal gave it a target in 3 runs of 34 ("never targeted"). The floor is the only host
+         * block it can reach: the roof is 4 blocks up and the arena has no walls.
+         */
+        private static void smoothStoneFloor(Arena arena) {
+            for (int dx = -15; dx <= 15; dx++) {
+                for (int dz = -6; dz <= 6; dz++) {
+                    arena.block(dx, 0, dz, Blocks.SMOOTH_STONE.defaultBlockState());
+                }
+            }
+        }
+
+        /**
+         * The vex's scene: bound to the mannequin's block, as an evoker binds each vex it summons
+         * (Evoker.EvokerSummonSpellGoal calls Vex.setBoundOrigin), in a room closed round the mannequin. From the game's
+         * Vex class:
+         * <ul>
+         *   <li>Vex.VexRandomMoveGoal picks a point up to 7 blocks from the bound origin in x and z and up to 5 in y. With
+         *       no bound origin it uses the vex's own block, so each pick can carry it further away; bound, every pick
+         *       is round the mannequin.
+         *   <li>It takes any pick where Level#isEmptyBlock is true: under the floor, over the roof and past the open
+         *       sides as readily as in the room. So every block in that reach that is not the room is made solid, and
+         *       every pick it takes is in the room.
+         *   <li>Vex#tick sets noPhysics, so the vex flies through blocks: solid blocks stop a pick, not a flight. The
+         *       room is a box, so a straight flight from one point in it to another stays in it.
+         *   <li>Vex.VexChargeAttackGoal starts only with the move control free (!hasWanted()), and the added target goal
+         *       takes and keeps the mannequin only while in sight. In the closed room the vex is always in sight.
+         * </ul>
+         * In 12 runs in the open room the vex left through the floor or the roof in 6 and never charged.
+         */
+        private void closeRoomRoundMannequin(Arena arena, Vex vex) {
+            for (int dx = -VEX_PICK_XZ; dx <= VEX_PICK_XZ; dx++) {
+                for (int dz = -VEX_PICK_XZ; dz <= VEX_PICK_XZ; dz++) {
+                    for (int dy = MANNEQUIN_DY - VEX_PICK_Y; dy <= MANNEQUIN_DY + VEX_PICK_Y; dy++) {
+                        if (!isInRoom(dy, dz)) {
+                            arena.block(dx, dy, dz, Blocks.STONE.defaultBlockState());
+                        }
+                    }
+                }
+            }
+            vex.setBoundOrigin(mannequin.blockPosition());
+        }
+
+        /**
+         * The arena's room: air from the block over the floor to the block under the roof, 13 blocks across. Its length,
+         * 31 blocks, is more than the vex's reach of 7 either way, so only the long sides are open to a pick.
+         */
+        private static boolean isInRoom(int dy, int dz) {
+            return dy >= 1 && dy <= 4 && Math.abs(dz) <= 6;
+        }
+
+        /** Called as each entity joins the level, before this tick's {@link #tick}. */
+        @Override
+        public void entityJoined(Entity entity) {
+            if (launch.isEmpty() && SHOOTERS.contains(type) && entity instanceof Projectile projectile
+                    && projectile.getOwner() == mob && mob.getTarget() == mannequin) {
+                launch = Optional.of(EntityType.getKey(entity.getType()).getPath() + " launched at it");
+            }
         }
 
         @Override
@@ -230,15 +328,45 @@ final class Checks {
             if (acquiredAt < 0 && mob.getTarget() == mannequin) {
                 acquiredAt = tick;
             }
+            if (firstAttackAt < 0) {
+                attackSeen().ifPresent(how -> {
+                    firstAttackAt = tick;
+                    firstAttack = how;
+                });
+            }
             if (isHurt(mannequin)) {
-                return Outcome.pass(fmt("targeted at tick %d, first damage at tick %d, mannequin health %.1f",
-                        acquiredAt, tick, mannequin.getHealth()));
+                if (firstAttackAt < 0) {
+                    return Outcome.pass(fmt("targeted at tick %d, first damage at tick %d, mannequin health %.1f",
+                            acquiredAt, tick, mannequin.getHealth()));
+                }
+                return Outcome.pass(fmt("targeted at tick %d, first attack at tick %d (%s), first damage at tick %d, "
+                        + "mannequin health %.1f", acquiredAt, firstAttackAt, firstAttack, tick, mannequin.getHealth()));
             }
             return null;
         }
 
+        /**
+         * The attack, if the mob has made one at the mannequin: a projectile launched since the last tick, or a vex's
+         * charge. Vex.VexChargeAttackGoal sets the charging flag as it starts and clears it when it hits or stops, both
+         * in a later tick, since a charge starts only more than 2 blocks away; so a charge is seen at the end of the
+         * tick it starts in.
+         */
+        private Optional<String> attackSeen() {
+            if (launch.isPresent()) {
+                return launch;
+            }
+            if (mob instanceof Vex vex && vex.isCharging() && vex.getTarget() == mannequin) {
+                return Optional.of("charged at it");
+            }
+            return Optional.empty();
+        }
+
         @Override
         public Outcome onTimeout(Arena arena) {
+            if (firstAttackAt >= 0) {
+                return Outcome.pass(fmt("targeted at tick %d, first attack at tick %d (%s), no damage by tick %d: "
+                        + "every attack missed", acquiredAt, firstAttackAt, firstAttack, timeoutTicks()));
+            }
             return Outcome.fail(acquiredAt < 0 ? "never targeted" : "targeted at tick " + acquiredAt + " but no damage");
         }
     }

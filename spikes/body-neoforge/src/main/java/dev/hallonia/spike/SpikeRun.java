@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.Difficulty;
+import net.minecraft.world.entity.Entity;
 import org.slf4j.Logger;
 
 /** Runs every check at once, each in its own arena, then writes the results and stops the server. */
@@ -49,6 +50,14 @@ final class SpikeRun {
         if (slots.stream().allMatch(Slot::isDone)) {
             finish();
         }
+    }
+
+    /** Passes an entity that joined the level to every check still running, from the first tick after they start. */
+    void entityJoined(Entity entity) {
+        if (serverTick <= SETTLE_TICKS || finished) {
+            return;
+        }
+        slots.forEach(slot -> slot.entityJoined(entity));
     }
 
     private void finish() {
@@ -94,6 +103,18 @@ final class SpikeRun {
                 check.start(arena);
             } catch (RuntimeException | Error e) {
                 outcome = Check.Outcome.fail("start threw " + e);
+                crashed = true;
+            }
+        }
+
+        void entityJoined(Entity entity) {
+            if (isDone()) {
+                return;
+            }
+            try {
+                check.entityJoined(entity);
+            } catch (RuntimeException | Error e) {
+                outcome = Check.Outcome.fail("entityJoined threw " + e);
                 crashed = true;
             }
         }
