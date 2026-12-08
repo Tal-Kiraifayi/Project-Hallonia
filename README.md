@@ -39,6 +39,23 @@ CI (`.github/workflows/checks.yml`) runs the build, the unit tests and the scrip
 
 A pre-commit hook scans your staged changes for secrets before each commit. Turn it on for your clone with `git config core.hooksPath .githooks`. It needs [gitleaks installed](https://github.com/gitleaks/gitleaks#installing); without it, the hook refuses every commit. The CI check is the control and the hook is the early warning: the hook can be skipped, and the CI check cannot.
 
+## Verified versions
+
+`main` builds against the versions declared in [`verified-versions.json`](verified-versions.json), at the repository's root, which also records what each platform's status rests on.
+
+| What | Version | Status |
+|---|---|---|
+| Minecraft: Java Edition | 26.3 | the version both platforms build against |
+| Paper | 26.3, build 273, stable | verified |
+| NeoForge | 26.3.0.119 | built, not verified |
+
+A version is declared verified for `main` only when the full checks read "AS EXPECTED" on it in five runs of five, a played case passed on it, and the owner has given the go. The go is the owner's go for the merge of the change that sets or changes the declaration.
+
+- **Paper, verified:** the full runs and the played cases it rests on are named in the file.
+- **NeoForge, built, not verified:** CI builds it and its headless checks have been run since its code last changed, but it has neither the runs nor the played case that "verified" asks for; the file names the run it has.
+
+CI runs `spikes/verified_versions.py`, which fails when the build files, the Paper spike's server jar or this table differ from the declaration.
+
 ## Documents
 
 - [CLAUDE.md](CLAUDE.md): working rules for the repository
