@@ -4,12 +4,9 @@
 # EITHER: a check known to fail now and then. Both results are accepted.
 # OPTIONAL: a check that only runs when asked for. It is not counted in the total; when it runs it must pass.
 # Every check not listed here must pass. A result of ERROR, which is a check that threw, is never accepted.
-total	227
+total	228
 hoglin_set_target_only	FAIL	A hoglin picks its target through its brain; the public API has no route (finding in the README)
 breeze_set_target_only	FAIL	A breeze attacks players only in the game's own code
 creaking_set_target_only	FAIL	A creaking attacks players only in the game's own code
 shield_alone_blocks	FAIL	A raised shield does not block for a mannequin by itself; ShieldRule does the blocking
-demo_one_body_after_its_area_loads_again	FAIL	A second body: the one that went stays in its chunk, kept loaded below full, and is back beside the new one when the chunk is held again
-demo_one_body_after_its_area_loads_again_within_seven_seconds	FAIL	A second body: the one that went stays in its chunk, kept loaded below full, and is back beside the new one when the chunk is held again
-demo_one_body_after_its_area_unloads_as_its_first_body_is_made	FAIL	A second body: the one that went stays in its chunk, kept loaded below full, and is back beside the new one when the chunk is held again
 smelt_45_spruce_logs	OPTIONAL	Takes seven and a half minutes; asked for with -Plong

@@ -286,7 +286,7 @@ final class DemoCompanion {
         }
         if (body == null) {
             stoodWhenUnloaded = null;
-            spawnBodyAt(place);
+            makeBody(place);
             return true;
         }
         return moveTo(place);
@@ -297,7 +297,7 @@ final class DemoCompanion {
         work.forgetAll(worker);
         if (body != null) {
             sleep.wake(body);
-            body.remove();
+            takeOutOfTheWorld(body);
         }
     }
 
@@ -437,12 +437,19 @@ final class DemoCompanion {
     }
 
     /**
-     * True if the body is gone from the world without being killed: a body is never saved with the world, so when
-     * the chunk it stands in is unloaded (no player near), it goes with it.
+     * True if the body has gone with its chunk without being killed: no player is near enough to keep that chunk full.
+     * A chunk that drops below full keeps the body in the world, not valid and not ticking, and makes it valid again
+     * when it is full again; only a chunk unloaded outright takes the body out of the world, and a body is never saved
+     * with the world. So a body found here is still in the world, and {@link #lostWithItsChunk} takes it out.
      *
-     * @platform.paper unloaded-body: Entity#isValid is false and its health above 0 once a body not saved with the
-     *     world (setPersistent(false)) is unloaded with its chunk. Tested headless with Entity#remove standing in.
-     * @platform.neoforge unloaded-body: Entity.isRemoved() with getRemovalReason() UNLOADED_TO_CHUNK. Not built.
+     * @platform.paper unloaded-body: Entity#isValid is false and its health above 0 once its chunk drops below full
+     *     (Moonrise EntityLookup#entityStatusChange calls ServerLevel.EntityCallbacks#onTrackingEnd, which clears
+     *     Entity.valid); the body stays in the chunk's ChunkEntitySlices until the chunk is unloaded outright, and
+     *     onTrackingStart makes it valid again if the chunk is full first. Tested headless with a real unload by chunk
+     *     ticket, the chunk left below full and the chunk unloaded outright, and with Entity#remove.
+     * @platform.neoforge unloaded-body: Below full, PersistentEntitySectionManager#updateChunkStatus stops tracking the
+     *     body (ServerLevel#getEntity(UUID) no longer finds it) and keeps it in its section; only a chunk unloaded
+     *     outright removes it, with getRemovalReason() UNLOADED_TO_CHUNK. Read in the 26.1.2 source. Not built.
      */
     private static boolean wasUnloaded(Mannequin body) {
         return !body.isValid() && body.getHealth() > 0.0;
@@ -453,6 +460,9 @@ final class DemoCompanion {
      * If it was following an owner now out of its reach, its owner is told once that it cannot keep up, and where it
      * waits: its steering may have had no tick to say so, and no body comes to say it while the chunk stays unloaded.
      * That it is too far away is told later, if at all ({@link #tellIfTooFarAway}). Nothing is said when it reappears.
+     * The body is taken out of the world before it is let go: left in a chunk kept below full, it would be valid again
+     * when that chunk is full, beside the next body ({@link #wasUnloaded}). Nobody sees it go: a chunk below full is not
+     * sent to a player.
      */
     private void lostWithItsChunk() {
         stoodWhenUnloaded = body.getLocation();
@@ -463,6 +473,7 @@ final class DemoCompanion {
         }
         meal.interrupt(body);
         work.pause(worker);
+        takeOutOfTheWorld(body);
         body = null;
         arrival.aimWhereItStood(stoodWhenUnloaded);
     }
@@ -487,11 +498,19 @@ final class DemoCompanion {
             return false;
         }
         stoodWhenUnloaded = null;
-        spawnBodyAt(place);
+        makeBody(place);
         return true;
     }
 
-    private void spawnBodyAt(Location place) {
+    /**
+     * The one way the companion gets a body: any body it had before is taken out of the world first, so it never has two.
+     * The new body starts at full health, the mannequin's own 20, whatever health the body before it had when it went;
+     * its hunger is the companion's and carries over.
+     */
+    private void makeBody(Location place) {
+        if (body != null) {
+            takeOutOfTheWorld(body);
+        }
         body = CompanionBody.spawn(place, skin);
         pack.dress(body);
         steering = new FollowSteering(body, hunger::canSprint);
@@ -500,6 +519,18 @@ final class DemoCompanion {
         fight.forgetOpponent();
         healthWatch.watch(body);
         say("body spawned");
+    }
+
+    /**
+     * Takes a body out of the world, wherever it is: in a full chunk, or in one below full where it is not valid. A body
+     * the game has already taken out stays as it was, as a removal keeps its first reason.
+     *
+     * @platform.paper body-removal: Entity#remove discards the body (Entity#discard, reason DISCARDED), in a chunk below
+     *     full too; Entity#setRemoved keeps the first removal reason. Tested headless.
+     * @platform.neoforge body-removal: Entity.discard() does the same in the 26.1.2 source. Not built.
+     */
+    private static void takeOutOfTheWorld(Mannequin body) {
+        body.remove();
     }
 
     /** A bare companion body, as {@link CompanionBody#spawn} makes it. The checks build their own bodies with it. */

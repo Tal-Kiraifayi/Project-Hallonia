@@ -9,6 +9,7 @@ import org.bukkit.entity.Pose;
 /** Ticks one demo companion beside a stand-in owner, and hands each check what the companion reported. */
 abstract class ScriptedCompanionCheck implements Check {
     static final double OWNER_DX = -6.0;
+    private static final double BODY_COUNT_REACH = 8.0;
     final List<String> said = new ArrayList<>();
     StandInOwner owner;
     DemoCompanion companion;
@@ -65,6 +66,29 @@ abstract class ScriptedCompanionCheck implements Check {
 
     String log() {
         return String.join(" / ", said);
+    }
+
+    /**
+     * Every mannequin within 8 blocks of a place, in a chunk that is full: the floor of a {@link HeldArea}, 9 blocks
+     * square, or the ground around its owner.
+     */
+    static List<Mannequin> mannequinsNear(Location at) {
+        return List.copyOf(at.getWorld().getNearbyEntitiesByType(Mannequin.class, at, BODY_COUNT_REACH));
+    }
+
+    /** True if the mannequins found are exactly one: the companion's own body. */
+    boolean isOnlyItsBody(List<Mannequin> found) {
+        return found.size() == 1 && companion.hasBody(found.getFirst());
+    }
+
+    /** The mannequins found, for a check's detail: how many, and for each whether it is the companion's body. */
+    String bodiesFound(List<Mannequin> found) {
+        List<String> each = new ArrayList<>();
+        for (Mannequin mannequin : found) {
+            each.add(Checks.fmt("%s, named %s, lived %d ticks", companion.hasBody(mannequin) ? "its body" : "another mannequin",
+                    mannequin.getName(), mannequin.getTicksLived()));
+        }
+        return Checks.fmt("%d mannequins [%s]", found.size(), String.join("; ", each));
     }
 
     static Outcome verdict(boolean pass, String detail) {

@@ -31,6 +31,8 @@ The death and return lines were played once on `f3df977` on 2026-12-07 on a copy
 
 Then the owner's rule of 2026-12-07 (the loop contract, W3): "Ranger is too far away" is told only when it has been gone with its area for 10 seconds. CMB-18 to CMB-20, new with it, were played on `17bc7c2` on a copy of the played world, the client driven by "a tester", CMB-18 again on `9ded9f9` at about 15 blocks, and CMB-20 again on `6e2bb03` with an unload of 3 seconds; MOV-16 changed with it.
 
+Then a fix with server checks, none seen by a person: a body that goes with its area is taken out of the world when the companion finds it gone, so that one body, not two, stands there when the area loads again (SES-09, new).
+
 | Result | Cases |
 |---|---|
 | Pass | 25 |
@@ -38,9 +40,9 @@ Then the owner's rule of 2026-12-07 (the loop contract, W3): "Ranger is too far 
 | Fail, open | 0 |
 | Fixed, needs retest | 6 |
 | Known gap | 1 |
-| Not run | 48 |
+| Not run | 49 |
 | Retired | 5 |
-| **Total** | **95** |
+| **Total** | **96** |
 
 ## How to keep this file
 
@@ -95,6 +97,7 @@ Screenshots show the tester's player name, so they stay on the tester's machine 
 | SES-06 | A fresh companion without rejoining | Put things in its pack, set it an errand, then `/companion fresh` | A chat line says Ranger is as new and that what was in its pack is gone. It stands beside you with its starting kit, 8 bread and nothing else, following |  | Pass | `cb52a1a` | Session D, on the played world: the reply as expected, the server log has `made fresh`, and its pack went from bread, birch logs, wheat and seeds to the bread alone (two stills). Run twice in one login. New in `d7a187d`. Backed by `demo_fresh`. A test command, operators only. Since `2e4e60b` it also forgets any jobs set aside on its backlog (the log has `backlog cleared: N waiting`); not yet seen by a person. |
 | SES-07 | It waits where it stood | Put Ranger on hold (`/companion hold`) and walk 25 blocks or more away from it, still connected. Leave the server there and join again | Ranger appears where it stood when you left, not beside you, and walks to you | | Pass | `99941b4` | Session I, 2026-12-06, on the played world, by play, after the last fixes: on hold it stayed where it was while its owner stood 26 blocks off (position read); after its owner logged out there and in again it was 5 blocks from them and coming at 6 seconds, and stopped 2.7 blocks off. Before: Steps rewritten to the order session H used: a player who has left cannot walk, so the distance is made before leaving. Session H, 2026-12-06, on the played world, by play: left on hold, where it stayed (its position read twice while its owner stood 26 blocks off); its owner logged out there and in again. Six seconds later it was 5 blocks from them and coming, and it stopped 2.7 blocks off. Where it stood in the first second was not read. Before: Session G, 2026-12-05 to 06, on the played world, by play: left on hold, its owner logged out 26 blocks away and in again: it was not beside them. Two seconds later it stood 8 blocks from where it had been, against a fence, and said it could find no way (issue 10). Where it stood in the first second was not read. Before: New in this change. Backed by `demo_join_where_it_stood`, and `demo_join_where_it_stood_unloaded_as_its_owner_left` for a body whose chunk unloads just as you leave. Nothing is kept across a server restart. |
 | SES-08 | Leaving while it is dead | With a bed slept in, made by playing, and Ranger far from it: let a mob kill Ranger (switch off peaceful with `/companion mob`), or kill it yourself. Leave the server within 5 seconds, before it comes back. Join again | Ranger appears at your bed, not where it stood before it died. With no bed set: at the world's spawn | | Not run | | New in this change: until then it appeared where it stood when you last left with it alive. Backed by `demo_join_at_bed_after_leaving_while_dead`, and since 2026-12-07 by `demo_owner_leaves_in_its_return_finds_it_at_home_alive`, which also sees it alive there. |
+| SES-09 | One body after its area unloads and loads again | On a test server running a copy of a played world, a tester who has slept once in their own bed (made by playing) stands in survival. After each step, count the mannequins named Ranger: `/execute if entity @e[type=minecraft:mannequin,name=Ranger]` (a query by command; the chat answers "Test passed, count: N"). 1. Join the server, wait 20 seconds, count. 2. With Ranger following, walk 250 blocks away (made by playing, or `/spreadplayers` to a place 250 blocks off, conjured), wait 20 seconds, come back to where it waits, wait 20 seconds, count. 3. Near your bed, let Ranger die and die yourself: `/kill @e[type=minecraft:mannequin,name=Ranger,limit=1]`, then `/kill @s` (both conjured); respawn at once, wait 20 seconds, count | After each step the count is 1. Ranger waits and reappears where it stood as before; when you go 250 blocks off you are told that it cannot keep up and, about 10 seconds after its area unloads, that it is too far away; nothing when it reappears. The server log may show "unloaded with its chunk" | B-01 | Not run | | New in this change: a body left in a chunk loaded below full stayed in the world and was back beside the next body when that chunk was full again; seen in play as 2 and 3 mannequins named Ranger (CMB-20). Now the body that went with its chunk is taken out of the world when the companion finds it gone. Server side: `demo_one_body_after_its_area_loads_again`, `demo_one_body_after_its_area_loads_again_within_seven_seconds`, `demo_one_body_after_its_area_unloads_as_its_first_body_is_made`, `demo_one_body_after_its_area_unloads_far_from_every_held_chunk` |
 
 ### Appearance
 

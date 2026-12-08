@@ -4,6 +4,7 @@ import dev.hallonia.spike.core.TimeAway;
 import java.util.ArrayList;
 import java.util.List;
 import org.bukkit.Location;
+import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Zombie;
 
 /**
@@ -356,7 +357,8 @@ final class DeathAndReturnChecks {
      * line came on the tick its body went). Then, 220
      * ticks after its body went, its owner walks back and the chunk is held again: it reappears where it stood, and
      * nothing is said. With two unloads, 20 ticks after it reappears its owner goes and the chunk is let go again, and
-     * the same two lines come again, once: once each time. Each line is judged with the tick it came on.
+     * the same two lines come again, once: once each time. Each line is judged with the tick it came on. At the end the
+     * mannequins on its floor are counted: exactly one, its own.
      */
     private static final class AreaUnloadedTellsTooFarAway extends ScriptedCompanionCheck {
         private static final int GONE_AT = 20;
@@ -445,10 +447,11 @@ final class DeathAndReturnChecks {
                 expected.add(Checks.fmt("tick %d: Ranger cannot keep up with you. It waits at %s.", went, waitedAt().get(each)));
                 expected.add(Checks.fmt("tick %d: Ranger is too far away", went + TimeAway.TOO_FAR_AWAY_TICKS));
             }
-            String detail = Checks.fmt("bodies gone with the chunk at ticks %s; owner told: %s; log: %s", unloadedAt, heard.lines(),
-                    log());
+            List<Mannequin> onTheFloor = mannequinsNear(place);
+            String detail = Checks.fmt("bodies gone with the chunk at ticks %s; owner told: %s; on the floor at the end: %s; log: %s",
+                    unloadedAt, heard.lines(), bodiesFound(onTheFloor), log());
             boolean counted = timesSaid("unloaded with its chunk") == unloads && timesSaid("body spawned") == unloads + 1;
-            return finish(verdict(counted && heard.lines().equals(expected), detail));
+            return finish(verdict(counted && heard.lines().equals(expected) && isOnlyItsBody(onTheFloor), detail));
         }
 
         /** Where the log says it waited each time its body went with the chunk, as whole blocks: "x y z". */
@@ -477,7 +480,7 @@ final class DeathAndReturnChecks {
      * is fetched, as {@code come} fetches a body that has gone with its chunk: put beside its owner, alive. Its owner
      * hears nothing, watched for 10 seconds and more: not that it is dead, and, back before 10 seconds gone, not that it is
      * too far away (the owner, 2026-12-07: told only once it has been gone 10 seconds; the loop contract, W3; until then
-     * that line came at once).
+     * that line came at once). At the end its area is held again and the bodies counted ({@link BodiesAtTheEnd}).
      */
     private static final class ComeAsItsChunkUnloads extends ScriptedCompanionCheck {
         private static final int HOLD_AT = 5;
@@ -485,9 +488,12 @@ final class DeathAndReturnChecks {
         private static final int UNLOAD_WITHIN = 200;
         private static final int WATCH_AFTER = TimeAway.TOO_FAR_AWAY_TICKS + 10;
         private HeldArea area;
+        private BodiesAtTheEnd bodies;
         private int calledAt = -1;
         private boolean brought;
         private boolean bodyGoneWhenCalled;
+        private String watched;
+        private boolean watchedRight;
 
         @Override
         public String id() {
@@ -502,13 +508,14 @@ final class DeathAndReturnChecks {
 
         @Override
         public int timeoutTicks() {
-            return GONE_AT + UNLOAD_WITHIN + WATCH_AFTER + 10;
+            return GONE_AT + UNLOAD_WITHIN + WATCH_AFTER + BodiesAtTheEnd.COUNT_AFTER + 10;
         }
 
         @Override
         public void start(Arena arena) {
             area = HeldArea.besideArena(arena);
             startCompanion(area.place());
+            bodies = new BodiesAtTheEnd(this, area);
         }
 
         @Override
@@ -537,13 +544,20 @@ final class DeathAndReturnChecks {
             if (tick < calledAt + WATCH_AFTER) {
                 return null;
             }
-            boolean alive = body() != null && body().isValid() && !body().isDead();
-            double fromOwner = alive ? FollowSteering.horizontalDistance(body().getLocation(), owner.location()) : -1.0;
-            String detail = Checks.fmt("let go at tick %d; called at tick %d, its body gone from the world: %b; brought: %b; alive"
-                            + " %.2f blocks from its owner: %b; owner told: %s; log: %s", GONE_AT, calledAt, bodyGoneWhenCalled, brought,
-                    fromOwner, alive, owner.told(), log());
-            return finish(verdict(bodyGoneWhenCalled && brought && alive && fromOwner <= 3.0 && owner.told().equals(List.of()),
-                    detail));
+            if (tick == calledAt + WATCH_AFTER) {
+                boolean alive = body() != null && body().isValid() && !body().isDead();
+                double fromOwner = alive ? FollowSteering.horizontalDistance(body().getLocation(), owner.location()) : -1.0;
+                watched = Checks.fmt("let go at tick %d; called at tick %d, its body gone from the world: %b; brought: %b; alive"
+                        + " %.2f blocks from its owner: %b; owner told: %s", GONE_AT, calledAt, bodyGoneWhenCalled, brought, fromOwner,
+                        alive, owner.told());
+                watchedRight = bodyGoneWhenCalled && brought && alive && fromOwner <= 3.0 && owner.told().equals(List.of());
+                bodies.holdItsAreaAgain(tick);
+                return null;
+            }
+            if (!bodies.counted(tick)) {
+                return null;
+            }
+            return finish(verdict(watchedRight && bodies.oneBodyBesideItsOwner(), watched + "; " + bodies.detail() + "; log: " + log()));
         }
 
         private Outcome finish(Outcome outcome) {
@@ -567,7 +581,8 @@ final class DeathAndReturnChecks {
      *   <li>Left unloaded: "Ranger is too far away" exactly 200 ticks after that, and nothing more by 240.</li>
      *   <li>Held again after 140 ticks, as the area unloaded for about 7 seconds while a tester respawned in play: its
      *       owner walks back, the chunk is held again by the check's ticket, the body reappears, and "Ranger is too far
-     *       away" is never told, watched to 260 ticks after its body went.</li>
+     *       away" is never told, watched to 260 ticks after its body went. At the end the mannequins on its floor are
+     *       counted: exactly one, its own.</li>
      * </ul>
      * Each line is judged with the tick it came on.
      */
@@ -649,9 +664,13 @@ final class DeathAndReturnChecks {
                             Checks.fmt("tick %d: Ranger is too far away", unloadedAt + TimeAway.TOO_FAR_AWAY_TICKS));
             boolean backAsExpected = heldAgain ? reappearedAt > 0 && reappearedAt < unloadedAt + TimeAway.TOO_FAR_AWAY_TICKS
                     : reappearedAt < 0;
-            String detail = Checks.fmt("body gone with the chunk at tick %d; reappeared at tick %d; owner told: %s; log: %s", unloadedAt,
-                    reappearedAt, heard.lines(), log());
-            return finish(verdict(backAsExpected && heard.lines().equals(expected), detail));
+            // Left unloaded, its floor is below full at the end, where a body is not counted: only the floor held again is.
+            List<Mannequin> onTheFloor = heldAgain ? mannequinsNear(place) : List.of();
+            String detail = Checks.fmt("body gone with the chunk at tick %d; reappeared at tick %d; owner told: %s;%s log: %s",
+                    unloadedAt, reappearedAt, heard.lines(), heldAgain ? " on the floor at the end: " + bodiesFound(onTheFloor) + ";"
+                            : "", log());
+            boolean oneBody = !heldAgain || isOnlyItsBody(onTheFloor);
+            return finish(verdict(backAsExpected && heard.lines().equals(expected) && oneBody, detail));
         }
 
         private String waitedAt() {
@@ -675,7 +694,8 @@ final class DeathAndReturnChecks {
      * {@code /companion come} typed 100 ticks after its body went with its chunk, before the 10 seconds are up: it is
      * fetched, alive beside its owner, and "Ranger is too far away" is never told for that time away, watched to 260 ticks
      * after its body went. It holds at its post on the floor of a {@link HeldArea}; on tick 20 its owner is put on the
-     * arena's floor, 80 blocks off, and the check lets the chunk go. On hold, nothing is said at the moment it goes.
+     * arena's floor, 80 blocks off, and the check lets the chunk go. On hold, nothing is said at the moment it goes. At the
+     * end its area is held again and the bodies counted ({@link BodiesAtTheEnd}).
      */
     private static final class ComeBeforeTenSeconds extends ScriptedCompanionCheck {
         private static final int HOLD_AT = 5;
@@ -685,9 +705,12 @@ final class DeathAndReturnChecks {
         private static final int VERDICT_AFTER = 260;
         private final HeardByTick heard = new HeardByTick();
         private HeldArea area;
+        private BodiesAtTheEnd bodies;
         private int unloadedAt = -1;
         private boolean brought;
         private boolean aliveBesideOwner;
+        private String watched;
+        private boolean watchedRight;
 
         @Override
         public String id() {
@@ -702,13 +725,14 @@ final class DeathAndReturnChecks {
 
         @Override
         public int timeoutTicks() {
-            return GONE_AT + UNLOAD_WITHIN + VERDICT_AFTER + 20;
+            return GONE_AT + UNLOAD_WITHIN + VERDICT_AFTER + BodiesAtTheEnd.COUNT_AFTER + 20;
         }
 
         @Override
         public void start(Arena arena) {
             area = HeldArea.besideArena(arena);
             startCompanion(area.place());
+            bodies = new BodiesAtTheEnd(this, area);
         }
 
         @Override
@@ -736,9 +760,17 @@ final class DeathAndReturnChecks {
             if (tick < unloadedAt + VERDICT_AFTER) {
                 return null;
             }
-            String detail = Checks.fmt("body gone with the chunk at tick %d; come at tick %d: brought %b, alive beside its owner %b;"
-                    + " owner told: %s; log: %s", unloadedAt, unloadedAt + COME_AFTER, brought, aliveBesideOwner, heard.lines(), log());
-            return finish(verdict(brought && aliveBesideOwner && heard.lines().equals(List.of()), detail));
+            if (tick == unloadedAt + VERDICT_AFTER) {
+                watched = Checks.fmt("body gone with the chunk at tick %d; come at tick %d: brought %b, alive beside its owner %b;"
+                        + " owner told: %s", unloadedAt, unloadedAt + COME_AFTER, brought, aliveBesideOwner, heard.lines());
+                watchedRight = brought && aliveBesideOwner && heard.lines().equals(List.of());
+                bodies.holdItsAreaAgain(tick);
+                return null;
+            }
+            if (!bodies.counted(tick)) {
+                return null;
+            }
+            return finish(verdict(watchedRight && bodies.oneBodyBesideItsOwner(), watched + "; " + bodies.detail() + "; log: " + log()));
         }
 
         private Outcome finish(Outcome outcome) {
@@ -758,7 +790,7 @@ final class DeathAndReturnChecks {
      * back. It holds at its post on the floor of a {@link HeldArea}, its owner standing there; on tick 20 the check lets
      * the chunk go. Its next body is tried where it stood every 20 ticks from the tick it found its body gone, so the
      * check holds the chunk again 190 ticks after that, and the try on the 200th tick makes the body. Nothing is said,
-     * watched to 260 ticks after its body went.
+     * watched to 260 ticks after its body went. At the end the mannequins on its floor are counted: exactly one, its own.
      */
     private static final class BackOnTheTenthSecond extends ScriptedCompanionCheck {
         private static final int HOLD_AT = 5;
@@ -818,10 +850,11 @@ final class DeathAndReturnChecks {
             if (tick < unloadedAt + VERDICT_AFTER) {
                 return null;
             }
-            String detail = Checks.fmt("body gone with the chunk at tick %d; made again at tick %d; owner told: %s; log: %s", unloadedAt,
-                    reappearedAt, heard.lines(), log());
-            return finish(verdict(reappearedAt == unloadedAt + TimeAway.TOO_FAR_AWAY_TICKS && heard.lines().equals(List.of()),
-                    detail));
+            List<Mannequin> onTheFloor = mannequinsNear(area.place());
+            String detail = Checks.fmt("body gone with the chunk at tick %d; made again at tick %d; owner told: %s; on the floor at"
+                    + " the end: %s; log: %s", unloadedAt, reappearedAt, heard.lines(), bodiesFound(onTheFloor), log());
+            return finish(verdict(reappearedAt == unloadedAt + TimeAway.TOO_FAR_AWAY_TICKS && heard.lines().equals(List.of())
+                    && isOnlyItsBody(onTheFloor), detail));
         }
 
         private Outcome finish(Outcome outcome) {
@@ -833,6 +866,51 @@ final class DeathAndReturnChecks {
         @Override
         public Outcome onTimeout(Arena arena) {
             return finish(Outcome.fail("timed out; owner told: " + heard.lines() + "; log: " + log()));
+        }
+    }
+
+    /**
+     * The bodies where a {@code come} check ends: its body was brought beside its owner, so its area's floor is held again
+     * by the check and, 5 ticks later, the mannequins are counted on that floor, none, and around its owner, one, its own.
+     * A body left in a chunk below full would be back on the floor once that chunk is full.
+     */
+    private static final class BodiesAtTheEnd {
+        static final int COUNT_AFTER = 5;
+        private final ScriptedCompanionCheck check;
+        private final HeldArea area;
+        private int countAt = -1;
+        private List<Mannequin> onTheFloor = List.of();
+        private List<Mannequin> besideItsOwner = List.of();
+
+        BodiesAtTheEnd(ScriptedCompanionCheck check, HeldArea area) {
+            this.check = check;
+            this.area = area;
+        }
+
+        void holdItsAreaAgain(int tick) {
+            area.hold();
+            countAt = tick + COUNT_AFTER;
+        }
+
+        /** Counts on the 5th tick after {@link #holdItsAreaAgain}; true from then on. */
+        boolean counted(int tick) {
+            if (countAt < 0 || tick < countAt) {
+                return false;
+            }
+            if (tick == countAt) {
+                onTheFloor = ScriptedCompanionCheck.mannequinsNear(area.place());
+                besideItsOwner = ScriptedCompanionCheck.mannequinsNear(check.owner.location());
+            }
+            return true;
+        }
+
+        boolean oneBodyBesideItsOwner() {
+            return onTheFloor.isEmpty() && check.isOnlyItsBody(besideItsOwner);
+        }
+
+        String detail() {
+            return "its area held again at the end, on its floor: " + check.bodiesFound(onTheFloor) + "; beside its owner: "
+                    + check.bodiesFound(besideItsOwner);
         }
     }
 
