@@ -3,6 +3,7 @@ package dev.hallonia.spike.core.loop;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import dev.hallonia.spike.core.loop.AskRule.Answer;
+import dev.hallonia.spike.core.loop.AskRule.Presence;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -16,30 +17,41 @@ class AskRuleTest {
 
     @Test
     void noWordsGivesTheUsageLineBeforeAnyOtherCheck() {
-        assertEquals(Answer.USAGE_LINE, AskRule.answer(NONE, false, false, false));
-        assertEquals(Answer.USAGE_LINE, AskRule.answer(NONE, true, true, true));
+        assertEquals(Answer.USAGE_LINE, AskRule.answer(NONE, Presence.NOT_ARRIVED, false, false));
+        assertEquals(Answer.USAGE_LINE, AskRule.answer(NONE, Presence.THERE, true, true));
+    }
+
+    /**
+     * A companion away, their body gone with an unloaded area: "too far away", as for the other typed words (the Epic 0
+     * design, decision 37; Proposed for ask). After no words, before every other check.
+     */
+    @Test
+    void awayGivesTooFarAwayAfterNoWordsAndBeforeEveryOtherCheck() {
+        assertEquals(Answer.USAGE_LINE, AskRule.answer(NONE, Presence.AWAY, true, true));
+        assertEquals(Answer.TOO_FAR_AWAY, AskRule.answer(WORDS, Presence.AWAY, false, false));
+        assertEquals(Answer.TOO_FAR_AWAY, AskRule.answer(WORDS, Presence.AWAY, true, true));
     }
 
     @Test
     void notArrivedGivesTheWaitingLineBeforeTheDrivenAndAttachedChecks() {
-        assertEquals(Answer.WAITING_LINE, AskRule.answer(WORDS, false, false, false));
-        assertEquals(Answer.WAITING_LINE, AskRule.answer(WORDS, false, true, true));
+        assertEquals(Answer.WAITING_LINE, AskRule.answer(WORDS, Presence.NOT_ARRIVED, false, false));
+        assertEquals(Answer.WAITING_LINE, AskRule.answer(WORDS, Presence.NOT_ARRIVED, true, true));
     }
 
     @Test
     void aCompanionNotDrivenComesBeforeNoAiAttached() {
-        assertEquals(Answer.NOT_DRIVEN, AskRule.answer(WORDS, true, false, false));
-        assertEquals(Answer.NOT_DRIVEN, AskRule.answer(WORDS, true, false, true));
+        assertEquals(Answer.NOT_DRIVEN, AskRule.answer(WORDS, Presence.THERE, false, false));
+        assertEquals(Answer.NOT_DRIVEN, AskRule.answer(WORDS, Presence.THERE, false, true));
     }
 
     @Test
     void theOneDrivenWithNoAiAttachedIsToldSo() {
-        assertEquals(Answer.NO_AI_ATTACHED, AskRule.answer(WORDS, true, true, false));
+        assertEquals(Answer.NO_AI_ATTACHED, AskRule.answer(WORDS, Presence.THERE, true, false));
     }
 
     @Test
     void onlyWhenNoCheckAppliesIsTheRequestRaised() {
-        assertEquals(Answer.RAISED, AskRule.answer(WORDS, true, true, true));
+        assertEquals(Answer.RAISED, AskRule.answer(WORDS, Presence.THERE, true, true));
     }
 
     @Test

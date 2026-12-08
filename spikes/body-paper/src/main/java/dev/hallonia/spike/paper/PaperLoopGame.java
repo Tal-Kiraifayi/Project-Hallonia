@@ -57,8 +57,8 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
     }
 
     @Override
-    public AskRule.Answer ask(UUID ownerId, String typedWords, boolean arrived) {
-        return loop.request(ownerId.toString(), typedWords, arrived);
+    public AskRule.Answer ask(UUID ownerId, String typedWords, AskRule.Presence presence) {
+        return loop.request(ownerId.toString(), typedWords, presence);
     }
 
     @Override

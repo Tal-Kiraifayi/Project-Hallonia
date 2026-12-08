@@ -12,6 +12,11 @@ public final class AskRule {
     public enum Answer {
         /** No words: the usage line (contract N9). */
         USAGE_LINE,
+        /**
+         * The typing player's companion is away, their body gone with an unloaded area: the line the other typed words
+         * get then, {@code tooFarAway} (the Epic 0 design, decision 37; Proposed for ask).
+         */
+        TOO_FAR_AWAY,
         /** The typing player's companion has not arrived: the typed command's waiting line (N9). */
         WAITING_LINE,
         /**
@@ -31,6 +36,16 @@ public final class AskRule {
         NOT_RAISED
     }
 
+    /** What the checks need to know of the companion's presence; the game answers it from its own. */
+    public enum Presence {
+        /** No body yet: there has been no ground to put one on. */
+        NOT_ARRIVED,
+        /** Their body gone with an unloaded area, the tick before their own tick has seen it go included. */
+        AWAY,
+        /** Here, or dead in the return: the request goes on to the checks after these. */
+        THERE
+    }
+
     private AskRule() {
     }
 
@@ -47,12 +62,18 @@ public final class AskRule {
         return start == end ? Optional.empty() : Optional.of(typed.substring(start, end));
     }
 
-    /** Criterion 14's order: no words, not arrived, not the one driven, no AI attached. */
-    public static Answer answer(Optional<String> words, boolean arrived, boolean driven, boolean attached) {
+    /**
+     * Criterion 14's order: no words, away (the Epic 0 design, decision 37; Proposed for ask), not arrived, not the one
+     * driven, no AI attached.
+     */
+    public static Answer answer(Optional<String> words, Presence presence, boolean driven, boolean attached) {
         if (words.isEmpty()) {
             return Answer.USAGE_LINE;
         }
-        if (!arrived) {
+        if (presence == Presence.AWAY) {
+            return Answer.TOO_FAR_AWAY;
+        }
+        if (presence == Presence.NOT_ARRIVED) {
             return Answer.WAITING_LINE;
         }
         if (!driven) {

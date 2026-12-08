@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.loop.AskRule;
 import dev.hallonia.spike.core.loop.OrderWord;
 import dev.hallonia.spike.core.loop.OwnerLine;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
@@ -153,11 +154,9 @@ final class CompanionCommand implements TabExecutor {
      *     other loop_ask checks).
      */
     private void ask(Player player, DemoCompanion companion, List<String> words) {
-        // Read from the body, not from presence(): /companion ask is answered as it was before decision 37, so a companion
-        // away is answered with the wait once their own tick has seen the body go, and a request is raised in the tick
-        // before. What ask should answer for a companion away is not yet decided.
-        String line = switch (loop.ask(player.getUniqueId(), String.join(" ", words), companion.body() != null)) {
+        String line = switch (loop.ask(player.getUniqueId(), String.join(" ", words), askPresence(companion))) {
             case USAGE_LINE -> askUsageLine();
+            case TOO_FAR_AWAY -> DemoCompanion.tooFarAwayLine();
             case WAITING_LINE -> DemoCompanion.NAME + Arrival.WAITING;
             case NOT_DRIVEN, NO_AI_ATTACHED, NOT_RAISED -> OwnerLine.NO_AI_ATTACHED.text(DemoCompanion.NAME);
             case RAISED -> null;
@@ -165,6 +164,18 @@ final class CompanionCommand implements TabExecutor {
         if (line != null) {
             player.sendMessage(Component.text(line));
         }
+    }
+
+    /**
+     * The companion's one answer to their presence ({@link DemoCompanion#presence}), as the ask rule needs it: here or dead
+     * in the return, the request goes on to its other checks.
+     */
+    private static AskRule.Presence askPresence(DemoCompanion companion) {
+        return switch (companion.presence()) {
+            case NOT_ARRIVED -> AskRule.Presence.NOT_ARRIVED;
+            case AWAY -> AskRule.Presence.AWAY;
+            case HERE, DEAD -> AskRule.Presence.THERE;
+        };
     }
 
     /** Contract N9: the usage line for {@code /companion ask} with no words, in the form of the other commands' lines. */

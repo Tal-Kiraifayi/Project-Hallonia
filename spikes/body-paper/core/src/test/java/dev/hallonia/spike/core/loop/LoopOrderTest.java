@@ -487,7 +487,7 @@ class LoopOrderTest {
         companionHere(KEY);
         loop.waitForEvent();
         loop.typedOrderRaisedVersion(KEY);
-        assertEquals(AskRule.Answer.RAISED, loop.request(KEY, "  stay here while I look around ", true));
+        assertEquals(AskRule.Answer.RAISED, loop.request(KEY, "  stay here while I look around ", AskRule.Presence.THERE));
         Map<String, Object> event = (Map<String, Object>) loop.waitForEvent().get("event");
         assertEquals("request", event.get("kind"));
         assertEquals(Map.of("text", "stay here while I look around", "from", "owner", "cut", false), event.get("words"));
@@ -500,7 +500,7 @@ class LoopOrderTest {
     void wordsLongerThan256CharactersAreCutAndMarked() {
         companionHere(KEY);
         loop.waitForEvent();
-        loop.request(KEY, "w".repeat(300), true);
+        loop.request(KEY, "w".repeat(300), AskRule.Presence.THERE);
         Map<String, Object> event = (Map<String, Object>) loop.waitForEvent().get("event");
         assertEquals(Map.of("text", "w".repeat(256), "from", "owner", "cut", true), event.get("words"));
     }
@@ -509,7 +509,7 @@ class LoopOrderTest {
     @Test
     void aRequestWithNoAiAttachedIsNotKept() {
         companionHere(KEY);
-        assertEquals(AskRule.Answer.NO_AI_ATTACHED, loop.request(KEY, "come here", true));
+        assertEquals(AskRule.Answer.NO_AI_ATTACHED, loop.request(KEY, "come here", AskRule.Presence.THERE));
         assertEquals(List.of(), loop.queued(KEY));
         assertEquals(Map.of("nothing_yet", true, "companion", "here"), loop.waitForEvent());
     }
@@ -520,7 +520,7 @@ class LoopOrderTest {
         companionHere("owner-a");
         companionHere("owner-b");
         loop.waitForEvent();
-        assertEquals(AskRule.Answer.NOT_DRIVEN, loop.request("owner-a", "come here", true));
+        assertEquals(AskRule.Answer.NOT_DRIVEN, loop.request("owner-a", "come here", AskRule.Presence.THERE));
         assertEquals(List.of(), loop.queued("owner-a"));
     }
 
@@ -530,7 +530,7 @@ class LoopOrderTest {
         companionHere("owner-b");
         loop.companionMade(KEY);
         loop.waitForEvent();
-        assertEquals(AskRule.Answer.NOT_DRIVEN, loop.request(KEY, "come here", true));
+        assertEquals(AskRule.Answer.NOT_DRIVEN, loop.request(KEY, "come here", AskRule.Presence.THERE));
         assertEquals(List.of(), loop.queued(KEY));
     }
 
@@ -540,7 +540,7 @@ class LoopOrderTest {
         companionHere(KEY);
         loop.waitForEvent();
         game.noSnapshotOf.add(KEY);
-        assertEquals(AskRule.Answer.NOT_RAISED, loop.request(KEY, "come here", true));
+        assertEquals(AskRule.Answer.NOT_RAISED, loop.request(KEY, "come here", AskRule.Presence.THERE));
         assertEquals(List.of(), loop.queued(KEY));
     }
 
@@ -550,7 +550,7 @@ class LoopOrderTest {
         companionHere(KEY);
         loop.waitForEvent();
         game.beforeEachSnapshot = () -> loop.companionEnded(KEY);
-        assertEquals(AskRule.Answer.NOT_RAISED, loop.request(KEY, "come here", true));
+        assertEquals(AskRule.Answer.NOT_RAISED, loop.request(KEY, "come here", AskRule.Presence.THERE));
         assertEquals(List.of(), loop.queued(KEY));
     }
 
@@ -558,8 +558,17 @@ class LoopOrderTest {
     void noWordsOrNotArrivedRaiseNothing() {
         companionHere(KEY);
         loop.waitForEvent();
-        assertEquals(AskRule.Answer.USAGE_LINE, loop.request(KEY, "   ", true));
-        assertEquals(AskRule.Answer.WAITING_LINE, loop.request(KEY, "come here", false));
+        assertEquals(AskRule.Answer.USAGE_LINE, loop.request(KEY, "   ", AskRule.Presence.THERE));
+        assertEquals(AskRule.Answer.WAITING_LINE, loop.request(KEY, "come here", AskRule.Presence.NOT_ARRIVED));
+        assertEquals(List.of(), loop.queued(KEY));
+    }
+
+    /** A companion away: "too far away" and nothing raised, with an AI attached and the companion the one driven. */
+    @Test
+    void awayRaisesNothing() {
+        companionHere(KEY);
+        loop.waitForEvent();
+        assertEquals(AskRule.Answer.TOO_FAR_AWAY, loop.request(KEY, "come here", AskRule.Presence.AWAY));
         assertEquals(List.of(), loop.queued(KEY));
     }
 }
