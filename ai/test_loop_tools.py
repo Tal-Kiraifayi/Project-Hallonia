@@ -115,6 +115,13 @@ class DescriptionsTest(unittest.TestCase):
             with self.subTest(word=order_word):
                 self.assertTrue(names_whole_word(word, order_word), order_word)
 
+    def test_give_order_says_what_refused_unloaded_means(self):
+        # The loop contract, section 3, the row refused_unloaded (the Epic 0 design, decision 37): the companion is away,
+        # only the owner's /companion come brings them back, and the order is not sent again.
+        self.assertIn("refused_unloaded means the companion's body is away with an unloaded area: only the owner's "
+                      "/companion come brings them back, so do not send that order again.",
+                      by_name()["give_order"]["description"])
+
     def test_model_has_no_maximum_length_so_an_app_never_refuses_the_call(self):
         # The loop contract, section 5: the game cuts a longer model at 64; the schema sets no limit.
         self.assertNotIn("maxLength", by_name()["give_order"]["inputSchema"]["properties"]["model"])
