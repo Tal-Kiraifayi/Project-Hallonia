@@ -17,6 +17,8 @@ That starts the server, which runs the checks, and then judges the run. It ends 
 
 The server binds to `127.0.0.1:25599`, runs every check at once in its own roofed arena, writes `run/spike-results.tsv`, logs `SPIKE|...` lines and stops itself. One run takes about 30 seconds.
 
+**In a second checkout** (a git worktree), steps 1 and 2 are replaced by `bash copy-run.sh <a run folder that already works> <port>`. It copies that folder's settings and EULA file, gives the copy its own port and leaves out the generated secret, the world, the logs and old results, the same way [copy-server.sh](../body-paper/copy-server.sh) does for Paper. The copy binds to that port instead of 25599. Give every copy its own port.
+
 ## Moving to 26.3
 
 Done on 2026-12-04 by changing `neoforge.version` and fixing what no longer compiled. Read from the 26.3 game jar with `javap`.
