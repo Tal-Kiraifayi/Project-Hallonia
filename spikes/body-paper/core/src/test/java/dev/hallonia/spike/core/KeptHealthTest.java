@@ -38,6 +38,14 @@ class KeptHealthTest {
     }
 
     @Test
+    void aHealthOfZeroOrLessCountsAsNothingKept() {
+        kept.keep(0.0);
+        assertEquals(20.0, kept.startingHealth(20.0));
+        kept.keep(-3.0);
+        assertEquals(20.0, kept.startingHealth(20.0));
+    }
+
+    @Test
     void theLastHealthKeptCounts() {
         kept.keep(10.0);
         kept.keep(14.5);

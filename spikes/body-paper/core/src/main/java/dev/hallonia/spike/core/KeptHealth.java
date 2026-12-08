@@ -8,18 +8,21 @@ package dev.hallonia.spike.core;
  * which is at full health as a respawned player is (the owner, 2026-12-08).
  */
 public final class KeptHealth {
-    /** The health kept; below 0 while nothing is kept. */
-    private double kept = -1.0;
+    /** The health kept; 0 while nothing is kept. */
+    private double kept;
 
-    /** Keeps the health of a body that has gone with its area. A later one replaces it. */
+    /**
+     * Keeps the health of a body that has gone with its area. A later one replaces it. A health of 0 or less counts as
+     * nothing kept: the next body is never made dead.
+     */
     public void keep(double health) {
         kept = health;
     }
 
     /** The health the next body starts at, given that body's maximum; what was kept is forgotten. */
     public double startingHealth(double maximum) {
-        double starting = kept < 0.0 ? maximum : Math.min(kept, maximum);
-        kept = -1.0;
+        double starting = kept <= 0.0 ? maximum : Math.min(kept, maximum);
+        kept = 0.0;
         return starting;
     }
 }
