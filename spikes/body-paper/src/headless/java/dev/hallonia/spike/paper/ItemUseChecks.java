@@ -175,9 +175,9 @@ final class ItemUseChecks {
      *     (1 + use ticks) x 50 ms has passed since it was started: LivingEntity#updateUsingItem, "lag compensate
      *     eating", with eatStartTime set to System.nanoTime() in startUsingItem (Paper's
      *     LivingEntity.java.patch at f9a9898, the Paper 26.3 build these checks run on). For bread that is
-     *     1650 ms, so on a server that falls behind a meal lasts fewer than 32 ticks. Tested: with the server
-     *     held at check tick 30 until 1700 ms after the meal began, the meal ended after 29 ticks and this check
-     *     passed.
+     *     1650 ms, so on a server that falls behind a meal can last fewer than 32 ticks. Tested: in a staged run,
+     *     with the server held at check tick 30 until 1700 ms after the meal began by a temporary edit that was
+     *     not committed, the meal ended after 29 ticks and this check passed.
      * @platform.neoforge meal-wall-clock: No wall-clock rule. LivingEntity#updateUsingItem in NeoForge 26.3.0.119's
      *     patched source counts the remaining use time down by one each tick and completes the item at 0 or below;
      *     each tick it first fires the item-use tick event, through which a mod may change the remaining time.
@@ -203,7 +203,7 @@ final class ItemUseChecks {
         @Override
         public String claim() {
             return "A hurt mannequin told to use bread eats it: the game gives the meal its use time of 32 ticks, "
-                    + "ends it by itself no later than that, and uses up one piece";
+                    + "ends it by itself no later than that, uses up one piece and gives no health";
         }
 
         @Override
