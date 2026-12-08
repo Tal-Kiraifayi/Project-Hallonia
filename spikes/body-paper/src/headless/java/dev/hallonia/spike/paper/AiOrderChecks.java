@@ -107,6 +107,22 @@ final class AiOrderChecks {
         return LoopHttp.toolAnswer(answer);
     }
 
+    /**
+     * A stand-in for the open trade screen: it answers only whose it is, as the request screens' listener asks nothing
+     * else. With it a check hands the listener the event the game raises when a player picks a line.
+     */
+    static MerchantView screenOf(StandInPlayer player) {
+        return (MerchantView) Proxy.newProxyInstance(MerchantView.class.getClassLoader(), new Class<?>[] {MerchantView.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getPlayer" -> player.asPlayer();
+                    case "equals" -> proxy == args[0];
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "toString" -> "a stand-in trade screen";
+                    default -> method.getReturnType() == boolean.class ? Boolean.FALSE
+                            : method.getReturnType() == int.class ? Integer.valueOf(0) : null;
+                });
+    }
+
     /** A demo with one stand-in player who has joined it. */
     static final class TypedScene {
         final DemoMode demo;
@@ -1419,19 +1435,6 @@ final class AiOrderChecks {
                 }
             }
             return false;
-        }
-
-        /** A stand-in for the open trade screen: it answers only whose it is, as the listener asks nothing else. */
-        private static MerchantView screenOf(StandInPlayer player) {
-            return (MerchantView) Proxy.newProxyInstance(MerchantView.class.getClassLoader(), new Class<?>[] {MerchantView.class},
-                    (proxy, method, args) -> switch (method.getName()) {
-                        case "getPlayer" -> player.asPlayer();
-                        case "equals" -> proxy == args[0];
-                        case "hashCode" -> System.identityHashCode(proxy);
-                        case "toString" -> "a stand-in trade screen";
-                        default -> method.getReturnType() == boolean.class ? Boolean.FALSE
-                                : method.getReturnType() == int.class ? Integer.valueOf(0) : null;
-                    });
         }
 
         private int queued() throws Exception {

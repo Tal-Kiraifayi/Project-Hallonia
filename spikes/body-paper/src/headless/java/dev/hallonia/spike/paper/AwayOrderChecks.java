@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.RequestList;
 import dev.hallonia.spike.core.TimeAway;
 import dev.hallonia.spike.core.loop.EventDetail;
 import dev.hallonia.spike.core.loop.PersonText;
@@ -9,7 +10,9 @@ import java.util.List;
 import java.util.Map;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.entity.Mannequin;
+import org.bukkit.event.inventory.TradeSelectEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 
 /**
@@ -51,7 +54,9 @@ final class AwayOrderChecks {
                 new TypedOrderWhileAway(),
                 new AiOrderWhileAway(),
                 new OrderInTheTickTheBodyWent(),
-                new TypedOrderBeforeArrival());
+                new TypedOrderBeforeArrival(),
+                new AskWhileAway(),
+                new RequestScreenWhileAway());
     }
 
     /**
@@ -118,6 +123,11 @@ final class AwayOrderChecks {
                 wentAt = tick;
                 ticking = !freezesOnceItSawItsBodyGo();
             }
+        }
+
+        /** The demo ticks the companion again, from the next tick, until their own tick has found their body gone. */
+        void tickAgain() {
+            ticking = true;
         }
 
         void untilItsOwnTickSawTheBodyGo() throws InterruptedException {
@@ -398,6 +408,137 @@ final class AwayOrderChecks {
             expectEqual(List.of(), heardSince(owner, from), "lines told for the AI's follow");
             seen.add("typed follow, hold, gather wood, resume heard " + heard + "; the AI's follow: "
                     + answer.get("outcome") + " at version " + answer.get("version") + ", snapshot " + AwayCheck.stateIn(kept));
+        }
+    }
+
+    /**
+     * {@code /companion ask} while the companion is away follows the owner's choice for the other typed words (the Epic 0
+     * design, decision 37; Proposed for ask): with words, "Ranger is too far away" and no request raised; with no words,
+     * the usage line first, as before. Both in the tick in which the body has gone but the companion's own tick has not
+     * yet seen it, staged by not ticking the companion from the tick the floor is let go, and then, the companion ticked
+     * again, once their own tick has found the body gone. An AI is attached by a wait call first, so a request taken
+     * would be raised.
+     */
+    private static final class AskWhileAway extends AwayCheck {
+        private static final String USAGE = "/companion ask <words>";
+
+        @Override
+        public String id() {
+            return "loop_ask_to_a_companion_away_tells_too_far_away";
+        }
+
+        @Override
+        public String claim() {
+            return "Their body gone with their area, before and after their own tick has seen it go, /companion ask with words "
+                    + "tells \"Ranger is too far away\" and raises no request, and with no words still gets the usage line";
+        }
+
+        @Override
+        boolean freezesAsItsAreaGoes() {
+            return true;
+        }
+
+        @Override
+        boolean freezesOnceItSawItsBodyGo() {
+            return true;
+        }
+
+        @Override
+        void play() throws Exception {
+            call("wait_for_event", Map.of());
+            until(() -> bodyNotValidAt >= 0, SCENE_LIMIT_SECONDS, "their body never stopped being valid after their area was let go");
+            asked("in the tick their body went");
+            expect(onMain(() -> owner.companion().body() != null) && wentAt < 0,
+                    "the companion's own tick saw the body go before the first asks, so they prove nothing");
+            tickAgain();
+            untilItsOwnTickSawTheBodyGo();
+            asked("once their own tick saw the body go");
+        }
+
+        private void asked(String when) throws Exception {
+            List<String> withWords = typed(List.of(List.of("ask", "come", "here")));
+            expectEqual(List.of(TOO_FAR_AWAY), withWords, "lines for ask come here " + when);
+            expectEqual(0, queued(), "requests queued after ask come here " + when);
+            List<String> noWords = typed(List.of(List.of("ask")));
+            expectEqual(List.of(USAGE), noWords, "lines for ask with no words " + when);
+            seen.add(when + ": ask come here heard " + withWords + ", ask heard " + noWords);
+        }
+    }
+
+    /**
+     * The request screen open when the body goes: a line picked on it is the typed word it stands for (the loop contract,
+     * section 6), so while the companion is away it tells "Ranger is too far away" and is not taken on (the Epic 0 design,
+     * decision 37). The screen is opened by a typed {@code /companion trade} while the companion stands on the held floor;
+     * 2 oak logs are put in the pack directly, so that a craft from the pack alone is on it. The line is picked by handing
+     * the demo's own listener the event the game raises when a player picks one, with a stand-in for the screen
+     * ({@link AiOrderChecks#screenOf}): first in the tick in which the body has gone but the companion's own tick has not
+     * yet seen it, then, the companion ticked again, once their own tick has found the body gone. A request queued
+     * before is kept.
+     */
+    private static final class RequestScreenWhileAway extends AwayCheck {
+        private int craftLine = -1;
+
+        @Override
+        public String id() {
+            return "loop_request_screen_line_to_a_companion_away_tells_too_far_away";
+        }
+
+        @Override
+        public String claim() {
+            return "The request screen open when their body goes with their area, a craft picked on it, before and after their "
+                    + "own tick has seen the body go, tells \"Ranger is too far away\", starts no errand and keeps a waiting "
+                    + "request";
+        }
+
+        @Override
+        boolean freezesAsItsAreaGoes() {
+            return true;
+        }
+
+        @Override
+        boolean freezesOnceItSawItsBodyGo() {
+            return true;
+        }
+
+        @Override
+        void setUp(Arena arena) {
+            super.setUp(arena);
+            DemoCompanion companion = owner.companion();
+            PackStore.of(companion.pack()).add(Material.OAK_LOG, 2);
+            owner.type("trade");
+            List<RequestList.Offer> offers = RequestMenu.of(companion.pack(),
+                    Items.stockOf(owner.player.asPlayer().getInventory().getStorageContents()), RecipeBook.ofServer()).offers();
+            for (int line = 0; line < offers.size() && craftLine < 0; line++) {
+                if (!offers.get(line).needsOwnersItems() && !offers.get(line).smelted()) {
+                    craftLine = line;
+                }
+            }
+            expect(craftLine >= 0, "no craft from the pack alone was on the screen");
+        }
+
+        @Override
+        void play() throws Exception {
+            call("wait_for_event", Map.of());
+            requestQueued("fetch wood");
+            until(() -> bodyNotValidAt >= 0, SCENE_LIMIT_SECONDS, "their body never stopped being valid after their area was let go");
+            picked("in the tick their body went");
+            expect(onMain(() -> owner.companion().body() != null) && wentAt < 0,
+                    "the companion's own tick saw the body go before the first pick, so it proves nothing");
+            tickAgain();
+            untilItsOwnTickSawTheBodyGo();
+            picked("once their own tick saw the body go");
+        }
+
+        private void picked(String when) throws Exception {
+            List<String> heard = onMain(() -> {
+                int from = owner.player.heard().size();
+                own.demo.requests().onLineChosen(new TradeSelectEvent(AiOrderChecks.screenOf(owner.player), craftLine));
+                return owner.heardSince(from);
+            });
+            expectEqual(List.of(TOO_FAR_AWAY), heard, "lines for the craft picked " + when);
+            expectNothingChanged("the craft picked " + when);
+            expectEqual(1, queued(), "requests queued after the craft picked " + when);
+            seen.add(when + ": line " + craftLine + " picked, heard " + heard);
         }
     }
 }
