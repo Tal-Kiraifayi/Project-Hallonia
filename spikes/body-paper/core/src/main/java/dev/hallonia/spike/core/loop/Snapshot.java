@@ -1,5 +1,6 @@
 package dev.hallonia.spike.core.loop;
 
+import dev.hallonia.spike.core.Presence;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -11,8 +12,6 @@ import java.util.Map;
  * contract says so, numbers to one decimal and every text cut to its limit. A {@code null} part means "absent".
  */
 public record Snapshot(Companion companion, Owner owner) {
-    public enum State { ARRIVING, ALIVE, DEAD, UNLOADED }
-
     public enum HungerState { FAST_HEALING, HEALING, STEADY, STARVING }
 
     public enum Order { FOLLOW, HOLD }
@@ -53,6 +52,7 @@ public record Snapshot(Companion companion, Owner owner) {
     }
 
     /**
+     * @param presence written as its word under the contract's key {@code state} ({@link #stateWord})
      * @param at where it stands; given only while it is alive
      * @param health its body's health, {@code null} with no body in the world (arriving or unloaded)
      * @param pack item id to count, storage slots only
@@ -61,7 +61,7 @@ public record Snapshot(Companion companion, Owner owner) {
      * @param job {@code null} with no errand in hand
      * @param fighting the attacker's entity type, or {@code null}
      */
-    public record Companion(String name, State state, Place at, Double health, Double maxHealth, int food,
+    public record Companion(String name, Presence presence, Place at, Double health, Double maxHealth, int food,
                             HungerState hungerState, Order order, Walking walking, Job job, List<WaitingJob> waitingJobs,
                             Map<String, Integer> pack, String held, String fighting) {
         /** The backlog holds at most 8 (contract, section 2; {@code Backlog.MOST_WAITING}). */
@@ -70,8 +70,8 @@ public record Snapshot(Companion companion, Owner owner) {
         Map<String, Object> toMap() {
             Map<String, Object> map = new LinkedHashMap<>();
             map.put("name", TextCut.game(name, TextCut.NAME));
-            map.put("state", code(state));
-            if (state == State.ALIVE && at != null) {
+            map.put("state", stateWord(presence));
+            if (presence == Presence.HERE && at != null) {
                 map.put("at", at.toMap());
             }
             if (health != null && maxHealth != null) {
@@ -110,6 +110,19 @@ public record Snapshot(Companion companion, Owner owner) {
         putIfPresent(map, "companion", companion == null ? null : companion.toMap());
         putIfPresent(map, "owner", owner == null ? null : owner.toMap());
         return map;
+    }
+
+    /**
+     * The companion's state in the loop contract's words (section 2). A switch with no default, so a presence with no
+     * word does not compile.
+     */
+    static String stateWord(Presence presence) {
+        return switch (presence) {
+            case NOT_ARRIVED -> "arriving";
+            case HERE -> "alive";
+            case DEAD -> "dead";
+            case AWAY -> "unloaded";
+        };
     }
 
     static double oneDecimal(double value) {

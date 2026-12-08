@@ -1,5 +1,6 @@
 package dev.hallonia.spike.core.loop;
 
+import dev.hallonia.spike.core.Presence;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -169,7 +170,7 @@ final class FakeGame implements LoopGame {
     }
 
     static Snapshot snapshotNumbered(int number) {
-        Snapshot.Companion companion = new Snapshot.Companion("Ranger", Snapshot.State.ALIVE,
+        Snapshot.Companion companion = new Snapshot.Companion("Ranger", Presence.HERE,
                 new Snapshot.Place("world", 10, 64, -3), 20.0, 20.0, number, Snapshot.HungerState.STEADY,
                 Snapshot.Order.FOLLOW, null, null, List.of(), Map.of(), null, null);
         Snapshot.Owner owner = new Snapshot.Owner(new Snapshot.Place("world", 12, 64, -3), 2.0, false, false);
