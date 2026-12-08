@@ -561,7 +561,9 @@ final class GameAsksChecks {
      * arithmetic is the core's unit tests'. How the set-up came to be: the Paper side of the loop's interface and the
      * loop are made by the check, with the default settings; the companion is a stand-in made as
      * {@code /companion fresh} makes one and told to that loop as the demo tells it; the wait call is the loop's own,
-     * from a thread of the check's own, with no listener.
+     * from a thread of the check's own, with no listener. A wait call whose timer runs out first answers "nothing yet",
+     * and the check waits again, as an AI does, so a slow server only takes longer: the verdict is that a timer came,
+     * or the check's own limit of ticks.
      */
     private static final class TimerReachesTheWaitingAi implements Check {
         /** The interval this check's loop is built with. */
@@ -576,6 +578,7 @@ final class GameAsksChecks {
         private LoopChecks.StandInCompanion standIn;
         private CompletableFuture<Map<String, Object>> waiting;
         private int asked;
+        private int nothingYet;
 
         @Override
         public String id() {
@@ -619,23 +622,30 @@ final class GameAsksChecks {
                 }
                 return null;
             }
+            if (tick % GameTime.TICKS_PER_SECOND == 0) {
+                game.askWhetherTimeHasPassed();
+                asked++;
+            }
             if (!waiting.isDone()) {
-                if (tick % GameTime.TICKS_PER_SECOND == 0) {
-                    game.askWhetherTimeHasPassed();
-                    asked++;
-                }
                 return null;
             }
             Map<String, Object> answer = waiting.join();
+            if (NOTHING_YET.equals(answer)) {
+                nothingYet++;
+                waiting = LoopHttp.inTheBackground(loop::waitForEvent);
+                return null;
+            }
             boolean timer = answer.get("event") instanceof Map<?, ?> event && "timer".equals(event.get("kind"));
-            String found = "the wait call answered " + answer + " after the question was asked " + asked + " times";
+            String found = "a wait call answered " + answer + " after " + nothingYet + " answers of nothing yet, the"
+                    + " question asked " + asked + " times";
             return timer ? Outcome.pass(found) : Outcome.fail(found);
         }
 
         @Override
         public Outcome onTimeout(Arena arena) {
             ending.end();
-            return Outcome.fail("timed out; asked " + asked + " times");
+            return Outcome.fail("timed out with no timer: " + nothingYet + " wait calls answered nothing yet, question"
+                    + " asked " + asked + " times");
         }
     }
 }
