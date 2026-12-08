@@ -1,0 +1,11 @@
+# CodeRabbit settings for this repository.
+# The review bot's free allowance is limited per hour and was used up on 7 of 9 pull requests
+# on 2026-12-07, often by documents-only changes.
+# So it reviews only when asked: the orchestrator comments "@coderabbitai review" once,
+# on a pull request that changes game code, when it is marked ready.
+# Documents-only and check-only pull requests rely on their independent review instead.
+# Owner decision B1, 2026-12-07.
+reviews:
+  auto_review:
+    enabled: false
+    drafts: false
