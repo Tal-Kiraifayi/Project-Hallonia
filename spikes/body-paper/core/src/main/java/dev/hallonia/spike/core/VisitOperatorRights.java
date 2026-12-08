@@ -2,7 +2,10 @@ package dev.hallonia.spike.core;
 
 import java.io.IOException;
 import java.util.LinkedHashSet;
+import java.util.Optional;
 import java.util.Set;
+import java.util.SortedSet;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -30,8 +33,13 @@ import java.util.function.Predicate;
  * </table>
  *
  * <p>Write-ahead: the id is on disk before the right is given, and leaves the record only after the right is taken back,
- * so a stop between the two steps leaves the record, never the right alone. Taking back is not tied to where the server
- * listens now: an id recorded while it listened on this machine only is taken back whatever it listens on since.
+ * so a stop between the two steps leaves the record, never the right alone. A right still out is always recorded: one
+ * the game refuses to take back stays in the record, even when only this run's memory held it. Taking back is not tied
+ * to where the server listens now: an id recorded while it listened on this machine only is taken back whatever it
+ * listens on since.
+ *
+ * <p>Any failure of the record, checked or not, counts as "could not be read or written": a fault in the record never
+ * stops a join, a quit or the plugin's stop.
  *
  * <p>This run's memory holds the ids it recorded and has not yet seen cleared from the record. It only widens what is
  * taken back, so that a record that cannot be read at quit or at stop still ends this run's rights. It never allows a
@@ -40,20 +48,20 @@ import java.util.function.Predicate;
  * <p>The cost of keeping an id that could not be cleared: if that player is later made an operator by hand while the
  * id is still recorded, the next start takes that right back. It needs a failed write first.
  *
- * <p>Lines give counts, never a player's name or id.
+ * <p>Lines give counts and the kind of each failure (its class name), never a player's name or id and never a
+ * failure's message, which could hold either, or a path.
  */
 public final class VisitOperatorRights {
-    private static final String NOT_GIVEN = "1 player not made an operator: the record of rights given could not be read"
-            + " or written; the visit goes on without it";
-    private static final String RECORDED_NOT_GIVEN = "1 player recorded but not made an operator: the game refused; the"
-            + " record keeps the id, to be taken back";
-
     private final boolean mayGive;
     private final KeptIds record;
     private final OperatorRights rights;
     private final Consumer<String> note;
     private final Consumer<String> trouble;
     private final Set<UUID> recordedThisRun = new LinkedHashSet<>();
+
+    /** What taking back a set of rights came to: those the game took back, and the kinds of its refusals. */
+    private record TakenBack(Set<UUID> ids, SortedSet<String> refusals) {
+    }
 
     /**
      * {@code mayGive}: the server listens on this machine only. {@code note} takes lines about rights taken back,
@@ -73,15 +81,21 @@ public final class VisitOperatorRights {
         if (!mayGive || alreadyOperator) {
             return;
         }
-        if (!recorded(player)) {
-            trouble.accept(NOT_GIVEN);
+        try {
+            Set<UUID> kept = new LinkedHashSet<>(record.read());
+            kept.add(player);
+            record.write(kept);
+        } catch (IOException | RuntimeException notKept) {
+            trouble.accept("1 player not made an operator: the record of rights given could not be read or written ("
+                    + kind(notKept) + "); the visit goes on without it");
             return;
         }
         recordedThisRun.add(player);
         try {
             rights.give(player);
         } catch (RuntimeException refused) {
-            trouble.accept(RECORDED_NOT_GIVEN);
+            trouble.accept("1 player recorded but not made an operator: the game refused (" + kind(refused) + "); the"
+                    + " record keeps the id, to be taken back");
         }
     }
 
@@ -100,23 +114,12 @@ public final class VisitOperatorRights {
         takeBackOwed(any -> true, "as the plugin stops");
     }
 
-    private boolean recorded(UUID player) {
-        try {
-            Set<UUID> kept = new LinkedHashSet<>(record.read());
-            kept.add(player);
-            record.write(kept);
-            return true;
-        } catch (IOException notKept) {
-            return false;
-        }
-    }
-
     private void takeBackOwed(Predicate<UUID> inScope, String when) {
         Set<UUID> kept;
         try {
             kept = new LinkedHashSet<>(record.read());
-        } catch (IOException unreadable) {
-            takeBackByMemoryAlone(inScope, when);
+        } catch (IOException | RuntimeException unreadable) {
+            takeBackByMemoryAlone(inScope, when, unreadable);
             return;
         }
         Set<UUID> owed = new LinkedHashSet<>(kept);
@@ -125,59 +128,69 @@ public final class VisitOperatorRights {
         if (owed.isEmpty()) {
             return;
         }
-        Set<UUID> takenBack = takeBackEach(owed);
-        int refused = owed.size() - takenBack.size();
-        // A right still out stays recorded, even one this run's memory held and the record had lost.
+        TakenBack takenBack = takeBackEach(owed);
         Set<UUID> stillOwed = new LinkedHashSet<>(kept);
         stillOwed.addAll(owed);
-        stillOwed.removeAll(takenBack);
-        boolean cleared = stillOwed.equals(kept) || written(stillOwed);
-        if (cleared) {
-            recordedThisRun.removeAll(takenBack);
+        stillOwed.removeAll(takenBack.ids());
+        Optional<String> notWritten = stillOwed.equals(kept) ? Optional.empty() : failureWriting(stillOwed);
+        if (notWritten.isEmpty()) {
+            recordedThisRun.removeAll(takenBack.ids());
         }
-        if (!takenBack.isEmpty()) {
-            note.accept(count(takenBack.size()) + " given for a visit taken back " + when);
+        if (!takenBack.ids().isEmpty()) {
+            note.accept(count(takenBack.ids().size()) + " given for a visit taken back " + when);
         }
+        int refused = owed.size() - takenBack.ids().size();
         if (refused > 0) {
-            trouble.accept(count(refused) + " not taken back " + when + ": the game refused; the record keeps the ids for"
-                    + " the next start");
+            trouble.accept(count(refused) + " not taken back " + when + ": the game refused (" + kinds(takenBack.refusals())
+                    + "); the record keeps the ids for the next start");
         }
-        if (!cleared) {
-            trouble.accept("the record of rights given could not be written " + when + ": " + count(takenBack.size())
-                    + " taken back are still in it, and the next start takes them back again");
-        }
+        notWritten.ifPresent(kind -> trouble.accept("the record of rights given could not be written " + when + " ("
+                + kind + "): " + count(takenBack.ids().size()) + " taken back are still in it, and the next start takes"
+                + " them back again"));
     }
 
-    private void takeBackByMemoryAlone(Predicate<UUID> inScope, String when) {
+    private void takeBackByMemoryAlone(Predicate<UUID> inScope, String when, Exception unreadable) {
         Set<UUID> owed = new LinkedHashSet<>(recordedThisRun);
         owed.removeIf(inScope.negate());
-        Set<UUID> takenBack = takeBackEach(owed);
-        trouble.accept("the record of rights given could not be read " + when + " and is left as it is; by this run's"
-                + " memory alone, " + count(takenBack.size()) + " taken back, " + (owed.size() - takenBack.size())
-                + " refused by the game");
+        TakenBack takenBack = takeBackEach(owed);
+        String refusals = takenBack.refusals().isEmpty() ? "" : " (" + kinds(takenBack.refusals()) + ")";
+        trouble.accept("the record of rights given could not be read " + when + " (" + kind(unreadable) + ") and is left"
+                + " as it is; by this run's memory alone, " + count(takenBack.ids().size()) + " taken back, "
+                + (owed.size() - takenBack.ids().size()) + " refused by the game" + refusals);
     }
 
-    /** The ids whose right the game took back; a refusal is counted by the caller, which writes the line. */
-    private Set<UUID> takeBackEach(Set<UUID> owed) {
-        Set<UUID> takenBack = new LinkedHashSet<>();
+    private TakenBack takeBackEach(Set<UUID> owed) {
+        Set<UUID> ids = new LinkedHashSet<>();
+        SortedSet<String> refusals = new TreeSet<>();
         for (UUID player : owed) {
             try {
                 rights.takeBack(player);
-                takenBack.add(player);
+                ids.add(player);
             } catch (RuntimeException refused) {
-                // Counted from what is missing in takenBack.
+                refusals.add(kind(refused));
             }
         }
-        return takenBack;
+        return new TakenBack(ids, refusals);
     }
 
-    private boolean written(Set<UUID> ids) {
+    /** Empty if the record now holds {@code ids}; else the kind of failure. */
+    private Optional<String> failureWriting(Set<UUID> ids) {
         try {
             record.write(ids);
-            return true;
-        } catch (IOException notWritten) {
-            return false;
+            return Optional.empty();
+        } catch (IOException | RuntimeException notWritten) {
+            return Optional.of(kind(notWritten));
         }
+    }
+
+    /** The failure's class name only, its full name for a class with none: its message could hold a name or a path. */
+    private static String kind(Exception failure) {
+        String simple = failure.getClass().getSimpleName();
+        return simple.isEmpty() ? failure.getClass().getName() : simple;
+    }
+
+    private static String kinds(SortedSet<String> kinds) {
+        return String.join(", ", kinds);
     }
 
     private static String count(int rights) {

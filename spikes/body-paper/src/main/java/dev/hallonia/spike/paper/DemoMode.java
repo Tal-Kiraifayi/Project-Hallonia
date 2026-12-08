@@ -63,6 +63,7 @@ final class DemoMode implements Listener, CompanionRoster {
     /**
      * A demo that tells the AI loop of every companion it makes and ends. {@code recordFolder} is where it keeps the
      * record of the operator rights it gives: the plugin's data folder in play, a folder of the check's own in a check.
+     * One record serves one demo on one server: two sharing a folder would take back each other's rights.
      */
     DemoMode(Plugin plugin, LoopCompanions loop, Path recordFolder) {
         this.plugin = plugin;
@@ -167,11 +168,15 @@ final class DemoMode implements Listener, CompanionRoster {
      * the player online or not.
      */
     void removeAll() {
-        companions.keySet().forEach(loop::ended);
-        companions.values().forEach(DemoCompanion::remove);
-        companions.clear();
-        operators.stopping();
-        playersPresent.clear();
+        try {
+            companions.keySet().forEach(loop::ended);
+            companions.values().forEach(DemoCompanion::remove);
+            companions.clear();
+        } finally {
+            // A companion that throws as it is removed must not leave a right given for a visit behind.
+            operators.stopping();
+            playersPresent.clear();
+        }
     }
 
     @EventHandler

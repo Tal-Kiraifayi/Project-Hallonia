@@ -14,12 +14,18 @@ import java.util.UUID;
 
 /**
  * The kept record as one small text file: one player id a line, in the id's standard form, and nothing else. A missing
- * file is an empty record. A line that is not an id makes the whole record unreadable, and the file is left as it is
- * for a person to look at.
+ * file is an empty record. Blank lines, Windows line ends, a repeated id and a byte-order mark at the file's start (an
+ * editor on Windows adds one) are read as nothing more. Anything else that is not an id makes the whole record
+ * unreadable, and the file is left as it is for a person to look at.
  *
- * <p>A write goes to a file beside it, is forced to the disk ({@link FileChannel#force}), and then moved over the
- * record in one step ({@link StandardCopyOption#ATOMIC_MOVE}), so that a stop in the middle leaves the old record or
- * the new one, never half of one.
+ * <p>A write goes to a file beside it, named with {@code .next} added, is forced to the disk
+ * ({@link FileChannel#force}), and then moved over the record in one step ({@link StandardCopyOption#ATOMIC_MOVE}).
+ * A process killed in the middle leaves the old record or the new one, never half of one; a {@code .next} file it
+ * leaves is never read, and the next write replaces it. After a power loss the last change can be lost, as with the
+ * game's own operator file: the folder's entry for the move is not forced to the disk.
+ *
+ * <p>One record serves one server over one data folder. Two servers or two demos sharing a folder are not supported:
+ * each would take back the rights the other gave.
  */
 public final class KeptIdsFile implements KeptIds {
     private final Path file;
@@ -34,7 +40,8 @@ public final class KeptIdsFile implements KeptIds {
             return Set.of();
         }
         Set<UUID> ids = new LinkedHashSet<>();
-        for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
+        String text = Files.readString(file, StandardCharsets.UTF_8);
+        for (String line : withoutByteOrderMark(text).split("\\R")) {
             if (!line.isBlank()) {
                 ids.add(id(line.strip()));
             }
@@ -57,6 +64,11 @@ public final class KeptIdsFile implements KeptIds {
             channel.force(true);
         }
         Files.move(next, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    /** U+FEFF at the very start is a byte-order mark; anywhere else it is a character, and no id holds it. */
+    private static String withoutByteOrderMark(String text) {
+        return text.startsWith("﻿") ? text.substring(1) : text;
     }
 
     /** {@link UUID#fromString} also takes short forms such as 1-2-3-4-5; only the standard form is an id here. */
