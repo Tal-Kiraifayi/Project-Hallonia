@@ -39,8 +39,8 @@ evaluationDependsOn(":core")
 val coreClasses = project(":core").the<SourceSetContainer>()["main"].output
 
 // The API only, never the server jar, so any use of server internals fails the build.
-// The version is the server's own: server/paper-26.3-273.jar.
-val paperApi = "io.papermc.paper:paper-api:26.3.build.273-stable"
+// The version is the server's own: server/paper-26.4-50.jar (alpha channel).
+val paperApi = "io.papermc.paper:paper-api:26.4.build.50-alpha"
 
 val headless: SourceSet = sourceSets.create("headless") {
     compileClasspath += sourceSets.main.get().output + sourceSets.main.get().compileClasspath

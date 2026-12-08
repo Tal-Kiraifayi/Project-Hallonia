@@ -8,16 +8,18 @@ version = "0.0.1"
 displayName = "Hallonia Body Spike"
 description = "Throwaway spike. Adds no registry entries and no network payloads."
 
+# The lower bound names the beta: the loader reads ranges with Maven's VersionRange (FancyModLoader 13.0.0,
+# MavenVersionAdapter), where 26.4.0.0-beta sorts below 26.4, so "[26.4,26.5)" would refuse it.
 [[dependencies.hallonia_spike]]
 modId = "neoforge"
 type = "required"
-versionRange = "[26.3,26.4)"
+versionRange = "[26.4.0.0-beta,26.5)"
 ordering = "NONE"
 side = "SERVER"
 
 [[dependencies.hallonia_spike]]
 modId = "minecraft"
 type = "required"
-versionRange = "[26.3,26.4)"
+versionRange = "[26.4,26.5)"
 ordering = "NONE"
 side = "SERVER"
