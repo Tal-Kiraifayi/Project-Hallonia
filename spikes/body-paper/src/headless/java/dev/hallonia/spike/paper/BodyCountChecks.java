@@ -1,6 +1,5 @@
 package dev.hallonia.spike.paper;
 
-import java.util.ArrayList;
 import java.util.List;
 import org.bukkit.Location;
 import org.bukkit.entity.Mannequin;
@@ -63,9 +62,11 @@ final class BodyCountChecks {
                 ELEVEN_SECONDS, NOT_HURT),
         /**
          * As the first scene, with the area so far from every other held chunk that nothing keeps it loaded once the
-         * check lets it go: the one scene in which the chunk is unloaded outright, not only left below full. A mannequin
-         * saved with the world left on this floor would be saved with the chunk, kept in the check world and counted in
-         * the next run; a companion's body is never saved with the world.
+         * check lets it go: the one scene in which the chunk is unloaded outright, not only left below full. Two things can
+         * take the body out: the companion, on the tick it finds the body not valid, and the game, when it unloads the
+         * chunk outright; whichever comes first, the scene guards that one body stands there after a complete unload. A
+         * mannequin saved with the world left on this floor would be saved with the chunk, kept in the check world and
+         * counted in the next run; a companion's body is never saved with the world.
          */
         UNLOADED_FAR_FROM_EVERY_HELD_CHUNK("demo_one_body_after_its_area_unloads_far_from_every_held_chunk",
                 "Its area unloaded far from every held chunk and loaded again 11 seconds later", HeldArea.FAR, false,
@@ -207,26 +208,15 @@ final class BodyCountChecks {
         private Outcome count(int tick) {
             List<Mannequin> found = floor.mannequins();
             String detail = Checks.fmt("let go at tick %d; its body went with the chunk at tick %d, health %.1f; its floor %s; the"
-                            + " body that went, when held again: %s; new body at tick %d, health %.1f; mannequins on the floor at tick %d:"
-                            + " %d [%s]; log: %s", letGoAt, wentAt, wentHealth, floor.detail(), wentBodyWhenHeldAgain, newBodyAt,
-                    newHealth, tick, found.size(), describe(found), log());
+                            + " body that went, when held again: %s; new body at tick %d, health %.1f; on the floor at tick %d: %s;"
+                            + " log: %s", letGoAt, wentAt, wentHealth, floor.detail(), wentBodyWhenHeldAgain, newBodyAt,
+                    newHealth, tick, bodiesFound(found, wentBody), log());
             return verdict(isOnlyItsBody(found) && healthAsJudged(), detail);
         }
 
         /** In the hurt scene: the body that went was hurt on that tick, and the next body is at full health. */
         private boolean healthAsJudged() {
             return !scene.hurts() || wentHealth < FULL_HEALTH && newHealth == FULL_HEALTH;
-        }
-
-        private String describe(List<Mannequin> found) {
-            List<String> each = new ArrayList<>();
-            for (Mannequin body : found) {
-                String which = companion.hasBody(body) ? "its body" : body.equals(wentBody) ? "the body that went with the chunk"
-                        : "another mannequin";
-                each.add(Checks.fmt("%s: named %s, companion's mark %b, lived %d ticks, valid %b, health %.1f", which,
-                        body.getName(), Companions.isCompanion(body), body.getTicksLived(), body.isValid(), body.getHealth()));
-            }
-            return String.join("; ", each);
         }
 
         private Outcome finish(Outcome outcome) {
@@ -320,7 +310,7 @@ final class BodyCountChecks {
             List<Mannequin> atTheBed = mannequinsNear(bed);
             String detail = Checks.fmt("killed and let go at tick %d; back at tick %d; the dead body when held again: %s; its floor"
                             + " %s; where it died: %s; at the bed: %s; log: %s", KILLED_AT, returnedAt, deadWhenHeldAgain, floor.detail(),
-                    bodiesFound(whereItDied), bodiesFound(atTheBed), log());
+                    bodiesFound(whereItDied, dead), bodiesFound(atTheBed, dead), log());
             return finish(verdict(whereItDied.isEmpty() && isOnlyItsBody(atTheBed), detail));
         }
 

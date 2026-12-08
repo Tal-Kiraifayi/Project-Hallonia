@@ -83,10 +83,18 @@ abstract class ScriptedCompanionCheck implements Check {
 
     /** The mannequins found, for a check's detail: how many, and for each whether it is the companion's body. */
     String bodiesFound(List<Mannequin> found) {
+        return bodiesFound(found, null);
+    }
+
+    /** As {@link #bodiesFound(List)}, naming {@code formerBody}, a body the companion had before, if it is among them. */
+    String bodiesFound(List<Mannequin> found, Mannequin formerBody) {
         List<String> each = new ArrayList<>();
         for (Mannequin mannequin : found) {
-            each.add(Checks.fmt("%s, named %s, lived %d ticks", companion.hasBody(mannequin) ? "its body" : "another mannequin",
-                    mannequin.getName(), mannequin.getTicksLived()));
+            String which = companion.hasBody(mannequin) ? "its body" : mannequin.equals(formerBody) ? "its former body"
+                    : "another mannequin";
+            each.add(Checks.fmt("%s, named %s, companion's mark %b, lived %d ticks, valid %b, health %.1f", which,
+                    mannequin.getName(), Companions.isCompanion(mannequin), mannequin.getTicksLived(), mannequin.isValid(),
+                    mannequin.getHealth()));
         }
         return Checks.fmt("%d mannequins [%s]", found.size(), String.join("; ", each));
     }
