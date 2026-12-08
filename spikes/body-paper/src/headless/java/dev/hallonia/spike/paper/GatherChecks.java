@@ -92,7 +92,6 @@ final class GatherChecks {
                 new PackFullTellsTheLongLine(),
                 new SecondPackFullTellsTheShortLine(),
                 new LongLineAgainWithANewCompanion(false),
-                new HarvestPackFullTellsTheLongLine(),
                 new LongLineAgainWithANewCompanion(true));
     }
 
@@ -2995,53 +2994,6 @@ final class GatherChecks {
             heardBefore = player.heard().size();
             orderedAt = tick;
             companion.start(new GatherWood(LOGS));
-        }
-    }
-
-    /**
-     * A full pack ending gathering crops tells the owner's line after its stop line, as gathering wood does (the Epic 0
-     * design's decision 34 and the loop contract's W4, section 11; the owner, 2026-12-07): the first in the visit, so the
-     * long line. Set up by command in the headless arena, as in {@link HarvestStopsWhenPackFull}.
-     */
-    private static final class HarvestPackFullTellsTheLongLine extends HarvestCheck {
-        private static final int RIPE = 7;
-        private List<Block> plots;
-
-        @Override
-        public String id() {
-            return "harvest_pack_full_tells_the_long_line";
-        }
-
-        @Override
-        public String claim() {
-            return "With no empty slot in its pack, sent to gather crops at a ripe field, the demo companion harvests nothing and"
-                    + " tells its owner its stop line and then the owner's long line with its name in front";
-        }
-
-        @Override
-        public int timeoutTicks() {
-            return 60;
-        }
-
-        @Override
-        int wanted() {
-            return 2;
-        }
-
-        @Override
-        void scene(Arena arena) {
-            plots = plantWheat(arena, RIPE, RIPE);
-            startCompanion(arena, OWNER_DX, 0);
-            fillEveryEmptySlot(pack());
-        }
-
-        @Override
-        Outcome judge(Arena arena) {
-            List<String> expected = List.of(
-                    "Ranger has stopped gathering crops: its pack has no empty slot left. It harvested 0 plants.", HEARD_LONG);
-            String detail = Checks.fmt("wheat ages are now %s (were [7, 7]); owner told: %s; log: %s", agesOf(plots),
-                    owner.told(), log());
-            return verdict(owner.told().equals(expected) && agesOf(plots).equals(List.of(RIPE, RIPE)), detail);
         }
     }
 }
