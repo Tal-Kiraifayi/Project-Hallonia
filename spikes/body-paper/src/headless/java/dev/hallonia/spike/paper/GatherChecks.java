@@ -91,8 +91,9 @@ final class GatherChecks {
                 new ReplantsBeforeItEnds(false),
                 new PackFullTellsTheLongLine(),
                 new SecondPackFullTellsTheShortLine(),
-                new LongLineAgainAfterRejoining(),
-                new HarvestPackFullTellsTheLongLine());
+                new LongLineAgainWithANewCompanion(false),
+                new HarvestPackFullTellsTheLongLine(),
+                new LongLineAgainWithANewCompanion(true));
     }
 
     /**
@@ -2894,30 +2895,38 @@ final class GatherChecks {
     }
 
     /**
-     * The 30 minutes belong to the owner's visit: after the owner leaves and joins again, the next full-pack ending tells
+     * The 30 minutes are the companion's, kept for the owner's visit: with a new companion, the next full-pack ending tells
      * the long line again (the Epic 0 design's decision 34 and the loop contract's W4, section 11, the owner's words of
-     * 2026-12-07; that logging out and in starts them again is Proposed there). Run through the demo's own join and quit
-     * handlers with a stand-in player. Set up by command in the headless arena: a 2-log oak, its top leaf kept, and on
-     * each join the new companion's pack, its kit as made, with every empty slot then filled with cobblestone.
+     * 2026-12-07). Two ways to a new companion: the owner leaves and joins again (that this starts the 30 minutes again is
+     * Proposed in the design), or {@code /companion fresh} makes one (design detail, a consequence of the count being the
+     * companion's). Run through the demo's own join, quit and fresh handlers with a stand-in player. Set up by command in
+     * the headless arena: a 2-log oak, its top leaf kept, and each companion's pack, its kit as made, with every empty
+     * slot then filled with cobblestone.
      */
-    private static final class LongLineAgainAfterRejoining extends DemoChecks.DemoWithStandInPlayer {
+    private static final class LongLineAgainWithANewCompanion extends DemoChecks.DemoWithStandInPlayer {
         private static final int LOGS = 2;
         private static final int FIRST_ORDER_AT = 5;
         private final List<List<String>> heardPerErrand = new ArrayList<>();
+        private final boolean madeFresh;
         private Block foot;
         private int heardBefore;
         private int orderedAt = -1;
-        private boolean left;
+        private boolean betweenCompanions;
+
+        LongLineAgainWithANewCompanion(boolean madeFresh) {
+            this.madeFresh = madeFresh;
+        }
 
         @Override
         public String id() {
-            return "gather_pack_full_long_line_again_after_rejoining";
+            return madeFresh ? "gather_pack_full_long_line_again_after_fresh" : "gather_pack_full_long_line_again_after_rejoining";
         }
 
         @Override
         public String claim() {
-            return "After a full pack ended gathering wood with the owner's long line, and its owner left and joined again,"
-                    + " the next full-pack ending tells the stop line and then the long line again";
+            return "After a full pack ended gathering wood with the owner's long line, and "
+                    + (madeFresh ? "the companion was made fresh" : "its owner left and joined again")
+                    + ", the next full-pack ending tells the stop line and then the long line again";
         }
 
         @Override
@@ -2942,9 +2951,9 @@ final class GatherChecks {
                 }
                 return null;
             }
-            if (left) {
-                rejoin();
-                left = false;
+            if (betweenCompanions) {
+                newCompanion();
+                betweenCompanions = false;
                 order(tick);
                 return null;
             }
@@ -2953,21 +2962,34 @@ final class GatherChecks {
             }
             heardPerErrand.add(List.copyOf(player.heard().subList(heardBefore, player.heard().size())));
             if (heardPerErrand.size() == 1) {
-                quit();
-                left = true;
+                if (!madeFresh) {
+                    quit();
+                }
+                betweenCompanions = true;
                 return null;
             }
             List<String> each = List.of(WOOD_STOPPED_WITH_NOTHING, HEARD_LONG);
-            expect(heardPerErrand.equals(List.of(each, each)), "heard, for the errand before leaving and the one after joining"
-                    + " again: " + heardPerErrand);
+            String what = madeFresh ? "heard, for the errand before the companion was made fresh and the one after: "
+                    : "heard, for the errand before leaving and the one after joining again: ";
+            expect(heardPerErrand.equals(List.of(each, each)), what + heardPerErrand);
             expect(GatherCheck.logsStanding(foot, LOGS) == LOGS, GatherCheck.logsStanding(foot, LOGS) + " of 2 logs standing");
-            String done = Checks.fmt("heard, for the errand before leaving and the one after joining again: %s", heardPerErrand);
+            String done = what + heardPerErrand;
             demo.removeAll();
             GatherCheck.removeItems(arena);
             return verdict(done);
         }
 
-        /** The pack of the companion of this visit is filled, and the owner orders 2 logs. */
+        /** The owner joins again after leaving the tick before, or the companion is made fresh as the command makes it. */
+        private void newCompanion() {
+            if (madeFresh) {
+                companion = demo.makeFresh(player.asPlayer());
+                arena.track(companion.body());
+            } else {
+                rejoin();
+            }
+        }
+
+        /** The pack of the companion now is filled, and the owner orders 2 logs. */
         private void order(int tick) {
             fillEveryEmptySlot(companion.pack().getInventory());
             heardBefore = player.heard().size();

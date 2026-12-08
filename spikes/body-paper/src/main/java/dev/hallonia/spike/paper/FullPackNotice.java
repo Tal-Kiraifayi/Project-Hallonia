@@ -10,8 +10,10 @@ import java.time.InstantSource;
  * {@link FullPackLineRule}'s answer; the line is no part of the errand's reason or tally.
  *
  * <p>A companion holds one for its owner's visit ({@link DemoCompanion}), in memory only: the count ends with it, when
- * the owner leaves, when the companion is made fresh, or when the server stops (Proposed in the design: logging out and
- * in starts the 30 minutes again). The wall clock is read here and nowhere else, through the clock it is given.
+ * the owner leaves or the server stops (Proposed in the design: logging out and in, or a restart, starts the 30 minutes
+ * again). Since the count is the companion's, {@code /companion fresh}, which makes a new companion, starts them again
+ * too: a design detail, to be recorded in the loop contract's W4. The wall clock is read here and nowhere else, through
+ * the clock it is given.
  */
 final class FullPackNotice {
     private final FullPackLineRule rule = new FullPackLineRule();
