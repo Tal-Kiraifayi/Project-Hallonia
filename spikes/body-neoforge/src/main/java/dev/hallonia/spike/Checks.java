@@ -184,10 +184,9 @@ final class Checks {
      * A mob with the added target goal attacks the mannequin. For a mob that hits in melee the attack is the damage. A
      * mob that shoots or throws attacks when it launches its projectile at its target, and a vex when it charges at its
      * target; whether that lands is the game's aim, so the attack itself passes, as does damage, whichever comes first.
-     * After an attack the check watches for damage until its limit, tick 400, and says whether and when damage came.
-     * This is the judge of the Paper spike's TargetingChecks.HuntGoal. Paper watches until tick 400 or 100 ticks after
-     * the attack, whichever is later, but no later than the check's limit; every limit here is 400, so the watch ends at
-     * tick 400.
+     * After an attack the check watches for damage until tick 400 or 100 ticks after that attack, whichever is later (no
+     * later than its limit), and says whether and when damage came. This is the judge of the Paper spike's
+     * TargetingChecks.HuntGoal, with its limits.
      *
      * @platform.neoforge mob-targeting: Add the game's own NearestAttackableTargetGoal for Mannequin to the mob's
      *     public targetSelector; no goal of our own is needed. Tested on 26.1.2 for 14 mob types.
@@ -199,6 +198,19 @@ final class Checks {
         /** The mobs whose attack is a projectile, launched at their target, as in the Paper spike. */
         private static final Set<EntityType<?>> SHOOTERS =
                 Set.of(EntityTypes.SKELETON, EntityTypes.PILLAGER, EntityTypes.BLAZE, EntityTypes.WITCH);
+        /** The limit for every mob but the vex, and the tick before which a run that has seen an attack is not ended. */
+        private static final int LIMIT = 400;
+        /**
+         * The vex's limit for its first attack, the Paper spike's number. In the closed room a vex starts a charge only
+         * on a roll of 1 in 4, made every other tick (Vex.VexChargeAttackGoal.canUse, reducedTickDelay(7)), and only
+         * while its move control is free and it is more than 2 blocks from its target; each random move takes it tens
+         * of ticks to fly. A simulation of the game's rules, kept with the project's notes, estimates no charge by tick
+         * 400 in 0.0034 of runs, a tail that halves about every 50 ticks: no charge by tick 2,000 about once in 10^12
+         * runs. An estimate, not a proof. The first charge came as late as tick 228 in the first 5 runs of this scene.
+         */
+        private static final int VEX_LIMIT = 2000;
+        /** Ticks to keep watching for damage after the first attack, when that runs past tick 400. */
+        private static final int WATCH_AFTER_ATTACK = 100;
         /** Vex.VexRandomMoveGoal's reach round its origin: nextInt(15) - 7 in x and z, nextInt(11) - 5 in y. */
         private static final int VEX_PICK_XZ = 7;
         private static final int VEX_PICK_Y = 5;
@@ -235,7 +247,7 @@ final class Checks {
 
         @Override
         public int timeoutTicks() {
-            return 400;
+            return type == EntityTypes.VEX ? VEX_LIMIT : LIMIT;
         }
 
         @Override
@@ -342,6 +354,9 @@ final class Checks {
                 return Outcome.pass(fmt("targeted at tick %d, first attack at tick %d (%s), first damage at tick %d, "
                         + "mannequin health %.1f", acquiredAt, firstAttackAt, firstAttack, tick, mannequin.getHealth()));
             }
+            if (firstAttackAt >= 0 && tick >= Math.max(LIMIT, firstAttackAt + WATCH_AFTER_ATTACK)) {
+                return missed(tick);
+            }
             return null;
         }
 
@@ -364,10 +379,14 @@ final class Checks {
         @Override
         public Outcome onTimeout(Arena arena) {
             if (firstAttackAt >= 0) {
-                return Outcome.pass(fmt("targeted at tick %d, first attack at tick %d (%s), no damage by tick %d: "
-                        + "every attack missed", acquiredAt, firstAttackAt, firstAttack, timeoutTicks()));
+                return missed(timeoutTicks());
             }
             return Outcome.fail(acquiredAt < 0 ? "never targeted" : "targeted at tick " + acquiredAt + " but no damage");
+        }
+
+        private Outcome missed(int tick) {
+            return Outcome.pass(fmt("targeted at tick %d, first attack at tick %d (%s), no damage by tick %d: "
+                    + "every attack missed", acquiredAt, firstAttackAt, firstAttack, tick));
         }
     }
 
