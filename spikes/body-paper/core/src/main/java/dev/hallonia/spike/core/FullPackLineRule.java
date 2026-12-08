@@ -24,6 +24,9 @@ public final class FullPackLineRule {
     /**
      * Records that a full pack has ended an errand at this time, and returns the line to tell. Telling the long line starts
      * the 30 minutes again. Recording and answering are one step on purpose, so that no caller can ask without counting.
+     * Two endings at the same instant tell the long line once and then the short line, on purpose: they are two endings.
+     * An ending timed before the last long line, as after the clock is set back, tells the short line and leaves the count
+     * where it is, on purpose: a clock set back neither repeats the long line nor moves the count back.
      */
     public FullPackLines recordEnding(Instant endedAt) {
         Objects.requireNonNull(endedAt, "endedAt");

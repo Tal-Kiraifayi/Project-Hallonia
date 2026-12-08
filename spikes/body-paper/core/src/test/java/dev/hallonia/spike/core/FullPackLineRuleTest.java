@@ -49,6 +49,16 @@ class FullPackLineRuleTest {
                 endingsAt("00:00", "10:00", "29:59", "30:00"));
     }
 
+    @Test
+    void twoEndingsAtTheSameInstantTheSecondIsShort() {
+        assertEquals(List.of(FullPackLines.LONG, FullPackLines.SHORT), endingsAt("10:00", "10:00"));
+    }
+
+    @Test
+    void anEndingTimedBeforeTheLastLongLineIsShort() {
+        assertEquals(List.of(FullPackLines.LONG, FullPackLines.SHORT), endingsAt("10:00", "09:00"));
+    }
+
     /** The lines one rule answers for endings at these times, given as minutes and seconds after {@link #START}. */
     private static List<FullPackLines> endingsAt(String... times) {
         FullPackLineRule rule = new FullPackLineRule();
