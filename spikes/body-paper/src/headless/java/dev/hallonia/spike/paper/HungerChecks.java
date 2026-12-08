@@ -1453,7 +1453,7 @@ final class HungerChecks {
         public void start(Arena arena) {
             body = arena.mannequin(0, 0);
             body.setHealth(8.0);
-            pack = new CompanionPack(DemoCompanion.NAME);
+            pack = new CompanionPack("Ranger");
             pack.getInventory().addItem(new ItemStack(Material.GOLDEN_APPLE, APPLES));
             hunger = new Hunger();
             hunger.set(FOOD_AT_START, 0.0F);

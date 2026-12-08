@@ -55,7 +55,7 @@ final class PluginRuleChecks {
         @Override
         public void start(Arena arena) {
             body = arena.track(DemoCompanion.bareBody("Ranger", arena.at(0, 0, Arena.FACING_PLUS_X), Skins.builtIn(Skins.DEFAULT_BUILT_IN)));
-            pack = new CompanionPack(DemoCompanion.NAME);
+            pack = new CompanionPack("Ranger");
             pack.giveIronKit();
             pack.giveRations();
             pack.dress(body);

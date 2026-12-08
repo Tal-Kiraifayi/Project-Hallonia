@@ -486,7 +486,7 @@ final class AiOrderChecks {
                 return null;
             }
             boolean stoppedAfterReturn = scene.heardSince(heardBeforeReturn).stream()
-                    .anyMatch(line -> line.startsWith(DemoCompanion.NAME + " has stopped gathering wood"));
+                    .anyMatch(line -> line.startsWith("Ranger has stopped gathering wood"));
             if (!stoppedAfterReturn) {
                 return tick - ordersTypedAt > 300 ? end(Outcome.fail("the gather did not run after the return; seen " + seen)) : null;
             }
@@ -871,7 +871,7 @@ final class AiOrderChecks {
                 companion.start(new HalfDone(arena.at(0, 0, 0.0F)));
             });
             step("gather", "starts_after_unit", List.of(), List.of(
-                    DemoCompanion.NAME + " will finish the test tree first, then gather wood.",
+                    "Ranger will finish the test tree first, then gather wood.",
                     WILL_GATHER_8_LOGS),
                     "kind", "wood");
             step("gather", "starts_after_unit", List.of("waiting_errand_set_aside"), null, "kind", "crops", "count", 2L);

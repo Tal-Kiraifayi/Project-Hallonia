@@ -938,7 +938,7 @@ final class DemoChecks {
             join(arena);
             expect(companion != null, "joining gave no companion");
             expect(player.isOperator(), "not made an operator on a server bound to this machine");
-            expect(player.heardLineStarting(DemoCompanion.NAME + " is your companion. /companion follow"),
+            expect(player.heardLineStarting("Ranger is your companion. /companion follow"),
                     "no greeting with the help");
         }
 
@@ -1066,7 +1066,7 @@ final class DemoChecks {
     private static final class MadeFresh extends DemoWithStandInPlayer {
         private static final int FRESH_AT = 10;
         private static final int VERDICT_AT = 15;
-        private static final String LOG_LINE = "SPIKE|demo|" + DemoCompanion.NAME + "|";
+        private static final String LOG_LINE = "SPIKE|demo|Ranger|";
         private final List<String> logged = new ArrayList<>();
         private final Handler capture = new Handler() {
             @Override

@@ -772,7 +772,7 @@ final class GatherChecks {
         @Override
         Outcome judge(Arena arena) {
             int standing = logsStanding(foot, LOGS);
-            String toOwner = DemoCompanion.NAME + " has stopped gathering wood: their pack is full. They picked up 2 logs. They cut 1"
+            String toOwner = "Ranger has stopped gathering wood: their pack is full. They picked up 2 logs. They cut 1"
                     + " more that they had to leave lying. They left 1 log standing in a tree they cut.";
             String detail = Checks.fmt("drops the check put out of reach: %d; %d of 4 logs still standing; %d logs in the pack (62"
                             + " before); %d oak logs lying in the arena; said it left one: %d time(s); owner told: %s; log: %s",
@@ -828,7 +828,7 @@ final class GatherChecks {
 
         @Override
         Outcome judge(Arena arena) {
-            String toOwner = DemoCompanion.NAME + " has stopped gathering wood: their pack is full. They picked up 2 logs.";
+            String toOwner = "Ranger has stopped gathering wood: their pack is full. They picked up 2 logs.";
             String detail = Checks.fmt("%d of 2 logs still standing; %d logs in the pack (62 before); %d oak logs lying in the"
                             + " arena; leaves broken: %d; said it was waiting for a sapling: %d time(s); foot now %s; owner"
                             + " told: %s; log: %s",
@@ -936,7 +936,7 @@ final class GatherChecks {
         @Override
         Outcome judge(Arena arena) {
             boolean stillHeld = held != null && held.isValid() && !held.isOnGround();
-            String toOwner = DemoCompanion.NAME + " has stopped gathering wood: their pack is full. They picked up 1 log. They cut 1"
+            String toOwner = "Ranger has stopped gathering wood: their pack is full. They picked up 1 log. They cut 1"
                     + " more that they had to leave lying.";
             int waited = heldAt < 0 || gaveUpAt < 0 ? -1 : gaveUpAt - heldAt;
             String detail = Checks.fmt("drop held in the air: %b, still there: %b; given up %d ticks after it was held (no"
@@ -1015,7 +1015,7 @@ final class GatherChecks {
         @Override
         Outcome judge(Arena arena) {
             double moved = atReplant == null || atStop == null ? -1.0 : FollowSteering.horizontalDistance(atReplant, atStop);
-            String toOwner = DemoCompanion.NAME + " has stopped gathering wood: their pack is full. They picked up 2 logs.";
+            String toOwner = "Ranger has stopped gathering wood: their pack is full. They picked up 2 logs.";
             String detail = Checks.fmt("nearer oak: %d of 2 logs standing, foot now %s; further oak: %d of 2 standing; %d logs in"
                             + " the pack (62 before), %d saplings (2 before); set off for a tree: %d time(s); moved %.2f blocks between"
                             + " replanting and stopping; owner told: %s; log: %s",
@@ -1092,7 +1092,7 @@ final class GatherChecks {
         @Override
         Outcome judge(Arena arena) {
             GatherWood.Stop why = countMet ? GatherWood.Stop.COUNT_REACHED : GatherWood.Stop.PACK_FULL;
-            String toOwner = DemoCompanion.NAME + " has stopped gathering wood: "
+            String toOwner = "Ranger has stopped gathering wood: "
                     + (countMet ? "they have the logs you asked for" : "their pack is full") + ". They picked up 2 logs.";
             List<String> toldAfter = countMet ? List.of() : List.of(HEARD_LONG);
             String detail = Checks.fmt("%d of 2 oak logs standing, foot now %s; %d oak logs in the pack (%d before), %d saplings"
@@ -1412,9 +1412,9 @@ final class GatherChecks {
             int standing = logsStanding(foot, TRUNK) + (branch.getType() == Material.OAK_LOG ? 1 : 0);
             String logLine = "left the oak tree at " + place(foot) + " standing: " + LOGS + " logs, " + IN_REACH
                     + " in reach from the ground";
-            String toOwner = DemoCompanion.NAME + " left the oak at " + place(foot) + " standing: it has " + LOGS + " logs and "
-                    + DemoCompanion.NAME + " can reach " + IN_REACH + " from the ground. They only take a tree they can take whole.";
-            String stopLine = DemoCompanion.NAME + " has stopped gathering wood: there is no tree they can cut within "
+            String toOwner = "Ranger left the oak at " + place(foot) + " standing: it has " + LOGS + " logs and "
+                    + "Ranger can reach " + IN_REACH + " from the ground. They only take a tree they can take whole.";
+            String stopLine = "Ranger has stopped gathering wood: there is no tree they can cut within "
                     + (int) WorkArea.SEARCH_RANGE + " blocks of you. They picked up 0 logs.";
             String detail = Checks.fmt("%d of %d logs still standing; logs broken: %d; said it left the tree: %d time(s); "
                             + "%d logs in the pack; owner told: %s; log: %s",
@@ -1486,7 +1486,7 @@ final class GatherChecks {
             int shortStanding = logsStanding(shortFoot, SHORT);
             int logsAsItems = inPack(Material.OAK_LOG) + lyingInArena(arena, Material.OAK_LOG);
             String logLine = "left the oak tree at " + place(tallFoot) + " standing: trunk " + TALL + " logs tall, kept";
-            String toOwner = DemoCompanion.NAME + " left the oak at " + place(tallFoot) + " standing: its trunk is " + TALL
+            String toOwner = "Ranger left the oak at " + place(tallFoot) + " standing: its trunk is " + TALL
                     + " logs tall, and trees of 7 or more are kept.";
             String detail = Checks.fmt("tall oak: %d of %d logs standing; short oak: %d of %d standing, foot now %s; %d oak logs in "
                             + "the pack or lying; said it left the tall one: %d time(s); owner told: %s; log: %s",
@@ -2049,9 +2049,9 @@ final class GatherChecks {
 
         @Override
         Outcome judge(Arena arena) {
-            String torchLine = DemoCompanion.NAME + " left the oak at " + place(torchFoot) + " standing: it has a torch on it,"
+            String torchLine = "Ranger left the oak at " + place(torchFoot) + " standing: it has a torch on it,"
                     + " so someone is using it.";
-            String frameLine = DemoCompanion.NAME + " left the oak at " + place(frameFoot) + " standing: it has an item frame"
+            String frameLine = "Ranger left the oak at " + place(frameFoot) + " standing: it has an item frame"
                     + " on it, so someone is using it.";
             String detail = Checks.fmt("torch tree: %d of 3 logs standing, torch now %s; item frame tree: %d of 3 standing, frame"
                             + " still there: %b, hangs on %s; vine tree: %d of 3 standing; %d logs in the pack; owner told: %s; log: %s",
@@ -2319,7 +2319,7 @@ final class GatherChecks {
 
         @Override
         Outcome judge(Arena arena) {
-            String setAside = DemoCompanion.NAME + " has put gathering wood aside: you are more than 16 blocks away, and"
+            String setAside = "Ranger has put gathering wood aside: you are more than 16 blocks away, and"
                     + " the oak at " + place(foot) + " is down and not yet replanted. /companion resume sends them back,"
                     + " /companion drop forgets it.";
             String detail = Checks.fmt("owner left %d ticks into the wait; set aside %d ticks into it, foot then %s, %d waiting;"
@@ -2439,9 +2439,9 @@ final class GatherChecks {
 
         @Override
         Outcome judge(Arena arena) {
-            String nearLine = DemoCompanion.NAME + " left the oak at " + place(nearFoot) + " standing: it has a torch on it,"
+            String nearLine = "Ranger left the oak at " + place(nearFoot) + " standing: it has a torch on it,"
                     + " so someone is using it.";
-            String stopLine = DemoCompanion.NAME + " has stopped gathering wood: there is no tree they can cut within 16 blocks"
+            String stopLine = "Ranger has stopped gathering wood: there is no tree they can cut within 16 blocks"
                     + " of you. The nearest they can see is an oak 24 blocks to the south-west. They picked up 0 logs.";
             String detail = Checks.fmt("tree with a torch in range: %d of 3 standing; far oak at %s: %d of 3 standing; oak with a"
                             + " torch 20 blocks north at %s: %d of 3 standing; owner told: %s; log: %s",
