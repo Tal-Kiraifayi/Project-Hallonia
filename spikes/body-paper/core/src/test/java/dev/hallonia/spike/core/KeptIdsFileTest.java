@@ -102,14 +102,14 @@ class KeptIdsFileTest {
     @Test
     void aByteOrderMarkAtTheFilesStartIsSkipped() throws IOException {
         Path file = folder.resolve("record.txt");
-        Files.writeString(file, "﻿" + A + "\r\n", StandardCharsets.UTF_8);
+        Files.writeString(file, "\uFEFF" + A + "\r\n", StandardCharsets.UTF_8);
         assertEquals(Set.of(A), new KeptIdsFile(file).read());
     }
 
     @Test
     void aByteOrderMarkAnywhereElseMakesTheRecordUnreadableAndItIsLeftAsItIs() throws IOException {
         Path file = folder.resolve("record.txt");
-        String written = A + "\n﻿" + B + "\n";
+        String written = A + "\n\uFEFF" + B + "\n";
         Files.writeString(file, written, StandardCharsets.UTF_8);
         assertThrows(IOException.class, () -> new KeptIdsFile(file).read());
         assertEquals(written, Files.readString(file, StandardCharsets.UTF_8));

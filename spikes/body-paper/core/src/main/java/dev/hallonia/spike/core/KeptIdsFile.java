@@ -68,7 +68,7 @@ public final class KeptIdsFile implements KeptIds {
 
     /** U+FEFF at the very start is a byte-order mark; anywhere else it is a character, and no id holds it. */
     private static String withoutByteOrderMark(String text) {
-        return text.startsWith("﻿") ? text.substring(1) : text;
+        return text.startsWith("\uFEFF") ? text.substring(1) : text;
     }
 
     /** {@link UUID#fromString} also takes short forms such as 1-2-3-4-5; only the standard form is an id here. */
