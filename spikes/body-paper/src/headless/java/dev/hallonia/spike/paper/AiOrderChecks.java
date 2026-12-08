@@ -1003,7 +1003,8 @@ final class AiOrderChecks {
 
         @Override
         void play() throws Exception {
-            expect(!onMain(() -> owner.companion().hasArrived()), "the companion arrived, so this proves nothing");
+            expect(onMain(() -> owner.companion().presence() == DemoCompanion.Presence.NOT_ARRIVED),
+                    "the companion arrived, so this proves nothing");
             call("wait_for_event", Map.of());
             int from = heardCount(owner);
             onMain(() -> owner.type("ask", "come", "here"));

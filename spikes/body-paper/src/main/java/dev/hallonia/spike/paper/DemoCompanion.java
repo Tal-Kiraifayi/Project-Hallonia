@@ -151,14 +151,6 @@ final class DemoCompanion {
         return body.isDead() ? Presence.DEAD : Presence.HERE;
     }
 
-    /**
-     * True once the companion has had a body: here, dead in the return, or away with an unloaded area since. False only
-     * before their first body has been put anywhere, while there has been no ground for it.
-     */
-    boolean hasArrived() {
-        return presence() != Presence.NOT_ARRIVED;
-    }
-
     Order order() {
         return order;
     }
