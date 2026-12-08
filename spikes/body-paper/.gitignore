@@ -3,6 +3,8 @@ build/
 core/build/
 server/
 server-town/
+# copy-server.sh builds its copy here; a hard kill can leave it, with filtered settings inside.
+.server-partial.*/
 # make-town-server.sh names its result <server folder>-town, whatever the server folder is called.
 *-town/
 run-output.log

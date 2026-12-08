@@ -93,10 +93,32 @@ class BothScriptsTest(CopyCase):
                 self.assertIn("server-port=25602", copied)
                 self.assertIn("level-name=world", copied)
 
+    def test_a_secret_written_with_spaces_or_a_colon_is_dropped_too(self):
+        for script in BOTH:
+            for line in (f"{SECRET_KEY}{MADE_UP}", f"  management-server-secret : {MADE_UP}",
+                         f"management-server-secret {MADE_UP}", f"management-server-secret:{MADE_UP}"):
+                with self.subTest(script=script[0], form=line.replace(MADE_UP, "<made-up>")):
+                    self.settings(f"server-port=1\n{line}\n")
+                    result, work = self.run_script(script, "25608")
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    copied = self.copied_settings(script, work)
+                    self.assertFalse(any(MADE_UP in line for line in copied), "the secret was copied")
+                    self.assertNotIn(MADE_UP, result.stdout + result.stderr)
+
+    def test_the_port_boundaries_are_accepted(self):
+        self.settings("server-port=1\n")
+        for script in BOTH:
+            for port in ("1024", "65535"):
+                with self.subTest(script=script[0], port=port):
+                    result, work = self.run_script(script, port)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn(f"server-port={port}", self.copied_settings(script, work))
+
     def test_a_bad_port_is_refused_and_nothing_is_made(self):
         self.settings("server-port=1\n")
         for script in BOTH:
-            for port in ("12a", "1&2", "x/e", "80", "70000", ""):
+            for port in ("12a", "1&2", "x/e", "80", "1023", "65536", "70000", "025601",
+                         "99999999999999999999", ""):
                 with self.subTest(script=script[0], port=port):
                     result, work = self.run_script(script, port)
                     self.assertNotEqual(result.returncode, 0)
@@ -175,12 +197,46 @@ class NeoForgeOnlyTest(CopyCase):
                 self.assertNotIn(MADE_UP, result.stdout + result.stderr)
                 self.assert_nothing_left(NEOFORGE, work)
 
+    def test_a_switched_on_service_is_refused_in_any_case_and_any_separator(self):
+        for line in ("enable-rcon=TRUE", "enable-rcon = True", "  enable-query:true", "management-server-enabled true",
+                     f"rcon.password : {MADE_UP}", f"management-server-tls-keystore={MADE_UP}"):
+            with self.subTest(form=line.replace(MADE_UP, "<made-up>")):
+                self.settings("server-port=1\n" + line + "\n")
+                result, work = self.run_script(NEOFORGE, "25615")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("refused", result.stderr)
+                self.assertNotIn(MADE_UP, result.stdout + result.stderr)
+                self.assert_nothing_left(NEOFORGE, work)
+
     def test_switched_off_services_and_empty_passwords_are_accepted(self):
         self.settings("server-port=1\nenable-rcon=false\nenable-query=false\nmanagement-server-enabled=false\n"
                       "rcon.password=\nmanagement-server-tls-keystore-password=\n")
         result, work = self.run_script(NEOFORGE, "25614")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("server-port=25614", self.copied_settings(NEOFORGE, work))
+
+
+class PaperOnlyTest(CopyCase):
+    def test_the_demo_world_logs_results_and_player_lists_are_left_and_the_rest_copied(self):
+        self.settings("server-port=1\n")
+        for folder in ("demo-world", "logs", "plugins", "libraries"):
+            (self.source / folder).mkdir()
+            (self.source / folder / "a.txt").write_text("x\n", encoding="utf-8")
+        for name in ("spike-results.tsv", "usercache.json", "ops.json", "whitelist.json", "banned-players.json",
+                     "paper-global.yml"):
+            (self.source / name).write_text("x\n", encoding="utf-8")
+        result, work = self.run_script(PAPER, "25621")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(sorted(p.name for p in (work / "server").iterdir()),
+                         sorted(["eula.txt", "libraries", "paper-global.yml", "plugins", PROPERTIES]))
+
+    def test_a_switched_on_service_is_copied_with_a_warning_by_key_never_by_value(self):
+        self.settings(f"server-port=1\nenable-rcon=TRUE\nrcon.password={MADE_UP}\n")
+        result, work = self.run_script(PAPER, "25622")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("warning: enable-rcon", result.stderr)
+        self.assertIn("warning: rcon.password", result.stderr)
+        self.assertNotIn(MADE_UP, result.stdout + result.stderr)
 
 
 class MakeTownServerTest(unittest.TestCase):
