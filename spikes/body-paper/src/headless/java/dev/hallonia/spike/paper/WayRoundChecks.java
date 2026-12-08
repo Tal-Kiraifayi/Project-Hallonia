@@ -91,7 +91,7 @@ final class WayRoundChecks {
         @Override
         public void start(Arena arena) {
             RoundFencedYard.buildYard(arena);
-            body = arena.track(DemoCompanion.spawnBody(arena.at(-5, RoundFencedYard.YARD_DZ, Arena.FACING_PLUS_X),
+            body = arena.track(DemoCompanion.bareBody(arena.at(-5, RoundFencedYard.YARD_DZ, Arena.FACING_PLUS_X),
                     Skins.builtIn(Skins.DEFAULT_BUILT_IN)));
             steering = new FollowSteering(body);
             ownerAt = arena.at(0, RoundFencedYard.YARD_DZ, 90.0F);

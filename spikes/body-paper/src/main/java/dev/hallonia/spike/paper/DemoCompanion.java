@@ -560,8 +560,11 @@ final class DemoCompanion {
         return max == null ? body.getHealth() : max.getValue();
     }
 
-    /** A bare companion body, as {@link CompanionBody#spawn} makes it. The checks build their own bodies with it. */
-    static Mannequin spawnBody(Location at, ResolvableProfile skin) {
+    /**
+     * A bare companion body, as {@link CompanionBody#spawn} makes it, belonging to no companion: the checks build their
+     * own bodies with it. A companion gets its bodies only through {@link #makeBody}.
+     */
+    static Mannequin bareBody(Location at, ResolvableProfile skin) {
         return CompanionBody.spawn(at, skin);
     }
 }
