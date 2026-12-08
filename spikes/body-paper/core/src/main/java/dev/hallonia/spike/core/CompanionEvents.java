@@ -9,11 +9,16 @@ import java.util.Set;
  * The companion events table: what a companion does when something happens to it, as a decision table. Spike
  * E-06, section 5 (accepted by the owner 2026-12-06: "Accept all as proposed"), hit policy First (DMN): the rows
  * are tried in order and the first that matches decides. A new order is weighed by the triage table ({@link Triage})
- * through row 1. Rows 3a and 5a are Hallonia's own, written down from how the companion behaved before the table;
- * so is row 6's decision for now, NOTHING, until story S0.2.3 makes it E-06's "escalate: goal finished".
+ * through row 1. Rows 3a and 5a are Hallonia's own, written down from how the companion behaved before the table.
  *
- * <p>Only rows 1 to 6 are here. Row 7 (pack full while gathering: stop and report the tally) stays in the gathering
- * errands' own stop rules, where it was built; rows 8 to 13 are not built yet.
+ * <p>Rows 1 to 6, 13 and the fallback of row 14 are here. Row 7 (pack full while gathering: stop and report the tally)
+ * stays in the gathering errands' own stop rules, where it was built; rows 8 to 12 raise no event in Epic 0 (the Epic 0
+ * design, section 3).
+ *
+ * <p>Three answers escalate: "escalate: goal finished" (row 6), "escalate: timer" (row 13) and the fallback, "escalate"
+ * (row 14, {@link Decision#NO_ROW}). The table does not know whether an AI is attached or who is asked: that is decided
+ * in one place outside it, {@link dev.hallonia.spike.core.loop.Escalation#whoIsAsked}, from the table's answer (the
+ * Epic 0 design, S0.2.3).
  *
  * <p>The table takes plain values only. Whether the owner is more than 16 blocks away, and which waiting jobs lie
  * within 16 blocks of the owner, is measured by the caller, which raises the event and fills in the state.
@@ -25,7 +30,9 @@ public final class CompanionEvents {
         /** The owner is more than 16 blocks from the companion, or in another world. Raised only with an errand in hand. */
         OWNER_FAR,
         /** The errand in hand has just ended. */
-        ERRAND_ENDED
+        ERRAND_ENDED,
+        /** The interval of open point e has run out with no event delivered to the AI (row 13). */
+        TIME_PASSED
     }
 
     /** What waits on the backlog, as seen from where the owner is. */
@@ -64,7 +71,10 @@ public final class CompanionEvents {
         TAKE_UP_OLDEST_NEAR,
         /** Work off the backlog as the owner comes near each job, telling the owner once of each one out of range. */
         WAIT_FOR_OWNER_NEAR,
-        NOTHING,
+        /** Escalate: "goal finished" (row 6). */
+        ESCALATE_GOAL_FINISHED,
+        /** Escalate: "timer" (row 13). */
+        ESCALATE_TIMER,
         /** No row matches: escalate (row 14). */
         NO_ROW
     }
@@ -84,7 +94,7 @@ public final class CompanionEvents {
         }
     }
 
-    /** The table, E-06 section 5, first match wins. No match: {@link Decision#NO_ROW}. */
+    /** The table, E-06 section 5, first match wins. No match: {@link Decision#NO_ROW}, row 14. */
     private static final List<Row> TABLE = List.of(
             // 1
             new Row(Event.NEW_ORDER, ANY_JOB, EITHER, EITHER, ANY_WAITING, Decision.USE_TRIAGE),
@@ -103,8 +113,10 @@ public final class CompanionEvents {
             // 5a
             new Row(Event.ERRAND_ENDED, ANY_JOB, EITHER, EITHER, EnumSet.of(Waiting.ONLY_OUT_OF_RANGE),
                     Decision.WAIT_FOR_OWNER_NEAR),
-            // 6: story S0.2.3 changes this decision to "escalate: goal finished"
-            new Row(Event.ERRAND_ENDED, ANY_JOB, EITHER, EITHER, EnumSet.of(Waiting.NOTHING), Decision.NOTHING));
+            // 6
+            new Row(Event.ERRAND_ENDED, ANY_JOB, EITHER, EITHER, EnumSet.of(Waiting.NOTHING), Decision.ESCALATE_GOAL_FINISHED),
+            // 13: whatever the companion is doing (the Epic 0 design, S0.2.3: row 13 matches in every state)
+            new Row(Event.TIME_PASSED, ANY_JOB, EITHER, EITHER, ANY_WAITING, Decision.ESCALATE_TIMER));
 
     private CompanionEvents() {
     }
