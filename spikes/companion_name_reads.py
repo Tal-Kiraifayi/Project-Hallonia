@@ -19,8 +19,10 @@ between the parts count too. A compiled class cannot show these reads: a static 
 constant variable (JLS 25, section 4.12.4), and javac writes its value into every class that reads it (section 13.1),
 so this reads the source.
 
-Known limits: a Unicode escape (JLS 25, section 3.3) is read as the six characters it is written with, and a name built
-from parts ("Ran" + "ger") is not found.
+Known limits: a Unicode escape (JLS 25, section 3.3) is read as the six characters it is written with; a name built from
+parts ("Ran" + "ger") is not found; and a bare NAME, a constant of that name declared again inside DemoCompanion and read
+there unqualified, is found only through its value: the literal Ranger, or a read of COMPANION_NAME, is flagged where it
+is declared, and the bare reads of it are not.
 
 Exit status: 0 none found; 1 at least one found; 2 the folder is missing or holds no .java file, so nothing was checked.
 """

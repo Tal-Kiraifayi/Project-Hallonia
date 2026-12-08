@@ -102,6 +102,13 @@ class ReadsTest(FolderTest):
         path = self.write('Rule.java', 'final class Rule {\n    String line = """\n        Ranger waits.\n        """;\n}\n')
         self.assertEqual(self.found(), [f'{path}:3: Ranger waits.'])
 
+    def test_comment_marks_inside_a_text_block_start_no_comment(self):
+        """A quote and then comment marks inside a text block: read as plain strings, the quote would end one and the
+        marks start a comment that hides the name on the next line."""
+        path = self.write('Rule.java', 'final class Rule {\n    String line = """\n        They said "/* and // here.\n'
+                                       '        Ranger waits.\n        """;\n}\n')
+        self.assertEqual(self.found(), [f'{path}:4: Ranger waits.'])
+
     def test_the_name_as_a_name_in_code_fails(self):
         path = self.write('Rule.java', 'final class Rule {\n    void Ranger() {\n    }\n}\n')
         self.assertEqual(self.found(), [f'{path}:2: void Ranger() {{'])
