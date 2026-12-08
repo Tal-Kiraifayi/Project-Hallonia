@@ -151,7 +151,7 @@ final class BodyCountChecks {
 
         @Override
         public int timeoutTicks() {
-            return LET_GO_AT + UNLOAD_WITHIN + scene.heldAgainAfter + WATCH_AFTER_BACK + 40;
+            return LET_GO_AT + UNLOAD_WITHIN + scene.heldAgainAfter + FloorCount.FULL_WITHIN + WATCH_AFTER_BACK + 40;
         }
 
         @Override
