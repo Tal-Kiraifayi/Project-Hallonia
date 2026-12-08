@@ -44,6 +44,10 @@ jobs:
           python3 ai/evaluation/test_run_set.py
           python3 ai/test_loop_tools.py
           python3 spikes/test_transport_imports.py
+          python3 spikes/test_verified_versions.py
+
+      - name: Verified versions, the build files and the README match verified-versions.json
+        run: python3 spikes/verified_versions.py .
 
       - name: AI loop transport, no Paper, Bukkit or Adventure name in the listener and JSON code
         run: python3 spikes/transport_imports.py spikes/body-paper/src/main/java/dev/hallonia/spike/paper/transport

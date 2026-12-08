@@ -1,0 +1,264 @@
+"""Tests for verified_versions: each way the declaration and the build files or the README can differ, and the exit
+status of each case. Each test writes a small repository of its own in a temporary folder.
+
+    python test_verified_versions.py
+"""
+
+import json
+import pathlib
+import subprocess
+import sys
+import tempfile
+import unittest
+
+SCRIPT = pathlib.Path(__file__).parent / 'verified_versions.py'
+
+PAPER_BUILD = '// The version is the server\'s own.\nval paperApi = "io.papermc.paper:paper-api:26.3.build.273-stable"\n'
+NEOFORGE_PROPERTIES = '# Minecraft 26.3.\nneoforge.version=26.3.0.119\norg.gradle.jvmargs=-Xmx2g\n'
+MOD_FILE = '''modLoader = "javafml"
+
+[[mods]]
+modId = "hallonia_spike"
+
+[[dependencies.hallonia_spike]]
+modId = "neoforge"
+versionRange = "[26.2,26.3)"
+
+[[dependencies.hallonia_spike]]
+modId = "minecraft"
+versionRange = "[26.3,26.4)"
+'''
+README = '''# Hallonia
+
+## Verified versions
+
+| What | Version | Status |
+|---|---|---|
+| Minecraft: Java Edition | 26.3 | the version both platforms build against |
+| Paper | 26.3, build 273, stable | verified |
+| NeoForge | 26.3.0.119 | built, not verified |
+
+## Documents
+
+| Paper | 99.9, build 1, beta | verified |
+'''
+
+
+def declaration():
+    """A declaration that matches every file above; each test changes one thing in it."""
+    return {
+        'minecraft': '26.3',
+        'paper': {
+            'status': 'verified', 'version': '26.3', 'build': 273, 'channel': 'stable', 'verified_on': '2026-12-08',
+            'checks': {'commit': 'abc1234', 'runs': '5 of 5', 'summary_line': '238 checks: 234 passed',
+                       'total': 238, 'passed': 234, 'known_gaps': 4},
+            'played_case': {'id': 'SES-09', 'document': 'docs/manualTest_companionBody.md', 'result': 'Pass',
+                            'commit': 'def5678', 'played_on': '2026-12-08'},
+        },
+        'neoforge': {
+            'status': 'built, not verified', 'version': '26.3.0.119', 'built_by': 'CI',
+            'checks': {'total': 35, 'last_recorded_run': '2026-12-04', 'last_recorded_result': '33 of 35'},
+            'five_run_record': 'none', 'played_case': 'none', 'since_last_run': 'not since 2026-12-07',
+        },
+    }
+
+
+class RepositoryTest(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self.temporary.name)
+        self.write('spikes/body-paper/build.gradle.kts', PAPER_BUILD)
+        self.write('spikes/body-neoforge/gradle.properties', NEOFORGE_PROPERTIES)
+        self.write('spikes/body-neoforge/src/main/resources/META-INF/neoforge.mods.toml', MOD_FILE)
+        self.write('README.md', README)
+        self.declare(declaration())
+
+    def tearDown(self):
+        self.temporary.cleanup()
+
+    def write(self, name, text):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding='utf-8')
+
+    def declare(self, declared):
+        self.write('verified-versions.json', json.dumps(declared, indent=2))
+
+    def edit(self, name, old, new):
+        path = self.root / name
+        text = path.read_text(encoding='utf-8')
+        self.assertIn(old, text, 'the test edits text that is not there')
+        path.write_text(text.replace(old, new), encoding='utf-8')
+
+    def run_script(self):
+        return subprocess.run([sys.executable, str(SCRIPT), str(self.root)], capture_output=True, text=True,
+                              encoding='utf-8')
+
+    def assert_differences(self, *lines):
+        result = self.run_script()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), list(lines))
+
+
+class MatchingTest(RepositoryTest):
+    def test_matching_files_pass_with_status_0(self):
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout, '')
+        self.assertIn('0 difference(s) from verified-versions.json', result.stderr)
+
+
+class BuildFileTest(RepositoryTest):
+    def test_a_different_paper_api_version_fails_with_status_1(self):
+        self.edit('spikes/body-paper/build.gradle.kts', 'paper-api:26.3.build', 'paper-api:26.4.build')
+        self.assert_differences(
+            'spikes/body-paper/build.gradle.kts: Paper API version 26.4, the declaration says 26.3')
+
+    def test_a_different_paper_api_build_fails(self):
+        self.edit('spikes/body-paper/build.gradle.kts', '.build.273-', '.build.274-')
+        self.assert_differences('spikes/body-paper/build.gradle.kts: Paper API build 274, the declaration says 273')
+
+    def test_a_different_neoforge_version_fails(self):
+        self.edit('spikes/body-neoforge/gradle.properties', '=26.3.0.119', '=26.3.0.120')
+        self.assert_differences(
+            'spikes/body-neoforge/gradle.properties: neoforge.version 26.3.0.120, the declaration says 26.3.0.119')
+
+    def test_a_different_start_of_the_minecraft_range_fails(self):
+        self.edit('spikes/body-neoforge/src/main/resources/META-INF/neoforge.mods.toml', '"[26.3,26.4)"',
+                  '"[26.4,26.5)"')
+        self.assert_differences('spikes/body-neoforge/src/main/resources/META-INF/neoforge.mods.toml: '
+                                'minecraft range starts at 26.4, the declaration says 26.3')
+
+    def test_the_neoforge_range_is_not_taken_for_the_minecraft_one(self):
+        """The fixture's neoforge dependency starts at 26.2: only the "minecraft" dependency's range counts."""
+        self.assertEqual(self.run_script().returncode, 0)
+
+    def test_every_difference_is_listed(self):
+        self.edit('spikes/body-paper/build.gradle.kts', '.build.273-', '.build.274-')
+        self.edit('spikes/body-neoforge/gradle.properties', '=26.3.0.119', '=26.3.0.120')
+        self.assertEqual(len(self.run_script().stdout.splitlines()), 2)
+
+
+class DeclarationTest(RepositoryTest):
+    def test_each_missing_field_fails_naming_it(self):
+        for platform, path in (('', 'minecraft'), ('paper', 'status'), ('paper', 'version'), ('paper', 'build'),
+                               ('paper', 'channel'), ('paper', 'verified_on'), ('paper', 'checks'),
+                               ('paper', 'played_case'), ('neoforge', 'version'), ('neoforge', 'built_by'),
+                               ('neoforge', 'checks'), ('neoforge', 'five_run_record'), ('neoforge', 'played_case'),
+                               ('neoforge', 'since_last_run')):
+            with self.subTest(platform=platform, path=path):
+                declared = declaration()
+                del (declared[platform] if platform else declared)[path]
+                self.declare(declared)
+                result = self.run_script()
+                self.assertEqual(result.returncode, 1)
+                name = f'{platform}.{path}' if platform else path
+                self.assertTrue(any(line.startswith(f'verified-versions.json: {name}') for line in
+                                    result.stdout.splitlines()), result.stdout)
+
+    def test_a_missing_field_inside_the_check_run_is_named(self):
+        declared = declaration()
+        del declared['paper']['checks']['commit']
+        self.declare(declared)
+        self.assert_differences('verified-versions.json: paper.checks.commit is missing')
+
+    def test_an_empty_field_counts_as_missing(self):
+        declared = declaration()
+        declared['paper']['played_case']['id'] = ''
+        self.declare(declared)
+        self.assert_differences('verified-versions.json: paper.played_case.id is missing')
+
+    def test_a_status_that_is_not_one_of_the_two_words_fails(self):
+        declared = declaration()
+        declared['neoforge']['status'] = 'built'
+        self.declare(declared)
+        self.assert_differences(
+            'verified-versions.json: neoforge.status is "built", not one of "verified", "built, not verified"',
+            'README.md: NeoForge shows built, not verified, the declaration says built')
+
+    def test_a_platform_declared_verified_needs_a_check_run_and_a_played_case(self):
+        declared = declaration()
+        declared['neoforge']['status'] = 'verified'
+        self.declare(declared)
+        result = self.run_script()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('verified-versions.json: neoforge.checks.commit is missing', result.stdout.splitlines())
+        self.assertIn('verified-versions.json: neoforge.played_case.id is missing', result.stdout.splitlines())
+
+    def test_a_declaration_that_is_not_json_fails_with_status_2(self):
+        self.write('verified-versions.json', '{"minecraft": "26.3",')
+        result = self.run_script()
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('verified-versions.json: not valid JSON', result.stderr)
+
+    def test_a_declaration_that_is_a_list_fails_on_every_field(self):
+        self.write('verified-versions.json', '[]')
+        result = self.run_script()
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout.splitlines()[0], 'verified-versions.json: minecraft is missing')
+
+
+class ReadmeTest(RepositoryTest):
+    def test_a_different_minecraft_version_shown_fails(self):
+        self.edit('README.md', '| Minecraft: Java Edition | 26.3 |', '| Minecraft: Java Edition | 26.4 |')
+        self.assert_differences('README.md: Minecraft: Java Edition shows 26.4, the declaration says 26.3')
+
+    def test_a_different_paper_build_shown_fails(self):
+        self.edit('README.md', '| 26.3, build 273, stable |', '| 26.3, build 274, stable |')
+        self.assert_differences(
+            'README.md: Paper shows 26.3, build 274, stable, the declaration says 26.3, build 273, stable')
+
+    def test_a_different_neoforge_version_shown_fails(self):
+        self.edit('README.md', '| 26.3.0.119 |', '| 26.3.0.120 |')
+        self.assert_differences('README.md: NeoForge shows 26.3.0.120, the declaration says 26.3.0.119')
+
+    def test_a_different_status_shown_fails(self):
+        self.edit('README.md', '| 26.3.0.119 | built, not verified |', '| 26.3.0.119 | verified |')
+        self.assert_differences('README.md: NeoForge shows verified, the declaration says built, not verified')
+
+    def test_a_row_taken_out_fails(self):
+        self.edit('README.md', '| NeoForge | 26.3.0.119 | built, not verified |\n', '')
+        self.assert_differences('README.md: no NeoForge row under "## Verified versions"')
+
+    def test_no_section_fails(self):
+        self.edit('README.md', '## Verified versions', '## Versions')
+        self.assert_differences('README.md: no section "## Verified versions"')
+
+    def test_a_table_in_the_next_section_is_not_read(self):
+        """The fixture's Documents section has a Paper row that differs; the README passes all the same."""
+        self.assertEqual(self.run_script().returncode, 0)
+
+
+class NothingToCompareTest(RepositoryTest):
+    def test_each_missing_file_fails_with_status_2(self):
+        for name in ('verified-versions.json', 'spikes/body-paper/build.gradle.kts',
+                     'spikes/body-neoforge/gradle.properties',
+                     'spikes/body-neoforge/src/main/resources/META-INF/neoforge.mods.toml', 'README.md'):
+            with self.subTest(name=name):
+                path = self.root / name
+                text = path.read_text(encoding='utf-8')
+                path.unlink()
+                result = self.run_script()
+                path.write_text(text, encoding='utf-8')
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stderr.strip(), f'{name}: no such file, so nothing was compared')
+
+    def test_a_paper_build_file_without_the_api_coordinate_fails_with_status_2(self):
+        self.edit('spikes/body-paper/build.gradle.kts', 'io.papermc.paper:paper-api', 'io.papermc.paper:paper-server')
+        result = self.run_script()
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stderr.strip(),
+                         'spikes/body-paper/build.gradle.kts: the paper-api coordinate found 0 times, not once')
+
+    def test_a_mod_file_without_a_minecraft_dependency_fails_with_status_2(self):
+        self.edit('spikes/body-neoforge/src/main/resources/META-INF/neoforge.mods.toml', 'modId = "minecraft"',
+                  'modId = "other"')
+        self.assertEqual(self.run_script().returncode, 2)
+
+    def test_no_root_given_fails_with_status_2(self):
+        result = subprocess.run([sys.executable, str(SCRIPT)], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 2)
+
+
+if __name__ == '__main__':
+    unittest.main()

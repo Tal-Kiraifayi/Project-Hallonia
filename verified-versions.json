@@ -1,0 +1,39 @@
+{
+  "minecraft": "26.3",
+  "paper": {
+    "status": "verified",
+    "version": "26.3",
+    "build": 273,
+    "channel": "stable",
+    "verified_on": "2026-12-08",
+    "checks": {
+      "commit": "9d7ae947f948de6fc5ba78aaa5a86aae659b35e2",
+      "runs": "5 of 5 full runs, each AS EXPECTED",
+      "summary_line": "238 checks: 234 passed, 4 failed; 4 known gaps, 0 accepted either way",
+      "total": 238,
+      "passed": 234,
+      "known_gaps": 4,
+      "same_code_as": "5d8cbce115c915d6672c243d7b8378f4ab86bb87, which differs from this commit only in documents"
+    },
+    "played_case": {
+      "id": "SES-09",
+      "document": "docs/manualTest_companionBody.md",
+      "result": "Pass",
+      "commit": "84f76658464083d5deb6c8e701e8b3a8374015c9",
+      "played_on": "2026-12-08"
+    }
+  },
+  "neoforge": {
+    "status": "built, not verified",
+    "version": "26.3.0.119",
+    "built_by": "CI, on every pull request and every push to main",
+    "checks": {
+      "total": 35,
+      "last_recorded_run": "2026-12-04, on Minecraft 26.3",
+      "last_recorded_result": "33 of 35 passed; the 2 that failed are its known gaps"
+    },
+    "five_run_record": "none",
+    "played_case": "none",
+    "since_last_run": "Not recorded as run since its code last changed, on 2026-12-07"
+  }
+}
