@@ -156,7 +156,7 @@ final class GatherWood implements Errand {
         if (tree == null) {
             return stop(worker, Stop.NO_TREE, noTreeInRange(worker));
         }
-        TreeChoice.Refusal refusal = TreeChoice.refusal(tree, worker.body().getEyeHeight());
+        TreeChoice.Refusal refusal = TreeChoice.refusal(DemoCompanion.NAME, tree, worker.body().getEyeHeight());
         if (refusal != null) {
             leaveStanding(worker, refusal);
             return true;
@@ -182,7 +182,7 @@ final class GatherWood implements Errand {
         Location owner = worker.owner().location();
         double eyeHeight = worker.body().getEyeHeight();
         Tree nearest = Tree.nearest(owner, owner, WorkArea.FAR_SIGHT, skippedFeet,
-                candidate -> TreeChoice.refusal(candidate, eyeHeight) == null);
+                candidate -> TreeChoice.refusal(DemoCompanion.NAME, candidate, eyeHeight) == null);
         if (nearest == null) {
             return Stop.NO_TREE.reason;
         }

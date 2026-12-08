@@ -17,7 +17,7 @@ class EscalationRouteTest {
     private final List<EventDetail> toTheAi = new ArrayList<>();
 
     private void carryOut(Asked asked) {
-        EscalationRoute.carryOut(asked, told::add, toTheAi::add);
+        EscalationRoute.carryOut("Ranger", asked, told::add, toTheAi::add);
     }
 
     @Test
@@ -33,6 +33,14 @@ class EscalationRouteTest {
         assertEquals(List.of("Ranger does not know how urgent or important \"craft\" is against their other work, so they have"
                 + " done nothing about it."), told);
         assertEquals(List.of(), toTheAi);
+    }
+
+    /** The line names the companion by the name the route is given, whatever it is. */
+    @Test
+    void theOwnerHearsTheCannotWeighLineWithTheNameGiven() {
+        EscalationRoute.carryOut("Wren", new Asked.TheOwner("craft"), told::add, toTheAi::add);
+        assertEquals(List.of("Wren does not know how urgent or important \"craft\" is against their other work, so they have"
+                + " done nothing about it."), told);
     }
 
     @Test

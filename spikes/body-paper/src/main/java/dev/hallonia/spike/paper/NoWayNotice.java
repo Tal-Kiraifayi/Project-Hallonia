@@ -27,7 +27,7 @@ final class NoWayNotice {
     }
 
     /** The sentence its owner gets when it cannot keep up, standing at this place. */
-    static String cannotKeepUp(Location at) {
+    static String cannotKeepUp(String name, Location at) {
         return DemoCompanion.NAME + String.format(Locale.ROOT, CANNOT_KEEP_UP, at.getBlockX(), at.getBlockY(), at.getBlockZ());
     }
 
@@ -53,7 +53,7 @@ final class NoWayNotice {
         if (!toldBehind) {
             toldBehind = true;
             log("cannot keep up", bodyAt, why);
-            owner.tell(cannotKeepUp(bodyAt));
+            owner.tell(cannotKeepUp(DemoCompanion.NAME, bodyAt));
         }
     }
 

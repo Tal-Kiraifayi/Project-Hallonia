@@ -1432,7 +1432,7 @@ final class AiOrderChecks {
         private boolean chooseACraftOnTheScreen() {
             owner.type("trade");
             DemoCompanion companion = owner.companion();
-            List<RequestList.Offer> offers = RequestMenu.of(companion.pack(),
+            List<RequestList.Offer> offers = RequestMenu.of(companion.name(), companion.pack(),
                     Items.stockOf(owner.player.asPlayer().getInventory().getStorageContents()), RecipeBook.ofServer()).offers();
             for (int line = 0; line < offers.size(); line++) {
                 if (!offers.get(line).needsOwnersItems() && !offers.get(line).smelted()) {

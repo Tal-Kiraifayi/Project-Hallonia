@@ -49,12 +49,12 @@ final class CompanionOrders {
 
             @Override
             void unloaded(Consumer<String> owner) {
-                owner.accept(DemoCompanion.tooFarAwayLine());
+                owner.accept(DemoCompanion.tooFarAwayLine(DemoCompanion.NAME));
             }
 
             @Override
             void notArrived(Consumer<String> owner) {
-                owner.accept(DemoCompanion.NAME + Arrival.WAITING);
+                owner.accept(Arrival.waitingLine(DemoCompanion.NAME));
             }
 
             /**
@@ -153,7 +153,7 @@ final class CompanionOrders {
         Errand errand = order.kind() == Order.Kind.WOOD ? new GatherWood(order.count()) : new HarvestCrops(order.count());
         Optional<WorkOutcome> weighed = companion.weigh(errand);
         if (weighed.isPresent() && weighed.get().carriedOut()) {
-            companion.tellOwner(willGatherLine(order));
+            companion.tellOwner(willGatherLine(DemoCompanion.NAME, order));
         }
         return weighed;
     }
@@ -182,7 +182,7 @@ final class CompanionOrders {
     }
 
     /** "Ranger will gather 8 logs from trees within 16 blocks of you. ..." or "Ranger will harvest 8 ripe plants ...". */
-    static String willGatherLine(Order order) {
+    static String willGatherLine(String name, Order order) {
         String within = " within " + (int) WorkArea.SEARCH_RANGE + " blocks of you. ";
         String plan = order.kind() == Order.Kind.WOOD
                 ? " will gather " + order.count() + " logs from trees" + within + "They take only a tree they can take whole, and replant it."

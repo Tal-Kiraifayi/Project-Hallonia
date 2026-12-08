@@ -62,8 +62,11 @@ final class CompanionCommand implements TabExecutor {
             + " was in their pack is gone. Also: "
             + String.join(" | ", BEHAVIOUR_COMMANDS.values().stream().map(Subcommand::usage).sorted().toList()) + ".";
 
-    static final String FRESH_REPLY = DemoCompanion.NAME + " is as new: their starting kit, 8 bread and nothing else."
-            + " What was in their pack is gone.";
+    /** What the owner is told once their companion, who has this name, has been made fresh. */
+    static String freshReply(String name) {
+        return DemoCompanion.NAME + " is as new: their starting kit, 8 bread and nothing else."
+                + " What was in their pack is gone.";
+    }
 
     private final CompanionRoster companions;
     private final RequestScreens requests;
@@ -110,11 +113,11 @@ final class CompanionCommand implements TabExecutor {
         if (presence == DemoCompanion.Presence.AWAY) {
             // Before the wait: away is asked before not arrived (the Epic 0 design, decision 37). Told each time, at once,
             // apart from the line told once after 10 seconds away; nothing changes and no version is raised.
-            player.sendMessage(Component.text(DemoCompanion.tooFarAwayLine()));
+            player.sendMessage(Component.text(DemoCompanion.tooFarAwayLine(DemoCompanion.NAME)));
             return true;
         }
         if (presence == DemoCompanion.Presence.NOT_ARRIVED) {
-            player.sendMessage(Component.text(DemoCompanion.NAME + Arrival.WAITING));
+            player.sendMessage(Component.text(Arrival.waitingLine(DemoCompanion.NAME)));
             return true;
         }
         boolean carriedOut = switch (word) {
@@ -156,8 +159,8 @@ final class CompanionCommand implements TabExecutor {
     private void ask(Player player, DemoCompanion companion, List<String> words) {
         String line = switch (loop.ask(player.getUniqueId(), String.join(" ", words), askPresence(companion))) {
             case USAGE_LINE -> askUsageLine();
-            case TOO_FAR_AWAY -> DemoCompanion.tooFarAwayLine();
-            case WAITING_LINE -> DemoCompanion.NAME + Arrival.WAITING;
+            case TOO_FAR_AWAY -> DemoCompanion.tooFarAwayLine(DemoCompanion.NAME);
+            case WAITING_LINE -> Arrival.waitingLine(DemoCompanion.NAME);
             case NOT_DRIVEN, NO_AI_ATTACHED, NOT_RAISED -> OwnerLine.NO_AI_ATTACHED.text(DemoCompanion.NAME);
             case RAISED -> null;
         };
@@ -223,7 +226,7 @@ final class CompanionCommand implements TabExecutor {
             return;
         }
         companions.makeFresh(player);
-        player.sendMessage(Component.text(FRESH_REPLY));
+        player.sendMessage(Component.text(freshReply(DemoCompanion.NAME)));
     }
 
     private static boolean runBehaviourCommand(Player player, DemoCompanion companion, String[] args) {

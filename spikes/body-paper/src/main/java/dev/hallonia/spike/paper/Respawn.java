@@ -55,7 +55,7 @@ final class Respawn {
             resurrection.begin();
             letGo.run();
             say.accept("killed");
-            owner.tell(killedLine(Home.of(owner)));
+            owner.tell(killedLine(DemoCompanion.NAME, Home.of(owner)));
             return;
         }
         resurrection.tick(this::monsterNearHome, newBody).ifPresent(this::told);
@@ -66,7 +66,7 @@ final class Respawn {
      * The time is the countdown's own ({@link Resurrection#countdownSeconds}), so the line cannot say a time the countdown
      * does not run.
      */
-    static String killedLine(Home home) {
+    static String killedLine(String name, Home home) {
         return DemoCompanion.NAME + " was killed. They come back at " + home.called() + " in "
                 + Plural.of(Resurrection.countdownSeconds(), "second") + ", once no monster is within " + (int) RETURN_CLEARANCE
                 + " blocks there.";

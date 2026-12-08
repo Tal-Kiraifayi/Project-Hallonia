@@ -147,7 +147,7 @@ final class DemoMode implements Listener, CompanionRoster {
             madeOperator.put(player.getUniqueId(), player);
         }
         PlayerOwner owner = new PlayerOwner(player);
-        DemoCompanion companion = keep(player, DemoCompanion.joining(owner, this::logEvent, lastPlaces.get(player.getUniqueId())));
+        DemoCompanion companion = keep(player, DemoCompanion.joining(DemoCompanion.NAME, owner, this::logEvent, lastPlaces.get(player.getUniqueId())));
         loop.made(player.getUniqueId(), player.getName(), companion, owner);
         player.sendMessage(Component.text(DemoCompanion.NAME + " is your companion. " + CompanionCommand.HELP));
     }
@@ -161,7 +161,7 @@ final class DemoMode implements Listener, CompanionRoster {
             old.remove();
         }
         PlayerOwner freshOwner = new PlayerOwner(owner);
-        DemoCompanion fresh = keep(owner, new DemoCompanion(freshOwner, this::logEvent));
+        DemoCompanion fresh = keep(owner, new DemoCompanion(DemoCompanion.NAME, freshOwner, this::logEvent));
         loop.made(owner.getUniqueId(), owner.getName(), fresh, freshOwner);
         logEvent("made fresh");
         return fresh;

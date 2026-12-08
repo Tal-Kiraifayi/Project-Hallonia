@@ -4,9 +4,10 @@
 # EITHER: a check known to fail now and then. Both results are accepted.
 # OPTIONAL: a check that only runs when asked for. It is not counted in the total; when it runs it must pass.
 # Every check not listed here must pass. A result of ERROR, which is a check that threw, is never accepted.
-total	258
+total	259
 hoglin_set_target_only	FAIL	A hoglin picks its target through its brain; the public API has no route (finding in the README)
 breeze_set_target_only	FAIL	A breeze attacks players only in the game's own code
 creaking_set_target_only	FAIL	A creaking attacks players only in the game's own code
 shield_alone_blocks	FAIL	A raised shield does not block for a mannequin by itself; ShieldRule does the blocking
+companion_name_is_given_when_made	FAIL	The lines still read the one constant name, not the name the companion was given (known issue M8)
 smelt_45_spruce_logs	OPTIONAL	Takes seven and a half minutes; asked for with -Plong

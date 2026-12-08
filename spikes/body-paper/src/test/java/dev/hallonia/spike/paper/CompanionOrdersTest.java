@@ -5,11 +5,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import dev.hallonia.spike.core.CompanionEvents;
 import dev.hallonia.spike.core.loop.Escalation;
 import dev.hallonia.spike.core.loop.EventDetail;
+import dev.hallonia.spike.core.loop.Order;
 import dev.hallonia.spike.core.loop.OrderResult;
 import dev.hallonia.spike.core.loop.OrderWord;
 import dev.hallonia.spike.core.loop.Outcome;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -31,7 +33,7 @@ class CompanionOrdersTest {
 
         /** The route as the loop runs it, an AI driving the companion or not. */
         Escalate route(boolean driven) {
-            return (decision, raised) -> EscalationRoute.carryOut(Escalation.whoIsAsked(decision, raised, driven), told::add,
+            return (decision, raised) -> EscalationRoute.carryOut("Ranger", Escalation.whoIsAsked(decision, raised, driven), told::add,
                     toTheAi::add);
         }
     }
@@ -72,5 +74,18 @@ class CompanionOrdersTest {
             assertEquals(List.of(), routed.told);
             assertEquals(List.of(), routed.toTheAi);
         }
+    }
+
+    /** What the owner hears once a gather order is taken on names the companion by the name it is given, whatever it is. */
+    @Test
+    void theWillGatherLinesCarryTheNameGiven() {
+        Order wood = Order.checked(OrderWord.GATHER, Map.of("kind", "wood", "count", 8L)).orElseThrow();
+        Order crops = Order.checked(OrderWord.GATHER, Map.of("kind", "crops", "count", 4L)).orElseThrow();
+        assertEquals("Wren will gather 8 logs from trees within 16 blocks of you. They take only a tree they can take whole,"
+                + " and replant it. /companion follow brings them back to you and sets the job aside until /companion resume.",
+                CompanionOrders.willGatherLine("Wren", wood));
+        assertEquals("Wren will harvest 4 ripe plants within 16 blocks of you. They plant each one again. /companion follow"
+                + " brings them back to you and sets the job aside until /companion resume.",
+                CompanionOrders.willGatherLine("Wren", crops));
     }
 }

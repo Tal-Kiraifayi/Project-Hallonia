@@ -24,7 +24,7 @@ final class EscalationRoute {
      */
     static void route(DemoCompanion companion, CompanionEvents.Decision decision, Escalation.Raised raised, boolean driven,
                       Consumer<EventDetail> toTheAi) {
-        carryOut(Escalation.whoIsAsked(decision, raised, driven), companion::tellOwner, toTheAi);
+        carryOut(DemoCompanion.NAME, Escalation.whoIsAsked(decision, raised, driven), companion::tellOwner, toTheAi);
     }
 
     /**
@@ -32,10 +32,10 @@ final class EscalationRoute {
      * ({@link TriageLines#cannotWeigh}); nobody, nothing. The server's log line for an answer of no row is written where
      * the table is asked ({@link Workload}), whoever is asked.
      */
-    static void carryOut(Asked asked, Consumer<String> owner, Consumer<EventDetail> toTheAi) {
+    static void carryOut(String name, Asked asked, Consumer<String> owner, Consumer<EventDetail> toTheAi) {
         switch (asked) {
             case Asked.TheAi theAi -> toTheAi.accept(theAi.event());
-            case Asked.TheOwner theOwner -> owner.accept(TriageLines.cannotWeigh(theOwner.orderWord()));
+            case Asked.TheOwner theOwner -> owner.accept(TriageLines.cannotWeigh(DemoCompanion.NAME, theOwner.orderWord()));
             case Asked.Nobody nobody -> {
             }
         }

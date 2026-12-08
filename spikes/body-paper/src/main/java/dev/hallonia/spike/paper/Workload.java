@@ -16,8 +16,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
-import java.util.function.Function;
 
 /**
  * Everything a companion has been asked to do and has not done: the errand in hand, a new errand waiting for
@@ -137,7 +137,7 @@ final class Workload {
         }
         int toSetAside = (job == JobInHand.NONE ? 0 : 1) + (next == null ? 0 : 1);
         if (!backlog.hasRoomFor(toSetAside)) {
-            owner.tell(TriageLines.backlogFull());
+            owner.tell(TriageLines.backlogFull(DemoCompanion.NAME));
             return Optional.of(WorkOutcome.of(Outcome.REFUSED_BACKLOG_FULL));
         }
         List<Effect> effects = new ArrayList<>();
@@ -145,7 +145,7 @@ final class Workload {
         switch (decision) {
             case FINISH_UNIT_THEN_START -> {
                 next = errand;
-                owner.tell(TriageLines.finishUnitFirst(current.inHand().orElseThrow().partDone().orElseThrow(), errand));
+                owner.tell(TriageLines.finishUnitFirst(DemoCompanion.NAME, current.inHand().orElseThrow().partDone().orElseThrow(), errand));
                 return Optional.of(new WorkOutcome(Outcome.STARTS_AFTER_UNIT, effects));
             }
             case START_NOW_SHELVING_JOB -> {
@@ -200,12 +200,12 @@ final class Workload {
      */
     WorkOutcome resume(Worker worker) {
         if (backlog.isEmpty()) {
-            owner.tell(TriageLines.NOTHING_WAITS);
+            owner.tell(TriageLines.nothingWaits(DemoCompanion.NAME));
             return WorkOutcome.of(Outcome.NOTHING_WAITING);
         }
         workingOffBacklog = true;
         if (hasErrand()) {
-            owner.tell(TriageLines.busyWith(current.inHand().orElseThrow()));
+            owner.tell(TriageLines.busyWith(DemoCompanion.NAME, current.inHand().orElseThrow()));
             return WorkOutcome.of(Outcome.BUSY);
         }
         TakenUp taken = takeUpWaiting(worker, true);
@@ -219,14 +219,14 @@ final class Workload {
     void tellBacklog() {
         Optional<Errand.PartDone> unit = current.inHand().flatMap(Errand::partDone);
         if (backlog.isEmpty() && next == null) {
-            owner.tell(TriageLines.NOTHING_WAITS);
+            owner.tell(TriageLines.nothingWaits(DemoCompanion.NAME));
             return;
         }
         if (!backlog.isEmpty()) {
-            TriageLines.backlog(backlog.waiting()).forEach(owner::tell);
+            TriageLines.backlog(DemoCompanion.NAME, backlog.waiting()).forEach(owner::tell);
         }
         if (next != null && unit.isPresent()) {
-            owner.tell(TriageLines.nextAfterUnit(next, unit.get()));
+            owner.tell(TriageLines.nextAfterUnit(DemoCompanion.NAME, next, unit.get()));
         }
     }
 
@@ -234,11 +234,11 @@ final class Workload {
     boolean drop() {
         List<WaitingJob> forgotten = backlog.clear();
         if (forgotten.isEmpty()) {
-            owner.tell(TriageLines.NOTHING_WAITS);
+            owner.tell(TriageLines.nothingWaits(DemoCompanion.NAME));
             return false;
         }
         say.accept("backlog dropped: " + forgotten.size() + " waiting");
-        owner.tell(TriageLines.dropped(forgotten));
+        owner.tell(TriageLines.dropped(DemoCompanion.NAME, forgotten));
         return true;
     }
 
@@ -356,7 +356,7 @@ final class Workload {
         int told = 0;
         for (WaitingJob job : backlog.waiting()) {
             if (!job.isNear(owner) && (asked || !job.ownerToldWhereItWaits())) {
-                owner.tell(TriageLines.waitsOutOfRange(job, owner.location()));
+                owner.tell(TriageLines.waitsOutOfRange(DemoCompanion.NAME, job, owner.location()));
                 job.noteOwnerToldWhereItWaits();
                 told++;
             }
@@ -364,7 +364,7 @@ final class Workload {
         Optional<WaitingJob> taken = backlog.takeOldest(job -> job.isNear(owner));
         taken.ifPresent(job -> {
             current.takeUp(job.errand(), worker);
-            owner.tell(TriageLines.backTo(job.errand()));
+            owner.tell(TriageLines.backTo(DemoCompanion.NAME, job.errand()));
         });
         if (backlog.isEmpty()) {
             workingOffBacklog = false;
@@ -376,15 +376,15 @@ final class Workload {
      * The job in hand goes on the backlog, and the owner hears how. With the backlog full it ends early instead,
      * as every errand did before triage, and the owner hears what is left unfinished. Returns which of the two it was.
      */
-    private Effect setAsideOrStop(Worker worker, Function<Errand, String> tellingHow) {
+    private Effect setAsideOrStop(Worker worker, BiFunction<String, Errand, String> tellingHow) {
         if (!backlog.hasRoomFor(1)) {
-            owner.tell(TriageLines.stoppedForGood(current.inHand().orElseThrow()));
+            owner.tell(TriageLines.stoppedForGood(DemoCompanion.NAME, current.inHand().orElseThrow()));
             current.endEarly(worker);
             return Effect.JOB_STOPPED;
         }
         Errand aside = current.setAside(worker);
         backlog.add(new WaitingJob(aside, worker.body().getLocation()));
-        owner.tell(tellingHow.apply(aside));
+        owner.tell(tellingHow.apply(DemoCompanion.NAME, aside));
         return Effect.JOB_SET_ASIDE;
     }
 
@@ -400,11 +400,11 @@ final class Workload {
         next = null;
         if (backlog.add(new WaitingJob(waiting, worker.body().getLocation()))) {
             say.accept("errand shelved: " + waiting.name());
-            owner.tell(TriageLines.setAsideForAnErrand(waiting));
+            owner.tell(TriageLines.setAsideForAnErrand(DemoCompanion.NAME, waiting));
             return Optional.of(Effect.WAITING_ERRAND_SET_ASIDE);
         }
         say.accept("errand dropped: " + waiting.name());
-        owner.tell(TriageLines.backlogFull());
+        owner.tell(TriageLines.backlogFull(DemoCompanion.NAME));
         return Optional.of(Effect.WAITING_ERRAND_DROPPED);
     }
 }

@@ -20,8 +20,8 @@ final class TreeChoice {
     private TreeChoice() {
     }
 
-    /** Null if it may take the tree; otherwise why not. {@code eyeHeight} is the companion's. */
-    static Refusal refusal(Tree tree, double eyeHeight) {
+    /** Null if it may take the tree; otherwise why not. {@code name} and {@code eyeHeight} are the companion's. */
+    static Refusal refusal(String name, Tree tree, double eyeHeight) {
         String fixture = PlayerFixtures.firstOn(tree);
         if (fixture != null) {
             return new Refusal("it has " + Article.of(fixture) + " on it",

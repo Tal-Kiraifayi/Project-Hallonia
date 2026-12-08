@@ -543,7 +543,7 @@ final class AwayOrderChecks {
             DemoCompanion companion = owner.companion();
             PackStore.of(companion.pack()).add(Material.OAK_LOG, 2);
             owner.type("trade");
-            List<RequestList.Offer> offers = RequestMenu.of(companion.pack(),
+            List<RequestList.Offer> offers = RequestMenu.of(companion.name(), companion.pack(),
                     Items.stockOf(owner.player.asPlayer().getInventory().getStorageContents()), RecipeBook.ofServer()).offers();
             for (int line = 0; line < offers.size() && craftLine < 0; line++) {
                 if (!offers.get(line).needsOwnersItems() && !offers.get(line).smelted()) {
@@ -746,7 +746,7 @@ final class AwayOrderChecks {
             DemoCompanion companion = owner.companion();
             PackStore.of(companion.pack()).add(Material.OAK_LOG, 2);
             owner.type("trade");
-            List<RequestList.Offer> offers = RequestMenu.of(companion.pack(),
+            List<RequestList.Offer> offers = RequestMenu.of(companion.name(), companion.pack(),
                     Items.stockOf(owner.player.asPlayer().getInventory().getStorageContents()), RecipeBook.ofServer()).offers();
             for (int line = 0; line < offers.size() && smeltLine < 0; line++) {
                 if (!offers.get(line).needsOwnersItems() && offers.get(line).smelted()) {

@@ -26,7 +26,7 @@ import org.bukkit.Location;
  */
 final class Arrival {
     private static final int RETRY_TICKS = 20;
-    static final String WAITING = " is waiting: there is no ground under you they can stand on.";
+    private static final String WAITING = " is waiting: there is no ground under you they can stand on.";
     /** Filled with where: "your bed", "your respawn anchor", "your respawn point", "the world's spawn". */
     static final String WAITING_AT = " is waiting: there is no ground they can stand on at %s.";
 
@@ -86,6 +86,14 @@ final class Arrival {
         ticksToRetry = 0;
     }
 
+    /**
+     * The waiting line beside the owner, for the companion who has this name: no ground under their owner that they can
+     * stand on. Told when a body cannot be put beside the owner, and to an order given before the companion has arrived.
+     */
+    static String waitingLine(String name) {
+        return DemoCompanion.NAME + WAITING;
+    }
+
     private static String waitingAt(String where) {
         return DemoCompanion.NAME + String.format(Locale.ROOT, WAITING_AT, where);
     }
@@ -122,7 +130,7 @@ final class Arrival {
     }
 
     private Attempt besideOwner() {
-        return new Attempt(StandingPlace.besideOwner(owner), DemoCompanion.NAME + WAITING, "waiting: no ground beside its owner to stand on");
+        return new Attempt(StandingPlace.besideOwner(owner), waitingLine(DemoCompanion.NAME), "waiting: no ground beside its owner to stand on");
     }
 
     private void tell(Attempt tried) {

@@ -17,7 +17,14 @@ class RespawnTest {
     @Test
     void theKilledLineReadsInFull() {
         assertEquals("Ranger was killed. They come back at your bed in 5 seconds, once no monster is within 10 blocks there.",
-                Respawn.killedLine(new Home(null, "your bed")));
+                Respawn.killedLine("Ranger", new Home(null, "your bed")));
+    }
+
+    /** The line names the companion by the name it is given, whatever it is. */
+    @Test
+    void theKilledLineCarriesTheNameGiven() {
+        assertEquals("Wren was killed. They come back at your bed in 5 seconds, once no monster is within 10 blocks there.",
+                Respawn.killedLine("Wren", new Home(null, "your bed")));
     }
 
     /**
@@ -27,7 +34,7 @@ class RespawnTest {
      */
     @Test
     void theKilledLineSaysTheCountdownInSeconds() {
-        Matcher number = SECONDS.matcher(Respawn.killedLine(new Home(null, "your bed")));
+        Matcher number = SECONDS.matcher(Respawn.killedLine("Ranger", new Home(null, "your bed")));
         assertTrue(number.find(), "the killed line names no seconds");
         int expected = (Resurrection.COUNTDOWN_TICKS + GAME_TICKS_PER_SECOND - 1) / GAME_TICKS_PER_SECOND;
         assertEquals(expected, Integer.parseInt(number.group(1)));

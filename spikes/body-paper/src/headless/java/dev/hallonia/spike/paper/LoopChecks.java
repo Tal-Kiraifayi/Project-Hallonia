@@ -200,7 +200,7 @@ final class LoopChecks {
 
         private StandInCompanion(Location ownerAt, CompanionEvents.Table table) {
             owner = new StandInOwner(ownerAt);
-            companion = new DemoCompanion(owner, said::add, table);
+            companion = ScriptedCompanionCheck.makeCompanion(owner, said::add, table);
         }
 
         static StandInCompanion beside(Arena arena) {

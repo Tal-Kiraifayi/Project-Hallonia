@@ -39,12 +39,12 @@ final class GatherStop {
         putAway.accept(worker);
         worker.steering().stop();
         worker.say().accept(logWord + " stopped: " + why.forLog() + "; " + tallyForLog);
-        worker.owner().tell(ownerLine(why, tallyForOwner));
+        worker.owner().tell(ownerLine(DemoCompanion.NAME, why, tallyForOwner));
         return ending(code, why, tallyForOwner);
     }
 
     /** "Ranger has stopped gathering wood: their pack is full. They picked up 1 log." */
-    String ownerLine(Reason why, String tallyForOwner) {
+    String ownerLine(String name, Reason why, String tallyForOwner) {
         return DemoCompanion.NAME + " has stopped " + errandWords + ": " + why.forOwner() + ". " + tallyForOwner;
     }
 

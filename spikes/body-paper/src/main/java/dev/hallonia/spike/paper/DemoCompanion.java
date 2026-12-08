@@ -65,6 +65,8 @@ final class DemoCompanion {
 
     static final String NAME = "Ranger";
 
+    /** The name they were given when they were made, which every line that names them carries. */
+    private final String name;
     /** Every part of the companion tells its owner through this, so an order can give the lines it caused. */
     private final RecordingOwner owner;
     private final Consumer<String> events;
@@ -95,17 +97,17 @@ final class DemoCompanion {
     /** The health its body had when it went with its chunk, for its next body. */
     private final KeptHealth keptHealth = new KeptHealth();
 
-    /** A companion made beside its owner, as {@code /companion fresh} makes one. */
-    DemoCompanion(Owner owner, Consumer<String> events) {
-        this(owner, events, Arrival::aimBesideOwner, CompanionEvents.TABLE);
+    /** A companion made beside its owner, as {@code /companion fresh} makes one, with the name they are given. */
+    DemoCompanion(String name, Owner owner, Consumer<String> events) {
+        this(name, owner, events, Arrival::aimBesideOwner, CompanionEvents.TABLE);
     }
 
     /**
      * For the checks only: a companion made beside their owner whose events table is the one given, so that a check can
      * show the workload acts on whatever its table answers. In play every companion has the core's own table.
      */
-    DemoCompanion(Owner owner, Consumer<String> events, CompanionEvents.Table table) {
-        this(owner, events, Arrival::aimBesideOwner, table);
+    DemoCompanion(String name, Owner owner, Consumer<String> events, CompanionEvents.Table table) {
+        this(name, owner, events, Arrival::aimBesideOwner, table);
     }
 
     /**
@@ -113,11 +115,13 @@ final class DemoCompanion {
      * no such place (the first join since the server started) at their respawn point or the world's spawn. It
      * is a new companion, with its starting kit; only the place is remembered.
      */
-    static DemoCompanion joining(Owner owner, Consumer<String> events, Location lastPlace) {
-        return new DemoCompanion(owner, events, arrival -> arrival.aimAtLastPlace(lastPlace), CompanionEvents.TABLE);
+    static DemoCompanion joining(String name, Owner owner, Consumer<String> events, Location lastPlace) {
+        return new DemoCompanion(name, owner, events, arrival -> arrival.aimAtLastPlace(lastPlace), CompanionEvents.TABLE);
     }
 
-    private DemoCompanion(Owner owner, Consumer<String> events, Consumer<Arrival> firstPlace, CompanionEvents.Table table) {
+    private DemoCompanion(String name, Owner owner, Consumer<String> events, Consumer<Arrival> firstPlace,
+                          CompanionEvents.Table table) {
+        this.name = name;
         this.owner = new RecordingOwner(owner);
         this.events = events;
         this.hungerUpkeep = new HungerUpkeep(hunger, this::say, this.owner::tell);
@@ -161,6 +165,11 @@ final class DemoCompanion {
             return Presence.NOT_ARRIVED;
         }
         return body.isDead() ? Presence.DEAD : Presence.HERE;
+    }
+
+    /** The name they were given when they were made. */
+    String name() {
+        return name;
     }
 
     Order order() {
@@ -559,7 +568,7 @@ final class DemoCompanion {
      */
     private void tellIfTooFarAway() {
         if (timeAway.tick(presence() == Presence.AWAY)) {
-            owner.tell(tooFarAwayLine());
+            owner.tell(tooFarAwayLine(NAME));
         }
     }
 
@@ -568,7 +577,7 @@ final class DemoCompanion {
      * ({@link #tellIfTooFarAway}), and as the answer to a typed word each time it is typed while the body is away (the
      * Epic 0 design, decisions 30, 33 and 37; the loop contract, W3 and section 3, the row {@code refused_unloaded}).
      */
-    static String tooFarAwayLine() {
+    static String tooFarAwayLine(String name) {
         return DeathLines.tooFarAway.fill(DeathLines.Values.of(NAME));
     }
 
