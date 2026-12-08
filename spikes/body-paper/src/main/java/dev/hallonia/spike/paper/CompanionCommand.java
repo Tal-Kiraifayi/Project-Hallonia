@@ -64,7 +64,7 @@ final class CompanionCommand implements TabExecutor {
 
     /** What the owner is told once their companion, who has this name, has been made fresh. */
     static String freshReply(String name) {
-        return DemoCompanion.NAME + " is as new: their starting kit, 8 bread and nothing else."
+        return name + " is as new: their starting kit, 8 bread and nothing else."
                 + " What was in their pack is gone.";
     }
 

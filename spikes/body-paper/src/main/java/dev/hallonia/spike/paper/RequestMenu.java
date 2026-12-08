@@ -88,7 +88,7 @@ final class RequestMenu {
      * {@link #merchant} makes, so that what a check reads is the title the owner sees.
      */
     String title() {
-        return DemoCompanion.NAME + " can make";
+        return name + " can make";
     }
 
     /** The trade list to open for the owner: one trade for each offer, in the same order. */
@@ -118,10 +118,10 @@ final class RequestMenu {
     HandOver handOver(Material result, Inventory tradeSlots, CompanionPack pack) {
         RequestList.Offer offer = offerOf(result);
         if (offer == null) {
-            return new HandOver.Refused(DemoCompanion.NAME + " no longer offers that. Close this and ask again.");
+            return new HandOver.Refused(name + " no longer offers that. Close this and ask again.");
         }
         if (!offer.needsOwnersItems()) {
-            return new HandOver.Refused(DemoCompanion.NAME + " needs nothing from you for that. Choose its line to ask for it.");
+            return new HandOver.Refused(name + " needs nothing from you for that. Choose its line to ask for it.");
         }
         if (!holds(tradeSlots, offer.fromOwner())) {
             return new HandOver.Refused("Put " + offer.fromOwner() + " in the two slots first.");
@@ -129,7 +129,7 @@ final class RequestMenu {
         List<Part> parts = partsAskedFor(tradeSlots, offer.fromOwner());
         PackStore store = PackStore.of(pack);
         if (!store.hasRoomForItems(parts.stream().map(Part::items).toList())) {
-            return new HandOver.Refused(DemoCompanion.NAME + " has no room in their pack for " + offer.fromOwner()
+            return new HandOver.Refused(name + " has no room in their pack for " + offer.fromOwner()
                     + ". Nothing was taken.");
         }
         parts.forEach(part -> move(part, tradeSlots, store));
@@ -208,14 +208,14 @@ final class RequestMenu {
         if (offer.needsOwnersItems()) {
             lines.add("Needs from you: " + offer.fromOwner());
             if (!offer.fromPack().isEmpty()) {
-                lines.add("Adds from " + DemoCompanion.NAME + "'s pack: " + offer.fromPack());
+                lines.add("Adds from " + name + "'s pack: " + offer.fromPack());
             }
             lines.add("Choose this line, then click the result to hand them over");
         } else {
             if (offer.smelted()) {
-                lines.add("Smelts all " + DemoCompanion.NAME + " holds: " + offer.fromPack());
+                lines.add("Smelts all " + name + " holds: " + offer.fromPack());
             } else {
-                lines.add("Uses from " + DemoCompanion.NAME + "'s pack: " + offer.fromPack());
+                lines.add("Uses from " + name + "'s pack: " + offer.fromPack());
             }
             lines.add("Choose this line to ask for it");
         }

@@ -578,7 +578,7 @@ final class DemoCompanion {
      * Epic 0 design, decisions 30, 33 and 37; the loop contract, W3 and section 3, the row {@code refused_unloaded}).
      */
     static String tooFarAwayLine(String name) {
-        return DeathLines.tooFarAway.fill(DeathLines.Values.of(NAME));
+        return DeathLines.tooFarAway.fill(DeathLines.Values.of(name));
     }
 
     /** A new body where it is aimed ({@link Arrival}). False, and no body, while there is no ground there to stand on. */

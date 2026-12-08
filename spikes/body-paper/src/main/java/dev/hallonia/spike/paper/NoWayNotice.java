@@ -28,7 +28,7 @@ final class NoWayNotice {
 
     /** The sentence its owner gets when it cannot keep up, standing at this place. */
     static String cannotKeepUp(String name, Location at) {
-        return DemoCompanion.NAME + String.format(Locale.ROOT, CANNOT_KEEP_UP, at.getBlockX(), at.getBlockY(), at.getBlockZ());
+        return name + String.format(Locale.ROOT, CANNOT_KEEP_UP, at.getBlockX(), at.getBlockY(), at.getBlockZ());
     }
 
     /** Call each tick it follows, after the steering has had its tick. */

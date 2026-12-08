@@ -91,7 +91,7 @@ final class Arrival {
      * stand on. Told when a body cannot be put beside the owner, and to an order given before the companion has arrived.
      */
     static String waitingLine(String name) {
-        return DemoCompanion.NAME + WAITING;
+        return name + WAITING;
     }
 
     private static String waitingAt(String where) {

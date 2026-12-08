@@ -187,6 +187,6 @@ final class CompanionOrders {
         String plan = order.kind() == Order.Kind.WOOD
                 ? " will gather " + order.count() + " logs from trees" + within + "They take only a tree they can take whole, and replant it."
                 : " will harvest " + order.count() + " ripe plants" + within + "They plant each one again.";
-        return DemoCompanion.NAME + plan + FOLLOW_SETS_ASIDE;
+        return name + plan + FOLLOW_SETS_ASIDE;
     }
 }

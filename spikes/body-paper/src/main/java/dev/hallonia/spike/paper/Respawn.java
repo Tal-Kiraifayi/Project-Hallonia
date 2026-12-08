@@ -67,7 +67,7 @@ final class Respawn {
      * does not run.
      */
     static String killedLine(String name, Home home) {
-        return DemoCompanion.NAME + " was killed. They come back at " + home.called() + " in "
+        return name + " was killed. They come back at " + home.called() + " in "
                 + Plural.of(Resurrection.countdownSeconds(), "second") + ", once no monster is within " + (int) RETURN_CLEARANCE
                 + " blocks there.";
     }

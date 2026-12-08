@@ -45,7 +45,7 @@ final class GatherStop {
 
     /** "Ranger has stopped gathering wood: their pack is full. They picked up 1 log." */
     String ownerLine(String name, Reason why, String tallyForOwner) {
-        return DemoCompanion.NAME + " has stopped " + errandWords + ": " + why.forOwner() + ". " + tallyForOwner;
+        return name + " has stopped " + errandWords + ": " + why.forOwner() + ". " + tallyForOwner;
     }
 
     /** The ending, in the words of {@link #ownerLine}: its reason and its tally, and nothing told after them. */

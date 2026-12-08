@@ -35,7 +35,7 @@ final class EscalationRoute {
     static void carryOut(String name, Asked asked, Consumer<String> owner, Consumer<EventDetail> toTheAi) {
         switch (asked) {
             case Asked.TheAi theAi -> toTheAi.accept(theAi.event());
-            case Asked.TheOwner theOwner -> owner.accept(TriageLines.cannotWeigh(DemoCompanion.NAME, theOwner.orderWord()));
+            case Asked.TheOwner theOwner -> owner.accept(TriageLines.cannotWeigh(name, theOwner.orderWord()));
             case Asked.Nobody nobody -> {
             }
         }
