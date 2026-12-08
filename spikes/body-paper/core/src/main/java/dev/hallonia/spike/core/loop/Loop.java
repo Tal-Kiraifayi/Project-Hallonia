@@ -206,8 +206,8 @@ public final class Loop {
         AskRule.Answer answer;
         lock.lock();
         try {
-            boolean driven = candidates().stream().map(TrackedCompanion::key).toList().equals(List.of(key));
-            answer = AskRule.answer(words, presence, driven, attached);
+            // The two parts of drives(key), kept apart because the request's answer tells the owner which one failed.
+            answer = AskRule.answer(words, presence, isTheOneCandidate(key), attached);
         } finally {
             lock.unlock();
         }
@@ -252,6 +252,25 @@ public final class Loop {
         } finally {
             lock.unlock();
         }
+    }
+
+    /**
+     * Whether an AI drives this companion: an AI is attached (contract, section 4) and this companion is the one the calls
+     * act on, the one candidate (section 1; N2). Spike E-06's escalation target asks the AI "when an AI session drives the
+     * bot"; the Epic 0 design's decision 28 treats a companion the calls do not act on as having no AI. The request and the
+     * route of what the table escalates both ask this.
+     */
+    public boolean drives(String key) {
+        lock.lock();
+        try {
+            return attached && isTheOneCandidate(key);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private boolean isTheOneCandidate(String key) {
+        return candidates().stream().map(TrackedCompanion::key).toList().equals(List.of(key));
     }
 
     /** True while a {@code wait_for_event} call is open. Section 4's "gone" (S0.2.4) asks this too. */

@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.CompanionEvents;
 import dev.hallonia.spike.core.loop.EventDetail;
 import dev.hallonia.spike.core.loop.Loop;
 import dev.hallonia.spike.core.loop.LoopSettings;
@@ -197,13 +198,18 @@ final class LoopChecks {
         private final List<String> said = new ArrayList<>();
         private org.bukkit.entity.Mannequin tracked;
 
-        private StandInCompanion(Location ownerAt) {
+        private StandInCompanion(Location ownerAt, CompanionEvents.Table table) {
             owner = new StandInOwner(ownerAt);
-            companion = new DemoCompanion(owner, said::add);
+            companion = new DemoCompanion(owner, said::add, table);
         }
 
         static StandInCompanion beside(Arena arena) {
-            return new StandInCompanion(arena.at(ScriptedCompanionCheck.OWNER_DX, 0, Arena.FACING_PLUS_X));
+            return beside(arena, CompanionEvents.TABLE);
+        }
+
+        /** With an events table of the check's own, to show that the workload acts on whatever its table answers. */
+        static StandInCompanion beside(Arena arena, CompanionEvents.Table table) {
+            return new StandInCompanion(arena.at(ScriptedCompanionCheck.OWNER_DX, 0, Arena.FACING_PLUS_X), table);
         }
 
         void tick(Arena arena) {

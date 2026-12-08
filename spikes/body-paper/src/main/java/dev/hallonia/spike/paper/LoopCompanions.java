@@ -35,7 +35,7 @@ interface LoopCompanions {
         public void typedOrderApplied(UUID ownerId) {
         }
 
-        /** No AI attached: open point f2's answer for each row. */
+        /** No AI drives the companion: open point f2's answer for each row. */
         @Override
         public void escalated(DemoCompanion companion, CompanionEvents.Decision decision, Escalation.Raised raised) {
             EscalationRoute.route(companion, decision, raised, false, event -> {
@@ -60,7 +60,8 @@ interface LoopCompanions {
     /**
      * The one route of what a companion's events table escalated (E-06 rows 6, 13 and 14), with the table's answer as it
      * gave it: the core says who is asked ({@link Escalation#whoIsAsked}), and this carries it out ({@link EscalationRoute}).
-     * With no loop, or a companion the loop does not know, as with no AI attached (open point f2).
+     * With no loop, or a companion the loop does not know or does not act on, as with no AI attached (open point f2;
+     * decision 28).
      */
     void escalated(DemoCompanion companion, CompanionEvents.Decision decision, Escalation.Raised raised);
 

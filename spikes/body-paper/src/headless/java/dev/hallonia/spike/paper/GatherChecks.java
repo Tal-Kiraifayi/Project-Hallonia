@@ -127,6 +127,11 @@ final class GatherChecks {
             return new GatherWood(wanted());
         }
 
+        /** The errand the check started, to read how it ended. */
+        Errand started() {
+            return errand;
+        }
+
         /** Called every tick, before the verdict is asked for. */
         void watch(Arena arena, int tick, List<String> fresh) {
         }
@@ -832,7 +837,10 @@ final class GatherChecks {
             return verdict(logsStanding(foot, LOGS) == 0 && inPack(Material.OAK_LOG) == TWO_SHORT_OF_A_STACK + LOGS
                     && lyingInArena(arena, Material.OAK_LOG) == 0 && timesSaid("broke oak_leaves") == 0
                     && timesSaid("waiting up to") == 0 && stoppedFor(GatherWood.Stop.PACK_FULL, LOGS, 0, List.of(), List.of(HEARD_LONG))
-                    && owner.told().equals(List.of(toOwner, HEARD_LONG)), detail);
+                    && owner.told().equals(List.of(toOwner, HEARD_LONG))
+                    // The ending's reason and tally are the stop line's words, the owner's full-pack line no part of them.
+                    && started().ending().equals(new ErrandEnding(EventDetail.ReasonCode.PACK_FULL, "their pack is full",
+                            "They picked up 2 logs.")), detail + "; ending: " + started().ending());
         }
     }
 

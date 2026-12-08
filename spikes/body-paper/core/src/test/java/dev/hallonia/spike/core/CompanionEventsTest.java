@@ -116,6 +116,16 @@ class CompanionEventsTest {
         }
     }
 
+    /** The table the workload is given in play, {@link CompanionEvents#TABLE}, is this table: the same answer everywhere. */
+    @Test
+    void theCoresNamedTableAnswersAsTheTableItself() {
+        for (Event event : Event.values()) {
+            for (State state : everyState()) {
+                assertEquals(CompanionEvents.decide(event, state), CompanionEvents.TABLE.decide(event, state), event + " " + state);
+            }
+        }
+    }
+
     /** Every case the companion raises meets a row. OWNER_FAR is raised only with an errand in hand. */
     @Test
     void everyEventInEveryStateTheCompanionCanRaiseMatchesARow() {

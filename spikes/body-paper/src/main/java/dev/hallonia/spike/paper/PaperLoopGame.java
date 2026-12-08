@@ -70,13 +70,14 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
     }
 
     /**
-     * Whether an AI is attached is the loop's, read here (contract, section 4); until "gone" is built (S0.2.4) an AI that
-     * attached once counts as attached. A companion the loop does not know is routed as with no AI attached.
+     * Whether an AI drives the companion is the loop's to say ({@link Loop#drives}): attached, and this the one the calls
+     * act on; until "gone" is built (S0.2.4) an AI that attached once counts as attached. A companion the loop does not
+     * know is routed as with no AI.
      */
     @Override
     public void escalated(DemoCompanion companion, CompanionEvents.Decision decision, Escalation.Raised raised) {
         Optional<String> key = keyOf(companion);
-        EscalationRoute.route(companion, decision, raised, key.isPresent() && loop.isAttached(),
+        EscalationRoute.route(companion, decision, raised, key.isPresent() && loop.drives(key.get()),
                 event -> loop.raise(key.orElseThrow(), event));
     }
 

@@ -55,6 +55,19 @@ public final class CompanionEvents {
     public record State(JobInHand job, boolean backlogHasRoom, boolean nextErrandWaits, Waiting waiting) {
     }
 
+    /**
+     * A table of companion events: what to do about this event in this state. The one table in play is the core's own,
+     * {@link #TABLE}; a headless check may give a companion another, to show that the workload acts on whatever its table
+     * answers.
+     */
+    @FunctionalInterface
+    public interface Table {
+        Decision decide(Event event, State state);
+    }
+
+    /** The core's own table, E-06 section 5: {@link #decide}. */
+    public static final Table TABLE = CompanionEvents::decide;
+
     /** What the companion does. */
     public enum Decision {
         /** Weigh the order with the triage table. */
@@ -95,7 +108,7 @@ public final class CompanionEvents {
     }
 
     /** The table, E-06 section 5, first match wins. No match: {@link Decision#NO_ROW}, row 14. */
-    private static final List<Row> TABLE = List.of(
+    private static final List<Row> ROWS = List.of(
             // 1
             new Row(Event.NEW_ORDER, ANY_JOB, EITHER, EITHER, ANY_WAITING, Decision.USE_TRIAGE),
             // 2: walking away is not an order, but it is the owner's to make (E-06, section 4.2)
@@ -129,7 +142,7 @@ public final class CompanionEvents {
         if (event == null || state == null) {
             return Decision.NO_ROW;
         }
-        return TABLE.stream()
+        return ROWS.stream()
                 .filter(row -> row.matches(event, state))
                 .map(Row::decision)
                 .findFirst()

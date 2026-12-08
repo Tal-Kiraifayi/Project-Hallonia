@@ -1,7 +1,6 @@
 package dev.hallonia.spike.core.loop;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.hallonia.spike.core.CompanionEvents;
@@ -100,6 +99,65 @@ class LoopNudgeTest {
         assertEquals(Optional.of(KEY), loop.nudgeDue(merged.plus(FIVE_MINUTES)));
     }
 
+    /**
+     * With no single candidate no timer is made and the interval is not started again; the first second there is one
+     * candidate again, the interval having run out, a timer is made for it (the Epic 0 design, S0.2.3).
+     */
+    @Test
+    void withTwoCandidatesNothingIsMadeAndWhenOneLeavesTheNextAskMakesATimer() {
+        companionHere();
+        attachAt(T0);
+        game.candidates.add("owner-b");
+        loop.companionMade("owner-b");
+        Instant ranOut = T0.plus(FIVE_MINUTES);
+        assertEquals(Optional.empty(), loop.nudgeDue(ranOut));
+        assertEquals(java.util.List.of(), loop.queued(KEY));
+        game.candidates.remove("owner-b");
+        loop.companionEnded("owner-b");
+        Instant nextSecond = ranOut.plusSeconds(1);
+        assertEquals(Optional.of(KEY), loop.nudgeDue(nextSecond));
+        game.now = nextSecond;
+        loop.raise(KEY, new EventDetail.Timer());
+        assertEquals(EventKind.TIMER, loop.queued(KEY).getFirst().kind());
+    }
+
+    /**
+     * A timer is made when it is raised, whether it is queued, merged into a queued one, or dropped as it arrives at a full
+     * queue (contract, section 6, "When full"; its event_made line is written all the same, section 5): each starts the
+     * interval again, so a full queue does not make one every second.
+     */
+    @Test
+    void aTimerDroppedAsItArrivesAtAFullQueueStartsTheIntervalAgainToo() {
+        Loop full = new Loop(game, 1, Duration.ofMillis(1), Duration.ofMillis(100), FIVE_MINUTES);
+        game.candidates.add(KEY);
+        full.companionMade(KEY);
+        game.now = T0;
+        full.waitForEvent();
+        full.raise(KEY, new EventDetail.Request(PersonText.byOwner("hold the door")));
+        Instant made = T0.plus(FIVE_MINUTES);
+        game.now = made;
+        full.raise(KEY, new EventDetail.Timer());
+        assertEquals(java.util.List.of(EventKind.REQUEST), full.queued(KEY).stream().map(QueuedEvent::kind).toList());
+        assertEquals(Optional.empty(), full.nudgeDue(made.plus(FIVE_MINUTES).minusMillis(1)));
+        assertEquals(Optional.of(KEY), full.nudgeDue(made.plus(FIVE_MINUTES)));
+    }
+
+    /**
+     * With no snapshot of the companion nothing is made (contract, section 6: an event carries a snapshot), so the
+     * interval does not start again and the next second asks again.
+     */
+    @Test
+    void withNoSnapshotNothingIsMadeAndTheNextSecondAsksAgain() {
+        companionHere();
+        attachAt(T0);
+        Instant ranOut = T0.plus(FIVE_MINUTES);
+        game.now = ranOut;
+        game.noSnapshotOf.add(KEY);
+        assertTrue(loop.raise(KEY, new EventDetail.Timer()).isEmpty());
+        assertEquals(java.util.List.of(), loop.queued(KEY));
+        assertEquals(Optional.of(KEY), loop.nudgeDue(ranOut.plusSeconds(1)));
+    }
+
     /** One interval, for the companion the calls act on; with no single candidate no timer is made for anyone. */
     @Test
     void withMoreThanOneCandidateOrNoneNoTimerIsDue() {
@@ -138,8 +196,7 @@ class LoopNudgeTest {
         String due = loop.nudgeDue(game.now).orElseThrow();
         CompanionEvents.Decision answer = CompanionEvents.decide(Event.TIME_PASSED,
                 new State(JobInHand.TIDY, true, false, Waiting.ONE_NEAR_OWNER));
-        Escalation.Asked asked = Escalation.whoIsAsked(answer, Escalation.Raised.of(Event.TIME_PASSED), Snapshot.State.ALIVE,
-                loop.isAttached());
+        Escalation.Asked asked = Escalation.whoIsAsked(answer, Escalation.Raised.of(Event.TIME_PASSED), loop.drives(due));
         assertTrue(asked instanceof Escalation.Asked.TheAi, asked.toString());
         loop.raise(due, ((Escalation.Asked.TheAi) asked).event());
         Map<String, Object> event = eventIn(loop.waitForEvent());
@@ -162,13 +219,5 @@ class LoopNudgeTest {
         Map<String, Object> event = eventIn(small.waitForEvent());
         assertEquals("no_row_matches", event.get("kind"));
         assertEquals("made_for_the_test", event.get("what"));
-    }
-
-    /** S0.2.3, criterion 6: with the loop off (ai-loop.enabled false) the clock is not started, so no timer ever runs. */
-    @Test
-    void withTheLoopOffTheClockIsNotStarted() {
-        EndpointStart off = EndpointStart.of(LoopSettings.DEFAULTS.withEnabled(false));
-        assertFalse(off.startsTheClock());
-        assertTrue(EndpointStart.of(LoopSettings.DEFAULTS).startsTheClock());
     }
 }

@@ -57,7 +57,11 @@ final class CompanionOrders {
                 owner.accept(DemoCompanion.NAME + Arrival.WAITING);
             }
 
-            /** E-06 row 14: the owner when no AI is attached, as before; an attached AI otherwise (the Epic 0 design, S0.2.3). */
+            /**
+             * The fallback for an order the tables cannot weigh: this entry point hands it on as E-06 row 14, since the
+             * triage table's answer is not an events-table decision. The owner with no AI driving the companion, as
+             * before; the AI otherwise (the Epic 0 design, S0.2.3).
+             */
             @Override
             void cannotWeigh(OrderWord word, Escalate escalate) {
                 escalate.escalated(CompanionEvents.Decision.NO_ROW, new Escalation.Raised.TypedOrder(word.wire()));

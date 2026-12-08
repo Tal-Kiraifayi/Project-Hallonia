@@ -72,14 +72,14 @@ final class AiLoop {
             return new Started(Optional.empty());
         }
         try {
-            return new Started(Optional.of(open(plugin, settings, start, log)));
+            return new Started(Optional.of(open(plugin, settings, log)));
         } catch (IOException | RuntimeException cannotStart) {
             log.warning(LoopLines.notStarted(settings.port(), String.valueOf(cannotStart.getMessage())));
             return new Started(Optional.empty());
         }
     }
 
-    private static AiLoop open(JavaPlugin plugin, LoopSettings settings, EndpointStart start, Logger log) throws IOException {
+    private static AiLoop open(JavaPlugin plugin, LoopSettings settings, Logger log) throws IOException {
         PaperLoopGame game = new PaperLoopGame(plugin, settings);
         Loop loop = Loop.of(game, settings);
         game.tell(loop);
@@ -88,14 +88,14 @@ final class AiLoop {
         McpProtocol protocol = new McpProtocol(tools, entries, plugin.getPluginMeta().getVersion(), new GsonJson(), log::warning);
         LoopListener listener = LoopListener.open(new McpEndpoint(settings.port(), protocol));
         log.info(LoopLines.listening(settings.port()));
-        return new AiLoop(settings, loop, game, listener, startClock(plugin, start, game, listener));
+        return new AiLoop(settings, loop, game, listener, startClock(plugin, game, listener));
     }
 
-    /** After the listener has opened; if the task cannot be started, the listener is closed again and nothing runs. */
-    private static BukkitTask startClock(JavaPlugin plugin, EndpointStart start, PaperLoopGame game, LoopListener listener) {
-        if (!start.startsTheClock()) {
-            return null;
-        }
+    /**
+     * After the listener has opened, so never with the loop off or its port taken (the Epic 0 design, S0.2.3, criterion
+     * 6); if the task cannot be started, the listener is closed again and nothing runs.
+     */
+    private static BukkitTask startClock(JavaPlugin plugin, PaperLoopGame game, LoopListener listener) {
         try {
             return plugin.getServer().getScheduler().runTaskTimer(plugin, game::askWhetherTimeHasPassed,
                     GameTime.TICKS_PER_SECOND, GameTime.TICKS_PER_SECOND);
@@ -120,9 +120,7 @@ final class AiLoop {
     }
 
     void stop() {
-        if (clock != null) {
-            clock.cancel();
-        }
+        clock.cancel();
         listener.close();
     }
 }

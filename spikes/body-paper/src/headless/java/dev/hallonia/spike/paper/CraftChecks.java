@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.FuelRule;
 import dev.hallonia.spike.core.RequestList;
 import dev.hallonia.spike.core.Stock;
+import dev.hallonia.spike.core.loop.EventDetail.ReasonCode;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -50,7 +51,8 @@ final class CraftChecks {
                     "The owner's example: a companion with 45 spruce logs makes charcoal, and the charcoal fuels the rest",
                     Map.of(Material.SPRUCE_LOG, 45), true, FuelRule.withPlanksBeforeLogs(),
                     List.of("spruce_planks", "charcoal", "charcoal", "charcoal", "charcoal", "charcoal", "charcoal"),
-                    "smelted 44 charcoal", "38 charcoal, 3 spruce_planks"));
+                    "smelted 44 charcoal", "38 charcoal, 3 spruce_planks",
+                    succeeded("smelted 44 charcoal, fuel used: 1 spruce_planks, then 6 charcoal")));
         }
         return checks;
     }
@@ -60,57 +62,68 @@ final class CraftChecks {
                 new Crafts("craft_own_grid",
                         "A recipe that fits a player's own 2 by 2 grid is crafted from the pack with no crafting table",
                         Map.of(Material.OAK_LOG, 3), false, "oak_planks", 8,
-                        "crafted 8 oak_planks from 2 oak_log", "1 oak_log, 8 oak_planks"),
+                        "crafted 8 oak_planks from 2 oak_log", "1 oak_log, 8 oak_planks",
+                        succeeded("crafted 8 oak_planks from 2 oak_log")),
                 new Crafts("craft_table_missing",
                         "A 3 by 3 recipe is refused when no crafting table is in reach, and the pack is left as it was",
                         Map.of(Material.OAK_PLANKS, 3, Material.STICK, 2), false, "wooden_pickaxe", 1,
-                        "cannot craft wooden_pickaxe: they need a crafting table within 8 blocks", "3 oak_planks, 2 stick"),
+                        "cannot craft wooden_pickaxe: they need a crafting table within 8 blocks", "3 oak_planks, 2 stick",
+                        refused(ReasonCode.NOTHING_IN_REACH, "they need a crafting table within 8 blocks")),
                 new Crafts("craft_at_table",
                         "A 3 by 3 recipe is crafted at a crafting table the companion walks to",
                         Map.of(Material.OAK_PLANKS, 3, Material.STICK, 2), true, "wooden_pickaxe", 1,
-                        "crafted 1 wooden_pickaxe from 3 oak_planks, 2 stick at the crafting table", "1 wooden_pickaxe"),
+                        "crafted 1 wooden_pickaxe from 3 oak_planks, 2 stick at the crafting table", "1 wooden_pickaxe",
+                        succeeded("crafted 1 wooden_pickaxe from 3 oak_planks, 2 stick at the crafting table")),
                 new Crafts("craft_intermediate",
                         "An item the recipe needs and the pack lacks is crafted first: planks on the way to sticks",
                         Map.of(Material.OAK_LOG, 1), false, "stick", 4,
-                        "crafted 4 stick from 2 oak_planks", "2 oak_planks, 4 stick"),
+                        "crafted 4 stick from 2 oak_planks", "2 oak_planks, 4 stick",
+                        succeeded("crafted 4 stick from 2 oak_planks")),
                 new Crafts("craft_two_levels",
                         "Needed items are crafted two levels deep: logs to planks to sticks to a pickaxe",
                         Map.of(Material.OAK_LOG, 2), true, "wooden_pickaxe", 1,
                         "crafted 1 wooden_pickaxe from 3 oak_planks, 2 stick at the crafting table",
-                        "3 oak_planks, 2 stick, 1 wooden_pickaxe"),
+                        "3 oak_planks, 2 stick, 1 wooden_pickaxe",
+                        succeeded("crafted 1 wooden_pickaxe from 3 oak_planks, 2 stick at the crafting table")),
                 new Crafts("craft_missing_ingredient",
                         "A request the pack cannot meet is refused with what is missing",
                         Map.of(Material.COBBLESTONE, 5), false, "stick", 1,
-                        "cannot craft stick: they need 2 more planks of any kind", "5 cobblestone"),
+                        "cannot craft stick: they need 2 more planks of any kind", "5 cobblestone",
+                        refused(ReasonCode.OTHER, "they need 2 more planks of any kind")),
                 new Crafts("craft_full_pack",
                         "A craft whose result has no room in the pack is refused, the owner's full-pack line follows the"
                                 + " refusal, and the pack is left as it was",
                         Map.of(Material.COBBLESTONE, 34 * 64, Material.OAK_LOG, 2), false, "oak_planks", 4,
                         "cannot craft oak_planks: their pack has no room for 4 oak_planks", "2176 cobblestone, 2 oak_log",
-                        List.of(LONG_FULL_PACK_LINE)),
+                        refused(ReasonCode.PACK_FULL, "their pack has no room for 4 oak_planks"), List.of(LONG_FULL_PACK_LINE)),
                 new FuelOrder(),
                 new Smelts("smelt_charcoal",
                         "Logs are smelted to charcoal in a real furnace: planks from one log light it, and the first"
                                 + " charcoal is the next fuel",
                         Map.of(Material.OAK_LOG, 3), true, FuelRule.withPlanksBeforeLogs(),
-                        List.of("oak_planks", "charcoal"), "smelted 2 charcoal", "1 charcoal, 3 oak_planks"),
+                        List.of("oak_planks", "charcoal"), "smelted 2 charcoal", "1 charcoal, 3 oak_planks",
+                        succeeded("smelted 2 charcoal, fuel used: 1 oak_planks, then 1 charcoal")),
                 new Smelts("smelt_charcoal_owner_rule",
                         "With the fuel order exactly as the owner gave it, a log lights the furnace until the first"
                                 + " charcoal is made",
                         Map.of(Material.OAK_LOG, 3), true, FuelRule.asTheOwnerGaveIt(),
-                        List.of("oak_log", "charcoal"), "smelted 2 charcoal", "1 charcoal"),
+                        List.of("oak_log", "charcoal"), "smelted 2 charcoal", "1 charcoal",
+                        succeeded("smelted 2 charcoal, fuel used: 1 oak_log, then 1 charcoal")),
                 new Smelts("smelt_kindling_first",
                         "Saplings are burnt before any log, and the first charcoal replaces them",
                         Map.of(Material.OAK_LOG, 2, Material.OAK_SAPLING, 2), true, FuelRule.withPlanksBeforeLogs(),
-                        List.of("oak_sapling", "oak_sapling", "charcoal"), "smelted 2 charcoal", "1 charcoal"),
+                        List.of("oak_sapling", "oak_sapling", "charcoal"), "smelted 2 charcoal", "1 charcoal",
+                        succeeded("smelted 2 charcoal, fuel used: 2 oak_sapling, then 1 charcoal")),
                 new Smelts("smelt_no_furnace",
                         "Smelting is refused when no furnace is in reach, and the pack is left as it was",
                         Map.of(Material.OAK_LOG, 3), false, FuelRule.withPlanksBeforeLogs(),
-                        List.of(), "cannot smelt charcoal: they need a furnace within 8 blocks", "3 oak_log"),
+                        List.of(), "cannot smelt charcoal: they need a furnace within 8 blocks", "3 oak_log",
+                        refused(ReasonCode.NOTHING_IN_REACH, "they need a furnace within 8 blocks")),
                 new Smelts("smelt_single_log",
                         "One log cannot be both the fuel and the charcoal: it is refused and the log stays a log",
                         Map.of(Material.OAK_LOG, 1), true, FuelRule.withPlanksBeforeLogs(),
-                        List.of(), "cannot smelt charcoal: they have no fuel left after 0 (they burn charcoal, saplings, leaf litter, planks and logs)", "1 oak_log"),
+                        List.of(), "cannot smelt charcoal: they have no fuel left after 0 (they burn charcoal, saplings, leaf litter, planks and logs)", "1 oak_log",
+                        refused(ReasonCode.OTHER, "they have no fuel left after 0 (they burn charcoal, saplings, leaf litter, planks and logs)")),
                 new FullPackAfterCraftAndSmelt(),
                 new RequestMenuContents(),
                 new RequestHandOverNeedsRoom(),
@@ -119,6 +132,20 @@ final class CraftChecks {
     }
 
     // ---- shared ----
+
+    /**
+     * The ending a refusal hands back: its code by the item's rule (the Epic 0 design, S0.2.3: no room in the pack
+     * {@code pack_full}, no table or furnace within reach {@code nothing_in_reach}, anything else {@code other}), its
+     * reason as the owner is told it, and an empty tally.
+     */
+    private static ErrandEnding refused(ReasonCode code, String reason) {
+        return new ErrandEnding(code, reason, "");
+    }
+
+    /** The ending a success hands back: {@code count_reached}, an empty reason, and what it did as the owner is told it. */
+    private static ErrandEnding succeeded(String whatItDid) {
+        return new ErrandEnding(ReasonCode.COUNT_REACHED, "", whatItDid);
+    }
 
     private static void give(DemoCompanion companion, Map<Material, Integer> items) {
         PackStore store = PackStore.of(companion.pack());
@@ -174,19 +201,21 @@ final class CraftChecks {
         private final int count;
         private final String expectedLine;
         private final String expectedPack;
+        private final ErrandEnding expectedEnding;
         private final List<String> thenTold;
+        private CraftErrand errand;
         private Block table;
         private int answeredAt;
         private double distanceToTable = -1.0;
 
         Crafts(String id, String claim, Map<Material, Integer> given, boolean withTable, String wanted, int count,
-               String expectedLine, String expectedPack) {
-            this(id, claim, given, withTable, wanted, count, expectedLine, expectedPack, List.of());
+               String expectedLine, String expectedPack, ErrandEnding expectedEnding) {
+            this(id, claim, given, withTable, wanted, count, expectedLine, expectedPack, expectedEnding, List.of());
         }
 
         /** {@code thenTold}: the lines the owner hears after the refusal or the success, in order. */
         Crafts(String id, String claim, Map<Material, Integer> given, boolean withTable, String wanted, int count,
-               String expectedLine, String expectedPack, List<String> thenTold) {
+               String expectedLine, String expectedPack, ErrandEnding expectedEnding, List<String> thenTold) {
             this.id = id;
             this.claim = claim;
             this.given = given;
@@ -195,6 +224,7 @@ final class CraftChecks {
             this.count = count;
             this.expectedLine = expectedLine;
             this.expectedPack = expectedPack;
+            this.expectedEnding = expectedEnding;
             this.thenTold = thenTold;
         }
 
@@ -227,7 +257,8 @@ final class CraftChecks {
         @Override
         Outcome observe(Arena arena, int tick, List<String> fresh) {
             if (tick == ASK_AT) {
-                companion.start(new CraftErrand(wanted, count, RecipeBook.ofServer()));
+                errand = new CraftErrand(wanted, count, RecipeBook.ofServer());
+                companion.start(errand);
             }
             if (saidLine(fresh, "crafted") || saidLine(fresh, "cannot craft")) {
                 answeredAt = tick;
@@ -241,15 +272,16 @@ final class CraftChecks {
             String pack = carried(companion);
             boolean atTable = table == null || !expectedLine.startsWith("crafted")
                     || (distanceToTable >= 0.0 && distanceToTable <= Approach.WORK_DISTANCE);
+            ErrandEnding ending = errand.ending();
             boolean pass = saidLine(said, expectedLine) && pack.equals(expectedPack)
-                    && toldThen(owner.told(), expectedLine, thenTold) && atTable;
+                    && toldThen(owner.told(), expectedLine, thenTold) && atTable && ending.equals(expectedEnding);
             String where = table == null ? "no crafting table in the arena"
                     : Checks.fmt("a crafting table %.1f blocks away, %.2f blocks from it when it answered",
                             FollowSteering.horizontalDistance(arena.at(OWNER_DX + 2.0, 0, 0), Workplaces.middleOf(table)),
                             distanceToTable);
             return verdict(pass, Checks.fmt("pack: %s; %s; asked for %d %s at tick %d, answered at tick %d; pack after:"
-                            + " %s; owner told: %s; log: %s",
-                    describe(given), where, count, wanted, ASK_AT, answeredAt, pack, owner.told(), log()));
+                            + " %s; owner told: %s; ending: %s; log: %s",
+                    describe(given), where, count, wanted, ASK_AT, answeredAt, pack, owner.told(), ending, log()));
         }
     }
 
@@ -336,10 +368,12 @@ final class CraftChecks {
         private final String expectedPack;
         private final List<String> fuel = new ArrayList<>();
         private final List<Integer> fuelTicks = new ArrayList<>();
+        private final ErrandEnding expectedEnding;
         private Block furnace;
+        private SmeltErrand errand;
 
         Smelts(String id, String claim, Map<Material, Integer> given, boolean withFurnace, FuelRule rule,
-               List<String> expectedFuel, String expectedLine, String expectedPack) {
+               List<String> expectedFuel, String expectedLine, String expectedPack, ErrandEnding expectedEnding) {
             this.id = id;
             this.claim = claim;
             this.given = given;
@@ -348,6 +382,7 @@ final class CraftChecks {
             this.expectedFuel = expectedFuel;
             this.expectedLine = expectedLine;
             this.expectedPack = expectedPack;
+            this.expectedEnding = expectedEnding;
         }
 
         @Override
@@ -381,7 +416,8 @@ final class CraftChecks {
         @Override
         Outcome observe(Arena arena, int tick, List<String> fresh) {
             if (tick == ASK_AT) {
-                companion.start(new SmeltErrand("charcoal", SmeltErrand.ALL, RecipeBook.ofServer(), rule));
+                errand = new SmeltErrand("charcoal", SmeltErrand.ALL, RecipeBook.ofServer(), rule);
+                companion.start(errand);
             }
             for (String line : fresh) {
                 if (line.startsWith(FUEL_LINE)) {
@@ -395,11 +431,12 @@ final class CraftChecks {
             String pack = carried(companion);
             String left = furnace == null ? "no furnace in the arena" : "left in the furnace: " + leftIn(furnace);
             boolean furnaceEmptied = furnace == null || leftIn(furnace).startsWith("nothing");
+            ErrandEnding ending = errand.ending();
             boolean pass = saidLine(said, expectedLine) && fuel.equals(expectedFuel) && pack.equals(expectedPack)
-                    && furnaceEmptied && toldOnce(owner.told(), expectedLine);
+                    && furnaceEmptied && toldOnce(owner.told(), expectedLine) && ending.equals(expectedEnding);
             return verdict(pass, Checks.fmt("pack: %s; asked for all the charcoal it can make at tick %d; fuel it put in:"
-                            + " %s at ticks %s; finished at tick %d; pack after: %s; %s; owner told: %s; log: %s",
-                    describe(given), ASK_AT, fuel, fuelTicks, tick, pack, left, owner.told(), log()));
+                            + " %s at ticks %s; finished at tick %d; pack after: %s; %s; owner told: %s; ending: %s; log: %s",
+                    describe(given), ASK_AT, fuel, fuelTicks, tick, pack, left, owner.told(), ending, log()));
         }
 
         /** What is still in the furnace's three slots, and how long its fire has left. */
@@ -433,6 +470,8 @@ final class CraftChecks {
         private Block furnace;
         private int finished;
         private String packAfterTheCraft = "";
+        private CraftErrand craft;
+        private SmeltErrand smelt;
 
         @Override
         public String id() {
@@ -464,7 +503,8 @@ final class CraftChecks {
         @Override
         Outcome observe(Arena arena, int tick, List<String> fresh) {
             if (tick == ASK_AT) {
-                companion.start(new CraftErrand("oak_planks", 4, RecipeBook.ofServer()));
+                craft = new CraftErrand("oak_planks", 4, RecipeBook.ofServer());
+                companion.start(craft);
             }
             if (!saidLine(fresh, "errand finished")) {
                 return null;
@@ -472,14 +512,18 @@ final class CraftChecks {
             finished++;
             if (finished == 1) {
                 packAfterTheCraft = carried(companion);
-                companion.start(new SmeltErrand("charcoal", 2, RecipeBook.ofServer(), FuelRule.asTheOwnerGaveIt()));
+                smelt = new SmeltErrand("charcoal", 2, RecipeBook.ofServer(), FuelRule.asTheOwnerGaveIt());
+                companion.start(smelt);
                 return null;
             }
             String inFurnace = Smelts.leftIn(furnace);
             boolean pass = owner.told().equals(TOLD) && packAfterTheCraft.equals("2176 cobblestone, 64 oak_log")
-                    && inFurnace.contains("1 charcoal");
+                    && inFurnace.contains("1 charcoal")
+                    && craft.ending().equals(refused(ReasonCode.PACK_FULL, "their pack has no room for 4 oak_planks"))
+                    && smelt.ending().equals(refused(ReasonCode.PACK_FULL, "their pack has no room; the rest is in the furnace"));
             return verdict(pass, Checks.fmt("owner told, in order: %s; pack after the craft: %s; left in the furnace: %s;"
-                    + " log: %s", owner.told(), packAfterTheCraft, inFurnace, log()));
+                    + " endings: %s, %s; log: %s", owner.told(), packAfterTheCraft, inFurnace, craft.ending(), smelt.ending(),
+                    log()));
         }
     }
 

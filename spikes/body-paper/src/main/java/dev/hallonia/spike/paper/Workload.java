@@ -14,6 +14,7 @@ import dev.hallonia.spike.core.loop.Outcome;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -34,10 +35,14 @@ import java.util.function.Function;
  *   <li>Rows 5 and 5a are carried out by the idle ticks ({@link #idle}), once an errand has ended: the oldest waiting
  *       job near the owner is taken up, until none is left, and the owner hears once of each one out of range. Their
  *       conditions still live in {@code takeUpWaiting}.</li>
- *   <li>Rows 6, 13 and 14 escalate. Whatever the table answers for an ended errand that is not rows 4 to 5a, for time
- *       passed, and for the owner far that is not rows 2 to 3a, is handed as it is to the one route that says who is
- *       asked ({@link Escalate}, {@link LoopCompanions#escalated}); nothing is decided here for them. An order the
- *       triage table cannot weigh is escalated by whoever gave it ({@link CompanionOrders}).</li>
+ *   <li>Rows 6 and 13 are acted on from the table's answer, and so is row 14 for every event except an order: whatever
+ *       the table answers for an ended errand that is not rows 4 to 5a, for time passed, and for the owner far that is
+ *       not rows 2 to 3a, is handed as it is to the one route that says who is asked ({@link Escalate},
+ *       {@link LoopCompanions#escalated}); nothing is decided here for them. Row 6 does not set the working off of the
+ *       backlog going: nothing waits. An order the tables cannot weigh is escalated by its entry point as the fallback
+ *       ({@link CompanionOrders}, {@link DemoCompanion#start}), because the triage table's answer is not an events-table
+ *       decision: {@code triage} folds every answer it cannot carry out into one, and the entry point hands on row
+ *       14.</li>
  * </ul>
  *
  * <p>Every errand that ends by its own tick ends through {@link #work}: a full pack's ending is followed there by the
@@ -61,15 +66,18 @@ final class Workload {
     private final Owner owner;
     private final Consumer<String> say;
     private final Escalate escalate;
+    private final CompanionEvents.Table table;
     /** A new errand that waits for the piece of work in hand to be finished. Only ever set with an errand in hand. */
     private Errand next;
     /** True after an errand ends, until a follow or hold order: waiting jobs are taken up as they come in range. */
     private boolean workingOffBacklog;
 
-    Workload(Owner owner, Consumer<String> say, Escalate escalate) {
+    /** {@code table}: the core's own, {@link CompanionEvents#TABLE}, in play; another only in a check. */
+    Workload(Owner owner, Consumer<String> say, Escalate escalate, CompanionEvents.Table table) {
         this.owner = owner;
         this.say = say;
         this.escalate = escalate;
+        this.table = table;
         this.current = new CurrentErrand(say);
     }
 
@@ -246,16 +254,22 @@ final class Workload {
     }
 
     /**
-     * Asks the events table about this event in the companion's state now. An answer of no row (E-06 row 14) is the
-     * route's to carry out: who is asked, and what the server's log says, is decided there.
+     * Asks the events table about this event in the companion's state now. An answer of no row (E-06 row 14) is also
+     * written to the log, naming the event, for example "no row matches: owner far", whoever is then asked.
      */
     private CompanionEvents.Decision ask(Event event) {
-        return CompanionEvents.decide(event, state());
+        CompanionEvents.Decision decision = table.decide(event, state());
+        if (decision == CompanionEvents.Decision.NO_ROW) {
+            say.accept("no row matches: " + event.name().toLowerCase(Locale.ROOT).replace('_', ' '));
+        }
+        return decision;
     }
 
     /**
-     * E-06 row 1: a new order goes to the triage table. Any other answer is taken as an order it cannot weigh, which
-     * whoever gave it escalates as row 14.
+     * E-06 row 1: a new order goes to the triage table. Any other answer is taken as an order it cannot weigh: the events
+     * table's own "no row", whose log line {@link #ask} has written, and the triage table's "ask the owner" alike. Its
+     * entry point escalates it as row 14, the fallback, since the triage table's answer is not an events-table decision.
+     * Nothing in play reaches it.
      */
     private Decision triage(String orderWord) {
         return ask(Event.NEW_ORDER) == CompanionEvents.Decision.USE_TRIAGE
@@ -304,7 +318,8 @@ final class Workload {
             case START_NEXT -> startNext(worker);
             // Rows 5 and 5a are carried out on the idle ticks that follow (idle()).
             case TAKE_UP_OLDEST_NEAR, WAIT_FOR_OWNER_NEAR -> workingOffBacklog = true;
-            // Row 6, and any answer no row gave: the route says who is asked.
+            // Row 6, and any answer no row gave: the route says who is asked. Row 6 leaves the working off of the backlog
+            // alone: nothing waits.
             default -> escalate.escalated(decision, new Escalation.Raised.ErrandEnded(ended));
         }
     }
