@@ -18,8 +18,9 @@ The table, hit policy First; C is the commit to deploy:
 | 4  | The newest clean Paper line for a commit R is AS EXPECTED, and every     | Deploy |
 |    | file that differs between R and C is a document                          |        |
 | 5  | verified-versions.json at C names a commit R under paper.checks.commit,  | Deploy |
-|    | full_runs equal to as_expected and at least 1, and every file that       |        |
-|    | differs between R and C is a document                                    |        |
+|    | full_runs equal to as_expected and at least 1, every file that differs   |        |
+|    | between R and C is a document, and, while the local record counts, the   |        |
+|    | newest clean Paper line for R is not FAILED                              |        |
 | 6  | Anything else                                                            | Refuse |
 
 - A clean Paper line is a line of the Paper spike's runs whose build had no uncommitted change. For one commit the
@@ -31,8 +32,11 @@ The table, hit policy First; C is the commit to deploy:
   followed, so a file moved into docs/ counts by its old name too.
 - Full: the judge prints AS EXPECTED only when every expected check ran, so an AS EXPECTED line is a full run.
 - Row 4 looks at the commits in the order of their newest line, newest first, and stops at the first that fits.
-- A line the rule cannot read is as if absent, and so is a line whose commit no longer exists in the clone; how many
-  there were is printed after the answer. A declared commit that no longer exists means row 5 is not met.
+- A line the rule cannot read is as if absent, and so is a line whose commit no longer exists in the clone or cannot
+  be compared with C (its files missing, as in a partial clone, or any git failure on it); how many there were is
+  printed after the answer. A declared commit like that means row 5 is not met. Row 2 is only for C itself, and for
+  git failing before any record is looked at.
+- Row 5 not met only because the newest clean Paper line for R FAILED refuses with a line that says so.
 - Fail closed: an error this rule does not expect refuses, with a line naming the error's kind.
 """
 
@@ -53,9 +57,6 @@ DOCUMENT_ENDING = ".md"
 # Where a file ending .md is not a document: under ai/, or under any folder named src.
 NOT_DOCUMENTS_FOLDER = "ai"
 SOURCE_FOLDER = "src"
-# `git rev-parse --verify --quiet` ends with this status, and says nothing, when a name is not a commit; any other
-# failure is git failing (measured with git 2.56: 1 for a missing commit, 128 outside a repository).
-NOT_A_COMMIT = 1
 
 
 @dataclass(frozen=True)
@@ -86,6 +87,11 @@ def refuse_newest_failed(commit, line):
                          f"run gradlew headlessChecks on {commit}")
 
 
+def refuse_declared_failed(commit, tested, line):
+    return Answer(False, f"refused: declared verified at {tested}, but the newest run recorded on {tested} FAILED "
+                         f"({line['time']}); run gradlew headlessChecks on {commit}")
+
+
 def refuse_no_match(commit):
     return Answer(False, f"refused: no AS EXPECTED full run recorded for {commit} or for a commit that differs from "
                          f"it only in documents; run gradlew headlessChecks on {commit}")
@@ -105,14 +111,10 @@ def field(data, path):
     return data
 
 
-def commit_named(git, name):
-    """The full commit a name stands for, or None when it names no commit. GitFailed when git itself fails."""
-    try:
-        return git(["rev-parse", "--verify", "--quiet", "--end-of-options", f"{name}^{{commit}}"]).strip()
-    except run_record.GitFailed as error:
-        if error.status == NOT_A_COMMIT:
-            return None
-        raise
+def resolve(git, name):
+    """The full commit a name stands for. GitFailed when it names no commit (a tree or a file's hash included), or
+    when git fails."""
+    return git(["rev-parse", "--verify", "--quiet", "--end-of-options", f"{name}^{{commit}}"]).strip()
 
 
 def changed_files(git, older, newer):
@@ -125,6 +127,17 @@ def documents_only(git, older, newer):
     """The number of files that differ, when every one is a document; None when one is not."""
     names = changed_files(git, older, newer)
     return len(names) if all(is_document(name) for name in names) else None
+
+
+def compared_with(git, tested, commit):
+    """(usable, files) for a commit a record line or the declaration names. Not usable when the commit no longer
+    exists, or git cannot compare it with this one (its files missing, as in a partial clone, or git failing on it).
+    Files is the number that differ when every one is a document, None when one is not."""
+    try:
+        resolve(git, tested)
+        return True, documents_only(git, tested, commit)
+    except run_record.GitFailed:
+        return False, None
 
 
 def newest_per_commit(lines):
@@ -149,24 +162,25 @@ def on_this_commit(deciding, commit):
 
 def on_a_documents_only_commit(git, deciding, commit):
     """Row 4: the first other commit, newest first, whose deciding line is AS EXPECTED and that differs from this
-    one in documents only. Also the count of such commits that no longer exist, skipped on the way."""
-    pruned = 0
+    one in documents only. Also the count of commits skipped on the way because they could not be used."""
+    unusable = 0
     for line in deciding:
         tested = line["commit"]
         if tested == commit or line["verdict"] != run_record.AS_EXPECTED:
             continue
-        if commit_named(git, tested) is None:
-            pruned += 1
+        usable, files = compared_with(git, tested, commit)
+        if not usable:
+            unusable += 1
             continue
-        files = documents_only(git, tested, commit)
         if files is not None:
             return Answer(True, f"deploying {commit}: checks AS EXPECTED on {tested}, which differs only in "
-                                f"documents ({files} files)"), pruned
-    return None, pruned
+                                f"documents ({files} files)"), unusable
+    return None, unusable
 
 
-def declared_run(git, commit):
-    """Row 5: the commit verified-versions.json at this commit declares, when its runs were all as expected."""
+def declared_run(git, commit, deciding):
+    """Row 5: the commit verified-versions.json at this commit declares, when its runs were all as expected.
+    `deciding` is each commit's newest clean Paper line while the local record counts, None when it does not."""
     if not git(["ls-tree", "-z", "--name-only", commit, "--", DECLARATION]):
         return None
     try:
@@ -179,11 +193,13 @@ def declared_run(git, commit):
         return None
     if not all(type(number) is int for number in (runs, as_expected)) or runs != as_expected or runs < 1:
         return None
-    if commit_named(git, tested) is None:
+    usable, files = compared_with(git, tested, commit)
+    if not usable or files is None:
         return None
-    files = documents_only(git, tested, commit)
-    if files is None:
-        return None
+    failed = [line for line in deciding or ()
+              if line["commit"] == tested and line["verdict"] != run_record.AS_EXPECTED]
+    if failed:
+        return refuse_declared_failed(commit, tested, failed[0])
     return Answer(True, f"deploying {commit}: declared verified at {tested}, which differs only in documents "
                         f"({files} files)")
 
@@ -193,18 +209,16 @@ def decide(asked, git, local_record_counts=LOCAL_RECORD_COUNTS):
     try:
         if git(["status", "--porcelain", "--untracked-files=all"]).strip():
             return refuse_uncommitted(git(["rev-parse", "--show-toplevel"]).strip())
-        commit = commit_named(git, asked)
-        if commit is None:
-            return refuse_unreadable(asked)
-        recorded, skipped = None, 0
+        commit = resolve(git, asked)
+        recorded, skipped, deciding = None, 0, None
         if local_record_counts:
             lines, skipped = run_record.read(git)
             deciding = newest_per_commit(lines)
             recorded = on_this_commit(deciding, commit)
             if recorded is None:
-                recorded, pruned = on_a_documents_only_commit(git, deciding, commit)
-                skipped += pruned
-        answer = recorded or declared_run(git, commit) or refuse_no_match(commit)
+                recorded, unusable = on_a_documents_only_commit(git, deciding, commit)
+                skipped += unusable
+        answer = recorded or declared_run(git, commit, deciding) or refuse_no_match(commit)
         return Answer(answer.deploy, answer.line, skipped)
     except run_record.GitFailed:
         return refuse_unreadable(asked)

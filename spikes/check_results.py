@@ -2,10 +2,12 @@
 
 How to call it, and the forms of the two files: USAGE below, which is also what it prints when an argument is missing.
 
-The run record. With --stamp=<the build's stamp> anywhere after the two files, the run is also added to the local run
-record (run_record.py), which deploy_gate.py reads to enforce decision record 3 and its amendment. The stamp is what
-the Paper spike's headlessChecks task hands over: the full commit the plugin was built from, with "-dirty" when the
-worktree had uncommitted changes, the value the plugin's version is made from. The record takes the commit and the
+The run record. With --stamp=<the build's stamp> as any one of the arguments, before the two files, between them or
+after them, the run is also added to the local run record (run_record.py), which deploy_gate.py reads to enforce
+decision record 3 and its amendment. The stamp is what the Paper spike's headlessChecks task hands over: the full
+commit the plugin was built from, in lower-case hex and nothing else, with "-dirty" when the worktree had
+uncommitted changes, the value the plugin's version is made from. A stamp given more than once is not chosen
+between: the run is not recorded. The record takes the commit and the
 clean state from the stamp, never from the worktree as it is when the run is judged. Without a stamp, as when a
 results file is judged by hand, nothing is recorded. Writing the record never changes the verdict or the output: when
 it cannot be written, one line on the error output says the run was not recorded, and the verdict stands.
@@ -111,11 +113,16 @@ def problems(results, total, expected, repeated=(), required=()):
     return found
 
 
-def record_the_run(spike_folder, stamp, summary, verdict):
-    """Adds the run to the local run record when the build's stamp was given. A failure to do so is reported in one
-    line and changes nothing else."""
-    if stamp is None:
+def record_the_run(spike_folder, stamps, summary, verdict):
+    """Adds the run to the local run record when the build's stamp was given once. A failure to do so is reported in
+    one line and changes nothing else."""
+    if not stamps:
         return
+    if len(stamps) > 1:
+        print("this run was not recorded in the local run record (the build's stamp was given more than once)",
+              file=sys.stderr)
+        return
+    [stamp] = stamps
     try:
         run_record.append(lambda args: run_record.run_git(args, spike_folder), stamp, summary, verdict)
     except Exception as error:  # The verdict must stand whatever happens here.
@@ -125,13 +132,13 @@ def record_the_run(spike_folder, stamp, summary, verdict):
 
 
 def split_arguments(args):
-    """(the arguments without the stamp option, the build's stamp or None). The last stamp given counts."""
+    """(the arguments without the stamp option, every stamp given), wherever the stamp option stands."""
     stamps = [arg[len(STAMP_OPTION):] for arg in args if arg.startswith(STAMP_OPTION)]
-    return [arg for arg in args if not arg.startswith(STAMP_OPTION)], (stamps[-1] if stamps else None)
+    return [arg for arg in args if not arg.startswith(STAMP_OPTION)], stamps
 
 
 def main():
-    args, stamp = split_arguments(sys.argv[1:])
+    args, stamps = split_arguments(sys.argv[1:])
     if len(args) < 2:
         sys.exit(USAGE)
     results_path, expected_path, required = Path(args[0]), Path(args[1]), args[2:]
@@ -155,7 +162,7 @@ def main():
     else:
         print("AS EXPECTED")
     sys.stdout.flush()
-    record_the_run(expected_path.resolve().parent, stamp, summary,
+    record_the_run(expected_path.resolve().parent, stamps, summary,
                    run_record.FAILED if found else run_record.AS_EXPECTED)
     sys.exit(1 if found else 0)
 

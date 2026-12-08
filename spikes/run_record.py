@@ -36,11 +36,7 @@ STAMP = re.compile(r"(?P<commit>[0-9a-f]{40}(?:[0-9a-f]{24})?)(?P<dirty>-dirty)?
 
 
 class GitFailed(Exception):
-    """Git could not be run (status None), or ended with a non-zero status."""
-
-    def __init__(self, message, status=None):
-        super().__init__(message)
-        self.status = status
+    """Git could not be run, or ended with a non-zero status."""
 
 
 class NotAStamp(ValueError):
@@ -55,7 +51,7 @@ def run_git(args, folder):
     except OSError as error:
         raise GitFailed(f"git could not be run: {error.strerror}") from error
     if done.returncode != 0:
-        raise GitFailed(f"git {args[0]} ended with status {done.returncode}", done.returncode)
+        raise GitFailed(f"git {args[0]} ended with status {done.returncode}")
     return done.stdout
 
 
