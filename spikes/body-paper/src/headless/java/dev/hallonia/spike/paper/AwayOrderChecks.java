@@ -769,12 +769,14 @@ final class AwayOrderChecks {
         @Override
         void play() throws Exception {
             untilItsOwnTickSawTheBodyGo();
-            int pickedAt = lastTick;
-            List<String> heard = onMain(() -> {
+            Typed picked = onMain(() -> {
                 int from = owner.player.heard().size();
                 own.demo.requests().onLineChosen(new TradeSelectEvent(AiOrderChecks.screenOf(owner.player), smeltLine));
-                return owner.heardSince(from);
+                return new Typed(lastTick, owner.heardSince(from));
             });
+            // The tick read in the task that picked the line, so the watch runs five ticks from the pick itself.
+            int pickedAt = picked.afterTick();
+            List<String> heard = picked.heard();
             until(() -> lastTick >= pickedAt + WATCH_TICKS, SCENE_LIMIT_SECONDS,
                     "the scene did not reach tick " + (pickedAt + WATCH_TICKS));
             expectEqual(List.of(TOO_FAR_AWAY), heard, "lines for the smelt line picked");
