@@ -642,8 +642,8 @@ final class GatherChecks {
         @Override
         public String claim() {
             return "With room in its pack for exactly one more log, the demo companion fills that room and no more, stops "
-                    + "with the rest of the tree unbroken and tells its owner its pack is full; a log it could not get to "
-                    + "is reported as left lying";
+                    + "with the rest of the tree unbroken and tells its owner its pack is full, and then the owner's long line"
+                    + " with its name in front; a log it could not get to is reported as left lying";
         }
 
         @Override
@@ -714,7 +714,8 @@ final class GatherChecks {
         public String claim() {
             return "With room in its pack for exactly two more logs and its first log's drop out of reach, the demo companion"
                     + " gives that drop up, does not start a log while the drop of the one before is still falling, picks"
-                    + " up the two logs that fit and stops with its pack full and the last log of the tree standing";
+                    + " up the two logs that fit and stops with its pack full and the last log of the tree standing, telling"
+                    + " its owner its stop line and then the owner's long line with its name in front";
         }
 
         @Override
@@ -799,7 +800,7 @@ final class GatherChecks {
         public String claim() {
             return "With room in its pack for exactly the two logs of a 2-log oak and none for a sapling, the demo companion"
                     + " fells the tree, picks both logs up and stops with its pack full, breaking no leaf and waiting for no"
-                    + " sapling, and tells its owner as it does for any full pack";
+                    + " sapling, and tells its owner its stop line and then the owner's long line with its name in front";
         }
 
         @Override
@@ -871,7 +872,8 @@ final class GatherChecks {
         public String claim() {
             return "With room in its pack for exactly one more log and its first log's drop held in the air, the demo companion"
                     + " waits for the drop, gives it up when the wait runs out and says so, cuts the second log into the room"
-                    + " left, picks it up and stops with its pack full, reporting the held log as left lying";
+                    + " left, picks it up and stops with its pack full, reporting the held log as left lying in its stop"
+                    + " line, and then tells the owner's long line with its name in front";
         }
 
         @Override
@@ -968,7 +970,8 @@ final class GatherChecks {
         public String claim() {
             return "With two saplings in its pack and room for exactly the two logs of the nearer of two 2-log oaks, the demo"
                     + " companion fells that oak, picks up both logs, replants it, and stops with its pack full where it stands,"
-                    + " without setting off for the other oak";
+                    + " without setting off for the other oak, and tells its owner its stop line and then the owner's long line"
+                    + " with its name in front";
         }
 
         @Override
@@ -1050,7 +1053,9 @@ final class GatherChecks {
             return "With a birch log lying by a 2-log oak that its full pack has no room for, two saplings in its pack and "
                     + (countMet ? "the count met by the oak's last log" : "the count not met")
                     + ", the demo companion fells the oak, picks up both logs, replants the stump and only then ends, "
-                    + (countMet ? "on the count" : "with its pack full") + ", leaving the birch log lying";
+                    + (countMet ? "on the count" : "with its pack full") + ", leaving the birch log lying"
+                    + (countMet ? "" : ", and tells its owner its stop line and then the owner's long line with its name"
+                            + " in front");
         }
 
         @Override
@@ -2749,7 +2754,7 @@ final class GatherChecks {
         @Override
         public String claim() {
             return "With no empty slot in its pack, the demo companion harvests nothing from a ripe field, stops at once "
-                    + "and tells its owner its pack is full";
+                    + "and tells its owner its pack is full, and then the owner's long line with its name in front";
         }
 
         @Override
