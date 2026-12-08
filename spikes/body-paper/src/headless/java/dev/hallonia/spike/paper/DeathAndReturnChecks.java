@@ -372,6 +372,7 @@ final class DeathAndReturnChecks {
         private final List<Integer> unloadedAt = new ArrayList<>();
         private final HeardByTick heard = new HeardByTick();
         private HeldArea area;
+        private FloorCount floor;
         private Location place;
         private int goneAt = GONE_AT;
         /** The tick by which the unload owed for the last departure must have come; -1 while none is owed. */
@@ -406,12 +407,14 @@ final class DeathAndReturnChecks {
         @Override
         public void start(Arena arena) {
             area = HeldArea.besideArena(arena);
+            floor = new FloorCount(area);
             place = area.place();
             startCompanion(place);
         }
 
         @Override
         Outcome observe(Arena arena, int tick, List<String> fresh) {
+            floor.watch(tick);
             if (tick == goneAt) {
                 owner.moveTo(arena.at(200, 0, 90.0F));
                 area.letGo();
@@ -429,7 +432,7 @@ final class DeathAndReturnChecks {
             }
             if (tick == backAt) {
                 owner.moveTo(place);
-                area.hold();
+                floor.holdAgain(tick);
             }
             if (!unloadedAt.isEmpty() && tick > unloadedAt.getLast() && fresh.contains("body spawned")) {
                 if (unloadedAt.size() < unloads) {
@@ -438,8 +441,11 @@ final class DeathAndReturnChecks {
                     verdictAt = tick + WATCH_AFTER_BACK;
                 }
             }
-            if (tick != verdictAt) {
+            if (verdictAt < 0 || tick < verdictAt) {
                 return null;
+            }
+            if (!floor.isFull()) {
+                return floor.gaveUp(tick) ? finish(Outcome.fail("its floor " + floor.detail() + "; log: " + log())) : null;
             }
             List<String> expected = new ArrayList<>();
             for (int each = 0; each < unloads; each++) {
@@ -447,9 +453,9 @@ final class DeathAndReturnChecks {
                 expected.add(Checks.fmt("tick %d: Ranger cannot keep up with you. It waits at %s.", went, waitedAt().get(each)));
                 expected.add(Checks.fmt("tick %d: Ranger is too far away", went + TimeAway.TOO_FAR_AWAY_TICKS));
             }
-            List<Mannequin> onTheFloor = mannequinsNear(place);
-            String detail = Checks.fmt("bodies gone with the chunk at ticks %s; owner told: %s; on the floor at the end: %s; log: %s",
-                    unloadedAt, heard.lines(), bodiesFound(onTheFloor), log());
+            List<Mannequin> onTheFloor = floor.mannequins();
+            String detail = Checks.fmt("bodies gone with the chunk at ticks %s; owner told: %s; its floor %s, at the end: %s; log: %s",
+                    unloadedAt, heard.lines(), floor.detail(), bodiesFound(onTheFloor), log());
             boolean counted = timesSaid("unloaded with its chunk") == unloads && timesSaid("body spawned") == unloads + 1;
             return finish(verdict(counted && heard.lines().equals(expected) && isOnlyItsBody(onTheFloor), detail));
         }
@@ -508,7 +514,7 @@ final class DeathAndReturnChecks {
 
         @Override
         public int timeoutTicks() {
-            return GONE_AT + UNLOAD_WITHIN + WATCH_AFTER + BodiesAtTheEnd.COUNT_AFTER + 10;
+            return GONE_AT + UNLOAD_WITHIN + WATCH_AFTER + FloorCount.FULL_WITHIN + 10;
         }
 
         @Override
@@ -552,7 +558,6 @@ final class DeathAndReturnChecks {
                         alive, owner.told());
                 watchedRight = bodyGoneWhenCalled && brought && alive && fromOwner <= 3.0 && owner.told().equals(List.of());
                 bodies.holdItsAreaAgain(tick);
-                return null;
             }
             if (!bodies.counted(tick)) {
                 return null;
@@ -594,6 +599,7 @@ final class DeathAndReturnChecks {
         private final boolean heldAgain;
         private final HeardByTick heard = new HeardByTick();
         private HeldArea area;
+        private FloorCount floor;
         private Location place;
         private int unloadedAt = -1;
         private int reappearedAt = -1;
@@ -629,6 +635,7 @@ final class DeathAndReturnChecks {
         @Override
         public void start(Arena arena) {
             area = HeldArea.besideArena(arena);
+            floor = new FloorCount(area);
             place = area.place();
             startCompanion(place);
         }
@@ -636,6 +643,7 @@ final class DeathAndReturnChecks {
         @Override
         Outcome observe(Arena arena, int tick, List<String> fresh) {
             heard.note(tick, owner.told());
+            floor.watch(tick);
             if (tick == GONE_AT) {
                 owner.moveTo(arena.at(200, 0, 90.0F));
                 area.letGo();
@@ -649,13 +657,16 @@ final class DeathAndReturnChecks {
             }
             if (heldAgain && tick == unloadedAt + HELD_AGAIN_AFTER) {
                 owner.moveTo(place);
-                area.hold();
+                floor.holdAgain(tick);
             }
             if (reappearedAt < 0 && tick > unloadedAt && fresh.contains("body spawned")) {
                 reappearedAt = tick;
             }
             if (tick < unloadedAt + verdictAfter()) {
                 return null;
+            }
+            if (heldAgain && !floor.isFull()) {
+                return floor.gaveUp(tick) ? finish(Outcome.fail("its floor " + floor.detail() + "; log: " + log())) : null;
             }
             String waits = waitedAt();
             List<String> expected = heldAgain
@@ -665,10 +676,10 @@ final class DeathAndReturnChecks {
             boolean backAsExpected = heldAgain ? reappearedAt > 0 && reappearedAt < unloadedAt + TimeAway.TOO_FAR_AWAY_TICKS
                     : reappearedAt < 0;
             // Left unloaded, its floor is below full at the end, where a body is not counted: only the floor held again is.
-            List<Mannequin> onTheFloor = heldAgain ? mannequinsNear(place) : List.of();
+            List<Mannequin> onTheFloor = heldAgain ? floor.mannequins() : List.of();
             String detail = Checks.fmt("body gone with the chunk at tick %d; reappeared at tick %d; owner told: %s;%s log: %s",
-                    unloadedAt, reappearedAt, heard.lines(), heldAgain ? " on the floor at the end: " + bodiesFound(onTheFloor) + ";"
-                            : "", log());
+                    unloadedAt, reappearedAt, heard.lines(), heldAgain ? " its floor " + floor.detail() + ", at the end: "
+                            + bodiesFound(onTheFloor) + ";" : "", log());
             boolean oneBody = !heldAgain || isOnlyItsBody(onTheFloor);
             return finish(verdict(backAsExpected && heard.lines().equals(expected) && oneBody, detail));
         }
@@ -725,7 +736,7 @@ final class DeathAndReturnChecks {
 
         @Override
         public int timeoutTicks() {
-            return GONE_AT + UNLOAD_WITHIN + VERDICT_AFTER + BodiesAtTheEnd.COUNT_AFTER + 20;
+            return GONE_AT + UNLOAD_WITHIN + VERDICT_AFTER + FloorCount.FULL_WITHIN + 20;
         }
 
         @Override
@@ -765,7 +776,6 @@ final class DeathAndReturnChecks {
                         + " owner told: %s", unloadedAt, unloadedAt + COME_AFTER, brought, aliveBesideOwner, heard.lines());
                 watchedRight = brought && aliveBesideOwner && heard.lines().equals(List.of());
                 bodies.holdItsAreaAgain(tick);
-                return null;
             }
             if (!bodies.counted(tick)) {
                 return null;
@@ -800,6 +810,7 @@ final class DeathAndReturnChecks {
         private static final int VERDICT_AFTER = 260;
         private final HeardByTick heard = new HeardByTick();
         private HeldArea area;
+        private FloorCount floor;
         private int unloadedAt = -1;
         private int reappearedAt = -1;
 
@@ -822,12 +833,14 @@ final class DeathAndReturnChecks {
         @Override
         public void start(Arena arena) {
             area = HeldArea.besideArena(arena);
+            floor = new FloorCount(area);
             startCompanion(area.place());
         }
 
         @Override
         Outcome observe(Arena arena, int tick, List<String> fresh) {
             heard.note(tick, owner.told());
+            floor.watch(tick);
             if (tick == HOLD_AT) {
                 companion.order(DemoCompanion.Order.HOLD);
             }
@@ -842,7 +855,7 @@ final class DeathAndReturnChecks {
                         : null;
             }
             if (tick == unloadedAt + HELD_AGAIN_AFTER) {
-                area.hold();
+                floor.holdAgain(tick);
             }
             if (reappearedAt < 0 && tick > unloadedAt && fresh.contains("body spawned")) {
                 reappearedAt = tick;
@@ -850,9 +863,12 @@ final class DeathAndReturnChecks {
             if (tick < unloadedAt + VERDICT_AFTER) {
                 return null;
             }
-            List<Mannequin> onTheFloor = mannequinsNear(area.place());
-            String detail = Checks.fmt("body gone with the chunk at tick %d; made again at tick %d; owner told: %s; on the floor at"
-                    + " the end: %s; log: %s", unloadedAt, reappearedAt, heard.lines(), bodiesFound(onTheFloor), log());
+            if (!floor.isFull()) {
+                return floor.gaveUp(tick) ? finish(Outcome.fail("its floor " + floor.detail() + "; log: " + log())) : null;
+            }
+            List<Mannequin> onTheFloor = floor.mannequins();
+            String detail = Checks.fmt("body gone with the chunk at tick %d; made again at tick %d; owner told: %s; its floor %s, at"
+                    + " the end: %s; log: %s", unloadedAt, reappearedAt, heard.lines(), floor.detail(), bodiesFound(onTheFloor), log());
             return finish(verdict(reappearedAt == unloadedAt + TimeAway.TOO_FAR_AWAY_TICKS && heard.lines().equals(List.of())
                     && isOnlyItsBody(onTheFloor), detail));
         }
@@ -871,46 +887,42 @@ final class DeathAndReturnChecks {
 
     /**
      * The bodies where a {@code come} check ends: its body was brought beside its owner, so its area's floor is held again
-     * by the check and, 5 ticks later, the mannequins are counted on that floor, none, and around its owner, one, its own.
-     * A body left in a chunk below full would be back on the floor once that chunk is full.
+     * by the check and, on the first tick that floor's chunk is full ({@link FloorCount}), the mannequins are counted on
+     * it, none, and around its owner, one, its own. A body left in a chunk below full would be back on the floor then. A
+     * floor not full within {@link FloorCount#FULL_WITHIN} ticks fails the check: an empty count there would read nothing.
      */
     private static final class BodiesAtTheEnd {
-        static final int COUNT_AFTER = 5;
         private final ScriptedCompanionCheck check;
-        private final HeldArea area;
-        private int countAt = -1;
-        private List<Mannequin> onTheFloor = List.of();
+        private final FloorCount floor;
+        private List<Mannequin> onTheFloor;
         private List<Mannequin> besideItsOwner = List.of();
 
         BodiesAtTheEnd(ScriptedCompanionCheck check, HeldArea area) {
             this.check = check;
-            this.area = area;
+            this.floor = new FloorCount(area);
         }
 
         void holdItsAreaAgain(int tick) {
-            area.hold();
-            countAt = tick + COUNT_AFTER;
+            floor.holdAgain(tick);
         }
 
-        /** Counts on the 5th tick after {@link #holdItsAreaAgain}; true from then on. */
+        /** True once counted, on the first tick the floor is full, or once it has given up waiting for that. */
         boolean counted(int tick) {
-            if (countAt < 0 || tick < countAt) {
-                return false;
-            }
-            if (tick == countAt) {
-                onTheFloor = ScriptedCompanionCheck.mannequinsNear(area.place());
+            floor.watch(tick);
+            if (onTheFloor == null && floor.isFull()) {
+                onTheFloor = floor.mannequins();
                 besideItsOwner = ScriptedCompanionCheck.mannequinsNear(check.owner.location());
             }
-            return true;
+            return onTheFloor != null || floor.gaveUp(tick);
         }
 
         boolean oneBodyBesideItsOwner() {
-            return onTheFloor.isEmpty() && check.isOnlyItsBody(besideItsOwner);
+            return onTheFloor != null && onTheFloor.isEmpty() && check.isOnlyItsBody(besideItsOwner);
         }
 
         String detail() {
-            return "its area held again at the end, on its floor: " + check.bodiesFound(onTheFloor) + "; beside its owner: "
-                    + check.bodiesFound(besideItsOwner);
+            return "its area " + floor.detail() + "; on its floor: " + (onTheFloor == null ? "not counted"
+                    : check.bodiesFound(onTheFloor)) + "; beside its owner: " + check.bodiesFound(besideItsOwner);
         }
     }
 

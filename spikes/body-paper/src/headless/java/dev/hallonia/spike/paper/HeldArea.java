@@ -71,6 +71,19 @@ final class HeldArea {
         world.addPluginChunkTicket(chunkX, chunkZ, JavaPlugin.getPlugin(SpikePlugin.class));
     }
 
+    /**
+     * True while the floor's chunk is full: its entities are then in the game's lookup.
+     *
+     * @platform.paper chunk-full: World#isChunkLoaded is ServerChunkCache#isChunkLoaded, which asks
+     *     ChunkHolder#getFullChunkNow, null below full (NewChunkHolder#isFullChunkReady). The chunk's entities are made
+     *     accessible in the same NewChunkHolder#handleFullStatusChange step that makes it full, so once this is true they
+     *     are found. Read in Paper's source; Tested headless.
+     * @platform.neoforge chunk-full: ServerLevel#isPositionEntityTicking or ChunkHolder#getFullChunkNow; not built.
+     */
+    boolean isFull() {
+        return world.isChunkLoaded(chunkX, chunkZ);
+    }
+
     void letGo() {
         world.removePluginChunkTicket(chunkX, chunkZ, JavaPlugin.getPlugin(SpikePlugin.class));
     }

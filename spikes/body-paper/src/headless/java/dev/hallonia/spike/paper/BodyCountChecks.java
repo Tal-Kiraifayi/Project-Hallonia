@@ -103,6 +103,7 @@ final class BodyCountChecks {
     private static final class OneBodyAfterItsAreaLoadsAgain extends ScriptedCompanionCheck {
         private final Scene scene;
         private HeldArea area;
+        private FloorCount floor;
         private Location place;
         /** Where its owner goes when the area is let go: 200 blocks off on the arena's own line, as in the unload checks. */
         private Location away;
@@ -138,6 +139,7 @@ final class BodyCountChecks {
         @Override
         public void start(Arena arena) {
             area = HeldArea.at(arena, scene.placeDz);
+            floor = new FloorCount(area);
             place = area.place();
             away = arena.at(200, 0, 90.0F);
             startCompanion(place);
@@ -155,6 +157,7 @@ final class BodyCountChecks {
 
         @Override
         Outcome observe(Arena arena, int tick, List<String> fresh) {
+            floor.watch(tick);
             if (scene.hurts() && tick == HURT_AT) {
                 body().setHealth(scene.hurtTo);
             }
@@ -178,7 +181,7 @@ final class BodyCountChecks {
                 wentBodyWhenHeldAgain = Checks.fmt("valid %b, dead %b, health %.1f", wentBody.isValid(), wentBody.isDead(),
                         wentBody.getHealth());
                 owner.moveTo(place);
-                area.hold();
+                floor.holdAgain(tick);
                 heldAgainAt = tick;
             }
             if (heldAgainAt >= 0 && newBodyAt < 0 && fresh.contains("body spawned")) {
@@ -187,17 +190,20 @@ final class BodyCountChecks {
             if (newBodyAt < 0 || tick < newBodyAt + WATCH_AFTER_BACK) {
                 return null;
             }
+            if (!floor.isFull()) {
+                return floor.gaveUp(tick) ? finish(Outcome.fail("its floor " + floor.detail() + "; log: " + log())) : null;
+            }
             return finish(count(tick));
         }
 
         /** Every mannequin on the area's floor now: the companion's own body, and any other. */
         private Outcome count(int tick) {
-            List<Mannequin> found = mannequinsNear(place);
+            List<Mannequin> found = floor.mannequins();
             boolean fullHealth = !scene.hurts() || body().getHealth() == FULL_HEALTH;
-            String detail = Checks.fmt("let go at tick %d; its body went with the chunk at tick %d; held again at tick %d, the body"
-                            + " that went then: %s; new body at tick %d, health %.1f; mannequins on the floor at tick %d: %d [%s]; log: %s",
-                    letGoAt, wentAt, heldAgainAt, wentBodyWhenHeldAgain, newBodyAt, body().getHealth(), tick, found.size(),
-                    describe(found), log());
+            String detail = Checks.fmt("let go at tick %d; its body went with the chunk at tick %d; its floor %s; the body that"
+                            + " went, when held again: %s; new body at tick %d, health %.1f; mannequins on the floor at tick %d: %d [%s];"
+                            + " log: %s", letGoAt, wentAt, floor.detail(), wentBodyWhenHeldAgain, newBodyAt, body().getHealth(), tick,
+                    found.size(), describe(found), log());
             return verdict(isOnlyItsBody(found) && fullHealth, detail);
         }
 
