@@ -52,27 +52,30 @@ Settings files (the `server/` folder is not in git):
 
 ## Deploying a build for testing
 
-No build is deployed for testing unless `gradlew headlessChecks` said "AS EXPECTED" on its commit ([decision 3](../../docs/decisions/0003-server-checks-stay-out-of-ci.md), and its amendment of 2026-12-08, which has the rule enforced). [`redeploy.sh`](redeploy.sh) enforces it: it builds the plugin and installs it into a server folder only when the rule, [`../deploy_gate.py`](../deploy_gate.py), says "deploy" for the commit of the worktree it runs in. It does not stop or start a server.
+No build is deployed for testing unless `gradlew headlessChecks` said "AS EXPECTED" on its commit ([decision 3](../../docs/decisions/0003-server-checks-stay-out-of-ci.md), and its amendment of 2026-12-08, which has the rule enforced). [`redeploy.sh`](redeploy.sh) enforces it: it builds the plugin and installs it into a server folder only when the rule, [`../deploy_gate.py`](../deploy_gate.py), says "deploy" for the head of the worktree it runs in, both before the jar is built and after. It does not stop or start a server.
 
-**What the rule reads.** Every run that `check_results.py` judges, which `gradlew headlessChecks` runs at its end, is added as one line to a run record kept in the clone's own git folder (`<git common dir>/hallonia/run-record.jsonl`), shared by all its worktrees and never committed: the commit, whether the worktree was clean, the time (UTC), the spike, the summary line and the verdict. The rule also reads `verified-versions.json` at the commit.
+**What the rule reads.** `check_results.py`, which `gradlew headlessChecks` runs at its end, adds one line to a run record for every run it reaches a verdict for, when the task hands it the build's stamp: the commit the plugin was built from, with "-dirty" when the worktree had uncommitted changes. The record is kept in the clone's own git folder (`<git common dir>/hallonia/run-record.jsonl`), shared by all its worktrees and never committed. A line holds the commit and whether the build was clean, both from the stamp, the time (UTC), the spike, the summary line and the verdict. A run that ends before its summary line is not recorded. The record belongs to one clone, so a run made in another clone or in CI counts only through the declaration, `verified-versions.json` at the commit, which the rule also reads.
 
 | # | When | Answer |
 |---|---|---|
 | 1 | The worktree has uncommitted changes | Refuse |
 | 2 | The commit cannot be read, or git fails | Refuse |
-| 3 | The run record has a run of the Paper spike on this commit, in a clean worktree, AS EXPECTED | Deploy |
-| 4 | It has such a run on another commit, and every file that differs between the two is a document | Deploy |
+| 2a | The newest clean run of the Paper spike recorded on this commit FAILED | Refuse |
+| 3 | The newest clean run of the Paper spike recorded on this commit is AS EXPECTED | Deploy |
+| 4 | The newest clean run of the Paper spike recorded on another commit is AS EXPECTED, and every file that differs between the two is a document | Deploy |
 | 5 | `verified-versions.json` at this commit names a commit under `paper.checks.commit`, with `full_runs` equal to `as_expected` and at least 1, and every file that differs between the two is a document | Deploy |
 | 6 | Anything else | Refuse |
 
-The first row that applies is the answer, printed as one line. A document is a file under `docs/`, a file whose name ends `.md`, or `verified-versions.json`; anything else that differs makes the answer "refuse". A run of the NeoForge spike never counts here. An error the rule does not expect refuses. Rows 3 and 4 can be switched off in one place, `LOCAL_RECORD_COUNTS` in `deploy_gate.py`, leaving the declaration (row 5) as the only way to deploy; whether a run recorded on a workstation counts is the owner's decision, still open.
+The first row that applies is the answer, printed as one line. For each commit only its newest clean Paper run counts, so a failure recorded after a pass refuses until a newer pass. Runs of the NeoForge spike, and runs of a build with uncommitted changes, are passed over. A document is a file under `docs/`; a file whose name ends `.md`, unless it is under `ai/` or under a folder named `src`; or `verified-versions.json` at the repository's root. Anything else that differs makes the answer "refuse". A line of the record the rule cannot read, or one whose commit no longer exists in the clone, is as if absent; when there were any, a second line after the answer gives their number. An error the rule does not expect refuses, with a line naming the error's kind. Rows 2a, 3 and 4 can be switched off in one place, `LOCAL_RECORD_COUNTS` in `deploy_gate.py`, leaving the declaration (row 5) as the only way to deploy; not yet decided, see decision 3's amendment.
+
+**What this proves, and what it does not.** The record turns a forgotten run into a refusal. It is a file in the clone, so a line written there by hand would be believed. Row 5 rests on a statement that was reviewed and merged, not on a run the rule saw. Local git settings that hide changes from `git status` hide them from the rule too.
 
 **In order,** from Git Bash in this folder of a build worktree that has the commit to deploy checked out and no uncommitted changes:
 
-1. Ask the rule without touching anything: `python ../deploy_gate.py HEAD .`. It prints the line it would deploy or refuse with.
+1. Ask the rule without touching anything: `python ../deploy_gate.py HEAD .`. It prints the line it would deploy or refuse with. Asked by hand it takes any commit name; `redeploy.sh` always asks about its worktree's head.
 2. On "deploying …": stop the test server (`stop` in its console; Windows locks the plugin jar while it runs).
-3. `bash redeploy.sh <the test server's folder>`. It prints the rule's line again, builds, installs into `<folder>/plugins` and ends with "installed into …".
-4. Start the test server again as before, and check the build it runs: `/version HalloniaBodySpike`, or `SPIKE|build|` in its log.
+3. `bash redeploy.sh <the test server's folder>`. It prints the rule's line, builds the jar, asks the rule again and prints that line, installs into `<folder>/plugins` only when the second answer is a deploy for the same commit, and ends with "installed into …".
+4. Start the test server again as before, and check the build it runs: `/version HalloniaBodySpike`, or `SPIKE|build|` in its log. It must be the commit the script named, its first seven characters, with no "-dirty". If it is not, stop the server and redeploy ([TD-10](../../docs/known-issues.md)).
 
 **On a refusal** nothing is built or changed, and the line says why. Run the checks on that commit, in a worktree with a check server of its own (`copy-server.sh`, a port of its own): `./gradlew check headlessChecks`. When they say "AS EXPECTED" the record has its line, and `redeploy.sh` deploys. A commit with uncommitted changes is never deployed: commit or discard them first.
 
