@@ -33,9 +33,10 @@ final class CompanionSnapshot {
     private static Snapshot.Companion companionPart(DemoCompanion companion, Owner owner) {
         Presence presence = companion.presence();
         boolean here = presence == Presence.HERE;
-        // A body in the world, alive or dead in the return: only then is there a health to give.
+        // A body in the world, alive or dead in the return: only then is there a health to give. With any other
+        // presence the body is null here, so a body gone with its area cannot be read.
         boolean bodyInTheWorld = here || presence == Presence.DEAD;
-        Mannequin body = companion.body();
+        Mannequin body = bodyInTheWorld ? companion.body() : null;
         String held = here ? heldIn(body) : null;
         Mob opponent = here ? companion.opponent() : null;
         return new Snapshot.Companion(companion.name(), presence,
@@ -43,7 +44,7 @@ final class CompanionSnapshot {
                 bodyInTheWorld ? body.getHealth() : null,
                 bodyInTheWorld ? body.getAttribute(Attribute.MAX_HEALTH).getValue() : null,
                 companion.hunger().foodLevel(),
-                hungerState(companion, presence),
+                hungerState(companion.hunger(), presence, body),
                 companion.order() == DemoCompanion.Order.HOLD ? Snapshot.Order.HOLD : Snapshot.Order.FOLLOW,
                 here ? walking(companion.steering()) : null,
                 companion.errandInHand().map(errand -> new Snapshot.Job(errand.name(), errand.doing(), errand.progress()))
@@ -67,10 +68,8 @@ final class CompanionSnapshot {
      * With no live body (none yet, unloaded, or dead in its return), nothing ticks and nobody is hurt: the game's food
      * tick branch for an unhurt body.
      */
-    private static Snapshot.HungerState hungerState(DemoCompanion companion, Presence presence) {
-        Hunger hunger = companion.hunger();
-        Hunger.State state = presence == Presence.HERE
-                ? HungerUpkeep.stateOf(hunger, companion.body()) : hunger.state(false, false);
+    private static Snapshot.HungerState hungerState(Hunger hunger, Presence presence, Mannequin body) {
+        Hunger.State state = presence == Presence.HERE ? HungerUpkeep.stateOf(hunger, body) : hunger.state(false, false);
         return switch (state) {
             case FAST_HEALING -> Snapshot.HungerState.FAST_HEALING;
             case HEALING -> Snapshot.HungerState.HEALING;
