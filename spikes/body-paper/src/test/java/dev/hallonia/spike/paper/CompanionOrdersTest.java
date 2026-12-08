@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
  */
 class CompanionOrdersTest {
     private static final String CANNOT_WEIGH_HOLD =
-            "Ranger does not know how urgent or important \"hold\" is against its other work, so it has done nothing about it.";
+            "Ranger does not know how urgent or important \"hold\" is against their other work, so they have done nothing about it.";
 
     @Test
     void typedTheOwnerHearsTheCannotWeighLineAndTheWordIsRefused() {

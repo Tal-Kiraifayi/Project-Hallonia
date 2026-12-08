@@ -16,6 +16,12 @@ import org.bukkit.inventory.ItemStack;
  * stand-in owner, not what a client draws.
  */
 final class ArrivalChecks {
+    /** The lines the owner is told, written out in full, not read from the code that says them. */
+    private static final String KILLED_AT_BED =
+            "Ranger was killed. They come back at your bed in 5 seconds, once no monster is within 10 blocks there.";
+    private static final String WAITING_AT_BED = "Ranger is waiting: there is no ground they can stand on at your bed.";
+    private static final String WAITING = "Ranger is waiting: there is no ground under you they can stand on.";
+
     private ArrivalChecks() {
     }
 
@@ -84,8 +90,9 @@ final class ArrivalChecks {
             if (tick < VERDICT_AT) {
                 return null;
             }
-            List<String> expected = List.of(Respawn.killedLine(new Home(null, Home.WORLD_SPAWN)),
-                    DemoCompanion.NAME + Checks.fmt(Arrival.WAITING_AT, RespawnPoint.BED), "Ranger cannot manifest here");
+            List<String> expected = List.of(
+                    "Ranger was killed. They come back at the world's spawn in 5 seconds, once no monster is within 10 blocks there.",
+                    WAITING_AT_BED, "Ranger cannot manifest here");
             String detail = Checks.fmt("owner told: %s; log: %s", owner.told(), log());
             return verdict(owner.told().equals(expected) && timesSaid("body spawned") == 1, detail);
         }
@@ -141,8 +148,8 @@ final class ArrivalChecks {
                 return null;
             }
             built.forEach(block -> block.setType(Material.AIR));
-            List<String> expected = List.of(Respawn.killedLine(Home.of(owner)), "Ranger is dead. Resurrection at your bed in 00:04",
-                    DemoCompanion.NAME + Checks.fmt(Arrival.WAITING_AT, RespawnPoint.BED), "Ranger cannot manifest here");
+            List<String> expected = List.of(KILLED_AT_BED, "Ranger is dead. Resurrection at your bed in 00:04",
+                    WAITING_AT_BED, "Ranger cannot manifest here");
             String detail = Checks.fmt("owner told: %s; log: %s", owner.told(), log());
             return verdict(owner.told().equals(expected), detail);
         }
@@ -282,7 +289,7 @@ final class ArrivalChecks {
             String detail = Checks.fmt("moved %.2f blocks when called, to %.2f %.2f %.2f; inside a block: %b; owner told: %s; log: %s",
                     moved, body().getX() - arena.x(0), body().getY() - Arena.FLOOR_Y, body().getZ() - arena.z(0), inside, owner.told(),
                     log());
-            return verdict(moved < 0.5 && !inside && owner.told().equals(List.of(DemoCompanion.NAME + Arrival.WAITING)), detail);
+            return verdict(moved < 0.5 && !inside && owner.told().equals(List.of(WAITING)), detail);
         }
     }
 
@@ -558,7 +565,7 @@ final class ArrivalChecks {
                     lowestHealth, timesSaid("killed"), owner.told(), log());
             return verdict(timesSaid("body spawned") == 2 && cameBackFromBed >= 0.0 && cameBackFromBed < 0.01 && onTheFloor()
                     && lowestHealth == 20.0 && timesSaid("killed") == 1
-                    && owner.told().equals(List.of(Respawn.killedLine(Home.of(owner)), "Ranger is resurrected now at your bed.")), detail);
+                    && owner.told().equals(List.of(KILLED_AT_BED, "Ranger is resurrected now at your bed.")), detail);
         }
     }
 
@@ -643,7 +650,7 @@ final class ArrivalChecks {
             if (tick < VERDICT_AT) {
                 return null;
             }
-            String waiting = DemoCompanion.NAME + Arrival.WAITING;
+            String waiting = WAITING;
             boolean alive = companion.presence() != DemoCompanion.Presence.NOT_ARRIVED && !body().isDead();
             String detail = Checks.fmt("put anywhere before the lava turned to stone at tick %d: %b; put on the ground at tick %d;"
                             + " at tick %d alive: %b, %.2f above the floor, on fire: %b, health %.1f; owner told: %s; log: %s",
@@ -727,7 +734,7 @@ final class ArrivalChecks {
                             + " ticks; most moved in one tick %.3f; owner told: %s; log: %s", backAt, cameBackFromBed,
                     bedSide.distance(owner.location()), arrivedAt - backAt, mostInOneTick, owner.told(), log());
             return verdict(cameBackFromBed >= 0.0 && cameBackFromBed < 0.01 && mostInOneTick <= 1.0 && arrivedAt - backAt <= ARRIVE_WITHIN
-                    && owner.told().equals(List.of(Respawn.killedLine(Home.of(owner)), "Ranger is resurrected now at your bed."))
+                    && owner.told().equals(List.of(KILLED_AT_BED, "Ranger is resurrected now at your bed."))
                     && timesSaid("body spawned") == 2, detail);
         }
     }

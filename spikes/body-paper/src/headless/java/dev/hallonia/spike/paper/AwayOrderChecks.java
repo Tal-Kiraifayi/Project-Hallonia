@@ -54,7 +54,7 @@ final class AwayOrderChecks {
     /** The owner's part {@code tooFarAway} (the loop contract, W3), filled with the companion's name, written out. */
     private static final String TOO_FAR_AWAY = "Ranger is too far away";
     /** The typed command's line for a companion who has not arrived yet, written out. */
-    private static final String WAITING = "Ranger is waiting: there is no ground under you it can stand on.";
+    private static final String WAITING = "Ranger is waiting: there is no ground under you they can stand on.";
     /** The tick on which the check lets its floor's ticket go. */
     private static final int LET_GO_AT = 10;
     /**

@@ -1300,7 +1300,7 @@ final class HungerChecks {
                     read, set, foodOnly, gave, packed(Material.GOLDEN_APPLE), notFood, tooMuch);
             return verdict(read.startsWith("Ranger: food 20 of 20, saturation 5.0, exhaustion 0.00 of 4; health 20.0 of 20.0, not healing or starving")
                     && wasSet && set.contains("food 6 of 20, saturation 2.5") && set.contains("too hungry to sprint")
-                    && saturationCleared && packed(Material.GOLDEN_APPLE) == 2 && gave.equals("Ranger has 2 more golden_apple in its pack.")
+                    && saturationCleared && packed(Material.GOLDEN_APPLE) == 2 && gave.equals("Ranger has 2 more golden_apple in their pack.")
                     && notFood.startsWith("That is not a food item") && notFood.contains("/companion hunger")
                     && tooMuch.startsWith("Food is 0 to 20") && tooMuch.contains("/companion hunger")
                     && hunger().foodLevel() == 17, detail);

@@ -303,7 +303,7 @@ final class DemoChecks {
             if (tick < KILLED_AT) {
                 return null;
             }
-            String told = DemoCompanion.NAME + " was killed. It comes back at your bed in 5 seconds, once no monster is within 10 blocks there.";
+            String told = "Ranger was killed. They come back at your bed in 5 seconds, once no monster is within 10 blocks there.";
             expect(player.heard().contains(told), "its owner did not hear where it comes back: " + player.heard());
             demo.removeAll();
             return verdict("appeared at the bed's side; killed, its owner heard: " + told);
@@ -357,7 +357,8 @@ final class DemoChecks {
             double fromSpawn = FollowSteering.horizontalDistance(at, spawn);
             expect(fromSpawn <= 3.5 && Math.abs(at.getY() - spawn.getY()) <= 3.0, Checks.fmt("it appeared %.1f blocks across from the"
                     + " world's spawn", fromSpawn));
-            String told = NoWayNotice.cannotKeepUp(at);
+            String told = Checks.fmt("Ranger cannot keep up with you. They wait at %d %d %d.", at.getBlockX(), at.getBlockY(),
+                    at.getBlockZ());
             expect(player.heard().stream().filter(told::equals).count() == 1, "not told once that it cannot keep up: " + player.heard());
             demo.removeAll();
             letChunkGo();
@@ -731,7 +732,8 @@ final class DemoChecks {
                     KILLED_AT, MONSTER_LEAVES_AT, awayWhileMonsterNear, saidDelayed, owner.isDead(), VERDICT_AT, back, fromBed,
                     owner.told(), log());
             return verdict(awayWhileMonsterNear && saidDelayed && owner.isDead() && back && fromBed <= 0.5
-                    && timesSaid("body spawned") == 2 && owner.told().equals(List.of(Respawn.killedLine(Home.of(owner)),
+                    && timesSaid("body spawned") == 2 && owner.told().equals(List.of(
+                            "Ranger was killed. They come back at your bed in 5 seconds, once no monster is within 10 blocks there.",
                             "Ranger cannot resurrect until monsters are gone", "Ranger is resurrected now at your bed.")), detail);
         }
     }
@@ -1186,7 +1188,8 @@ final class DemoChecks {
             expect(companion.order() == DemoCompanion.Order.FOLLOW, "the order is " + companion.order());
             expect(distanceToOwner() <= 2.5 && companion.body().getY() == arena.at(0, 0, 0.0F).getY(),
                     "it is not on the ground beside its owner");
-            expect(lastHeard().equals(CompanionCommand.FRESH_REPLY), "the owner heard " + lastHeard());
+            expect(lastHeard().equals("Ranger is as new: their starting kit, 8 bread and nothing else. What was in their pack is gone."),
+                    "the owner heard " + lastHeard());
         }
 
         /** Every real item in the pack, by kind, the worn row included; the row's markers and the hunger gauge left out. */

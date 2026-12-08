@@ -19,7 +19,7 @@ final class DeathAndReturnChecks {
     /** The tick its countdown ends, the return first tried. */
     private static final int COUNTDOWN_ENDS_AT = 106;
     private static final String KILLED_AT_BED =
-            "Ranger was killed. It comes back at your bed in 5 seconds, once no monster is within 10 blocks there.";
+            "Ranger was killed. They come back at your bed in 5 seconds, once no monster is within 10 blocks there.";
 
     private DeathAndReturnChecks() {
     }
@@ -261,7 +261,7 @@ final class DeathAndReturnChecks {
                 return null;
             }
             return toldExactly(List.of(KILLED_AT_BED,
-                    "Ranger is waiting: there is no ground it can stand on at your bed.",
+                    "Ranger is waiting: there is no ground they can stand on at your bed.",
                     "Ranger cannot manifest here",
                     "Ranger is dead. Ranger cannot manifest here"));
         }
@@ -310,7 +310,7 @@ final class DeathAndReturnChecks {
                 return null;
             }
             return toldExactly(List.of(KILLED_AT_BED,
-                    "Ranger is waiting: there is no ground it can stand on at your bed.",
+                    "Ranger is waiting: there is no ground they can stand on at your bed.",
                     "Ranger cannot manifest here",
                     "Ranger is dead. Ranger cannot manifest here"));
         }
@@ -450,7 +450,7 @@ final class DeathAndReturnChecks {
             List<String> expected = new ArrayList<>();
             for (int each = 0; each < unloads; each++) {
                 int went = unloadedAt.get(each);
-                expected.add(Checks.fmt("tick %d: Ranger cannot keep up with you. It waits at %s.", went, waitedAt().get(each)));
+                expected.add(Checks.fmt("tick %d: Ranger cannot keep up with you. They wait at %s.", went, waitedAt().get(each)));
                 expected.add(Checks.fmt("tick %d: Ranger is too far away", went + TimeAway.TOO_FAR_AWAY_TICKS));
             }
             List<Mannequin> onTheFloor = floor.mannequins();
@@ -670,8 +670,8 @@ final class DeathAndReturnChecks {
             }
             String waits = waitedAt();
             List<String> expected = heldAgain
-                    ? List.of(Checks.fmt("tick %d: Ranger cannot keep up with you. It waits at %s.", unloadedAt, waits))
-                    : List.of(Checks.fmt("tick %d: Ranger cannot keep up with you. It waits at %s.", unloadedAt, waits),
+                    ? List.of(Checks.fmt("tick %d: Ranger cannot keep up with you. They wait at %s.", unloadedAt, waits))
+                    : List.of(Checks.fmt("tick %d: Ranger cannot keep up with you. They wait at %s.", unloadedAt, waits),
                             Checks.fmt("tick %d: Ranger is too far away", unloadedAt + TimeAway.TOO_FAR_AWAY_TICKS));
             boolean backAsExpected = heldAgain ? reappearedAt > 0 && reappearedAt < unloadedAt + TimeAway.TOO_FAR_AWAY_TICKS
                     : reappearedAt < 0;
