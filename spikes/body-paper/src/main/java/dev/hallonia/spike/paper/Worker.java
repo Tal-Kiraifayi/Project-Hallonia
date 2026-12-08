@@ -5,10 +5,10 @@ import java.util.function.Consumer;
 import org.bukkit.entity.Mannequin;
 
 /**
- * What an errand works with: the companion's name, their current body, how it walks, what it carries, its hunger (work
- * that costs a player hunger is charged there), who it belongs
- * to, its log, and what its owner hears after a full pack ends the errand. A companion that returns after dying has a
- * new body, and so a new worker; the full-pack notice is the companion's own, and stays.
+ * What an errand works with: the companion's name, their current body, how they walk, what they carry, their hunger
+ * (work that costs a player hunger is charged there), who they belong to, their log, and what their owner hears after a
+ * full pack ends the errand. A companion that returns after dying has a new body, and so a new worker; the full-pack
+ * notice is the companion's own, and stays.
  */
 record Worker(String name, Mannequin body, FollowSteering steering, CompanionPack pack, Hunger hunger, Owner owner, Consumer<String> say,
         FullPackNotice fullPack) {

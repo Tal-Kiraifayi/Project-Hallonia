@@ -101,8 +101,14 @@ final class DemoMode implements Listener, CompanionRoster {
         companions.forEach((ownerId, companion) -> tickGuard.tick(ownerId, companion::tick));
     }
 
+    /**
+     * Reported from inside the guard, so it must not throw itself: with no companion kept for that owner, which the tick
+     * gives no way to happen, the line names the demo's name for its companion rather than fail and stop the others' ticks.
+     */
     private void logTickTrouble(UUID ownerId, RuntimeException trouble) {
-        plugin.getLogger().log(Level.SEVERE, "SPIKE|demo|" + companions.get(ownerId).name()
+        DemoCompanion companion = companions.get(ownerId);
+        String name = companion != null ? companion.name() : COMPANION_NAME;
+        plugin.getLogger().log(Level.SEVERE, "SPIKE|demo|" + name
                 + "|its tick threw; the other companions carry on, and this is not logged again while it lasts", trouble);
     }
 
@@ -154,8 +160,9 @@ final class DemoMode implements Listener, CompanionRoster {
             madeOperator.put(player.getUniqueId(), player);
         }
         PlayerOwner owner = new PlayerOwner(player);
-        DemoCompanion companion = keep(player, DemoCompanion.joining(COMPANION_NAME, owner,
-                line -> logEvent(COMPANION_NAME, line), lastPlaces.get(player.getUniqueId())));
+        String name = COMPANION_NAME;
+        DemoCompanion companion = keep(player, DemoCompanion.joining(name, owner, line -> logEvent(name, line),
+                lastPlaces.get(player.getUniqueId())));
         loop.made(player.getUniqueId(), player.getName(), companion, owner);
         player.sendMessage(Component.text(companion.name() + " is your companion. " + CompanionCommand.HELP));
     }
@@ -169,8 +176,8 @@ final class DemoMode implements Listener, CompanionRoster {
             old.remove();
         }
         PlayerOwner freshOwner = new PlayerOwner(owner);
-        DemoCompanion fresh = keep(owner, new DemoCompanion(COMPANION_NAME, freshOwner,
-                line -> logEvent(COMPANION_NAME, line)));
+        String name = COMPANION_NAME;
+        DemoCompanion fresh = keep(owner, new DemoCompanion(name, freshOwner, line -> logEvent(name, line)));
         loop.made(owner.getUniqueId(), owner.getName(), fresh, freshOwner);
         logEvent(fresh.name(), "made fresh");
         return fresh;
