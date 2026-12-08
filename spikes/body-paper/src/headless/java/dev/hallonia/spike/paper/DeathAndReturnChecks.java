@@ -4,11 +4,7 @@ import dev.hallonia.spike.core.TimeAway;
 import java.util.ArrayList;
 import java.util.List;
 import org.bukkit.Location;
-import org.bukkit.Material;
-import org.bukkit.World;
-import org.bukkit.block.Block;
 import org.bukkit.entity.Zombie;
-import org.bukkit.plugin.java.JavaPlugin;
 
 /**
  * What its owner hears around a companion's death and return: the owner's parts of 2026-12-07 ({@code DeathLines} in
@@ -854,71 +850,6 @@ final class DeathAndReturnChecks {
 
         List<String> lines() {
             return lines;
-        }
-    }
-
-    /**
-     * A stone floor 80 blocks to the side of an arena, in a chunk nothing else keeps loaded (the arenas' forced chunks are
-     * 4 chunks away), held loaded by the check's own plugin ticket until it lets go. Conjured by command, and cleared by
-     * {@link #clear}.
-     *
-     * @platform.paper chunk-unload-by-scene: World#addPluginChunkTicket loads and holds a chunk; removePluginChunkTicket
-     *     lets it go, and with nothing else holding it the body in it is unloaded. Tested headless.
-     */
-    private static final class HeldArea {
-        private static final double PLACE_DZ = 80.0;
-        private static final int FLOOR_HALF = 4;
-        private final List<Block> built = new ArrayList<>();
-        private final World world;
-        private final Location place;
-        private final int chunkX;
-        private final int chunkZ;
-
-        private HeldArea(Arena arena) {
-            world = arena.world;
-            place = arena.at(0, PLACE_DZ, Arena.FACING_PLUS_X);
-            chunkX = place.getBlockX() >> 4;
-            chunkZ = place.getBlockZ() >> 4;
-        }
-
-        static HeldArea besideArena(Arena arena) {
-            HeldArea area = new HeldArea(arena);
-            area.hold();
-            area.build();
-            return area;
-        }
-
-        private void build() {
-            for (int dx = -FLOOR_HALF; dx <= FLOOR_HALF; dx++) {
-                for (int dz = -FLOOR_HALF; dz <= FLOOR_HALF; dz++) {
-                    Block floor = place.getBlock().getRelative(dx, -1, dz);
-                    floor.setType(Material.STONE);
-                    built.add(floor);
-                    for (int dy = 0; dy <= 2; dy++) {
-                        floor.getRelative(0, dy + 1, 0).setType(Material.AIR);
-                    }
-                }
-            }
-        }
-
-        /** Where an owner stands on the floor, facing +X. */
-        Location place() {
-            return place.clone();
-        }
-
-        void hold() {
-            world.addPluginChunkTicket(chunkX, chunkZ, JavaPlugin.getPlugin(SpikePlugin.class));
-        }
-
-        void letGo() {
-            world.removePluginChunkTicket(chunkX, chunkZ, JavaPlugin.getPlugin(SpikePlugin.class));
-        }
-
-        /** Takes the floor away and lets the chunk go. */
-        void clear() {
-            hold();
-            built.forEach(block -> block.setType(Material.AIR));
-            letGo();
         }
     }
 

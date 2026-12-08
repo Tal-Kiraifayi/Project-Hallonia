@@ -3,11 +3,7 @@ package dev.hallonia.spike.paper;
 import java.util.ArrayList;
 import java.util.List;
 import org.bukkit.Location;
-import org.bukkit.Material;
-import org.bukkit.World;
-import org.bukkit.block.Block;
 import org.bukkit.entity.Mannequin;
-import org.bukkit.plugin.java.JavaPlugin;
 
 /**
  * How many bodies a companion has once its area has unloaded and loaded again: one, its own. Every mannequin on the
@@ -201,76 +197,6 @@ final class BodyCountChecks {
         public Outcome onTimeout(Arena arena) {
             return finish(Outcome.fail(Checks.fmt("timed out: let go at tick %d, its body went at tick %d, held again at tick %d,"
                     + " new body at tick %d; log: %s", letGoAt, wentAt, heldAgainAt, newBodyAt, log())));
-        }
-    }
-
-    /**
-     * A stone floor to the side of an arena, held loaded by the check's own plugin ticket until it lets go. Conjured by
-     * command, and cleared by {@link #clear}. Copied from the death and return checks' held area, which is private to
-     * them, with the distance from the arena made a parameter so that one scene can stand far from every held chunk.
-     *
-     * @platform.paper chunk-unload-by-scene: World#addPluginChunkTicket loads and holds a chunk at the forced ticket's
-     *     level, 31; removePluginChunkTicket lets it go. 80 blocks off, an arena's forced chunks 4 chunks away keep it
-     *     loaded below full, so its entities stop being tracked (Entity#isValid false) but stay in it; 400 blocks off,
-     *     nothing keeps it and it is unloaded outright. Tested headless.
-     */
-    private static final class HeldArea {
-        /** 80 blocks off: 4 chunks from the arena's forced chunks, as the death and return checks' area. */
-        static final double NEAR = 80.0;
-        /** 400 blocks off: 24 chunks from the arenas' forced chunks and 20 from any other check's held area. */
-        static final double FAR = 400.0;
-        private static final int FLOOR_HALF = 4;
-        private final List<Block> built = new ArrayList<>();
-        private final World world;
-        private final Location place;
-        private final int chunkX;
-        private final int chunkZ;
-
-        private HeldArea(Arena arena, double placeDz) {
-            world = arena.world;
-            place = arena.at(0, placeDz, Arena.FACING_PLUS_X);
-            chunkX = place.getBlockX() >> 4;
-            chunkZ = place.getBlockZ() >> 4;
-        }
-
-        static HeldArea at(Arena arena, double placeDz) {
-            HeldArea area = new HeldArea(arena, placeDz);
-            area.hold();
-            area.build();
-            return area;
-        }
-
-        private void build() {
-            for (int dx = -FLOOR_HALF; dx <= FLOOR_HALF; dx++) {
-                for (int dz = -FLOOR_HALF; dz <= FLOOR_HALF; dz++) {
-                    Block floor = place.getBlock().getRelative(dx, -1, dz);
-                    floor.setType(Material.STONE);
-                    built.add(floor);
-                    for (int dy = 0; dy <= 2; dy++) {
-                        floor.getRelative(0, dy + 1, 0).setType(Material.AIR);
-                    }
-                }
-            }
-        }
-
-        /** Where an owner stands on the floor, facing +X. */
-        Location place() {
-            return place.clone();
-        }
-
-        void hold() {
-            world.addPluginChunkTicket(chunkX, chunkZ, JavaPlugin.getPlugin(SpikePlugin.class));
-        }
-
-        void letGo() {
-            world.removePluginChunkTicket(chunkX, chunkZ, JavaPlugin.getPlugin(SpikePlugin.class));
-        }
-
-        /** Takes the floor away and lets the chunk go. */
-        void clear() {
-            hold();
-            built.forEach(block -> block.setType(Material.AIR));
-            letGo();
         }
     }
 }
