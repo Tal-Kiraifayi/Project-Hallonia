@@ -52,7 +52,7 @@ A pre-commit hook scans your staged changes for secrets before each commit. Turn
 A version is declared verified for `main` only when the full checks read "AS EXPECTED" on it in five runs of five, a played case passed on it, and the owner has given the go.
 
 - **Paper, verified:** five full runs at `9d7ae94`, each "238 checks: 234 passed, 4 failed; 4 known gaps, 0 accepted either way" (the code is the same at `5d8cbce`, which differs only in documents), and the played case SES-09 in the [body test plan](docs/manualTest_companionBody.md), passed on `84f7665` on 2026-12-08.
-- **NeoForge, built, not verified:** CI builds it, and its 35 headless checks were last recorded as run on 2026-12-04 on 26.3 (33 of 35, the 2 known gaps failing), with no five-run record, no played case, and no recorded run since its code last changed on 2026-12-07.
+- **NeoForge, built, not verified:** CI builds it, and its 35 headless checks were last recorded as run on 2026-12-08 at `5d8cbce`, after its code last changed: one full run, AS EXPECTED (32 of 35; the 2 known gaps failed, and of the 2 checks accepted either way the vex failed and the blaze passed), with no five-run record and no played case.
 
 CI runs `spikes/verified_versions.py`, which fails when the build files or this table differ from the declaration.
 

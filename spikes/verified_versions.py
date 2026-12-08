@@ -37,10 +37,11 @@ README_SECTION = '## Verified versions'
 REQUIRED = {
     'verified': ('version', 'declared_on', 'checks.commit', 'checks.full_runs', 'checks.as_expected',
                  'checks.summary_line', 'checks.total', 'checks.passed', 'checks.known_gaps', 'played_cases'),
-    'built, not verified': ('version', 'built_by', 'checks.total', 'checks.last_recorded_run',
+    'built, not verified': ('version', 'built_by', 'checks.total', 'checks.last_recorded_run', 'checks.summary_line',
                             'checks.last_recorded_result.passed', 'checks.last_recorded_result.of',
                             'checks.last_recorded_result.known_gaps_failed',
-                            'checks.last_recorded_result.accepted_either_way', 'five_run_record', 'played_cases',
+                            'checks.last_recorded_result.either_way_failed',
+                            'checks.last_recorded_result.either_way_passed', 'five_run_record', 'played_cases',
                             'since_last_run'),
 }
 # A platform declared verified lists its played cases, each with these fields.

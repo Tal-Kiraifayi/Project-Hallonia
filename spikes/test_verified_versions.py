@@ -63,10 +63,11 @@ def declaration():
         },
         'neoforge': {
             'status': 'built, not verified', 'version': '26.3.0.119', 'built_by': 'CI',
-            'checks': {'total': 35, 'last_recorded_run': '2026-12-04',
-                       'last_recorded_result': {'passed': 33, 'of': 35, 'known_gaps_failed': 2,
-                                                'accepted_either_way': 0}},
-            'five_run_record': 'none', 'played_cases': 'none', 'since_last_run': 'not since 2026-12-07',
+            'checks': {'total': 35, 'last_recorded_run': '2026-12-08, at 5d8cbce',
+                       'summary_line': '35 checks: 32 passed, 3 failed; 2 known gaps, 2 accepted either way',
+                       'last_recorded_result': {'passed': 32, 'of': 35, 'known_gaps_failed': 2,
+                                                'either_way_failed': 1, 'either_way_passed': 1}},
+            'five_run_record': 'none', 'played_cases': 'none', 'since_last_run': 'run after its code last changed',
         },
     }
 
@@ -185,7 +186,9 @@ class DeclarationTest(RepositoryTest):
                                ('neoforge', 'checks.last_recorded_result.passed'),
                                ('neoforge', 'checks.last_recorded_result.of'),
                                ('neoforge', 'checks.last_recorded_result.known_gaps_failed'),
-                               ('neoforge', 'checks.last_recorded_result.accepted_either_way')):
+                               ('neoforge', 'checks.last_recorded_result.either_way_failed'),
+                               ('neoforge', 'checks.last_recorded_result.either_way_passed'),
+                               ('neoforge', 'checks.summary_line')):
             with self.subTest(platform=platform, path=path):
                 declared = declaration()
                 *parents, last = path.split('.')
@@ -197,7 +200,9 @@ class DeclarationTest(RepositoryTest):
                 self.assert_differences(f'verified-versions.json: {platform}.{path} is missing')
 
     def test_a_number_of_0_is_not_missing(self):
-        """accepted_either_way is 0 in the fixture, and the fixture passes."""
+        declared = declaration()
+        declared['neoforge']['checks']['last_recorded_result']['either_way_failed'] = 0
+        self.declare(declared)
         self.assertEqual(self.run_script().returncode, 0)
 
     def test_an_empty_field_counts_as_missing(self):

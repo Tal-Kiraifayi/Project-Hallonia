@@ -41,17 +41,19 @@
     "built_by": "CI, on every pull request and every push to main",
     "checks": {
       "total": 35,
-      "last_recorded_run": "2026-12-04, on Minecraft 26.3",
+      "last_recorded_run": "2026-12-08, at 5d8cbce, on Minecraft 26.3: one full run, AS EXPECTED",
+      "summary_line": "35 checks: 32 passed, 3 failed; 2 known gaps, 2 accepted either way",
       "last_recorded_result": {
-        "passed": 33,
+        "passed": 32,
         "of": 35,
         "known_gaps_failed": 2,
-        "accepted_either_way": 0
+        "either_way_failed": 1,
+        "either_way_passed": 1
       },
-      "either_way_checks": "The record does not name the checks that made the 33. The spike's README gives 33 of 35 passing on 26.3, and its expected-results.tsv lists 2 known gaps (breeze, creaking) and 2 checks accepted either way (blaze, vex). With the 2 known gaps failing, as the commit that moved the spike to 26.3 (d01a371) records, the 33 can only have held both the blaze and the vex, so none was accepted either way. That is reckoned from the record, not written in it."
+      "either_way_checks": "vex_hunt_goal failed and blaze_hunt_goal passed, both accepted either way."
     },
     "five_run_record": "none",
     "played_cases": "none",
-    "since_last_run": "Not recorded as run since its code last changed, on 2026-12-07"
+    "since_last_run": "Its last recorded run, on 2026-12-08, was made after its code last changed, on 2026-12-07."
   }
 }
