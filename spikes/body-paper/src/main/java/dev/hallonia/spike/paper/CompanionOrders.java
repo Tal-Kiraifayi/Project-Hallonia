@@ -111,11 +111,12 @@ final class CompanionOrders {
             whenRefused.badArgument(companion::tellOwner);
             return outcomeOnly(Outcome.REFUSED_BAD_ARGUMENT);
         }
-        if (companion.waitsUnloaded()) {
+        DemoCompanion.Presence presence = companion.presence();
+        if (presence == DemoCompanion.Presence.AWAY) {
             whenRefused.unloaded(companion::tellOwner);
             return outcomeOnly(Outcome.REFUSED_UNLOADED);
         }
-        if (!companion.hasArrived()) {
+        if (presence == DemoCompanion.Presence.NOT_ARRIVED) {
             whenRefused.notArrived(companion::tellOwner);
             return outcomeOnly(Outcome.REFUSED_NOT_ARRIVED);
         }

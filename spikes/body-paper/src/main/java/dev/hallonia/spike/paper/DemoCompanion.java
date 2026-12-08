@@ -42,6 +42,25 @@ final class DemoCompanion {
         }
     }
 
+    /**
+     * What the companion's presence is. It is answered in one place, {@link #presence}, and every reader takes that
+     * answer rather than working it out from the body (the Epic 0 design, decision 37; the loop contract, section 3, the
+     * row {@code refused_unloaded}). Each is one of the snapshot's states (the loop contract, section 2).
+     */
+    enum Presence {
+        /** No body yet: there has been no ground beside their owner to put one on. The snapshot's {@code arriving}. */
+        NOT_ARRIVED,
+        /** A live body in the world. The snapshot's {@code alive}. */
+        HERE,
+        /** Dead, in the return. The snapshot's {@code dead}. */
+        DEAD,
+        /**
+         * The body gone with an unloaded area, the tick before the companion's own tick has seen it go included. The
+         * snapshot's {@code unloaded}.
+         */
+        AWAY
+    }
+
     static final String NAME = "Ranger";
 
     /** Every part of the companion tells its owner through this, so an order can give the lines it caused. */
@@ -110,15 +129,34 @@ final class DemoCompanion {
      * they join again.
      */
     Location lastPlace() {
-        if (body != null && (wasUnloaded(body) || body.isValid() && !body.isDead())) {
-            return body.getLocation();
-        }
-        return body == null ? stoodWhenUnloaded : null;
+        return switch (presence()) {
+            case HERE -> body.getLocation();
+            case AWAY -> body != null ? body.getLocation() : stoodWhenUnloaded;
+            case NOT_ARRIVED, DEAD -> null;
+        };
     }
 
-    /** False until its first body has been put beside its owner: there was no ground to put it on yet. */
+    /**
+     * The one answer to what the companion's presence is ({@link Presence}). Away is asked first: a body gone with its area
+     * is away even while the companion still refers to it, before their own tick has seen it go; not arrived is then only
+     * for a companion that has not yet had a body.
+     */
+    Presence presence() {
+        if (waitsUnloaded()) {
+            return Presence.AWAY;
+        }
+        if (body == null) {
+            return Presence.NOT_ARRIVED;
+        }
+        return body.isDead() ? Presence.DEAD : Presence.HERE;
+    }
+
+    /**
+     * True once the companion has had a body: here, dead in the return, or away with an unloaded area since. False only
+     * before their first body has been put anywhere, while there has been no ground for it.
+     */
     boolean hasArrived() {
-        return body != null;
+        return presence() != Presence.NOT_ARRIVED;
     }
 
     Order order() {
@@ -496,7 +534,7 @@ final class DemoCompanion {
      * It ends with the companion too, when its owner leaves, and nothing is said then.
      */
     private void tellIfTooFarAway() {
-        if (timeAway.tick(waitsUnloaded())) {
+        if (timeAway.tick(presence() == Presence.AWAY)) {
             owner.tell(tooFarAwayLine());
         }
     }
