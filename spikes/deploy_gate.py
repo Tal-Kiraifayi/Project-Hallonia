@@ -2,32 +2,38 @@
 
     python spikes/deploy_gate.py <commit> <a folder in the worktree>
 
-Exit status 0 to deploy, 1 to refuse, 2 when the arguments are wrong. spikes/body-paper/redeploy.sh asks it.
+Exit status 0 to deploy, 1 to refuse, 2 when the arguments are wrong. Asked by hand it takes any commit name;
+spikes/body-paper/redeploy.sh always asks about its worktree's head.
 
 Decision record 3 (docs/decisions/0003-server-checks-stay-out-of-ci.md): "no build is deployed for testing unless
 that command said AS EXPECTED on its commit". Its amendment of 2026-12-08 has the rule enforced, not only stated.
 The table, hit policy First; C is the commit to deploy:
 
-| # | Condition                                                                 | Answer |
-|---|---------------------------------------------------------------------------|--------|
-| 1 | The worktree has uncommitted changes                                      | Refuse |
-| 2 | C cannot be resolved, or git fails                                        | Refuse |
-| 3 | The local run record holds a line for C itself: clean, full, AS EXPECTED  | Deploy |
-| 4 | It holds such a line for a commit R, and every file that differs between  | Deploy |
-|   | R and C is a document                                                     |        |
-| 5 | verified-versions.json at C names a commit R under paper.checks.commit,   | Deploy |
-|   | full_runs equal to as_expected and at least 1, and every file that        |        |
-|   | differs between R and C is a document                                     |        |
-| 6 | Anything else                                                             | Refuse |
+| #  | Condition                                                                | Answer |
+|----|--------------------------------------------------------------------------|--------|
+| 1  | The worktree has uncommitted changes                                     | Refuse |
+| 2  | C cannot be resolved, or git fails                                       | Refuse |
+| 2a | The newest clean Paper line in the local run record for C itself FAILED  | Refuse |
+| 3  | The newest clean Paper line for C itself is AS EXPECTED                  | Deploy |
+| 4  | The newest clean Paper line for a commit R is AS EXPECTED, and every     | Deploy |
+|    | file that differs between R and C is a document                          |        |
+| 5  | verified-versions.json at C names a commit R under paper.checks.commit,  | Deploy |
+|    | full_runs equal to as_expected and at least 1, and every file that       |        |
+|    | differs between R and C is a document                                    |        |
+| 6  | Anything else                                                            | Refuse |
 
-- A document is a file under docs/, a file whose name ends .md, or verified-versions.json. Nothing else.
+- A clean Paper line is a line of the Paper spike's runs whose build had no uncommitted change. For one commit the
+  newest such line decides: a FAILED one means that commit's earlier runs do not count until a newer AS EXPECTED one.
+  Lines of other spikes, and of builds with uncommitted changes, are passed over.
+- A document is a file under docs/; a file whose name ends .md, unless it is under ai/ or under a folder named src;
+  or verified-versions.json at the repository's root. Nothing else.
 - Differs is `git diff --name-only R C`: the two trees compared, whatever the history between them. Renames are not
   followed, so a file moved into docs/ counts by its old name too.
 - Full: the judge prints AS EXPECTED only when every expected check ran, so an AS EXPECTED line is a full run.
-- Only the Paper spike's lines count: a NeoForge run never lets the Paper test server be deployed.
-- Row 4 looks at the newest line first and stops at the first that fits. A line it cannot read is as if absent; how
-  many there were is printed after the answer.
-- Fail closed: an error this rule does not expect refuses, with the "anything else" line.
+- Row 4 looks at the commits in the order of their newest line, newest first, and stops at the first that fits.
+- A line the rule cannot read is as if absent, and so is a line whose commit no longer exists in the clone; how many
+  there were is printed after the answer. A declared commit that no longer exists means row 5 is not met.
+- Fail closed: an error this rule does not expect refuses, with a line naming the error's kind.
 """
 
 import json
@@ -35,15 +41,21 @@ import sys
 from dataclasses import dataclass
 
 import run_record
-from verified_versions import DECLARATION, field
 
-# Rows 3 and 4: whether a run recorded by the judge on this machine counts. False leaves the committed declaration
-# (row 5) as the only way to deploy. Built as True, as written; the owner has not yet decided which.
+# Rows 2a, 3 and 4 read the local run record; with this False only the committed declaration (row 5) can deploy.
+# Not yet decided; see decision record 3's amendment.
 LOCAL_RECORD_COUNTS = True
 
 PAPER_SPIKE = "spikes/body-paper"
+DECLARATION = "verified-versions.json"
 DOCUMENT_FOLDER = "docs/"
 DOCUMENT_ENDING = ".md"
+# Where a file ending .md is not a document: under ai/, or under any folder named src.
+NOT_DOCUMENTS_FOLDER = "ai"
+SOURCE_FOLDER = "src"
+# `git rev-parse --verify --quiet` ends with this status, and says nothing, when a name is not a commit; any other
+# failure is git failing (measured with git 2.56: 1 for a missing commit, 128 outside a repository).
+NOT_A_COMMIT = 1
 
 
 @dataclass(frozen=True)
@@ -54,7 +66,11 @@ class Answer:
 
 
 def is_document(name):
-    return name.startswith(DOCUMENT_FOLDER) or name.endswith(DOCUMENT_ENDING) or name == DECLARATION
+    folders = name.split("/")[:-1]
+    if name.startswith(DOCUMENT_FOLDER) or name == DECLARATION:
+        return True
+    return (name.endswith(DOCUMENT_ENDING) and folders[:1] != [NOT_DOCUMENTS_FOLDER]
+            and SOURCE_FOLDER not in folders)
 
 
 def refuse_uncommitted(worktree):
@@ -65,19 +81,43 @@ def refuse_unreadable(asked):
     return Answer(False, f"refused: cannot read commit {asked}")
 
 
+def refuse_newest_failed(commit, line):
+    return Answer(False, f"refused: the newest run recorded on {commit} FAILED ({line['time']}); "
+                         f"run gradlew headlessChecks on {commit}")
+
+
 def refuse_no_match(commit):
     return Answer(False, f"refused: no AS EXPECTED full run recorded for {commit} or for a commit that differs from "
                          f"it only in documents; run gradlew headlessChecks on {commit}")
 
 
-def resolve(git, name):
-    """The full commit a name stands for. GitFailed when it is not one."""
-    return git(["rev-parse", "--verify", "--end-of-options", f"{name}^{{commit}}"]).strip()
+def refuse_unexpected(error):
+    return Answer(False, f"refused: the deploy rule could not be applied ({type(error).__name__}); "
+                         f"nothing was deployed")
+
+
+def field(data, path):
+    """The value at a dotted path such as 'paper.checks.commit', or None when any part of it is not there."""
+    for key in path.split("."):
+        if not isinstance(data, dict) or key not in data:
+            return None
+        data = data[key]
+    return data
+
+
+def commit_named(git, name):
+    """The full commit a name stands for, or None when it names no commit. GitFailed when git itself fails."""
+    try:
+        return git(["rev-parse", "--verify", "--quiet", "--end-of-options", f"{name}^{{commit}}"]).strip()
+    except run_record.GitFailed as error:
+        if error.status == NOT_A_COMMIT:
+            return None
+        raise
 
 
 def changed_files(git, older, newer):
     """Every file that differs between the two commits' trees, by every name it has on either side."""
-    out = git(["diff", "--name-only", "--no-renames", "--no-relative", "-z", older, newer])
+    out = git(["diff", "--name-only", "--no-renames", "--no-relative", "-z", older, newer, "--"])
     return [name for name in out.split("\0") if name]
 
 
@@ -87,33 +127,42 @@ def documents_only(git, older, newer):
     return len(names) if all(is_document(name) for name in names) else None
 
 
-def counts(line):
-    """A record line rows 3 and 4 may rest on: the Paper spike, a clean worktree, AS EXPECTED."""
-    return line["spike"] == PAPER_SPIKE and line["clean"] is True and line["verdict"] == run_record.AS_EXPECTED
-
-
-def on_this_commit(lines, commit):
-    """Row 3, from the newest line for the commit itself."""
+def newest_per_commit(lines):
+    """Each commit's newest clean Paper line, newest first: the line that decides for that commit."""
+    newest = {}
     for line in reversed(lines):
-        if line["commit"] == commit and counts(line):
-            return Answer(True, f"deploying {commit}: checks AS EXPECTED on this commit, {line['time']}, "
-                                f"{line['summary']}")
+        if line["spike"] == PAPER_SPIKE and line["clean"] is True and line["commit"] not in newest:
+            newest[line["commit"]] = line
+    return list(newest.values())
+
+
+def on_this_commit(deciding, commit):
+    """Rows 2a and 3: the newest clean Paper line for the commit itself, if there is one."""
+    for line in deciding:
+        if line["commit"] == commit:
+            if line["verdict"] == run_record.AS_EXPECTED:
+                return Answer(True, f"deploying {commit}: checks AS EXPECTED on this commit, {line['time']}, "
+                                    f"{line['summary']}")
+            return refuse_newest_failed(commit, line)
     return None
 
 
-def on_a_documents_only_commit(git, lines, commit):
-    """Row 4: the newest line for another commit that differs from this one in documents only."""
-    tried = set()
-    for line in reversed(lines):
+def on_a_documents_only_commit(git, deciding, commit):
+    """Row 4: the first other commit, newest first, whose deciding line is AS EXPECTED and that differs from this
+    one in documents only. Also the count of such commits that no longer exist, skipped on the way."""
+    pruned = 0
+    for line in deciding:
         tested = line["commit"]
-        if tested == commit or tested in tried or not counts(line):
+        if tested == commit or line["verdict"] != run_record.AS_EXPECTED:
             continue
-        tried.add(tested)
+        if commit_named(git, tested) is None:
+            pruned += 1
+            continue
         files = documents_only(git, tested, commit)
         if files is not None:
             return Answer(True, f"deploying {commit}: checks AS EXPECTED on {tested}, which differs only in "
-                                f"documents ({files} files)")
-    return None
+                                f"documents ({files} files)"), pruned
+    return None, pruned
 
 
 def declared_run(git, commit):
@@ -130,7 +179,8 @@ def declared_run(git, commit):
         return None
     if not all(type(number) is int for number in (runs, as_expected)) or runs != as_expected or runs < 1:
         return None
-    resolve(git, tested)
+    if commit_named(git, tested) is None:
+        return None
     files = documents_only(git, tested, commit)
     if files is None:
         return None
@@ -140,21 +190,26 @@ def declared_run(git, commit):
 
 def decide(asked, git, local_record_counts=LOCAL_RECORD_COUNTS):
     """The answer for the commit named `asked`. `git(args)` runs git in the worktree and returns what it wrote."""
-    commit = asked
     try:
         if git(["status", "--porcelain", "--untracked-files=all"]).strip():
             return refuse_uncommitted(git(["rev-parse", "--show-toplevel"]).strip())
-        commit = resolve(git, asked)
+        commit = commit_named(git, asked)
+        if commit is None:
+            return refuse_unreadable(asked)
         recorded, skipped = None, 0
         if local_record_counts:
             lines, skipped = run_record.read(git)
-            recorded = on_this_commit(lines, commit) or on_a_documents_only_commit(git, lines, commit)
+            deciding = newest_per_commit(lines)
+            recorded = on_this_commit(deciding, commit)
+            if recorded is None:
+                recorded, pruned = on_a_documents_only_commit(git, deciding, commit)
+                skipped += pruned
         answer = recorded or declared_run(git, commit) or refuse_no_match(commit)
         return Answer(answer.deploy, answer.line, skipped)
     except run_record.GitFailed:
         return refuse_unreadable(asked)
-    except Exception:  # Fail closed: whatever this rule did not expect refuses, never deploys.
-        return refuse_no_match(commit)
+    except Exception as error:  # Fail closed: whatever this rule did not expect refuses, never deploys.
+        return refuse_unexpected(error)
 
 
 def report(answer, out=print):

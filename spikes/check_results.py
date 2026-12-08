@@ -1,5 +1,24 @@
 """Says whether a headless run of a spike came out as expected. Exits 0 if it did and 1 if not.
 
+How to call it, and the forms of the two files: USAGE below, which is also what it prints when an argument is missing.
+
+The run record. With --stamp=<the build's stamp> anywhere after the two files, the run is also added to the local run
+record (run_record.py), which deploy_gate.py reads to enforce decision record 3 and its amendment. The stamp is what
+the Paper spike's headlessChecks task hands over: the full commit the plugin was built from, with "-dirty" when the
+worktree had uncommitted changes, the value the plugin's version is made from. The record takes the commit and the
+clean state from the stamp, never from the worktree as it is when the run is judged. Without a stamp, as when a
+results file is judged by hand, nothing is recorded. Writing the record never changes the verdict or the output: when
+it cannot be written, one line on the error output says the run was not recorded, and the verdict stands.
+"""
+
+import sys
+from pathlib import Path
+
+import run_record
+
+# Printed when an argument is missing, byte for byte as before the run record was added.
+USAGE = """Says whether a headless run of a spike came out as expected. Exits 0 if it did and 1 if not.
+
     python check_results.py <spike-results.tsv> <expected-results.tsv> [<id that must have run> ...]
 
 The results file is what a spike's runner writes: a header line, then id, PASS or FAIL, claim, detail, separated
@@ -14,17 +33,8 @@ Every check that is not listed must pass. A result of ERROR means the check itse
 accepted, not even for a known gap. An id that appears twice in the results is not accepted either, nor a
 results file whose first line is not the header. An id given on the command line has to be in the results:
 that is how a run that was asked for an optional check is held to it. Lines that start with # are comments.
-
-Every judged run is added to the local run record (run_record.py): the commit of the worktree the expected file is
-in, whether it was clean, the time, the spike, the summary line and the verdict. deploy_gate.py reads it, to enforce
-decision record 3 and its amendment. Writing the record never changes the verdict or the output: when it cannot be
-written, one line on the error output says the run was not recorded, and the verdict stands.
 """
-
-import sys
-from pathlib import Path
-
-import run_record
+STAMP_OPTION = "--stamp="
 
 PASS, FAIL, EITHER, OPTIONAL, ERROR = "PASS", "FAIL", "EITHER", "OPTIONAL", "ERROR"
 HEADER_STARTS = "id\tresult"
@@ -101,19 +111,30 @@ def problems(results, total, expected, repeated=(), required=()):
     return found
 
 
-def record_the_run(spike_folder, summary, verdict):
-    """Adds the run to the local run record. A failure to do so is reported in one line and changes nothing else."""
+def record_the_run(spike_folder, stamp, summary, verdict):
+    """Adds the run to the local run record when the build's stamp was given. A failure to do so is reported in one
+    line and changes nothing else."""
+    if stamp is None:
+        return
     try:
-        run_record.append(lambda args: run_record.run_git(args, spike_folder), summary, verdict)
+        run_record.append(lambda args: run_record.run_git(args, spike_folder), stamp, summary, verdict)
     except Exception as error:  # The verdict must stand whatever happens here.
-        reason = str(error) if isinstance(error, run_record.GitFailed) else type(error).__name__
+        reason = str(error) if isinstance(error, (run_record.GitFailed, run_record.NotAStamp)) \
+            else type(error).__name__
         print(f"this run was not recorded in the local run record ({reason})", file=sys.stderr)
 
 
+def split_arguments(args):
+    """(the arguments without the stamp option, the build's stamp or None). The last stamp given counts."""
+    stamps = [arg[len(STAMP_OPTION):] for arg in args if arg.startswith(STAMP_OPTION)]
+    return [arg for arg in args if not arg.startswith(STAMP_OPTION)], (stamps[-1] if stamps else None)
+
+
 def main():
-    if len(sys.argv) < 3:
-        sys.exit(__doc__)
-    results_path, expected_path, required = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3:]
+    args, stamp = split_arguments(sys.argv[1:])
+    if len(args) < 2:
+        sys.exit(USAGE)
+    results_path, expected_path, required = Path(args[0]), Path(args[1]), args[2:]
     if not results_path.exists():
         print(f"FAILED: {results_path} was not written, so the run did not finish")
         sys.exit(1)
@@ -134,7 +155,8 @@ def main():
     else:
         print("AS EXPECTED")
     sys.stdout.flush()
-    record_the_run(expected_path.resolve().parent, summary, run_record.FAILED if found else run_record.AS_EXPECTED)
+    record_the_run(expected_path.resolve().parent, stamp, summary,
+                   run_record.FAILED if found else run_record.AS_EXPECTED)
     sys.exit(1 if found else 0)
 
 
