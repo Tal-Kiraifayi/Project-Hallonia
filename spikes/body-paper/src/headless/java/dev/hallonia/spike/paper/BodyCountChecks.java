@@ -621,9 +621,10 @@ final class BodyCountChecks {
             floor = new FloorCount(area);
             place = area.place();
             away = arena.at(200, 0, 90.0F);
-            stranger = arena.track(DemoCompanion.bareBody(place.clone().add(0.0, 0.0, STRANGER_DZ),
-                    Skins.builtIn(Skins.DEFAULT_BUILT_IN)));
             startCompanion(place);
+            // The stranger shares the companion's own name, whatever it is: that is the point of the check.
+            stranger = arena.track(DemoCompanion.bareBody(companion.name(), place.clone().add(0.0, 0.0, STRANGER_DZ),
+                    Skins.builtIn(Skins.DEFAULT_BUILT_IN)));
         }
 
         @Override

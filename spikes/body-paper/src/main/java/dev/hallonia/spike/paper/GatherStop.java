@@ -39,7 +39,7 @@ final class GatherStop {
         putAway.accept(worker);
         worker.steering().stop();
         worker.say().accept(logWord + " stopped: " + why.forLog() + "; " + tallyForLog);
-        worker.owner().tell(ownerLine(DemoCompanion.NAME, why, tallyForOwner));
+        worker.owner().tell(ownerLine(worker.name(), why, tallyForOwner));
         return ending(code, why, tallyForOwner);
     }
 

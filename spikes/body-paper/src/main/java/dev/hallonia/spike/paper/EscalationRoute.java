@@ -24,7 +24,7 @@ final class EscalationRoute {
      */
     static void route(DemoCompanion companion, CompanionEvents.Decision decision, Escalation.Raised raised, boolean driven,
                       Consumer<EventDetail> toTheAi) {
-        carryOut(DemoCompanion.NAME, Escalation.whoIsAsked(decision, raised, driven), companion::tellOwner, toTheAi);
+        carryOut(companion.name(), Escalation.whoIsAsked(decision, raised, driven), companion::tellOwner, toTheAi);
     }
 
     /**

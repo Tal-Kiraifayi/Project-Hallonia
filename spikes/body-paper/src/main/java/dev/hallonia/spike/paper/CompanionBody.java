@@ -17,18 +17,18 @@ final class CompanionBody {
     }
 
     /**
-     * A named, skinned body that can deal weapon damage and is never saved with the world.
+     * A skinned body with this name on its plate, that can deal weapon damage and is never saved with the world.
      *
      * @platform.paper attack-attribute: registerAttribute(ATTACK_DAMAGE) on each body as it spawns. Tested.
      * @platform.paper not-saved: setPersistent(false) keeps the body out of the world save. Tested for the flag;
      *     a restart with a body out has not been tried.
      * @platform.neoforge not-saved: Not worked out yet.
      */
-    static Mannequin spawn(Location at, ResolvableProfile skin) {
+    static Mannequin spawn(String name, Location at, ResolvableProfile skin) {
         return at.getWorld().spawn(at, Mannequin.class, false, fresh -> {
             Companions.mark(fresh);
             fresh.setPersistent(false);
-            fresh.customName(Component.text(DemoCompanion.NAME));
+            fresh.customName(Component.text(name));
             fresh.setCustomNameVisible(true);
             fresh.setDescription(null);
             fresh.setProfile(skin);

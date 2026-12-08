@@ -96,7 +96,7 @@ final class DemoMode implements Listener, CompanionRoster {
     }
 
     private void logTickTrouble(UUID ownerId, RuntimeException trouble) {
-        plugin.getLogger().log(Level.SEVERE, "SPIKE|demo|" + DemoCompanion.NAME
+        plugin.getLogger().log(Level.SEVERE, "SPIKE|demo|" + companions.get(ownerId).name()
                 + "|its tick threw; the other companions carry on, and this is not logged again while it lasts", trouble);
     }
 
@@ -149,7 +149,7 @@ final class DemoMode implements Listener, CompanionRoster {
         PlayerOwner owner = new PlayerOwner(player);
         DemoCompanion companion = keep(player, DemoCompanion.joining(DemoCompanion.NAME, owner, this::logEvent, lastPlaces.get(player.getUniqueId())));
         loop.made(player.getUniqueId(), player.getName(), companion, owner);
-        player.sendMessage(Component.text(DemoCompanion.NAME + " is your companion. " + CompanionCommand.HELP));
+        player.sendMessage(Component.text(companion.name() + " is your companion. " + CompanionCommand.HELP));
     }
 
     /** The old companion's errand ends early and its backlog is forgotten; the new one is made beside its owner. */

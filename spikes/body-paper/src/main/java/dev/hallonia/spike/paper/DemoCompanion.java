@@ -70,10 +70,10 @@ final class DemoCompanion {
     /** Every part of the companion tells its owner through this, so an order can give the lines it caused. */
     private final RecordingOwner owner;
     private final Consumer<String> events;
-    private final CompanionPack pack = new CompanionPack(NAME);
+    private final CompanionPack pack;
     private final Hunger hunger = new Hunger();
     private final HungerUpkeep hungerUpkeep;
-    private final Meal meal = new Meal(pack, hunger, this::say);
+    private final Meal meal;
     private final Sleep sleep = new Sleep(this::say);
     private final Posture posture;
     private final Fight fight;
@@ -122,17 +122,19 @@ final class DemoCompanion {
     private DemoCompanion(String name, Owner owner, Consumer<String> events, Consumer<Arrival> firstPlace,
                           CompanionEvents.Table table) {
         this.name = name;
+        this.pack = new CompanionPack(name);
+        this.meal = new Meal(pack, hunger, this::say);
         this.owner = new RecordingOwner(owner);
         this.events = events;
-        this.hungerUpkeep = new HungerUpkeep(hunger, this::say, this.owner::tell);
+        this.hungerUpkeep = new HungerUpkeep(name, hunger, this::say, this.owner::tell);
         this.fight = new Fight(this.owner, hunger, this::say);
         this.healthWatch = new HealthWatch(this::say, hungerUpkeep);
         this.posture = new Posture(this.owner, sleep, this::say);
-        this.arrival = new Arrival(this.owner, this::say);
-        this.noWay = new NoWayNotice(this.owner, this::say);
-        this.respawn = new Respawn(this.owner, hunger, this::say, this::letGo, this::spawnBody);
-        this.work = new Workload(this.owner, this::say, this::escalated, table);
-        this.fullPack = new FullPackNotice(this.owner, InstantSource.system());
+        this.arrival = new Arrival(name, this.owner, this::say);
+        this.noWay = new NoWayNotice(name, this.owner, this::say);
+        this.respawn = new Respawn(name, this.owner, hunger, this::say, this::letGo, this::spawnBody);
+        this.work = new Workload(name, this.owner, this::say, this::escalated, table);
+        this.fullPack = new FullPackNotice(name, this.owner, InstantSource.system());
         pack.giveIronKit();
         pack.giveRations();
         firstPlace.accept(arrival);
@@ -568,7 +570,7 @@ final class DemoCompanion {
      */
     private void tellIfTooFarAway() {
         if (timeAway.tick(presence() == Presence.AWAY)) {
-            owner.tell(tooFarAwayLine(NAME));
+            owner.tell(tooFarAwayLine(name));
         }
     }
 
@@ -610,12 +612,12 @@ final class DemoCompanion {
         if (body != null) {
             takeOutOfTheWorld(body);
         }
-        body = CompanionBody.spawn(place, skin);
+        body = CompanionBody.spawn(name, place, skin);
         body.setHealth(keptHealth.startingHealth(maxHealth(body)));
         pack.dress(body);
         steering = new FollowSteering(body, hunger::canSprint);
         hungerUpkeep.forgetMovement();
-        worker = new Worker(body, steering, pack, hunger, owner, this::say, fullPack);
+        worker = new Worker(name, body, steering, pack, hunger, owner, this::say, fullPack);
         fight.forgetOpponent();
         healthWatch.watch(body);
         say("body spawned");
@@ -646,10 +648,10 @@ final class DemoCompanion {
     }
 
     /**
-     * A bare companion body, as {@link CompanionBody#spawn} makes it, belonging to no companion: the checks build their
-     * own bodies with it. A companion gets its bodies only through {@link #makeBody}.
+     * A bare companion body with this name on its plate, as {@link CompanionBody#spawn} makes it, belonging to no
+     * companion: the checks build their own bodies with it. A companion gets its bodies only through {@link #makeBody}.
      */
-    static Mannequin bareBody(Location at, ResolvableProfile skin) {
-        return CompanionBody.spawn(at, skin);
+    static Mannequin bareBody(String name, Location at, ResolvableProfile skin) {
+        return CompanionBody.spawn(name, at, skin);
     }
 }
