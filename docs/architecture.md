@@ -668,7 +668,8 @@ classDiagram
         +open(Player, DemoCompanion) void
     }
     class RequestMenu {
-        +of(CompanionPack, Stock, RecipeBook) RequestMenu
+        +of(String, CompanionPack, Stock, RecipeBook) RequestMenu
+        +title() String
         +choose(int) Optional
     }
     class RequestList {
@@ -1323,7 +1324,7 @@ sequenceDiagram
             GW-->>CE: false
             CE->>CE: say "errand finished: gather wood"
         else seek, approach, work or collect
-            GW->>GW: when seeking, TreeChoice.refusal(tree, eyeHeight) before it walks
+            GW->>GW: when seeking, TreeChoice.refusal(name, tree, eyeHeight) before it walks
             GW->>F: tick(worker, tree)
             F->>TH: start(worker, log, true) or hit(worker)
             opt count reached
