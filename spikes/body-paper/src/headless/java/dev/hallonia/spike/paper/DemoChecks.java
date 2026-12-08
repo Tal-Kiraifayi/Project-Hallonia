@@ -1430,7 +1430,7 @@ final class DemoChecks {
      * stop, and the check puts the player's id on the server's real operator list, as the game keeps a right on disk
      * through a stop (created directly). A second demo over the same folder takes the right back from the player, who is
      * not online: the server has no player with that id. The check calls the second demo's reconciling itself, so it
-     * does not prove that {@code start()} calls it; the played case SES-10 in docs/manualTest_companionBody.md does. The
+     * does not prove that {@code start()} calls it; the played case SES-11 in docs/manualTest_companionBody.md does. The
      * server's operator list is left as the check found it, whatever the verdict.
      */
     private static final class RightTakenBackAfterAHardStop extends DemoWithStandInPlayer {
