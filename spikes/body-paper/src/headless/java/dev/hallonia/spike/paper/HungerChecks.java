@@ -1246,7 +1246,8 @@ final class HungerChecks {
             return verdict(full.equals("20 x COOKED_CHICKEN, Food 20 of 20, Saturation 5.0, marker")
                     && low.equals("6 x COOKED_CHICKEN, Food 6 of 20, Saturation 0.0, too hungry to sprint, marker")
                     && sick.equals("6 x ROTTEN_FLESH, Food 6 of 20, Saturation 0.0, too hungry to sprint, Hunger effect, marker")
-                    && owner.told().size() == 1 && timesSaid("too hungry to sprint") == 1, detail);
+                    && owner.told().equals(List.of("Ranger is too hungry to sprint. They eat food from their pack by themselves."))
+                    && timesSaid("too hungry to sprint") == 1, detail);
         }
 
         private String gauge() {

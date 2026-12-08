@@ -989,6 +989,11 @@ final class DemoChecks {
         private void wordsThatAnswerAtOnce() {
             run();
             expect(lastHeard().startsWith("/companion follow"), "no word did not answer with the help");
+            expect(lastHeard().contains(" Right-click the companion for their pack, sneak and right-click to ask them to make"
+                    + " something. They follow on foot; come fetches them when they cannot keep up. A new order is weighed"
+                    + " against the job in hand: follow and hold set the job aside, backlog lists what waits, resume sends them"
+                    + " back, drop forgets it. The world starts peaceful; mob <type> switches it to easy. fresh makes them as"
+                    + " new beside you: what was in their pack is gone. Also: "), "the help reads " + lastHeard());
             run("nosuchword");
             expect(lastHeard().startsWith("/companion follow"), "a wrong word did not answer with the help");
             run("hunger", "6");
@@ -1002,8 +1007,10 @@ final class DemoChecks {
             expect(player.opened().equals(List.of(companion.pack().getInventory())), "pack did not open the pack screen");
             int heardBefore = player.heard().size();
             run("trade");
-            expect(player.tradeScreensOpened() == 0 && player.heard().size() == heardBefore + 1,
-                    "trade with nothing to make did not say so");
+            expect(player.tradeScreensOpened() == 0 && player.heard().size() == heardBefore + 1
+                    && lastHeard().equals("Ranger can make nothing from their pack or from what you carry. Put logs, planks or"
+                            + " ore in their pack (right-click Ranger) and ask again."),
+                    "trade with nothing to make did not say so: " + lastHeard());
             PackStore.of(companion.pack()).add(org.bukkit.Material.OAK_LOG, 2);
             run("trade");
             expect(player.tradeScreensOpened() == 1, "trade with logs in the pack did not open the request screen");
@@ -1145,7 +1152,8 @@ final class DemoChecks {
                 oldBody = companion.body();
                 player.asPlayer().setOp(false);
                 run("fresh");
-                expect(demo.of(player.id()) == old && lastHeard().startsWith("Only an operator"),
+                expect(demo.of(player.id()) == old
+                                && lastHeard().equals("Only an operator can make Ranger fresh: what is in their pack would be gone."),
                         "fresh obeyed a player who is not an operator");
                 player.asPlayer().setOp(true);
                 run("fresh");

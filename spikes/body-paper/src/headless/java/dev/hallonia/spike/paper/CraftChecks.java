@@ -103,7 +103,7 @@ final class CraftChecks {
                 new Smelts("smelt_single_log",
                         "One log cannot be both the fuel and the charcoal: it is refused and the log stays a log",
                         Map.of(Material.OAK_LOG, 1), true, FuelRule.withPlanksBeforeLogs(),
-                        List.of(), "cannot smelt charcoal: they have no fuel left after 0", "1 oak_log"),
+                        List.of(), "cannot smelt charcoal: they have no fuel left after 0 (they burn charcoal, saplings, leaf litter, planks and logs)", "1 oak_log"),
                 new RequestMenuContents(),
                 new RequestHandOverNeedsRoom(),
                 new RequestChoiceOffTheList(),
@@ -132,6 +132,19 @@ final class CraftChecks {
 
     private static boolean saidLine(List<String> lines, String start) {
         return lines.stream().anyMatch(line -> line.startsWith(start));
+    }
+
+    /**
+     * The owner was told one line, built here from the check's own log line: a refusal is that line after the name, with
+     * a full stop; what was made starts the same and ends by telling the owner where to look.
+     */
+    private static boolean toldOnce(List<String> told, String expectedLine) {
+        if (told.size() != 1) {
+            return false;
+        }
+        String line = told.getFirst();
+        return expectedLine.startsWith("cannot ") ? line.equals("Ranger " + expectedLine + ".")
+                : line.startsWith("Ranger " + expectedLine) && line.endsWith(". Look in their pack.");
     }
 
     // ---- crafting ----
@@ -207,7 +220,7 @@ final class CraftChecks {
             String pack = carried(companion);
             boolean atTable = table == null || !expectedLine.startsWith("crafted")
                     || (distanceToTable >= 0.0 && distanceToTable <= Approach.WORK_DISTANCE);
-            boolean pass = saidLine(said, expectedLine) && pack.equals(expectedPack) && owner.told().size() == 1 && atTable;
+            boolean pass = saidLine(said, expectedLine) && pack.equals(expectedPack) && toldOnce(owner.told(), expectedLine) && atTable;
             String where = table == null ? "no crafting table in the arena"
                     : Checks.fmt("a crafting table %.1f blocks away, %.2f blocks from it when it answered",
                             FollowSteering.horizontalDistance(arena.at(OWNER_DX + 2.0, 0, 0), Workplaces.middleOf(table)),
@@ -361,7 +374,7 @@ final class CraftChecks {
             String left = furnace == null ? "no furnace in the arena" : "left in the furnace: " + leftIn(furnace);
             boolean furnaceEmptied = furnace == null || leftIn(furnace).startsWith("nothing");
             boolean pass = saidLine(said, expectedLine) && fuel.equals(expectedFuel) && pack.equals(expectedPack)
-                    && furnaceEmptied && owner.told().size() == 1;
+                    && furnaceEmptied && toldOnce(owner.told(), expectedLine);
             return verdict(pass, Checks.fmt("pack: %s; asked for all the charcoal it can make at tick %d; fuel it put in:"
                             + " %s at ticks %s; finished at tick %d; pack after: %s; %s; owner told: %s; log: %s",
                     describe(given), ASK_AT, fuel, fuelTicks, tick, pack, left, owner.told(), log()));
@@ -519,7 +532,7 @@ final class CraftChecks {
             boolean accepted = withRoom instanceof RequestMenu.HandOver.Accepted;
             boolean slotEmptied = Items.isNothing(tradeSlots.getItem(0));
 
-            boolean pass = answer.contains("no room in their pack for 1 oak_planks") && keptInSlot && packUntouched
+            boolean pass = answer.equals("Ranger has no room in their pack for 1 oak_planks. Nothing was taken.") && keptInSlot && packUntouched
                     && accepted && slotEmptied && namedInPack() == 1;
             return verdict(pass, Checks.fmt("pack full (%s), owner hands over 1 named oak_planks for sticks; answer: \"%s\";"
                             + " still in the trade slot with its name: %b; pack as it was: %b; with one slot freed,"

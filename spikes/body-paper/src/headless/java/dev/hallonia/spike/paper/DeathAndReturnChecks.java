@@ -76,6 +76,7 @@ final class DeathAndReturnChecks {
         private static final int SECOND_COME_AT = 66;
         private Location diedAt;
         private boolean broughtByAny;
+        private String hungerWhileDead;
 
         @Override
         public String id() {
@@ -85,7 +86,8 @@ final class DeathAndReturnChecks {
         @Override
         public String claim() {
             return "Called with /companion come twice while dead in its countdown, the demo companion's owner hears each time that"
-                    + " it is dead and the time left to its return at their bed, 00:05 and then 00:02, and it is not brought";
+                    + " it is dead and the time left to its return at their bed, 00:05 and then 00:02, and it is not brought;"
+                    + " /companion hunger then answers \"Ranger: is away until they return.\"";
         }
 
         @Override
@@ -98,6 +100,7 @@ final class DeathAndReturnChecks {
             if (tick == FIRST_COME_AT) {
                 diedAt = body().getLocation();
                 broughtByAny |= companion.comeToOwner();
+                hungerWhileDead = new HungerCommand().answer(companion, List.of());
             }
             if (tick == SECOND_COME_AT) {
                 broughtByAny |= companion.comeToOwner();
@@ -109,6 +112,9 @@ final class DeathAndReturnChecks {
             if (broughtByAny || !stayedDead) {
                 return Outcome.fail(Checks.fmt("brought: %b; still dead where it died: %b; owner told: %s; log: %s", broughtByAny,
                         stayedDead, owner.told(), log()));
+            }
+            if (!"Ranger: is away until they return.".equals(hungerWhileDead)) {
+                return Outcome.fail("the hunger command while dead answered: " + hungerWhileDead);
             }
             return toldExactly(List.of(KILLED_AT_BED,
                     "Ranger is dead. Resurrection at your bed in 00:05",

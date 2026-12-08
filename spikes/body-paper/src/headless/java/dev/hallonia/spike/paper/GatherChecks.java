@@ -2618,16 +2618,18 @@ final class GatherChecks {
             return plots.stream().map(HarvestCheck::ageOf).toList();
         }
 
-        boolean harvestStoppedFor(HarvestCrops.Stop why, int plants) {
-            return harvestStoppedFor(why, plants, List.of());
+        /** True if the companion logged stopping once, for this reason, with this many plants, and told this line. */
+        boolean harvestStoppedFor(HarvestCrops.Stop why, int plants, String stopLine) {
+            return harvestStoppedFor(why, plants, stopLine, List.of());
         }
 
         /** The same, and after the line that it stopped, exactly these lines: after a full pack, the owner's line. */
-        boolean harvestStoppedFor(HarvestCrops.Stop why, int plants, List<String> toldAfter) {
+        boolean harvestStoppedFor(HarvestCrops.Stop why, int plants, String stopLine, List<String> toldAfter) {
             List<String> stops = said.stream().filter(line -> line.startsWith("harvest stopped")).toList();
             List<String> told = owner.told();
             return stops.equals(List.of("harvest stopped: " + why.forLog() + "; " + Plural.of(plants, "plant") + " harvested"))
-                    && told.size() == 1 + toldAfter.size() && told.subList(1, told.size()).equals(toldAfter);
+                    && told.size() == 1 + toldAfter.size() && told.getFirst().equals(stopLine)
+                    && told.subList(1, told.size()).equals(toldAfter);
         }
 
         @Override
@@ -2687,7 +2689,8 @@ final class GatherChecks {
             boolean youngOneLeft = ages.get(3) >= YOUNG && ages.get(3) < RIPE;
             return verdict(threePutBack && youngOneLeft && farmland == plots.size()
                     && inPack(Material.WHEAT) == 3 && changeEvents == 6 && timesSaid("replanted the wheat") == 3
-                    && inHand() == Material.IRON_SWORD && harvestStoppedFor(HarvestCrops.Stop.COUNT_REACHED, 3), detail);
+                    && inHand() == Material.IRON_SWORD && harvestStoppedFor(HarvestCrops.Stop.COUNT_REACHED, 3,
+                    "Ranger has stopped gathering crops: they have harvested the plants you asked for. They harvested 3 plants."), detail);
         }
 
         @Override
@@ -2737,7 +2740,8 @@ final class GatherChecks {
             // (age -1 here), and a broken and replanted one is at age 0: either is below the age it was planted at.
             boolean noneBroken = agesOf(plots).stream().allMatch(age -> age >= YOUNG);
             return verdict(noneBroken && inPack(Material.WHEAT) == 0
-                    && harvestStoppedFor(HarvestCrops.Stop.NO_CROP, 0), detail);
+                    && harvestStoppedFor(HarvestCrops.Stop.NO_CROP, 0,
+                    "Ranger has stopped gathering crops: there is no ripe crop within 16 blocks of you. They harvested 0 plants."), detail);
         }
     }
 
@@ -2781,7 +2785,9 @@ final class GatherChecks {
             String detail = Checks.fmt("wheat ages are now %s (were [7, 7]); %d wheat in the pack; owner told: %s; log: %s",
                     agesOf(plots), inPack(Material.WHEAT), owner.told(), log());
             return verdict(agesOf(plots).equals(List.of(RIPE, RIPE)) && inPack(Material.WHEAT) == 0
-                    && harvestStoppedFor(HarvestCrops.Stop.PACK_FULL, 0, List.of(HEARD_LONG)), detail);
+                    && harvestStoppedFor(HarvestCrops.Stop.PACK_FULL, 0,
+                    "Ranger has stopped gathering crops: their pack has no empty slot left. They harvested 0 plants.",
+                    List.of(HEARD_LONG)), detail);
         }
     }
 
