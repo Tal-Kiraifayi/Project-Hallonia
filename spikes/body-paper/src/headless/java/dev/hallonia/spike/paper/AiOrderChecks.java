@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.RequestList;
 import dev.hallonia.spike.core.loop.EventDetail;
 import dev.hallonia.spike.core.loop.PersonText;
@@ -1009,7 +1010,7 @@ final class AiOrderChecks {
 
         @Override
         void play() throws Exception {
-            expect(onMain(() -> owner.companion().presence() == DemoCompanion.Presence.NOT_ARRIVED),
+            expect(onMain(() -> owner.companion().presence() == Presence.NOT_ARRIVED),
                     "the companion arrived, so this proves nothing");
             call("wait_for_event", Map.of());
             int from = heardCount(owner);

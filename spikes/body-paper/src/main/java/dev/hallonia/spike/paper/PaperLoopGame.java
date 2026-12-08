@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.CompanionEvents;
+import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.loop.AskRule;
 import dev.hallonia.spike.core.loop.Escalation;
 import dev.hallonia.spike.core.loop.Loop;
@@ -60,7 +61,7 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
     }
 
     @Override
-    public AskRule.Answer ask(UUID ownerId, String typedWords, AskRule.Presence presence) {
+    public AskRule.Answer ask(UUID ownerId, String typedWords, Presence presence) {
         return loop.request(ownerId.toString(), typedWords, presence);
     }
 

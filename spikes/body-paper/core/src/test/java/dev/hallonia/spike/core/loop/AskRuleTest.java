@@ -2,8 +2,8 @@ package dev.hallonia.spike.core.loop;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.loop.AskRule.Answer;
-import dev.hallonia.spike.core.loop.AskRule.Presence;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -18,7 +18,7 @@ class AskRuleTest {
     @Test
     void noWordsGivesTheUsageLineBeforeAnyOtherCheck() {
         assertEquals(Answer.USAGE_LINE, AskRule.answer(NONE, Presence.NOT_ARRIVED, false, false));
-        assertEquals(Answer.USAGE_LINE, AskRule.answer(NONE, Presence.THERE, true, true));
+        assertEquals(Answer.USAGE_LINE, AskRule.answer(NONE, Presence.HERE, true, true));
     }
 
     /**
@@ -40,18 +40,22 @@ class AskRuleTest {
 
     @Test
     void aCompanionNotDrivenComesBeforeNoAiAttached() {
-        assertEquals(Answer.NOT_DRIVEN, AskRule.answer(WORDS, Presence.THERE, false, false));
-        assertEquals(Answer.NOT_DRIVEN, AskRule.answer(WORDS, Presence.THERE, false, true));
+        assertEquals(Answer.NOT_DRIVEN, AskRule.answer(WORDS, Presence.HERE, false, false));
+        assertEquals(Answer.NOT_DRIVEN, AskRule.answer(WORDS, Presence.HERE, false, true));
+        assertEquals(Answer.NOT_DRIVEN, AskRule.answer(WORDS, Presence.DEAD, false, false));
+        assertEquals(Answer.NOT_DRIVEN, AskRule.answer(WORDS, Presence.DEAD, false, true));
     }
 
     @Test
     void theOneDrivenWithNoAiAttachedIsToldSo() {
-        assertEquals(Answer.NO_AI_ATTACHED, AskRule.answer(WORDS, Presence.THERE, true, false));
+        assertEquals(Answer.NO_AI_ATTACHED, AskRule.answer(WORDS, Presence.HERE, true, false));
+        assertEquals(Answer.NO_AI_ATTACHED, AskRule.answer(WORDS, Presence.DEAD, true, false));
     }
 
     @Test
     void onlyWhenNoCheckAppliesIsTheRequestRaised() {
-        assertEquals(Answer.RAISED, AskRule.answer(WORDS, Presence.THERE, true, true));
+        assertEquals(Answer.RAISED, AskRule.answer(WORDS, Presence.HERE, true, true));
+        assertEquals(Answer.RAISED, AskRule.answer(WORDS, Presence.DEAD, true, true));
     }
 
     @Test

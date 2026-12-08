@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.HungerRules;
+import dev.hallonia.spike.core.Presence;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import java.util.List;
 import java.util.Locale;
@@ -59,7 +60,7 @@ final class HungerCommand implements Subcommand {
     }
 
     private static String reading(DemoCompanion companion) {
-        String reading = companion.presence() == DemoCompanion.Presence.DEAD
+        String reading = companion.presence() == Presence.DEAD
                 ? "is away until they return"
                 : HungerUpkeep.describe(companion.hunger(), companion.body());
         return companion.name() + ": " + reading + ".";

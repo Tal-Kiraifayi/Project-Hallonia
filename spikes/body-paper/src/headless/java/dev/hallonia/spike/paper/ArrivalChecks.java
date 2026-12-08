@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.TimeAway;
 import java.util.ArrayList;
 import java.util.List;
@@ -202,7 +203,7 @@ final class ArrivalChecks {
         @Override
         Outcome observe(Arena arena, int tick, List<String> fresh) {
             if (tick == TIDIED_AT) {
-                absentWhenTidied = companion.presence() == DemoCompanion.Presence.NOT_ARRIVED;
+                absentWhenTidied = companion.presence() == Presence.NOT_ARRIVED;
                 companion.pack().getInventory().setItem(HELMET_SLOT, new ItemStack(Material.DIAMOND_HELMET));
                 try {
                     companion.dress();
@@ -217,7 +218,7 @@ final class ArrivalChecks {
                 return null;
             }
             built.forEach(block -> block.setType(Material.AIR));
-            boolean putSomewhere = companion.presence() != DemoCompanion.Presence.NOT_ARRIVED;
+            boolean putSomewhere = companion.presence() != Presence.NOT_ARRIVED;
             ItemStack helmet = putSomewhere ? body().getEquipment().getHelmet() : null;
             String detail = Checks.fmt("no body when tidied: %b; thrown: %s; put somewhere since: %b; wears on its head: %s; log: %s",
                     absentWhenTidied, thrown, putSomewhere, helmet == null ? "nothing" : helmet.getType(), log());
@@ -639,19 +640,19 @@ final class ArrivalChecks {
         @Override
         Outcome observe(Arena arena, int tick, List<String> fresh) {
             if (tick < GROUND_AT) {
-                placedBeforeGround |= companion.presence() != DemoCompanion.Presence.NOT_ARRIVED;
+                placedBeforeGround |= companion.presence() != Presence.NOT_ARRIVED;
             }
             if (tick == GROUND_AT) {
                 built.stream().filter(block -> block.getType() == Material.LAVA).forEach(block -> block.setType(Material.STONE));
             }
-            if (placedAt < 0 && companion.presence() != DemoCompanion.Presence.NOT_ARRIVED) {
+            if (placedAt < 0 && companion.presence() != Presence.NOT_ARRIVED) {
                 placedAt = tick;
             }
             if (tick < VERDICT_AT) {
                 return null;
             }
             String waiting = WAITING;
-            boolean alive = companion.presence() != DemoCompanion.Presence.NOT_ARRIVED && !body().isDead();
+            boolean alive = companion.presence() != Presence.NOT_ARRIVED && !body().isDead();
             String detail = Checks.fmt("put anywhere before the lava turned to stone at tick %d: %b; put on the ground at tick %d;"
                             + " at tick %d alive: %b, %.2f above the floor, on fire: %b, health %.1f; owner told: %s; log: %s",
                     GROUND_AT, placedBeforeGround, placedAt, VERDICT_AT, alive, alive ? body().getY() - floorY : -1.0,
