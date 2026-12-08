@@ -197,9 +197,9 @@ final class AiOrderChecks {
     /**
      * A check that plays the AI from a thread of its own, over HTTP, while the main server thread runs the game. The
      * set-up is made in {@link #setUp} on the main thread; {@link #play} runs in the background and reaches the game only
-     * through {@link #onMain}.
+     * through {@link #onMain}. {@link AwayOrderChecks} builds on it too.
      */
-    private abstract static class AiPlayCheck implements Check {
+    abstract static class AiPlayCheck implements Check {
         private static final long MAIN_THREAD_LIMIT_SECONDS = 10;
         private static final long WAIT_OPEN_LIMIT_SECONDS = 15;
         final List<String> wrong = Collections.synchronizedList(new ArrayList<>());
