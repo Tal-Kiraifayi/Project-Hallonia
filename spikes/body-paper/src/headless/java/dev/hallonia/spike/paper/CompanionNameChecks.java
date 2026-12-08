@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.bukkit.Difficulty;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.inventory.ItemStack;
@@ -37,7 +38,11 @@ final class CompanionNameChecks {
      * beside them, and they hear the waiting line. In the same tick they are asked to craft a stick, given straight to
      * them as the request screen gives an errand; with no planks in their pack they refuse it on their next tick, and the
      * owner hears the refusal ({@link Report}). Then the name plate, the request screen's title ({@link RequestMenu#title})
-     * and the snapshot's {@code companion.name} are read.
+     * and the snapshot's {@code companion.name} are read; two hand-overs are refused on the request screen, one for a line
+     * it does not offer and one for a line their pack fills alone, after a log is put in their pack directly; and the
+     * hunger command sets their food to 20 and saturation to 5, so that its reading is known, and gives them 2 golden
+     * apples. The screen's third refusal, no room in the pack, needs a full pack and the owner's items in the trade slots,
+     * a scene of its own, so it is not here.
      */
     private static final class LinesCarryTheNameGiven extends ScriptedCompanionCheck {
         private static final String NAME = "Wren";
@@ -54,6 +59,13 @@ final class CompanionNameChecks {
                 + " of you. They picked up 0 logs.";
         private static final String WAITING = "Wren is waiting: there is no ground under you they can stand on.";
         private static final String CANNOT_CRAFT = "Wren cannot craft stick: they need 2 more planks of any kind.";
+        private static final String NO_LONGER_OFFERED = "Wren no longer offers that. Close this and ask again.";
+        private static final String NEEDS_NOTHING = "Wren needs nothing from you for that. Choose its line to ask for it.";
+        /** The hunger command's reading at food 20 and saturation 5, unhurt, as the hunger checks read it. */
+        private static final String READING = "Wren: food 20 of 20, saturation 5.0, exhaustion 0.00 of 4; health 20.0 of 20.0,"
+                + " not healing or starving";
+        private static final String ON_PEACEFUL = "; the world is on peaceful, where food never drops and refills by itself";
+        private static final String GAVE = "Wren has 2 more golden_apple in their pack.";
         private final List<Block> pit = new ArrayList<>();
         private int calledAt = -1;
         private Block foot;
@@ -68,7 +80,8 @@ final class CompanionNameChecks {
         public String claim() {
             return "A demo companion made with the name Wren: the owner's gather order, the tree they left standing, the"
                     + " errand's stop line with its tally, the waiting line on come and a refused craft all carry Wren, as do"
-                    + " the name plate, the request screen's title and the snapshot's companion.name, and none says Ranger";
+                    + " the name plate, the request screen's title, two of its hand-over refusals, the hunger command's reading"
+                    + " and its give line, and the snapshot's companion.name, and none says Ranger";
         }
 
         @Override
@@ -107,7 +120,16 @@ final class CompanionNameChecks {
                 return null;
             }
             String plate = body() == null ? "no body" : plain(body().customName());
-            String title = RequestMenu.of(companion.name(), companion.pack(), new Stock(), RecipeBook.ofServer()).title();
+            RequestMenu menu = RequestMenu.of(companion.name(), companion.pack(), new Stock(), RecipeBook.ofServer());
+            String title = menu.title();
+            String noLongerOffered = refusal(menu.handOver(Material.BEDROCK, null, companion.pack()));
+            PackStore.of(companion.pack()).add(Material.OAK_LOG, 1);
+            String needsNothing = refusal(RequestMenu.of(companion.name(), companion.pack(), new Stock(), RecipeBook.ofServer())
+                    .handOver(Material.OAK_PLANKS, null, companion.pack()));
+            HungerCommand hungerCommand = new HungerCommand();
+            String reading = hungerCommand.answer(companion, List.of("20", "5"));
+            String readingExpected = READING + (arena.world.getDifficulty() == Difficulty.PEACEFUL ? ON_PEACEFUL : "") + ".";
+            String gave = hungerCommand.answer(companion, List.of("give", "golden_apple", "2"));
             Object snapshotName = ((Map<?, ?>) CompanionSnapshot.of(companion, owner).toMap().get("companion")).get("name");
             List<String> told = owner.told();
             tidyUp();
@@ -117,11 +139,15 @@ final class CompanionNameChecks {
             seen.add(plate);
             seen.add(title);
             seen.add(String.valueOf(snapshotName));
+            seen.addAll(List.of(noLongerOffered, needsNothing, reading, gave));
             boolean everyOneNamesWren = seen.stream().allMatch(text -> text.contains(NAME) && !text.contains(DEMO_NAME));
-            String detail = Checks.fmt("owner told: %s; name plate: %s; request screen's title: %s; snapshot's companion.name:"
-                    + " %s; log: %s", told, plate, title, snapshotName, log());
+            String detail = Checks.fmt("owner told: %s; name plate: %s; request screen's title: %s; hand-overs refused: %s / %s;"
+                    + " hunger command: %s / %s; snapshot's companion.name: %s; log: %s", told, plate, title, noLongerOffered,
+                    needsNothing, reading, gave, snapshotName, log());
             return verdict(everyOneNamesWren && told.equals(List.of(WILL_GATHER, leftStanding, STOPPED, WAITING, CANNOT_CRAFT))
-                    && plate.equals(NAME) && title.equals("Wren can make") && NAME.equals(snapshotName), detail);
+                    && plate.equals(NAME) && title.equals("Wren can make") && noLongerOffered.equals(NO_LONGER_OFFERED)
+                    && needsNothing.equals(NEEDS_NOTHING) && reading.equals(readingExpected) && gave.equals(GAVE)
+                    && NAME.equals(snapshotName), detail);
         }
 
         @Override
@@ -129,6 +155,11 @@ final class CompanionNameChecks {
             tidyUp();
             return Outcome.fail("the errands had not finished after " + timeoutTicks() + " ticks; owner told: " + owner.told()
                     + "; log: " + log());
+        }
+
+        /** Why a hand-over was refused, or "accepted" if it was not. */
+        private static String refusal(RequestMenu.HandOver handOver) {
+            return handOver instanceof RequestMenu.HandOver.Refused refused ? refused.why() : "accepted";
         }
 
         private static String plain(Component text) {
