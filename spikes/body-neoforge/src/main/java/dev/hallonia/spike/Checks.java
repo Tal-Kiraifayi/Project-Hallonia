@@ -206,7 +206,8 @@ final class Checks {
          * while its move control is free and it is more than 2 blocks from its target; each random move takes it tens
          * of ticks to fly. A simulation of the game's rules, kept with the project's notes, estimates no charge by tick
          * 400 in 0.0034 of runs, a tail that halves about every 50 ticks: no charge by tick 2,000 about once in 10^12
-         * runs. An estimate, not a proof. The first charge came as late as tick 228 in the first 5 runs of this scene.
+         * runs. An estimate, not a proof. In the first 35 full runs of this scene the first charge came as late as tick
+         * 280.
          */
         private static final int VEX_LIMIT = 2000;
         /** Ticks to keep watching for damage after the first attack, when that runs past tick 400. */
