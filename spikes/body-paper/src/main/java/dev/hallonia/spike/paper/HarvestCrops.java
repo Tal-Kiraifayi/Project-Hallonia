@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.Plural;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.bukkit.Location;
@@ -69,6 +70,8 @@ final class HarvestCrops implements Errand {
     private WalkToSpot walk;
     private Material crop;
     private int harvested;
+    /** Set when it stops; null until then. */
+    private ErrandEnding ending;
 
     HarvestCrops(int wanted) {
         this.wanted = wanted;
@@ -117,6 +120,11 @@ final class HarvestCrops implements Errand {
             case HARVEST -> harvest(worker);
             case COLLECT -> collect(worker);
         };
+    }
+
+    @Override
+    public ErrandEnding ending() {
+        return Objects.requireNonNull(ending, "asked how it ended before it ended");
     }
 
     /** Whatever interrupted it may have walked it away from the plant, so it walks back before it goes on. */
@@ -209,14 +217,12 @@ final class HarvestCrops implements Errand {
         return true;
     }
 
-    /** A full pack's stop line is followed by the owner's full-pack line ({@link FullPackNotice}). */
+    /** Tells why it stopped and keeps that as its ending. Always returns false: the errand is over. */
     private boolean stop(Worker worker, Stop why) {
         String plants = Plural.of(harvested, "plant");
-        boolean goesOn = STOPPED.report(worker, breaker::pause, why.reason, plants + " harvested", "They harvested " + plants + ".");
-        if (why == Stop.PACK_FULL) {
-            worker.fullPack().tell();
-        }
-        return goesOn;
+        ending = STOPPED.report(worker, breaker::pause, StopReasons.of(why), why.reason, plants + " harvested",
+                "They harvested " + plants + ".");
+        return false;
     }
 
     /** For the log, for example "wheat at 104 101 8". */

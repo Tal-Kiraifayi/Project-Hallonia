@@ -795,6 +795,12 @@ final class AiOrderChecks {
             return "fell the test tree";
         }
 
+        /** A stand-in tells its owner nothing when it ends: its ending names no reason. */
+        @Override
+        public ErrandEnding ending() {
+            return new ErrandEnding(EventDetail.ReasonCode.OTHER, "", "");
+        }
+
         @Override
         public String orderWord() {
             return "gather";

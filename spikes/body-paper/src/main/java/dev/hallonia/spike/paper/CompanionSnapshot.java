@@ -62,7 +62,7 @@ final class CompanionSnapshot {
      * The companion's one answer to their presence ({@link DemoCompanion#presence}), in the snapshot's words:
      * {@code arriving}: no body yet; {@code unloaded}: their body went with its chunk; {@code dead}: in the return.
      */
-    private static Snapshot.State stateOf(DemoCompanion companion) {
+    static Snapshot.State stateOf(DemoCompanion companion) {
         return switch (companion.presence()) {
             case AWAY -> Snapshot.State.UNLOADED;
             case NOT_ARRIVED -> Snapshot.State.ARRIVING;

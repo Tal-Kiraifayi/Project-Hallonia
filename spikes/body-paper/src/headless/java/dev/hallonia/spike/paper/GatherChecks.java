@@ -4,6 +4,7 @@ import com.destroystokyo.paper.event.block.BlockDestroyEvent;
 import dev.hallonia.spike.core.BreakTime;
 import dev.hallonia.spike.core.HungerExertion;
 import dev.hallonia.spike.core.Plural;
+import dev.hallonia.spike.core.loop.EventDetail;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
@@ -2476,6 +2477,12 @@ final class GatherChecks {
             @Override
             public String name() {
                 return "break one block";
+            }
+
+            /** A stand-in tells its owner nothing when it ends: its ending names no reason. */
+            @Override
+            public ErrandEnding ending() {
+                return new ErrandEnding(EventDetail.ReasonCode.OTHER, "", "");
             }
 
             /** A stand-in for an errand the owner gave, weighed as one: important, not urgent. */

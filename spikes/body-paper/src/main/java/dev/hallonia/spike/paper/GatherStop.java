@@ -1,10 +1,12 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.loop.EventDetail.ReasonCode;
 import java.util.function.Consumer;
 
 /**
  * How a gathering errand ends: it puts away what is in its hand, stands still, and says why, in a few words
- * in its log and in a sentence to its owner, each followed by what it got done.
+ * in its log and in a sentence to its owner, each followed by what it got done. What the owner was told is also handed
+ * back as the errand's ending, the reason and the tally as they were said ({@link ErrandEnding}).
  */
 final class GatherStop {
     /** Why it stopped: a few words for the log, and the same in a sentence for the owner. */
@@ -29,13 +31,25 @@ final class GatherStop {
 
     /**
      * For example "gather stopped: pack full; 1 log gathered", told to the owner as "Ranger has stopped
-     * gathering wood: their pack is full. They picked up 1 log." Always returns false: the errand is over.
+     * gathering wood: their pack is full. They picked up 1 log." Returns the errand's ending: the code, and the
+     * reason and tally the owner was just told.
      */
-    boolean report(Worker worker, Consumer<Worker> putAway, Reason why, String tallyForLog, String tallyForOwner) {
+    ErrandEnding report(Worker worker, Consumer<Worker> putAway, ReasonCode code, Reason why, String tallyForLog,
+                        String tallyForOwner) {
         putAway.accept(worker);
         worker.steering().stop();
         worker.say().accept(logWord + " stopped: " + why.forLog() + "; " + tallyForLog);
-        worker.owner().tell(DemoCompanion.NAME + " has stopped " + errandWords + ": " + why.forOwner() + ". " + tallyForOwner);
-        return false;
+        worker.owner().tell(ownerLine(why, tallyForOwner));
+        return ending(code, why, tallyForOwner);
+    }
+
+    /** "Ranger has stopped gathering wood: their pack is full. They picked up 1 log." */
+    String ownerLine(Reason why, String tallyForOwner) {
+        return DemoCompanion.NAME + " has stopped " + errandWords + ": " + why.forOwner() + ". " + tallyForOwner;
+    }
+
+    /** The ending, in the words of {@link #ownerLine}: its reason and its tally, and nothing told after them. */
+    static ErrandEnding ending(ReasonCode code, Reason why, String tallyForOwner) {
+        return new ErrandEnding(code, why.forOwner(), tallyForOwner);
     }
 }

@@ -8,11 +8,12 @@ import dev.hallonia.spike.core.Triage;
 import dev.hallonia.spike.core.Triage.Decision;
 import dev.hallonia.spike.core.Triage.JobInHand;
 import dev.hallonia.spike.core.loop.Effect;
+import dev.hallonia.spike.core.loop.Escalation;
+import dev.hallonia.spike.core.loop.EventDetail;
 import dev.hallonia.spike.core.loop.Outcome;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -20,8 +21,8 @@ import java.util.function.Function;
 /**
  * Everything a companion has been asked to do and has not done: the errand in hand, a new errand waiting for
  * the piece of work in hand to be finished, and the backlog of errands set aside. This raises the companion's
- * events (a new order, its owner more than 16 blocks away, an errand ended), asks the companion events table
- * ({@link CompanionEvents}, E-06 section 5) what to do, and carries out the answer. Not every row drives what the
+ * events (a new order, their owner more than 16 blocks away, an errand ended, time passed), asks the companion events
+ * table ({@link CompanionEvents}, E-06 section 5) what to do, and carries out the answer. Not every row drives what the
  * companion does yet:
  * <ul>
  *   <li>Rows 1, 2 and 4 are decided by the table and carried out here: a new order goes to the triage table
@@ -33,8 +34,15 @@ import java.util.function.Function;
  *   <li>Rows 5 and 5a are carried out by the idle ticks ({@link #idle}), once an errand has ended: the oldest waiting
  *       job near the owner is taken up, until none is left, and the owner hears once of each one out of range. Their
  *       conditions still live in {@code takeUpWaiting}.</li>
- *   <li>Row 6 does nothing until story S0.2.3.</li>
+ *   <li>Rows 6, 13 and 14 escalate. Whatever the table answers for an ended errand that is not rows 4 to 5a, for time
+ *       passed, and for the owner far that is not rows 2 to 3a, is handed as it is to the one route that says who is
+ *       asked ({@link Escalate}, {@link LoopCompanions#escalated}); nothing is decided here for them. An order the
+ *       triage table cannot weigh is escalated by whoever gave it ({@link CompanionOrders}).</li>
  * </ul>
+ *
+ * <p>Every errand that ends by its own tick ends through {@link #work}: a full pack's ending is followed there by the
+ * owner's full-pack line ({@link FullPackNotice}; the loop contract, W4), for the gathering, crafting and smelting
+ * errands alike, before the table is asked.
  *
  * <p>Four conditions about this work still live here, not in the table: the "unit done, next waits" branch of
  * {@link #work}, which finishes the triage table's FINISH_UNIT_THEN_START; "near" and "told once" in
@@ -52,14 +60,16 @@ final class Workload {
     private final Backlog<WaitingJob> backlog = new Backlog<>();
     private final Owner owner;
     private final Consumer<String> say;
+    private final Escalate escalate;
     /** A new errand that waits for the piece of work in hand to be finished. Only ever set with an errand in hand. */
     private Errand next;
     /** True after an errand ends, until a follow or hold order: waiting jobs are taken up as they come in range. */
     private boolean workingOffBacklog;
 
-    Workload(Owner owner, Consumer<String> say) {
+    Workload(Owner owner, Consumer<String> say, Escalate escalate) {
         this.owner = owner;
         this.say = say;
+        this.escalate = escalate;
         this.current = new CurrentErrand(say);
     }
 
@@ -144,13 +154,22 @@ final class Workload {
         if (WorkArea.ownerIsFar(worker) && jobSetAsideForOwnerFar(worker)) {
             return;
         }
-        if (!current.work(worker)) {
-            errandEnded(worker);
+        Optional<EventDetail.GoalFinished> ended = current.work(worker);
+        if (ended.isPresent()) {
+            errandEnded(worker, ended.get());
         } else if (next != null && current.jobInHand() != JobInHand.MID_UNIT) {
             // The unit is finished: the triage table's FINISH_UNIT_THEN_START (E-06 row 1) is carried out to its end.
             setAsideOrStop(worker, TriageLines::setAsideForAnErrand);
             startNext(worker);
         }
+    }
+
+    /**
+     * The event TIME_PASSED: E-06 row 13's interval has run out with an AI attached (the loop's clock asks). The table's
+     * answer goes to the route as it is, whatever the companion is doing, and wherever their body is.
+     */
+    void timePassed() {
+        escalate.escalated(ask(Event.TIME_PASSED), Escalation.Raised.of(Event.TIME_PASSED));
     }
 
     /**
@@ -227,18 +246,17 @@ final class Workload {
     }
 
     /**
-     * Asks the events table about this event in the companion's state now. An answer of no row (E-06 row 14) is also
-     * written to the log, naming the event, for example "no row matches: owner far"; the owner is told nothing new.
+     * Asks the events table about this event in the companion's state now. An answer of no row (E-06 row 14) is the
+     * route's to carry out: who is asked, and what the server's log says, is decided there.
      */
     private CompanionEvents.Decision ask(Event event) {
-        CompanionEvents.Decision decision = CompanionEvents.decide(event, state());
-        if (decision == CompanionEvents.Decision.NO_ROW) {
-            say.accept("no row matches: " + event.name().toLowerCase(Locale.ROOT).replace('_', ' '));
-        }
-        return decision;
+        return CompanionEvents.decide(event, state());
     }
 
-    /** E-06 row 1: a new order goes to the triage table. Any other answer is taken as an order it cannot weigh. */
+    /**
+     * E-06 row 1: a new order goes to the triage table. Any other answer is taken as an order it cannot weigh, which
+     * whoever gave it escalates as row 14.
+     */
     private Decision triage(String orderWord) {
         return ask(Event.NEW_ORDER) == CompanionEvents.Decision.USE_TRIAGE
                 ? Triage.decide(orderWord, current.jobInHand())
@@ -250,7 +268,8 @@ final class Workload {
      * the job was set aside; false if the errand's tick is to run.
      */
     private boolean jobSetAsideForOwnerFar(Worker worker) {
-        return switch (ask(Event.OWNER_FAR)) {
+        CompanionEvents.Decision decision = ask(Event.OWNER_FAR);
+        return switch (decision) {
             case SET_JOB_ASIDE -> {
                 setAsideOrStop(worker, TriageLines::setAsideOwnerFar);
                 setAsideNext(worker);
@@ -263,18 +282,30 @@ final class Workload {
             // Row 3a: the errand's own rule decides.
             case CARRY_ON -> false;
             // No other answer comes for this event with an errand in hand (CompanionEventsTest walks every state). Were one
-            // to come, ask() has logged a no-row answer, and the errand's tick runs as it did before the table.
-            default -> false;
+            // to come, it goes to the route as it is (row 14), and the errand's tick runs as it did before the table.
+            default -> {
+                escalate.escalated(decision, Escalation.Raised.of(Event.OWNER_FAR));
+                yield false;
+            }
         };
     }
 
-    /** The event ERRAND_ENDED, raised once each time an errand ends (E-06 rows 4 to 6). */
-    private void errandEnded(Worker worker) {
-        switch (ask(Event.ERRAND_ENDED)) {
+    /**
+     * The event ERRAND_ENDED, raised once each time an errand ends by its own tick (E-06 rows 4 to 6). A full pack's
+     * ending is followed by the owner's full-pack line first, whatever the table answers: its stop line has just been
+     * told (the loop contract, W4: the line follows the stop line).
+     */
+    private void errandEnded(Worker worker, EventDetail.GoalFinished ended) {
+        if (ended.reasonCode() == EventDetail.ReasonCode.PACK_FULL) {
+            worker.fullPack().tell();
+        }
+        CompanionEvents.Decision decision = ask(Event.ERRAND_ENDED);
+        switch (decision) {
             case START_NEXT -> startNext(worker);
-            // Rows 5 and 5a are carried out on the idle ticks that follow (idle()); row 6 sets the flag too, and so does
-            // a no-row answer, which ask() has logged.
-            default -> workingOffBacklog = true;
+            // Rows 5 and 5a are carried out on the idle ticks that follow (idle()).
+            case TAKE_UP_OLDEST_NEAR, WAIT_FOR_OWNER_NEAR -> workingOffBacklog = true;
+            // Row 6, and any answer no row gave: the route says who is asked.
+            default -> escalate.escalated(decision, new Escalation.Raised.ErrandEnded(ended));
         }
     }
 

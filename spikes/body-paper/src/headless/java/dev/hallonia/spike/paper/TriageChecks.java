@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Backlog;
+import dev.hallonia.spike.core.loop.EventDetail;
 import java.util.ArrayList;
 import java.util.List;
 import org.bukkit.Location;
@@ -314,6 +315,12 @@ final class TriageChecks {
         @Override
         public String name() {
             return "chore " + number;
+        }
+
+        /** A stand-in tells its owner nothing when it ends: its ending names no reason. */
+        @Override
+        public ErrandEnding ending() {
+            return new ErrandEnding(EventDetail.ReasonCode.OTHER, "", "");
         }
 
         @Override

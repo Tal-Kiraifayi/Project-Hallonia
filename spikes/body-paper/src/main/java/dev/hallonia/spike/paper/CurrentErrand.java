@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Triage;
+import dev.hallonia.spike.core.loop.EventDetail;
 import java.util.Optional;
 import java.util.function.Consumer;
 
@@ -47,14 +48,20 @@ final class CurrentErrand {
         say.accept("errand taken up again: " + waiting.name());
     }
 
-    /** One tick of work. The errand is dropped once it says it is finished. True while it is still in hand. */
-    boolean work(Worker worker) {
-        if (!errand.tick(worker)) {
-            say.accept("errand finished: " + errand.name());
-            errand = null;
-            return false;
+    /**
+     * One tick of work. Empty while the errand is still in hand. Once it says it is finished it is dropped, and how it
+     * ended is handed back in the loop contract's terms (section 2, {@code goal_finished}): its name as the owner hears
+     * it, and its {@link Errand#ending}.
+     */
+    Optional<EventDetail.GoalFinished> work(Worker worker) {
+        if (errand.tick(worker)) {
+            return Optional.empty();
         }
-        return true;
+        Errand ended = errand;
+        errand = null;
+        say.accept("errand finished: " + ended.name());
+        ErrandEnding ending = ended.ending();
+        return Optional.of(new EventDetail.GoalFinished(ended.name(), ending.code(), ending.reason(), ending.tally()));
     }
 
     void pause(Worker worker) {

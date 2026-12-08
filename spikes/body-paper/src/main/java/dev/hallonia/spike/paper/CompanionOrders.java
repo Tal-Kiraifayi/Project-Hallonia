@@ -1,6 +1,8 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.CompanionEvents;
 import dev.hallonia.spike.core.loop.Effect;
+import dev.hallonia.spike.core.loop.Escalation;
 import dev.hallonia.spike.core.loop.Order;
 import dev.hallonia.spike.core.loop.OrderResult;
 import dev.hallonia.spike.core.loop.OrderWord;
@@ -35,7 +37,8 @@ final class CompanionOrders {
 
     /**
      * Who is told what when an order is refused here: the owner who typed it hears the typed command's line, and for the
-     * AI's order nobody is told (contract N8). The AI reads the refusal in its answer.
+     * AI's order nobody is told (contract N8). The AI reads the refusal in its answer. An order the owner typed that the
+     * triage table cannot weigh is escalated (E-06 row 14), and the route says who is asked.
      */
     enum WhenRefused {
         TYPED {
@@ -54,9 +57,10 @@ final class CompanionOrders {
                 owner.accept(DemoCompanion.NAME + Arrival.WAITING);
             }
 
+            /** E-06 row 14: the owner when no AI is attached, as before; an attached AI otherwise (the Epic 0 design, S0.2.3). */
             @Override
-            void cannotWeigh(OrderWord word, Consumer<String> owner) {
-                owner.accept(TriageLines.cannotWeigh(word.wire()));
+            void cannotWeigh(OrderWord word, Escalate escalate) {
+                escalate.escalated(CompanionEvents.Decision.NO_ROW, new Escalation.Raised.TypedOrder(word.wire()));
             }
         },
         AI_ORDER {
@@ -72,8 +76,9 @@ final class CompanionOrders {
             void notArrived(Consumer<String> owner) {
             }
 
+            /** The AI's own word stays {@code refused_unknown_word} and raises nothing. */
             @Override
-            void cannotWeigh(OrderWord word, Consumer<String> owner) {
+            void cannotWeigh(OrderWord word, Escalate escalate) {
             }
         };
 
@@ -85,8 +90,8 @@ final class CompanionOrders {
 
         abstract void notArrived(Consumer<String> owner);
 
-        /** The triage table did not weigh the word: typed, the owner hears the line the typed command always gave. */
-        abstract void cannotWeigh(OrderWord word, Consumer<String> owner);
+        /** The triage table did not weigh the word. */
+        abstract void cannotWeigh(OrderWord word, Escalate escalate);
     }
 
     private CompanionOrders() {
@@ -128,7 +133,7 @@ final class CompanionOrders {
             case NO_CHANGE -> Optional.of(WorkOutcome.of(Outcome.NO_CHANGE));
         };
         return done.map(weighed -> new OrderResult(weighed.outcome(), weighed.effects(), List.of()))
-                .orElseGet(() -> notWeighed(word, whenRefused, companion::tellOwner));
+                .orElseGet(() -> notWeighed(word, whenRefused, companion::escalated));
     }
 
     /** Empty if the triage table did not weigh it. */
@@ -153,11 +158,12 @@ final class CompanionOrders {
      * The triage table did not weigh a word it has a row for: E-06 row 1 answered other than "use the triage table" (on a
      * no-row answer the workload has written its no-row line to the log), or the triage table answered "ask the owner".
      * Neither happens in play today. The contract has no outcome of its own for this, so the order is
-     * refused as a word the companion cannot take, {@code refused_unknown_word}, and nothing is applied. Typed, the owner
-     * hears the line the typed command gave before S0.2.2; for the AI's order nobody is told (contract N8).
+     * refused as a word the companion cannot take, {@code refused_unknown_word}, and nothing is applied. Typed, it is
+     * escalated as E-06 row 14: with no AI attached the owner hears the line the typed command gave before S0.2.2, with an
+     * AI attached the AI is asked and the owner is told nothing; for the AI's order nobody is told (contract N8).
      */
-    static OrderResult notWeighed(OrderWord word, WhenRefused whenRefused, Consumer<String> owner) {
-        whenRefused.cannotWeigh(word, owner);
+    static OrderResult notWeighed(OrderWord word, WhenRefused whenRefused, Escalate escalate) {
+        whenRefused.cannotWeigh(word, escalate);
         return outcomeOnly(Outcome.REFUSED_UNKNOWN_WORD);
     }
 

@@ -1,6 +1,8 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.CompanionEvents;
 import dev.hallonia.spike.core.loop.AskRule;
+import dev.hallonia.spike.core.loop.Escalation;
 import dev.hallonia.spike.core.loop.Loop;
 import dev.hallonia.spike.core.loop.LoopGame;
 import dev.hallonia.spike.core.loop.LoopSettings;
@@ -48,6 +50,7 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
     public void made(UUID ownerId, String ownerName, DemoCompanion companion, Owner owner) {
         companions.put(ownerId.toString(), new Known(ownerName, companion, owner));
         loop.companionMade(ownerId.toString());
+        companion.tellEscalationsTo(this);
     }
 
     @Override
@@ -64,6 +67,32 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
     @Override
     public void typedOrderApplied(UUID ownerId) {
         loop.typedOrderRaisedVersion(ownerId.toString());
+    }
+
+    /**
+     * Whether an AI is attached is the loop's, read here (contract, section 4); until "gone" is built (S0.2.4) an AI that
+     * attached once counts as attached. A companion the loop does not know is routed as with no AI attached.
+     */
+    @Override
+    public void escalated(DemoCompanion companion, CompanionEvents.Decision decision, Escalation.Raised raised) {
+        Optional<String> key = keyOf(companion);
+        EscalationRoute.route(companion, decision, raised, key.isPresent() && loop.isAttached(),
+                event -> loop.raise(key.orElseThrow(), event));
+    }
+
+    /**
+     * Once a second, on the main server thread: E-06 row 13's question, asked of the core with the game's time. When the
+     * interval has run out, the companion the calls act on is told time has passed, and their events table decides.
+     */
+    void askWhetherTimeHasPassed() {
+        loop.nudgeDue(now()).map(companions::get).ifPresent(known -> known.companion().timePassed());
+    }
+
+    private Optional<String> keyOf(DemoCompanion companion) {
+        return companions.entrySet().stream()
+                .filter(entry -> entry.getValue().companion() == companion)
+                .map(Map.Entry::getKey)
+                .findFirst();
     }
 
     /**

@@ -1,10 +1,12 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.CompanionEvents;
 import dev.hallonia.spike.core.DeathLines;
 import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.KeptHealth;
 import dev.hallonia.spike.core.TimeAway;
 import dev.hallonia.spike.core.loop.Effect;
+import dev.hallonia.spike.core.loop.Escalation;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
 import java.time.InstantSource;
 import java.util.List;
@@ -81,6 +83,8 @@ final class DemoCompanion {
     /** Kept for the owner's visit, as this object is, so the 30 minutes of the full-pack lines end with it. */
     private final FullPackNotice fullPack;
     private final TimeAway timeAway = new TimeAway();
+    /** Where what their events table escalates goes: the loop they were told of, or none ({@link #tellEscalationsTo}). */
+    private LoopCompanions loop = LoopCompanions.NONE;
     private ResolvableProfile skin = Skins.builtIn(Skins.DEFAULT_BUILT_IN);
     private Order order = Order.FOLLOW;
     private Mannequin body;
@@ -115,7 +119,7 @@ final class DemoCompanion {
         this.arrival = new Arrival(this.owner, this::say);
         this.noWay = new NoWayNotice(this.owner, this::say);
         this.respawn = new Respawn(this.owner, hunger, this::say, this::letGo, this::spawnBody);
-        this.work = new Workload(this.owner, this::say);
+        this.work = new Workload(this.owner, this::say, this::escalated);
         this.fullPack = new FullPackNotice(this.owner, InstantSource.system());
         pack.giveIronKit();
         pack.giveRations();
@@ -202,9 +206,33 @@ final class DemoCompanion {
     boolean start(Errand newErrand) {
         Optional<WorkOutcome> weighed = weigh(newErrand);
         if (weighed.isEmpty()) {
-            tellOwner(TriageLines.cannotWeigh(newErrand.orderWord()));
+            // E-06 row 14 for an order the owner gave: the route says who is asked, the owner or an attached AI.
+            escalated(CompanionEvents.Decision.NO_ROW, new Escalation.Raised.TypedOrder(newErrand.orderWord()));
         }
         return weighed.map(WorkOutcome::carriedOut).orElse(false);
+    }
+
+    /**
+     * The loop they are driven by from now on: what their events table escalates goes there
+     * ({@link LoopCompanions#escalated}). Until a loop is told of them, it goes where it goes with no loop.
+     */
+    void tellEscalationsTo(LoopCompanions driving) {
+        loop = driving;
+    }
+
+    /** What their events table escalated, with the table's answer as it gave it, handed to the one route. */
+    void escalated(CompanionEvents.Decision decision, Escalation.Raised raised) {
+        loop.escalated(this, decision, raised);
+    }
+
+    /** E-06 row 13's interval has run out: the table is asked about the time passed ({@link Workload#timePassed}). */
+    void timePassed() {
+        work.timePassed();
+    }
+
+    /** One line in the server's log, as the companion's own lines are written there. */
+    void note(String line) {
+        say(line);
     }
 
     /**
