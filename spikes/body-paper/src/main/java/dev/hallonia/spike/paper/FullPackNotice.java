@@ -27,6 +27,6 @@ final class FullPackNotice {
 
     /** A full pack has just ended an errand, and its stop line has been told: the owner's line follows it. */
     void tell() {
-        owner.tell(DemoCompanion.NAME + ": " + rule.lineForEndingAt(clock.instant()).words());
+        owner.tell(DemoCompanion.NAME + ": " + rule.recordEnding(clock.instant()).words());
     }
 }

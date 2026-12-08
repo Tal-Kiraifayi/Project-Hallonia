@@ -18,13 +18,13 @@ class FullPackLineRuleTest {
     private static final Instant START = Instant.parse("2026-12-07T12:00:00Z");
 
     @Test
-    void thirtyMinutesIsThirtyMinutes() {
-        assertEquals(Duration.ofMinutes(30), FullPackLineRule.THIRTY_MINUTES);
+    void longLineIntervalIsThirtyMinutes() {
+        assertEquals(Duration.ofMinutes(30), FullPackLineRule.LONG_LINE_INTERVAL);
     }
 
     @Test
     void firstEndingTellsTheLongLine() {
-        assertEquals(FullPackLines.LONG, new FullPackLineRule().lineForEndingAt(START));
+        assertEquals(FullPackLines.LONG, new FullPackLineRule().recordEnding(START));
     }
 
     @Test
@@ -52,7 +52,7 @@ class FullPackLineRuleTest {
     /** The lines one rule answers for endings at these times, given as minutes and seconds after {@link #START}. */
     private static List<FullPackLines> endingsAt(String... times) {
         FullPackLineRule rule = new FullPackLineRule();
-        return Stream.of(times).map(FullPackLineRuleTest::after).map(rule::lineForEndingAt).toList();
+        return Stream.of(times).map(FullPackLineRuleTest::after).map(rule::recordEnding).toList();
     }
 
     private static Instant after(String minutesAndSeconds) {

@@ -10,7 +10,7 @@ package dev.hallonia.spike.core;
  * other reasons.
  */
 public enum FullPackLines {
-    /** At most once in {@link FullPackLineRule#THIRTY_MINUTES}. */
+    /** At most once in {@link FullPackLineRule#LONG_LINE_INTERVAL}. */
     LONG("My inventory is full. I cannot carry anymore. Take some things from me if I need to carry something else."),
     /** Each further full-pack ending in that time. */
     SHORT("Aren't you gonna get that?");

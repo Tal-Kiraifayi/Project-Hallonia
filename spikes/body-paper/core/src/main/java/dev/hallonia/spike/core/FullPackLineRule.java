@@ -15,19 +15,19 @@ import java.util.Objects;
  * state for its owner's visit, in memory only, so that leaving and joining again, or a restart, starts it again.
  */
 public final class FullPackLineRule {
-    /** How long after the long line the short line is told instead (the owner's "1x every 30 mins"). */
-    public static final Duration THIRTY_MINUTES = Duration.ofMinutes(30);
+    /** How long after the long line the short line is told instead: 30 minutes (the owner's "1x every 30 mins"). */
+    public static final Duration LONG_LINE_INTERVAL = Duration.ofMinutes(30);
 
     /** When the long line was last told; null before the first ending. */
     private Instant longLineToldAt;
 
     /**
-     * A full pack has ended an errand at this time: the line to tell. Telling the long line starts the 30 minutes again
-     * (C3 Adapt: the answer and the count it moves are one step, so that no caller can ask without counting).
+     * Records that a full pack has ended an errand at this time, and returns the line to tell. Telling the long line starts
+     * the 30 minutes again. Recording and answering are one step on purpose, so that no caller can ask without counting.
      */
-    public FullPackLines lineForEndingAt(Instant endedAt) {
+    public FullPackLines recordEnding(Instant endedAt) {
         Objects.requireNonNull(endedAt, "endedAt");
-        if (longLineToldAt != null && endedAt.isBefore(longLineToldAt.plus(THIRTY_MINUTES))) {
+        if (longLineToldAt != null && endedAt.isBefore(longLineToldAt.plus(LONG_LINE_INTERVAL))) {
             return FullPackLines.SHORT;
         }
         longLineToldAt = endedAt;
