@@ -8,7 +8,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
-/** The line its owner is told when a companion is killed. A home needs no world here: only what it is called is read. */
+/** The line the owner is told when their companion is killed. A home needs no world here: only its name is read. */
 class RespawnTest {
     /** Vanilla {@code SharedConstants.TICKS_PER_SECOND}, written out. */
     private static final int GAME_TICKS_PER_SECOND = 20;

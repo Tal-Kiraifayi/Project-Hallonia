@@ -12,9 +12,9 @@ import org.bukkit.Location;
  * and why; the owner gets the sentence. Each is said again only after it has reached its owner since.
  */
 final class NoWayNotice {
-    static final String NO_WAY = " cannot find a way to you. It waits here.";
+    static final String NO_WAY = " cannot find a way to you. They wait here.";
     /** Filled with where it waits, as whole-block coordinates. */
-    static final String CANNOT_KEEP_UP = " cannot keep up with you. It waits at %d %d %d.";
+    static final String CANNOT_KEEP_UP = " cannot keep up with you. They wait at %d %d %d.";
 
     private final Owner owner;
     private final Consumer<String> say;

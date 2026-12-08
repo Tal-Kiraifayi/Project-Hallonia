@@ -38,7 +38,7 @@ final class TreeChoice {
         if (inReach < logs) {
             return new Refusal(Plural.of(logs, "log") + ", " + inReach + " in reach from the ground",
                     "it has " + Plural.of(logs, "log") + " and " + DemoCompanion.NAME + " can reach " + inReach
-                            + " from the ground. It only takes a tree it can take whole");
+                            + " from the ground. They only take a tree they can take whole");
         }
         return null;
     }

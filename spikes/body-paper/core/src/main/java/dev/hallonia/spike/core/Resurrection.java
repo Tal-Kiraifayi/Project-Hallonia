@@ -89,6 +89,14 @@ public final class Resurrection {
         return Optional.ofNullable(hold);
     }
 
+    /**
+     * The whole countdown in seconds, rounded up as {@link DeathLines#clock} rounds, so the owner is never told a shorter
+     * wait than the countdown runs.
+     */
+    public static int countdownSeconds() {
+        return (COUNTDOWN_TICKS + GameTime.TICKS_PER_SECOND - 1) / GameTime.TICKS_PER_SECOND;
+    }
+
     /** Ticks left on the countdown; before it has begun, the whole countdown it begins with. */
     public int ticksLeft() {
         return hasBegun() ? countdown : COUNTDOWN_TICKS;

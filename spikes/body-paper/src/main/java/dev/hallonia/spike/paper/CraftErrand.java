@@ -56,7 +56,7 @@ final class CraftErrand implements Errand {
             case WALKING -> true;
             case THERE -> craft(worker);
             case GONE -> refuse(worker, "the crafting table is gone");
-            case NO_WAY -> refuse(worker, "it cannot get to the crafting table");
+            case NO_WAY -> refuse(worker, "they cannot get to the crafting table");
         };
     }
 
@@ -73,7 +73,7 @@ final class CraftErrand implements Errand {
         }
         Block nearest = Workplaces.nearest(worker.body().getLocation(), Material.CRAFTING_TABLE);
         if (nearest == null) {
-            return refuse(worker, "it needs a crafting table within " + Workplaces.SEARCH_RADIUS + " blocks");
+            return refuse(worker, "they need a crafting table within " + Workplaces.SEARCH_RADIUS + " blocks");
         }
         table = new Approach(nearest);
         worker.say().accept("going to a crafting table for " + wanted);

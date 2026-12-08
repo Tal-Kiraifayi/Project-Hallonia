@@ -115,7 +115,7 @@ final class RequestMenu {
         List<Part> parts = partsAskedFor(tradeSlots, offer.fromOwner());
         PackStore store = PackStore.of(pack);
         if (!store.hasRoomForItems(parts.stream().map(Part::items).toList())) {
-            return new HandOver.Refused(DemoCompanion.NAME + " has no room in its pack for " + offer.fromOwner()
+            return new HandOver.Refused(DemoCompanion.NAME + " has no room in their pack for " + offer.fromOwner()
                     + ". Nothing was taken.");
         }
         parts.forEach(part -> move(part, tradeSlots, store));
@@ -193,11 +193,12 @@ final class RequestMenu {
         if (offer.needsOwnersItems()) {
             lines.add("Needs from you: " + offer.fromOwner());
             if (!offer.fromPack().isEmpty()) {
-                lines.add("Adds from its pack: " + offer.fromPack());
+                lines.add("Adds from " + DemoCompanion.NAME + "'s pack: " + offer.fromPack());
             }
             lines.add("Choose this line, then click the result to hand them over");
         } else {
-            lines.add((offer.smelted() ? "Smelts all it holds: " : "Uses from its pack: ") + offer.fromPack());
+            lines.add((offer.smelted() ? "Smelts all " + DemoCompanion.NAME + " holds: " : "Uses from " + DemoCompanion.NAME
+                    + "'s pack: ") + offer.fromPack());
             lines.add("Choose this line to ask for it");
         }
         if (offer.smelted()) {

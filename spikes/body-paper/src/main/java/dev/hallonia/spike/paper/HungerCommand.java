@@ -60,7 +60,7 @@ final class HungerCommand implements Subcommand {
 
     private static String reading(DemoCompanion companion) {
         String reading = companion.presence() == DemoCompanion.Presence.DEAD
-                ? "is away until it returns"
+                ? "is away until they return"
                 : HungerUpkeep.describe(companion.hunger(), companion.body());
         return DemoCompanion.NAME + ": " + reading + ".";
     }
@@ -83,6 +83,6 @@ final class HungerCommand implements Subcommand {
         }
         int given = count - companion.pack().getInventory().addItem(new ItemStack(material, count)).values().stream()
                 .mapToInt(ItemStack::getAmount).sum();
-        return String.format(Locale.ROOT, "%s has %d more %s in its pack.", DemoCompanion.NAME, given, material.name().toLowerCase(Locale.ROOT));
+        return String.format(Locale.ROOT, "%s has %d more %s in their pack.", DemoCompanion.NAME, given, material.name().toLowerCase(Locale.ROOT));
     }
 }

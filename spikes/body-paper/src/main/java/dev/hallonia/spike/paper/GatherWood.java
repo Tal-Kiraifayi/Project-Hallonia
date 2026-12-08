@@ -43,9 +43,9 @@ import org.bukkit.inventory.ItemStack;
 final class GatherWood implements Errand {
     /** Why it stopped: a few words for the log, and the same in a sentence for the owner. */
     enum Stop {
-        COUNT_REACHED("count reached", "it has the logs you asked for"),
-        PACK_FULL("pack full", "its pack is full"),
-        NO_TREE("no tree in range", "there is no tree it can cut within " + (int) WorkArea.SEARCH_RANGE + " blocks of you"),
+        COUNT_REACHED("count reached", "they have the logs you asked for"),
+        PACK_FULL("pack full", "their pack is full"),
+        NO_TREE("no tree in range", "there is no tree they can cut within " + (int) WorkArea.SEARCH_RANGE + " blocks of you"),
         OWNER_FAR(GatherStop.OWNER_FAR);
 
         private final GatherStop.Reason reason;
@@ -182,7 +182,7 @@ final class GatherWood implements Errand {
         int blocks = (int) Math.round(FollowSteering.horizontalDistance(owner, foot));
         String way = Compass.way(foot.getX() - owner.getX(), foot.getZ() - owner.getZ());
         worker.say().accept("nearest tree it could cut: the " + nearest.describe() + ", " + blocks + " blocks " + way + " of its owner");
-        return Stop.NO_TREE.reason.and("The nearest it can see is " + Article.of(nearest.kindForOwner()) + " "
+        return Stop.NO_TREE.reason.and("The nearest they can see is " + Article.of(nearest.kindForOwner()) + " "
                 + blocks + " blocks to the " + way);
     }
 
@@ -272,7 +272,7 @@ final class GatherWood implements Errand {
             case PLANTED -> "replanted " + name + " at " + foot.getX() + " " + foot.getY() + " " + foot.getZ();
         });
         if (planted == Planting.Result.NOTHING_TO_PLANT) {
-            notesForOwner.add("It could not replant the " + tree.describeForOwner() + ": no sapling fell.");
+            notesForOwner.add("They could not replant the " + tree.describeForOwner() + ": no sapling fell.");
         }
     }
 
@@ -290,12 +290,12 @@ final class GatherWood implements Errand {
         int left = Math.max(0, hands.cutInAll() - logs);
         int standing = logsLeftStanding + logsLeftInTreeInHand();
         List<String> forOwner = new ArrayList<>();
-        forOwner.add("It picked up " + Plural.of(logs, "log") + ".");
+        forOwner.add("They picked up " + Plural.of(logs, "log") + ".");
         if (left > 0) {
-            forOwner.add("It cut " + left + " more that it had to leave lying.");
+            forOwner.add("They cut " + left + " more that they had to leave lying.");
         }
         if (standing > 0) {
-            forOwner.add("It left " + Plural.of(standing, "log") + " standing in a tree it cut.");
+            forOwner.add("They left " + Plural.of(standing, "log") + " standing in a tree they cut.");
         }
         forOwner.addAll(notesForOwner);
         return STOPPED.report(worker, hands::pause, why,

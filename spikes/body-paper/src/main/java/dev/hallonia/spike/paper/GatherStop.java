@@ -29,7 +29,7 @@ final class GatherStop {
 
     /**
      * For example "gather stopped: pack full; 1 log gathered", told to the owner as "Ranger has stopped
-     * gathering wood: its pack is full. It picked up 1 log." Always returns false: the errand is over.
+     * gathering wood: their pack is full. They picked up 1 log." Always returns false: the errand is over.
      */
     boolean report(Worker worker, Consumer<Worker> putAway, Reason why, String tallyForLog, String tallyForOwner) {
         putAway.accept(worker);
