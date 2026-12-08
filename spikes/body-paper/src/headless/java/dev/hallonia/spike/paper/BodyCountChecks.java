@@ -457,8 +457,8 @@ final class BodyCountChecks {
      * kept health is used once and then forgotten. Its health is set to 10 on tick 10, its area let go on tick 20 and held
      * again 40 ticks after its body went; its next body comes back on the floor with the health it went with. 5 ticks
      * later it is killed; when its countdown ends it comes back at its owner's bed with 20, full health, as a respawned
-     * player (the owner, 2026-12-08: the return after death is unchanged, full health and fed). Each health is read as
-     * that body is made.
+     * player (the owner, 2026-12-08: the return after death is unchanged, full health and fed). Each health and place is
+     * read as that body is made; the return must be at the bed itself, not where it died.
      */
     private static final class ReturnAfterDeathAtFullHealth extends ScriptedCompanionCheck {
         private static final int HOLD_AT = 5;
@@ -473,6 +473,9 @@ final class BodyCountChecks {
         private int wentAt = -1;
         private double wentHealth = -1.0;
         private final List<Double> madeWith = new ArrayList<>();
+        /** Where each body was made, read as it was made. */
+        private final List<Location> madeAtPlace = new ArrayList<>();
+        private Location bed;
         private int backAt = -1;
         private int killedAt = -1;
         private int returnedAt = -1;
@@ -498,7 +501,8 @@ final class BodyCountChecks {
             area = HeldArea.besideArena(arena);
             floor = new FloorCount(area);
             startCompanion(area.place());
-            owner.sleptIn(arena.at(OWNER_DX + 2, 0, 0.0F));
+            bed = arena.at(OWNER_DX + 2, 0, 0.0F);
+            owner.sleptIn(bed);
             lastBody = body();
         }
 
@@ -506,6 +510,7 @@ final class BodyCountChecks {
         void onSaid(String line) {
             if (companion != null && line.equals("body spawned")) {
                 madeWith.add(body().getHealth());
+                madeAtPlace.add(body().getLocation());
             }
         }
 
@@ -557,10 +562,12 @@ final class BodyCountChecks {
             }
             double back = madeWith.get(0);
             double returned = madeWith.get(1);
+            double fromBed = madeAtPlace.get(1).distance(bed);
             String detail = Checks.fmt("its body went with the chunk at tick %d, health %.1f; its floor %s; back at tick %d with"
-                    + " health %.1f; killed at tick %d; returned at tick %d with health %.1f; log: %s", wentAt, wentHealth,
-                    floor.detail(), backAt, back, killedAt, returnedAt, returned, log());
-            return finish(verdict(wentHealth < FULL_HEALTH && back == wentHealth && returned == FULL_HEALTH, detail));
+                    + " health %.1f; killed at tick %d; returned at tick %d with health %.1f, %.2f blocks from the bed; log: %s",
+                    wentAt, wentHealth, floor.detail(), backAt, back, killedAt, returnedAt, returned, fromBed, log());
+            return finish(verdict(wentHealth < FULL_HEALTH && back == wentHealth && returned == FULL_HEALTH && fromBed < 0.01,
+                    detail));
         }
 
         private Outcome finish(Outcome outcome) {
