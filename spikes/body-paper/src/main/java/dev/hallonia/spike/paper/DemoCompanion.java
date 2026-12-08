@@ -519,7 +519,8 @@ final class DemoCompanion {
      * body after its owner joins, a fresh companion's, and the return after death, which is at full health and fed, as a
      * respawned player (the owner, 2026-12-08). The health is set before the health watch is pointed at the new body,
      * so it is not taken for damage: nothing "took" is logged and no hunger is charged for it. Its hunger is the
-     * companion's and carries over.
+     * companion's and carries over. What is on the body itself and is not its health, absorption and potion effects, is
+     * not kept: the next body starts without them.
      */
     private void makeBody(Location place) {
         if (body != null) {
