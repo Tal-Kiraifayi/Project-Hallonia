@@ -35,6 +35,11 @@ final class FloorCount {
         }
     }
 
+    /** True once the check has held the area again. */
+    boolean wasHeldAgain() {
+        return heldAt >= 0;
+    }
+
     /** True once the floor's chunk has been full since it was held again: a count now reads what is on it. */
     boolean isFull() {
         return fullAt >= 0;

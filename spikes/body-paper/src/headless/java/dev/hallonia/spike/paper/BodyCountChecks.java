@@ -2,8 +2,10 @@ package dev.hallonia.spike.paper;
 
 import java.util.ArrayList;
 import java.util.List;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Location;
 import org.bukkit.entity.Mannequin;
+import org.bukkit.event.player.PlayerJoinEvent;
 
 /**
  * How many bodies a companion has once its area has unloaded and loaded again: one, its own. Every mannequin on the
@@ -44,7 +46,9 @@ final class BodyCountChecks {
                 new OneBodyAfterItDiesAsItsAreaUnloads(),
                 new ComeKeepsItsHealth(),
                 new ReturnAfterDeathAtFullHealth(),
-                new StrangerOnTheFloorStays());
+                new StrangerOnTheFloorStays(),
+                new NewCompanionAtFullHealth(false),
+                new NewCompanionAtFullHealth(true));
     }
 
     /** How the area is unloaded, and how long it stays so. */
@@ -660,6 +664,147 @@ final class BodyCountChecks {
         @Override
         public Outcome onTimeout(Arena arena) {
             return finish(Outcome.fail("timed out; its floor " + floor.detail() + "; log: " + log()));
+        }
+    }
+    /**
+     * Full health where nothing is kept: a new companion's first body. Through the demo's own handlers, with a stand-in
+     * player: {@code /companion come} brings the companion onto the held floor, its health is set to 10 on tick 10, and on
+     * tick 20 its owner goes back to the arena's floor and the check lets the area go, so its hurt body goes with the
+     * chunk and the companion keeps that health. 20 ticks after it went, either {@code /companion fresh} makes a new
+     * companion beside its owner, or its owner leaves and joins again (and, if no body has come 5 ticks after the join,
+     * the area is held again for it). Either way that first body has 20, full health: what one
+     * companion kept is not given to another (the owner, 2026-12-08: a hurt companion stays hurt when its area unloads
+     * and loads again; a new companion is as a join makes it).
+     */
+    private static final class NewCompanionAtFullHealth extends DemoChecks.DemoWithStandInPlayer {
+        private static final int COME_AT = 5;
+        private static final int GONE_AT = 20;
+        private static final int AFTER_GONE = 20;
+        private static final int REJOIN_AFTER_QUIT = 5;
+        private static final int HOLD_AFTER_REJOIN = 5;
+        private final boolean byJoining;
+        private HeldArea area;
+        private FloorCount floor;
+        private Mannequin lastBody;
+        private int wentAt = -1;
+        private double wentHealth = -1.0;
+        private int newCompanionAt = -1;
+        private DemoCompanion before;
+        private int madeAt = -1;
+        private double madeWith = -1.0;
+        private double madeFromWhereItStood = -1.0;
+        private Location wentFrom;
+
+        NewCompanionAtFullHealth(boolean byJoining) {
+            this.byJoining = byJoining;
+        }
+
+        @Override
+        public String id() {
+            return byJoining ? "demo_join_after_a_hurt_body_went_has_full_health"
+                    : "demo_fresh_after_a_hurt_body_went_has_full_health";
+        }
+
+        @Override
+        public String claim() {
+            return (byJoining ? "Its owner leaving and joining again" : "/companion fresh") + " after the demo companion's hurt"
+                    + " body went with its area, the new companion's first body has full health, 20";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return GONE_AT + UNLOAD_WITHIN + AFTER_GONE + REJOIN_AFTER_QUIT + HOLD_AFTER_REJOIN + FloorCount.FULL_WITHIN + 40;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            area = HeldArea.besideArena(arena);
+            floor = new FloorCount(area);
+            join(arena);
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            if (companion == null) {
+                return finish(Outcome.fail("no companion on joining"));
+            }
+            demo.tick();
+            floor.watch(tick);
+            if (tick == COME_AT) {
+                player.moveTo(area.place());
+                companion.comeToOwner();
+                arena.track(companion.body());
+            }
+            if (tick == HURT_AT) {
+                companion.body().setHealth(HURT_TO);
+            }
+            if (tick == GONE_AT) {
+                player.moveTo(arena.at(ScriptedCompanionCheck.OWNER_DX, 0, Arena.FACING_PLUS_X));
+                area.letGo();
+            }
+            if (wentAt < 0 && tick > GONE_AT && companion.waitsUnloaded()) {
+                wentAt = tick;
+                wentHealth = lastBody.getHealth();
+                wentFrom = lastBody.getLocation();
+            }
+            if (companion.body() != null) {
+                lastBody = companion.body();
+            }
+            if (wentAt < 0) {
+                return tick > GONE_AT + UNLOAD_WITHIN ? finish(Outcome.fail("its body never went with its chunk")) : null;
+            }
+            if (tick == wentAt + AFTER_GONE) {
+                before = companion;
+                if (byJoining) {
+                    quit();
+                } else {
+                    demo.makeFresh(player.asPlayer());
+                    newCompanion(tick);
+                }
+            }
+            if (byJoining && tick == wentAt + AFTER_GONE + REJOIN_AFTER_QUIT) {
+                demo.onJoin(new PlayerJoinEvent(player.asPlayer(), Component.empty()));
+                newCompanion(tick);
+            }
+            if (byJoining && tick == wentAt + AFTER_GONE + REJOIN_AFTER_QUIT + HOLD_AFTER_REJOIN && madeAt < 0) {
+                floor.holdAgain(tick);
+            }
+            if (newCompanionAt >= 0 && madeAt < 0 && companion.body() != null) {
+                madeAt = tick;
+                madeWith = companion.body().getHealth();
+                madeFromWhereItStood = FollowSteering.horizontalDistance(companion.body().getLocation(), wentFrom);
+                arena.track(companion.body());
+            }
+            if (floor.gaveUp(tick)) {
+                return finish(Outcome.fail("its floor " + floor.detail()));
+            }
+            if (madeAt < 0) {
+                return null;
+            }
+            String done = Checks.fmt("its body went with the chunk at tick %d, health %.1f; %s at tick %d; the new companion's"
+                            + " first body made at tick %d with health %.1f, %.1f blocks from where the last body stood%s", wentAt, wentHealth, byJoining ? "left and joined again"
+                            : "made fresh", wentAt + AFTER_GONE, madeAt, madeWith,
+                    madeFromWhereItStood, floor.wasHeldAgain() ? "; its floor " + floor.detail() : "");
+            expect(companion != before, "the companion was not replaced");
+            expect(wentHealth > 0.0 && wentHealth < FULL_HEALTH, Checks.fmt("its body went with health %.1f, not hurt", wentHealth));
+            expect(madeWith == FULL_HEALTH, Checks.fmt("the new companion's first body has %.1f", madeWith));
+            return finish(wrong.isEmpty() ? Outcome.pass(done) : Outcome.fail(done + "; wrong: " + String.join("; ", wrong)));
+        }
+
+        private void newCompanion(int tick) {
+            companion = demo.of(player.id());
+            newCompanionAt = tick;
+        }
+
+        private Outcome finish(Outcome outcome) {
+            demo.removeAll();
+            area.clear();
+            return outcome;
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return finish(Outcome.fail("timed out; its floor " + floor.detail() + "; wrong so far: " + wrong));
         }
     }
 }
