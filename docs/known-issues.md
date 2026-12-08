@@ -12,7 +12,7 @@ Seeded 2026-12-08 from the open items, the clean-code review of main at 03cedec,
 |---|---|---|---|---|
 | HAL-DEF-3 | While a companion's body is away with its unloaded area, a typed order gets the false line "there is no ground under you", and the AI's orders are refused as not arrived. The cause is that "arrived" is read as "has a body" (clean-code H1). | High | Open, fix in review | #96 (decision 37) |
 | HAL-TXT-1 | Player-facing lines call a companion "it", including "cannot keep up with you. It waits at". | Medium | Open, queued after HAL-DEF-3 | Decision 36 |
-| HAL-CHK-5 | A check failed once, in full run 8. The cause is not known yet; the run's three result files are kept in the team's notes. | High (a check we can't fully trust) | Open | Under investigation |
+| HAL-CHK-5 | A check failed once, in full run 8: `eat_bread` saw a meal of 29 ticks against the game's 32. The cause: Paper ends a food item's use by the wall clock when the server is still behind at the meal's end (`LivingEntity#updateUsingItem`, "lag compensate eating"), and the check judged the tick count. It now judges the game's use time of 32 and that the meal ends by itself no later than that, uses up one piece and gives no health. | High (a check we can't fully trust) | Closed: cause found, the check judges the game's rule | Closed 2026-12-08, #98 |
 | NF-26.4-1 | On NeoForge 26.4.0.0-beta, the silverfish targeting check differs from the 26.3 baseline (the silverfish never took its target). One run can't tell chance from change; ten runs on each version are being counted. | Medium | Hypothesis | dev/mc-26.4 |
 | HAL-CHK-4 | The gather check `gather_logs_before_other_drops` failed once in 10 runs before the felling change. | — | Closed: not seen in 104 full runs since; cause never found | Closed 2026-12-08 |
 
@@ -23,6 +23,7 @@ Seeded 2026-12-08 from the open items, the clean-code review of main at 03cedec,
 | LIM-1 | Absorption and potion effects are on the body and are not carried to the next body. | #92 |
 | LIM-2 | The cap at the body's maximum health is unit-tested only. | #92 |
 | LIM-3 | Since Minecraft 26.4 the game takes its path types from block tags, which a data pack can change. Paper's API doesn't follow them; NeoForge's would. | dev/mc-26.4 finding |
+| LIM-4 | On a server that falls behind, a meal can end early, a companion's own included: Paper finishes it once more wall time than the meal's use time and one tick has passed (1650 ms for bread). The companion then eats sooner and does not lose the food. A stall early in the meal is made up; the rule fires only when the server is still about 100 ms or more behind at the time the meal would end. | #98, found with HAL-CHK-5 |
 
 ## Technical debt
 
