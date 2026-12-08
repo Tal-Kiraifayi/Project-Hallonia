@@ -77,6 +77,12 @@ final class RequestScreens implements Listener {
         }
         screen.menu.choose(event.getIndex()).ifPresent(errand -> {
             event.setCancelled(true);
+            if (screen.companion.presence() == DemoCompanion.Presence.AWAY) {
+                // The screen was open when the body went: the line is the typed word it stands for, so it is answered as
+                // that word is while the companion is away, and nothing is asked (the Epic 0 design, decision 37).
+                player.sendMessage(Component.text(DemoCompanion.tooFarAwayLine()));
+                return;
+            }
             ask(player, screen.companion, errand);
         });
     }
