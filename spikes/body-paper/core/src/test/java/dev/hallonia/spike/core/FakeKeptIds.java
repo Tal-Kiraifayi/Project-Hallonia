@@ -18,6 +18,9 @@ final class FakeKeptIds implements KeptIds {
     private final Map<UUID, String> names;
     private boolean readsFail;
     private boolean writesFail;
+    private boolean failsUnchecked;
+    /** The message of every failure: a line must never carry it, as a real one could hold a name or a path. */
+    static final String MESSAGE = "told to fail";
 
     /** {@code names} gives each id the short name the calls are written with. */
     FakeKeptIds(List<String> calls, Map<UUID, String> names) {
@@ -29,15 +32,28 @@ final class FakeKeptIds implements KeptIds {
         readsFail = true;
     }
 
+    /** Reads work again, as when a person has mended the file. */
+    void mendReads() {
+        readsFail = false;
+    }
+
     void failWrites() {
         writesFail = true;
+    }
+
+    /** Every read and write throws an unchecked failure, a fault in the record rather than in the disk. */
+    void failUnchecked() {
+        failsUnchecked = true;
     }
 
     @Override
     public Set<UUID> read() throws IOException {
         calls.add("read");
+        if (failsUnchecked) {
+            throw new IllegalStateException(MESSAGE);
+        }
         if (readsFail) {
-            throw new IOException("told to fail");
+            throw new IOException(MESSAGE);
         }
         return Set.copyOf(onDisk);
     }
@@ -45,8 +61,11 @@ final class FakeKeptIds implements KeptIds {
     @Override
     public void write(Set<UUID> ids) throws IOException {
         calls.add("write " + ids.stream().map(names::get).sorted().toList());
+        if (failsUnchecked) {
+            throw new IllegalStateException(MESSAGE);
+        }
         if (writesFail) {
-            throw new IOException("told to fail");
+            throw new IOException(MESSAGE);
         }
         onDisk.clear();
         onDisk.addAll(ids);

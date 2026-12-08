@@ -79,6 +79,58 @@ class KeptIdsFileTest {
     }
 
     @Test
+    void windowsLineEndsAreRead() throws IOException {
+        Path file = folder.resolve("record.txt");
+        Files.writeString(file, A + "\r\n" + B + "\r\n", StandardCharsets.UTF_8);
+        assertEquals(Set.of(A, B), new KeptIdsFile(file).read());
+    }
+
+    @Test
+    void aRepeatedIdIsOneId() throws IOException {
+        Path file = folder.resolve("record.txt");
+        Files.writeString(file, A + "\n" + A + "\n", StandardCharsets.UTF_8);
+        assertEquals(Set.of(A), new KeptIdsFile(file).read());
+    }
+
+    @Test
+    void blankLinesAreSkipped() throws IOException {
+        Path file = folder.resolve("record.txt");
+        Files.writeString(file, "\n" + A + "\n\n   \n" + B + "\n\n", StandardCharsets.UTF_8);
+        assertEquals(Set.of(A, B), new KeptIdsFile(file).read());
+    }
+
+    @Test
+    void aByteOrderMarkAtTheFilesStartIsSkipped() throws IOException {
+        Path file = folder.resolve("record.txt");
+        Files.writeString(file, "﻿" + A + "\r\n", StandardCharsets.UTF_8);
+        assertEquals(Set.of(A), new KeptIdsFile(file).read());
+    }
+
+    @Test
+    void aByteOrderMarkAnywhereElseMakesTheRecordUnreadableAndItIsLeftAsItIs() throws IOException {
+        Path file = folder.resolve("record.txt");
+        String written = A + "\n﻿" + B + "\n";
+        Files.writeString(file, written, StandardCharsets.UTF_8);
+        assertThrows(IOException.class, () -> new KeptIdsFile(file).read());
+        assertEquals(written, Files.readString(file, StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void aNextFileLeftByAWriteThatDidNotFinishIsNotReadAndIsReplacedByTheNextWrite() throws IOException {
+        Path file = folder.resolve("record.txt");
+        KeptIdsFile record = new KeptIdsFile(file);
+        record.write(Set.of(A));
+        // Created directly: what a process killed in the middle of a write leaves beside the record.
+        Files.writeString(folder.resolve("record.txt.next"), "half a li", StandardCharsets.UTF_8);
+        assertEquals(Set.of(A), record.read());
+        record.write(Set.of(B));
+        assertEquals(Set.of(B), record.read());
+        try (var inFolder = Files.list(folder)) {
+            assertEquals(List.of(file), inFolder.toList());
+        }
+    }
+
+    @Test
     void aFolderWhereTheFileShouldBeIsUnreadable() throws IOException {
         Path file = folder.resolve("record.txt");
         Files.createDirectory(file);

@@ -252,7 +252,103 @@ class VisitOperatorRightsTest {
         assertEquals(1, troubles.size());
     }
 
+    @Test
+    void aRightRefusedForAnIdOnlyThisRunRememberedIsWrittenBackIntoTheRecord() {
+        rule.joined(A, false);
+        // The record lost the id some other way (created directly): only this run's memory still holds it.
+        record.onDisk.clear();
+        game.refuseTakingBack();
+        rule.left(A);
+        assertTrue(game.operators.contains(A));
+        assertEquals(Set.of(A), record.onDisk);
+        assertEquals(1, troubles.size());
+    }
+
+    @Test
+    void reconcilingTakesBackWhenTheServerIsNotOnThisMachineOnly() {
+        leftByAnEarlierRun(A);
+        newRule(false).reconcile();
+        assertFalse(game.operators.contains(A));
+        assertTrue(record.onDisk.isEmpty());
+    }
+
+    @Test
+    void aQuitForAnIdNeverRecordedDoesNothingAndWritesNoLine() {
+        rule.left(A);
+        assertFalse(calls.contains("take back A"));
+        assertFalse(calls.stream().anyMatch(call -> call.startsWith("write")));
+        assertEquals(List.of(), notes);
+        assertEquals(List.of(), troubles);
+    }
+
+    @Test
+    void theSamePlayerJoiningTwiceIsRecordedOnceAndTakenBackOnce() {
+        rule.joined(A, false);
+        rule.joined(A, false);
+        assertEquals(Set.of(A), record.onDisk);
+        assertTrue(game.operators.contains(A));
+        assertEquals(List.of(), troubles);
+        rule.left(A);
+        assertFalse(game.operators.contains(A));
+        assertTrue(record.onDisk.isEmpty());
+    }
+
+    @Test
+    void aRecordUnreadableAtStartAndReadableLaterGivesAgainAndTakesTheOldIdsBackAtTheStop() {
+        leftByAnEarlierRun(A);
+        record.failReads();
+        rule.reconcile();
+        assertTrue(game.operators.contains(A));
+        record.mendReads();
+        rule.joined(B, false);
+        assertTrue(game.operators.contains(B));
+        assertEquals(Set.of(A, B), record.onDisk);
+        rule.stopping();
+        assertTrue(game.operators.isEmpty());
+        assertTrue(record.onDisk.isEmpty());
+    }
+
+    @Test
+    void anUncheckedFailureOfTheRecordAtJoinGivesNothingAndTheJoinGoesOn() {
+        record.failUnchecked();
+        assertDoesNotThrow(() -> rule.joined(A, false));
+        assertFalse(game.operators.contains(A));
+        assertFalse(calls.contains("give A"));
+        assertEquals(1, troubles.size());
+    }
+
+    @Test
+    void anUncheckedFailureOfTheRecordAtQuitStillTakesBackThisRunsRight() {
+        rule.joined(A, false);
+        record.failUnchecked();
+        assertDoesNotThrow(() -> rule.left(A));
+        assertFalse(game.operators.contains(A));
+        assertEquals(Set.of(A), record.onDisk);
+        assertEquals(1, troubles.size());
+    }
+
     // Log lines
+
+    @Test
+    void troubleLinesNameTheKindOfFailureAndNeverItsMessage() {
+        record.failWrites();
+        rule.joined(A, false);
+        record.failUnchecked();
+        rule.joined(B, false);
+        assertEquals(2, troubles.size());
+        assertTrue(troubles.get(0).contains("IOException"), "no failure kind in: " + troubles.get(0));
+        assertTrue(troubles.get(1).contains("IllegalStateException"), "no failure kind in: " + troubles.get(1));
+        assertTrue(troubles.stream().noneMatch(line -> line.contains(FakeKeptIds.MESSAGE)), "a line carries a message");
+    }
+
+    @Test
+    void aRefusalByTheGameIsNamedByItsKind() {
+        game.refuseGiving();
+        rule.joined(A, false);
+        assertEquals(1, troubles.size());
+        assertTrue(troubles.getFirst().contains("IllegalStateException"), "no failure kind in: " + troubles.getFirst());
+        assertFalse(troubles.getFirst().contains("told to refuse"), "the line carries the message");
+    }
 
     @Test
     void linesGiveCountsAndNeverAnId() {
