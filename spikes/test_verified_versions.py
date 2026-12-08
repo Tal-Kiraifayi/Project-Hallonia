@@ -51,7 +51,7 @@ def declaration():
         'minecraft': '26.3',
         'paper': {
             'status': 'verified', 'version': '26.3', 'build': 273, 'channel': 'stable', 'api_version': '26.3',
-            'verified_on': '2026-12-08',
+            'declared_on': '2026-12-08',
             'checks': {'commit': 'abc1234', 'runs': '5 of 5', 'summary_line': '238 checks: 234 passed',
                        'total': 238, 'passed': 234, 'known_gaps': 4},
             'played_case': {'id': 'SES-09', 'document': 'docs/manualTest_companionBody.md', 'result': 'Pass',
@@ -154,7 +154,7 @@ class BuildFileTest(RepositoryTest):
 class DeclarationTest(RepositoryTest):
     def test_each_missing_field_fails_naming_it(self):
         for platform, path in (('', 'minecraft'), ('paper', 'status'), ('paper', 'version'), ('paper', 'build'),
-                               ('paper', 'channel'), ('paper', 'api_version'), ('paper', 'verified_on'), ('paper', 'checks'),
+                               ('paper', 'channel'), ('paper', 'api_version'), ('paper', 'declared_on'), ('paper', 'checks'),
                                ('paper', 'played_case'), ('neoforge', 'version'), ('neoforge', 'built_by'),
                                ('neoforge', 'checks'), ('neoforge', 'five_run_record'), ('neoforge', 'played_case'),
                                ('neoforge', 'since_last_run')):

@@ -35,7 +35,7 @@ README_SECTION = '## Verified versions'
 # checks, a played case and the owner's go, so it names the run and the case; "built, not verified" says plainly
 # what there is instead.
 REQUIRED = {
-    'verified': ('version', 'verified_on', 'checks.commit', 'checks.runs', 'checks.summary_line', 'checks.total',
+    'verified': ('version', 'declared_on', 'checks.commit', 'checks.runs', 'checks.summary_line', 'checks.total',
                  'checks.passed', 'checks.known_gaps', 'played_case.id', 'played_case.document', 'played_case.result',
                  'played_case.commit', 'played_case.played_on'),
     'built, not verified': ('version', 'built_by', 'checks.total', 'checks.last_recorded_run',
