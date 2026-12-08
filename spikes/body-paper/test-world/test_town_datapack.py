@@ -137,9 +137,10 @@ class WrittenPackTest(unittest.TestCase):
         cls.folder.cleanup()
 
     def test_it_writes_the_pack_metadata_with_the_data_pack_format(self):
+        # 26.4's data pack format: version.json in the 26.4 game jar, data_major 129, data_minor 0.
         meta = json.loads((self.root / "pack.mcmeta").read_text(encoding="utf-8"))
-        self.assertEqual(meta["pack"]["min_format"], town_datapack.PACK_FORMAT)
-        self.assertEqual(meta["pack"]["max_format"], town_datapack.PACK_FORMAT)
+        self.assertEqual(meta["pack"]["min_format"], [129, 0])
+        self.assertEqual(meta["pack"]["max_format"], [129, 0])
 
     def test_it_writes_one_structure_named_test_town(self):
         structure = json.loads((self.data / "worldgen" / "structure" / "test_town.json").read_text(encoding="utf-8"))

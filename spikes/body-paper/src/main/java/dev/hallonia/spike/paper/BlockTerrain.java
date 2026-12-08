@@ -36,8 +36,15 @@ import org.bukkit.util.BoundingBox;
  * </ul>
  * The game's rule is close to this and is followed where it holds: {@code WalkNodeEvaluator.getFloorLevel} takes
  * the highest point of the collision shape below, and {@code findAcceptedNode} never jumps onto a fence, a wall, a
- * closed gate ({@code FENCE}) or a trapdoor ({@code TRAPDOOR}). It does let a mob jump onto a pane or bars; that it
+ * closed gate ({@code FENCE}) or a trapdoor ({@code DROP_DOWN}). It does let a mob jump onto a pane or bars; that it
  * is not climbed here is Hallonia's own, from player heuristic M7: a wall is gone round, not hopped.
+ *
+ * <p>Since 26.4 the game takes a block's path type from block tags, {@code data/minecraft/tags/block/pathfinding/}
+ * ({@code PathType.isForState}, read in {@code WalkNodeEvaluator.getPathTypeFromState} in the 26.4 source), where
+ * 26.3 had them in code. Renamed with that: {@code TRAPDOOR} is now {@code DROP_DOWN} (trapdoors, lily pads, big
+ * dripleaf), {@code STICKY_HONEY} is now {@code STICKY} (honey blocks) and {@code COCOA} is now {@code AVOID_IN_AIR}.
+ * The tags hold the blocks 26.3's code named, so the rules followed here are unchanged; a data pack can now change
+ * them, and this class does not read the tags.
  *
  * <p>The rest, following {@code WalkNodeEvaluator} in the 26.1.2 source:
  * <ul>
@@ -60,11 +67,12 @@ import org.bukkit.util.BoundingBox;
  *
  * @platform.paper way-terrain: Block#getCollisionShape with VoxelShape#getBoundingBoxes for the floor and
  *     VoxelShape#overlaps for the body's room, and the boxes for its sweep across an edge or from where it stands, Tag.DOORS with Openable for a closed
- *     door, World#isChunkLoaded before a block is read. The API has no pathfinding type for a block. Tested
- *     headless.
+ *     door, World#isChunkLoaded before a block is read. The API has no pathfinding type for a block, so the 26.4
+ *     pathfinding block tags, and a data pack's changes to them, are not followed here. Tested headless.
  * @platform.neoforge way-terrain: BlockState.getCollisionShape(level, pos) and its toAabbs(), Shapes.joinIsNotEmpty
  *     for the room and the sweep, and the game's own WalkNodeEvaluator.getPathTypeStatic, which would let it
- *     follow the game's rules more closely. Not built.
+ *     follow the game's rules more closely, including, since 26.4, the pathfinding block tags as a data pack sets
+ *     them. Not built.
  */
 final class BlockTerrain implements Terrain {
     private static final double HALF_WIDTH = 0.3;

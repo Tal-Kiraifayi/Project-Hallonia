@@ -10,7 +10,8 @@ description = "Throwaway spike. Adds no registry entries and no network payloads
 
 # The lower bound names the beta: the loader reads ranges with Maven's VersionRange (FancyModLoader 13.0.0,
 # MavenVersionAdapter), where 26.4.0.0-beta sorts below 26.4, so "[26.4,26.5)" would refuse it.
-# Checked with the version library (maven-artifact 3.10.0), not yet in a run: no 26.4 server has loaded the mod.
+# Checked with the version library (maven-artifact 3.10.0), and in a run: a NeoForge 26.4.0.0-beta server loaded
+# the mod with this range on 2026-12-08.
 # Goes back to starting at 26.4 once NeoForge's first 26.4 version that is not a beta is out.
 [[dependencies.hallonia_spike]]
 modId = "neoforge"

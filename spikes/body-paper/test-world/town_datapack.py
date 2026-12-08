@@ -14,8 +14,9 @@ import json
 import sys
 from pathlib import Path
 
-# 26.3 data pack format (version.json in the game jar: data_major 121, data_minor 0).
-PACK_FORMAT = [121, 0]
+# 26.4 data pack format (version.json in the 26.4 game jar, read in its source: data_major 129, data_minor 0;
+# 26.3 was 121, 0). No 26.4 server has loaded this pack yet.
+PACK_FORMAT = [129, 0]
 
 # The flat world's surface: grass at GROUND, a player's feet one block above it.
 GROUND = -61

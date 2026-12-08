@@ -32,11 +32,11 @@ Done on 2026-12-04 by changing `neoforge.version` and fixing what no longer comp
 
 ## Moving to 26.4
 
-On the branch `dev/mc-26.4` only, 2026-12-08: `neoforge.version` 26.4.0.0-beta, the beta channel. `./gradlew build` compiles and builds the jar with no change to the code. Not yet run: its checks have not been run on 26.4.
+On the branch `dev/mc-26.4` only, 2026-12-08: `neoforge.version` 26.4.0.0-beta, the beta channel. `./gradlew build` compiles and builds the jar with no change to the code. Run once on 26.4 the same day: the server loaded the mod with these ranges; the run's results are not recorded here yet.
 
 | In 26.3 | In 26.4 | Where the spike uses it |
 |---|---|---|
-| Mod file: `versionRange = "[26.3,26.4)"` for both | Minecraft `"[26.4,26.5)"`; NeoForge `"[26.4.0.0-beta,26.5)"`: the loader reads a range with Maven's `VersionRange`, where `26.4.0.0-beta` sorts below `26.4` (FancyModLoader 13.0.0, `MavenVersionAdapter`; the ordering checked with maven-artifact 3.10.0, not yet in a run) | The loader refuses the mod otherwise |
+| Mod file: `versionRange = "[26.3,26.4)"` for both | Minecraft `"[26.4,26.5)"`; NeoForge `"[26.4.0.0-beta,26.5)"`: the loader reads a range with Maven's `VersionRange`, where `26.4.0.0-beta` sorts below `26.4` (FancyModLoader 13.0.0, `MavenVersionAdapter`; the ordering checked with maven-artifact 3.10.0, and in that run) | The loader refuses the mod otherwise |
 
 ## The same check on both platforms
 
