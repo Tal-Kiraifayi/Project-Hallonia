@@ -31,9 +31,10 @@ public interface LoopGame {
 
     /**
      * Applies an order to this companion through the typed command's entry point (loop contract, section 3): its
-     * arguments are checked there ({@code refused_bad_argument}), then whether the companion has arrived
+     * arguments are checked there ({@code refused_bad_argument}), then whether the companion's body is away with an
+     * unloaded area ({@code refused_unloaded}; the Epic 0 design, decision 37), then whether the companion has arrived
      * ({@code refused_not_arrived}), then the word does what the typed word does. For the AI's order a refusal tells the
-     * owner nothing (contract N8). {@code NO_CHANGE} meets the same two checks and applies nothing. Call only on the main
+     * owner nothing (contract N8). {@code NO_CHANGE} meets the same three checks and applies nothing. Call only on the main
      * server thread (G-08).
      *
      * @param arguments the word's own arguments, as the AI gave them

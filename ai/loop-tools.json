@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "tools": [
     {
       "name": "wait_for_event",
@@ -11,7 +11,7 @@
     },
     {
       "name": "give_order",
-      "description": "Gives the companion one order in answer to one event. Returns {\"outcome\", \"effects\", \"said_to_owner\", \"version\"}. outcome is one code: done, started, starts_after_unit, refused_backlog_full, resumed, nothing_waiting, busy, waiting_out_of_range or no_change; or a refusal that applies nothing: refused_no_companion, refused_more_than_one_companion, refused_unknown_event, refused_second_order, refused_stale, refused_unknown_word, refused_bad_argument, refused_not_arrived. effects lists, in the order they happened, any of job_set_aside, job_stopped, waiting_errand_set_aside, waiting_errand_dropped, told_out_of_range. said_to_owner holds the lines the owner was told. version is the companion's version after the order, left out for refused_no_companion and refused_more_than_one_companion. {\"refused\": \"server_busy\"} when the game did not answer within 2 seconds: nothing was applied, and it does not count as the event's order.",
+      "description": "Gives the companion one order in answer to one event. Returns {\"outcome\", \"effects\", \"said_to_owner\", \"version\"}. outcome is one code: done, started, starts_after_unit, refused_backlog_full, resumed, nothing_waiting, busy, waiting_out_of_range or no_change; or a refusal that applies nothing: refused_no_companion, refused_more_than_one_companion, refused_unknown_event, refused_second_order, refused_stale, refused_unknown_word, refused_bad_argument, refused_unloaded, refused_not_arrived. effects lists, in the order they happened, any of job_set_aside, job_stopped, waiting_errand_set_aside, waiting_errand_dropped, told_out_of_range. said_to_owner holds the lines the owner was told. version is the companion's version after the order, left out for refused_no_companion and refused_more_than_one_companion. {\"refused\": \"server_busy\"} when the game did not answer within 2 seconds: nothing was applied, and it does not count as the event's order.",
       "inputSchema": {
         "type": "object",
         "properties": {

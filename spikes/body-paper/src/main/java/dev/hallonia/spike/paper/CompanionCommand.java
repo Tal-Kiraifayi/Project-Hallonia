@@ -105,6 +105,12 @@ final class CompanionCommand implements TabExecutor {
             ask(player, companion, List.of(args).subList(1, args.length));
             return true;
         }
+        if (companion.waitsUnloaded()) {
+            // Before the wait: away is asked before not arrived (the Epic 0 design, decision 37). Told each time, at once,
+            // apart from the line told once after 10 seconds away; nothing changes and no version is raised.
+            player.sendMessage(Component.text(DemoCompanion.tooFarAwayLine()));
+            return true;
+        }
         if (!companion.hasArrived()) {
             player.sendMessage(Component.text(DemoCompanion.NAME + Arrival.WAITING));
             return true;

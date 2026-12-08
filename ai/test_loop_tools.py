@@ -27,7 +27,7 @@ QUOTED_ANSWERS = {
 OUTCOMES = ["done", "started", "starts_after_unit", "refused_backlog_full", "resumed", "nothing_waiting", "busy",
             "waiting_out_of_range", "no_change", "refused_no_companion", "refused_more_than_one_companion",
             "refused_unknown_event", "refused_second_order", "refused_stale", "refused_unknown_word",
-            "refused_bad_argument", "refused_not_arrived"]
+            "refused_bad_argument", "refused_unloaded", "refused_not_arrived"]
 # give_order's effects (contract section 3), each a whole word inside the sentence that lists the effects.
 EFFECTS = ["job_set_aside", "job_stopped", "waiting_errand_set_aside", "waiting_errand_dropped", "told_out_of_range"]
 GIVE_ORDER_INPUTS = {"event_id": "string", "word": "string", "kind": "string", "count": "integer", "model": "string"}

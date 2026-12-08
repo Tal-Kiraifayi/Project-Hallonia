@@ -16,12 +16,16 @@ import java.util.function.Consumer;
  * "The entry point"; the Epic 0 design's F0.2 limits: "an order reaches the companion only through the same entry point
  * as a typed command"). So every check a typed command meets, the AI's order meets, and both say the same lines.
  *
- * <p>The order of what happens here is the contract's last two checks, then the word: its arguments
- * ({@code refused_bad_argument}), then whether the companion has arrived ({@code refused_not_arrived}), then
+ * <p>The order of what happens here is the contract's last three checks, then the word: its arguments
+ * ({@code refused_bad_argument}), then whether the companion's body is away with an unloaded area
+ * ({@code refused_unloaded}), then whether the companion has arrived ({@code refused_not_arrived}), then
  * {@link DemoCompanion#order}, {@link DemoCompanion#weigh} or {@link DemoCompanion#resume}, which weigh it against the
- * work in hand by the triage table. The typed command meets the arrival check earlier, as every typed word does, so a
- * typed order reaches this one only with a body; the AI's order meets it here. {@code NO_CHANGE} meets the same two
- * checks and applies nothing. Call only on the main server thread (G-08).
+ * work in hand by the triage table. "Away" is asked before "not arrived", which is then only for a companion that has
+ * not yet had a body, and the tick in which the body has gone but the companion's own tick has not yet seen it counts as
+ * away (the Epic 0 design, decision 37; the loop contract, section 3, the row {@code refused_unloaded}; the owner,
+ * 2026-12-08). The typed command meets the away and arrival checks earlier, as every typed word does, so a typed order
+ * reaches these only with a body there; the AI's order meets them here. {@code NO_CHANGE} meets the same three checks
+ * and applies nothing. Call only on the main server thread (G-08).
  */
 final class CompanionOrders {
     /** The typed command's usage words for {@code gather}, which its help lists too. */
@@ -41,6 +45,11 @@ final class CompanionOrders {
             }
 
             @Override
+            void unloaded(Consumer<String> owner) {
+                owner.accept(DemoCompanion.tooFarAwayLine());
+            }
+
+            @Override
             void notArrived(Consumer<String> owner) {
                 owner.accept(DemoCompanion.NAME + Arrival.WAITING);
             }
@@ -56,6 +65,10 @@ final class CompanionOrders {
             }
 
             @Override
+            void unloaded(Consumer<String> owner) {
+            }
+
+            @Override
             void notArrived(Consumer<String> owner) {
             }
 
@@ -66,6 +79,9 @@ final class CompanionOrders {
 
         /** Only {@code gather} takes arguments when typed, so the typed command's line is its usage line. */
         abstract void badArgument(Consumer<String> owner);
+
+        /** Typed, the owner hears the typed command's line for a companion who is away: {@code tooFarAway}. */
+        abstract void unloaded(Consumer<String> owner);
 
         abstract void notArrived(Consumer<String> owner);
 
@@ -94,6 +110,10 @@ final class CompanionOrders {
         if (order.isEmpty()) {
             whenRefused.badArgument(companion::tellOwner);
             return outcomeOnly(Outcome.REFUSED_BAD_ARGUMENT);
+        }
+        if (companion.waitsUnloaded()) {
+            whenRefused.unloaded(companion::tellOwner);
+            return outcomeOnly(Outcome.REFUSED_UNLOADED);
         }
         if (!companion.hasArrived()) {
             whenRefused.notArrived(companion::tellOwner);
