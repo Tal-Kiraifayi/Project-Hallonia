@@ -197,8 +197,11 @@ final class RequestMenu {
             }
             lines.add("Choose this line, then click the result to hand them over");
         } else {
-            lines.add((offer.smelted() ? "Smelts all " + DemoCompanion.NAME + " holds: " : "Uses from " + DemoCompanion.NAME
-                    + "'s pack: ") + offer.fromPack());
+            if (offer.smelted()) {
+                lines.add("Smelts all " + DemoCompanion.NAME + " holds: " + offer.fromPack());
+            } else {
+                lines.add("Uses from " + DemoCompanion.NAME + "'s pack: " + offer.fromPack());
+            }
             lines.add("Choose this line to ask for it");
         }
         if (offer.smelted()) {

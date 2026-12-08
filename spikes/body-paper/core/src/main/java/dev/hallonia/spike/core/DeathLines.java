@@ -103,7 +103,7 @@ public enum DeathLines {
         if (ticksLeft < 1) {
             throw new IllegalArgumentException("a running countdown has at least 1 tick left, not " + ticksLeft);
         }
-        int seconds = (ticksLeft + GameTime.TICKS_PER_SECOND - 1) / GameTime.TICKS_PER_SECOND;
+        int seconds = GameTime.secondsRoundedUp(ticksLeft);
         return String.format(Locale.ROOT, "%02d:%02d", seconds / SECONDS_PER_MINUTE, seconds % SECONDS_PER_MINUTE);
     }
 }

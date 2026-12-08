@@ -27,7 +27,7 @@ import org.bukkit.Location;
 final class Arrival {
     private static final int RETRY_TICKS = 20;
     static final String WAITING = " is waiting: there is no ground under you they can stand on.";
-    /** Filled with where: "your bed", "the world's spawn", "where they stood". */
+    /** Filled with where: "your bed", "your respawn anchor", "the world's spawn". */
     static final String WAITING_AT = " is waiting: there is no ground they can stand on at %s.";
 
     /** One try at putting a body: the place, or null, and what is said while there is none, worked out together. */

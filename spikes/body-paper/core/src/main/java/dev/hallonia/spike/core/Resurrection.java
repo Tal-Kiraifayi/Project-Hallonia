@@ -94,7 +94,7 @@ public final class Resurrection {
      * wait than the countdown runs.
      */
     public static int countdownSeconds() {
-        return (COUNTDOWN_TICKS + GameTime.TICKS_PER_SECOND - 1) / GameTime.TICKS_PER_SECOND;
+        return GameTime.secondsRoundedUp(COUNTDOWN_TICKS);
     }
 
     /** Ticks left on the countdown; before it has begun, the whole countdown it begins with. */
