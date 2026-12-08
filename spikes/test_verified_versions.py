@@ -57,9 +57,9 @@ def declaration():
     """A declaration that matches every file above; each test changes one thing in it."""
     return {
         'minecraft': '26.3',
+        'declared_on': '2026-12-08',
         'paper': {
             'status': 'verified', 'version': '26.3', 'build': 273, 'channel': 'stable', 'api_version': '26.3',
-            'declared_on': '2026-12-08',
             'checks': {'commit': 'abc1234', 'full_runs': 5, 'as_expected': 5, 'summary_line': '238 checks: 234 passed',
                        'total': 238, 'passed': 234, 'known_gaps': 4},
             'played_cases': [
@@ -270,8 +270,8 @@ class CommentLineTest(RepositoryTest):
 
 class DeclarationTest(RepositoryTest):
     def test_each_missing_field_fails_naming_it(self):
-        for platform, path in (('', 'minecraft'), ('paper', 'status'), ('paper', 'version'), ('paper', 'build'),
-                               ('paper', 'channel'), ('paper', 'api_version'), ('paper', 'declared_on'), ('paper', 'checks'),
+        for platform, path in (('', 'minecraft'), ('', 'declared_on'), ('paper', 'status'), ('paper', 'version'), ('paper', 'build'),
+                               ('paper', 'channel'), ('paper', 'api_version'), ('paper', 'checks'),
                                ('paper', 'played_cases'), ('neoforge', 'version'), ('neoforge', 'built_by'),
                                ('neoforge', 'checks'), ('neoforge', 'five_run_record'), ('neoforge', 'played_cases'),
                                ('neoforge', 'since_last_run')):

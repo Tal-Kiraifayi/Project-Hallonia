@@ -42,7 +42,7 @@ README_SECTION = '## Verified versions'
 # checks, a played case and the owner's go, so it names the runs and the cases; "built, not verified" says plainly
 # what there is instead.
 REQUIRED = {
-    'verified': ('version', 'declared_on', 'checks.commit', 'checks.full_runs', 'checks.as_expected',
+    'verified': ('version', 'checks.commit', 'checks.full_runs', 'checks.as_expected',
                  'checks.summary_line', 'checks.total', 'checks.passed', 'checks.known_gaps', 'played_cases'),
     'built, not verified': ('version', 'built_by', 'checks.total', 'checks.last_recorded_run', 'checks.summary_line',
                             'checks.last_recorded_result.passed', 'checks.last_recorded_result.of',
@@ -55,6 +55,9 @@ REQUIRED = {
 PLAYED_CASE = ('id', 'document', 'result', 'commit', 'played_on')
 PAPER_ONLY = ('build', 'channel', 'api_version')
 PLATFORMS = ('paper', 'neoforge')
+# Fields of the declaration as a whole: the Minecraft version both platforms build against, and the day this
+# declaration was written.
+TOP_LEVEL = ('minecraft', 'declared_on')
 
 PAPER_API = re.compile(r'"io\.papermc\.paper:paper-api:(?P<version>[^"]+?)\.build\.(?P<build>\d+)-(?P<channel>[^"]+)"')
 # White space before the key and around "=" is skipped, as java.util.Properties.load does (its Javadoc: "Any white
@@ -172,8 +175,10 @@ def minecraft_range_start(root):
 def missing_fields(declared):
     """'verified-versions.json: <path> is missing' for each field the declaration needs and has not got."""
     found = []
-    if is_missing(field(declared, 'minecraft')):
-        found.append(f'{DECLARATION}: minecraft is missing')
+    # The declaration as a whole: what it is about, and the day it was written.
+    for key in TOP_LEVEL:
+        if is_missing(field(declared, key)):
+            found.append(f'{DECLARATION}: {key} is missing')
     for platform in PLATFORMS:
         status = field(declared, f'{platform}.status')
         if not isinstance(status, str) or status not in REQUIRED:
