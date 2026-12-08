@@ -125,6 +125,13 @@ classDiagram
         +presence() Presence
         +comeToOwner() void
     }
+    class Presence {
+        <<enumeration>>
+        NOT_ARRIVED
+        HERE
+        DEAD
+        AWAY
+    }
     class Arrival {
         +place() Location
         +placeNow() Location
@@ -159,6 +166,7 @@ classDiagram
     DemoMode ..> PlayerOwner
     CompanionRoster ..> DemoCompanion
     DemoCompanion --> Owner
+    DemoCompanion ..> Presence
     DemoCompanion ..> CompanionBody
     DemoCompanion ..> Skins
     DemoCompanion *-- Arrival
@@ -177,9 +185,9 @@ classDiagram
     CompanionBody ..> Owner
 ```
 
-Notice that `DemoCompanion` depends on the `Owner` interface and never on `PlayerOwner`: only `DemoMode` creates the player-backed owner. `Arrival` is the only class that asks `StandingPlace` where to put a body, which keeps the wait-and-retry rule in one place (`WayRound` asks it only for the nearest place a walking body can get to). `StandingPlace` and `BlockTerrain` call each other: the list of what harms is `StandingPlace`'s and the rule for where a body can stand is `BlockTerrain`'s.
+Notice that `DemoCompanion` depends on the `Owner` interface and never on `PlayerOwner`: only `DemoMode` creates the player-backed owner. `Arrival` is the only class that asks `StandingPlace` where to put a body, which keeps the wait-and-retry rule in one place (`WayRound` asks it only for the nearest place a walking body can get to). `StandingPlace` and `BlockTerrain` call each other: the list of what harms is `StandingPlace`'s and the rule for where a body can stand is `BlockTerrain`'s. `Presence` is the core's, the only enum for whether the companion has not arrived, is here, is dead in the return or is away with an unloaded area. `DemoCompanion.presence()` works it out on each call, away first. The commands, the order entry point, the ask rule (`AskRule`, in core) and the AI loop's snapshot read that answer. The snapshot puts it in the loop contract's words with `Snapshot.stateWord`, in core.
 
-Code: [Arrival](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Arrival.java), [StandingPlace](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/StandingPlace.java), [Home](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Home.java), [RespawnPoint](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/RespawnPoint.java), [BlockTerrain](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/BlockTerrain.java), [DemoCompanion](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/DemoCompanion.java), [DemoMode](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/DemoMode.java), [CompanionBody](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CompanionBody.java), [Companions](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Companions.java), [Owner](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Owner.java), [PlayerOwner](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/PlayerOwner.java), [CompanionRoster](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CompanionRoster.java), [Skins](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Skins.java), [TickGuard](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/TickGuard.java).
+Code: [Arrival](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Arrival.java), [StandingPlace](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/StandingPlace.java), [Home](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Home.java), [RespawnPoint](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/RespawnPoint.java), [BlockTerrain](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/BlockTerrain.java), [DemoCompanion](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/DemoCompanion.java), [Presence](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/Presence.java), [DemoMode](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/DemoMode.java), [CompanionBody](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CompanionBody.java), [Companions](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Companions.java), [Owner](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Owner.java), [PlayerOwner](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/PlayerOwner.java), [CompanionRoster](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CompanionRoster.java), [Skins](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Skins.java), [TickGuard](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/TickGuard.java).
 
 ### 2.2 Errands and the worker
 
