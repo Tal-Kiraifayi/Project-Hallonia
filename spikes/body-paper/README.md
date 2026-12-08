@@ -11,8 +11,8 @@ Throwaway code. It repeats the [NeoForge body spike](../body-neoforge/README.md)
 
 ## How to run
 
-1. Put `paper-26.3-273.jar` in `server/` (from papermc.io; sha256 `2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364`).
-2. In `server/`, run `java -Dpaperclip.patchonly=true -jar paper-26.3-273.jar` once. Paper downloads Mojang's 26.3 server jar and unpacks its libraries.
+1. Put `paper-26.4-50.jar` in `server/` (from papermc.io, build 50 of 26.4, alpha channel; sha256 `c877126718929c3b9c8246e3ffefd8abbccd1187caf1b70165c7f98f49e64ab4`, as Paper's download service lists it, read 2026-12-08). On `main`, `paper-26.3-273.jar` (sha256 `2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364`).
+2. In `server/`, run `java -Dpaperclip.patchonly=true -jar paper-26.4-50.jar` once. Paper downloads Mojang's 26.4 server jar and unpacks its libraries.
 3. Accept the Minecraft EULA: `eula=true` in `server/eula.txt`.
 4. Add the settings files listed below to `server/`.
 5. From Git Bash in this folder: `./gradlew check headlessChecks`.
@@ -653,8 +653,8 @@ A second mode of the same plugin. Everyone who joins gets one companion, "Ranger
 ### How to run
 
 1. With the server stopped, `./gradlew jar installPlugin` (or the full `./gradlew check headlessChecks` in a second checkout first). Set `white-list=false` in `server/server.properties`. The server only listens on this machine.
-2. In `server/`, from PowerShell: `java -Xmx2G '-Dhallonia.spike.mode=demo' -jar paper-26.3-273.jar --nogui --world demo`. The quotes matter in PowerShell. `--world demo` keeps the demo out of the world the checks build their arenas in.
-3. In an unmodded Minecraft 26.3 client: Multiplayer, Direct Connection, `localhost:25598`.
+2. In `server/`, from PowerShell: `java -Xmx2G '-Dhallonia.spike.mode=demo' -jar paper-26.4-50.jar --nogui --world demo`. The quotes matter in PowerShell. `--world demo` keeps the demo out of the world the checks build their arenas in.
+3. In an unmodded Minecraft 26.4 client: Multiplayer, Direct Connection, `localhost:25598`.
 
 **Which build is running.** The plugin's version ends in the commit it was built from, for example `0.0.1+e328fa1`, with `-dirty` added if files had been changed since that commit. The server log has it at start as `SPIKE|build|0.0.1+<commit>`, and in game `/version HalloniaBodySpike` shows it. The test server on `localhost:25598` runs `main` and is redeployed after every merge into it, so give that commit with a test result and do not rely on a build named in a document.
 

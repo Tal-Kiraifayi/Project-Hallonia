@@ -30,6 +30,14 @@ Done on 2026-12-04 by changing `neoforge.version` and fixing what no longer comp
 | `living.swinging` | `living.isSwinging()` | The swing check |
 | Mod file: `versionRange = "[26.1,26.2)"` | `"[26.3,26.4)"` | The loader refuses the mod otherwise |
 
+## Moving to 26.4
+
+On the branch `dev/mc-26.4` only, 2026-12-08: `neoforge.version` 26.4.0.0-beta, the beta channel. `./gradlew build` compiles and builds the jar with no change to the code. Not yet run: its checks have not been run on 26.4.
+
+| In 26.3 | In 26.4 | Where the spike uses it |
+|---|---|---|
+| Mod file: `versionRange = "[26.3,26.4)"` for both | Minecraft `"[26.4,26.5)"`; NeoForge `"[26.4.0.0-beta,26.5)"`: the loader reads a range with Maven's `VersionRange`, where `26.4.0.0-beta` sorts below `26.4` (FancyModLoader 13.0.0, `MavenVersionAdapter`; the ordering checked with maven-artifact 3.10.0, not yet in a run) | The loader refuses the mod otherwise |
+
 ## The same check on both platforms
 
 A check has the same id in both spikes where it proves the same claim by the same route, so the two `spike-results.tsv` files can be joined on it. Where the route differs, the claim differs, and the id says which route.
