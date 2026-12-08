@@ -17,7 +17,11 @@ That starts the server, which runs the checks, and then judges the run. It ends 
 
 The server binds to `127.0.0.1:25599`, runs every check at once in its own roofed arena, writes `run/spike-results.tsv`, logs `SPIKE|...` lines and stops itself. One run takes about 30 seconds.
 
-**In a second checkout** (a git worktree), steps 1 and 2 are replaced by `bash copy-run.sh <a run folder that already works> <port>`. It copies that folder's settings and EULA file, gives the copy its own port and leaves out the generated secret, the world, the logs and old results, the same way [copy-server.sh](../body-paper/copy-server.sh) does for Paper. The copy binds to that port instead of 25599. Give every copy its own port.
+**In a second checkout** (a git worktree), steps 1 and 2 are replaced by `bash copy-run.sh <a run folder that already works> <port>`, the twin of Paper's [copy-server.sh](../body-paper/copy-server.sh). Give every copy its own port, from 1024 to 65535.
+- **Copied:** the EULA file as it is (the script accepts nothing on anyone's behalf), `config` and `defaultconfigs`, and the settings file, written filtered: the generated management secret left out, the given port and the level `world`. The copy binds to that port instead of 25599.
+- **Not copied:** the world, `mods` (the spike's mod is loaded from the build), logs, results and the lists of players.
+- **Refused, naming the key and never its value:** a source with a remote console, query or management server switched on, or with a remote-console or keystore password set, or with no EULA or settings file. A refused or failed copy leaves nothing behind; the copy is moved into place only when it is complete.
+- **Tested** with Paper's script by [test_copy_scripts.py](../body-paper/test_copy_scripts.py), which CI runs.
 
 ## Moving to 26.3
 
