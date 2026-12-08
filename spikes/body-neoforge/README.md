@@ -3,6 +3,7 @@
 Throwaway code. It answers one question: can a vanilla mannequin do what a Hallonia companion needs, on a real server, without changing game classes?
 
 - **Run on:** Minecraft 26.3, NeoForge 26.3.0.119, headless dedicated server, 2026-12-04. That is the Minecraft version the [Paper spike](../body-paper/README.md) runs on.
+- **Run again on 2026-12-08** at `5d8cbce`, one full run, AS EXPECTED: "35 checks: 32 passed, 3 failed; 2 known gaps, 2 accepted either way". `vex_hunt_goal` failed and `blaze_hunt_goal` passed, both accepted either way.
 - **First run on 26.1.2** (NeoForge 26.1.2.126, 2026-12-02), because that build was already in the local Gradle cache. The move to 26.3 changed no result: the same 33 of 35 checks pass, and every number in the details of the walking, jumping, knockback, damage and armour checks is the same. What the code needed for 26.3 is listed under [Moving to 26.3](#moving-to-263).
 - **Not covered:** anything a person has to see (leg animation, arm swing, skin, inventory screen). The "velocity" checks emulate Paper's only public movement route on NeoForge; the [Paper spike](../body-paper/README.md) repeats them through the real Paper API.
 
@@ -10,7 +11,7 @@ Throwaway code. It answers one question: can a vanilla mannequin do what a Hallo
 
 1. Create `run/server.properties` with these lines: `level-type=minecraft\:flat`, `server-port=25599`, `server-ip=127.0.0.1`, `online-mode=true`, `pause-when-empty-seconds=0`. The `run/` folder is not in git, because the server writes a generated secret into that file.
 2. Accept the Minecraft EULA for this local server: put `eula=true` in `run/eula.txt`.
-3. Create `build/moddev/minecraft_assets.properties` with two lines, `assets_root=<path to .minecraft/assets>` and `asset_index=30`. A server never reads it, but the run task wants the file. The task that normally writes it needs Java 21.
+3. Create `build/moddev/minecraft_assets.properties` with two lines, `assets_root=<path to .minecraft/assets>` and `asset_index=34`, the asset index Minecraft 26.3 names (`assetIndex.id` in the game's version file, `versions/26.3/26.3.json`). A server never reads it, but the run task wants the file. The task that normally writes it needs Java 21.
 4. Run `./gradlew headlessChecks -x downloadAssets`.
 
 That starts the server, which runs the checks, and then judges the run. It ends with `AS EXPECTED` and exit status 0 only if the results match [expected-results.tsv](expected-results.tsv): every check passes except the known gaps listed there, the known gaps still fail, and 35 checks ran. `./gradlew runServer -x downloadAssets` runs the server without the verdict.
