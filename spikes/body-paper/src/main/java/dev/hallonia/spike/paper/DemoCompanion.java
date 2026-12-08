@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.DeathLines;
 import dev.hallonia.spike.core.Hunger;
+import dev.hallonia.spike.core.TimeAway;
 import dev.hallonia.spike.core.loop.Effect;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
 import java.time.InstantSource;
@@ -57,6 +58,7 @@ final class DemoCompanion {
     private final NoWayNotice noWay;
     /** Kept for the owner's visit, as this object is, so the 30 minutes of the full-pack lines end with it. */
     private final FullPackNotice fullPack;
+    private final TimeAway timeAway = new TimeAway();
     private ResolvableProfile skin = Skins.builtIn(Skins.DEFAULT_BUILT_IN);
     private Order order = Order.FOLLOW;
     private Mannequin body;
@@ -309,8 +311,10 @@ final class DemoCompanion {
     }
 
     /**
-     * One game tick, highest priority first: waiting to return while dead, then damage taken and hunger,
-     * then a fight if something is after it or its owner, otherwise sleep, its errand or following, and a
+     * One game tick, highest priority first. First its body: one gone with its chunk is noticed, and with no body a new
+     * one is tried; then its time away is counted from what is true after that, so the tick a body is made counts as back
+     * ({@link #tellIfTooFarAway}); with still no body, nothing more. Then waiting to return while dead, then damage taken
+     * and hunger, then a fight if something is after it or its owner, otherwise sleep, its errand or following, and a
      * meal. The pose comes last, from what it ended up doing.
      */
     void tick() {
@@ -319,6 +323,9 @@ final class DemoCompanion {
         }
         if (body == null) {
             spawnBody();
+        }
+        tellIfTooFarAway();
+        if (body == null) {
             return;
         }
         if (body.isDead()) {
@@ -449,9 +456,7 @@ final class DemoCompanion {
      * It has not gone anywhere: it is not dead, and its next body goes where this one stood, once that is loaded again.
      * If it was following an owner now out of its reach, its owner is told once that it cannot keep up, and where it
      * waits: its steering may have had no tick to say so, and no body comes to say it while the chunk stays unloaded.
-     * Then, after that, its owner is told it is too far away, each time its body goes with its chunk (the owner,
-     * 2026-12-07, chose that {@code tooFarAway} is told when its area unloads behind them; when, and after what, is the
-     * loop contract's W3, Proposed). Nothing is said when it reappears.
+     * That it is too far away is told later, if at all ({@link #tellIfTooFarAway}). Nothing is said when it reappears.
      */
     private void lostWithItsChunk() {
         stoodWhenUnloaded = body.getLocation();
@@ -460,11 +465,23 @@ final class DemoCompanion {
         if (order == Order.FOLLOW && !work.hasErrand()) {
             steering.whyOutOfReach(owner.location()).ifPresent(why -> noWay.leftBehind(stoodWhenUnloaded, why));
         }
-        owner.tell(DeathLines.tooFarAway.fill(DeathLines.Values.of(NAME)));
         meal.interrupt(body);
         work.pause(worker);
         body = null;
         arrival.aimWhereItStood(stoodWhenUnloaded);
+    }
+
+    /**
+     * Each of its ticks, from the tick it finds its body gone with its chunk: once it has been gone 10 seconds without a
+     * break, its owner is told once that it is too far away; back sooner, nothing is said for that time away (the owner,
+     * 2026-12-07: told only once it has been gone 10 seconds; the loop contract, W3; the counting is {@link TimeAway}'s).
+     * A time away ends when a body is back, however that came about: its area loaded again, or {@code /companion come}.
+     * It ends with the companion too, when its owner leaves, and nothing is said then.
+     */
+    private void tellIfTooFarAway() {
+        if (timeAway.tick(waitsUnloaded())) {
+            owner.tell(DeathLines.tooFarAway.fill(DeathLines.Values.of(NAME)));
+        }
     }
 
     /** A new body where it is aimed ({@link Arrival}). False, and no body, while there is no ground there to stand on. */
