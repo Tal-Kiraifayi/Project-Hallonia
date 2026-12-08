@@ -139,6 +139,8 @@ The two start-up cases, the endpoint turned off and its port taken, were played 
 
 **Runs on 2026-12-08:** at `9d7ae94`, five full runs, each "238 checks: 234 passed, 4 failed; 4 known gaps, 0 accepted either way". [verified-versions.json](../../verified-versions.json) declares Paper on them.
 
+**Runs on 2026-12-08, the operator right after a hard stop:** at `ebb519a`, five full runs, each "239 checks: 235 passed, 4 failed; 4 known gaps, 0 accepted either way". The commit that adds this line changes nothing else.
+
 ### Mob targeting
 
 Hunting mobs were given one goal through the public `MobGoals` API ([HuntCompanionGoal.java](src/main/java/dev/hallonia/spike/paper/HuntCompanionGoal.java)). It finds the nearest visible companion in follow range and calls `setTarget`.
