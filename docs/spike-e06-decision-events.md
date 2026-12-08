@@ -109,19 +109,19 @@ Accepted, 2026-12-06. Hit policy **First**. Rows marked Built exist in the spike
 | 4 | Errand ended | A next errand waits | Start it | No | Built |
 | 5 | Errand ended | A waiting job lies within 16 blocks of the owner, working off the backlog | Take up the oldest | Yes | Built |
 | 5a | Errand ended | Jobs wait, all beyond 16 blocks of the owner | Work them off as the owner comes near each | Once for each such job | Built; row added 2026-12-07 |
-| 6 | Errand ended | Nothing waits | Escalate: "goal finished" | — | Proposed. Until the story that builds it, the table's row answers "nothing" |
+| 6 | Errand ended | Nothing waits | Escalate: "goal finished" | — | Built. With an AI driving the companion, the AI is sent `goal_finished`; with none, nobody is asked |
 | 7 | Pack full | Gathering | Stop, report the tally | Yes | Built |
 | 8 | Pack nearly full | Gathering; free slots at or below a limit (deferred) | Carry on | Once | Proposed |
 | 9 | Tool nearly worn | Durability at or below a limit (deferred) | Set the job aside | Yes | Proposed |
 | 10 | Bot badly hurt | Health at or below a limit (deferred), no food in the pack, owner within 16 blocks | Stop the job, return to the owner | Yes: it is hurt | Proposed |
 | 11 | Bot badly hurt | Health at or below the limit, no food, owner beyond 16 blocks | Escalate: "badly hurt" | — | Proposed |
 | 12 | No way to the owner | Back-off at its longest (400 ticks) | Keep waiting; escalate: "path blocked" | Once (built) | Proposed |
-| 13 | Time passed | No event for an interval (deferred) | Escalate: "timer" | — | Proposed |
-| 14 | Any | No row matches | Escalate | — | Proposed; today `ASK_OWNER` for orders only, and for the other events one line in the server's log |
+| 13 | Time passed | No event delivered for the interval `ai-loop.nudge-minutes` | Escalate: "timer" | — | Built. With an AI driving the companion, the AI is sent `timer`; with none, nobody is asked |
+| 14 | Any | No row matches | Escalate | — | Built. With an AI driving the companion, the AI is sent `no_row_matches`; with none, an order the tables cannot weigh goes to the owner in chat, and nobody is asked about any other event. One line in the server's log names the event in every case |
 
-**Rows 3a and 5a, and row 6's answer for now** write down what the companion did before the table held these events; they change nothing it does. Without them those states would meet no row, and row 14 would later escalate them by mistake. The owner agreed to them on 2026-12-07 (the Epic 0 design, decision 29).
+**Rows 3a and 5a** write down what the companion did before the table held these events; they change nothing the companion does. Without them those states would meet no row, and row 14 would escalate them by mistake. Row 6 answered "nothing" from 2026-12-07 until story S0.2.3 of the Epic 0 design gave it its decision. The owner agreed to rows 3a and 5a, and to row 6's answer for that time, on 2026-12-07 (the Epic 0 design, decision 29).
 
-**What the table decides today, and what it only records.** The table is code in `core` (`CompanionEvents`) for rows 1 to 6. Rows 1, 2 and 4 are decided by it and carried out by the workload. Rows 3 and 3a are carried out by the gathering errands' own stop for a far owner, and rows 5 and 5a by the idle ticks that follow an errand's end: for those the table's answer names what happens, and the condition still lives in that code. Two rules are not rows yet: a full backlog on a new order (section 4.2), and, on row 2, a next errand that waits is dropped when the job in hand takes the backlog's last place. Row 7 stays in the errands' own stop rules.
+**What the table decides today, and what it only records.** The table is code in `core` (`CompanionEvents`) for rows 1 to 6, 13 and the fallback of 14. Rows 1, 2 and 4 are decided by it and carried out by the workload. Rows 3 and 3a are carried out by the gathering errands' own stop for a far owner, and rows 5 and 5a by the idle ticks that follow an errand's end: for those the table's answer names what happens, and the condition still lives in that code. Two rules are not rows yet: a full backlog on a new order (section 4.2), and, on row 2, a next errand that waits is dropped when the job in hand takes the backlog's last place. Row 7 stays in the errands' own stop rules.
 
 Rules that keep the table honest:
 
