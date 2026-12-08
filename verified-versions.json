@@ -5,6 +5,7 @@
     "version": "26.3",
     "build": 273,
     "channel": "stable",
+    "api_version": "26.3",
     "verified_on": "2026-12-08",
     "checks": {
       "commit": "9d7ae947f948de6fc5ba78aaa5a86aae659b35e2",

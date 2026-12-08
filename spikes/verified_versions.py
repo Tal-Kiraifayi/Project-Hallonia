@@ -5,6 +5,7 @@ Usage: python spikes/verified_versions.py .
 The argument is the repository's root. The declaration, verified-versions.json there, is compared with:
 - the Paper API in spikes/body-paper/build.gradle.kts, io.papermc.paper:paper-api:<version>.build.<build>-<channel>:
   its version and its build;
+- api-version in spikes/body-paper/src/main/resources/plugin.yml;
 - neoforge.version in spikes/body-neoforge/gradle.properties;
 - the version that the "minecraft" dependency's versionRange starts at, in the NeoForge mod file;
 - the table under "## Verified versions" in README.md: the Minecraft, Paper and NeoForge versions, and each
@@ -24,6 +25,7 @@ import tomllib
 
 DECLARATION = 'verified-versions.json'
 PAPER_BUILD = 'spikes/body-paper/build.gradle.kts'
+PLUGIN_FILE = 'spikes/body-paper/src/main/resources/plugin.yml'
 NEOFORGE_PROPERTIES = 'spikes/body-neoforge/gradle.properties'
 MOD_FILE = 'spikes/body-neoforge/src/main/resources/META-INF/neoforge.mods.toml'
 README = 'README.md'
@@ -39,11 +41,13 @@ REQUIRED = {
     'built, not verified': ('version', 'built_by', 'checks.total', 'checks.last_recorded_run',
                             'checks.last_recorded_result', 'five_run_record', 'played_case', 'since_last_run'),
 }
-PAPER_ONLY = ('build', 'channel')
+PAPER_ONLY = ('build', 'channel', 'api_version')
 PLATFORMS = ('paper', 'neoforge')
 
 PAPER_API = re.compile(r'"io\.papermc\.paper:paper-api:(?P<version>[^"]+?)\.build\.(?P<build>\d+)-(?P<channel>[^"]+)"')
 NEOFORGE_VERSION = re.compile(r'^neoforge\.version=(.*)$', re.MULTILINE)
+# A top-level key, so at the start of its line; its value bare or in single or double quotes.
+PLUGIN_API_VERSION = re.compile(r'''^api-version:\s*(['"]?)([^'"\s]+)\1\s*$''', re.MULTILINE)
 RANGE_START = re.compile(r'^[\[(]([^,\])]+)')
 DIFFERENCE = 1
 NOTHING_TO_COMPARE = 2
@@ -86,6 +90,14 @@ def paper_api(root):
     if len(found) != 1:
         raise NothingToCompare(f'{PAPER_BUILD}: the paper-api coordinate found {len(found)} times, not once')
     return found[0].groupdict()
+
+
+def plugin_api_version(root):
+    """The api-version the Paper plugin file declares: 26.3 for api-version: '26.3'."""
+    found = PLUGIN_API_VERSION.findall(read_text(root, PLUGIN_FILE))
+    if len(found) != 1:
+        raise NothingToCompare(f'{PLUGIN_FILE}: api-version found {len(found)} times, not once')
+    return found[0][1]
 
 
 def neoforge_version(root):
@@ -138,6 +150,7 @@ def build_file_differences(root, declared):
     paper = paper_api(root)
     return (compared(PAPER_BUILD, 'Paper API version', paper['version'], field(declared, 'paper.version'))
             + compared(PAPER_BUILD, 'Paper API build', paper['build'], field(declared, 'paper.build'))
+            + compared(PLUGIN_FILE, 'api-version', plugin_api_version(root), field(declared, 'paper.api_version'))
             + compared(NEOFORGE_PROPERTIES, 'neoforge.version', neoforge_version(root),
                        field(declared, 'neoforge.version'))
             + compared(MOD_FILE, 'minecraft range starts at', minecraft_range_start(root),

@@ -14,7 +14,8 @@ import unittest
 SCRIPT = pathlib.Path(__file__).parent / 'verified_versions.py'
 
 PAPER_BUILD = '// The version is the server\'s own.\nval paperApi = "io.papermc.paper:paper-api:26.3.build.273-stable"\n'
-NEOFORGE_PROPERTIES = '# Minecraft 26.3.\nneoforge.version=26.3.0.119\norg.gradle.jvmargs=-Xmx2g\n'
+PLUGIN_FILE = "name: HalloniaBodySpike\nversion: 0.0.1+${buildCommit}\napi-version: '26.3'\ncommands:\n  companion:\n"
+NEOFORGE_PROPERTIES ='# Minecraft 26.3.\nneoforge.version=26.3.0.119\norg.gradle.jvmargs=-Xmx2g\n'
 MOD_FILE = '''modLoader = "javafml"
 
 [[mods]]
@@ -49,7 +50,8 @@ def declaration():
     return {
         'minecraft': '26.3',
         'paper': {
-            'status': 'verified', 'version': '26.3', 'build': 273, 'channel': 'stable', 'verified_on': '2026-12-08',
+            'status': 'verified', 'version': '26.3', 'build': 273, 'channel': 'stable', 'api_version': '26.3',
+            'verified_on': '2026-12-08',
             'checks': {'commit': 'abc1234', 'runs': '5 of 5', 'summary_line': '238 checks: 234 passed',
                        'total': 238, 'passed': 234, 'known_gaps': 4},
             'played_case': {'id': 'SES-09', 'document': 'docs/manualTest_companionBody.md', 'result': 'Pass',
@@ -68,6 +70,7 @@ class RepositoryTest(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory()
         self.root = pathlib.Path(self.temporary.name)
         self.write('spikes/body-paper/build.gradle.kts', PAPER_BUILD)
+        self.write('spikes/body-paper/src/main/resources/plugin.yml', PLUGIN_FILE)
         self.write('spikes/body-neoforge/gradle.properties', NEOFORGE_PROPERTIES)
         self.write('spikes/body-neoforge/src/main/resources/META-INF/neoforge.mods.toml', MOD_FILE)
         self.write('README.md', README)
@@ -118,6 +121,15 @@ class BuildFileTest(RepositoryTest):
         self.edit('spikes/body-paper/build.gradle.kts', '.build.273-', '.build.274-')
         self.assert_differences('spikes/body-paper/build.gradle.kts: Paper API build 274, the declaration says 273')
 
+    def test_a_different_plugin_api_version_fails(self):
+        self.edit('spikes/body-paper/src/main/resources/plugin.yml', "api-version: '26.3'", "api-version: '26.4'")
+        self.assert_differences(
+            'spikes/body-paper/src/main/resources/plugin.yml: api-version 26.4, the declaration says 26.3')
+
+    def test_a_plugin_api_version_without_quotes_is_read(self):
+        self.edit('spikes/body-paper/src/main/resources/plugin.yml', "api-version: '26.3'", 'api-version: 26.3')
+        self.assertEqual(self.run_script().returncode, 0)
+
     def test_a_different_neoforge_version_fails(self):
         self.edit('spikes/body-neoforge/gradle.properties', '=26.3.0.119', '=26.3.0.120')
         self.assert_differences(
@@ -142,7 +154,7 @@ class BuildFileTest(RepositoryTest):
 class DeclarationTest(RepositoryTest):
     def test_each_missing_field_fails_naming_it(self):
         for platform, path in (('', 'minecraft'), ('paper', 'status'), ('paper', 'version'), ('paper', 'build'),
-                               ('paper', 'channel'), ('paper', 'verified_on'), ('paper', 'checks'),
+                               ('paper', 'channel'), ('paper', 'api_version'), ('paper', 'verified_on'), ('paper', 'checks'),
                                ('paper', 'played_case'), ('neoforge', 'version'), ('neoforge', 'built_by'),
                                ('neoforge', 'checks'), ('neoforge', 'five_run_record'), ('neoforge', 'played_case'),
                                ('neoforge', 'since_last_run')):
@@ -232,7 +244,7 @@ class ReadmeTest(RepositoryTest):
 class NothingToCompareTest(RepositoryTest):
     def test_each_missing_file_fails_with_status_2(self):
         for name in ('verified-versions.json', 'spikes/body-paper/build.gradle.kts',
-                     'spikes/body-neoforge/gradle.properties',
+                     'spikes/body-paper/src/main/resources/plugin.yml', 'spikes/body-neoforge/gradle.properties',
                      'spikes/body-neoforge/src/main/resources/META-INF/neoforge.mods.toml', 'README.md'):
             with self.subTest(name=name):
                 path = self.root / name
@@ -249,6 +261,13 @@ class NothingToCompareTest(RepositoryTest):
         self.assertEqual(result.returncode, 2)
         self.assertEqual(result.stderr.strip(),
                          'spikes/body-paper/build.gradle.kts: the paper-api coordinate found 0 times, not once')
+
+    def test_a_plugin_file_without_an_api_version_fails_with_status_2(self):
+        self.edit('spikes/body-paper/src/main/resources/plugin.yml', "api-version: '26.3'\n", '')
+        result = self.run_script()
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stderr.strip(),
+                         'spikes/body-paper/src/main/resources/plugin.yml: api-version found 0 times, not once')
 
     def test_a_mod_file_without_a_minecraft_dependency_fails_with_status_2(self):
         self.edit('spikes/body-neoforge/src/main/resources/META-INF/neoforge.mods.toml', 'modId = "minecraft"',
