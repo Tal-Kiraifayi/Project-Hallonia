@@ -336,7 +336,7 @@ What `WayRound` keeps between ticks:
 | `WayFinder` | The most cells one search looks beyond, the furthest cell from the start it looks at, and how near the nearest reachable cell a leg towards a far leader must end | `MOST_EXPANDED`, 2,000; `FURTHEST`, 32; `NEAR_ENOUGH`, 1.0 |
 | `NearbyCells` | How far from a spot a place it looks for may be | `ACROSS`, 3; `UP_OR_DOWN`, 2 |
 
-The two notices to the owner are `NoWayNotice`, one for each case and each said once, again only after the body has reached its owner since: "Ranger cannot find a way to you. It waits here." and "Ranger cannot keep up with you. It waits at x y z." If the body is unloaded with its chunk while it follows an owner by then out of reach, `DemoCompanion` asks `NoWayNotice.leftBehind` to say it, since no tick of the steering may come to.
+The two notices to the owner are `NoWayNotice`, one for each case and each said once, again only after the body has reached its owner since: "Ranger cannot find a way to you. They wait here." and "Ranger cannot keep up with you. They wait at x y z." If the body is unloaded with its chunk while it follows an owner by then out of reach, `DemoCompanion` asks `NoWayNotice.leftBehind` to say it, since no tick of the steering may come to.
 
 What stays straight: `closeIn` walks straight at a target, jumping whenever it makes no headway, and gives up beyond `OUT_OF_REACH_DISTANCE` (24 blocks). `Approach`, `WalkToSpot` and `ThroughLeaves` (work at a block or a spot), `Fight` (closing in on an attacker) and `Sleep` (walking to a bed) use it. It forgets any way round the body had; following again, it looks afresh from where it is.
 
@@ -637,7 +637,7 @@ Code: [Fight](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Fight.
 
 ### 2.5 Pack, items and screens
 
-`CompanionPack` is the companion's inventory and an `InventoryHolder`. `PackStore` reads and writes its storage rows and turns them into a core `Stock`. `Items` converts between Bukkit items and `Stock` ids. `PackScreens` handles clicks and closes on the pack screen. `RequestScreens` opens the "ask it to make something" trade screen and `RequestMenu` builds its offers from the core `RequestList`.
+`CompanionPack` is the companion's inventory and an `InventoryHolder`. `PackStore` reads and writes its storage rows and turns them into a core `Stock`. `Items` converts between Bukkit items and `Stock` ids. `PackScreens` handles clicks and closes on the pack screen. `RequestScreens` opens the "ask them to make something" trade screen and `RequestMenu` builds its offers from the core `RequestList`.
 
 ```mermaid
 classDiagram
