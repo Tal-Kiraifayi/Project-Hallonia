@@ -67,7 +67,7 @@ public final class SpikePlugin extends JavaPlugin {
 
     private void startDemo() {
         startAiLoop();
-        demo = new DemoMode(this, aiLoop.companions());
+        demo = new DemoMode(this, aiLoop.companions(), getDataFolder().toPath());
         demo.start();
         getCommand("companion").setExecutor(demo.command());
         Bukkit.getPluginManager().registerEvents(new ShieldRule(demo::noteBlocked), this);

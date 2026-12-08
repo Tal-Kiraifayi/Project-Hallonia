@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.TickGuard;
+import java.nio.file.Path;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
@@ -26,6 +27,8 @@ import org.bukkit.plugin.Plugin;
  * Constructing it changes nothing on the server; {@link #start()} wires it in.
  */
 final class DemoMode implements Listener, CompanionRoster {
+    /** The file, in the record folder, that holds the ids of the players this demo made operators. */
+    static final String RIGHTS_RECORD = "operator-rights-given.txt";
     private final Plugin plugin;
     /** 127.0.0.0 to 127.255.255.255, written out in full: the addresses that never leave the machine. */
     private static final Pattern LOOPBACK_IPV4 = Pattern.compile("127(\\.(25[0-5]|2[0-4]\\d|1?\\d?\\d)){3}");
@@ -45,12 +48,15 @@ final class DemoMode implements Listener, CompanionRoster {
     private final LoopCompanions loop;
 
     /** A demo the AI loop is not told of: the checks' own demos, which must not become the loop's candidates. */
-    DemoMode(Plugin plugin) {
-        this(plugin, LoopCompanions.NONE);
+    DemoMode(Plugin plugin, Path recordFolder) {
+        this(plugin, LoopCompanions.NONE, recordFolder);
     }
 
-    /** A demo that tells the AI loop of every companion it makes and ends. */
-    DemoMode(Plugin plugin, LoopCompanions loop) {
+    /**
+     * A demo that tells the AI loop of every companion it makes and ends. {@code recordFolder} is where it keeps the
+     * record of the operator rights it gives: the plugin's data folder in play, a folder of the check's own in a check.
+     */
+    DemoMode(Plugin plugin, LoopCompanions loop, Path recordFolder) {
         this.plugin = plugin;
         this.loop = loop;
         this.requests = new RequestScreens(plugin, loop);
@@ -60,6 +66,7 @@ final class DemoMode implements Listener, CompanionRoster {
 
     /** Registers the demo's listeners and makes every world peaceful. */
     void start() {
+        takeBackRightsLeftFromAStop();
         if (!testersAreOperators) {
             plugin.getLogger().warning("SPIKE|demo|server-ip is not this machine only, so players are not made operators");
         }
@@ -69,6 +76,10 @@ final class DemoMode implements Listener, CompanionRoster {
         Bukkit.getPluginManager().registerEvents(this, plugin);
         Bukkit.getPluginManager().registerEvents(new PackScreens(plugin, this, requests), plugin);
         Bukkit.getPluginManager().registerEvents(new MobHunting(), plugin);
+    }
+
+    /** As the demo does it today: nothing is taken back at start. */
+    void takeBackRightsLeftFromAStop() {
     }
 
     /** The executor for /companion; the plugin entry point attaches it, because only it can look the command up. */

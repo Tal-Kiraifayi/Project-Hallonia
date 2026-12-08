@@ -177,7 +177,7 @@ final class AiOrderChecks {
                 throw new IllegalStateException("the check's settings text did not load", unreadable);
             }
             AiLoop.Started started = AiLoop.start(JavaPlugin.getPlugin(SpikePlugin.class), file);
-            DemoMode demo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), started.companions());
+            DemoMode demo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), started.companions(), CheckRecordFolders.fresh());
             ending.onEnd(() -> {
                 demo.removeAll();
                 started.running().ifPresent(AiLoop::stop);
@@ -720,7 +720,7 @@ final class AiOrderChecks {
 
         @Override
         void setUp(Arena arena) {
-            DemoMode typedDemo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class));
+            DemoMode typedDemo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), CheckRecordFolders.fresh());
             ending.onEnd(typedDemo::removeAll);
             typed = TypedScene.joined(arena, typedDemo, StandInPlayer.NAME, 0);
             byAi = TypedScene.joined(arena, own.demo, SECOND_NAME, 4);
