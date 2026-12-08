@@ -88,6 +88,10 @@ public final class SpikeMod {
     /**
      * Level#addFreshEntity fires this as a projectile enters the level, so a check sees each launch (NeoForge's
      * EntityJoinLevelEvent Javadoc). The checks only read the event and never cancel it.
+     *
+     * @platform.neoforge attack-seen: EntityJoinLevelEvent, which Level#addFreshEntity fires, passed to the running
+     *     checks; a hunt check takes a projectile whose owner is its mob, while the mob's target is the mannequin, as
+     *     that mob's attack. Tested on 26.3.
      */
     private static void onEntityJoinLevel(EntityJoinLevelEvent event) {
         if (run != null) {

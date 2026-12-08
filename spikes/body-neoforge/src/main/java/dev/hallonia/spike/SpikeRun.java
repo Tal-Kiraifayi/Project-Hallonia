@@ -20,6 +20,8 @@ final class SpikeRun {
     private final MinecraftServer server;
     private final List<Slot> slots = new ArrayList<>();
     private int serverTick;
+    /** True once every check has started; the entities that join while they start are their own. */
+    private boolean started;
     private boolean finished;
 
     SpikeRun(MinecraftServer server, List<Check> checks) {
@@ -43,6 +45,7 @@ final class SpikeRun {
         }
         if (serverTick == SETTLE_TICKS) {
             slots.forEach(Slot::start);
+            started = true;
             return;
         }
         int checkTick = serverTick - SETTLE_TICKS;
@@ -52,9 +55,13 @@ final class SpikeRun {
         }
     }
 
-    /** Passes an entity that joined the level to every check still running, from the first tick after they start. */
+    /**
+     * Passes an entity that joined the level to every check still running. What joins while the checks start, their own
+     * mannequins and mobs, is not passed on; from then on every join is, the level's part of the first check tick
+     * included, which comes before that tick's {@link #tick} has counted it.
+     */
     void entityJoined(Entity entity) {
-        if (serverTick <= SETTLE_TICKS || finished) {
+        if (!started || finished) {
             return;
         }
         slots.forEach(slot -> slot.entityJoined(entity));

@@ -14,8 +14,9 @@ interface Check {
     void start(Arena arena);
 
     /**
-     * Called for every entity that joins the level while the check runs, in the middle of a server tick and so before
-     * that tick's {@link #tick}: a check can see a projectile as it is launched. Most checks ignore it.
+     * Called for every entity that joins the level from the first check tick on, while the check runs, in the middle of a
+     * server tick and so before that tick's {@link #tick}: a check can see a projectile as it is launched. The entities
+     * that join while the checks start, their own mannequins and mobs, are not passed on. Most checks ignore it.
      */
     default void entityJoined(Entity entity) {
     }
