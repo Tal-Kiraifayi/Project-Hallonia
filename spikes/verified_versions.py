@@ -16,6 +16,9 @@ It also fails when a field the declaration needs is missing or empty, or a platf
 words in REQUIRED below, which also lists what each status needs, or when the declaration's Paper version is not its
 Minecraft version.
 
+Comment lines in the build file, the properties file, plugin.yml and the mod file are not read, so an old value
+quoted or commented out there does not count; the build file's server jar is the one thing read from a comment.
+
 Each difference is printed as one line.
 Exit status: 0 all match; 1 at least one difference or missing field; 2 a file is missing, the declaration is not
 valid JSON, or a version could not be found in a build file, so nothing was compared.
@@ -54,7 +57,17 @@ PAPER_ONLY = ('build', 'channel', 'api_version')
 PLATFORMS = ('paper', 'neoforge')
 
 PAPER_API = re.compile(r'"io\.papermc\.paper:paper-api:(?P<version>[^"]+?)\.build\.(?P<build>\d+)-(?P<channel>[^"]+)"')
-NEOFORGE_VERSION = re.compile(r'^neoforge\.version=(.*)$', re.MULTILINE)
+# White space before the key and around "=" is skipped, as java.util.Properties.load does (its Javadoc: "Any white
+# space after the key is skipped; if the first non-white space character after the key is '=' or ':', then it is
+# ignored and any white space characters after it are also skipped"; white space there is space, \t and \f). Gradle
+# reads gradle.properties with it. A ":" or a bare space as the separator is not read: such a file stops the script.
+NEOFORGE_VERSION = re.compile(r'^[ \t\f]*neoforge\.version[ \t\f]*=[ \t\f]*(.*)$', re.MULTILINE)
+# What starts a comment line in each file, its first non-blank characters. Kotlin: "//" (the Kotlin grammar's line
+# comment). Properties: "#" or "!" (java.util.Properties.load). YAML: "#" (YAML 1.2, comments). The TOML mod file
+# needs none: tomllib leaves comments out, as the TOML 1.0.0 spec says.
+KOTLIN_COMMENT = ('//',)
+PROPERTIES_COMMENT = ('#', '!')
+YAML_COMMENT = ('#',)
 # A top-level key, so at the start of its line; its value bare or in single or double quotes.
 PLUGIN_API_VERSION = re.compile(r'''^api-version:\s*(['"]?)([^'"\s]+)\1\s*$''', re.MULTILINE)
 RANGE_START = re.compile(r'^[\[(]([^,\])]+)')
@@ -106,9 +119,15 @@ def found_once(found, where, what):
     return found[0]
 
 
+def live_lines(text, comment_starts):
+    """The text without its comment lines, so an old value quoted or commented out in one is not read."""
+    return '\n'.join(line for line in text.splitlines() if not line.lstrip().startswith(comment_starts))
+
+
 def paper_api(root):
     """{'version': ..., 'build': ..., 'channel': ...} from the Paper build file's one paper-api coordinate."""
-    found = [match.groupdict() for match in PAPER_API.finditer(read_text(root, PAPER_BUILD))]
+    text = live_lines(read_text(root, PAPER_BUILD), KOTLIN_COMMENT)
+    found = [match.groupdict() for match in PAPER_API.finditer(text)]
     return found_once(found, PAPER_BUILD, 'the paper-api coordinate')
 
 
@@ -126,12 +145,12 @@ def server_jar_in_paper_readme(root):
 
 def plugin_api_version(root):
     """The api-version the Paper plugin file declares: 26.3 for api-version: '26.3'."""
-    found = PLUGIN_API_VERSION.findall(read_text(root, PLUGIN_FILE))
+    found = PLUGIN_API_VERSION.findall(live_lines(read_text(root, PLUGIN_FILE), YAML_COMMENT))
     return found_once(found, PLUGIN_FILE, 'api-version')[1]
 
 
 def neoforge_version(root):
-    found = NEOFORGE_VERSION.findall(read_text(root, NEOFORGE_PROPERTIES))
+    found = NEOFORGE_VERSION.findall(live_lines(read_text(root, NEOFORGE_PROPERTIES), PROPERTIES_COMMENT))
     return found_once(found, NEOFORGE_PROPERTIES, 'neoforge.version').strip()
 
 

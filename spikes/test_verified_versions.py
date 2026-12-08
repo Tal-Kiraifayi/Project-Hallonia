@@ -192,6 +192,82 @@ class BuildFileTest(RepositoryTest):
         self.assertEqual(len(self.run_script().stdout.splitlines()), 2)
 
 
+PAPER_API_LINE = 'val paperApi = "io.papermc.paper:paper-api:26.3.build.273-stable"\n'
+NEOFORGE_LINE = 'neoforge.version=26.3.0.119\n'
+API_VERSION_LINE = "api-version: '26.3'\n"
+MINECRAFT_RANGE_LINE = 'versionRange = "[26.3,26.4)"\n'
+
+
+class CommentLineTest(RepositoryTest):
+    """A comment line is not read: an old value quoted or commented out in it does not count. A second value in a live
+    line still stops the script with status 2."""
+
+    def assert_passes(self):
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def assert_nothing_compared(self, message):
+        result = self.run_script()
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertEqual(result.stderr.strip(), message)
+
+    def test_an_old_paper_api_coordinate_in_a_comment_line_is_ignored(self):
+        for comment in ('// val paperApi = "io.papermc.paper:paper-api:26.2.build.100-stable"\n',
+                        '    // Was "io.papermc.paper:paper-api:26.2.build.100-stable" before the move.\n'):
+            with self.subTest(comment=comment):
+                self.write('spikes/body-paper/build.gradle.kts', PAPER_BUILD + comment)
+                self.assert_passes()
+
+    def test_a_paper_api_coordinate_twice_in_live_lines_fails_with_status_2(self):
+        self.write('spikes/body-paper/build.gradle.kts',
+                   PAPER_BUILD + 'val oldApi = "io.papermc.paper:paper-api:26.2.build.100-stable"\n')
+        self.assert_nothing_compared(
+            'spikes/body-paper/build.gradle.kts: the paper-api coordinate found 2 times, not once')
+
+    def test_an_old_neoforge_version_in_a_comment_line_is_ignored(self):
+        for comment in ('#neoforge.version=26.2.0.1\n', '! neoforge.version=26.2.0.1\n',
+                        '  # neoforge.version=26.2.0.1\n'):
+            with self.subTest(comment=comment):
+                self.write('spikes/body-neoforge/gradle.properties', comment + NEOFORGE_PROPERTIES)
+                self.assert_passes()
+
+    def test_a_neoforge_version_twice_in_live_lines_fails_with_status_2(self):
+        self.write('spikes/body-neoforge/gradle.properties', NEOFORGE_PROPERTIES + 'neoforge.version=26.2.0.1\n')
+        self.assert_nothing_compared(
+            'spikes/body-neoforge/gradle.properties: neoforge.version found 2 times, not once')
+
+    def test_a_property_with_spaces_around_the_equals_sign_is_read(self):
+        """java.util.Properties.load ignores white space around the separator, so Gradle reads 26.3.0.119 here."""
+        self.edit('spikes/body-neoforge/gradle.properties', NEOFORGE_LINE, 'neoforge.version = 26.3.0.119\n')
+        self.assert_passes()
+        self.edit('spikes/body-neoforge/gradle.properties', 'neoforge.version = 26.3.0.119\n',
+                  'neoforge.version = 26.3.0.120\n')
+        self.assert_differences(
+            'spikes/body-neoforge/gradle.properties: neoforge.version 26.3.0.120, the declaration says 26.3.0.119')
+
+    def test_an_old_api_version_in_a_comment_line_is_ignored(self):
+        self.edit('spikes/body-paper/src/main/resources/plugin.yml', API_VERSION_LINE,
+                  "# api-version: '26.2'\n" + API_VERSION_LINE)
+        self.assert_passes()
+
+    def test_an_api_version_twice_in_live_lines_fails_with_status_2(self):
+        self.edit('spikes/body-paper/src/main/resources/plugin.yml', API_VERSION_LINE,
+                  API_VERSION_LINE + "api-version: '26.2'\n")
+        self.assert_nothing_compared(
+            'spikes/body-paper/src/main/resources/plugin.yml: api-version found 2 times, not once')
+
+    def test_an_old_minecraft_range_in_a_comment_line_is_ignored(self):
+        self.edit('spikes/body-neoforge/src/main/resources/META-INF/neoforge.mods.toml', MINECRAFT_RANGE_LINE,
+                  '# versionRange = "[26.2,26.3)"\n' + MINECRAFT_RANGE_LINE)
+        self.assert_passes()
+
+    def test_two_minecraft_dependencies_in_live_lines_fail_with_status_2(self):
+        self.write('spikes/body-neoforge/src/main/resources/META-INF/neoforge.mods.toml', MOD_FILE
+                   + '\n[[dependencies.hallonia_spike]]\nmodId = "minecraft"\nversionRange = "[26.2,26.3)"\n')
+        self.assert_nothing_compared('spikes/body-neoforge/src/main/resources/META-INF/neoforge.mods.toml: '
+                                     'no single "minecraft" dependency with a versionRange')
+
+
 class DeclarationTest(RepositoryTest):
     def test_each_missing_field_fails_naming_it(self):
         for platform, path in (('', 'minecraft'), ('paper', 'status'), ('paper', 'version'), ('paper', 'build'),
