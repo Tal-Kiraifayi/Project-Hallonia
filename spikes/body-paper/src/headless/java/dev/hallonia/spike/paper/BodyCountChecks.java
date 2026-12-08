@@ -116,6 +116,10 @@ final class BodyCountChecks {
         private int heldAgainAt = -1;
         private int newBodyAt = -1;
         private String wentBodyWhenHeldAgain = "not held again";
+        /** The health of the body that went, read on the tick the companion found it gone. */
+        private double wentHealth = -1.0;
+        /** The health of the next body, read on the tick it was made. */
+        private double newHealth = -1.0;
 
         OneBodyAfterItsAreaLoadsAgain(Scene scene) {
             this.scene = scene;
@@ -168,6 +172,7 @@ final class BodyCountChecks {
             if (wentAt < 0 && fresh.stream().anyMatch(line -> line.startsWith(UNLOADED))) {
                 wentAt = tick;
                 wentBody = lastBody;
+                wentHealth = wentBody.getHealth();
             }
             if (body() != null) {
                 lastBody = body();
@@ -187,6 +192,7 @@ final class BodyCountChecks {
             }
             if (heldAgainAt >= 0 && newBodyAt < 0 && fresh.contains("body spawned")) {
                 newBodyAt = tick;
+                newHealth = body().getHealth();
             }
             if (newBodyAt < 0 || tick < newBodyAt + WATCH_AFTER_BACK) {
                 return null;
@@ -200,12 +206,16 @@ final class BodyCountChecks {
         /** Every mannequin on the area's floor now: the companion's own body, and any other. */
         private Outcome count(int tick) {
             List<Mannequin> found = floor.mannequins();
-            boolean fullHealth = !scene.hurts() || body().getHealth() == FULL_HEALTH;
-            String detail = Checks.fmt("let go at tick %d; its body went with the chunk at tick %d; its floor %s; the body that"
-                            + " went, when held again: %s; new body at tick %d, health %.1f; mannequins on the floor at tick %d: %d [%s];"
-                            + " log: %s", letGoAt, wentAt, floor.detail(), wentBodyWhenHeldAgain, newBodyAt, body().getHealth(), tick,
-                    found.size(), describe(found), log());
-            return verdict(isOnlyItsBody(found) && fullHealth, detail);
+            String detail = Checks.fmt("let go at tick %d; its body went with the chunk at tick %d, health %.1f; its floor %s; the"
+                            + " body that went, when held again: %s; new body at tick %d, health %.1f; mannequins on the floor at tick %d:"
+                            + " %d [%s]; log: %s", letGoAt, wentAt, wentHealth, floor.detail(), wentBodyWhenHeldAgain, newBodyAt,
+                    newHealth, tick, found.size(), describe(found), log());
+            return verdict(isOnlyItsBody(found) && healthAsJudged(), detail);
+        }
+
+        /** In the hurt scene: the body that went was hurt on that tick, and the next body is at full health. */
+        private boolean healthAsJudged() {
+            return !scene.hurts() || wentHealth < FULL_HEALTH && newHealth == FULL_HEALTH;
         }
 
         private String describe(List<Mannequin> found) {
