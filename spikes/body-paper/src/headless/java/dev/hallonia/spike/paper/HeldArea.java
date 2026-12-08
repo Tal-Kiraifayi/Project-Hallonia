@@ -1,0 +1,97 @@
+package dev.hallonia.spike.paper;
+
+import java.util.ArrayList;
+import java.util.List;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.World;
+import org.bukkit.block.Block;
+import org.bukkit.plugin.java.JavaPlugin;
+
+/**
+ * A stone floor to the side of an arena, held loaded by the check's own plugin ticket until it lets go, so that a check
+ * unloads a companion's area by the scene, never by chance. Conjured by command, and cleared by {@link #clear}.
+ *
+ * @platform.paper chunk-unload-by-scene: World#addPluginChunkTicket loads and holds a chunk at the forced ticket's
+ *     level, 31; removePluginChunkTicket lets it go. 80 blocks off, an arena's forced chunks 4 chunks away keep it
+ *     loaded below full, so its entities stop being tracked (Entity#isValid false) but stay in it; 400 blocks off,
+ *     nothing keeps it and it is unloaded outright. Tested headless.
+ */
+final class HeldArea {
+    /** 80 blocks off: 4 chunks from the arena's forced chunks, so the chunk let go stays loaded below full. */
+    static final double NEAR = 80.0;
+    /** 400 blocks off: 24 chunks from the arenas' forced chunks and 20 from any area at {@link #NEAR}. */
+    static final double FAR = 400.0;
+    private static final int FLOOR_HALF = 4;
+    private final List<Block> built = new ArrayList<>();
+    private final World world;
+    private final Location place;
+    private final int chunkX;
+    private final int chunkZ;
+
+    private HeldArea(Arena arena, double placeDz) {
+        world = arena.world;
+        place = arena.at(0, placeDz, Arena.FACING_PLUS_X);
+        chunkX = place.getBlockX() >> 4;
+        chunkZ = place.getBlockZ() >> 4;
+    }
+
+    /** A held floor {@link #NEAR} the arena. */
+    static HeldArea besideArena(Arena arena) {
+        return at(arena, NEAR);
+    }
+
+    /** A held floor {@code placeDz} blocks along +Z from the arena's middle. */
+    static HeldArea at(Arena arena, double placeDz) {
+        HeldArea area = new HeldArea(arena, placeDz);
+        area.hold();
+        area.build();
+        return area;
+    }
+
+    private void build() {
+        for (int dx = -FLOOR_HALF; dx <= FLOOR_HALF; dx++) {
+            for (int dz = -FLOOR_HALF; dz <= FLOOR_HALF; dz++) {
+                Block floor = place.getBlock().getRelative(dx, -1, dz);
+                floor.setType(Material.STONE);
+                built.add(floor);
+                for (int dy = 0; dy <= 2; dy++) {
+                    floor.getRelative(0, dy + 1, 0).setType(Material.AIR);
+                }
+            }
+        }
+    }
+
+    /** Where an owner stands on the floor, facing +X. */
+    Location place() {
+        return place.clone();
+    }
+
+    void hold() {
+        world.addPluginChunkTicket(chunkX, chunkZ, JavaPlugin.getPlugin(SpikePlugin.class));
+    }
+
+    /**
+     * True while the floor's chunk is full: its entities are then in the game's lookup.
+     *
+     * @platform.paper chunk-full: World#isChunkLoaded is ServerChunkCache#isChunkLoaded, which asks
+     *     ChunkHolder#getFullChunkNow, null below full (NewChunkHolder#isFullChunkReady). The chunk's entities are made
+     *     accessible in the same NewChunkHolder#handleFullStatusChange step that makes it full, so once this is true they
+     *     are found. Read in Paper's source; Tested headless.
+     * @platform.neoforge chunk-full: ServerLevel#isPositionEntityTicking or ChunkHolder#getFullChunkNow; not built.
+     */
+    boolean isFull() {
+        return world.isChunkLoaded(chunkX, chunkZ);
+    }
+
+    void letGo() {
+        world.removePluginChunkTicket(chunkX, chunkZ, JavaPlugin.getPlugin(SpikePlugin.class));
+    }
+
+    /** Takes the floor away and lets the chunk go. */
+    void clear() {
+        hold();
+        built.forEach(block -> block.setType(Material.AIR));
+        letGo();
+    }
+}

@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.DeathLines;
 import dev.hallonia.spike.core.Hunger;
+import dev.hallonia.spike.core.KeptHealth;
 import dev.hallonia.spike.core.TimeAway;
 import dev.hallonia.spike.core.loop.Effect;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
@@ -13,6 +14,8 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.bukkit.Location;
 import org.bukkit.Tag;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Mob;
@@ -66,6 +69,8 @@ final class DemoCompanion {
     private Worker worker;
     /** Where its body stood when its chunk was unloaded with it; null otherwise. */
     private Location stoodWhenUnloaded;
+    /** The health its body had when it went with its chunk, for its next body. */
+    private final KeptHealth keptHealth = new KeptHealth();
 
     /** A companion made beside its owner, as {@code /companion fresh} makes one. */
     DemoCompanion(Owner owner, Consumer<String> events) {
@@ -290,7 +295,7 @@ final class DemoCompanion {
         }
         if (body == null) {
             stoodWhenUnloaded = null;
-            spawnBodyAt(place);
+            makeBody(place);
             return true;
         }
         return moveTo(place);
@@ -301,7 +306,7 @@ final class DemoCompanion {
         work.forgetAll(worker);
         if (body != null) {
             sleep.wake(body);
-            body.remove();
+            takeOutOfTheWorld(body);
         }
     }
 
@@ -441,12 +446,19 @@ final class DemoCompanion {
     }
 
     /**
-     * True if the body is gone from the world without being killed: a body is never saved with the world, so when
-     * the chunk it stands in is unloaded (no player near), it goes with it.
+     * True if the body has gone with its chunk without being killed: no player is near enough to keep that chunk full.
+     * A chunk that drops below full keeps the body in the world, not valid and not ticking, and makes it valid again
+     * when it is full again; only a chunk unloaded outright takes the body out of the world, and a body is never saved
+     * with the world. So a body found here is still in the world, and {@link #lostWithItsChunk} takes it out.
      *
-     * @platform.paper unloaded-body: Entity#isValid is false and its health above 0 once a body not saved with the
-     *     world (setPersistent(false)) is unloaded with its chunk. Tested headless with Entity#remove standing in.
-     * @platform.neoforge unloaded-body: Entity.isRemoved() with getRemovalReason() UNLOADED_TO_CHUNK. Not built.
+     * @platform.paper unloaded-body: Entity#isValid is false and its health above 0 once its chunk drops below full
+     *     (Moonrise EntityLookup#entityStatusChange calls ServerLevel.EntityCallbacks#onTrackingEnd, which clears
+     *     Entity.valid); the body stays in the chunk's ChunkEntitySlices until the chunk is unloaded outright, and
+     *     onTrackingStart makes it valid again if the chunk is full first. Tested headless with a real unload by chunk
+     *     ticket, the chunk left below full and the chunk unloaded outright, and with Entity#remove.
+     * @platform.neoforge unloaded-body: Below full, PersistentEntitySectionManager#updateChunkStatus stops tracking the
+     *     body (ServerLevel#getEntity(UUID) no longer finds it) and keeps it in its section; only a chunk unloaded
+     *     outright removes it, with getRemovalReason() UNLOADED_TO_CHUNK. Read in the 26.1.2 source. Not built.
      */
     private static boolean wasUnloaded(Mannequin body) {
         return !body.isValid() && body.getHealth() > 0.0;
@@ -457,6 +469,9 @@ final class DemoCompanion {
      * If it was following an owner now out of its reach, its owner is told once that it cannot keep up, and where it
      * waits: its steering may have had no tick to say so, and no body comes to say it while the chunk stays unloaded.
      * That it is too far away is told later, if at all ({@link #tellIfTooFarAway}). Nothing is said when it reappears.
+     * The body is taken out of the world before it is let go: left in a chunk kept below full, it would be valid again
+     * when that chunk is full, beside the next body ({@link #wasUnloaded}). Nobody sees it go: a chunk below full is not
+     * sent to a player. Its health on this tick is kept for its next body ({@link #makeBody}).
      */
     private void lostWithItsChunk() {
         stoodWhenUnloaded = body.getLocation();
@@ -467,6 +482,8 @@ final class DemoCompanion {
         }
         meal.interrupt(body);
         work.pause(worker);
+        keptHealth.keep(body.getHealth());
+        takeOutOfTheWorld(body);
         body = null;
         arrival.aimWhereItStood(stoodWhenUnloaded);
     }
@@ -491,12 +508,30 @@ final class DemoCompanion {
             return false;
         }
         stoodWhenUnloaded = null;
-        spawnBodyAt(place);
+        makeBody(place);
         return true;
     }
 
-    private void spawnBodyAt(Location place) {
+    /**
+     * The one way the companion gets a body: any body it had before is taken out of the world first, so it never has two
+     * (the return after death reaches this, while the companion still refers to its dead body).
+     *
+     * <p>Its health: a body that comes after one that went with its chunk starts at the health that body had on the tick
+     * the companion found it gone, never more than the new body's maximum, however it comes: its area loaded again, or
+     * {@code /companion come} (the owner, 2026-12-08: a hurt companion stays hurt when its area unloads and loads again).
+     * That health is used once, then forgotten. Any other body starts at full health, the mannequin's own 20: the first
+     * body after its owner joins, a fresh companion's, and the return after death, which is at full health and fed, as a
+     * respawned player (the owner, 2026-12-08). The health is set before the health watch is pointed at the new body,
+     * so it is not taken for damage: nothing "took" is logged and no hunger is charged for it. Its hunger is the
+     * companion's and carries over. What is on the body itself and is not its health, absorption and potion effects, is
+     * not kept: the next body starts without them.
+     */
+    private void makeBody(Location place) {
+        if (body != null) {
+            takeOutOfTheWorld(body);
+        }
         body = CompanionBody.spawn(place, skin);
+        body.setHealth(keptHealth.startingHealth(maxHealth(body)));
         pack.dress(body);
         steering = new FollowSteering(body, hunger::canSprint);
         hungerUpkeep.forgetMovement();
@@ -506,8 +541,35 @@ final class DemoCompanion {
         say("body spawned");
     }
 
-    /** A bare companion body, as {@link CompanionBody#spawn} makes it. The checks build their own bodies with it. */
-    static Mannequin spawnBody(Location at, ResolvableProfile skin) {
+    /**
+     * Takes a body out of the world, wherever it is: in a full chunk, or in one below full where it is not valid. A body
+     * the game has already taken out stays as it was, as a removal keeps its first reason.
+     *
+     * @platform.paper body-removal: Entity#remove discards the body (Entity#discard, reason DISCARDED), in a chunk below
+     *     full too; Entity#setRemoved keeps the first removal reason. Tested headless.
+     * @platform.neoforge body-removal: Entity.discard() does the same in the 26.1.2 source. Not built.
+     */
+    private static void takeOutOfTheWorld(Mannequin body) {
+        body.remove();
+    }
+
+    /**
+     * The most health a body can have.
+     *
+     * @platform.paper body-health: Attribute.MAX_HEALTH's value, 20 for a mannequin, read with getAttribute; the health
+     *     itself is set with LivingEntity#setHealth, which fires no damage or regain event. Tested headless.
+     * @platform.neoforge body-health: getMaxHealth() and setHealth(float) on the LivingEntity. Not built.
+     */
+    private static double maxHealth(Mannequin body) {
+        AttributeInstance max = body.getAttribute(Attribute.MAX_HEALTH);
+        return max == null ? body.getHealth() : max.getValue();
+    }
+
+    /**
+     * A bare companion body, as {@link CompanionBody#spawn} makes it, belonging to no companion: the checks build their
+     * own bodies with it. A companion gets its bodies only through {@link #makeBody}.
+     */
+    static Mannequin bareBody(Location at, ResolvableProfile skin) {
         return CompanionBody.spawn(at, skin);
     }
 }
