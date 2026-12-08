@@ -209,9 +209,14 @@ final class HarvestCrops implements Errand {
         return true;
     }
 
+    /** A full pack's stop line is followed by the owner's full-pack line ({@link FullPackNotice}). */
     private boolean stop(Worker worker, Stop why) {
         String plants = Plural.of(harvested, "plant");
-        return STOPPED.report(worker, breaker::pause, why.reason, plants + " harvested", "It harvested " + plants + ".");
+        boolean goesOn = STOPPED.report(worker, breaker::pause, why.reason, plants + " harvested", "It harvested " + plants + ".");
+        if (why == Stop.PACK_FULL) {
+            worker.fullPack().tell();
+        }
+        return goesOn;
     }
 
     /** For the log, for example "wheat at 104 101 8". */

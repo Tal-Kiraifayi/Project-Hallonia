@@ -88,8 +88,21 @@ final class GatherChecks {
                 new GivesUpADropThatNeverLands(),
                 new StopsAfterReplantingWithAFullPack(),
                 new ReplantsBeforeItEnds(true),
-                new ReplantsBeforeItEnds(false));
+                new ReplantsBeforeItEnds(false),
+                new PackFullTellsTheLongLine(),
+                new SecondPackFullTellsTheShortLine(),
+                new LongLineAgainWithANewCompanion(false),
+                new LongLineAgainWithANewCompanion(true));
     }
+
+    /**
+     * The owner's lines after a full pack ends an errand, as its owner hears them: the companion's name and a colon in
+     * front of the owner's words as typed (the Epic 0 design's decision 34 and the loop contract's W4, section 11; the
+     * owner, 2026-12-07). Written out here and not read from the code, so that a change to the words fails the checks.
+     */
+    static final String HEARD_LONG = "Ranger: My inventory is full. I cannot carry anymore. Take some things from me if I need"
+            + " to carry something else.";
+    static final String HEARD_SHORT = "Ranger: Aren't you gonna get that?";
 
     /**
      * Sends the companion on a gathering errand at tick 5, wood unless the subclass says otherwise, and judges
@@ -122,6 +135,11 @@ final class GatherChecks {
             return 0;
         }
 
+        /** How many times an errand of this kind finishes before the verdict: once, unless {@link #watch} starts another. */
+        int endingsBeforeVerdict() {
+            return 1;
+        }
+
         abstract Outcome judge(Arena arena);
 
         /** Called once, on a verdict or a timeout. */
@@ -147,7 +165,8 @@ final class GatherChecks {
                 companion.start(errand);
             }
             watch(arena, tick, fresh);
-            if (finishedAt < 0 && fresh.contains("errand finished: " + errand.name())) {
+            String finished = "errand finished: " + errand.name();
+            if (finishedAt < 0 && said.stream().filter(finished::equals).count() >= endingsBeforeVerdict()) {
                 finishedAt = tick;
             }
             if (finishedAt < 0 || tick < finishedAt + ticksAfterFinish()) {
@@ -197,12 +216,18 @@ final class GatherChecks {
 
         /** The same, after telling its owner exactly these lines, in this order, before the one that it stopped. */
         boolean stoppedFor(GatherWood.Stop why, int logs, int leftLying, List<String> toldFirst) {
+            return stoppedFor(why, logs, leftLying, toldFirst, List.of());
+        }
+
+        /** The same, and after the line that it stopped, exactly these lines: after a full pack, the owner's line. */
+        boolean stoppedFor(GatherWood.Stop why, int logs, int leftLying, List<String> toldFirst, List<String> toldAfter) {
             List<String> stops = said.stream().filter(line -> line.startsWith("gather stopped")).toList();
             String expected = "gather stopped: " + why.forLog() + "; " + Plural.of(logs, "log") + " gathered"
                     + (leftLying > 0 ? ", " + leftLying + " left lying" : "");
             List<String> told = owner.told();
-            return stops.equals(List.of(expected)) && told.size() == toldFirst.size() + 1
-                    && told.subList(0, toldFirst.size()).equals(toldFirst);
+            int stopLine = toldFirst.size();
+            return stops.equals(List.of(expected)) && told.size() == stopLine + 1 + toldAfter.size()
+                    && told.subList(0, stopLine).equals(toldFirst) && told.subList(stopLine + 1, told.size()).equals(toldAfter);
         }
 
         /** The last line its owner was told, or "" if none. */
@@ -617,8 +642,8 @@ final class GatherChecks {
         @Override
         public String claim() {
             return "With room in its pack for exactly one more log, the demo companion fills that room and no more, stops "
-                    + "with the rest of the tree unbroken and tells its owner its pack is full; a log it could not get to "
-                    + "is reported as left lying";
+                    + "with the rest of the tree unbroken and tells its owner its pack is full, and then the owner's long line"
+                    + " with its name in front; a log it could not get to is reported as left lying";
         }
 
         @Override
@@ -644,13 +669,13 @@ final class GatherChecks {
                             + "owner told: %s; log: %s",
                     standing, inPack(Material.OAK_LOG), itemsLyingNear(foot), owner.told(), log());
             boolean cutOneAndStopped = standing == LOGS - 1 && itemsLyingNear(foot) == 0
-                    && stoppedFor(GatherWood.Stop.PACK_FULL, 1);
+                    && stoppedFor(GatherWood.Stop.PACK_FULL, 1, 0, List.of(), List.of(HEARD_LONG));
             // About one run in ten the first log lands where it cannot get to it. It says so, cuts one more,
             // which is the one that fits, and reports the one it left.
             boolean leftOneItCouldNotGetTo = standing == LOGS - 2 && itemsLyingNear(foot) == 1
                     && oakLogsLyingNear(foot) == 1 && lyingInArena(arena, Material.OAK_LOG) == 1
                     && timesSaid("left 1 oak_log it could not get to") == 1
-                    && stoppedFor(GatherWood.Stop.PACK_FULL, 1, 1);
+                    && stoppedFor(GatherWood.Stop.PACK_FULL, 1, 1, List.of(), List.of(HEARD_LONG));
             return verdict(inPack(Material.OAK_LOG) == ALMOST_A_STACK + 1 && (cutOneAndStopped || leftOneItCouldNotGetTo), detail);
         }
     }
@@ -689,7 +714,8 @@ final class GatherChecks {
         public String claim() {
             return "With room in its pack for exactly two more logs and its first log's drop out of reach, the demo companion"
                     + " gives that drop up, does not start a log while the drop of the one before is still falling, picks"
-                    + " up the two logs that fit and stops with its pack full and the last log of the tree standing";
+                    + " up the two logs that fit and stops with its pack full and the last log of the tree standing, telling"
+                    + " its owner its stop line and then the owner's long line with its name in front";
         }
 
         @Override
@@ -748,7 +774,8 @@ final class GatherChecks {
                     timesSaid("left 1 oak_log it could not get to"), owner.told(), log());
             return verdict(moved.size() == 1 && standing == 1 && inPack(Material.OAK_LOG) == TWO_SHORT_OF_A_STACK + 2
                     && lyingInArena(arena, Material.OAK_LOG) == 1 && timesSaid("left 1 oak_log it could not get to") == 1
-                    && stoppedFor(GatherWood.Stop.PACK_FULL, 2, 1) && lastTold().equals(toOwner), detail);
+                    && stoppedFor(GatherWood.Stop.PACK_FULL, 2, 1, List.of(), List.of(HEARD_LONG))
+                    && owner.told().equals(List.of(toOwner, HEARD_LONG)), detail);
         }
     }
 
@@ -773,7 +800,7 @@ final class GatherChecks {
         public String claim() {
             return "With room in its pack for exactly the two logs of a 2-log oak and none for a sapling, the demo companion"
                     + " fells the tree, picks both logs up and stops with its pack full, breaking no leaf and waiting for no"
-                    + " sapling, and tells its owner as it does for any full pack";
+                    + " sapling, and tells its owner its stop line and then the owner's long line with its name in front";
         }
 
         @Override
@@ -803,8 +830,8 @@ final class GatherChecks {
                     timesSaid("broke oak_leaves"), timesSaid("waiting up to"), foot.getType(), owner.told(), log());
             return verdict(logsStanding(foot, LOGS) == 0 && inPack(Material.OAK_LOG) == TWO_SHORT_OF_A_STACK + LOGS
                     && lyingInArena(arena, Material.OAK_LOG) == 0 && timesSaid("broke oak_leaves") == 0
-                    && timesSaid("waiting up to") == 0 && stoppedFor(GatherWood.Stop.PACK_FULL, LOGS)
-                    && lastTold().equals(toOwner), detail);
+                    && timesSaid("waiting up to") == 0 && stoppedFor(GatherWood.Stop.PACK_FULL, LOGS, 0, List.of(), List.of(HEARD_LONG))
+                    && owner.told().equals(List.of(toOwner, HEARD_LONG)), detail);
         }
     }
 
@@ -845,7 +872,8 @@ final class GatherChecks {
         public String claim() {
             return "With room in its pack for exactly one more log and its first log's drop held in the air, the demo companion"
                     + " waits for the drop, gives it up when the wait runs out and says so, cuts the second log into the room"
-                    + " left, picks it up and stops with its pack full, reporting the held log as left lying";
+                    + " left, picks it up and stops with its pack full, reporting the held log as left lying in its stop"
+                    + " line, and then tells the owner's long line with its name in front";
         }
 
         @Override
@@ -910,7 +938,8 @@ final class GatherChecks {
             return verdict(stillHeld && waited >= earliestGiveUp()
                     && logsStanding(foot, LOGS) == 0 && inPack(Material.OAK_LOG) == ONE_SHORT_OF_A_STACK + 1
                     && timesSaid("left 1 oak_log it could not get to") == 1 && timesSaid("left ") == 1
-                    && stoppedFor(GatherWood.Stop.PACK_FULL, 1, 1) && lastTold().equals(toOwner), detail);
+                    && stoppedFor(GatherWood.Stop.PACK_FULL, 1, 1, List.of(), List.of(HEARD_LONG))
+                    && owner.told().equals(List.of(toOwner, HEARD_LONG)), detail);
         }
     }
 
@@ -941,7 +970,8 @@ final class GatherChecks {
         public String claim() {
             return "With two saplings in its pack and room for exactly the two logs of the nearer of two 2-log oaks, the demo"
                     + " companion fells that oak, picks up both logs, replants it, and stops with its pack full where it stands,"
-                    + " without setting off for the other oak";
+                    + " without setting off for the other oak, and tells its owner its stop line and then the owner's long line"
+                    + " with its name in front";
         }
 
         @Override
@@ -985,8 +1015,8 @@ final class GatherChecks {
             return verdict(logsStanding(nearFoot, LOGS) == 0 && nearFoot.getType() == Material.OAK_SAPLING
                     && inPack(Material.OAK_SAPLING) == SAPLINGS - 1 && logsStanding(farFoot, LOGS) == LOGS
                     && inPack(Material.OAK_LOG) == TWO_SHORT_OF_A_STACK + LOGS && timesSaid("going to the") == 1
-                    && moved >= 0.0 && moved < 0.5 && stoppedFor(GatherWood.Stop.PACK_FULL, LOGS)
-                    && lastTold().equals(toOwner), detail);
+                    && moved >= 0.0 && moved < 0.5 && stoppedFor(GatherWood.Stop.PACK_FULL, LOGS, 0, List.of(), List.of(HEARD_LONG))
+                    && owner.told().equals(List.of(toOwner, HEARD_LONG)), detail);
         }
     }
 
@@ -1023,7 +1053,9 @@ final class GatherChecks {
             return "With a birch log lying by a 2-log oak that its full pack has no room for, two saplings in its pack and "
                     + (countMet ? "the count met by the oak's last log" : "the count not met")
                     + ", the demo companion fells the oak, picks up both logs, replants the stump and only then ends, "
-                    + (countMet ? "on the count" : "with its pack full") + ", leaving the birch log lying";
+                    + (countMet ? "on the count" : "with its pack full") + ", leaving the birch log lying"
+                    + (countMet ? "" : ", and tells its owner its stop line and then the owner's long line with its name"
+                            + " in front");
         }
 
         @Override
@@ -1053,6 +1085,7 @@ final class GatherChecks {
             GatherWood.Stop why = countMet ? GatherWood.Stop.COUNT_REACHED : GatherWood.Stop.PACK_FULL;
             String toOwner = DemoCompanion.NAME + " has stopped gathering wood: "
                     + (countMet ? "it has the logs you asked for" : "its pack is full") + ". It picked up 2 logs.";
+            List<String> toldAfter = countMet ? List.of() : List.of(HEARD_LONG);
             String detail = Checks.fmt("%d of 2 oak logs standing, foot now %s; %d oak logs in the pack (%d before), %d saplings"
                             + " (2 before); birch logs lying: %d, in the pack: %d; owner told: %s; log: %s",
                     logsStanding(foot, LOGS), foot.getType(), inPack(Material.OAK_LOG), oakLogsBefore,
@@ -1062,7 +1095,8 @@ final class GatherChecks {
                     && inPack(Material.OAK_SAPLING) == SAPLINGS - 1 && inPack(Material.OAK_LOG) == oakLogsBefore + LOGS
                     && lyingInArena(arena, Material.BIRCH_LOG) == 1 && inPack(Material.BIRCH_LOG) == 0
                     && timesSaid("replanted oak_sapling") == 1 && timesSaid("going to the") == 1
-                    && stoppedFor(why, LOGS) && lastTold().equals(toOwner), detail);
+                    && stoppedFor(why, LOGS, 0, List.of(), toldAfter)
+                    && owner.told().equals(countMet ? List.of(toOwner) : List.of(toOwner, HEARD_LONG)), detail);
         }
     }
 
@@ -2585,9 +2619,15 @@ final class GatherChecks {
         }
 
         boolean harvestStoppedFor(HarvestCrops.Stop why, int plants) {
+            return harvestStoppedFor(why, plants, List.of());
+        }
+
+        /** The same, and after the line that it stopped, exactly these lines: after a full pack, the owner's line. */
+        boolean harvestStoppedFor(HarvestCrops.Stop why, int plants, List<String> toldAfter) {
             List<String> stops = said.stream().filter(line -> line.startsWith("harvest stopped")).toList();
+            List<String> told = owner.told();
             return stops.equals(List.of("harvest stopped: " + why.forLog() + "; " + Plural.of(plants, "plant") + " harvested"))
-                    && owner.told().size() == 1;
+                    && told.size() == 1 + toldAfter.size() && told.subList(1, told.size()).equals(toldAfter);
         }
 
         @Override
@@ -2714,7 +2754,7 @@ final class GatherChecks {
         @Override
         public String claim() {
             return "With no empty slot in its pack, the demo companion harvests nothing from a ripe field, stops at once "
-                    + "and tells its owner its pack is full";
+                    + "and tells its owner its pack is full, and then the owner's long line with its name in front";
         }
 
         @Override
@@ -2741,7 +2781,224 @@ final class GatherChecks {
             String detail = Checks.fmt("wheat ages are now %s (were [7, 7]); %d wheat in the pack; owner told: %s; log: %s",
                     agesOf(plots), inPack(Material.WHEAT), owner.told(), log());
             return verdict(agesOf(plots).equals(List.of(RIPE, RIPE)) && inPack(Material.WHEAT) == 0
-                    && harvestStoppedFor(HarvestCrops.Stop.PACK_FULL, 0), detail);
+                    && harvestStoppedFor(HarvestCrops.Stop.PACK_FULL, 0, List.of(HEARD_LONG)), detail);
+        }
+    }
+
+    /** The stop line of a gathering-wood errand that a pack with no room ends before it cuts a log. */
+    private static final String WOOD_STOPPED_WITH_NOTHING = "Ranger has stopped gathering wood: its pack is full. It picked up"
+            + " 0 logs.";
+
+    /** Every slot of this pack with nothing in it gets a stack of cobblestone, so the pack has room for nothing new. */
+    private static void fillEveryEmptySlot(Inventory pack) {
+        while (pack.firstEmpty() >= 0) {
+            pack.setItem(pack.firstEmpty(), new ItemStack(Material.COBBLESTONE, 64));
+        }
+    }
+
+    /**
+     * The first full-pack ending of a visit tells the owner's long line after the errand's own stop line (the Epic 0
+     * design's decision 34 and the loop contract's W4, section 11; the owner, 2026-12-07). Set up by command in the
+     * headless arena: a 2-log oak, its top leaf kept from decaying, and the companion's pack, its kit as made, with
+     * every empty slot then filled with cobblestone. Nothing is left to the game's dice: with no room for a log it cuts
+     * nothing and ends at the trunk.
+     */
+    private static final class PackFullTellsTheLongLine extends GatherCheck {
+        private static final int LOGS = 2;
+        private Block foot;
+
+        @Override
+        public String id() {
+            return "gather_pack_full_tells_the_long_line";
+        }
+
+        @Override
+        public String claim() {
+            return "With no room in its pack, sent to gather wood at a 2-log oak, the demo companion cuts nothing and tells its"
+                    + " owner its stop line and then, the first time in the visit, the owner's long line with its name in front";
+        }
+
+        @Override
+        int wanted() {
+            return LOGS;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            foot = plantTree(arena, TREE_DX, 0, LOGS);
+            keepTopLeaf(arena, TREE_DX, 0, LOGS);
+            startCompanion(arena, OWNER_DX, 0);
+            fillEveryEmptySlot(pack());
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            List<String> expected = List.of(WOOD_STOPPED_WITH_NOTHING, HEARD_LONG);
+            String detail = Checks.fmt("%d of 2 logs standing; owner told: %s; log: %s", logsStanding(foot, LOGS), owner.told(),
+                    log());
+            return verdict(owner.told().equals(expected) && logsStanding(foot, LOGS) == LOGS, detail);
+        }
+    }
+
+    /**
+     * A second full-pack ending in the same visit, less than 30 minutes after the long line, tells the owner's short line
+     * after the stop line (the Epic 0 design's decision 34 and the loop contract's W4, section 11; the owner,
+     * 2026-12-07). The scene is that of {@link PackFullTellsTheLongLine}; on the tick the first errand finishes, the
+     * owner gives the same order again, and the companion, still at the same oak with the same full pack, ends it the
+     * same way. No clock is waited on or moved: the two endings are seconds apart.
+     */
+    private static final class SecondPackFullTellsTheShortLine extends GatherCheck {
+        private static final int LOGS = 2;
+        private Block foot;
+        private boolean orderedAgain;
+
+        @Override
+        public String id() {
+            return "gather_second_pack_full_tells_the_short_line";
+        }
+
+        @Override
+        public String claim() {
+            return "Sent to gather wood twice with no room in its pack, the demo companion tells its owner the stop line and the"
+                    + " owner's long line the first time, and the stop line and the owner's short line the second time";
+        }
+
+        @Override
+        int wanted() {
+            return LOGS;
+        }
+
+        @Override
+        int endingsBeforeVerdict() {
+            return 2;
+        }
+
+        @Override
+        void scene(Arena arena) {
+            foot = plantTree(arena, TREE_DX, 0, LOGS);
+            keepTopLeaf(arena, TREE_DX, 0, LOGS);
+            startCompanion(arena, OWNER_DX, 0);
+            fillEveryEmptySlot(pack());
+        }
+
+        @Override
+        void watch(Arena arena, int tick, List<String> fresh) {
+            if (!orderedAgain && fresh.contains("errand finished: gather wood")) {
+                orderedAgain = true;
+                companion.start(new GatherWood(LOGS));
+            }
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            List<String> expected = List.of(WOOD_STOPPED_WITH_NOTHING, HEARD_LONG, WOOD_STOPPED_WITH_NOTHING, HEARD_SHORT);
+            String detail = Checks.fmt("%d of 2 logs standing; owner told: %s; log: %s", logsStanding(foot, LOGS), owner.told(),
+                    log());
+            return verdict(owner.told().equals(expected) && logsStanding(foot, LOGS) == LOGS, detail);
+        }
+    }
+
+    /**
+     * The 30 minutes are the companion's, kept for the owner's visit: with a new companion, the next full-pack ending tells
+     * the long line again (the Epic 0 design's decision 34 and the loop contract's W4, section 11, the owner's words of
+     * 2026-12-07). Two ways to a new companion: the owner leaves and joins again (that this starts the 30 minutes again is
+     * Proposed in the design), or {@code /companion fresh} makes one (design detail, a consequence of the count being the
+     * companion's). Run through the demo's own join, quit and fresh handlers with a stand-in player. Set up by command in
+     * the headless arena: a 2-log oak, its top leaf kept, and each companion's pack, its kit as made, with every empty
+     * slot then filled with cobblestone.
+     */
+    private static final class LongLineAgainWithANewCompanion extends DemoChecks.DemoWithStandInPlayer {
+        private static final int LOGS = 2;
+        private static final int FIRST_ORDER_AT = 5;
+        private final List<List<String>> heardPerErrand = new ArrayList<>();
+        private final boolean madeFresh;
+        private Block foot;
+        private int heardBefore;
+        private int orderedAt = -1;
+        private boolean betweenCompanions;
+
+        LongLineAgainWithANewCompanion(boolean madeFresh) {
+            this.madeFresh = madeFresh;
+        }
+
+        @Override
+        public String id() {
+            return madeFresh ? "gather_pack_full_long_line_again_after_fresh" : "gather_pack_full_long_line_again_after_rejoining";
+        }
+
+        @Override
+        public String claim() {
+            return "After a full pack ended gathering wood with the owner's long line, and "
+                    + (madeFresh ? "the companion was made fresh" : "its owner left and joined again")
+                    + ", the next full-pack ending tells the stop line and then the long line again";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 600;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            GatherCheck.removeItems(arena);
+            foot = GatherCheck.plantTree(arena, GatherCheck.TREE_DX, 0, LOGS);
+            GatherCheck.keepTopLeaf(arena, GatherCheck.TREE_DX, 0, LOGS);
+            join(arena);
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            demo.tick();
+            if (orderedAt < 0) {
+                if (tick >= FIRST_ORDER_AT) {
+                    order(tick);
+                }
+                return null;
+            }
+            if (betweenCompanions) {
+                newCompanion();
+                betweenCompanions = false;
+                order(tick);
+                return null;
+            }
+            if (companion.isOnErrand()) {
+                return null;
+            }
+            heardPerErrand.add(List.copyOf(player.heard().subList(heardBefore, player.heard().size())));
+            if (heardPerErrand.size() == 1) {
+                if (!madeFresh) {
+                    quit();
+                }
+                betweenCompanions = true;
+                return null;
+            }
+            List<String> each = List.of(WOOD_STOPPED_WITH_NOTHING, HEARD_LONG);
+            String what = madeFresh ? "heard, for the errand before the companion was made fresh and the one after: "
+                    : "heard, for the errand before leaving and the one after joining again: ";
+            expect(heardPerErrand.equals(List.of(each, each)), what + heardPerErrand);
+            expect(GatherCheck.logsStanding(foot, LOGS) == LOGS, GatherCheck.logsStanding(foot, LOGS) + " of 2 logs standing");
+            String done = what + heardPerErrand;
+            demo.removeAll();
+            GatherCheck.removeItems(arena);
+            return verdict(done);
+        }
+
+        /** The owner joins again after leaving the tick before, or the companion is made fresh as the command makes it. */
+        private void newCompanion() {
+            if (madeFresh) {
+                companion = demo.makeFresh(player.asPlayer());
+                arena.track(companion.body());
+            } else {
+                rejoin();
+            }
+        }
+
+        /** The pack of the companion now is filled, and the owner orders 2 logs. */
+        private void order(int tick) {
+            fillEveryEmptySlot(companion.pack().getInventory());
+            heardBefore = player.heard().size();
+            orderedAt = tick;
+            companion.start(new GatherWood(LOGS));
         }
     }
 }
