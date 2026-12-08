@@ -32,15 +32,19 @@ README = 'README.md'
 README_SECTION = '## Verified versions'
 
 # What a platform's declaration needs, by its status. Hallonia's own rule: "verified" rests on five runs of the full
-# checks, a played case and the owner's go, so it names the run and the case; "built, not verified" says plainly
+# checks, a played case and the owner's go, so it names the runs and the cases; "built, not verified" says plainly
 # what there is instead.
 REQUIRED = {
-    'verified': ('version', 'declared_on', 'checks.commit', 'checks.runs', 'checks.summary_line', 'checks.total',
-                 'checks.passed', 'checks.known_gaps', 'played_case.id', 'played_case.document', 'played_case.result',
-                 'played_case.commit', 'played_case.played_on'),
+    'verified': ('version', 'declared_on', 'checks.commit', 'checks.full_runs', 'checks.as_expected',
+                 'checks.summary_line', 'checks.total', 'checks.passed', 'checks.known_gaps', 'played_cases'),
     'built, not verified': ('version', 'built_by', 'checks.total', 'checks.last_recorded_run',
-                            'checks.last_recorded_result', 'five_run_record', 'played_case', 'since_last_run'),
+                            'checks.last_recorded_result.passed', 'checks.last_recorded_result.of',
+                            'checks.last_recorded_result.known_gaps_failed',
+                            'checks.last_recorded_result.accepted_either_way', 'five_run_record', 'played_cases',
+                            'since_last_run'),
 }
+# A platform declared verified lists its played cases, each with these fields.
+PLAYED_CASE = ('id', 'document', 'result', 'commit', 'played_on')
 PAPER_ONLY = ('build', 'channel', 'api_version')
 PLATFORMS = ('paper', 'neoforge')
 
@@ -67,7 +71,8 @@ def field(data, path):
 
 
 def is_missing(value):
-    return value is None or value == ''
+    """None, an empty text or an empty list. A number, 0 included, is not missing."""
+    return value is None or value == '' or value == []
 
 
 def read_text(root, name):
@@ -136,7 +141,19 @@ def missing_fields(declared):
         needed = REQUIRED[status] + (PAPER_ONLY if platform == 'paper' else ())
         found.extend(f'{DECLARATION}: {platform}.{path} is missing'
                      for path in needed if is_missing(field(declared, f'{platform}.{path}')))
+        if status == 'verified':
+            found.extend(played_case_gaps(platform, field(declared, f'{platform}.played_cases')))
     return found
+
+
+def played_case_gaps(platform, cases):
+    """What a verified platform's list of played cases lacks. Missing altogether is reported with the other fields."""
+    if is_missing(cases):
+        return []
+    if not isinstance(cases, list):
+        return [f'{DECLARATION}: {platform}.played_cases is not a list of cases']
+    return [f'{DECLARATION}: {platform}.played_cases[{index}].{key} is missing'
+            for index, case in enumerate(cases) for key in PLAYED_CASE if is_missing(field(case, key))]
 
 
 def compared(where, what, found, declared):

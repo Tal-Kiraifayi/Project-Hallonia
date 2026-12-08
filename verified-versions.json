@@ -9,20 +9,31 @@
     "declared_on": "2026-12-08",
     "checks": {
       "commit": "9d7ae947f948de6fc5ba78aaa5a86aae659b35e2",
-      "runs": "5 of 5 full runs, each AS EXPECTED",
+      "full_runs": 5,
+      "as_expected": 5,
       "summary_line": "238 checks: 234 passed, 4 failed; 4 known gaps, 0 accepted either way",
       "total": 238,
       "passed": 234,
       "known_gaps": 4,
-      "same_code_as": "5d8cbce115c915d6672c243d7b8378f4ab86bb87, which differs from this commit only in documents"
+      "the_runs_and_main": "The five runs were made at 9d7ae94. As of 2026-12-08, 5d8cbce, the head of main, differs from 9d7ae94 only in documents: two files under docs/. A change merged into main after that is covered by its own runs, not by these."
     },
-    "played_case": {
-      "id": "SES-09",
-      "document": "docs/manualTest_companionBody.md",
-      "result": "Pass",
-      "commit": "84f76658464083d5deb6c8e701e8b3a8374015c9",
-      "played_on": "2026-12-08"
-    }
+    "played_cases": [
+      {
+        "id": "SES-09",
+        "document": "docs/manualTest_companionBody.md",
+        "result": "Pass",
+        "commit": "84f76658464083d5deb6c8e701e8b3a8374015c9",
+        "played_on": "2026-12-08"
+      },
+      {
+        "id": "GTH-51",
+        "document": "docs/manualTest_companionGathering.md",
+        "result": "Pass",
+        "commit": "e61b9855e6c3ba5c57d9b37b35dff4eb346d81e6",
+        "played_on": "2026-12-08"
+      }
+    ],
+    "played_cases_and_the_runs": "Neither case was played on 9d7ae94, the commit of the runs, and code changed between each case's commit and it. From 84f7665, where SES-09 was played, to 9d7ae94: 15 files, 11 of them Java (7 in the main code of the core and the Paper adapter, 2 unit test files, 2 headless check files), with the full-pack lines and two changes to the body count checks. From e61b985, where GTH-51 was played, to 9d7ae94: 16 files, 12 of them Java (2 in the main code of the core and the Paper adapter, 1 unit test file, 9 headless check files), with the fix that leaves one body after its area unloads and loads again."
   },
   "neoforge": {
     "status": "built, not verified",
@@ -31,10 +42,16 @@
     "checks": {
       "total": 35,
       "last_recorded_run": "2026-12-04, on Minecraft 26.3",
-      "last_recorded_result": "33 of 35 passed; the 2 that failed are its known gaps"
+      "last_recorded_result": {
+        "passed": 33,
+        "of": 35,
+        "known_gaps_failed": 2,
+        "accepted_either_way": 0
+      },
+      "either_way_checks": "The record does not name the checks that made the 33. The spike's README gives 33 of 35 passing on 26.3, and its expected-results.tsv lists 2 known gaps (breeze, creaking) and 2 checks accepted either way (blaze, vex). With the 2 known gaps failing, as the commit that moved the spike to 26.3 (d01a371) records, the 33 can only have held both the blaze and the vex, so none was accepted either way. That is reckoned from the record, not written in it."
     },
     "five_run_record": "none",
-    "played_case": "none",
+    "played_cases": "none",
     "since_last_run": "Not recorded as run since its code last changed, on 2026-12-07"
   }
 }

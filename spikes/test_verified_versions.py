@@ -52,15 +52,21 @@ def declaration():
         'paper': {
             'status': 'verified', 'version': '26.3', 'build': 273, 'channel': 'stable', 'api_version': '26.3',
             'declared_on': '2026-12-08',
-            'checks': {'commit': 'abc1234', 'runs': '5 of 5', 'summary_line': '238 checks: 234 passed',
+            'checks': {'commit': 'abc1234', 'full_runs': 5, 'as_expected': 5, 'summary_line': '238 checks: 234 passed',
                        'total': 238, 'passed': 234, 'known_gaps': 4},
-            'played_case': {'id': 'SES-09', 'document': 'docs/manualTest_companionBody.md', 'result': 'Pass',
-                            'commit': 'def5678', 'played_on': '2026-12-08'},
+            'played_cases': [
+                {'id': 'SES-09', 'document': 'docs/manualTest_companionBody.md', 'result': 'Pass', 'commit': 'def5678',
+                 'played_on': '2026-12-08'},
+                {'id': 'GTH-51', 'document': 'docs/manualTest_companionGathering.md', 'result': 'Pass',
+                 'commit': '0a1b2c3', 'played_on': '2026-12-08'},
+            ],
         },
         'neoforge': {
             'status': 'built, not verified', 'version': '26.3.0.119', 'built_by': 'CI',
-            'checks': {'total': 35, 'last_recorded_run': '2026-12-04', 'last_recorded_result': '33 of 35'},
-            'five_run_record': 'none', 'played_case': 'none', 'since_last_run': 'not since 2026-12-07',
+            'checks': {'total': 35, 'last_recorded_run': '2026-12-04',
+                       'last_recorded_result': {'passed': 33, 'of': 35, 'known_gaps_failed': 2,
+                                                'accepted_either_way': 0}},
+            'five_run_record': 'none', 'played_cases': 'none', 'since_last_run': 'not since 2026-12-07',
         },
     }
 
@@ -155,8 +161,8 @@ class DeclarationTest(RepositoryTest):
     def test_each_missing_field_fails_naming_it(self):
         for platform, path in (('', 'minecraft'), ('paper', 'status'), ('paper', 'version'), ('paper', 'build'),
                                ('paper', 'channel'), ('paper', 'api_version'), ('paper', 'declared_on'), ('paper', 'checks'),
-                               ('paper', 'played_case'), ('neoforge', 'version'), ('neoforge', 'built_by'),
-                               ('neoforge', 'checks'), ('neoforge', 'five_run_record'), ('neoforge', 'played_case'),
+                               ('paper', 'played_cases'), ('neoforge', 'version'), ('neoforge', 'built_by'),
+                               ('neoforge', 'checks'), ('neoforge', 'five_run_record'), ('neoforge', 'played_cases'),
                                ('neoforge', 'since_last_run')):
             with self.subTest(platform=platform, path=path):
                 declared = declaration()
@@ -174,11 +180,57 @@ class DeclarationTest(RepositoryTest):
         self.declare(declared)
         self.assert_differences('verified-versions.json: paper.checks.commit is missing')
 
+    def test_each_number_of_the_check_runs_is_named_when_missing(self):
+        for platform, path in (('paper', 'checks.full_runs'), ('paper', 'checks.as_expected'),
+                               ('neoforge', 'checks.last_recorded_result.passed'),
+                               ('neoforge', 'checks.last_recorded_result.of'),
+                               ('neoforge', 'checks.last_recorded_result.known_gaps_failed'),
+                               ('neoforge', 'checks.last_recorded_result.accepted_either_way')):
+            with self.subTest(platform=platform, path=path):
+                declared = declaration()
+                *parents, last = path.split('.')
+                place = declared[platform]
+                for key in parents:
+                    place = place[key]
+                del place[last]
+                self.declare(declared)
+                self.assert_differences(f'verified-versions.json: {platform}.{path} is missing')
+
+    def test_a_number_of_0_is_not_missing(self):
+        """accepted_either_way is 0 in the fixture, and the fixture passes."""
+        self.assertEqual(self.run_script().returncode, 0)
+
     def test_an_empty_field_counts_as_missing(self):
         declared = declaration()
-        declared['paper']['played_case']['id'] = ''
+        declared['paper']['played_cases'][0]['id'] = ''
         self.declare(declared)
-        self.assert_differences('verified-versions.json: paper.played_case.id is missing')
+        self.assert_differences('verified-versions.json: paper.played_cases[0].id is missing')
+
+    def test_a_missing_field_in_the_second_played_case_is_named(self):
+        declared = declaration()
+        del declared['paper']['played_cases'][1]['commit']
+        self.declare(declared)
+        self.assert_differences('verified-versions.json: paper.played_cases[1].commit is missing')
+
+    def test_each_field_of_a_played_case_is_needed(self):
+        for key in ('id', 'document', 'result', 'commit', 'played_on'):
+            with self.subTest(key=key):
+                declared = declaration()
+                del declared['paper']['played_cases'][0][key]
+                self.declare(declared)
+                self.assert_differences(f'verified-versions.json: paper.played_cases[0].{key} is missing')
+
+    def test_an_empty_list_of_played_cases_counts_as_missing(self):
+        declared = declaration()
+        declared['paper']['played_cases'] = []
+        self.declare(declared)
+        self.assert_differences('verified-versions.json: paper.played_cases is missing')
+
+    def test_one_played_case_not_in_a_list_fails(self):
+        declared = declaration()
+        declared['paper']['played_cases'] = declared['paper']['played_cases'][0]
+        self.declare(declared)
+        self.assert_differences('verified-versions.json: paper.played_cases is not a list of cases')
 
     def test_a_status_that_is_not_one_of_the_two_words_fails(self):
         declared = declaration()
@@ -195,7 +247,7 @@ class DeclarationTest(RepositoryTest):
         result = self.run_script()
         self.assertEqual(result.returncode, 1)
         self.assertIn('verified-versions.json: neoforge.checks.commit is missing', result.stdout.splitlines())
-        self.assertIn('verified-versions.json: neoforge.played_case.id is missing', result.stdout.splitlines())
+        self.assertIn('verified-versions.json: neoforge.played_cases is not a list of cases', result.stdout.splitlines())
 
     def test_a_declaration_that_is_not_json_fails_with_status_2(self):
         self.write('verified-versions.json', '{"minecraft": "26.3",')
