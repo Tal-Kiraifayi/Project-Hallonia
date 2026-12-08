@@ -27,7 +27,17 @@ abstract class ScriptedCompanionCheck implements Check {
      */
     void startCompanion(Location ownerAt) {
         owner = new StandInOwner(ownerAt);
-        companion = new DemoCompanion(owner, said::add);
+        companion = new DemoCompanion(owner, line -> {
+            said.add(line);
+            onSaid(line);
+        });
+    }
+
+    /**
+     * Called as the companion reports each line, at that moment, inside its own work: "body spawned" comes as the body is
+     * made, before the rest of that tick. Nothing by default.
+     */
+    void onSaid(String line) {
     }
 
     @Override

@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import java.util.ArrayList;
 import java.util.List;
 import org.bukkit.Location;
 import org.bukkit.entity.Mannequin;
@@ -40,7 +41,9 @@ final class BodyCountChecks {
                 new OneBodyAfterItsAreaLoadsAgain(Scene.LET_GO_AS_ITS_FIRST_BODY_IS_MADE),
                 new OneBodyAfterItsAreaLoadsAgain(Scene.UNLOADED_FAR_FROM_EVERY_HELD_CHUNK),
                 new OneBodyAfterItsAreaLoadsAgain(Scene.HURT_BEFORE_ITS_AREA_UNLOADS),
-                new OneBodyAfterItDiesAsItsAreaUnloads());
+                new OneBodyAfterItDiesAsItsAreaUnloads(),
+                new ComeKeepsItsHealth(),
+                new ReturnAfterDeathAtFullHealth());
     }
 
     /** How the area is unloaded, and how long it stays so. */
@@ -72,11 +75,12 @@ final class BodyCountChecks {
                 "Its area unloaded far from every held chunk and loaded again 11 seconds later", HeldArea.FAR, false,
                 ELEVEN_SECONDS, NOT_HURT),
         /**
-         * As the first scene, with its body's health set to 10 on tick 10, before the area is let go: what health its next
-         * body has. Each body is a new mannequin, so it has the mannequin's own full health; only its hunger, which is
-         * the companion's, carries over.
+         * As the first scene, with its body's health set to 10 on tick 10, before the area is let go: its next body has
+         * the health the body that went had on the tick the companion found it gone (the owner, 2026-12-08: a hurt
+         * companion stays hurt when its area unloads and loads again), and nothing "took" is logged from the moment it is
+         * made: the kept health is not taken for damage.
          */
-        HURT_BEFORE_ITS_AREA_UNLOADS("demo_new_body_after_its_area_loads_again_has_full_health",
+        HURT_BEFORE_ITS_AREA_UNLOADS("demo_new_body_after_its_area_loads_again_keeps_its_health",
                 "Its body hurt to 10 health and its area unloaded behind its owner and loaded again 11 seconds later",
                 HeldArea.NEAR, false, ELEVEN_SECONDS, HURT_TO);
 
@@ -119,8 +123,10 @@ final class BodyCountChecks {
         private String wentBodyWhenHeldAgain = "not held again";
         /** The health of the body that went, read on the tick the companion found it gone. */
         private double wentHealth = -1.0;
-        /** The health of the next body, read on the tick it was made. */
+        /** The health of the next body, read as it is made. */
         private double newHealth = -1.0;
+        /** How many lines the companion had reported when its next body was made. */
+        private int saidWhenMade = -1;
 
         OneBodyAfterItsAreaLoadsAgain(Scene scene) {
             this.scene = scene;
@@ -133,8 +139,9 @@ final class BodyCountChecks {
 
         @Override
         public String claim() {
-            return scene.how + ", the demo companion has exactly one body there, its own" + (scene.hurts() ? ", at full health"
-                    : "") + ": no other mannequin stands on its area's floor";
+            return scene.how + ", the demo companion has exactly one body there, its own" + (scene.hurts()
+                    ? ", with the health its body had when it went, and no damage is taken for it" : "")
+                    + ": no other mannequin stands on its area's floor";
         }
 
         @Override
@@ -193,7 +200,6 @@ final class BodyCountChecks {
             }
             if (heldAgainAt >= 0 && newBodyAt < 0 && fresh.contains("body spawned")) {
                 newBodyAt = tick;
-                newHealth = body().getHealth();
             }
             if (newBodyAt < 0 || tick < newBodyAt + WATCH_AFTER_BACK) {
                 return null;
@@ -209,14 +215,29 @@ final class BodyCountChecks {
             List<Mannequin> found = floor.mannequins();
             String detail = Checks.fmt("let go at tick %d; its body went with the chunk at tick %d, health %.1f; its floor %s; the"
                             + " body that went, when held again: %s; new body at tick %d, health %.1f; on the floor at tick %d: %s;"
-                            + " log: %s", letGoAt, wentAt, wentHealth, floor.detail(), wentBodyWhenHeldAgain, newBodyAt,
-                    newHealth, tick, bodiesFound(found, wentBody), log());
+                            + " \"took\" lines since it was made: %d; log: %s", letGoAt, wentAt, wentHealth, floor.detail(),
+                    wentBodyWhenHeldAgain, newBodyAt, newHealth, tick, bodiesFound(found, wentBody), tookSinceMade(), log());
             return verdict(isOnlyItsBody(found) && healthAsJudged(), detail);
         }
 
-        /** In the hurt scene: the body that went was hurt on that tick, and the next body is at full health. */
+        @Override
+        void onSaid(String line) {
+            if (wentAt >= 0 && saidWhenMade < 0 && line.equals("body spawned")) {
+                newHealth = body().getHealth();
+                saidWhenMade = said.size();
+            }
+        }
+
+        /**
+         * In the hurt scene: the body that went was hurt on the tick it went, the next body is made with that health, and
+         * nothing "took" is logged from the moment it is made.
+         */
         private boolean healthAsJudged() {
-            return !scene.hurts() || wentHealth < FULL_HEALTH && newHealth == FULL_HEALTH;
+            return !scene.hurts() || wentHealth < FULL_HEALTH && newHealth == wentHealth && tookSinceMade() == 0;
+        }
+
+        private long tookSinceMade() {
+            return saidWhenMade < 0 ? 0 : said.subList(saidWhenMade, said.size()).stream().filter(l -> l.startsWith("took")).count();
         }
 
         private Outcome finish(Outcome outcome) {
@@ -312,6 +333,229 @@ final class BodyCountChecks {
                             + " %s; where it died: %s; at the bed: %s; log: %s", KILLED_AT, returnedAt, deadWhenHeldAgain, floor.detail(),
                     bodiesFound(whereItDied, dead), bodiesFound(atTheBed, dead), log());
             return finish(verdict(whereItDied.isEmpty() && isOnlyItsBody(atTheBed), detail));
+        }
+
+        private Outcome finish(Outcome outcome) {
+            companion.remove();
+            area.clear();
+            return outcome;
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return finish(Outcome.fail("timed out; its floor " + floor.detail() + "; log: " + log()));
+        }
+    }
+    /**
+     * {@code /companion come} to a hurt companion whose body has gone with its area: the body brought beside its owner has
+     * the health the body that went had on the tick the companion found it gone (the owner, 2026-12-08: a hurt companion
+     * stays hurt when its area unloads and loads again), and nothing "took" is logged from the moment it is made. It holds
+     * at its post on the floor of a {@link HeldArea}; its health is set to 10 on tick 10; on tick 20 its owner is put on
+     * the arena's floor, 80 blocks off, and the check lets the chunk go; 20 ticks after its body went, {@code come}.
+     */
+    private static final class ComeKeepsItsHealth extends ScriptedCompanionCheck {
+        private static final int HOLD_AT = 5;
+        private static final int GONE_AT = 20;
+        private static final int COME_AFTER = 20;
+        private static final int WATCH_AFTER_COME = 20;
+        private HeldArea area;
+        private Mannequin lastBody;
+        private int wentAt = -1;
+        private double wentHealth = -1.0;
+        private int cameAt = -1;
+        private boolean brought;
+        private double newHealth = -1.0;
+        private int saidWhenMade = -1;
+
+        @Override
+        public String id() {
+            return "demo_come_to_a_hurt_companion_gone_with_its_area_keeps_its_health";
+        }
+
+        @Override
+        public String claim() {
+            return "Called with /companion come after its hurt body went with its area, the demo companion is brought beside its"
+                    + " owner with the health its body had when it went, and no damage is taken for it";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return GONE_AT + UNLOAD_WITHIN + COME_AFTER + WATCH_AFTER_COME + 20;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            area = HeldArea.besideArena(arena);
+            startCompanion(area.place());
+            lastBody = body();
+        }
+
+        @Override
+        void onSaid(String line) {
+            if (cameAt >= 0 && saidWhenMade < 0 && line.equals("body spawned")) {
+                newHealth = body().getHealth();
+                saidWhenMade = said.size();
+            }
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == HOLD_AT) {
+                companion.order(DemoCompanion.Order.HOLD);
+            }
+            if (tick == HURT_AT) {
+                body().setHealth(HURT_TO);
+            }
+            if (tick == GONE_AT) {
+                owner.moveTo(arena.at(OWNER_DX, 0, Arena.FACING_PLUS_X));
+                area.letGo();
+            }
+            if (wentAt < 0 && fresh.stream().anyMatch(line -> line.startsWith(UNLOADED))) {
+                wentAt = tick;
+                wentHealth = lastBody.getHealth();
+            }
+            if (body() != null) {
+                lastBody = body();
+            }
+            if (wentAt < 0) {
+                return tick > GONE_AT + UNLOAD_WITHIN ? finish(Outcome.fail("its body never went with its chunk; log: " + log()))
+                        : null;
+            }
+            if (tick == wentAt + COME_AFTER) {
+                cameAt = tick;
+                brought = companion.comeToOwner();
+            }
+            if (cameAt < 0 || tick < cameAt + WATCH_AFTER_COME) {
+                return null;
+            }
+            long took = saidWhenMade < 0 ? 0 : said.subList(saidWhenMade, said.size()).stream().filter(l -> l.startsWith("took")).count();
+            String detail = Checks.fmt("let go at tick %d; its body went with the chunk at tick %d, health %.1f; come at tick %d:"
+                    + " brought %b, new body's health as it was made %.1f; \"took\" lines since it was made: %d; log: %s", GONE_AT,
+                    wentAt, wentHealth, cameAt, brought, newHealth, took, log());
+            return finish(verdict(brought && wentHealth < FULL_HEALTH && newHealth == wentHealth && took == 0, detail));
+        }
+
+        private Outcome finish(Outcome outcome) {
+            companion.remove();
+            area.clear();
+            return outcome;
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return finish(Outcome.fail("timed out; log: " + log()));
+        }
+    }
+
+    /**
+     * The return after death is at full health, though the body before it came back hurt from its area loading again: the
+     * kept health is used once and then forgotten. Its health is set to 10 on tick 10, its area let go on tick 20 and held
+     * again 40 ticks after its body went; its next body comes back on the floor with the health it went with. 5 ticks
+     * later it is killed; when its countdown ends it comes back at its owner's bed with 20, full health, as a respawned
+     * player (the owner, 2026-12-08: the return after death is unchanged, full health and fed). Each health is read as
+     * that body is made.
+     */
+    private static final class ReturnAfterDeathAtFullHealth extends ScriptedCompanionCheck {
+        private static final int HOLD_AT = 5;
+        private static final int GONE_AT = 20;
+        private static final int HELD_AGAIN_AFTER = 40;
+        private static final int KILL_AFTER_BACK = 5;
+        /** Its return comes 100 ticks after its first tick dead; this leaves room for it. */
+        private static final int RETURN_WITHIN = 140;
+        private HeldArea area;
+        private FloorCount floor;
+        private Mannequin lastBody;
+        private int wentAt = -1;
+        private double wentHealth = -1.0;
+        private final List<Double> madeWith = new ArrayList<>();
+        private int backAt = -1;
+        private int killedAt = -1;
+        private int returnedAt = -1;
+
+        @Override
+        public String id() {
+            return "demo_return_after_death_at_full_health_after_coming_back_hurt";
+        }
+
+        @Override
+        public String claim() {
+            return "Back hurt after its area loaded again and then killed, the demo companion returns at its owner's bed with full"
+                    + " health, 20";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return GONE_AT + UNLOAD_WITHIN + HELD_AGAIN_AFTER + FloorCount.FULL_WITHIN + KILL_AFTER_BACK + RETURN_WITHIN + 20;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            area = HeldArea.besideArena(arena);
+            floor = new FloorCount(area);
+            startCompanion(area.place());
+            owner.sleptIn(arena.at(OWNER_DX + 2, 0, 0.0F));
+            lastBody = body();
+        }
+
+        @Override
+        void onSaid(String line) {
+            if (companion != null && line.equals("body spawned")) {
+                madeWith.add(body().getHealth());
+            }
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            floor.watch(tick);
+            if (tick == HOLD_AT) {
+                companion.order(DemoCompanion.Order.HOLD);
+            }
+            if (tick == HURT_AT) {
+                body().setHealth(HURT_TO);
+            }
+            if (tick == GONE_AT) {
+                owner.moveTo(arena.at(OWNER_DX, 0, Arena.FACING_PLUS_X));
+                area.letGo();
+            }
+            if (wentAt < 0 && fresh.stream().anyMatch(line -> line.startsWith(UNLOADED))) {
+                wentAt = tick;
+                wentHealth = lastBody.getHealth();
+            }
+            if (body() != null) {
+                lastBody = body();
+            }
+            if (wentAt < 0) {
+                return tick > GONE_AT + UNLOAD_WITHIN ? finish(Outcome.fail("its body never went with its chunk; log: " + log()))
+                        : null;
+            }
+            if (tick == wentAt + HELD_AGAIN_AFTER) {
+                floor.holdAgain(tick);
+            }
+            if (backAt < 0 && madeWith.size() == 1) {
+                backAt = tick;
+            }
+            if (backAt >= 0 && tick == backAt + KILL_AFTER_BACK) {
+                killedAt = tick;
+                body().setHealth(0.0);
+            }
+            if (killedAt >= 0 && returnedAt < 0 && madeWith.size() == 2) {
+                returnedAt = tick;
+            }
+            if (floor.gaveUp(tick)) {
+                return finish(Outcome.fail("its floor " + floor.detail() + "; log: " + log()));
+            }
+            if (killedAt >= 0 && returnedAt < 0 && tick > killedAt + RETURN_WITHIN) {
+                return finish(Outcome.fail("it never came back after dying; log: " + log()));
+            }
+            if (returnedAt < 0) {
+                return null;
+            }
+            double back = madeWith.get(0);
+            double returned = madeWith.get(1);
+            String detail = Checks.fmt("its body went with the chunk at tick %d, health %.1f; its floor %s; back at tick %d with"
+                    + " health %.1f; killed at tick %d; returned at tick %d with health %.1f; log: %s", wentAt, wentHealth,
+                    floor.detail(), backAt, back, killedAt, returnedAt, returned, log());
+            return finish(verdict(wentHealth < FULL_HEALTH && back == wentHealth && returned == FULL_HEALTH, detail));
         }
 
         private Outcome finish(Outcome outcome) {

@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.DeathLines;
 import dev.hallonia.spike.core.Hunger;
+import dev.hallonia.spike.core.KeptHealth;
 import dev.hallonia.spike.core.TimeAway;
 import dev.hallonia.spike.core.loop.Effect;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
@@ -12,6 +13,8 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.bukkit.Location;
 import org.bukkit.Tag;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Mob;
@@ -63,6 +66,8 @@ final class DemoCompanion {
     private Worker worker;
     /** Where its body stood when its chunk was unloaded with it; null otherwise. */
     private Location stoodWhenUnloaded;
+    /** The health its body had when it went with its chunk, for its next body. */
+    private final KeptHealth keptHealth = new KeptHealth();
 
     /** A companion made beside its owner, as {@code /companion fresh} makes one. */
     DemoCompanion(Owner owner, Consumer<String> events) {
@@ -462,7 +467,7 @@ final class DemoCompanion {
      * That it is too far away is told later, if at all ({@link #tellIfTooFarAway}). Nothing is said when it reappears.
      * The body is taken out of the world before it is let go: left in a chunk kept below full, it would be valid again
      * when that chunk is full, beside the next body ({@link #wasUnloaded}). Nobody sees it go: a chunk below full is not
-     * sent to a player.
+     * sent to a player. Its health on this tick is kept for its next body ({@link #makeBody}).
      */
     private void lostWithItsChunk() {
         stoodWhenUnloaded = body.getLocation();
@@ -473,6 +478,7 @@ final class DemoCompanion {
         }
         meal.interrupt(body);
         work.pause(worker);
+        keptHealth.keep(body.getHealth());
         takeOutOfTheWorld(body);
         body = null;
         arrival.aimWhereItStood(stoodWhenUnloaded);
@@ -503,15 +509,24 @@ final class DemoCompanion {
     }
 
     /**
-     * The one way the companion gets a body: any body it had before is taken out of the world first, so it never has two.
-     * The new body starts at full health, the mannequin's own 20, whatever health the body before it had when it went;
-     * its hunger is the companion's and carries over.
+     * The one way the companion gets a body: any body it had before is taken out of the world first, so it never has two
+     * (the return after death reaches this, while the companion still refers to its dead body).
+     *
+     * <p>Its health: a body that comes after one that went with its chunk starts at the health that body had on the tick
+     * the companion found it gone, never more than the new body's maximum, however it comes: its area loaded again, or
+     * {@code /companion come} (the owner, 2026-12-08: a hurt companion stays hurt when its area unloads and loads again).
+     * That health is used once, then forgotten. Any other body starts at full health, the mannequin's own 20: the first
+     * body after its owner joins, a fresh companion's, and the return after death, which is at full health and fed, as a
+     * respawned player (the owner, 2026-12-08). The health is set before the health watch is pointed at the new body,
+     * so it is not taken for damage: nothing "took" is logged and no hunger is charged for it. Its hunger is the
+     * companion's and carries over.
      */
     private void makeBody(Location place) {
         if (body != null) {
             takeOutOfTheWorld(body);
         }
         body = CompanionBody.spawn(place, skin);
+        body.setHealth(keptHealth.startingHealth(maxHealth(body)));
         pack.dress(body);
         steering = new FollowSteering(body, hunger::canSprint);
         hungerUpkeep.forgetMovement();
@@ -531,6 +546,18 @@ final class DemoCompanion {
      */
     private static void takeOutOfTheWorld(Mannequin body) {
         body.remove();
+    }
+
+    /**
+     * The most health a body can have.
+     *
+     * @platform.paper body-health: Attribute.MAX_HEALTH's value, 20 for a mannequin, read with getAttribute; the health
+     *     itself is set with LivingEntity#setHealth, which fires no damage or regain event. Tested headless.
+     * @platform.neoforge body-health: getMaxHealth() and setHealth(float) on the LivingEntity. Not built.
+     */
+    private static double maxHealth(Mannequin body) {
+        AttributeInstance max = body.getAttribute(Attribute.MAX_HEALTH);
+        return max == null ? body.getHealth() : max.getValue();
     }
 
     /** A bare companion body, as {@link CompanionBody#spawn} makes it. The checks build their own bodies with it. */
