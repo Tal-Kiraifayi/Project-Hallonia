@@ -373,7 +373,7 @@ There is no N6: a request typed before any AI attaches is open point a2 (the des
 | Tools and transport | MCP, Streamable HTTP transport | Adopt | Requirements `AI-03` |
 | Protocol revision | MCP `2025-11-25` | Adapt | The current revision is `2026-07-28`; both client runtimes fall back to `2025-11-25` (the trial). Revisit as decision record 6 says |
 | Protocol implementation | Official MCP Java SDK | **Deviate**, for Epic 0 only | [Decision record 6](decisions/0006-own-mcp-server-for-epic-0.md) |
-| Authentication | MCP specification: a server should authenticate every connection | Deviate, for Epic 0 only | Decision 6 (same machine, no token). Revisit in Epics 2 and 3 |
+| Authentication | MCP specification: a server should authenticate every connection | Deviate, for Epic 0 only | Decision 6 (same machine, no token). Revisit in Epics 2 and 3, or as soon as the endpoint must answer a caller off this machine: [decision record 7](decisions/0007-ai-endpoint-loopback-no-token-for-epic-0.md) |
 | The wait call | Long polling (RFC 6202) | Adopt | AI decision design, section 4 |
 | Stale orders | Optimistic concurrency control (a version per order) | Adopt | AI decision design, section 4; `E-05` |
 | `Origin` and `Host` | MCP specification, Streamable HTTP, security warning | Adopt, with a `Host` check added | Section 7 |
@@ -382,4 +382,4 @@ There is no N6: a request typed before any AI attaches is open point a2 (the des
 | Untrusted text | OWASP Top 10 for LLM Applications, LLM01 | Adopt | Section 2 |
 | Evaluation | Scored evaluation set with a rubric | Adopt | The agentic engineering standards, section 1, principle 6 |
 
-The authentication deviation is decision 6 of the Epic 0 design, an owner decision; the SDK deviation has decision record 6.
+The authentication deviation is decision 6 of the Epic 0 design, an owner decision, recorded with its risk and its revisit triggers as decision record 7 (the owner, 2026-12-08); the SDK deviation has decision record 6.

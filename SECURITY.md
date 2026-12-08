@@ -16,6 +16,8 @@ Revoke it first. Then follow the leak response: [section 8 of the secrets manage
 
 These are on `main` as of 2026-12-07.
 
+**Secrets project tier: Baseline.** Set by the owner on 2026-12-08 ("A", to "Hallonia's secrets project tier is Baseline: one line per onboarding item (met, or what's missing)"), as [section 11 of the secrets management standard](https://github.com/Tal-Kiraifayi/Claude/blob/main/standards/secrets-management-standards.md) asks of every project. Every project meets all nine onboarding items whatever its tier; the tier sets how each is evidenced.
+
 | Control | What it does | Where |
 |---|---|---|
 | Secret scanning and push protection | The forge scans the repository and refuses a push that holds a secret it recognises | Repository settings on GitHub |

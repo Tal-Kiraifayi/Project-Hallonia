@@ -29,3 +29,11 @@ The repository had no CI, and a headless run of the checks ended with exit statu
 - A change that breaks behaviour in the server is caught only if someone runs `gradlew headlessChecks`. The rule that goes with this: no build is deployed for testing unless that command said "AS EXPECTED" on its commit.
 - **Risk:** the command is skipped. Visible, because the README's run log names the commit of some runs.
 - **Revisit when:** the owner decides whether a CI machine may accept the EULA. If yes, the Paper checks move into CI with one more job.
+
+## Amended 2026-12-08: the rule is enforced, not only stated
+
+- **Decided by the owner, 2026-12-08:** "a", to the row "Enforce ADR 3's gate in the redeploy script. It refuses unless `main`'s head, or a commit differing only in documents, has a recorded AS EXPECTED full run (the verified-versions record from #95), and reports the refusal in one line. It replaces 'redeploy after every merge' when there's no record."
+- **Why:** the rule under "Consequences" above ("no build is deployed for testing unless that command said AS EXPECTED on its commit") was a sentence. Nothing refused a deploy when the run had been skipped, and the risk this record names ("the command is skipped") was visible only to someone who read the run log.
+- **What changes:** the test server is redeployed by one script, and the script refuses unless a full run of the Paper spike's headless checks that ended "AS EXPECTED" is recorded for the commit it is asked to deploy, or for a commit from which that one differs only in documents. A refusal is one line that names the commit and what is missing. A merge into `main` is no longer followed by a redeploy when there is no such record: the checks are run on `main`'s head and recorded first.
+- **Status of the enforcement:** Open until the script and its test are on `main`. Until then the same check is made by hand before every redeploy, and the report of the redeploy names the commit whose run was relied on.
+- **Proposed, design detail, not the owner's words:** "documents" are files under `docs/` and files ending `.md`; where a run is recorded and in what form is settled with the script.
