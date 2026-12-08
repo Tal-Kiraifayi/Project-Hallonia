@@ -42,6 +42,8 @@ final class StandInPlayer implements InvocationHandler {
     private final List<Inventory> opened = new ArrayList<>();
     private final Player player;
     private final PlayerInventory emptyInventory;
+    /** What the stand-in carries: nothing unless a check gives it something ({@link #carry}). */
+    private final ItemStack[] carried = new ItemStack[STORAGE_SLOTS];
     private Location at;
     private boolean sneaking;
     private boolean operator;
@@ -60,9 +62,16 @@ final class StandInPlayer implements InvocationHandler {
         this.player = (Player) Proxy.newProxyInstance(Player.class.getClassLoader(), new Class<?>[] {Player.class}, this);
         this.emptyInventory = (PlayerInventory) Proxy.newProxyInstance(PlayerInventory.class.getClassLoader(),
                 new Class<?>[] {PlayerInventory.class}, (proxy, method, args) -> switch (method.getName()) {
-                    case "getStorageContents", "getContents" -> new ItemStack[STORAGE_SLOTS];
+                    case "getStorageContents", "getContents" -> carried.clone();
                     default -> emptyAnswer(proxy, method, args);
                 });
+    }
+
+    /** Puts these in the stand-in's inventory directly, from its first slot: what the owner carries. */
+    void carry(ItemStack... items) {
+        for (int slot = 0; slot < items.length; slot++) {
+            carried[slot] = items[slot];
+        }
     }
 
     Player asPlayer() {

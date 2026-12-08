@@ -1,19 +1,38 @@
 package dev.hallonia.spike.paper;
 
+import com.destroystokyo.paper.event.server.ServerExceptionEvent;
+import com.destroystokyo.paper.exception.ServerSchedulerException;
 import dev.hallonia.spike.core.RequestList;
 import dev.hallonia.spike.core.TimeAway;
 import dev.hallonia.spike.core.loop.EventDetail;
 import dev.hallonia.spike.core.loop.PersonText;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.entity.Mannequin;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.HandlerList;
+import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.ClickType;
+import org.bukkit.event.inventory.InventoryAction;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.inventory.TradeSelectEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.MerchantInventory;
+import org.bukkit.inventory.MerchantRecipe;
+import org.bukkit.inventory.view.MerchantView;
+import org.bukkit.plugin.java.JavaPlugin;
 
 /**
  * An order to a companion who is away, their body gone with an unloaded area, and beside it the true case of a companion
@@ -56,7 +75,9 @@ final class AwayOrderChecks {
                 new OrderInTheTickTheBodyWent(),
                 new TypedOrderBeforeArrival(),
                 new AskWhileAway(),
-                new RequestScreenWhileAway());
+                new RequestScreenWhileAway(),
+                new HandOverWhileAway(),
+                new SmeltLineWhileAway());
     }
 
     /**
@@ -227,6 +248,9 @@ final class AwayOrderChecks {
             List<String> heard = typed(List.of(List.of("follow"), List.of("gather", "wood"), List.of("resume"),
                     List.of("backlog"), List.of("follow")));
             int typedAt = lastTick;
+            expect(typedAt < wentAt + TimeAway.TOO_FAR_AWAY_TICKS, "the five words were typed at tick " + typedAt
+                    + ", not before the line told once after 10 seconds away was due at tick "
+                    + (wentAt + TimeAway.TOO_FAR_AWAY_TICKS) + ", so they prove nothing about it");
             expectEqual(Collections.nCopies(5, TOO_FAR_AWAY), heard, "lines for follow, gather wood, resume, backlog, follow");
             expectNothingChanged("the typed words");
             expectEqual(1, queued(), "requests queued after the typed words");
@@ -539,6 +563,211 @@ final class AwayOrderChecks {
             expectNothingChanged("the craft picked " + when);
             expectEqual(1, queued(), "requests queued after the craft picked " + when);
             seen.add(when + ": line " + craftLine + " picked, heard " + heard);
+        }
+    }
+
+    /**
+     * The hand-over on the request screen's result slot, the screen open when the body goes: the order it makes is the
+     * typed word it stands for, so while the companion is away it tells "Ranger is too far away", nothing is asked and
+     * nothing is taken from the owner (the Epic 0 design, decision 37). 2 oak logs are put in the pack directly and the
+     * stand-in carries 1 coal and 1 stick, put in its inventory directly, so that the torch line, which needs the
+     * owner's items, is on the screen a typed {@code /companion trade} opens while the companion stands on the held floor.
+     * The click is handed to the demo's own listener as the event the game raises for a click on the result slot, with
+     * a stand-in for the trade screen whose two price slots hold the coal and the stick: first in the tick in which the
+     * body has gone but the companion's own tick has not yet seen it, then once their own tick has found it gone.
+     */
+    private static final class HandOverWhileAway extends AwayCheck {
+        private static final int RESULT_SLOT = 2;
+        private Inventory priceSlots;
+
+        @Override
+        public String id() {
+            return "loop_request_screen_hand_over_to_a_companion_away_tells_too_far_away";
+        }
+
+        @Override
+        public String claim() {
+            return "The request screen open when their body goes with their area, a click on the result of a line that needs the "
+                    + "owner's items, before and after their own tick has seen the body go, tells \"Ranger is too far away\", "
+                    + "takes nothing from the price slots, starts no errand and keeps a waiting request";
+        }
+
+        @Override
+        boolean freezesAsItsAreaGoes() {
+            return true;
+        }
+
+        @Override
+        boolean freezesOnceItSawItsBodyGo() {
+            return true;
+        }
+
+        @Override
+        void setUp(Arena arena) {
+            super.setUp(arena);
+            PackStore.of(owner.companion().pack()).add(Material.OAK_LOG, 2);
+            owner.player.carry(new ItemStack(Material.COAL, 1), new ItemStack(Material.STICK, 1));
+            owner.type("trade");
+            priceSlots = Bukkit.createInventory(null, 9);
+            priceSlots.setItem(0, new ItemStack(Material.COAL, 1));
+            priceSlots.setItem(1, new ItemStack(Material.STICK, 1));
+        }
+
+        @Override
+        void play() throws Exception {
+            call("wait_for_event", Map.of());
+            requestQueued("fetch wood");
+            until(() -> bodyNotValidAt >= 0, SCENE_LIMIT_SECONDS, "their body never stopped being valid after their area was let go");
+            clicked("in the tick their body went");
+            expect(onMain(() -> owner.companion().body() != null) && wentAt < 0,
+                    "the companion's own tick saw the body go before the first click, so it proves nothing");
+            tickAgain();
+            untilItsOwnTickSawTheBodyGo();
+            clicked("once their own tick saw the body go");
+        }
+
+        private void clicked(String when) throws Exception {
+            String packBefore = onMain(() -> Items.stockOf(owner.companion().pack().storage()).toString());
+            List<String> heard = onMain(() -> {
+                int from = owner.player.heard().size();
+                InventoryClickEvent click = new InventoryClickEvent(screenWith(owner.player, priceSlots,
+                        new MerchantRecipe(new ItemStack(Material.TORCH, 4), 1)), InventoryType.SlotType.RESULT, RESULT_SLOT,
+                        ClickType.LEFT, InventoryAction.PICKUP_ALL);
+                own.demo.requests().onResultClicked(click);
+                expect(click.isCancelled(), "the click on the result " + when + " was not cancelled");
+                return owner.heardSince(from);
+            });
+            expectEqual(List.of(TOO_FAR_AWAY), heard, "lines for the hand-over " + when);
+            expectEqual("1 coal, 1 stick", onMain(() -> Items.stockOf(priceSlots.getContents()).toString()),
+                    "the price slots after the hand-over " + when);
+            expectEqual(packBefore, onMain(() -> Items.stockOf(owner.companion().pack().storage()).toString()),
+                    "the pack after the hand-over " + when);
+            expectNothingChanged("the hand-over " + when);
+            expectEqual(1, queued(), "requests queued after the hand-over " + when);
+            seen.add(when + ": the torch's result clicked, heard " + heard);
+        }
+
+        /**
+         * A stand-in for the open trade screen: whose it is, and its top inventory, which stands in for the trade slots: the
+         * check's own price slots, with the line {@code selected} as the selected one. Every other question gets an empty
+         * answer.
+         */
+        private static MerchantView screenWith(StandInPlayer player, Inventory slots, MerchantRecipe selected) {
+            MerchantInventory tradeSlots = (MerchantInventory) Proxy.newProxyInstance(MerchantInventory.class.getClassLoader(),
+                    new Class<?>[] {MerchantInventory.class}, (proxy, method, args) -> switch (method.getName()) {
+                        case "getSelectedRecipe" -> selected;
+                        case "equals" -> proxy == args[0];
+                        case "hashCode" -> System.identityHashCode(proxy);
+                        case "toString" -> "the stand-in trade slots";
+                        default -> slotsAnswer(slots, method, args);
+                    });
+            return (MerchantView) Proxy.newProxyInstance(MerchantView.class.getClassLoader(), new Class<?>[] {MerchantView.class},
+                    (proxy, method, args) -> switch (method.getName()) {
+                        case "getPlayer" -> player.asPlayer();
+                        case "getTopInventory" -> tradeSlots;
+                        case "equals" -> proxy == args[0];
+                        case "hashCode" -> System.identityHashCode(proxy);
+                        case "toString" -> "a stand-in trade screen";
+                        default -> method.getReturnType() == boolean.class ? Boolean.FALSE
+                                : method.getReturnType() == int.class ? Integer.valueOf(0) : null;
+                    });
+        }
+
+        /** An inventory question asked of the stand-in trade slots, answered by the check's own price slots. */
+        private static Object slotsAnswer(Inventory slots, Method method, Object[] args) throws Throwable {
+            try {
+                return method.invoke(slots, args);
+            } catch (InvocationTargetException thrown) {
+                throw thrown.getCause();
+            }
+        }
+    }
+
+    /**
+     * A smelt line picked on the request screen once the companion's own tick has found their body gone with their area,
+     * the screen opened while they stood on the held floor: "Ranger is too far away", no errand, and nothing thrown on
+     * the ticks after. Taken on, a smelt line closes the screen on the next tick and opens the furnace's screen beside
+     * the companion, who then has no body to stand beside. The pack holds 2 oak logs, put there directly, so that
+     * charcoal from the pack alone is on the screen a typed {@code /companion trade} opens; the line is picked by handing
+     * the demo's own listener the event the game raises when a player picks one. The companion is not ticked after
+     * their own tick found the body gone.
+     *
+     * @platform.paper scheduler-exception: A task the plugin hands to the next tick that throws is caught by the
+     *     scheduler, which logs it and raises ServerExceptionEvent with a ServerSchedulerException; the check listens for
+     *     that event. Read with javap in CraftScheduler; Tested headless.
+     * @platform.neoforge scheduler-exception: Work handed to the next tick goes through the server's own task queue,
+     *     where BlockableEventLoop#doRunTask catches and logs a throw ("Error executing task on ...") and raises no event;
+     *     a check would have to catch it in the task itself. Read in the 26.1.2 source. Not built.
+     */
+    private static final class SmeltLineWhileAway extends AwayCheck implements Listener {
+        private static final int WATCH_TICKS = 5;
+        private final List<String> thrown = Collections.synchronizedList(new ArrayList<>());
+        private int smeltLine = -1;
+
+        @Override
+        public String id() {
+            return "loop_request_screen_smelt_line_to_a_companion_away_throws_nothing";
+        }
+
+        @Override
+        public String claim() {
+            return "The request screen open when their body goes with their area, a smelt line picked once their own tick has "
+                    + "seen the body go tells \"Ranger is too far away\", starts no errand and throws nothing on the ticks after";
+        }
+
+        @Override
+        boolean freezesAsItsAreaGoes() {
+            return false;
+        }
+
+        @Override
+        boolean freezesOnceItSawItsBodyGo() {
+            return true;
+        }
+
+        @Override
+        void setUp(Arena arena) {
+            super.setUp(arena);
+            Bukkit.getPluginManager().registerEvents(this, JavaPlugin.getPlugin(SpikePlugin.class));
+            ending.onEnd(() -> HandlerList.unregisterAll(this));
+            DemoCompanion companion = owner.companion();
+            PackStore.of(companion.pack()).add(Material.OAK_LOG, 2);
+            owner.type("trade");
+            List<RequestList.Offer> offers = RequestMenu.of(companion.pack(),
+                    Items.stockOf(owner.player.asPlayer().getInventory().getStorageContents()), RecipeBook.ofServer()).offers();
+            for (int line = 0; line < offers.size() && smeltLine < 0; line++) {
+                if (!offers.get(line).needsOwnersItems() && offers.get(line).smelted()) {
+                    smeltLine = line;
+                }
+            }
+            expect(smeltLine >= 0, "no smelt from the pack alone was on the screen");
+        }
+
+        /** A task of the plugin's own that threw on a later tick, with the request screens in its trace. */
+        @EventHandler
+        public void onTaskThrew(ServerExceptionEvent event) {
+            if (event.getException() instanceof ServerSchedulerException failed && failed.getCause() != null
+                    && java.util.Arrays.stream(failed.getCause().getStackTrace())
+                            .anyMatch(frame -> frame.getClassName().endsWith("RequestScreens"))) {
+                thrown.add(failed.getCause().toString());
+            }
+        }
+
+        @Override
+        void play() throws Exception {
+            untilItsOwnTickSawTheBodyGo();
+            int pickedAt = lastTick;
+            List<String> heard = onMain(() -> {
+                int from = owner.player.heard().size();
+                own.demo.requests().onLineChosen(new TradeSelectEvent(AiOrderChecks.screenOf(owner.player), smeltLine));
+                return owner.heardSince(from);
+            });
+            until(() -> lastTick >= pickedAt + WATCH_TICKS, SCENE_LIMIT_SECONDS,
+                    "the scene did not reach tick " + (pickedAt + WATCH_TICKS));
+            expectEqual(List.of(TOO_FAR_AWAY), heard, "lines for the smelt line picked");
+            expectEqual(List.of(), List.copyOf(thrown), "what the request screens' next-tick task threw");
+            expectNothingChanged("the smelt line picked");
+            seen.add("smelt line " + smeltLine + " picked after tick " + pickedAt + ", heard " + heard + "; thrown " + thrown);
         }
     }
 }
