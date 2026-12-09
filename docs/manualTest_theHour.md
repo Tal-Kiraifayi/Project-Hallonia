@@ -85,7 +85,8 @@ From the design and the loop contract:
 - **A request typed with no AI attached** gets "No AI is attached to Ranger." (contract, W1). Before the first request of the hour that is expected: the AI attaches at the sub-agent's first wait call. During the hour it means the AI is not attached.
 - **A request answered `NO_CHANGE`:** the owner is told one line, "Ranger heard you and carries on as before." (contract, N14). Other orders say nothing at the moment a request is typed; the first sign is the companion acting, or the line the order's outcome gives (contract, section 3).
 - **One start of the loop lasts the hour.** The sub-agent ends after 300 turns, about 1.9 to 2.1 hours at the hour's pace (the package's README, "How long one start lasts"). When it ends by itself, the app says so in one line.
-- **The companion at login:** the companion appears within 16 blocks of the owner when the owner joins. A companion left more than 16 blocks away, or for 30 minutes or more, appears beside the owner at the next join, not where they stood.
+- **The companion at login:** the companion appears within 16 blocks of the owner when the owner joins. A companion left more than 16 blocks away, or for 30 minutes or more, appears beside the owner at the next join, not where they stood (the design, section 8, decision 38: at login within 1 chunk, which is 16 blocks; the kept place is used only within those 16 blocks and for less than the expiry, by default 30 minutes away).
+- **The first minutes:** the companion of a join is a new one, with the starting kit. Their pack, work in hand, backlog and health from before are not kept when the owner leaves or the server stops ([`known-issues.md`](known-issues.md), LIM-5).
 
 ## Where it stands
 
@@ -98,14 +99,14 @@ From the design and the loop contract:
 
 The tester's steps, on the day, before the owner starts the app. Tick each line with what was seen. If any line cannot be ticked, the hour is not started: the reason is written down and reported.
 
-- The owner stays logged in from the check to the hour. A rejoin makes a new companion; that is harmless, but the checks below are about the companion the hour will use.
+- The owner stays logged in from the check to the hour. A rejoin makes a new companion (known issues, LIM-5); that is harmless, but the checks below are about the companion the hour will use.
 - The repository is checked out at the commit the server runs, since the scripts are run from its root.
 
 | # | Check | How, and what should be seen | Seen |
 |---|---|---|---|
 | 1 | The test server runs `main` at the commit named for the hour, on a copy of a played world made that day | The server's log has the line `SPIKE\|build\|0.0.1+<commit>` at its start, and the commit is the one named. A version ending in `-dirty` is not that commit: the hour is not started. Write the commit | |
 | 2 | The loop is on | The server's log has `SPIKE\|ai-loop\|listening\|127.0.0.1:<port>`. The port is read from this line, never from the settings file. It must be the package's port, 25580 unless the package's `port` setting was changed. Two other forms mean the loop is not running: `SPIKE\|ai-loop\|off\|...` and `SPIKE\|ai-loop\|not started\|...`; on either, the hour is not started. The game's `ai-loop.port` and the package's `port` setting must be the same number (the package's README): if they differ, the game's `ai-loop.port` is set to the package's port in the plugin's `config.yml` and the server started again, and the checks are made again from check 1 | |
-| 3 | One player online at the start: the owner. One companion | The server's player list shows one name. Nobody else is to join. The owner joins, and the companion stands within 16 blocks of them | |
+| 3 | One player online at the start: the owner. One companion | The server's player list shows one name. Nobody else is to join. The owner joins, and the companion stands within 16 blocks of them (the design, section 8, decision 38) | |
 | 4 | The decision log is being written | In the server folder, `plugins/HalloniaBodySpike/decision-log/<yyyy-mm-dd>.jsonl` holds a `companion_made` line with `why` `joined` for the owner's join. Write the UTC date. An hour that crosses 00:00 UTC makes two files; both are kept | |
 | 5 | No loop is attached from an earlier try | The last `attached` line in the day's file has a `gone` line after it, or there is no `attached` line. If one is open, the owner stops that loop and the tester waits for the game's "gone" line, so the hour's log begins with a clean `attached` | |
 | 6 | The measures' script runs clean on the log as it stands | From the repository's root: `python spikes/decision_log_measures.py <the day's file>`. Only exit status 0 ticks this line. Status 2 is a bad line, with its file and line number; status 3 is a time that goes back or a line whose date is not its file's. The script stops on a bad line, so one is found now, not after the hour. It prints "a new run of the loop assumed" where a request's `event_id` was seen before, as it is when a server was started again on the same day; before the hour the day's file may hold earlier runs. The hour is read from its own start (see "Reading the log") | |
@@ -281,7 +282,7 @@ From earlier play and the evaluation. None is a pass line.
 - Nothing is said in chat at the moment a request is typed with an AI attached; the first sign is the companion acting, or the line of the order. Did that feel broken?
 - One request colouring the next: in the evaluation one run carried a count from one request into the next. The loop is one session with many requests.
 - `/companion trade` opens the request screen from any distance (see `known-issues.md`).
-- What a companion carries, and their work, are not kept across the owner's leaving or a server stop.
+- A companion's pack, work in hand, backlog and health are not kept across the owner's leaving or a server stop (known issues, LIM-5).
 - A player who types `/companion fresh` loses their companion's AI until they start it again. This is how the contract has it; it goes to the gate as an observation.
 
 ## The cases of the orders plan
