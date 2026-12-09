@@ -14,11 +14,12 @@ import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.entity.Mannequin;
 
 /**
- * A companion's one body: making it, losing it with its area, letting it go when it dies, and taking it out, with
- * where it stood when its area unloaded, the health it had then, and the count of the companion's time away. It holds the handle to
- * the body and the place kept from an unload, and nothing else stands for the companion's presence: the answer is worked
- * out here, each time it is asked, from what it holds ({@link Presence#answer}), because the game moves it in two ways
- * the companion does not see until their own tick (the area unloads; the body is killed).
+ * A companion's one body: making it, losing it with its area, letting it go when the companion dies, and taking it
+ * out, with where the body stood when its area unloaded, the health the body had then, and the count of the companion's
+ * time away. This class holds the handle to the body and the place kept from an unload, and nothing else stands for the
+ * companion's presence: their presence is worked out here, each time it is asked, from what this class holds
+ * ({@link Presence#answer}), because the game changes their presence in two ways they do not see until their own tick
+ * (the area unloads; the body is killed).
  *
  * <p>Each new body is made with the companion's skin and dressed from their pack ({@link Appearance}). What a body's
  * coming and going means for the rest of the companion is passed in ({@link BodyChanges}); this class knows nothing else
