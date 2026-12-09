@@ -391,6 +391,7 @@ final class GatherChecks {
         @Override
         void scene(Arena arena) {
             foot = plantTree(arena, TREE_DX, 0, LOGS);
+            keepTopLeaf(arena, TREE_DX, 0, LOGS);
             startCompanion(arena, OWNER_DX, 0);
             give(Material.OAK_SAPLING, 1);
             if (withAxe) {
@@ -406,22 +407,7 @@ final class GatherChecks {
                 brokeAt.add(tick);
                 handAtBreak.add(inHand());
             }
-            if (!withAxe && now == 0 && standing > 0) {
-                decayTopLeaf(arena);
-            }
             standing = now;
-        }
-
-        /**
-         * On the tick the top log breaks, the check itself does what the game's random tick may do to the leaf left
-         * with no log beside it: the leaf goes and drops a sapling at its middle (LeavesBlock#randomTick and
-         * Block#popResource, the game's 26.1.2 source), here every time and with the drop chosen, not by the dice.
-         * The sapling is put down by command and falls to the stump, where the companion fetches what fell.
-         */
-        private void decayTopLeaf(Arena arena) {
-            Block leaf = topLeaf(foot, LOGS);
-            leaf.setType(Material.AIR, false);
-            lay(arena, leaf.getLocation().add(0.5, 0.5, 0.5), new ItemStack(Material.OAK_SAPLING));
         }
 
         @Override
@@ -526,6 +512,7 @@ final class GatherChecks {
         @Override
         void scene(Arena arena) {
             foot = plantTree(arena, TREE_DX, 0, LOGS);
+            keepTopLeaf(arena, TREE_DX, 0, LOGS);
             startCompanion(arena, OWNER_DX, 0);
             give(Material.IRON_AXE, 1);
             arena.track(arena.world.dropItem(arena.at(TREE_DX + 1, 2, 0.0F), new ItemStack(Material.OAK_SAPLING, 2)));
@@ -1363,6 +1350,7 @@ final class GatherChecks {
         @Override
         void scene(Arena arena) {
             foot = plantTree(arena, TREE_DX, 0, LOGS);
+            keepTopLeaf(arena, TREE_DX, 0, LOGS);
             startCompanion(arena, OWNER_DX, 0);
             give(Material.OAK_SAPLING, 1);
         }
@@ -1675,6 +1663,7 @@ final class GatherChecks {
         @Override
         void scene(Arena arena) {
             foot = plantTree(arena, TREE_DX, 0, LOGS);
+            keepTopLeaf(arena, TREE_DX, 0, LOGS);
             for (int dx = -1; dx <= 1; dx++) {
                 for (int dz = -1; dz <= 1; dz++) {
                     for (int dy = 1; dy <= WALL_HEIGHT && (dx != 0 || dz != 0); dy++) {
@@ -2013,6 +2002,7 @@ final class GatherChecks {
         @Override
         void scene(Arena arena) {
             foot = plantTree(arena, TREE_DX, 0, LOGS);
+            keepTopLeaf(arena, TREE_DX, 0, LOGS);
             startCompanion(arena, OWNER_DX, 0);
             strangers = lay(arena, arena.at(TREE_DX - 1, 1, 0.0F), new ItemStack(Material.SPRUCE_LOG, STRANGERS_LOGS));
             strangers.setThrower(UUID.randomUUID());
