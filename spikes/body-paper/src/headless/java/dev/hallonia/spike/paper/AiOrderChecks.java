@@ -34,10 +34,13 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import net.kyori.adventure.text.Component;
@@ -96,6 +99,11 @@ final class AiOrderChecks {
     private static final String WILL_HARVEST_4_PLANTS = "Ranger will harvest 4 ripe plants within 16 blocks of you. They plant"
             + " each one again. /companion follow brings them back to you and sets the job aside until /companion resume.";
 
+    /** {@code server_busy} as {@code give_order} and {@code get_status} answer it (loop contract, section 3). */
+    private static final Map<String, Object> BUSY = Map.of("refused", "server_busy");
+    /** The tools whose work is handed to the main server thread within the 2-second limit (loop contract, section 6). */
+    private static final Set<String> MADE_AGAIN_WHEN_BUSY = Set.of("give_order", "get_status");
+
     private AiOrderChecks() {
     }
 
@@ -122,8 +130,57 @@ final class AiOrderChecks {
 
     // ---- the harness ----
 
-    /** One tool call over HTTP to the loop on this port, as an app sends it, and the JSON object the tool answered with. */
-    static Map<String, Object> callTool(int port, String tool, Map<String, ?> arguments) {
+    /**
+     * One tool call over HTTP to the loop on this port, as an app makes it, and the JSON object the tool answered with.
+     * Loop contract, section 6: a {@code give_order} or {@code get_status} answered {@code server_busy} applied nothing,
+     * and the same call may be made again. So such a call is made again once, after one turn of the main server thread
+     * ({@link #oneMainThreadTurn}), and each busy answer is counted in {@code busyAnswers} for the check's detail. A second
+     * {@code server_busy} fails the check, naming the tool and both answers. A {@code wait_for_event} is never made
+     * again: its {@code server_busy} is its timer's, not the hand-off's. Only ever from a thread of the check's own.
+     */
+    static Map<String, Object> callTool(int port, String tool, Map<String, ?> arguments, AtomicInteger busyAnswers) {
+        Map<String, Object> first = sentOnce(port, tool, arguments);
+        if (!MADE_AGAIN_WHEN_BUSY.contains(tool) || !BUSY.equals(first)) {
+            return first;
+        }
+        busyAnswers.incrementAndGet();
+        oneMainThreadTurn(tool, first);
+        Map<String, Object> again = sentOnce(port, tool, arguments);
+        if (BUSY.equals(again)) {
+            busyAnswers.incrementAndGet();
+            throw new IllegalStateException(tool + " answered " + first + ", and " + again + " when made again after one"
+                    + " turn of the main server thread");
+        }
+        return again;
+    }
+
+    /**
+     * One turn of the main server thread: a task that does nothing, handed to it and waited for, so the tick that held
+     * the busy hand-off has ended. Waited for at most {@link AiPlayCheck#MAIN_THREAD_LIMIT_SECONDS}, the checks' guard
+     * for one task on the main thread; past it the check fails, naming it.
+     */
+    private static void oneMainThreadTurn(String tool, Map<String, Object> busy) {
+        if (Bukkit.isPrimaryThread()) {
+            throw new IllegalStateException(tool + " answered " + busy + " on the main server thread, which cannot wait"
+                    + " for a turn of its own");
+        }
+        try {
+            Bukkit.getScheduler().callSyncMethod(JavaPlugin.getPlugin(SpikePlugin.class), () -> null)
+                    .get(AiPlayCheck.MAIN_THREAD_LIMIT_SECONDS, TimeUnit.SECONDS);
+        } catch (TimeoutException late) {
+            throw new IllegalStateException("no turn of the main server thread within "
+                    + AiPlayCheck.MAIN_THREAD_LIMIT_SECONDS + " seconds after " + tool + " answered " + busy, late);
+        } catch (InterruptedException stopping) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("stopped while waiting for a turn of the main server thread", stopping);
+        } catch (ExecutionException | CancellationException notRun) {
+            throw new IllegalStateException("the main server thread did not run its turn after " + tool + " answered "
+                    + busy, notRun);
+        }
+    }
+
+    /** One tool call over HTTP, sent once, and the JSON object the tool answered with. */
+    private static Map<String, Object> sentOnce(int port, String tool, Map<String, ?> arguments) {
         LoopHttp.Answer answer = LoopHttp.sendNow(port, LoopHttp.post(port, LoopHttp.toolCall(tool, arguments)));
         if (answer.status() != 200 || !(LoopHttp.JSON.parse(answer.body()) instanceof Map<?, ?> reply)
                 || !reply.containsKey("result")) {
@@ -247,6 +304,8 @@ final class AiOrderChecks {
         private static final long WAIT_OPEN_LIMIT_SECONDS = 15;
         final List<String> wrong = Collections.synchronizedList(new ArrayList<>());
         final List<String> seen = Collections.synchronizedList(new ArrayList<>());
+        /** The {@code server_busy} answers {@link #callTool} met for this check, told in its detail. */
+        final AtomicInteger busy = new AtomicInteger();
         /** Ends what the check made, on every exit; a set-up adds its own clean-ups. */
         final LoopChecks.CheckEnd ending = new LoopChecks.CheckEnd(this);
         private CompletableFuture<Throwable> script;
@@ -295,17 +354,25 @@ final class AiOrderChecks {
                 }
                 Throwable failed = script.join();
                 if (failed != null) {
-                    return Outcome.fail("the AI's side threw " + failed + "; wrong " + wrong + "; seen " + seen);
+                    return Outcome.fail("the AI's side threw " + failed + "; wrong " + wrong + "; seen " + seen + "; busy "
+                            + busy);
                 }
-                return wrong.isEmpty() ? Outcome.pass(String.join("; ", seen))
-                        : Outcome.fail("wrong: " + wrong + " / seen: " + String.join("; ", seen));
+                return wrong.isEmpty() ? Outcome.pass(String.join("; ", seenAndBusy()))
+                        : Outcome.fail("wrong: " + wrong + " / seen: " + String.join("; ", seenAndBusy()));
             });
         }
 
         @Override
         public Outcome onTimeout(Arena arena) {
             ending.end();
-            return Outcome.fail("timed out; wrong " + wrong + "; seen " + seen);
+            return Outcome.fail("timed out; wrong " + wrong + "; seen " + seen + "; busy " + busy);
+        }
+
+        /** What was seen, then how many {@code server_busy} answers the calls met: "busy 0" when none. */
+        private List<String> seenAndBusy() {
+            List<String> detail = new ArrayList<>(seen);
+            detail.add("busy " + busy);
+            return detail;
         }
 
         // ---- what the AI's side does ----
@@ -327,7 +394,7 @@ final class AiOrderChecks {
 
         /** One tool call over HTTP, as an app sends it, and the JSON object the tool answered with. */
         Map<String, Object> call(String tool, Map<String, ?> arguments) {
-            return callTool(own.port(), tool, arguments);
+            return callTool(own.port(), tool, arguments, busy);
         }
 
         CompletableFuture<Map<String, Object>> callInTheBackground(String tool) {
@@ -438,6 +505,8 @@ final class AiOrderChecks {
         private static final int KILL_AT = 10;
         private final List<String> wrong = new ArrayList<>();
         private final List<String> seen = new ArrayList<>();
+        /** The {@code server_busy} answers {@link #callTool} met for this check, told in its detail. */
+        private final AtomicInteger busy = new AtomicInteger();
         private final LoopChecks.CheckEnd ending = new LoopChecks.CheckEnd(this);
         private OwnLoop own;
         private TypedScene scene;
@@ -494,7 +563,7 @@ final class AiOrderChecks {
                 deadBody = companion.body();
                 deadBody.setHealth(0.0);
                 int port = own.port();
-                waiting = LoopHttp.inTheBackground(() -> callTool(port, "wait_for_event", Map.of()));
+                waiting = LoopHttp.inTheBackground(() -> callTool(port, "wait_for_event", Map.of(), busy));
                 return null;
             }
             if (aiHold == null) {
@@ -518,6 +587,7 @@ final class AiOrderChecks {
                 return tick - ordersTypedAt > 300 ? end(Outcome.fail("the gather did not run after the return; seen " + seen)) : null;
             }
             seen.add("the gather ran after the return and stopped with no tree in reach, by tick " + tick);
+            seen.add("busy " + busy);
             return end(wrong.isEmpty() ? Outcome.pass(String.join("; ", seen))
                     : Outcome.fail("wrong: " + wrong + " / " + String.join("; ", seen)));
         }
@@ -545,7 +615,7 @@ final class AiOrderChecks {
                     throw new IllegalStateException("the wait call answered " + answer + " to a request");
                 }
                 requestVersion = (Long) event.get("version");
-                return callTool(port, "give_order", Map.of("event_id", event.get("event_id"), "word", "hold"));
+                return callTool(port, "give_order", Map.of("event_id", event.get("event_id"), "word", "hold"), busy);
             });
             seen.add("dead at tick " + (KILL_AT + 1) + "; asked at tick " + tick);
             return null;
@@ -1207,10 +1277,11 @@ final class AiOrderChecks {
         void play() throws Exception {
             Map<String, Object> refused = answer("refused_more_than_one_companion", List.of(), List.of(), 0L);
             refused.remove("version");
-            expectEqual(refused, callTool(port(), "give_order", Map.of("event_id", "1-1", "word", "hold")), "give_order");
-            expectEqual(Map.of("refused", "more_than_one_companion"), callTool(port(), "get_status", Map.of()),
+            expectEqual(refused, callTool(port(), "give_order", Map.of("event_id", "1-1", "word", "hold"), busy),
+                    "give_order");
+            expectEqual(Map.of("refused", "more_than_one_companion"), callTool(port(), "get_status", Map.of(), busy),
                     "get_status");
-            expectEqual(Map.of("refused", "more_than_one_companion"), callTool(port(), "wait_for_event", Map.of()),
+            expectEqual(Map.of("refused", "more_than_one_companion"), callTool(port(), "wait_for_event", Map.of(), busy),
                     "wait_for_event");
             for (TypedScene player : List.of(first, second)) {
                 int from = heardCount(player);

@@ -20,6 +20,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import java.util.logging.Handler;
 import java.util.logging.LogRecord;
@@ -366,7 +368,10 @@ final class LoopChecks {
         private StandInCompanion standIn;
         private boolean raised;
         private CompletableFuture<LoopHttp.Answer> waitCall;
-        private CompletableFuture<LoopHttp.Answer> statusCall;
+        /** Through {@link AiOrderChecks#callTool}, which makes a call answered {@code server_busy} again once. */
+        private CompletableFuture<Map<String, Object>> statusCall;
+        /** The {@code server_busy} answers {@link AiOrderChecks#callTool} met for this check, told in its detail. */
+        private final AtomicInteger busy = new AtomicInteger();
         private String found = "";
 
         @Override
@@ -430,13 +435,15 @@ final class LoopChecks {
                 judgeEvent(waitCall.join());
                 // Contract, section 2: held is what the live body's hand holds, not the pack's slot. Put there directly.
                 standIn.companion().body().getEquipment().setItemInMainHand(new ItemStack(Material.BREAD));
-                statusCall = LoopHttp.send(port(), LoopHttp.post(port(), LoopHttp.toolCall("get_status")));
+                int port = port();
+                statusCall = LoopHttp.inTheBackground(() -> AiOrderChecks.callTool(port, "get_status", Map.of(), busy));
                 return null;
             }
             if (!statusCall.isDone()) {
                 return null;
             }
-            judgeStatus(statusCall.join());
+            judgeStatus();
+            found += "; busy " + busy;
             return wrong.isEmpty() ? Outcome.pass(found) : Outcome.fail("wrong: " + String.join("; ", wrong) + " / " + found);
         }
 
@@ -481,12 +488,15 @@ final class LoopChecks {
         }
 
         @SuppressWarnings("unchecked")
-        private void judgeStatus(LoopHttp.Answer answer) {
-            if (answer.status() != 200) {
-                wrong.add("get_status answered HTTP " + answer.status());
+        private void judgeStatus() {
+            Map<String, Object> tool;
+            try {
+                tool = statusCall.join();
+            } catch (CompletionException failed) {
+                // An answer other than HTTP 200, or server_busy twice: callTool's message names which.
+                wrong.add(String.valueOf(failed.getCause().getMessage()));
                 return;
             }
-            Map<String, Object> tool = LoopHttp.toolAnswer(answer);
             if (!(tool.get("snapshot") instanceof Map<?, ?> snapshot)) {
                 wrong.add("get_status gave no snapshot: " + tool);
                 return;

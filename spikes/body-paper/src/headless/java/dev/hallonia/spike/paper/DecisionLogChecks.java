@@ -15,6 +15,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -248,11 +249,14 @@ final class DecisionLogChecks {
      * the contract's (section 5): {@code companion_made}, {@code client_connected}, {@code attached}, {@code
      * event_made}, {@code event_sent}, {@code table_row} (row 1, the triage table's answer) and {@code order_received},
      * each with its tier and the fields judged here. The stand-in owner was put there by the check; the request is
-     * typed through the command a player types.
+     * typed through the command a player types. A {@code give_order} answered {@code server_busy} is made again by
+     * {@link AiOrderChecks#callTool} (contract, section 6), and each such answer leaves one {@code server_busy} line in
+     * its place, before {@code order_received}; those lines are expected, one for each busy answer, and nothing else.
      */
     private static final class RequestAnsweredByAnOrder extends AiOrderChecks.AiPlayCheck {
         private static final List<String> IN_ORDER = List.of("companion_made", "client_connected", "attached",
                 "event_made", "event_sent", "table_row", "order_received");
+        private static final String BUSY_LINE = "server_busy";
         private static final Map<String, Object> CLIENT = Map.of("name", "hallonia-check", "version", "1");
         private AiOrderChecks.TypedScene owner;
 
@@ -291,12 +295,21 @@ final class DecisionLogChecks {
             List<Map<String, Object>> mine =
                     every.stream().filter(line -> owner.key().equals(line.get("companion"))).toList();
             List<Object> kinds = mine.stream().map(line -> line.get("line")).toList();
-            expectEqual(IN_ORDER, kinds, "this companion's lines");
-            if (kinds.equals(IN_ORDER)) {
-                judge(mine, eventId, event);
+            List<String> expected = withBusyLines(busy.get());
+            expectEqual(expected, kinds, "this companion's lines");
+            if (kinds.equals(expected)) {
+                judge(mine.stream().filter(line -> !BUSY_LINE.equals(line.get("line"))).toList(), eventId, event);
             }
             seen.add(every.size() + " lines in " + dayFiles(folder).size()
                     + " day file(s), every one parsed; this companion's: " + kinds);
+        }
+
+        /** The contract's lines in order, with one {@code server_busy} line for each busy answer before the order's. */
+        private static List<String> withBusyLines(int busyAnswers) {
+            List<String> lines = new ArrayList<>(IN_ORDER.subList(0, IN_ORDER.size() - 1));
+            lines.addAll(Collections.nCopies(busyAnswers, BUSY_LINE));
+            lines.add(IN_ORDER.getLast());
+            return lines;
         }
 
         @SuppressWarnings("unchecked")
