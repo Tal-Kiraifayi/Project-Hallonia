@@ -839,7 +839,10 @@ The cases to check by hand, with steps, expected results and the result from eac
 | [Meal.java](src/main/java/dev/hallonia/spike/paper/Meal.java) | Eats from the pack when hungry, sooner when hurt, and feeds the companion's hunger |
 | [Sleep.java](src/main/java/dev/hallonia/spike/paper/Sleep.java) | Sleeps in an empty bed or beside its owner's bed while its owner sleeps |
 | [CubeMobTouch.java](src/main/java/dev/hallonia/spike/paper/CubeMobTouch.java) | Gives slimes and magma cubes their touch damage against a companion (finding 10) |
-| [DemoCompanion.java](src/main/java/dev/hallonia/spike/paper/DemoCompanion.java) | One companion: its orders, and the order of priorities in one tick |
+| [DemoCompanion.java](src/main/java/dev/hallonia/spike/paper/DemoCompanion.java) | One companion: its parts, its orders, and the order of priorities in one tick |
+| [BodyPresence.java](src/main/java/dev/hallonia/spike/paper/BodyPresence.java) | The companion's one body: making it, losing it with its area, letting it go, taking it out; the one answer to their presence |
+| [Appearance.java](src/main/java/dev/hallonia/spike/paper/Appearance.java), [Stance.java](src/main/java/dev/hallonia/spike/paper/Stance.java) | How the body looks (skin, pose, swing, dressing); follow or hold, and the walking that carries it out |
+| [CompanionVoice.java](src/main/java/dev/hallonia/spike/paper/CompanionVoice.java) | Who speaks and their owner's ear: the name and the one way a line reaches the owner |
 | [Fight.java](src/main/java/dev/hallonia/spike/paper/Fight.java), [HealthWatch.java](src/main/java/dev/hallonia/spike/paper/HealthWatch.java) | Picking the attacker, closing in, striking on a cooldown, the shield; and noticing health lost between ticks |
 | [Respawn.java](src/main/java/dev/hallonia/spike/paper/Respawn.java), [CompanionBody.java](src/main/java/dev/hallonia/spike/paper/CompanionBody.java) | Death, the delayed safe return, and building the body |
 | [CurrentErrand.java](src/main/java/dev/hallonia/spike/paper/CurrentErrand.java), [Posture.java](src/main/java/dev/hallonia/spike/paper/Posture.java) | The one errand in hand, and which pose the body shows |

@@ -216,9 +216,9 @@ final class AwayOrderChecks {
         /** The order and the work as they were when the floor was let go: hold, nothing in hand, nothing waiting. */
         void expectNothingChanged(String after) throws Exception {
             DemoCompanion companion = onMain(() -> owner.companion());
-            expectEqual(DemoCompanion.Order.HOLD, onMain(() -> companion.order()), "the order after " + after);
-            expect(!onMain(() -> companion.isOnErrand()), "an errand in hand after " + after);
-            expectEqual(0, onMain(() -> companion.waitingJobs()), "jobs waiting after " + after);
+            expectEqual(Stance.Order.HOLD, onMain(() -> companion.order()), "the order after " + after);
+            expect(!onMain(() -> companion.workload().hasErrand()), "an errand in hand after " + after);
+            expectEqual(0, onMain(() -> companion.workload().waitingJobs()), "jobs waiting after " + after);
         }
     }
 
@@ -433,8 +433,9 @@ final class AwayOrderChecks {
                 return owner.heardSince(from);
             });
             expectEqual(Collections.nCopies(4, WAITING), heard, "lines for follow, hold, gather wood, resume");
-            expectEqual(DemoCompanion.Order.FOLLOW, onMain(() -> owner.companion().order()), "the order after the typed words");
-            expect(!onMain(() -> owner.companion().isOnErrand()), "an errand in hand after the typed words");
+            expectEqual(Stance.Order.FOLLOW, onMain(() -> owner.companion().order()),
+                    "the order after the typed words");
+            expect(!onMain(() -> owner.companion().workload().hasErrand()), "an errand in hand after the typed words");
             expectEqual(1, onMain(() -> own.loop().loop().queued(owner.key()).size()), "requests queued after the typed words");
             Map<String, Object> kept = nextEvent();
             expectEqual(version, kept.get("version"), "the kept request's version");

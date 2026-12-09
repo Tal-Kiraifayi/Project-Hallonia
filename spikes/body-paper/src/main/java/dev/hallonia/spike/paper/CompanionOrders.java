@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.CompanionEvents;
+import dev.hallonia.spike.core.DeathLines;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.loop.Effect;
 import dev.hallonia.spike.core.loop.Escalation;
@@ -22,7 +23,7 @@ import java.util.function.Consumer;
  * <p>The order of what happens here is the contract's last three checks, then the word: its arguments
  * ({@code refused_bad_argument}), then whether the companion's body is away with an unloaded area
  * ({@code refused_unloaded}), then whether the companion has arrived ({@code refused_not_arrived}), then
- * {@link DemoCompanion#order}, {@link DemoCompanion#weigh} or {@link DemoCompanion#resume}, which weigh it against the
+ * {@link DemoCompanion#order}, {@link Workload#schedule} or {@link Workload#resume}, which weigh it against the
  * work in hand by the triage table. "Away" is asked before "not arrived", which is then only for a companion that has
  * not yet had a body, and the tick in which the body has gone but the companion's own tick has not yet seen it counts as
  * away (the Epic 0 design, decision 37; the loop contract, section 3, the row {@code refused_unloaded}; the owner,
@@ -49,13 +50,13 @@ final class CompanionOrders {
             }
 
             @Override
-            void unloaded(String name, Consumer<String> owner) {
-                owner.accept(DemoCompanion.tooFarAwayLine(name));
+            void unloaded(CompanionVoice voice) {
+                voice.tellOwner(DeathLines.tooFarAwayLine(voice.name()));
             }
 
             @Override
-            void notArrived(String name, Consumer<String> owner) {
-                owner.accept(Arrival.waitingLine(name));
+            void notArrived(CompanionVoice voice) {
+                voice.tellOwner(Arrival.waitingLine(voice.name()));
             }
 
             /**
@@ -74,11 +75,11 @@ final class CompanionOrders {
             }
 
             @Override
-            void unloaded(String name, Consumer<String> owner) {
+            void unloaded(CompanionVoice voice) {
             }
 
             @Override
-            void notArrived(String name, Consumer<String> owner) {
+            void notArrived(CompanionVoice voice) {
             }
 
             /** The AI's own word stays {@code refused_unknown_word} and raises nothing. */
@@ -94,10 +95,10 @@ final class CompanionOrders {
          * Typed, the owner hears the typed command's line for a companion who is away: {@code tooFarAway}, with the name
          * of the companion in hand.
          */
-        abstract void unloaded(String name, Consumer<String> owner);
+        abstract void unloaded(CompanionVoice voice);
 
         /** Typed, the owner hears the waiting line, with the name of the companion in hand. */
-        abstract void notArrived(String name, Consumer<String> owner);
+        abstract void notArrived(CompanionVoice voice);
 
         /** The triage table did not weigh the word. */
         abstract void cannotWeigh(OrderWord word, Escalate escalate);
@@ -127,18 +128,18 @@ final class CompanionOrders {
         }
         Presence presence = companion.presence();
         if (presence == Presence.AWAY) {
-            whenRefused.unloaded(companion.name(), companion::tellOwner);
+            whenRefused.unloaded(companion);
             return outcomeOnly(Outcome.REFUSED_UNLOADED);
         }
         if (presence == Presence.NOT_ARRIVED) {
-            whenRefused.notArrived(companion.name(), companion::tellOwner);
+            whenRefused.notArrived(companion);
             return outcomeOnly(Outcome.REFUSED_NOT_ARRIVED);
         }
         Optional<WorkOutcome> done = switch (word) {
-            case FOLLOW -> obeyed(companion.order(DemoCompanion.Order.FOLLOW));
-            case HOLD -> obeyed(companion.order(DemoCompanion.Order.HOLD));
+            case FOLLOW -> obeyed(companion.order(Stance.Order.FOLLOW));
+            case HOLD -> obeyed(companion.order(Stance.Order.HOLD));
             case GATHER -> gather(companion, order.get());
-            case RESUME -> Optional.of(companion.resume());
+            case RESUME -> Optional.of(companion.workload().resume());
             case NO_CHANGE -> Optional.of(WorkOutcome.of(Outcome.NO_CHANGE));
         };
         return done.map(weighed -> new OrderResult(weighed.outcome(), weighed.effects(), List.of()))
@@ -156,7 +157,7 @@ final class CompanionOrders {
      */
     private static Optional<WorkOutcome> gather(DemoCompanion companion, Order order) {
         Errand errand = order.kind() == Order.Kind.WOOD ? new GatherWood(order.count()) : new HarvestCrops(order.count());
-        Optional<WorkOutcome> weighed = companion.weigh(errand);
+        Optional<WorkOutcome> weighed = companion.workload().schedule(errand);
         if (weighed.isPresent() && weighed.get().carriedOut()) {
             companion.tellOwner(willGatherLine(companion.name(), order));
         }

@@ -45,9 +45,10 @@ final class CompanionSnapshot {
                 bodyInTheWorld ? body.getAttribute(Attribute.MAX_HEALTH).getValue() : null,
                 companion.hunger().foodLevel(),
                 hungerState(companion.hunger(), presence, body),
-                companion.order() == DemoCompanion.Order.HOLD ? Snapshot.Order.HOLD : Snapshot.Order.FOLLOW,
+                companion.order() == Stance.Order.HOLD ? Snapshot.Order.HOLD : Snapshot.Order.FOLLOW,
                 here ? walking(companion.steering()) : null,
-                companion.errandInHand().map(errand -> new Snapshot.Job(errand.name(), errand.doing(), errand.progress()))
+                companion.workload().inHand()
+                        .map(errand -> new Snapshot.Job(errand.name(), errand.doing(), errand.progress()))
                         .orElse(null),
                 waitingJobs(companion, owner),
                 pack(companion.pack().storage()),
@@ -83,7 +84,7 @@ final class CompanionSnapshot {
      * no {@code walking} at all.
      */
     private static Snapshot.Walking walking(FollowSteering steering) {
-        if (steering == null || !steering.isWalking() || !steering.isAfterItsLeader()) {
+        if (!steering.isWalking() || !steering.isAfterItsLeader()) {
             return null;
         }
         if (steering.hasNoWay()) {
@@ -101,7 +102,7 @@ final class CompanionSnapshot {
     /** A job waiting in another world than its owner's has no distance, as {@code owner.blocks_away} has none. */
     private static List<Snapshot.WaitingJob> waitingJobs(DemoCompanion companion, Owner owner) {
         Location ownerAt = owner.location();
-        return companion.waitingJobList().stream()
+        return companion.workload().waiting().stream()
                 .map(job -> new Snapshot.WaitingJob(job.errand().name(), distance(job.place(), ownerAt)))
                 .toList();
     }

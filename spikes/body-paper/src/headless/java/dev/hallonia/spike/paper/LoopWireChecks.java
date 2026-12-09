@@ -292,7 +292,7 @@ final class LoopWireChecks {
                 expect(companion.steering().isWalking(), "it was not walking to the spot, so this proves nothing");
                 expect(!read.containsKey("walking"), "walking " + read.get("walking") + " while it walked to work");
                 expect("bread".equals(read.get("held")), "held " + read.get("held") + " with bread in its hand");
-                companion.order(DemoCompanion.Order.FOLLOW);
+                companion.order(Stance.Order.FOLLOW);
             } else if (tick == OWNER_WALKS_OFF_AT) {
                 standIn.owner().moveTo(arena.at(ScriptedCompanionCheck.OWNER_DX - 12, 0, Arena.FACING_PLUS_X));
             } else if (tick == FOLLOWING_SNAPSHOT_AT) {

@@ -307,7 +307,7 @@ final class BodyCountChecks {
         Outcome observe(Arena arena, int tick, List<String> fresh) {
             floor.watch(tick);
             if (tick == HOLD_AT) {
-                companion.order(DemoCompanion.Order.HOLD);
+                companion.order(Stance.Order.HOLD);
             }
             if (tick == KILLED_AT) {
                 dead = body();
@@ -406,7 +406,7 @@ final class BodyCountChecks {
         @Override
         Outcome observe(Arena arena, int tick, List<String> fresh) {
             if (tick == HOLD_AT) {
-                companion.order(DemoCompanion.Order.HOLD);
+                companion.order(Stance.Order.HOLD);
             }
             if (tick == HURT_AT) {
                 body().setHealth(HURT_TO);
@@ -518,7 +518,7 @@ final class BodyCountChecks {
         Outcome observe(Arena arena, int tick, List<String> fresh) {
             floor.watch(tick);
             if (tick == HOLD_AT) {
-                companion.order(DemoCompanion.Order.HOLD);
+                companion.order(Stance.Order.HOLD);
             }
             if (tick == HURT_AT) {
                 body().setHealth(HURT_TO);
@@ -623,7 +623,7 @@ final class BodyCountChecks {
             floor = new FloorCount(area);
             place = area.place();
             away = arena.at(200, 0, 90.0F);
-            stranger = arena.track(DemoCompanion.bareBody(NAME, place.clone().add(0.0, 0.0, STRANGER_DZ),
+            stranger = arena.track(CompanionBody.spawn(NAME, place.clone().add(0.0, 0.0, STRANGER_DZ),
                     Skins.builtIn(Skins.DEFAULT_BUILT_IN)));
             startCompanion(place, NAME);
         }

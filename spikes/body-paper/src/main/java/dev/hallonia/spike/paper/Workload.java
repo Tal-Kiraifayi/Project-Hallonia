@@ -16,8 +16,9 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-import java.util.function.BiFunction;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * Everything a companion has been asked to do and has not done: the errand in hand, a new errand waiting for
@@ -63,24 +64,31 @@ import java.util.function.Consumer;
 final class Workload {
     private final CurrentErrand current;
     private final Backlog<WaitingJob> backlog = new Backlog<>();
-    /** The name of the companion whose work it is, which every line it tells carries. */
-    private final String name;
+    /** What the owner is told, with the name of the companion whose work it is, which every line carries. */
+    private final TriageLines lines;
     private final Owner owner;
     private final Consumer<String> say;
     private final Escalate escalate;
     private final CompanionEvents.Table table;
+    /** What the companion's current body works with; read once as each call begins, and never changed inside one. */
+    private final Supplier<Worker> currentWorker;
     /** A new errand that waits for the piece of work in hand to be finished. Only ever set with an errand in hand. */
     private Errand next;
     /** True after an errand ends, until a follow or hold order: waiting jobs are taken up as they come in range. */
     private boolean workingOffBacklog;
 
-    /** {@code table}: the core's own, {@link CompanionEvents#TABLE}, in play; another only in a check. */
-    Workload(String name, Owner owner, Consumer<String> say, Escalate escalate, CompanionEvents.Table table) {
-        this.name = name;
+    /**
+     * {@code table}: the core's own, {@link CompanionEvents#TABLE}, in play; another only in a check.
+     * {@code currentWorker}: what the companion's current body works with, which changes only when a new body is made.
+     */
+    Workload(TriageLines lines, Owner owner, Consumer<String> say, Escalate escalate, CompanionEvents.Table table,
+             Supplier<Worker> currentWorker) {
+        this.lines = lines;
         this.owner = owner;
         this.say = say;
         this.escalate = escalate;
         this.table = table;
+        this.currentWorker = currentWorker;
         this.current = new CurrentErrand(say);
     }
 
@@ -108,13 +116,14 @@ final class Workload {
      * says who is told what ({@link CompanionOrders}); otherwise what it did to the work in hand, the job first, then the
      * errand that waited for it (loop contract, section 3).
      */
-    Optional<List<Effect>> obey(String orderWord, Worker worker) {
+    Optional<List<Effect>> obey(String orderWord) {
+        Worker worker = currentWorker.get();
         Decision decision = triage(orderWord);
         switch (decision) {
             case OBEY_NOW, OBEY_NOW_SHELVING_JOB -> {
                 List<Effect> effects = new ArrayList<>();
                 if (hasErrand()) {
-                    effects.add(setAsideOrStop(worker, TriageLines::setAsideForAnOrder));
+                    effects.add(setAsideOrStop(worker, lines::setAsideForAnOrder));
                 }
                 setAsideNext(worker).ifPresent(effects::add);
                 workingOffBacklog = false;
@@ -131,7 +140,8 @@ final class Workload {
      * refused, the backlog having no room for what would be set aside. Empty if the triage table did not weigh it, the
      * owner told nothing here: whoever gave the order says who is told what.
      */
-    Optional<WorkOutcome> schedule(Errand errand, Worker worker) {
+    Optional<WorkOutcome> schedule(Errand errand) {
+        Worker worker = currentWorker.get();
         JobInHand job = current.jobInHand();
         Decision decision = triage(errand.orderWord());
         if (decision != Decision.START_NOW && decision != Decision.START_NOW_SHELVING_JOB
@@ -140,7 +150,7 @@ final class Workload {
         }
         int toSetAside = (job == JobInHand.NONE ? 0 : 1) + (next == null ? 0 : 1);
         if (!backlog.hasRoomFor(toSetAside)) {
-            owner.tell(TriageLines.backlogFull(name));
+            owner.tell(lines.backlogFull());
             return Optional.of(WorkOutcome.of(Outcome.REFUSED_BACKLOG_FULL));
         }
         List<Effect> effects = new ArrayList<>();
@@ -148,11 +158,11 @@ final class Workload {
         switch (decision) {
             case FINISH_UNIT_THEN_START -> {
                 next = errand;
-                owner.tell(TriageLines.finishUnitFirst(name, current.inHand().orElseThrow().partDone().orElseThrow(), errand));
+                owner.tell(lines.finishUnitFirst(current.inHand().orElseThrow().partDone().orElseThrow(), errand));
                 return Optional.of(new WorkOutcome(Outcome.STARTS_AFTER_UNIT, effects));
             }
             case START_NOW_SHELVING_JOB -> {
-                effects.add(setAsideOrStop(worker, TriageLines::setAsideForAnErrand));
+                effects.add(setAsideOrStop(worker, lines::setAsideForAnErrand));
                 current.start(errand, worker);
             }
             default -> current.start(errand, worker);
@@ -161,7 +171,8 @@ final class Workload {
     }
 
     /** One tick of work on the errand in hand. Call only with one in hand. */
-    void work(Worker worker) {
+    void work() {
+        Worker worker = currentWorker.get();
         if (WorkArea.ownerIsFar(worker) && jobSetAsideForOwnerFar(worker)) {
             return;
         }
@@ -170,7 +181,7 @@ final class Workload {
             errandEnded(worker, ended.get());
         } else if (next != null && current.jobInHand() != JobInHand.MID_UNIT) {
             // The unit is finished: the triage table's FINISH_UNIT_THEN_START (E-06 row 1) is carried out to its end.
-            setAsideOrStop(worker, TriageLines::setAsideForAnErrand);
+            setAsideOrStop(worker, lines::setAsideForAnErrand);
             startNext(worker);
         }
     }
@@ -187,28 +198,30 @@ final class Workload {
      * With no errand in hand: takes up the oldest waiting job near the owner, if it is working off its backlog. This
      * carries out E-06 rows 5 and 5a over the ticks after an errand ended, as the owner comes near each waiting job.
      */
-    void idle(Worker worker) {
+    void idle() {
+        Worker worker = currentWorker.get();
         if (workingOffBacklog) {
             takeUpWaiting(worker, false);
         }
     }
 
-    void pause(Worker worker) {
-        current.pause(worker);
+    void pause() {
+        current.pause(currentWorker.get());
     }
 
     /**
      * {@code /companion resume}: back to the waiting jobs, the oldest near the owner first. Each job too far away that is
      * named beside the one taken up is one {@code told_out_of_range}; with none taken up, those lines are the outcome's own.
      */
-    WorkOutcome resume(Worker worker) {
+    WorkOutcome resume() {
+        Worker worker = currentWorker.get();
         if (backlog.isEmpty()) {
-            owner.tell(TriageLines.nothingWaits(name));
+            owner.tell(lines.nothingWaits());
             return WorkOutcome.of(Outcome.NOTHING_WAITING);
         }
         workingOffBacklog = true;
         if (hasErrand()) {
-            owner.tell(TriageLines.busyWith(name, current.inHand().orElseThrow()));
+            owner.tell(lines.busyWith(current.inHand().orElseThrow()));
             return WorkOutcome.of(Outcome.BUSY);
         }
         TakenUp taken = takeUpWaiting(worker, true);
@@ -222,14 +235,14 @@ final class Workload {
     void tellBacklog() {
         Optional<Errand.PartDone> unit = current.inHand().flatMap(Errand::partDone);
         if (backlog.isEmpty() && next == null) {
-            owner.tell(TriageLines.nothingWaits(name));
+            owner.tell(lines.nothingWaits());
             return;
         }
         if (!backlog.isEmpty()) {
-            TriageLines.backlog(name, backlog.waiting()).forEach(owner::tell);
+            lines.backlog(backlog.waiting()).forEach(owner::tell);
         }
         if (next != null && unit.isPresent()) {
-            owner.tell(TriageLines.nextAfterUnit(name, next, unit.get()));
+            owner.tell(lines.nextAfterUnit(next, unit.get()));
         }
     }
 
@@ -237,17 +250,17 @@ final class Workload {
     boolean drop() {
         List<WaitingJob> forgotten = backlog.clear();
         if (forgotten.isEmpty()) {
-            owner.tell(TriageLines.nothingWaits(name));
+            owner.tell(lines.nothingWaits());
             return false;
         }
         say.accept("backlog dropped: " + forgotten.size() + " waiting");
-        owner.tell(TriageLines.dropped(name, forgotten));
+        owner.tell(lines.dropped(forgotten));
         return true;
     }
 
     /** The companion is made fresh, its owner leaves, or it dies: the errand in hand ends early and nothing waits. */
-    void forgetAll(Worker worker) {
-        current.endEarly(worker);
+    void forgetAll() {
+        current.endEarly(currentWorker.get());
         next = null;
         workingOffBacklog = false;
         List<WaitingJob> forgotten = backlog.clear();
@@ -288,7 +301,7 @@ final class Workload {
         CompanionEvents.Decision decision = ask(Event.OWNER_FAR);
         return switch (decision) {
             case SET_JOB_ASIDE -> {
-                setAsideOrStop(worker, TriageLines::setAsideOwnerFar);
+                setAsideOrStop(worker, lines::setAsideOwnerFar);
                 setAsideNext(worker);
                 workingOffBacklog = false;
                 yield true;
@@ -359,7 +372,7 @@ final class Workload {
         int told = 0;
         for (WaitingJob job : backlog.waiting()) {
             if (!job.isNear(owner) && (asked || !job.ownerToldWhereItWaits())) {
-                owner.tell(TriageLines.waitsOutOfRange(name, job, owner.location()));
+                owner.tell(lines.waitsOutOfRange(job, owner.location()));
                 job.noteOwnerToldWhereItWaits();
                 told++;
             }
@@ -367,7 +380,7 @@ final class Workload {
         Optional<WaitingJob> taken = backlog.takeOldest(job -> job.isNear(owner));
         taken.ifPresent(job -> {
             current.takeUp(job.errand(), worker);
-            owner.tell(TriageLines.backTo(name, job.errand()));
+            owner.tell(lines.backTo(job.errand()));
         });
         if (backlog.isEmpty()) {
             workingOffBacklog = false;
@@ -379,15 +392,15 @@ final class Workload {
      * The job in hand goes on the backlog, and the owner hears how. With the backlog full it ends early instead,
      * as every errand did before triage, and the owner hears what is left unfinished. Returns which of the two it was.
      */
-    private Effect setAsideOrStop(Worker worker, BiFunction<String, Errand, String> tellingHow) {
+    private Effect setAsideOrStop(Worker worker, Function<Errand, String> tellingHow) {
         if (!backlog.hasRoomFor(1)) {
-            owner.tell(TriageLines.stoppedForGood(name, current.inHand().orElseThrow()));
+            owner.tell(lines.stoppedForGood(current.inHand().orElseThrow()));
             current.endEarly(worker);
             return Effect.JOB_STOPPED;
         }
         Errand aside = current.setAside(worker);
         backlog.add(new WaitingJob(aside, worker.body().getLocation()));
-        owner.tell(tellingHow.apply(name, aside));
+        owner.tell(tellingHow.apply(aside));
         return Effect.JOB_SET_ASIDE;
     }
 
@@ -403,11 +416,11 @@ final class Workload {
         next = null;
         if (backlog.add(new WaitingJob(waiting, worker.body().getLocation()))) {
             say.accept("errand shelved: " + waiting.name());
-            owner.tell(TriageLines.setAsideForAnErrand(name, waiting));
+            owner.tell(lines.setAsideForAnErrand(waiting));
             return Optional.of(Effect.WAITING_ERRAND_SET_ASIDE);
         }
         say.accept("errand dropped: " + waiting.name());
-        owner.tell(TriageLines.backlogFull(name));
+        owner.tell(lines.backlogFull());
         return Optional.of(Effect.WAITING_ERRAND_DROPPED);
     }
 }

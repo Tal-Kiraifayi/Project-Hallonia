@@ -184,7 +184,7 @@ final class TriageChecks {
         void watch(Arena arena, int tick, List<String> fresh) {
             if (followAt < 0 && !breakTicks(fresh, "oak_log").isEmpty()) {
                 followAt = tick;
-                companion.order(DemoCompanion.Order.FOLLOW);
+                companion.order(Stance.Order.FOLLOW);
                 return;
             }
             if (followAt < 0) {
@@ -195,9 +195,9 @@ final class TriageChecks {
             } else if (tick == followAt + WAIT) {
                 fromOwnerBeforeResume = FollowSteering.horizontalDistance(body().getLocation(), owner.location());
                 handBeforeResume = inHand();
-                waitingBeforeResume = companion.waitingJobs();
-                busyBeforeResume = companion.isOnErrand();
-                companion.resume();
+                waitingBeforeResume = companion.workload().waitingJobs();
+                busyBeforeResume = companion.workload().hasErrand();
+                companion.workload().resume();
             }
         }
 
@@ -381,15 +381,15 @@ final class TriageChecks {
                 for (int number = 1; number <= 10; number++) {
                     taken.add(companion.start(new Chore(number)));
                 }
-                waitingAfterOrders = companion.waitingJobs();
+                waitingAfterOrders = companion.workload().waitingJobs();
                 toldAfterOrders = owner.told().getLast();
-                busyAfterOrders = companion.isOnErrand();
+                busyAfterOrders = companion.workload().hasErrand();
             }
             if (tick == FOLLOW_AT) {
-                companion.order(DemoCompanion.Order.FOLLOW);
+                companion.order(Stance.Order.FOLLOW);
             }
             if (tick == LIST_AT) {
-                companion.tellBacklog();
+                companion.workload().tellBacklog();
             }
             if (tick < VERDICT_AT) {
                 return null;
@@ -405,13 +405,14 @@ final class TriageChecks {
             }
             String detail = Checks.fmt("taken: %s; after the orders %d waiting, on an errand %b, last told: %s; at the end"
                             + " %d waiting, on an errand %b, order %s; owner told: %s; log: %s",
-                    taken, waitingAfterOrders, busyAfterOrders, toldAfterOrders, companion.waitingJobs(),
-                    companion.isOnErrand(), companion.order(), told, log());
+                    taken, waitingAfterOrders, busyAfterOrders, toldAfterOrders, companion.workload().waitingJobs(),
+                    companion.workload().hasErrand(), companion.order(), told, log());
             return verdict(taken.subList(0, 9).stream().allMatch(Boolean::booleanValue) && !taken.get(9)
                     && waitingAfterOrders == 8 && busyAfterOrders && toldAfterOrders.equals(refused)
                     && timesSaid("errand started: chore 10") == 0 && timesSaid("errand ended early: chore 9") == 1
-                    && told.contains(stopped) && companion.waitingJobs() == 8 && !companion.isOnErrand()
-                    && companion.order() == DemoCompanion.Order.FOLLOW && listedInOrder, detail);
+                    && told.contains(stopped) && companion.workload().waitingJobs() == 8
+                    && !companion.workload().hasErrand()
+                    && companion.order() == Stance.Order.FOLLOW && listedInOrder, detail);
         }
     }
 
@@ -460,17 +461,17 @@ final class TriageChecks {
             }
             if (followAt < 0 && fresh.stream().anyMatch(line -> line.startsWith("broke oak_log"))) {
                 followAt = tick;
-                companion.order(DemoCompanion.Order.FOLLOW);
+                companion.order(Stance.Order.FOLLOW);
             }
             if (followAt < 0) {
                 return null;
             }
             if (tick == followAt + AFTER_FOLLOW) {
                 standingAtDrop = GatherChecks.GatherCheck.logsStanding(foot, LOGS);
-                companion.dropBacklog();
-                waitingAfterDrop = companion.waitingJobs();
-                companion.resume();
-                companion.tellBacklog();
+                companion.workload().drop();
+                waitingAfterDrop = companion.workload().waitingJobs();
+                companion.workload().resume();
+                companion.workload().tellBacklog();
             }
             if (tick < followAt + VERDICT_AFTER) {
                 return null;
@@ -486,7 +487,7 @@ final class TriageChecks {
             GatherChecks.GatherCheck.removeItems(arena);
             return verdict(standingAtDrop == LOGS - 1 && GatherChecks.GatherCheck.logsStanding(foot, LOGS) == LOGS - 1
                     && waitingAfterDrop == 0 && timesSaid("backlog dropped: 1 waiting") == 1
-                    && timesSaid("errand taken up again") == 0 && !companion.isOnErrand()
+                    && timesSaid("errand taken up again") == 0 && !companion.workload().hasErrand()
                     && told.equals(List.of(setAsideMidTree(foot), dropped, nothingWaits, nothingWaits)),
                     detail);
         }
@@ -566,7 +567,7 @@ final class TriageChecks {
             }
             if (tick == leftAt + RESUME_AFTER) {
                 takenUpBeforeResume = timesSaid("errand taken up again");
-                companion.resume();
+                companion.workload().resume();
             }
         }
 
@@ -633,16 +634,16 @@ final class TriageChecks {
                 }
             }
             if (waitingWhenStarted < 0 && fresh.stream().anyMatch(line -> line.startsWith("errand started: gather"))) {
-                waitingWhenStarted = companion.waitingJobs();
+                waitingWhenStarted = companion.workload().waitingJobs();
             }
             if (leftAt < 0 && fresh.stream().anyMatch(line -> line.startsWith(breakLine()))) {
                 leftAt = tick;
-                midUnitWhenLeft = companion.errandInHand().flatMap(Errand::partDone).isPresent();
+                midUnitWhenLeft = companion.workload().inHand().flatMap(Errand::partDone).isPresent();
                 owner.moveTo(ownerWalksTo(arena));
             }
             if (stoppedAt < 0 && fresh.stream().anyMatch(line -> line.startsWith(stopWord()))) {
                 stoppedAt = tick;
-                waitingAtStop = companion.waitingJobs();
+                waitingAtStop = companion.workload().waitingJobs();
                 fromOwnerAtStop = FollowSteering.horizontalDistance(body().getLocation(), owner.location());
             }
         }
@@ -893,12 +894,12 @@ final class TriageChecks {
                 companion.start(new GatherWood(LOGS));
             }
             if (waitingWhenWoodStarted < 0 && fresh.contains("errand started: gather wood")) {
-                waitingWhenWoodStarted = companion.waitingJobs();
+                waitingWhenWoodStarted = companion.workload().waitingJobs();
             }
             if (leftAt < 0 && fresh.stream().anyMatch(line -> line.startsWith("broke oak_log"))) {
                 leftAt = tick;
-                midUnitWhenOrdered = companion.errandInHand().flatMap(Errand::partDone).isPresent();
-                waitingWhenOrdered = companion.waitingJobs();
+                midUnitWhenOrdered = companion.workload().inHand().flatMap(Errand::partDone).isPresent();
+                waitingWhenOrdered = companion.workload().waitingJobs();
                 nextTaken = companion.start(new Chore(NEXT));
                 owner.moveTo(arena.at(OWNER_LEAVES_TO_DX, 0, Arena.FACING_PLUS_X));
                 return null;
@@ -919,7 +920,7 @@ final class TriageChecks {
             String full = "Ranger already has 8 jobs waiting, so they will not take on another."
                     + " /companion backlog lists them, /companion drop forgets them.";
             List<String> told = owner.told();
-            List<WaitingJob> waiting = companion.waitingJobList();
+            List<WaitingJob> waiting = companion.workload().waiting();
             double fromOwner = FollowSteering.horizontalDistance(body().getLocation(), owner.location());
             int standing = GatherChecks.GatherCheck.logsStanding(foot, LOGS);
             String detail = Checks.fmt("chores taken: %s; %d waiting when wood started; at the first log (tick %d) mid-unit %b,"
@@ -927,13 +928,13 @@ final class TriageChecks {
                             + " waiting, the last %s, on an errand %b; oak %d of %d standing; owner told: %s; log: %s",
                     choresTaken, waitingWhenWoodStarted, leftAt, midUnitWhenOrdered, waitingWhenOrdered, nextTaken, setAsideAt,
                     fromOwner, waiting.size(), waiting.isEmpty() ? "none" : waiting.getLast().errand().name(),
-                    companion.isOnErrand(), standing, LOGS, told, log());
+                    companion.workload().hasErrand(), standing, LOGS, told, log());
             boolean staged = choresTaken.size() == WAITING_BEFORE && choresTaken.stream().allMatch(Boolean::booleanValue)
                     && waitingWhenWoodStarted == WAITING_BEFORE && midUnitWhenOrdered
                     && waitingWhenOrdered == WAITING_BEFORE && nextTaken;
             boolean woodEighth = setAsideAt == leftAt + 1 && fromOwner > WorkArea.LEASH
                     && waiting.size() == Backlog.MOST_WAITING && waiting.getLast().errand().name().equals("gather wood")
-                    && !companion.isOnErrand() && standing == LOGS - 1;
+                    && !companion.workload().hasErrand() && standing == LOGS - 1;
             boolean nextDropped = timesSaid("errand dropped: chore " + NEXT) == 1 && timesSaid("errand started: chore " + NEXT) == 0
                     && timesSaid("errand shelved: chore " + NEXT) == 0;
             boolean toldInOrder = told.size() == WAITING_BEFORE + 3 && told.get(WAITING_BEFORE).equals(finishFirst)
@@ -1002,7 +1003,7 @@ final class TriageChecks {
         void watch(Arena arena, int tick, List<String> fresh) {
             if (followAt < 0 && !breakTicks(fresh, "oak_log").isEmpty()) {
                 followAt = tick;
-                companion.order(DemoCompanion.Order.FOLLOW);
+                companion.order(Stance.Order.FOLLOW);
                 owner.moveTo(arena.at(OWNER_WALKS_TO_DX, 0, Arena.FACING_PLUS_X));
                 return;
             }

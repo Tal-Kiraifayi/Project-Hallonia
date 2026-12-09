@@ -591,7 +591,7 @@ final class DemoChecks {
         @Override
         Outcome observe(Arena arena, int tick, List<String> fresh) {
             if (tick == HOLD_AT) {
-                companion.order(DemoCompanion.Order.HOLD);
+                companion.order(Stance.Order.HOLD);
                 post = body().getLocation();
             }
             if (tick == OWNER_TO_BED_AT) {
@@ -1197,7 +1197,7 @@ final class DemoChecks {
         private void judge(Arena arena) {
             expect(companion != old, "fresh kept the old companion");
             expect(!oldBody.isValid(), "the old body is still in the world");
-            expect(!old.isOnErrand() && !companion.isOnErrand(), "an errand is still running");
+            expect(!old.workload().hasErrand() && !companion.workload().hasErrand(), "an errand is still running");
             int ended = logged.indexOf("errand ended early: chores");
             int fresh = logged.indexOf("made fresh");
             expect(ended >= 0 && fresh > ended, "the log did not say the errand ended and then made fresh: " + logged);
@@ -1214,7 +1214,7 @@ final class DemoChecks {
             expect(companion.hunger().foodLevel() == HungerRules.MAX_FOOD
                     && companion.hunger().saturation() == HungerRules.START_SATURATION && companion.hunger().exhaustion() == 0.0F,
                     "hunger is " + companion.hunger().foodLevel() + " and " + companion.hunger().saturation());
-            expect(companion.order() == DemoCompanion.Order.FOLLOW, "the order is " + companion.order());
+            expect(companion.order() == Stance.Order.FOLLOW, "the order is " + companion.order());
             expect(distanceToOwner() <= 2.5 && companion.body().getY() == arena.at(0, 0, 0.0F).getY(),
                     "it is not on the ground beside its owner");
             expect(lastHeard().equals("Ranger is as new: their starting kit, 8 bread and nothing else. What was in their pack is gone."),
@@ -1625,19 +1625,19 @@ final class DemoChecks {
                 companion.start(first);
             }
             if (tick == SECOND_AT - 1) {
-                busyBetween = companion.isOnErrand();
+                busyBetween = companion.workload().hasErrand();
             }
             if (tick == SECOND_AT) {
                 companion.start(second);
             }
             if (tick == ORDER_AT) {
-                companion.order(DemoCompanion.Order.FOLLOW);
+                companion.order(Stance.Order.FOLLOW);
             }
             if (tick == RESUME_AT) {
-                busyWhileSetAside = companion.isOnErrand();
-                waitingWhileSetAside = companion.waitingJobs();
+                busyWhileSetAside = companion.workload().hasErrand();
+                waitingWhileSetAside = companion.workload().waitingJobs();
                 workedWhileSetAside = second.worked;
-                companion.resume();
+                companion.workload().resume();
             }
             if (tick < VERDICT_AT) {
                 return null;
@@ -1646,14 +1646,15 @@ final class DemoChecks {
                             + " sent back, paused %d, %d in all; while set aside: on an errand %b, %d waiting; on an errand at"
                             + " the end: %b, %d waiting; owner told: %s; log: %s",
                     first.worked, first.paused, workedWhileSetAside, second.paused, second.worked, busyWhileSetAside,
-                    waitingWhileSetAside, companion.isOnErrand(), companion.waitingJobs(), owner.told(), log());
+                    waitingWhileSetAside, companion.workload().hasErrand(), companion.workload().waitingJobs(),
+                    owner.told(), log());
             boolean firstRanOut = first.worked == WORK_TICKS && first.paused == 0 && !busyBetween;
             boolean secondSetAside = workedWhileSetAside == ORDER_AT - SECOND_AT && second.paused == 1
                     && timesSaid("errand shelved: count") == 1 && !busyWhileSetAside && waitingWhileSetAside == 1;
             boolean secondTakenUp = second.worked == WORK_TICKS && timesSaid("errand taken up again: count") == 1;
             return verdict(firstRanOut && secondSetAside && secondTakenUp && timesSaid("errand started: count") == 2
                     && timesSaid("errand finished: count") == 2 && timesSaid("errand ended early") == 0
-                    && !companion.isOnErrand() && companion.waitingJobs() == 0, detail);
+                    && !companion.workload().hasErrand() && companion.workload().waitingJobs() == 0, detail);
         }
     }
 }
