@@ -121,8 +121,8 @@ public final class DecisionLines {
 
     /**
      * {@code give_order} answered, whatever the outcome. {@code event_id}, {@code word}, {@code kind} and {@code count}
-     * as the AI gave them, {@code null} where it gave none; {@code model} as given, cut at 64 characters, or {@code
-     * unknown} (contract, section 5, "Provider and model").
+     * as the AI gave them, text cut at 64 characters, {@code null} where it gave none; {@code model} as given, cut at
+     * 64 characters, or {@code unknown} (contract, section 5, "Provider and model").
      *
      * @param version the companion's version after the order; {@code null} when no one companion was selected, as the
      *     answer leaves it out (contract, section 1)
@@ -130,10 +130,10 @@ public final class DecisionLines {
     public static LogLine orderReceived(Instant t, String companion, GiveOrderCall call, Outcome outcome,
                                         List<Effect> effects, Long version) {
         Map<String, Object> fields = new LinkedHashMap<>();
-        fields.put("event_id", call.eventId());
-        fields.put("word", call.givenWord());
-        fields.put("kind", call.arguments().get(Order.KIND));
-        fields.put("count", call.arguments().get(Order.COUNT));
+        fields.put("event_id", sent(call.eventId()));
+        fields.put("word", sent(call.givenWord()));
+        fields.put("kind", sent(call.arguments().get(Order.KIND)));
+        fields.put("count", sent(call.arguments().get(Order.COUNT)));
         fields.put("outcome", outcome.wire());
         fields.put("effects", effects.stream().map(Effect::wire).toList());
         fields.put("version", version);
@@ -147,8 +147,8 @@ public final class DecisionLines {
     public static LogLine giveOrderBusy(Instant t, String companion, GiveOrderCall call) {
         Map<String, Object> fields = new LinkedHashMap<>();
         fields.put("tool", Tool.GIVE_ORDER);
-        fields.put("event_id", call.eventId());
-        fields.put("word", call.givenWord());
+        fields.put("event_id", sent(call.eventId()));
+        fields.put("word", sent(call.givenWord()));
         return new LogLine(t, LogLine.Kind.SERVER_BUSY, companion, LogLine.Tier.GAME, fields);
     }
 
@@ -183,6 +183,14 @@ public final class DecisionLines {
         fields.put("row", row.row());
         fields.put("decision", row.decision());
         return new LogLine(t, LogLine.Kind.TABLE_ROW, companion, LogLine.Tier.TABLE, fields);
+    }
+
+    /**
+     * Text the AI or the app sent, cut at 64 characters as {@code model} is (contract, section 5, "As built"); a value
+     * that is not text, a number among them, as it was sent.
+     */
+    private static Object sent(Object value) {
+        return value instanceof String text ? TextCut.person(text, TextCut.NAME) : value;
     }
 
     private static LogLine line(Instant t, LogLine.Kind kind, String companion, LogLine.Tier tier, String name,

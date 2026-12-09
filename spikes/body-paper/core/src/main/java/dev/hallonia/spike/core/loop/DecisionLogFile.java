@@ -1,9 +1,5 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.core.loop;
 
-import dev.hallonia.spike.core.loop.JsonWriter;
-import dev.hallonia.spike.core.loop.LogKeeping;
-import dev.hallonia.spike.core.loop.LogLine;
-import dev.hallonia.spike.core.loop.LoopLines;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
@@ -14,53 +10,69 @@ import java.nio.file.StandardOpenOption;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
 /**
  * The decision log's day files (loop contract, section 5; the Epic 0 design, S0.2.5): each line the core made, turned
- * into one JSON line by the code that writes the tools' answers, so a snapshot in the log has the form the AI was
- * given, and appended to {@code decision-log/<yyyy-mm-dd>.jsonl} for the UTC day of its {@code t}. One writer for a
- * folder, however many loops a server starts (the checks start several); a line is whole in the file or absent, and is
- * in the file when this returns. The folder is made with the first line, so a server where no line is made has none.
- *
- * @platform.paper ai-loop-decision-log: The day files are in the plugin's data folder (JavaPlugin#getDataFolder), in
- *     the server folder the repository ignores. Each line is one FileChannel write in append mode, with no buffer
- *     between it and the file; a write that fails part way is cut back to the file's length before it. Tested headless
- *     (decision_log_request_answered_by_an_order, decision_log_loop_off_makes_no_folder).
+ * into one JSON line by the writer that writes the tools' answers, so a snapshot in the log has the form the AI was
+ * given, and appended to {@code decision-log/<yyyy-mm-dd>.jsonl} for the UTC day of its {@code t}. One writer for each
+ * loop; a line is whole in the file or absent, and is in the file when this returns. The folder is made with the first
+ * line, so a server where no line is made has none. Only {@code java.nio} and the core's JSON writer: the game passes
+ * in the folder its plugin keeps data in.
  */
-final class DecisionLogFile {
-    private static final Map<Path, DecisionLogFile> BY_FOLDER = new ConcurrentHashMap<>();
+public final class DecisionLogFile {
+    /** Opens a day's file for appending; a test may stand in its own. */
+    @FunctionalInterface
+    interface Opener {
+        FileChannel open(Path file) throws IOException;
+    }
+
+    /** Lists the folder's entries; a test may stand in its own. */
+    @FunctionalInterface
+    interface Lister {
+        Stream<Path> list(Path folder) throws IOException;
+    }
+
+    private static final byte NEW_LINE = '\n';
 
     private final Path folder;
     private final JsonWriter json;
     private final Consumer<String> warn;
+    private final Opener opener;
+    private final Lister lister;
     private FileChannel open;
     private String openName;
+    private boolean stopped;
+    private boolean warnedSinceLastWrite;
 
-    private DecisionLogFile(Path folder, JsonWriter json, Consumer<String> warn) {
+    DecisionLogFile(Path folder, JsonWriter json, Consumer<String> warn, Opener opener, Lister lister) {
         this.folder = folder;
         this.json = json;
         this.warn = warn;
+        this.opener = opener;
+        this.lister = lister;
     }
 
-    /** The one writer for the decision log in this data folder. */
-    static DecisionLogFile in(Path dataFolder, JsonWriter json, Consumer<String> warn) {
-        return BY_FOLDER.computeIfAbsent(dataFolder.resolve(LogKeeping.FOLDER).toAbsolutePath().normalize(),
-                folder -> new DecisionLogFile(folder, json, warn));
+    /**
+     * The writer for the decision log in this data folder, with its own warnings. Each loop has its own: nothing is
+     * kept between loops.
+     */
+    public static DecisionLogFile in(Path dataFolder, JsonWriter json, Consumer<String> warn) {
+        return new DecisionLogFile(dataFolder.resolve(LogKeeping.FOLDER).toAbsolutePath().normalize(), json, warn,
+                file -> FileChannel.open(file, StandardOpenOption.CREATE, StandardOpenOption.APPEND), Files::list);
     }
 
-    Path folder() {
+    public Path folder() {
         return folder;
     }
 
     /**
-     * Appends the line to its day's file. A line that cannot be written whole is not in the file, and a warning says
-     * so.
+     * Appends the line to its day's file. A line that cannot be written whole is not in the file: the file is cut back
+     * to its length before it. The first such line since the last one written warns, once; the next line tries again.
+     * After {@link #close}, a late line is still written, and its file let go at once.
      */
-    synchronized void append(LogLine line) {
+    public synchronized void append(LogLine line) {
         String name = LogKeeping.fileName(line.t());
         try {
             byte[] bytes = (json.write(line.toMap()) + "\n").getBytes(StandardCharsets.UTF_8);
@@ -71,47 +83,67 @@ final class DecisionLogFile {
                 while (buffer.hasRemaining()) {
                     channel.write(buffer);
                 }
-            } catch (IOException partly) {
+            } catch (IOException | RuntimeException partly) {
                 channel.truncate(before);
                 throw partly;
             }
+            warnedSinceLastWrite = false;
         } catch (IOException | RuntimeException failed) {
-            warn.accept(LoopLines.decisionLogLineNotWritten(line.kind().wire(), name, String.valueOf(failed)));
-            close();
+            if (!warnedSinceLastWrite) {
+                warn.accept(LoopLines.decisionLogLineNotWritten(line.kind().wire(), name, String.valueOf(failed)));
+                warnedSinceLastWrite = true;
+            }
+            letGo();
+            return;
+        }
+        if (stopped) {
+            letGo();
         }
     }
 
     /**
      * Deletes the day files older than {@code logDays} days ({@link LogKeeping#toDelete}), and nothing else in the
-     * folder; with no folder yet, none is made. Returns the names deleted.
+     * folder; with no folder yet, none is made. Never throws: a folder or file it cannot read or delete is left as it
+     * is, with a warning. Returns the names deleted.
      *
      * @param today the UTC date as the loop starts, from the one interface's clock
      */
-    synchronized List<String> deleteOlderThan(LocalDate today, int logDays) {
-        if (!Files.isDirectory(folder)) {
-            return List.of();
-        }
-        List<String> names = new ArrayList<>();
-        try (Stream<Path> files = Files.list(folder)) {
-            files.filter(Files::isRegularFile).forEach(file -> names.add(file.getFileName().toString()));
-        } catch (IOException unreadable) {
-            warn.accept(LoopLines.decisionLogNotKept(folder.getFileName().toString(), String.valueOf(unreadable)));
-            return List.of();
-        }
+    public synchronized List<String> deleteOlderThan(LocalDate today, int logDays) {
         List<String> deleted = new ArrayList<>();
-        for (String name : LogKeeping.toDelete(names, today, logDays)) {
-            try {
-                Files.deleteIfExists(folder.resolve(name));
-                deleted.add(name);
-            } catch (IOException kept) {
-                warn.accept(LoopLines.decisionLogNotKept(name, String.valueOf(kept)));
+        try {
+            if (!Files.isDirectory(folder)) {
+                return List.of();
             }
+            List<String> names = new ArrayList<>();
+            try (Stream<Path> files = lister.list(folder)) {
+                files.filter(Files::isRegularFile).forEach(file -> names.add(file.getFileName().toString()));
+            }
+            for (String name : LogKeeping.toDelete(names, today, logDays)) {
+                try {
+                    Files.deleteIfExists(folder.resolve(name));
+                    deleted.add(name);
+                } catch (IOException | RuntimeException kept) {
+                    warn.accept(LoopLines.decisionLogNotKept(name, String.valueOf(kept)));
+                }
+            }
+        } catch (IOException | RuntimeException unreadable) {
+            warn.accept(LoopLines.decisionLogNotKept(String.valueOf(folder.getFileName()), String.valueOf(unreadable)));
         }
         return deleted;
     }
 
-    /** Lets the day's file go; the next line opens it again. */
-    synchronized void close() {
+    /** The loop stops: the day's file is let go, and a line that comes later lets its file go at once. */
+    public synchronized void close() {
+        stopped = true;
+        letGo();
+    }
+
+    /** True while a day's file is held open. For the tests. */
+    synchronized boolean holdsAFileOpen() {
+        return open != null;
+    }
+
+    private void letGo() {
         if (open != null) {
             try {
                 open.close();
@@ -123,14 +155,40 @@ final class DecisionLogFile {
         openName = null;
     }
 
+    /**
+     * The day's file, open for appending. A file that does not end in a new line (a line torn by a crash) is given one
+     * first, so the torn line stays one bad line and the next is whole.
+     */
     private FileChannel channelFor(String name) throws IOException {
         if (open != null && name.equals(openName) && open.isOpen()) {
             return open;
         }
-        close();
+        letGo();
         Files.createDirectories(folder);
-        open = FileChannel.open(folder.resolve(name), StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        Path file = folder.resolve(name);
+        FileChannel channel = opener.open(file);
+        try {
+            long size = channel.size();
+            if (size > 0 && lastByte(file, size) != NEW_LINE) {
+                ByteBuffer newLine = ByteBuffer.wrap(new byte[] {NEW_LINE});
+                while (newLine.hasRemaining()) {
+                    channel.write(newLine);
+                }
+            }
+        } catch (IOException | RuntimeException failed) {
+            channel.close();
+            throw failed;
+        }
+        open = channel;
         openName = name;
         return open;
+    }
+
+    private static byte lastByte(Path file, long size) throws IOException {
+        try (FileChannel reader = FileChannel.open(file, StandardOpenOption.READ)) {
+            ByteBuffer last = ByteBuffer.allocate(1);
+            reader.read(last, size - 1);
+            return last.get(0);
+        }
     }
 }

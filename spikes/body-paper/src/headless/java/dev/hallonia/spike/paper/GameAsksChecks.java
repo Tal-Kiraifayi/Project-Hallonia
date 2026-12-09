@@ -6,6 +6,7 @@ import dev.hallonia.spike.core.CompanionEvents.Waiting;
 import dev.hallonia.spike.core.CompanionEvents;
 import dev.hallonia.spike.core.GameTime;
 import dev.hallonia.spike.core.loop.DecisionLines;
+import dev.hallonia.spike.core.loop.DecisionLogFile;
 import dev.hallonia.spike.core.loop.EventKind;
 import dev.hallonia.spike.core.loop.Loop;
 import dev.hallonia.spike.core.loop.LoopSettings;

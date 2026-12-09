@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.GameTime;
+import dev.hallonia.spike.core.loop.DecisionLogFile;
 import dev.hallonia.spike.core.loop.EndpointStart;
 import dev.hallonia.spike.core.loop.Loop;
 import dev.hallonia.spike.core.loop.LoopLines;
@@ -31,6 +32,10 @@ import org.bukkit.scheduler.BukkitTask;
  *
  * @platform.paper ai-loop-start: Opened in JavaPlugin#onEnable on the main server thread and closed in onDisable, after
  *     the demo's companions have ended. Tested headless (loop_off_opens_no_port, loop_port_taken_server_runs_on).
+ * @platform.paper ai-loop-decision-log: The decision log's day files go in the plugin's data folder
+ *     (JavaPlugin#getDataFolder), in the server folder the repository ignores; the core's DecisionLogFile writes them
+ *     with java.nio only. Tested headless (decision_log_request_answered_by_an_order,
+ *     decision_log_loop_off_makes_no_folder).
  * @platform.paper ai-loop-clock: Whether the AI has gone (contract, section 4), then E-06 row 13's question, are asked
  *     once a second by a BukkitScheduler#runTaskTimer task, every 20 ticks (vanilla SharedConstants.TICKS_PER_SECOND,
  *     the core's GameTime), on the main server thread. It is started only after the listener has opened, so never with

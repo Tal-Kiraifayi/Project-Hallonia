@@ -207,16 +207,24 @@ class DecisionLogTest {
         linesOf("event_dropped").forEach(line -> assertEquals("ai_gone", line.get("why")));
     }
 
+    /**
+     * The time passed in decides whether the AI has gone; the lines are timed by the clock read under the lock, so a
+     * line another thread wrote while the main thread waited for the lock never has a later time than the gone line.
+     */
     @Test
-    void goneByTheClockIsNoCall_atTheTimeAsked() {
+    void goneByTheClockIsNoCall_timedByTheClockReadUnderTheLock() {
         companionHere();
         loop.waitForEvent();
+        request("dropped as the AI goes");
         game.logged.clear();
         Instant asked = game.now.plus(Duration.ofSeconds(120));
+        game.now = asked.plusMillis(7);
         loop.askWhetherGone(asked);
+        assertEquals(List.of("gone", "event_dropped"), kinds());
         Map<String, Object> gone = onlyLineOf("gone");
         assertEquals("no_call", gone.get("why"));
-        assertEquals("2026-12-06T10:17:30.120Z", gone.get("t"));
+        assertEquals("2026-12-06T10:17:30.127Z", gone.get("t"));
+        assertEquals("2026-12-06T10:17:30.127Z", onlyLineOf("event_dropped").get("t"));
     }
 
     @Test
@@ -466,6 +474,55 @@ class DecisionLogTest {
         assertEquals(List.of(T0, "2026-12-06T10:15:30.125Z", "2026-12-06T10:15:30.132Z", "2026-12-06T10:15:30.132Z"),
                 lines().stream().map(line -> line.get("t")).toList());
         assertEquals(List.of("companion_made", "event_made", "attached", "event_sent"), kinds());
+    }
+
+    // ---- text the AI or the app sent is cut at 64 characters, as model is ----
+
+    private static final String LONG = "x".repeat(80);
+    private static final String CUT = "x".repeat(64);
+
+    @Test
+    void anEventIdTheAiSentIsCutAt64() {
+        companionHere();
+        order(LONG, "hold");
+        assertEquals(CUT, onlyLineOf("order_received").get("event_id"));
+    }
+
+    @Test
+    void aWordTheAiSentIsCutAt64() {
+        companionHere();
+        order("1-9", LONG);
+        assertEquals(CUT, onlyLineOf("order_received").get("word"));
+    }
+
+    @Test
+    void aKindTheAiSentIsCutAt64() {
+        companionHere();
+        order("1-9", "gather", "kind", LONG);
+        assertEquals(CUT, onlyLineOf("order_received").get("kind"));
+    }
+
+    @Test
+    void aCountThatIsNotANumberIsCutAt64_andANumberIsKept() {
+        companionHere();
+        order("1-9", "gather", "kind", "wood", "count", LONG);
+        order("1-8", "gather", "kind", "wood", "count", 12L);
+        assertEquals(List.of(CUT, 12L), linesOf("order_received").stream().map(line -> line.get("count")).toList());
+    }
+
+    @Test
+    void theServerBusyLinesEventAndWordAreCutAt64() {
+        companionHere();
+        game.mainThreadBusy = true;
+        order(LONG, LONG);
+        Map<String, Object> busy = onlyLineOf("server_busy");
+        assertEquals(List.of(CUT, CUT), List.of(busy.get("event_id"), busy.get("word")));
+    }
+
+    @Test
+    void theClientsNameAndVersionAreCutAt64() {
+        loop.clientConnected(Map.of("name", LONG, "version", LONG));
+        assertEquals(client(CUT, CUT), onlyLineOf("client_connected").get("client"));
     }
 
     // ---- criterion 8: an event dropped as it arrives is made first ----

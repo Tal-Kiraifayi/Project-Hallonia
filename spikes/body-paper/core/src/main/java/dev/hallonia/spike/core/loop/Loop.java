@@ -310,7 +310,9 @@ public final class Loop {
         lock.lock();
         try {
             if (attached && openWaits == 0 && !now.isBefore(lastWaitArrived.plus(goneAfter))) {
-                goAway(WentAway.Why.NO_CALL, now);
+                // The time passed in decides; the lines take the clock read here, under the lock, so no line another
+                // thread wrote while this one waited for the lock has a later time (S0.2.5: t never goes back).
+                goAway(WentAway.Why.NO_CALL, game.now());
             }
             due = List.copyOf(toCarryOut);
             toCarryOut.clear();
@@ -796,8 +798,9 @@ public final class Loop {
     public void clientConnected(Object clientInfo) {
         Map<String, Object> client = new LinkedHashMap<>();
         Map<?, ?> sent = clientInfo instanceof Map<?, ?> info ? info : Map.of();
-        client.put("name", sent.get("name") instanceof String name ? name : null);
-        client.put("version", sent.get("version") instanceof String version ? version : null);
+        client.put("name", sent.get("name") instanceof String name ? TextCut.person(name, TextCut.NAME) : null);
+        client.put("version",
+                sent.get("version") instanceof String version ? TextCut.person(version, TextCut.NAME) : null);
         lock.lock();
         try {
             lastClient = client;
