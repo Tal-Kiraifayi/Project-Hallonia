@@ -33,6 +33,8 @@ Seeded 2026-12-08 from the open items, the clean-code review of main at 03cedec,
 
 From the clean-code and maintainability review of main at 03cedec (2026-12-08). One independent review; each row names its finding.
 
+**Scheduled by the owner, 2026-12-08:** "A", to the row "Fold the refactors into the work: M8 (one definition of the companion name) and M1/M2 (split `DemoCompanion` into presence, appearance and stance, with one Presence state) go next, before more features land there. M3/M6/M5 and M9/M10 ride along with the features that touch those areas. One PR per step, no behaviour change, proven by the existing checks." This paragraph is the schedule: the rows below keep their status until the change that closes each. Proposed, beyond the owner's words: the order M8, then M2, then M1; that the changes already built when the owner decided (the fix for HAL-DEF-3, the pronoun change of HAL-TXT-1 and the Epic 0 design's S0.2.3) land before M8; and that what is left of M2 after the fix for HAL-DEF-3, which changed behaviour as a bug fix, is a refactoring only.
+
 | ID | Debt | Severity | Status |
 |---|---|---|---|
 | M1 | `DemoCompanion` is a god class (509 lines, about 35 members, 8 responsibilities) and the most-changed file. Extract body presence, appearance and stance; remove the middle man to `Workload`. | Medium | Open |
