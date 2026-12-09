@@ -47,19 +47,27 @@ Log out, and stop the server, only after the end of the hour, as "The owner's st
 
 Before:
 
-1. The allow rule is in your settings. Start the app:
+1. **First, the allow rule.** Your own Claude Code settings hold this rule, put there by you (the package's README):
+
+```json
+"mcp__plugin_hallonia_hallonia__*"
+```
+
+If it is not there, the hour is not started.
+
+2. Start the app:
 
 ```
 claude --plugin-dir <path to ai/claude-code>
 ```
 
-2. Read the plan's two per cents with their reset times (the desktop app's "Plan usage limits"), and `/usage` in this app; write the time. Start the loop:
+3. Read the plan's two per cents with their reset times (the desktop app's "Plan usage limits"), and `/usage` in this app; write the time. Start the loop:
 
 ```
 /hallonia:companion
 ```
 
-3. Ask your first request, within 10 minutes. If the game says "No AI is attached to Ranger.", wait ten seconds and ask again. Do not start the loop again.
+4. Ask your first request, within 10 minutes. If the game says "No AI is attached to Ranger.", wait ten seconds and ask again. Do not start the loop again.
 
 ```
 /companion ask <words>
@@ -99,26 +107,29 @@ From the design and the loop contract:
 
 The tester's steps, on the day, before the owner starts the app. Tick each line with what was seen. If any line cannot be ticked, the hour is not started: the reason is written down and reported.
 
+**Check 1 comes first: the allow rule must be in the owner's own settings. Without it, the hour is not started.**
+
 - The owner stays logged in from the check to the hour. A rejoin makes a new companion (known issues, LIM-5); that is harmless, but the checks below are about the companion the hour will use.
 - The repository is checked out at the commit the server runs, since the scripts are run from its root.
 
 | # | Check | How, and what should be seen | Seen |
 |---|---|---|---|
-| 1 | The test server runs `main` at the commit named for the hour, on a copy of a played world made that day | The server's log has the line `SPIKE\|build\|0.0.1+<commit>` at its start, and the commit is the one named. A version ending in `-dirty` is not that commit: the hour is not started. Write the commit | |
-| 2 | The loop is on | The server's log has `SPIKE\|ai-loop\|listening\|127.0.0.1:<port>`. The port is read from this line, never from the settings file. It must be the package's port, 25580 unless the package's `port` setting was changed. Two other forms mean the loop is not running: `SPIKE\|ai-loop\|off\|...` and `SPIKE\|ai-loop\|not started\|...`; on either, the hour is not started. The game's `ai-loop.port` and the package's `port` setting must be the same number (the package's README): if they differ, the game's `ai-loop.port` is set to the package's port in the plugin's `config.yml` and the server started again, and the checks are made again from check 1 | |
-| 3 | One player online at the start: the owner. One companion | The server's player list shows one name. Nobody else is to join. The owner joins, and the companion stands within 16 blocks of them (the design, section 8, decision 38) | |
-| 4 | The decision log is being written | In the server folder, `plugins/HalloniaBodySpike/decision-log/<yyyy-mm-dd>.jsonl` holds a `companion_made` line with `why` `joined` for the owner's join. Write the UTC date. An hour that crosses 00:00 UTC makes two files; both are kept | |
-| 5 | No loop is attached from an earlier try | The last `attached` line in the day's file has a `gone` line after it, or there is no `attached` line. If one is open, the owner stops that loop and the tester waits for the game's "gone" line, so the hour's log begins with a clean `attached` | |
-| 6 | The measures' script runs clean on the log as it stands | From the repository's root: `python spikes/decision_log_measures.py <the day's file>`. Only exit status 0 ticks this line. Status 2 is a bad line, with its file and line number; status 3 is a time that goes back or a line whose date is not its file's. The script stops on a bad line, so one is found now, not after the hour. It prints "a new run of the loop assumed" where a request's `event_id` was seen before, as it is when a server was started again on the same day; before the hour the day's file may hold earlier runs. The hour is read from its own start (see "Reading the log") | |
-| 7 | The owner is ready | The owner has this plan open, the allow rule in their own settings (the next section), the path of the package's folder, and a clock | |
+| 1 | **The allow rule is in the owner's own settings** | The owner's own Claude Code settings, `~/.claude/settings.json`, under `permissions.allow`, hold this rule exactly as the package's README gives it: `"mcp__plugin_hallonia_hallonia__*"`. The owner put it there. The check only reads the file and changes nothing; nobody but the owner writes the rule. If it is missing, the hour is not started | |
+| 2 | The test server runs `main` at the commit named for the hour, on a copy of a played world made that day | The server's log has the line `SPIKE\|build\|0.0.1+<commit>` at its start, and the commit is the one named. A version ending in `-dirty` is not that commit: the hour is not started. Write the commit | |
+| 3 | The loop is on | The server's log has `SPIKE\|ai-loop\|listening\|127.0.0.1:<port>`. The port is read from this line, never from the settings file. It must be the package's port, 25580 unless the package's `port` setting was changed. Two other forms mean the loop is not running: `SPIKE\|ai-loop\|off\|...` and `SPIKE\|ai-loop\|not started\|...`; on either, the hour is not started. The game's `ai-loop.port` and the package's `port` setting must be the same number (the package's README): if they differ, the game's `ai-loop.port` is set to the package's port in the plugin's `config.yml` and the server started again, and the checks are made again from check 2 | |
+| 4 | One player online at the start: the owner. One companion | The server's player list shows one name. Nobody else is to join. The owner joins, and the companion stands within 16 blocks of them (the design, section 8, decision 38) | |
+| 5 | The decision log is being written | In the server folder, `plugins/HalloniaBodySpike/decision-log/<yyyy-mm-dd>.jsonl` holds a `companion_made` line with `why` `joined` for the owner's join. Write the UTC date. An hour that crosses 00:00 UTC makes two files; both are kept | |
+| 6 | No loop is attached from an earlier try | The last `attached` line in the day's file has a `gone` line after it, or there is no `attached` line. If one is open, the owner stops that loop and the tester waits for the game's "gone" line, so the hour's log begins with a clean `attached` | |
+| 7 | The measures' script runs clean on the log as it stands | From the repository's root: `python spikes/decision_log_measures.py <the day's file>`. Only exit status 0 ticks this line. Status 2 is a bad line, with its file and line number; status 3 is a time that goes back or a line whose date is not its file's. The script stops on a bad line, so one is found now, not after the hour. It prints "a new run of the loop assumed" where a request's `event_id` was seen before, as it is when a server was started again on the same day; before the hour the day's file may hold earlier runs. The hour is read from its own start (see "Reading the log") | |
+| 8 | The owner is ready | The owner has this plan open, the allow rule in their own settings (check 1), the path of the package's folder, and a clock | |
 
-**The clocks.** The owner cannot read the server's console while playing, so the hand record is kept by the owner's own clock. Write three times for one moment: the owner's clock, the time the server's log shows for a line, and the `t` of the matching decision-log line (for example the `companion_made` of check 4). The server's log shows local time with no date, and the decision log is UTC, so the difference between them holds the time zone. This is an aid for reading times; the sources do not give it.
+**The clocks.** The owner cannot read the server's console while playing, so the hand record is kept by the owner's own clock. Write three times for one moment: the owner's clock, the time the server's log shows for a line, and the `t` of the matching decision-log line (for example the `companion_made` of check 5). The server's log shows local time with no date, and the decision log is UTC, so the difference between them holds the time zone. This is an aid for reading times; the sources do not give it.
 
 ## The owner's steps
 
 Each step says what to do and what should be seen.
 
-1. **The allow rule, before the hour, by the owner's own hand.** In the owner's own Claude Code settings (`~/.claude/settings.json`, under `permissions.allow`) the rule `mcp__plugin_hallonia_hallonia__*` is present (contract, section 7, "The allow rule"; the package's README). The package does not write it, and nothing else writes it for the owner. *Seen:* the rule is in the file.
+1. **First, the allow rule, by the owner's own hand.** In the owner's own Claude Code settings (`~/.claude/settings.json`, under `permissions.allow`) this rule is present, exactly as the package's README gives it: `"mcp__plugin_hallonia_hallonia__*"` (contract, section 7, "The allow rule"; the package's README, "Before you start"). The owner puts it there. The package does not write it, the check before the hour only reads it (check 1), and nothing else writes it for the owner. If it is missing, the hour is not started. *Seen:* the rule is in the file.
 2. **The other sessions (the owner's choice).** Other sessions on the owner's account use the same allowance as the hour. The owner may stop them for the hour; nobody asks the owner to. Write which was chosen: other sessions stopped, or running.
 3. **Start the app,** a new run, not a resumed one: `claude --plugin-dir <path to ai/claude-code>`. Write down the app's version, and the model of the main conversation (the owner's choice; the sub-agent's model is the package's pin, `claude-haiku-5-5`). Write what the app shows that the headless trial could not: the workspace trust dialog, if one appears.
 4. **Read the allowance, before the loop starts** ([evaluation results](epic-0-evaluation-results.md), "The allowance used"). Two readings, each written down with the time:
