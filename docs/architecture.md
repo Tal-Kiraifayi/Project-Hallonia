@@ -65,23 +65,25 @@ Class names are the names in the code. All paper classes are package-private exc
 
 ### 2.1 Companion body, owner and roster
 
-`DemoCompanion` is the companion. It holds the parts (pack, hunger, fight, errand and so on) and runs one `tick()` per game tick. It knows its owner only as an `Owner`, so the checks can run it with a stand-in. Three parts carry the body. `BodyPresence` owns the one body: making it, losing it with its area, letting it go when it dies, and taking it out, with the place and the health kept from an unload and the time away; it answers the companion's presence. `Appearance` is how the body looks: skin, pose, swing and dressing. `Stance` is follow or hold, and the walking that carries it out. None of the three knows `DemoCompanion`: what a body's coming and going means for the rest of the companion is passed to `BodyPresence` as `BodyPresence.BodyChanges`, and each body is handed to `Appearance` and `Stance` when they act on it. The workload is reached as `companion.workload()`. `CompanionBody` makes the mannequin. `Companions` tags the body so the rules can tell it from other mannequins. `DemoMode` gives each joining player one companion and is the `CompanionRoster` the command and the screens ask. It keeps, in memory only, where each owner's companion stood when the owner left, and hands that place to `DemoCompanion.joining`. `makeFresh(Player)` on the roster ends a player's companion, errand and all, and gives them a new one beside them.
+`DemoCompanion` is the companion. It holds the parts (pack, hunger, fight, errand and so on) and runs one `tick()` per game tick. It knows its owner only as an `Owner`, so the checks can run it with a stand-in. Three parts carry the body. `BodyPresence` owns the one body: making it, losing it with its area, letting it go when it dies, and taking it out, with the place and the health kept from an unload and the time away; it answers the companion's presence. `Appearance` is how the body looks: skin, pose, swing and dressing. `Stance` is follow or hold, and the walking that carries it out. None of the three knows `DemoCompanion`: what a body's coming and going means for the rest of the companion is passed to `BodyPresence` as `BodyPresence.BodyChanges`, and each body is handed to `Appearance` and `Stance` when they act on it. The workload is reached as `companion.workload()`. `CompanionBody` makes the mannequin. `Companions` tags the body so the rules can tell it from other mannequins. `DemoMode` gives each joining player one companion and is the `CompanionRoster` the command and the screens ask. It keeps, in memory only, where each owner's companion stood when the owner left and when the owner left; on each join it asks the core's `JoinRule` where the companion is aimed (the Epic 0 design, decision 38) and hands the answer, the places to try in order, to `DemoCompanion.joining`. `makeFresh(Player)` on the roster ends a player's companion, errand and all, and gives them a new one beside them.
 
-The body is put only on ground it can stand on, never in the air. Where it is aimed depends on why it is being put. The owner ruled on 2026-12-05, "Ranger should not be teleporting to me", and, asked which arrivals may still place the companion beside them, "Only on /companion come". On 2026-12-08 the owner said that ruling was about play, and that at login a companion should appear within 1 chunk of them (the Epic 0 design, decision 38); the aim on joining described below is the game as it is today, until that is built. `Arrival` holds the aim and the wait; `StandingPlace` finds the ground; `Home` says where home is.
+The body is put only on ground it can stand on, never in the air. Where it is aimed depends on why it is being put. The owner ruled on 2026-12-05, "Ranger should not be teleporting to me", and, asked which arrivals may still place the companion beside them, "Only on /companion come". On 2026-12-08 the owner said that ruling was about play, and that at login a companion should appear within 1 chunk of them (the Epic 0 design, decision 38): "A, but companions tbh should be at this minion level and cohort level just appearing at login if you are using the mod, within 1 chunk". One rule in the core decides where a joining companion is aimed, `JoinRule.aim`, game-free and with unit tests; the demo asks it on every join, and `Arrival` tries the places it names. `Arrival` holds the aim and the wait; `StandingPlace` finds the ground; `Home` says where home is.
 
 | When | Where the body is put | Aimed by |
 |---|---|---|
 | `/companion come` | Beside its owner, at once. With no ground there the owner is told, each time | `Arrival.placeNow` |
 | `/companion fresh` (an operator's test command) | Beside its owner | `Arrival.aimBesideOwner` |
-| Joining | Where its body last stood when its owner left, or the nearest standing place to it. With no such place, at home | `Arrival.aimAtLastPlace` |
+| Joining | By `JoinRule` (decision 38): where its body last stood when its owner left, or the nearest standing place to it, only when that place is in the owner's world, within 16 blocks of them straight across and they were away for less than `companion.kept-place-minutes` (30 by default), and the standing place found near it is itself within 16 blocks of the owner at that try; otherwise, and with no place kept (the first join since the server started, or the owner left while it was dead), near the owner: beside them, else the nearest standing place within 16 blocks of them. With none, it waits and the owner is told once | `Arrival.aimOnJoining` |
 | After dying | At home | `Arrival.aimHome` |
 | Its body unloaded with its chunk | Where it stood, once that chunk is loaded again. Nothing is said: it has not gone anywhere | `Arrival.aimWhereItStood` |
 
+The rule's table, first row that holds: (1) no place kept, (2) the kept place in another world, (3) more than 16 blocks from the owner, (4) the owner away for the expiry or longer, or the expiry 0: near the owner; (5) otherwise: the kept place, then near the owner; anything else (a place no row can read): near the owner. "16 blocks" is measured as the work area measures its own 16 blocks, straight across with height not asked (`HorizontalDistance`, in core, which `FollowSteering.horizontalDistance` also calls), exactly 16 counting as within. The time away is wall-clock time from the quit to the join, through the clock `DemoMode` is given; exactly the expiry counts as expired. Every place found, at every try, is taken only if `JoinRule.withinAChunk` says it is within 16 blocks of where the owner is then, so a companion appears within 16 blocks of their owner whatever place is tried. The setting is read once at start-up from the `companion` section of the plugin's settings file into the core's `CompanionSettings` (`DemoMode.withSettingsFile`, which the plugin's start calls), as the loop's are: both readers ask the core's `WholeNumbers` for a whole number in a range, and both clean text from the file with the core's `LogText`. `Home` is now only where a companion comes back after dying.
+
 Home is `Home.of(owner)`: the owner's respawn point (their bed or respawn anchor, a `RespawnPoint` that `Owner.respawnPoint()` gives, empty if they have none) or else the world's spawn. Following never places the body: it walks (see 2.3). `FollowSteering.putAt` moves an existing body for `come` and for lying down in a bed, and tells the way-finding that it was put there.
 
-`StandingPlace` has two ways to find ground. `besideOwner` takes the usual spot in front of the owner or the spot under the owner, whichever of the two has a standing place nearer the usual spot. `nearest` takes a spot of its own, then the cells round it, nearest first (`NearbyCells`, in core), and loads the chunk to look. A standing place is what the way-finding stands a body on (`BlockTerrain`, one rule for walking and for placing): a surface under the body's footprint that holds it, with the body's height above it free of anything it would collide with and of anything that harms. Looking straight down from a spot, the first thing a falling body would land on or in decides: if it is no standing place, or it harms, or it is the void, there is none. Water under its surface is floated in, half a block up, where the body has room. With no standing place `Arrival` tells the owner once, naming the place it tried, and asks again every second. A new companion has no body until there is ground (`presence()` is `NOT_ARRIVED`), and commands to it other than `fresh` and `come` are answered with the wait.
+`StandingPlace` has two ways to find ground. `besideOwner` takes the usual spot in front of the owner or the spot under the owner, whichever of the two has a standing place nearer the usual spot. `nearest` takes a spot of its own, then the cells round it, nearest first (`NearbyCells`, in core), and loads the chunk to look. `withinAChunkOf` takes the owner's own cell, then the cells round it, nearest first, 16 blocks across (block columns whose offset is within 16 straight across, as the work area's tree and crop search counts) and 2 up or down from the owner's feet: 797 columns, 3,985 cells at most, their sorted offsets worked out once; a place is taken only if the middle of its block is within 16 of the owner's own position, since whole columns reach to about 16.7; it loads nothing, a chunk not loaded being neither stood in nor passed, and it is asked only on joining, when there is no standing place beside the owner. A standing place is what the way-finding stands a body on (`BlockTerrain`, one rule for walking and for placing): a surface under the body's footprint that holds it, with the body's height above it free of anything it would collide with and of anything that harms. Looking straight down from a spot, the first thing a falling body would land on or in decides: if it is no standing place, or it harms, or it is the void, there is none. Water under its surface is floated in, half a block up, where the body has room. With no standing place `Arrival` tells the owner once, naming the place it tried, and asks again every second. A new companion has no body until there is ground (`presence()` is `NOT_ARRIVED`), and commands to it other than `fresh` and `come` are answered with the wait.
 
-Status: Tested headless (twelve checks in `ArrivalChecks` and five in `DemoChecks` for joining, see 2.10). Seen in a client on a played world on 2026-12-05: arrival on ground under an owner in the air, and `/companion fresh`. Seen in a client on a copy of a played world on 2026-12-05 and 2026-12-06: `/companion come` without damage, the first join at the bed, the return at the bed after a death, and a rejoin from where it stood. Not seen in a client: a join with no bed.
+Status: Tested headless (twelve checks in `ArrivalChecks` and fourteen in `DemoChecks` for joining, three of them for the setting, see 2.10; `JoinRuleTest`, `CompanionSettingsTest`, `NearbyCellsTest`, `WholeNumbersTest` and `LogTextTest` in core). Seen in a client on a played world on 2026-12-05: arrival on ground under an owner in the air, and `/companion fresh`. Seen in a client on a copy of a played world on 2026-12-05 and 2026-12-06: `/companion come` without damage, the first join at the bed, the return at the bed after a death, and a rejoin from where it stood. Not seen in a client: a join with no bed. Not yet seen in a client: anything of decision 38 (SES-01, SES-07, SES-08 and SES-12 to be played again).
 
 `tick()` runs in this order, highest priority first: placing a body if it has none, waiting to return while dead, damage taken and hunger, then a fight if something is after it or its owner and the owner is within the leash (`WorkArea.LEASH`; beyond it `attacker` is null and the companion does not fight), otherwise sleep, the errand or following, and a meal. The pose comes last.
 
@@ -162,11 +164,18 @@ classDiagram
         AWAY
         +answer(boolean, boolean, boolean, boolean) Presence
     }
+    class JoinRule {
+        +aim(Optional~KeptPlace~, Spot) Aim
+        +keep(Spot) KeptPlace
+    }
+    class CompanionSettings {
+        +readSection(Object, Consumer~String~) CompanionSettings
+    }
     class Arrival {
         +place() Location
         +placeNow() Location
         +aimBesideOwner() void
-        +aimAtLastPlace(Location) void
+        +aimOnJoining(List~Place~, Optional~Location~) void
         +aimHome() void
         +aimWhereItStood(Location) void
     }
@@ -174,6 +183,7 @@ classDiagram
         +besideOwner(Owner) Location
         +groundBelow(Location) Location
         +nearest(Location) Location
+        +withinAChunkOf(Location) Location
     }
     class BlockTerrain
     class CompanionBody {
@@ -194,6 +204,7 @@ classDiagram
     DemoMode o-- DemoCompanion
     DemoMode *-- TickGuard
     DemoMode ..> PlayerOwner
+    DemoMode ..> JoinRule
     CompanionRoster ..> DemoCompanion
     DemoCompanion --> Owner
     DemoCompanion ..> Presence
@@ -212,6 +223,8 @@ classDiagram
     Arrival --> Owner
     Arrival ..> StandingPlace
     Arrival ..> Home
+    Arrival ..> JoinRule
+    JoinRule ..> CompanionSettings
     Home ..> Owner
     Home ..> RespawnPoint
     PlayerOwner ..> RespawnPoint
@@ -1275,7 +1288,7 @@ The other check groups, each a class with a static `all()` that `Checks.all()` a
 | `DemoBodyChecks` | swing, pose, screens, follow over a wall, the worn pack row | [DemoBodyChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/DemoBodyChecks.java) |
 | `ItemUseChecks` | shield and eating | [ItemUseChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/ItemUseChecks.java) |
 | `PluginRuleChecks` | the plugin's own rules: meal, sleep spot, slime touch | [PluginRuleChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/PluginRuleChecks.java) |
-| `DemoChecks` | fight, sleep, safe return, pose, errand runs, and where the body appears on joining (five checks) | [DemoChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/DemoChecks.java) |
+| `DemoChecks` | fight, sleep, safe return, pose, errand runs, and where the body appears on joining (fourteen checks, three of them the setting: read from the file, reaching a join from the file, and passed in) | [DemoChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/DemoChecks.java) |
 | `HungerChecks` | hunger scenarios | [HungerChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/HungerChecks.java) |
 | `CraftChecks` | crafting, smelting, fuel order, the request menu | [CraftChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/CraftChecks.java) |
 | `GatherChecks` | gathering wood and crops | [GatherChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/GatherChecks.java) |
@@ -1333,8 +1346,14 @@ Classes that sit in no diagram of their own, or are used by many:
 | [Compass](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/Compass.java) | core | the way from one place to another as one of eight compass words (used by `GatherWood`, `TriageLines`) |
 | [Cell](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/Cell.java) | core | the block a body's feet are in, by whole-block coordinates; the unit the way-finding works in (used by `WayFinder`, `Steps`, `Terrain`, `Destination`, `Route`, `Step`, `LastStanding`, `NearbyCells`, `WayRound`, `StandingPlace`) |
 | [NearbyCells](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/NearbyCells.java) | core | the cells round one, nearest first, for finding the nearest place a body can stand near a spot (used by `StandingPlace`) |
-| [Home](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Home.java) | paper | the owner's respawn point, else the world's spawn: where a body joins with no place of its own and comes back after dying (used by `Arrival`, `Respawn`) |
+| [JoinRule](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/JoinRule.java) | core | where a joining companion is aimed: the rule of decision 38, its table and its clock (used by `DemoMode`, `Arrival`) |
+| [CompanionSettings](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/CompanionSettings.java) | core | the `companion` section of the settings file: `kept-place-minutes` (used by `JoinRule`) |
+| [HorizontalDistance](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/HorizontalDistance.java) | core | distance straight across, which following, the work area's leash and the join rule measure with (`Tree`, `Crops` and `NearbyCells` count columns by the same measure in code of their own) |
+| [WholeNumbers](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/WholeNumbers.java) | core | a whole number in a range, for both settings readers |
+| [LogText](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/LogText.java) | core | text from outside made safe for the server's log, for both settings readers and the loop's lines |
+| [Home](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Home.java) | paper | the owner's respawn point, else the world's spawn: where a body comes back after dying (used by `Arrival`, `Respawn`) |
 | [RespawnPoint](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/RespawnPoint.java) | paper | an owner's bed or respawn anchor, and how the owner is told of it (given by `Owner.respawnPoint()`, used by `Home`) |
+| [CompanionSettingsFile](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CompanionSettingsFile.java) | paper | reads the `companion` section into `CompanionSettings` |
 | [Items](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Items.java) | paper | item and material ids, `Stock` of a slot array |
 | [Skins](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Skins.java) | paper | built-in and player skins for the body |
 | [Workplaces](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Workplaces.java) | paper | finds the nearest crafting table or furnace, and the middle of a block |
