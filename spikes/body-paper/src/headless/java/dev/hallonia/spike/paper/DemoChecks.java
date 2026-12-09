@@ -1535,7 +1535,8 @@ final class DemoChecks {
                             + " sent back, paused %d, %d in all; while set aside: on an errand %b, %d waiting; on an errand at"
                             + " the end: %b, %d waiting; owner told: %s; log: %s",
                     first.worked, first.paused, workedWhileSetAside, second.paused, second.worked, busyWhileSetAside,
-                    waitingWhileSetAside, companion.workload().hasErrand(), companion.workload().waitingJobs(), owner.told(), log());
+                    waitingWhileSetAside, companion.workload().hasErrand(), companion.workload().waitingJobs(),
+                    owner.told(), log());
             boolean firstRanOut = first.worked == WORK_TICKS && first.paused == 0 && !busyBetween;
             boolean secondSetAside = workedWhileSetAside == ORDER_AT - SECOND_AT && second.paused == 1
                     && timesSaid("errand shelved: count") == 1 && !busyWhileSetAside && waitingWhileSetAside == 1;

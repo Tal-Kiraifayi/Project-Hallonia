@@ -32,12 +32,12 @@ public enum Presence {
      *   <tr><td>yes</td><td>no</td><td>yes</td><td>any</td><td>{@link #DEAD}</td></tr>
      *   <tr><td>yes</td><td>no</td><td>no</td><td>any</td><td>{@link #HERE}</td></tr>
      * </table>
-     * A body gone with its area is away even before the companion's own tick has seen it go, and even when it is dead to
-     * the game: a body taken out with its area while its health is above 0 is not alive. Not arrived is then only for a
-     * companion that has not yet had a body.
+     * A body gone with its area is away even before the companion's own tick has seen it go, and even when it is dead
+     * to the game: a body taken out with its area while its health is above 0 is not alive. Not arrived is then only
+     * for a companion that has not yet had a body.
      *
-     * <p>No caller makes the combinations the table does not ask: with no body, whether that body is gone or dead; with a
-     * body, a place kept, which is met only inside the step that takes a body gone with its area out of the world, so
+     * <p>No caller makes the combinations the table does not ask: with no body, whether that body is gone or dead; with
+     * a body, a place kept, which is met only inside the step that takes a body gone with its area out of the world, so
      * with gone.
      */
     public static Presence answer(boolean hasBody, boolean goneWithItsArea, boolean dead, boolean placeKept) {

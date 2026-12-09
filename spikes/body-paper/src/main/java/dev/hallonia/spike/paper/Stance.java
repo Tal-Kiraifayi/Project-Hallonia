@@ -53,7 +53,9 @@ final class Stance {
         }
     }
 
-    /** Brought to a standing place beside its owner; with none, or a body that cannot be moved, it stays. True if moved. */
+    /**
+     * Brought to a standing place beside its owner; with none, or a body that cannot be moved, it stays. True if moved.
+     */
     boolean moveTo(Location place, FollowSteering steering) {
         return place != null && steering.putAt(place);
     }

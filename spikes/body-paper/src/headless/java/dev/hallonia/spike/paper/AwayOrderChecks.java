@@ -433,7 +433,8 @@ final class AwayOrderChecks {
                 return owner.heardSince(from);
             });
             expectEqual(Collections.nCopies(4, WAITING), heard, "lines for follow, hold, gather wood, resume");
-            expectEqual(Stance.Order.FOLLOW, onMain(() -> owner.companion().order()), "the order after the typed words");
+            expectEqual(Stance.Order.FOLLOW, onMain(() -> owner.companion().order()),
+                    "the order after the typed words");
             expect(!onMain(() -> owner.companion().workload().hasErrand()), "an errand in hand after the typed words");
             expectEqual(1, onMain(() -> own.loop().loop().queued(owner.key()).size()), "requests queued after the typed words");
             Map<String, Object> kept = nextEvent();

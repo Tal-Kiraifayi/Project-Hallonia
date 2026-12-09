@@ -47,8 +47,8 @@ class DeathLinesTest {
     }
 
     /**
-     * The whole line the owner is told, with the name given, whatever it is: the loop contract's W3 part {@code tooFarAway},
-     * "$name is too far away", with "Wren" for {@code $name}.
+     * The whole line the owner is told, with the name given, whatever it is: the loop contract's W3 part
+     * {@code tooFarAway}, "$name is too far away", with "Wren" for {@code $name}.
      */
     @Test
     void theTooFarAwayLineCarriesTheNameGiven() {

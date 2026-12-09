@@ -92,7 +92,8 @@ final class DemoCompanion implements CompanionVoice {
         this.presence = new BodyPresence(name, this.owner, hunger, this::say, appearance, new BodyChangesHere());
         this.noWay = new NoWayNotice(name, this.owner, this::say);
         this.stance = new Stance(this.owner);
-        this.work = new Workload(new TriageLines(name), this.owner, this::say, this::escalated, table, presence::worker);
+        this.work = new Workload(new TriageLines(name), this.owner, this::say, this::escalated, table,
+                presence::worker);
         this.fullPack = new FullPackNotice(name, this.owner, InstantSource.system());
         pack.giveIronKit();
         pack.giveRations();
@@ -192,8 +193,8 @@ final class DemoCompanion implements CompanionVoice {
 
     /**
      * Everything they have been asked to do and have not done ({@link Workload}): what callers that only read or tell
-     * their work reach directly. An order or an errand comes through {@link #order} or {@link #start}, which add their own
-     * step.
+     * their work reach directly. An order or an errand comes through {@link #order} or {@link #start}, which add their
+     * own step.
      */
     Workload workload() {
         return work;
@@ -248,9 +249,9 @@ final class DemoCompanion implements CompanionVoice {
     }
 
     /**
-     * At its owner's word: brought beside them at once, if there is ground there to stand on, as their body's owner says
-     * ({@link BodyPresence#comeToOwner}); a body there is moved beside them ({@link #moveTo}). Only a companion brought
-     * counts as taken on (loop contract, section 6).
+     * At its owner's word: brought beside them at once, if there is ground there to stand on, as their body's owner
+     * says ({@link BodyPresence#comeToOwner}); a body there is moved beside them ({@link #moveTo}). Only a companion
+     * brought counts as taken on (loop contract, section 6).
      */
     boolean comeToOwner() {
         return presence.comeToOwner(this::moveTo);
@@ -271,7 +272,8 @@ final class DemoCompanion implements CompanionVoice {
      * One game tick, highest priority first. First their body ({@link BodyPresence#tick}): one gone with its chunk is
      * noticed, and with no body a new one is tried; then their time away is counted; with still no body, nothing more;
      * then waiting to return while dead. Then damage taken and hunger, then a fight if something is after them or their
-     * owner, otherwise sleep, their errand or following, and a meal. The pose comes last, from what they ended up doing.
+     * owner, otherwise sleep, their errand or following, and a meal. The pose comes last, from what they ended up
+     * doing.
      */
     void tick() {
         if (!presence.tick()) {
@@ -345,8 +347,8 @@ final class DemoCompanion implements CompanionVoice {
     }
 
     /**
-     * Brought to a standing place beside their owner ({@link Stance#moveTo}); put there without walking, so their hunger
-     * forgets where they were ({@link HungerUpkeep#forgetMovement}). True if moved.
+     * Brought to a standing place beside their owner ({@link Stance#moveTo}); put there without walking, so their
+     * hunger forgets where they were ({@link HungerUpkeep#forgetMovement}). True if moved.
      */
     private boolean moveTo(Location place) {
         if (!stance.moveTo(place, presence.steering())) {

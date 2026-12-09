@@ -47,7 +47,8 @@ final class CompanionSnapshot {
                 hungerState(companion.hunger(), presence, body),
                 companion.order() == Stance.Order.HOLD ? Snapshot.Order.HOLD : Snapshot.Order.FOLLOW,
                 here ? walking(companion.steering()) : null,
-                companion.workload().inHand().map(errand -> new Snapshot.Job(errand.name(), errand.doing(), errand.progress()))
+                companion.workload().inHand()
+                        .map(errand -> new Snapshot.Job(errand.name(), errand.doing(), errand.progress()))
                         .orElse(null),
                 waitingJobs(companion, owner),
                 pack(companion.pack().storage()),

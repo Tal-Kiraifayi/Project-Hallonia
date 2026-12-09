@@ -6,9 +6,9 @@ import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Pose;
 
 /**
- * How a companion's body looks: its skin, its pose, its arm's swing, and what it wears and holds from the pack. It keeps
- * no body of its own: each call is given the body it dresses, so a new body after an unload or a death looks as the last
- * one did.
+ * How a companion's body looks: its skin, its pose, its arm's swing, and what it wears and holds from the pack. It
+ * keeps no body of its own: each call is given the body it dresses, so a new body after an unload or a death looks as
+ * the last one did.
  */
 final class Appearance {
     private final CompanionPack pack;

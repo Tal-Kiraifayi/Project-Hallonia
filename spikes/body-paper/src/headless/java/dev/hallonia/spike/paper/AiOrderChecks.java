@@ -507,8 +507,9 @@ final class AiOrderChecks {
             if (!own.loop().loop().hasOpenWait()) {
                 return tick - KILL_AT > 40 ? end(Outcome.fail("the AI's wait call was not open 40 ticks after the kill")) : null;
             }
-            expect(!companion.workload().hasErrand() && companion.workload().waitingJobs() == 0, "after its first dead tick it still had an errand ("
-                    + companion.workload().hasErrand() + ") or " + companion.workload().waitingJobs() + " waiting jobs");
+            expect(!companion.workload().hasErrand() && companion.workload().waitingJobs() == 0,
+                    "after its first dead tick it still had an errand (" + companion.workload().hasErrand() + ") or "
+                            + companion.workload().waitingJobs() + " waiting jobs");
             scene.type("ask", "hold", "on");
             int port = own.port();
             // Async: were the wait call already answered, a plain thenApply would send give_order from this, the main
@@ -530,17 +531,21 @@ final class AiOrderChecks {
             // Contract N4 and section 3: a hold passes the checks while dead, and is done; nothing was in hand to set aside.
             expectEqual(Map.of("outcome", "done", "effects", List.of(), "said_to_owner", List.of(), "version", requestVersion + 1),
                     answer, "the AI's hold while dead");
-            expect(companion.order() == Stance.Order.HOLD, "the AI's hold while dead left the order " + companion.order());
+            expect(companion.order() == Stance.Order.HOLD,
+                    "the AI's hold while dead left the order " + companion.order());
             expect(companion.body() == deadBody && deadBody.isDead(), "the AI's hold was not answered while it was dead");
             seen.add("the AI's hold at tick " + tick + ": " + answer.get("outcome") + ", version " + answer.get("version"));
             int heard = scene.player.heard().size();
             // From the AI's HOLD to FOLLOW first, so the typed hold has an order to change.
             scene.type("follow");
-            expect(companion.order() == Stance.Order.FOLLOW, "a typed follow while dead left the order " + companion.order());
+            expect(companion.order() == Stance.Order.FOLLOW,
+                    "a typed follow while dead left the order " + companion.order());
             scene.type("hold");
-            expect(companion.order() == Stance.Order.HOLD, "a typed hold while dead left the order " + companion.order());
+            expect(companion.order() == Stance.Order.HOLD,
+                    "a typed hold while dead left the order " + companion.order());
             scene.type("follow");
-            expect(companion.order() == Stance.Order.FOLLOW, "a typed follow while dead left the order " + companion.order());
+            expect(companion.order() == Stance.Order.FOLLOW,
+                    "a typed follow while dead left the order " + companion.order());
             scene.type("gather", "wood");
             expect(companion.workload().hasErrand(), "a typed gather while dead started no errand");
             List<String> lines = scene.heardSince(heard);
@@ -782,8 +787,8 @@ final class AiOrderChecks {
 
         private static String state(TypedScene scene) {
             DemoCompanion companion = scene.companion();
-            return companion.order() + ", in hand " + companion.workload().inHand().map(Errand::name).orElse("nothing") + ", waiting "
-                    + companion.workload().waiting().stream().map(job -> job.errand().name()).toList();
+            return companion.order() + ", in hand " + companion.workload().inHand().map(Errand::name).orElse("nothing")
+                    + ", waiting " + companion.workload().waiting().stream().map(job -> job.errand().name()).toList();
         }
     }
 
@@ -881,7 +886,8 @@ final class AiOrderChecks {
                     companion.start(new LoopChecks.Chores("more chores " + i));
                 }
             });
-            expectEqual(7, onMain(companion.workload()::waitingJobs), "waiting jobs, with one errand waiting for the unit");
+            expectEqual(7, onMain(companion.workload()::waitingJobs),
+                    "waiting jobs, with one errand waiting for the unit");
             step("hold", "done", List.of("job_set_aside", "waiting_errand_dropped"), null);
             outOfRange(companion);
         }
@@ -1218,7 +1224,8 @@ final class AiOrderChecks {
             expectEqual(Map.of("refused", "no_companion"), call("get_status", Map.of()), "get_status with the named player gone");
             expectEqual(Map.of("nothing_yet", true, "companion", "none"), call("wait_for_event", Map.of()),
                     "wait_for_event with the named player gone");
-            expectEqual(Stance.Order.FOLLOW, onMain(() -> other.companion().order()), "the other player's companion at the end");
+            expectEqual(Stance.Order.FOLLOW, onMain(() -> other.companion().order()),
+                    "the other player's companion at the end");
             seen.add("the named player's hold applied, the other's request got the a2 line; with the named player gone, no companion");
         }
     }

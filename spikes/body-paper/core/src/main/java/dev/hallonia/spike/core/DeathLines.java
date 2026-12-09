@@ -91,9 +91,9 @@ public enum DeathLines {
     }
 
     /**
-     * The owner's part {@code tooFarAway}, filled with the companion's name: told once after 10 seconds away, and as the
-     * answer to a typed word each time it is typed while the body is away (the Epic 0 design, decisions 30, 33 and 37; the
-     * loop contract, W3 and section 3, the row {@code refused_unloaded}).
+     * The owner's part {@code tooFarAway}, filled with the companion's name: told once after 10 seconds away, and as
+     * the answer to a typed word each time it is typed while the body is away (the Epic 0 design, decisions 30, 33 and
+     * 37; the loop contract, W3 and section 3, the row {@code refused_unloaded}).
      */
     public static String tooFarAwayLine(String name) {
         return tooFarAway.fill(Values.of(name));

@@ -410,7 +410,8 @@ final class TriageChecks {
             return verdict(taken.subList(0, 9).stream().allMatch(Boolean::booleanValue) && !taken.get(9)
                     && waitingAfterOrders == 8 && busyAfterOrders && toldAfterOrders.equals(refused)
                     && timesSaid("errand started: chore 10") == 0 && timesSaid("errand ended early: chore 9") == 1
-                    && told.contains(stopped) && companion.workload().waitingJobs() == 8 && !companion.workload().hasErrand()
+                    && told.contains(stopped) && companion.workload().waitingJobs() == 8
+                    && !companion.workload().hasErrand()
                     && companion.order() == Stance.Order.FOLLOW && listedInOrder, detail);
         }
     }

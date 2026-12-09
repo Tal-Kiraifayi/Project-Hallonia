@@ -22,8 +22,8 @@ final class EscalationRoute {
      * @param driven whether an AI drives this companion
      * @param toTheAi raises an event for the AI, through the loop
      */
-    static void route(CompanionVoice companion, CompanionEvents.Decision decision, Escalation.Raised raised, boolean driven,
-                      Consumer<EventDetail> toTheAi) {
+    static void route(CompanionVoice companion, CompanionEvents.Decision decision, Escalation.Raised raised,
+                      boolean driven, Consumer<EventDetail> toTheAi) {
         carryOut(companion, Escalation.whoIsAsked(decision, raised, driven), toTheAi);
     }
 
