@@ -517,6 +517,24 @@ class GiveOrderTest(EndpointTestCase):
              "outcome": "refused_unknown_event"}]}])
         self.assertEqual(endpoint.case_lines()["R01"]["orders"], [])
 
+    def test_an_order_for_a_case_whose_companion_is_away_is_refused_unloaded_and_recorded(self):
+        # The loop contract, section 3, the row refused_unloaded (the Epic 0 design, decision 37): after the argument
+        # checks, a companion whose snapshot says unloaded is refused, and the version does not rise.
+        away = {"companion": {"name": "Ranger", "state": "unloaded", "order": "hold"}, "owner": {"dead": False}}
+        endpoint = self.endpoint([case("R01", snapshot=away)])
+        event_id = endpoint.call("wait_for_event")["event"]["event_id"]
+        self.assertEqual(endpoint.call("give_order", event_id=event_id, word="follow"),
+                         {"outcome": "refused_unloaded", "effects": [], "said_to_owner": [], "version": 0})
+        endpoint.call("wait_for_event")
+        self.assertEqual([order["outcome"] for order in endpoint.case_lines()["R01"]["orders"]], ["refused_unloaded"])
+
+    def test_a_bad_argument_to_a_companion_away_is_refused_for_the_argument_first(self):
+        away = {"companion": {"name": "Ranger", "state": "unloaded", "order": "hold"}, "owner": {"dead": False}}
+        endpoint = self.endpoint([case("R01", snapshot=away)])
+        event_id = endpoint.call("wait_for_event")["event"]["event_id"]
+        self.assertEqual(endpoint.call("give_order", event_id=event_id, word="gather", kind="stone")["outcome"],
+                         "refused_bad_argument")
+
     def test_get_status_answers_the_first_case_snapshot_before_any_wait(self):
         self.assertEqual(self.endpoint().call("get_status"), {"snapshot": SNAPSHOT_ONE})
 

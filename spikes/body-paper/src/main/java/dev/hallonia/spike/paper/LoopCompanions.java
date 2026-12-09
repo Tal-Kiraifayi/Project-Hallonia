@@ -25,8 +25,8 @@ interface LoopCompanions {
         }
 
         @Override
-        public AskRule.Answer ask(UUID ownerId, String typedWords, boolean arrived) {
-            return AskRule.answer(AskRule.words(typedWords), arrived, true, false);
+        public AskRule.Answer ask(UUID ownerId, String typedWords, AskRule.Presence presence) {
+            return AskRule.answer(AskRule.words(typedWords), presence, true, false);
         }
 
         @Override
@@ -42,7 +42,7 @@ interface LoopCompanions {
      * {@code /companion ask <words>}: what came of it, by criterion 14's checks. Only {@link AskRule.Answer#RAISED} raises
      * an event; in every other case nothing is kept.
      */
-    AskRule.Answer ask(UUID ownerId, String typedWords, boolean arrived);
+    AskRule.Answer ask(UUID ownerId, String typedWords, AskRule.Presence presence);
 
     /** An order the owner typed was carried out, with a word that raises the version (loop contract, section 6). */
     void typedOrderApplied(UUID ownerId);

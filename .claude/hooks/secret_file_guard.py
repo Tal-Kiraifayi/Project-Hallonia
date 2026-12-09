@@ -28,7 +28,6 @@ import os
 import re
 import sys
 from dataclasses import dataclass
-from pathlib import Path
 
 ALLOWED = 0
 REFUSED = 2  # Claude Code blocks a PreToolUse tool call on exit code 2 (hooks reference, "Exit code 2").
@@ -76,11 +75,9 @@ RULE_TABLE = (
         names=("credentials.json", ".netrc", ".npmrc", ".git-credentials"), names_after_folder=("credentials",)),
 )
 
-# The one way to read this row's non-secret keys: a single call of the tracked reader script.
-READER_ROW = 4
-READER = Path(__file__).resolve().parents[2] / "scripts" / "read_server_property.py"
-INTERPRETERS = ("python", "python3", "py", "python.exe", "python3.exe", "py.exe")
-JOINERS = (";", "|", "&", "`", "$(", "<", ">", "\n", "\r")  # "|" and "&" also catch "||" and "&&"
+# No exceptions. Agents read a check server's port from what the copy scripts print and from the
+# server's own log ("Starting Minecraft server on <ip>:<port>"), never from the properties file.
+# scripts/read_server_property.py stays for people, outside this guard (the owner, 2026-12-08, "B").
 
 WORD_BREAKS = re.compile(r"""[\s"'`;|&<>(){}=,:]+""")
 FOLDER_BREAK = re.compile(r"[/\\]")
@@ -94,10 +91,9 @@ class UnreadableInput(Exception):
 
 def refusal_for(command, cwd):
     """The one-line reason to refuse `command`, or None when it names no secret file."""
-    reader_call = is_one_reader_call(command, cwd)
     for word in words_of(command):
         row = row_for(word)
-        if row is None or (reader_call and row.number == READER_ROW):
+        if row is None:
             continue
         return (f"Refused: this command names a secret file (row {row.number}, {row.description}). "
                 "A message that must name such a file is passed by file, not on the command line.")
@@ -132,19 +128,6 @@ def row_for(word):
     return next((row for row in RULE_TABLE if row.matches(name, has_folder)), None)
 
 
-def is_one_reader_call(command, cwd):
-    """True when the whole command is `<python> <the tracked reader> <arguments>` and nothing else."""
-    text = command.strip()
-    if any(joiner in text for joiner in JOINERS):
-        return False
-    words = text.split()
-    if len(words) < 2 or words[0] not in INTERPRETERS:
-        return False
-    return same_file(Path(cwd, words[1]), READER)
-
-
-def same_file(one, other):
-    return os.path.normcase(os.path.realpath(one)) == os.path.normcase(os.path.realpath(other))
 
 
 def read_hook_input(raw):
