@@ -282,5 +282,190 @@ class BadLineTest(LogTest):
         self.assertIn(':1: t ', result.stderr)
 
 
+
+def made(clock, companion=OWNER, why='joined'):
+    return line('companion_made', clock, 0, companion, why=why)
+
+
+def dropped(clock, event_id, why):
+    return line('event_dropped', clock, 0, event_id=event_id, why=why)
+
+
+STEP_STATUS = 3
+
+
+class BackwardTimeTest(LogTest):
+    def test_an_order_timed_before_its_request_is_a_step_reported_first_and_in_no_count(self):
+        # Attached 10:00:00; request 1-1 at 10:01:00; its order at 10:00:30, line 3; gone 10:10:00. One step back, at line
+        # 3, of 30.000 s. The request's time is -30 s: in no count, listed. Hours of play: 600 s.
+        path = self.day('2026-12-08.jsonl', [attached('10:00:00.000'), request('10:01:00.000', '1-1'),
+                                             order('10:00:30.000', '1-1'), gone('10:10:00.000')])
+        result = self.run_script(path)
+        self.assertEqual(result.returncode, STEP_STATUS, result.stderr)
+        first = result.stdout.splitlines()[0]
+        self.assertEqual(first, f'time goes back at {path}:3 by 30.000 s')
+        found = self.measures(path)
+        self.assertEqual(found['answer_times']['count'], 0)
+        self.assertEqual(found['answer_times']['before_made'], [('1-1', f'{path}:3', -30.0)])
+        self.assertAlmostEqual(found['hours_of_play'], 600 / 3600)
+        self.assertIn(f'1-1 answered at {path}:3, 30.000 s before it was made', result.stdout)
+
+    def test_a_step_across_two_files_is_reported_with_the_second_files_line(self):
+        first = self.day('2026-12-08.jsonl', [attached('23:59:00.000'), request('23:59:50.000', '1-1')])
+        second = self.day('2026-12-09.jsonl', [line('event_dropped', '23:59:40.000', 0, event_id='1-1', why='queue_full'),
+                                               gone('9 00:10:00.000')])
+        result = self.run_script(first, second)
+        self.assertEqual(result.returncode, STEP_STATUS)
+        self.assertIn(f'time goes back at {second}:1 by 10.000 s', result.stdout.splitlines()[0])
+
+    def test_a_line_whose_date_is_not_its_files_date_is_reported_and_given_the_status(self):
+        path = self.day('2026-12-09.jsonl', [attached('10:00:00.000'), gone('10:10:00.000')])
+        result = self.run_script(path)
+        self.assertEqual(result.returncode, STEP_STATUS)
+        self.assertEqual(result.stdout.splitlines()[0], f'date is not the file\'s at {path}:1: 2026-12-08')
+
+    def test_an_open_stretch_ends_at_the_latest_time_not_the_last_lines(self):
+        # Attached 10:00; a request at 10:30; a line stepped back to 10:20 last. The stretch ends at 10:30: 1800 s.
+        found = self.measures(self.day('2026-12-08.jsonl', [
+            attached('10:00:00.000'), request('10:30:00.000', '1-1'), dropped('10:20:00.000', '1-1', 'queue_full')]))
+        self.assertAlmostEqual(found['hours_of_play'], 0.5)
+
+    def test_a_stretch_that_ends_before_it_starts_is_in_no_count_and_listed(self):
+        path = self.day('2026-12-08.jsonl', [attached('10:00:00.000'), gone('09:59:00.000')])
+        found = self.measures(path)
+        self.assertEqual(found['hours_of_play'], 0)
+        self.assertEqual(found['stretches_before_start'], [(f'{path}:2', -60.0)])
+
+
+class RestartOnTheSameDayTest(LogTest):
+    RUN_1 = [made('10:00:00.000'), attached('10:00:05.000'), request('10:01:00.000', '1-1'), order('10:01:20.000', '1-1'),
+             request('10:03:00.000', '1-2')]
+    RUN_1_END = [ended('10:06:00.000', why='server_stop')]
+    RUN_2 = [made('11:00:00.000'), attached('11:00:10.000'),
+             line('order_received', '11:00:30.000', 'ai', event_id='1-2', word='hold', kind=None, count=None,
+                  outcome='refused_unknown_event', effects=[], version=0, model='m'),
+             request('11:01:00.000', '1-1'), order('11:01:45.000', '1-1'), request('11:05:00.000', '1-2'),
+             order('11:05:30.000', '1-2'), gone('11:30:00.000', why='stop')]
+
+    def test_two_runs_in_one_file_never_merge_two_requests(self):
+        # Answer times 20, 30, 45: median 30, ninetieth 45 (place ceil(2.7) = 3), longest 45. Decisions 4, the refusal
+        # among them. Stretches 10:00:05 to 10:06:00 (355 s) and 11:00:10 to 11:30:00 (1790 s). Breaks: run 1's 1-2
+        # unanswered at 10:05:00, and the gone at 11:30:00; the refusal at 11:00:30 answers nothing of run 1.
+        path = self.day('2026-12-08.jsonl', self.RUN_1 + self.RUN_1_END + self.RUN_2)
+        found = self.measures(path)
+        times = found['answer_times']
+        self.assertEqual((times['count'], times['median'], times['ninetieth'], times['longest'], times['over_120']),
+                         (3, 30.0, 45.0, 45.0, []))
+        self.assertEqual(found['decisions'], 4)
+        self.assertAlmostEqual(found['hours_of_play'], 2145 / 3600)
+        self.assertEqual(found['breaks'], [(moment('10:05:00.000'), 'request_unanswered', '1-2'),
+                                           (moment('11:30:00.000'), 'gone', 'stop')])
+        self.assertEqual(found['longest_session'][0], timedelta(seconds=1790))
+        result = self.run_script(path)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f'a new run of the loop assumed at {path}:10', result.stdout)
+        self.assertIn(f'a new run of the loop assumed at {path}:12', result.stdout)
+
+    def test_a_crash_ends_the_first_stretch_at_its_last_line(self):
+        # The same without the 10:06:00 line: the first stretch ends at its last line, 10:03:00: 175 s.
+        found = self.measures(self.day('2026-12-08.jsonl', self.RUN_1 + self.RUN_2))
+        self.assertAlmostEqual(found['hours_of_play'], (175 + 1790) / 3600)
+        self.assertEqual(found['answer_times']['count'], 3)
+
+
+class DroppedRequestsTest(LogTest):
+    def test_a_request_dropped_because_the_ai_went_is_no_break(self):
+        # Request 10:00:10; the AI goes at 10:00:30 and drops it; attached again 10:01:00 to 10:05:00. The gone is the
+        # break; no request_unanswered at 10:02:10.
+        found = self.measures(self.day('2026-12-08.jsonl', [
+            attached('10:00:00.000'), request('10:00:10.000', '1-1'), gone('10:00:30.000'),
+            dropped('10:00:30.000', '1-1', 'ai_gone'), attached('10:01:00.000'), gone('10:05:00.000')]))
+        self.assertEqual([kind for _, kind, _ in found['breaks']], ['gone', 'restart', 'gone'])
+
+    def test_a_request_dropped_because_the_companion_ended_is_no_break(self):
+        found = self.measures(self.day('2026-12-08.jsonl', [
+            attached('10:00:00.000'), request('10:00:10.000', '1-1'), ended('10:00:30.000', why='fresh'),
+            dropped('10:00:30.000', '1-1', 'companion_ended'), made('10:00:30.000', why='fresh'), gone('10:05:00.000')]))
+        self.assertEqual([kind for _, kind, _ in found['breaks']], ['gone'])
+
+    def test_a_typed_drop_after_the_120_seconds_does_not_undo_the_break(self):
+        found = self.measures(self.day('2026-12-08.jsonl', [
+            attached('10:00:00.000'), request('10:01:00.000', '1-1'),
+            dropped('10:03:30.000', '1-1', 'typed_order'), gone('10:10:00.000')]))
+        self.assertEqual(found['breaks'][0], (moment('10:03:00.000'), 'request_unanswered', '1-1'))
+
+    def test_a_typed_drop_within_the_120_seconds_is_no_break(self):
+        found = self.measures(self.day('2026-12-08.jsonl', [
+            attached('10:00:00.000'), request('10:01:00.000', '1-1'),
+            dropped('10:02:30.000', '1-1', 'typed_order'), gone('10:10:00.000')]))
+        self.assertEqual([kind for _, kind, _ in found['breaks']], ['gone'])
+
+
+class CompanionExistsTest(LogTest):
+    def test_fresh_starts_the_stretch_again_at_the_next_companion_made(self):
+        # Attached 10:00; fresh at 10:10 (ended, then made); a request answered at 10:20; gone 10:30: 600 + 1200 s.
+        found = self.measures(self.day('2026-12-08.jsonl', [
+            attached('10:00:00.000'), ended('10:10:00.000', why='fresh'), made('10:10:00.000', why='fresh'),
+            request('10:19:50.000', '1-1'), order('10:20:00.000', '1-1'), gone('10:30:00.000')]))
+        self.assertAlmostEqual(found['hours_of_play'], 1800 / 3600)
+
+    def test_an_attached_with_no_companion_counts_nothing_until_one_is_made(self):
+        # Attached naming no companion at 10:00; made at 10:05; gone at 10:10: 300 s.
+        found = self.measures(self.day('2026-12-08.jsonl', [
+            attached('10:00:00.000', companion=None), made('10:05:00.000'), gone('10:10:00.000')]))
+        self.assertAlmostEqual(found['hours_of_play'], 300 / 3600)
+
+
+class StrictLinesTest(LogTest):
+    def test_a_line_field_that_is_not_text_stops(self):
+        bad = attached('10:00:00.000')
+        bad['line'] = ['attached']
+        result = self.run_script(self.day('2026-12-08.jsonl', [bad]))
+        self.assertEqual(result.returncode, 2)
+        self.assertIn(':1: line is not text', result.stderr)
+
+    def test_a_tier_not_its_kinds_stops(self):
+        for tier in (1, 'owner', 'teir', True, 0.0):
+            with self.subTest(tier=tier):
+                result = self.run_script(self.day('2026-12-08.jsonl', [line('table_row', '10:00:00.000', 1, row='1',
+                                                                            decision='obey_now'),
+                                                                       attached('10:00:01.000') | {'tier': tier}]))
+                self.assertEqual(result.returncode, 2)
+                self.assertIn(':2: tier', result.stderr)
+
+    def test_true_is_not_tier_1(self):
+        result = self.run_script(self.day('2026-12-08.jsonl', [line('table_row', '10:00:00.000', True, row='1',
+                                                                    decision='obey_now')]))
+        self.assertEqual(result.returncode, 2)
+        self.assertIn(':1: tier', result.stderr)
+
+    def test_the_report_says_what_the_tier_shares_are(self):
+        result = self.run_script(self.day('2026-12-08.jsonl', [attached('10:00:00.000'), gone('10:30:00.000')]))
+        self.assertIn('Tier 0 cannot be counted from these lines: no line has it.', result.stdout)
+        self.assertIn('The shares are of lines, so one decision can appear at two tiers', result.stdout)
+
+
+class FixtureTest(LogTest):
+    """A day file the game wrote: the lines of `decision_log_request_answered_by_an_order`'s companion, from a full run
+    of the checks (2026-12-09), one request answered by an order. Values worked out by hand from its eight lines."""
+    FIXTURE = pathlib.Path(__file__).parent / 'fixtures' / 'request_answered_by_an_order' / '2026-12-09.jsonl'
+
+    def test_the_games_own_lines_give_the_hand_worked_measures(self):
+        # Attached 05:13:40.230 to companion_ended (server_stop) 05:13:40.403: 0.173 s. The request made .242 is answered
+        # .244: 0.002 s. One decision; no break (its 120 s run out after the stretch); tiers 1: 1 (the table_row), ai: 1,
+        # owner: 1 (the request); no escalation, no completed goal, no restart, no step.
+        result = self.run_script(self.FIXTURE)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        found = self.measures(self.FIXTURE)
+        self.assertAlmostEqual(found['hours_of_play'], 0.173 / 3600)
+        times = found['answer_times']
+        self.assertEqual((times['count'], times['median'], times['longest']), (1, 0.002, 0.002))
+        self.assertEqual(found['decisions'], 1)
+        self.assertEqual(found['breaks'], [])
+        self.assertEqual(found['longest_session'][0], timedelta(milliseconds=173))
+        self.assertEqual(found['tiers'], {0: 0, 1: 1, 'ai': 1, 'owner': 1})
+        self.assertEqual((found['escalations'], found['completed_goals'], found['restarts']), (0, 0, 0))
+
+
 if __name__ == '__main__':
     unittest.main()
