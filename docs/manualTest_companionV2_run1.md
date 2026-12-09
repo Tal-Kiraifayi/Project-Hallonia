@@ -3,6 +3,7 @@
 One pass through the three V2 plans ([crafting and smelting](manualTest_companionCrafting.md), [gathering](manualTest_companionGathering.md), [hunger](manualTest_companionHunger.md)) on the build the server runs. The server runs `main` and is redeployed after every merge, so read the build off it: `/version HalloniaBodySpike` in game shows `0.0.1+<commit>`, and the server log has `SPIKE|build|0.0.1+<commit>` at start. Give that commit with a result. (The five cases added with `64c1f4f` on 2026-12-04 are REQ-16, GTH-31, GTH-32, HUN-09 and HUN-36.) All 127 cases are here once. Each case is a task with its own sub-steps, so no case sends you to another case to find out what to do. The plans stay the record: results from this run are written back into them.
 
 - **Server:** `localhost:25598`, unmodded Minecraft 26.3 client. V2 now runs on the old V1 port; the V1 server is retired. The companion is "Ranger".
+- **Lines quoted in results:** the game's lines call the companion "they" since 2026-12-08 (the owner: companions are "they", not "it"). A result recorded before that quotes the lines as they read then.
 - **Time (estimate):** part 1 about 15 minutes, part 2 about 15, part 3 about 35 (seven and a half of them waiting), part 4 about 45, part 5 about 45.
 - **In pieces:** every case states where it starts, so you can stop after any case and pick up at any other.
 - **Reporting:** say or type the case ID and the result, for example "REQ-04 pass" or "REQ-05 fail, a log stayed in the trade slot". Anything not mentioned stays "Not run".

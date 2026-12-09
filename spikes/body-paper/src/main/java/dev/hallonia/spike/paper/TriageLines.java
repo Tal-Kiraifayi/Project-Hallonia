@@ -14,7 +14,7 @@ import org.bukkit.Location;
  */
 final class TriageLines {
     static final String NOTHING_WAITS = "Nothing waits: " + DemoCompanion.NAME + " has no jobs set aside.";
-    private static final String RESUME_OR_DROP = "/companion resume sends it back, /companion drop forgets it.";
+    private static final String RESUME_OR_DROP = "/companion resume sends them back, /companion drop forgets it.";
 
     private TriageLines() {
     }
@@ -24,13 +24,13 @@ final class TriageLines {
         return DemoCompanion.NAME + " will finish " + unit.what() + " first, then " + next.name() + ".";
     }
 
-    /** "Ranger has put gathering wood aside with 3 of 8 logs. It goes back to it afterwards." */
+    /** "Ranger has put gathering wood aside with 3 of 8 logs. They go back to it afterwards." */
     static String setAsideForAnErrand(Errand aside) {
         return DemoCompanion.NAME + " has put " + aside.doing() + " aside" + withProgress(aside)
-                + ". It goes back to it afterwards.";
+                + ". They go back to it afterwards.";
     }
 
-    /** "Ranger has put gathering wood aside: the oak at 3 101 8 is part cut. /companion resume sends it back, ..." */
+    /** "Ranger has put gathering wood aside: the oak at 3 101 8 is part cut. /companion resume sends them back, ..." */
     static String setAsideForAnOrder(Errand aside) {
         String state = aside.partDone()
                 .map(unit -> ": " + unit.what() + " " + unit.state())
@@ -48,25 +48,25 @@ final class TriageLines {
     /** The backlog was full when a follow or hold order came, so the job in hand was stopped for good. */
     static String stoppedForGood(Errand stopped) {
         String unfinished = stopped.partDone().map(unit -> ": nothing will finish " + unit.described()).orElse("");
-        return DemoCompanion.NAME + " already has " + Backlog.MOST_WAITING + " jobs waiting, so it has stopped "
+        return DemoCompanion.NAME + " already has " + Backlog.MOST_WAITING + " jobs waiting, so they have stopped "
                 + stopped.doing() + " for good" + unfinished + ".";
     }
 
     static String backlogFull() {
-        return DemoCompanion.NAME + " already has " + Backlog.MOST_WAITING + " jobs waiting, so it will not take on"
+        return DemoCompanion.NAME + " already has " + Backlog.MOST_WAITING + " jobs waiting, so they will not take on"
                 + " another. /companion backlog lists them, /companion drop forgets them.";
     }
 
     static String cannotWeigh(String orderWord) {
         return DemoCompanion.NAME + " does not know how urgent or important \"" + orderWord
-                + "\" is against its other work, so it has done nothing about it.";
+                + "\" is against their other work, so they have done nothing about it.";
     }
 
     static String backTo(Errand job) {
         return DemoCompanion.NAME + " is back to " + job.doing() + ".";
     }
 
-    /** "Ranger has gathering wood waiting 20 blocks to the east of you, at the oak at 3 101 8. It goes back ..." */
+    /** "Ranger has gathering wood waiting 20 blocks to the east of you, at the oak at 3 101 8. They go back ..." */
     static String waitsOutOfRange(WaitingJob job, Location owner) {
         Location place = job.place();
         int blocks = (int) Math.round(FollowSteering.horizontalDistance(owner, place));
@@ -74,12 +74,12 @@ final class TriageLines {
         String at = job.errand().partDone().map(Errand.PartDone::what).orElse(place.getBlockX() + " " + place.getBlockY()
                 + " " + place.getBlockZ());
         return DemoCompanion.NAME + " has " + job.errand().doing() + " waiting " + blocks + " blocks to the " + way
-                + " of you, at " + at + ". It goes back to it when you are within " + (int) WorkArea.SEARCH_RANGE
+                + " of you, at " + at + ". They go back to it when you are within " + (int) WorkArea.SEARCH_RANGE
                 + " blocks of it.";
     }
 
     static String busyWith(Errand inHand) {
-        return DemoCompanion.NAME + " is busy " + inHand.doing() + ". It goes back to its waiting jobs when that is done.";
+        return DemoCompanion.NAME + " is busy " + inHand.doing() + ". They go back to their waiting jobs when that is done.";
     }
 
     /** The heading of the list, then one sentence for each waiting job, oldest first. */
@@ -92,9 +92,9 @@ final class TriageLines {
         return lines;
     }
 
-    /** "It will gather crops once it has finished the oak at 3 101 8." */
+    /** "Ranger will gather crops once they have finished the oak at 3 101 8." Its own message, so it names the companion. */
     static String nextAfterUnit(Errand next, Errand.PartDone unit) {
-        return "It will " + next.name() + " once it has finished " + unit.what() + ".";
+        return DemoCompanion.NAME + " will " + next.name() + " once they have finished " + unit.what() + ".";
     }
 
     /** "Ranger has forgotten 2 waiting jobs. Nothing will finish the oak at 3 101 8, which is part cut." */

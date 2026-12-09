@@ -31,7 +31,7 @@ final class CompanionOrders {
     /** The typed command's usage words for {@code gather}, which its help lists too. */
     static final String GATHER_USAGE = "gather <wood|crops> [count]";
     private static final String FOLLOW_SETS_ASIDE =
-            " /companion follow brings it back to you and sets the job aside until /companion resume.";
+            " /companion follow brings them back to you and sets the job aside until /companion resume.";
 
     /**
      * Who is told what when an order is refused here: the owner who typed it hears the typed command's line, and for the
@@ -175,8 +175,8 @@ final class CompanionOrders {
     static String willGatherLine(Order order) {
         String within = " within " + (int) WorkArea.SEARCH_RANGE + " blocks of you. ";
         String plan = order.kind() == Order.Kind.WOOD
-                ? " will gather " + order.count() + " logs from trees" + within + "It takes only a tree it can take whole, and replants it."
-                : " will harvest " + order.count() + " ripe plants" + within + "It plants each one again.";
+                ? " will gather " + order.count() + " logs from trees" + within + "They take only a tree they can take whole, and replant it."
+                : " will harvest " + order.count() + " ripe plants" + within + "They plant each one again.";
         return DemoCompanion.NAME + plan + FOLLOW_SETS_ASIDE;
     }
 }

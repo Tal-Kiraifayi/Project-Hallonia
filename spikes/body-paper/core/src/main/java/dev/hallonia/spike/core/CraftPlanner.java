@@ -75,7 +75,7 @@ public final class CraftPlanner {
                 }
             }
             if (lacking > 0) {
-                return Attempt.failed("it needs " + lacking + " more " + Formula.describe(kind.getKey()), lacking);
+                return Attempt.failed("they need " + lacking + " more " + Formula.describe(kind.getKey()), lacking);
             }
             picked.put(kind.getKey(), pick);
         }

@@ -8,16 +8,16 @@ final class Report {
     private Report() {
     }
 
-    /** For example "cannot craft stick: it needs 2 more planks of any kind". Always returns false: the errand is over. */
+    /** For example "cannot craft stick: they need 2 more planks of any kind". Always returns false: the errand is over. */
     static boolean refuse(Worker worker, String task, String reason) {
         worker.say().accept("cannot " + task + ": " + reason);
         worker.owner().tell(DemoCompanion.NAME + " cannot " + task + ": " + reason + ".");
         return false;
     }
 
-    /** For example "crafted 4 stick", told to the owner as "Ranger crafted 4 stick. Look in its pack." */
+    /** For example "crafted 4 stick", told to the owner as "Ranger crafted 4 stick. Look in their pack." */
     static void done(Worker worker, String whatItDid) {
         worker.say().accept(whatItDid);
-        worker.owner().tell(DemoCompanion.NAME + " " + whatItDid + ". Look in its pack.");
+        worker.owner().tell(DemoCompanion.NAME + " " + whatItDid + ". Look in their pack.");
     }
 }

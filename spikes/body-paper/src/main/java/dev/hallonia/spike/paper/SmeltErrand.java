@@ -86,7 +86,7 @@ final class SmeltErrand implements Errand {
             case WALKING -> true;
             case THERE -> tend(worker);
             case GONE -> refuse(worker, "the furnace is gone");
-            case NO_WAY -> refuse(worker, "it cannot get to the furnace");
+            case NO_WAY -> refuse(worker, "they cannot get to the furnace");
         };
     }
 
@@ -99,11 +99,11 @@ final class SmeltErrand implements Errand {
         smelting = known.get();
         int held = inputsIn(PackStore.of(worker.pack()).stock()).total();
         if (held == 0) {
-            return refuse(worker, "it holds nothing that smelts into it (" + Formula.describe(smelting.accepts()) + ")");
+            return refuse(worker, "they hold nothing that smelts into it (" + Formula.describe(smelting.accepts()) + ")");
         }
         Block nearest = Workplaces.nearest(worker.body().getLocation(), Material.FURNACE);
         if (nearest == null) {
-            return refuse(worker, "it needs a furnace within " + Workplaces.SEARCH_RADIUS + " blocks");
+            return refuse(worker, "they need a furnace within " + Workplaces.SEARCH_RADIUS + " blocks");
         }
         furnace = new Approach(nearest);
         toLoad = Math.min(count, held);
@@ -123,7 +123,7 @@ final class SmeltErrand implements Errand {
             }
         }
         if (!collect(worker, slots, store)) {
-            return refuse(worker, "its pack has no room; the rest is in the furnace");
+            return refuse(worker, "their pack has no room; the rest is in the furnace");
         }
         boolean cooking = !Items.isNothing(slots.getSmelting());
         if (!cooking && (toLoad == 0 || inputsIn(store.stock()).isEmpty())) {
@@ -242,7 +242,7 @@ final class SmeltErrand implements Errand {
             int noRoomFor = store.add(uncooked.clone());
             slots.setSmelting(noRoomFor == 0 ? null : uncooked.asQuantity(noRoomFor));
         }
-        return refuse(worker, "it has no fuel left after " + smelted + " (it burns charcoal, saplings, leaf litter, planks and logs)");
+        return refuse(worker, "they have no fuel left after " + smelted + " (they burn charcoal, saplings, leaf litter, planks and logs)");
     }
 
     private Stock inputsIn(Stock stock) {
@@ -266,7 +266,7 @@ final class SmeltErrand implements Errand {
             runs.add((to - from) + " " + fuelUsed.get(from));
             from = to;
         }
-        return runs.isEmpty() ? "none of its own" : String.join(", then ", runs);
+        return runs.isEmpty() ? "none of their own" : String.join(", then ", runs);
     }
 
     private boolean refuse(Worker worker, String reason) {

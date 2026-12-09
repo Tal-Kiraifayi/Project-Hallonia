@@ -63,8 +63,9 @@ final class RequestScreens implements Listener {
         Stock ownerHolds = Items.stockOf(player.getInventory().getStorageContents());
         RequestMenu menu = RequestMenu.of(companion.pack(), ownerHolds, RecipeBook.ofServer());
         if (menu.offers().isEmpty()) {
-            player.sendMessage(Component.text(DemoCompanion.NAME + " can make nothing from its pack or from what you"
-                    + " carry. Put logs, planks or ore in its pack (right-click it) and ask again."));
+            // "Right-click Ranger", not "them": straight after "logs, planks or ore", "them" would point at the logs.
+            player.sendMessage(Component.text(DemoCompanion.NAME + " can make nothing from their pack or from what you"
+                    + " carry. Put logs, planks or ore in their pack (right-click " + DemoCompanion.NAME + ") and ask again."));
             return;
         }
         player.openMerchant(menu.merchant(), true);

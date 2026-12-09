@@ -309,7 +309,7 @@ final class DemoChecks {
             if (tick < KILLED_AT) {
                 return null;
             }
-            String told = DemoCompanion.NAME + " was killed. It comes back at your bed in 5 seconds, once no monster is within 10 blocks there.";
+            String told = "Ranger was killed. They come back at your bed in 5 seconds, once no monster is within 10 blocks there.";
             expect(player.heard().contains(told), "its owner did not hear where it comes back: " + player.heard());
             demo.removeAll();
             return verdict("appeared at the bed's side; killed, its owner heard: " + told);
@@ -363,7 +363,8 @@ final class DemoChecks {
             double fromSpawn = FollowSteering.horizontalDistance(at, spawn);
             expect(fromSpawn <= 3.5 && Math.abs(at.getY() - spawn.getY()) <= 3.0, Checks.fmt("it appeared %.1f blocks across from the"
                     + " world's spawn", fromSpawn));
-            String told = NoWayNotice.cannotKeepUp(at);
+            String told = Checks.fmt("Ranger cannot keep up with you. They wait at %d %d %d.", at.getBlockX(), at.getBlockY(),
+                    at.getBlockZ());
             expect(player.heard().stream().filter(told::equals).count() == 1, "not told once that it cannot keep up: " + player.heard());
             demo.removeAll();
             letChunkGo();
@@ -737,7 +738,8 @@ final class DemoChecks {
                     KILLED_AT, MONSTER_LEAVES_AT, awayWhileMonsterNear, saidDelayed, owner.isDead(), VERDICT_AT, back, fromBed,
                     owner.told(), log());
             return verdict(awayWhileMonsterNear && saidDelayed && owner.isDead() && back && fromBed <= 0.5
-                    && timesSaid("body spawned") == 2 && owner.told().equals(List.of(Respawn.killedLine(Home.of(owner)),
+                    && timesSaid("body spawned") == 2 && owner.told().equals(List.of(
+                            "Ranger was killed. They come back at your bed in 5 seconds, once no monster is within 10 blocks there.",
                             "Ranger cannot resurrect until monsters are gone", "Ranger is resurrected now at your bed.")), detail);
         }
     }
@@ -1001,6 +1003,11 @@ final class DemoChecks {
         private void wordsThatAnswerAtOnce() {
             run();
             expect(lastHeard().startsWith("/companion follow"), "no word did not answer with the help");
+            expect(lastHeard().contains(" Right-click the companion for their pack, sneak and right-click to ask them to make"
+                    + " something. They follow on foot; come fetches them when they cannot keep up. A new order is weighed"
+                    + " against the job in hand: follow and hold set the job aside, backlog lists what waits, resume sends them"
+                    + " back, drop forgets it. The world starts peaceful; mob <type> switches it to easy. fresh makes them as"
+                    + " new beside you: what was in their pack is gone. Also: "), "the help reads " + lastHeard());
             run("nosuchword");
             expect(lastHeard().startsWith("/companion follow"), "a wrong word did not answer with the help");
             run("hunger", "6");
@@ -1014,8 +1021,10 @@ final class DemoChecks {
             expect(player.opened().equals(List.of(companion.pack().getInventory())), "pack did not open the pack screen");
             int heardBefore = player.heard().size();
             run("trade");
-            expect(player.tradeScreensOpened() == 0 && player.heard().size() == heardBefore + 1,
-                    "trade with nothing to make did not say so");
+            expect(player.tradeScreensOpened() == 0 && player.heard().size() == heardBefore + 1
+                    && lastHeard().equals("Ranger can make nothing from their pack or from what you carry. Put logs, planks or"
+                            + " ore in their pack (right-click Ranger) and ask again."),
+                    "trade with nothing to make did not say so: " + lastHeard());
             PackStore.of(companion.pack()).add(org.bukkit.Material.OAK_LOG, 2);
             run("trade");
             expect(player.tradeScreensOpened() == 1, "trade with logs in the pack did not open the request screen");
@@ -1157,7 +1166,8 @@ final class DemoChecks {
                 oldBody = companion.body();
                 player.asPlayer().setOp(false);
                 run("fresh");
-                expect(demo.of(player.id()) == old && lastHeard().startsWith("Only an operator"),
+                expect(demo.of(player.id()) == old
+                                && lastHeard().equals("Only an operator can make Ranger fresh: what is in their pack would be gone."),
                         "fresh obeyed a player who is not an operator");
                 player.asPlayer().setOp(true);
                 run("fresh");
@@ -1200,7 +1210,8 @@ final class DemoChecks {
             expect(companion.order() == DemoCompanion.Order.FOLLOW, "the order is " + companion.order());
             expect(distanceToOwner() <= 2.5 && companion.body().getY() == arena.at(0, 0, 0.0F).getY(),
                     "it is not on the ground beside its owner");
-            expect(lastHeard().equals(CompanionCommand.FRESH_REPLY), "the owner heard " + lastHeard());
+            expect(lastHeard().equals("Ranger is as new: their starting kit, 8 bread and nothing else. What was in their pack is gone."),
+                    "the owner heard " + lastHeard());
         }
 
         /** Every real item in the pack, by kind, the worn row included; the row's markers and the hunger gauge left out. */

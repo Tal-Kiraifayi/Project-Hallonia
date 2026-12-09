@@ -107,7 +107,7 @@ class CraftPlannerTest {
 
     @Test
     void theRefusalSaysWhatIsMissing() {
-        assertEquals("it needs 2 more planks of any kind", planner.plan("stick", 1, Recipes.stock("cobblestone", 5)).refusal());
+        assertEquals("they need 2 more planks of any kind", planner.plan("stick", 1, Recipes.stock("cobblestone", 5)).refusal());
     }
 
     @Test

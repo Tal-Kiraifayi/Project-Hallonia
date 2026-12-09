@@ -578,7 +578,7 @@ final class GatherChecks {
                     leafTicks.size(), leaves.size(), leafTicks, handAtLeaf, leavesLeft, pickedSapling, planted,
                     inPack(Material.OAK_LOG), owner.told(), log());
             boolean waitedAndSaidSo = timesSaid("waiting up to 60 seconds for oak_sapling to fall") == 1
-                    && lastTold().endsWith(" It could not replant the oak at " + place(foot) + ": no sapling fell.");
+                    && lastTold().endsWith(" They could not replant the oak at " + place(foot) + ": no sapling fell.");
             return verdict(!leafTicks.isEmpty() && timed && byHand && planted == pickedSapling
                     && (planted || (leavesLeft == 0 && waitedAndSaidSo)) && inPack(Material.OAK_LOG) == LOGS, detail);
         }
@@ -766,8 +766,8 @@ final class GatherChecks {
         @Override
         Outcome judge(Arena arena) {
             int standing = logsStanding(foot, LOGS);
-            String toOwner = DemoCompanion.NAME + " has stopped gathering wood: its pack is full. It picked up 2 logs. It cut 1"
-                    + " more that it had to leave lying. It left 1 log standing in a tree it cut.";
+            String toOwner = DemoCompanion.NAME + " has stopped gathering wood: their pack is full. They picked up 2 logs. They cut 1"
+                    + " more that they had to leave lying. They left 1 log standing in a tree they cut.";
             String detail = Checks.fmt("drops the check put out of reach: %d; %d of 4 logs still standing; %d logs in the pack (62"
                             + " before); %d oak logs lying in the arena; said it left one: %d time(s); owner told: %s; log: %s",
                     moved.size(), standing, inPack(Material.OAK_LOG), lyingInArena(arena, Material.OAK_LOG),
@@ -822,7 +822,7 @@ final class GatherChecks {
 
         @Override
         Outcome judge(Arena arena) {
-            String toOwner = DemoCompanion.NAME + " has stopped gathering wood: its pack is full. It picked up 2 logs.";
+            String toOwner = DemoCompanion.NAME + " has stopped gathering wood: their pack is full. They picked up 2 logs.";
             String detail = Checks.fmt("%d of 2 logs still standing; %d logs in the pack (62 before); %d oak logs lying in the"
                             + " arena; leaves broken: %d; said it was waiting for a sapling: %d time(s); foot now %s; owner"
                             + " told: %s; log: %s",
@@ -927,8 +927,8 @@ final class GatherChecks {
         @Override
         Outcome judge(Arena arena) {
             boolean stillHeld = held != null && held.isValid() && !held.isOnGround();
-            String toOwner = DemoCompanion.NAME + " has stopped gathering wood: its pack is full. It picked up 1 log. It cut 1"
-                    + " more that it had to leave lying.";
+            String toOwner = DemoCompanion.NAME + " has stopped gathering wood: their pack is full. They picked up 1 log. They cut 1"
+                    + " more that they had to leave lying.";
             int waited = heldAt < 0 || gaveUpAt < 0 ? -1 : gaveUpAt - heldAt;
             String detail = Checks.fmt("drop held in the air: %b, still there: %b; given up %d ticks after it was held (no"
                             + " earlier than %d allowed); %d of 2 logs still standing; %d logs in the pack"
@@ -1006,7 +1006,7 @@ final class GatherChecks {
         @Override
         Outcome judge(Arena arena) {
             double moved = atReplant == null || atStop == null ? -1.0 : FollowSteering.horizontalDistance(atReplant, atStop);
-            String toOwner = DemoCompanion.NAME + " has stopped gathering wood: its pack is full. It picked up 2 logs.";
+            String toOwner = DemoCompanion.NAME + " has stopped gathering wood: their pack is full. They picked up 2 logs.";
             String detail = Checks.fmt("nearer oak: %d of 2 logs standing, foot now %s; further oak: %d of 2 standing; %d logs in"
                             + " the pack (62 before), %d saplings (2 before); set off for a tree: %d time(s); moved %.2f blocks between"
                             + " replanting and stopping; owner told: %s; log: %s",
@@ -1084,7 +1084,7 @@ final class GatherChecks {
         Outcome judge(Arena arena) {
             GatherWood.Stop why = countMet ? GatherWood.Stop.COUNT_REACHED : GatherWood.Stop.PACK_FULL;
             String toOwner = DemoCompanion.NAME + " has stopped gathering wood: "
-                    + (countMet ? "it has the logs you asked for" : "its pack is full") + ". It picked up 2 logs.";
+                    + (countMet ? "they have the logs you asked for" : "their pack is full") + ". They picked up 2 logs.";
             List<String> toldAfter = countMet ? List.of() : List.of(HEARD_LONG);
             String detail = Checks.fmt("%d of 2 oak logs standing, foot now %s; %d oak logs in the pack (%d before), %d saplings"
                             + " (2 before); birch logs lying: %d, in the pack: %d; owner told: %s; log: %s",
@@ -1404,9 +1404,9 @@ final class GatherChecks {
             String logLine = "left the oak tree at " + place(foot) + " standing: " + LOGS + " logs, " + IN_REACH
                     + " in reach from the ground";
             String toOwner = DemoCompanion.NAME + " left the oak at " + place(foot) + " standing: it has " + LOGS + " logs and "
-                    + DemoCompanion.NAME + " can reach " + IN_REACH + " from the ground. It only takes a tree it can take whole.";
-            String stopLine = DemoCompanion.NAME + " has stopped gathering wood: there is no tree it can cut within "
-                    + (int) WorkArea.SEARCH_RANGE + " blocks of you. It picked up 0 logs.";
+                    + DemoCompanion.NAME + " can reach " + IN_REACH + " from the ground. They only take a tree they can take whole.";
+            String stopLine = DemoCompanion.NAME + " has stopped gathering wood: there is no tree they can cut within "
+                    + (int) WorkArea.SEARCH_RANGE + " blocks of you. They picked up 0 logs.";
             String detail = Checks.fmt("%d of %d logs still standing; logs broken: %d; said it left the tree: %d time(s); "
                             + "%d logs in the pack; owner told: %s; log: %s",
                     standing, LOGS, timesSaid("broke oak_log"), timesSaid(logLine), inPack(Material.OAK_LOG), owner.told(), log());
@@ -2107,7 +2107,7 @@ final class GatherChecks {
             return verdict(logsStanding(foot, LOGS) == 1 && top.getType() == Material.OAK_LOG
                     && inPack(Material.OAK_LOG) + lyingInArena(arena, Material.OAK_LOG) == LOGS - 1
                     && timesSaid("not allowed to cut") == 1 && owner.told().size() == 1
-                    && lastTold().contains(" It left 1 log standing in a tree it cut."), detail);
+                    && lastTold().contains(" They left 1 log standing in a tree they cut."), detail);
         }
 
         @Override
@@ -2254,7 +2254,7 @@ final class GatherChecks {
 
         @Override
         Outcome judge(Arena arena) {
-            String note = " It could not replant the oak at " + place(foot) + ": no sapling fell.";
+            String note = " They could not replant the oak at " + place(foot) + ": no sapling fell.";
             String detail = Checks.fmt("felled: %d of 6 logs standing; said it was waiting: %d time(s); gave up %d ticks into the"
                             + " wait (allowed: %d); foot now %s; owner told: %s; log: %s",
                     logsStanding(foot, LOGS), timesSaid(WAITING), gaveUpAfter, Felling.SAPLING_WAIT_TICKS, foot.getType(),
@@ -2311,7 +2311,7 @@ final class GatherChecks {
         @Override
         Outcome judge(Arena arena) {
             String setAside = DemoCompanion.NAME + " has put gathering wood aside: you are more than 16 blocks away, and"
-                    + " the oak at " + place(foot) + " is down and not yet replanted. /companion resume sends it back,"
+                    + " the oak at " + place(foot) + " is down and not yet replanted. /companion resume sends them back,"
                     + " /companion drop forgets it.";
             String detail = Checks.fmt("owner left %d ticks into the wait; set aside %d ticks into it, foot then %s, %d waiting;"
                             + " foot now %s; owner told: %s; log: %s", LEAVE_AFTER, setAsideAfter, footWhenSetAside,
@@ -2432,8 +2432,8 @@ final class GatherChecks {
         Outcome judge(Arena arena) {
             String nearLine = DemoCompanion.NAME + " left the oak at " + place(nearFoot) + " standing: it has a torch on it,"
                     + " so someone is using it.";
-            String stopLine = DemoCompanion.NAME + " has stopped gathering wood: there is no tree it can cut within 16 blocks"
-                    + " of you. The nearest it can see is an oak 24 blocks to the south-west. It picked up 0 logs.";
+            String stopLine = DemoCompanion.NAME + " has stopped gathering wood: there is no tree they can cut within 16 blocks"
+                    + " of you. The nearest they can see is an oak 24 blocks to the south-west. They picked up 0 logs.";
             String detail = Checks.fmt("tree with a torch in range: %d of 3 standing; far oak at %s: %d of 3 standing; oak with a"
                             + " torch 20 blocks north at %s: %d of 3 standing; owner told: %s; log: %s",
                     logsStanding(nearFoot, LOGS), place(farFoot), logsStanding(farFoot, LOGS), place(usedFoot),
@@ -2618,16 +2618,18 @@ final class GatherChecks {
             return plots.stream().map(HarvestCheck::ageOf).toList();
         }
 
-        boolean harvestStoppedFor(HarvestCrops.Stop why, int plants) {
-            return harvestStoppedFor(why, plants, List.of());
+        /** True if the companion logged stopping once, for this reason, with this many plants, and told this line. */
+        boolean harvestStoppedFor(HarvestCrops.Stop why, int plants, String stopLine) {
+            return harvestStoppedFor(why, plants, stopLine, List.of());
         }
 
         /** The same, and after the line that it stopped, exactly these lines: after a full pack, the owner's line. */
-        boolean harvestStoppedFor(HarvestCrops.Stop why, int plants, List<String> toldAfter) {
+        boolean harvestStoppedFor(HarvestCrops.Stop why, int plants, String stopLine, List<String> toldAfter) {
             List<String> stops = said.stream().filter(line -> line.startsWith("harvest stopped")).toList();
             List<String> told = owner.told();
             return stops.equals(List.of("harvest stopped: " + why.forLog() + "; " + Plural.of(plants, "plant") + " harvested"))
-                    && told.size() == 1 + toldAfter.size() && told.subList(1, told.size()).equals(toldAfter);
+                    && told.size() == 1 + toldAfter.size() && told.getFirst().equals(stopLine)
+                    && told.subList(1, told.size()).equals(toldAfter);
         }
 
         @Override
@@ -2687,7 +2689,8 @@ final class GatherChecks {
             boolean youngOneLeft = ages.get(3) >= YOUNG && ages.get(3) < RIPE;
             return verdict(threePutBack && youngOneLeft && farmland == plots.size()
                     && inPack(Material.WHEAT) == 3 && changeEvents == 6 && timesSaid("replanted the wheat") == 3
-                    && inHand() == Material.IRON_SWORD && harvestStoppedFor(HarvestCrops.Stop.COUNT_REACHED, 3), detail);
+                    && inHand() == Material.IRON_SWORD && harvestStoppedFor(HarvestCrops.Stop.COUNT_REACHED, 3,
+                    "Ranger has stopped gathering crops: they have harvested the plants you asked for. They harvested 3 plants."), detail);
         }
 
         @Override
@@ -2737,7 +2740,8 @@ final class GatherChecks {
             // (age -1 here), and a broken and replanted one is at age 0: either is below the age it was planted at.
             boolean noneBroken = agesOf(plots).stream().allMatch(age -> age >= YOUNG);
             return verdict(noneBroken && inPack(Material.WHEAT) == 0
-                    && harvestStoppedFor(HarvestCrops.Stop.NO_CROP, 0), detail);
+                    && harvestStoppedFor(HarvestCrops.Stop.NO_CROP, 0,
+                    "Ranger has stopped gathering crops: there is no ripe crop within 16 blocks of you. They harvested 0 plants."), detail);
         }
     }
 
@@ -2781,12 +2785,14 @@ final class GatherChecks {
             String detail = Checks.fmt("wheat ages are now %s (were [7, 7]); %d wheat in the pack; owner told: %s; log: %s",
                     agesOf(plots), inPack(Material.WHEAT), owner.told(), log());
             return verdict(agesOf(plots).equals(List.of(RIPE, RIPE)) && inPack(Material.WHEAT) == 0
-                    && harvestStoppedFor(HarvestCrops.Stop.PACK_FULL, 0, List.of(HEARD_LONG)), detail);
+                    && harvestStoppedFor(HarvestCrops.Stop.PACK_FULL, 0,
+                    "Ranger has stopped gathering crops: their pack has no empty slot left. They harvested 0 plants.",
+                    List.of(HEARD_LONG)), detail);
         }
     }
 
     /** The stop line of a gathering-wood errand that a pack with no room ends before it cuts a log. */
-    private static final String WOOD_STOPPED_WITH_NOTHING = "Ranger has stopped gathering wood: its pack is full. It picked up"
+    private static final String WOOD_STOPPED_WITH_NOTHING = "Ranger has stopped gathering wood: their pack is full. They picked up"
             + " 0 logs.";
 
     /** Every slot of this pack with nothing in it gets a stack of cobblestone, so the pack has room for nothing new. */

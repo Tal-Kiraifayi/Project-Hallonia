@@ -54,16 +54,16 @@ final class CompanionCommand implements TabExecutor {
             "gather", new GatherCommand());
     static final String HELP = "/companion follow | hold | come | swing | pose <pose> | skin <own, built-in or player name>"
             + " | kit | pack | trade | mob <type> | backlog | resume | drop | " + ASK_USAGE
-            + " | fresh. Right-click the companion for its pack, sneak"
-            + " and right-click to ask it to make something. It follows on foot; come fetches it when it cannot keep up."
+            + " | fresh. Right-click the companion for their pack, sneak"
+            + " and right-click to ask them to make something. They follow on foot; come fetches them when they cannot keep up."
             + " A new order is weighed against the job in hand: follow and hold"
-            + " set the job aside, backlog lists what waits, resume sends it back, drop forgets it."
-            + " The world starts peaceful; mob <type> switches it to easy. fresh makes it as new beside you: what"
-            + " was in its pack is gone. Also: "
+            + " set the job aside, backlog lists what waits, resume sends them back, drop forgets it."
+            + " The world starts peaceful; mob <type> switches it to easy. fresh makes them as new beside you: what"
+            + " was in their pack is gone. Also: "
             + String.join(" | ", BEHAVIOUR_COMMANDS.values().stream().map(Subcommand::usage).sorted().toList()) + ".";
 
-    static final String FRESH_REPLY = DemoCompanion.NAME + " is as new: its starting kit, 8 bread and nothing else."
-            + " What was in its pack is gone.";
+    static final String FRESH_REPLY = DemoCompanion.NAME + " is as new: their starting kit, 8 bread and nothing else."
+            + " What was in their pack is gone.";
 
     private final CompanionRoster companions;
     private final RequestScreens requests;
@@ -219,7 +219,7 @@ final class CompanionCommand implements TabExecutor {
     /** A test command, like mob: it throws away what the companion carries, so it takes an operator. */
     private void makeFresh(Player player) {
         if (!player.isOp()) {
-            player.sendMessage(Component.text("Only an operator can make " + DemoCompanion.NAME + " fresh: what is in its pack would be gone."));
+            player.sendMessage(Component.text("Only an operator can make " + DemoCompanion.NAME + " fresh: what is in their pack would be gone."));
             return;
         }
         companions.makeFresh(player);

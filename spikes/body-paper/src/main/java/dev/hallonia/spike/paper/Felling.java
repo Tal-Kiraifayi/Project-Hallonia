@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.GameTime;
 import java.util.List;
 import org.bukkit.Location;
 import org.bukkit.block.Block;
@@ -38,7 +39,6 @@ final class Felling {
 
     /** How long it waits at the stump for a sapling to fall: a minute. */
     static final int SAPLING_WAIT_TICKS = 1200;
-    private static final int TICKS_PER_SECOND = 20;
 
     private final TreeHands hands;
     private final TreeDrops drops;
@@ -102,7 +102,7 @@ final class Felling {
     /** True while it stands at the stump for a sapling to fall, and has waited less than the time allowed. */
     private boolean waitForSapling(Worker worker, Tree tree) {
         if (waitedForSapling == 0) {
-            worker.say().accept("waiting up to " + SAPLING_WAIT_TICKS / TICKS_PER_SECOND + " seconds for "
+            worker.say().accept("waiting up to " + SAPLING_WAIT_TICKS / GameTime.TICKS_PER_SECOND + " seconds for "
                     + Toolbelt.name(new ItemStack(tree.sapling())) + " to fall");
         }
         return waitedForSapling++ < SAPLING_WAIT_TICKS;

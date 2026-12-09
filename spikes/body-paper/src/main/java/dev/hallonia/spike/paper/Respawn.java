@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.DeathLines;
 import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.HungerRules;
+import dev.hallonia.spike.core.Plural;
 import dev.hallonia.spike.core.Resurrection;
 import java.util.List;
 import java.util.Locale;
@@ -60,10 +61,15 @@ final class Respawn {
         resurrection.tick(this::monsterNearHome, newBody).ifPresent(this::told);
     }
 
-    /** What its owner is told when it is killed: where it comes back, and on what condition. */
+    /**
+     * What the owner is told when the companion is killed: where they come back, after how long, and on what condition.
+     * The time is the countdown's own ({@link Resurrection#countdownSeconds}), so the line cannot say a time the countdown
+     * does not run.
+     */
     static String killedLine(Home home) {
-        return DemoCompanion.NAME + " was killed. It comes back at " + home.called() + " in 5 seconds, once no monster is within "
-                + (int) RETURN_CLEARANCE + " blocks there.";
+        return DemoCompanion.NAME + " was killed. They come back at " + home.called() + " in "
+                + Plural.of(Resurrection.countdownSeconds(), "second") + ", once no monster is within " + (int) RETURN_CLEARANCE
+                + " blocks there.";
     }
 
     /**

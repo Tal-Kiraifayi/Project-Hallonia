@@ -29,8 +29,8 @@ import org.bukkit.inventory.ItemStack;
 final class HarvestCrops implements Errand {
     /** Why it stopped: a few words for the log, and the same in a sentence for the owner. */
     enum Stop {
-        COUNT_REACHED("count reached", "it has harvested the plants you asked for"),
-        PACK_FULL("pack full", "its pack has no empty slot left"),
+        COUNT_REACHED("count reached", "they have harvested the plants you asked for"),
+        PACK_FULL("pack full", "their pack has no empty slot left"),
         NO_CROP("no ripe crop in range", "there is no ripe crop within " + (int) WorkArea.SEARCH_RANGE + " blocks of you"),
         OWNER_FAR(GatherStop.OWNER_FAR);
 
@@ -212,7 +212,7 @@ final class HarvestCrops implements Errand {
     /** A full pack's stop line is followed by the owner's full-pack line ({@link FullPackNotice}). */
     private boolean stop(Worker worker, Stop why) {
         String plants = Plural.of(harvested, "plant");
-        boolean goesOn = STOPPED.report(worker, breaker::pause, why.reason, plants + " harvested", "It harvested " + plants + ".");
+        boolean goesOn = STOPPED.report(worker, breaker::pause, why.reason, plants + " harvested", "They harvested " + plants + ".");
         if (why == Stop.PACK_FULL) {
             worker.fullPack().tell();
         }

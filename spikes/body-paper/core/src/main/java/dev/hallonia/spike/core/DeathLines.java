@@ -27,8 +27,6 @@ public enum DeathLines {
     monsterNearby("$name cannot resurrect until monsters are gone"),
     noValidLocation("$name cannot manifest here");
 
-    /** The game runs 20 ticks a second (vanilla {@code SharedConstants.TICKS_PER_SECOND}). */
-    private static final int TICKS_PER_SECOND = 20;
     private static final int SECONDS_PER_MINUTE = 60;
     private static final Pattern VALUE = Pattern.compile("\\$(name|location|MM:SS)");
 
@@ -105,7 +103,7 @@ public enum DeathLines {
         if (ticksLeft < 1) {
             throw new IllegalArgumentException("a running countdown has at least 1 tick left, not " + ticksLeft);
         }
-        int seconds = (ticksLeft + TICKS_PER_SECOND - 1) / TICKS_PER_SECOND;
+        int seconds = GameTime.secondsRoundedUp(ticksLeft);
         return String.format(Locale.ROOT, "%02d:%02d", seconds / SECONDS_PER_MINUTE, seconds % SECONDS_PER_MINUTE);
     }
 }

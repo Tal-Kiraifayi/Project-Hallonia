@@ -59,7 +59,7 @@ final class CraftChecks {
                 new Crafts("craft_table_missing",
                         "A 3 by 3 recipe is refused when no crafting table is in reach, and the pack is left as it was",
                         Map.of(Material.OAK_PLANKS, 3, Material.STICK, 2), false, "wooden_pickaxe", 1,
-                        "cannot craft wooden_pickaxe: it needs a crafting table within 8 blocks", "3 oak_planks, 2 stick"),
+                        "cannot craft wooden_pickaxe: they need a crafting table within 8 blocks", "3 oak_planks, 2 stick"),
                 new Crafts("craft_at_table",
                         "A 3 by 3 recipe is crafted at a crafting table the companion walks to",
                         Map.of(Material.OAK_PLANKS, 3, Material.STICK, 2), true, "wooden_pickaxe", 1,
@@ -76,11 +76,11 @@ final class CraftChecks {
                 new Crafts("craft_missing_ingredient",
                         "A request the pack cannot meet is refused with what is missing",
                         Map.of(Material.COBBLESTONE, 5), false, "stick", 1,
-                        "cannot craft stick: it needs 2 more planks of any kind", "5 cobblestone"),
+                        "cannot craft stick: they need 2 more planks of any kind", "5 cobblestone"),
                 new Crafts("craft_full_pack",
                         "A craft whose result has no room in the pack is refused, and the pack is left as it was",
                         Map.of(Material.COBBLESTONE, 34 * 64, Material.OAK_LOG, 2), false, "oak_planks", 4,
-                        "cannot craft oak_planks: its pack has no room for 4 oak_planks", "2176 cobblestone, 2 oak_log"),
+                        "cannot craft oak_planks: their pack has no room for 4 oak_planks", "2176 cobblestone, 2 oak_log"),
                 new FuelOrder(),
                 new Smelts("smelt_charcoal",
                         "Logs are smelted to charcoal in a real furnace: planks from one log light it, and the first"
@@ -99,11 +99,11 @@ final class CraftChecks {
                 new Smelts("smelt_no_furnace",
                         "Smelting is refused when no furnace is in reach, and the pack is left as it was",
                         Map.of(Material.OAK_LOG, 3), false, FuelRule.withPlanksBeforeLogs(),
-                        List.of(), "cannot smelt charcoal: it needs a furnace within 8 blocks", "3 oak_log"),
+                        List.of(), "cannot smelt charcoal: they need a furnace within 8 blocks", "3 oak_log"),
                 new Smelts("smelt_single_log",
                         "One log cannot be both the fuel and the charcoal: it is refused and the log stays a log",
                         Map.of(Material.OAK_LOG, 1), true, FuelRule.withPlanksBeforeLogs(),
-                        List.of(), "cannot smelt charcoal: it has no fuel left after 0", "1 oak_log"),
+                        List.of(), "cannot smelt charcoal: they have no fuel left after 0 (they burn charcoal, saplings, leaf litter, planks and logs)", "1 oak_log"),
                 new RequestMenuContents(),
                 new RequestHandOverNeedsRoom(),
                 new RequestChoiceOffTheList(),
@@ -132,6 +132,19 @@ final class CraftChecks {
 
     private static boolean saidLine(List<String> lines, String start) {
         return lines.stream().anyMatch(line -> line.startsWith(start));
+    }
+
+    /**
+     * The owner was told one line, built here from the check's own log line: a refusal is that line after the name, with
+     * a full stop; what was made starts the same and ends by telling the owner where to look.
+     */
+    private static boolean toldOnce(List<String> told, String expectedLine) {
+        if (told.size() != 1) {
+            return false;
+        }
+        String line = told.getFirst();
+        return expectedLine.startsWith("cannot ") ? line.equals("Ranger " + expectedLine + ".")
+                : line.startsWith("Ranger " + expectedLine) && line.endsWith(". Look in their pack.");
     }
 
     // ---- crafting ----
@@ -207,7 +220,7 @@ final class CraftChecks {
             String pack = carried(companion);
             boolean atTable = table == null || !expectedLine.startsWith("crafted")
                     || (distanceToTable >= 0.0 && distanceToTable <= Approach.WORK_DISTANCE);
-            boolean pass = saidLine(said, expectedLine) && pack.equals(expectedPack) && owner.told().size() == 1 && atTable;
+            boolean pass = saidLine(said, expectedLine) && pack.equals(expectedPack) && toldOnce(owner.told(), expectedLine) && atTable;
             String where = table == null ? "no crafting table in the arena"
                     : Checks.fmt("a crafting table %.1f blocks away, %.2f blocks from it when it answered",
                             FollowSteering.horizontalDistance(arena.at(OWNER_DX + 2.0, 0, 0), Workplaces.middleOf(table)),
@@ -361,7 +374,7 @@ final class CraftChecks {
             String left = furnace == null ? "no furnace in the arena" : "left in the furnace: " + leftIn(furnace);
             boolean furnaceEmptied = furnace == null || leftIn(furnace).startsWith("nothing");
             boolean pass = saidLine(said, expectedLine) && fuel.equals(expectedFuel) && pack.equals(expectedPack)
-                    && furnaceEmptied && owner.told().size() == 1;
+                    && furnaceEmptied && toldOnce(owner.told(), expectedLine);
             return verdict(pass, Checks.fmt("pack: %s; asked for all the charcoal it can make at tick %d; fuel it put in:"
                             + " %s at ticks %s; finished at tick %d; pack after: %s; %s; owner told: %s; log: %s",
                     describe(given), ASK_AT, fuel, fuelTicks, tick, pack, left, owner.told(), log()));
@@ -519,7 +532,7 @@ final class CraftChecks {
             boolean accepted = withRoom instanceof RequestMenu.HandOver.Accepted;
             boolean slotEmptied = Items.isNothing(tradeSlots.getItem(0));
 
-            boolean pass = answer.contains("no room in its pack for 1 oak_planks") && keptInSlot && packUntouched
+            boolean pass = answer.equals("Ranger has no room in their pack for 1 oak_planks. Nothing was taken.") && keptInSlot && packUntouched
                     && accepted && slotEmptied && namedInPack() == 1;
             return verdict(pass, Checks.fmt("pack full (%s), owner hands over 1 named oak_planks for sticks; answer: \"%s\";"
                             + " still in the trade slot with its name: %b; pack as it was: %b; with one slot freed,"
@@ -625,7 +638,7 @@ final class CraftChecks {
             List<RequestList.Offer> fromPack = list(all, new Stock(), true);
             List<String> tooltip = fromPack.size() == 1 ? RequestMenu.tooltip(fromPack.getFirst()) : List.of();
             boolean threeKindsListed = fromPack.size() == 1 && fromPack.getFirst().makes().equals(WANTED)
-                    && tooltip.getFirst().equals("Uses from its pack: 1 brown_mushroom, 1 spider_eye, 1 sugar");
+                    && tooltip.getFirst().equals("Uses from Ranger's pack: 1 brown_mushroom, 1 spider_eye, 1 sugar");
             List<RequestList.Offer> threeFromOwner = list(new Stock(), all, true);
             List<RequestList.Offer> twoFromOwner = list(sugar, others, true);
             boolean twoKindsHandedOver = threeFromOwner.isEmpty() && twoFromOwner.size() == 1

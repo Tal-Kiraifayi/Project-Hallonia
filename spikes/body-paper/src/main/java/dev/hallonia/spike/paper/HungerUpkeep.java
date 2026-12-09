@@ -166,7 +166,7 @@ final class HungerUpkeep {
             say.accept(String.format(Locale.ROOT, "hungrier: food %d of %d", foodLevel, HungerRules.MAX_FOOD));
             if (!hunger.canSprint() && lastFoodLevel > HungerRules.SPRINT_LEVEL) {
                 say.accept("too hungry to sprint");
-                tellOwner.accept(DemoCompanion.NAME + " is too hungry to sprint. It eats food from its pack by itself.");
+                tellOwner.accept(DemoCompanion.NAME + " is too hungry to sprint. They eat food from their pack by themselves.");
             }
         }
         lastFoodLevel = foodLevel;

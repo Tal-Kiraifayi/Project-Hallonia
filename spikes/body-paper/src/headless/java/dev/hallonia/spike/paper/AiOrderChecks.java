@@ -55,7 +55,7 @@ final class AiOrderChecks {
      * The loop contract's section 3, outcome {@code refused_backlog_full}: its words, given in full under the effect
      * {@code waiting_errand_dropped}, which has the same line.
      */
-    private static final String BACKLOG_FULL = "Ranger already has 8 jobs waiting, so it will not take on another."
+    private static final String BACKLOG_FULL = "Ranger already has 8 jobs waiting, so they will not take on another."
             + " /companion backlog lists them, /companion drop forgets them.";
     /*
      * The typed gather's lines, word for word as GatherCommand said them before S0.2.2 moved them to the entry point
@@ -66,12 +66,12 @@ final class AiOrderChecks {
     private static final String GATHER_USAGE_LINE = "/companion gather <wood|crops> [count]: a count from 1 to 256, 8 if you"
             + " give none.";
     /** {@code gather wood} with no count, so 8. */
-    private static final String WILL_GATHER_8_LOGS = "Ranger will gather 8 logs from trees within 16 blocks of you. It takes"
-            + " only a tree it can take whole, and replants it. /companion follow brings it back to you and sets the job aside"
+    private static final String WILL_GATHER_8_LOGS = "Ranger will gather 8 logs from trees within 16 blocks of you. They take"
+            + " only a tree they can take whole, and replant it. /companion follow brings them back to you and sets the job aside"
             + " until /companion resume.";
     /** {@code gather crops 4}. */
-    private static final String WILL_HARVEST_4_PLANTS = "Ranger will harvest 4 ripe plants within 16 blocks of you. It plants"
-            + " each one again. /companion follow brings it back to you and sets the job aside until /companion resume.";
+    private static final String WILL_HARVEST_4_PLANTS = "Ranger will harvest 4 ripe plants within 16 blocks of you. They plant"
+            + " each one again. /companion follow brings them back to you and sets the job aside until /companion resume.";
 
     private AiOrderChecks() {
     }
@@ -854,7 +854,7 @@ final class AiOrderChecks {
                 companion.order(DemoCompanion.Order.FOLLOW);
                 companion.start(new LoopChecks.Chores("chores y"));
             });
-            step("resume", "busy", List.of(), List.of(DemoCompanion.NAME + " is busy chores y. It goes back to its waiting jobs when that is done."));
+            step("resume", "busy", List.of(), List.of("Ranger is busy chores y. They go back to their waiting jobs when that is done."));
             onMain(() -> {
                 for (int i = 0; i < 7; i++) {
                     companion.start(new LoopChecks.Chores("chores " + i));
@@ -1011,7 +1011,8 @@ final class AiOrderChecks {
             call("wait_for_event", Map.of());
             int from = heardCount(owner);
             onMain(() -> owner.type("ask", "come", "here"));
-            expectEqual(List.of(DemoCompanion.NAME + Arrival.WAITING), heardSince(owner, from), "lines for a request before arrival");
+            expectEqual(List.of("Ranger is waiting: there is no ground under you they can stand on."), heardSince(owner, from),
+                    "lines for a request before arrival");
             expectEqual(0, onMain(() -> own.loop().loop().queued(owner.key()).size()), "events queued before arrival");
             for (String word : List.of("follow", "NO_CHANGE")) {
                 onMain(() -> own.loop().loop().raise(owner.key(), new EventDetail.Request(PersonText.byOwner("come here"))));

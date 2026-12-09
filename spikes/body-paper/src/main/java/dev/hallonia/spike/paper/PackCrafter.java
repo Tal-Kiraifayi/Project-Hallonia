@@ -69,13 +69,13 @@ final class PackCrafter {
         }
         for (ItemStack ingredient : grid) {
             if (ingredient != null && store.take(ingredient.getType(), 1) == 0) {
-                return "its pack no longer holds " + Items.id(ingredient.getType());
+                return "their pack no longer holds " + Items.id(ingredient.getType());
             }
         }
         for (ItemStack gained : gainedFrom(crafted)) {
             int noRoomFor = store.add(gained);
             if (noRoomFor > 0) {
-                return "its pack has no room for " + noRoomFor + " " + Items.id(gained.getType());
+                return "their pack has no room for " + noRoomFor + " " + Items.id(gained.getType());
             }
         }
         return null;
