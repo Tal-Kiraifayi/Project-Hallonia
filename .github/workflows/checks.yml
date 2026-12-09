@@ -32,6 +32,7 @@ jobs:
       - name: Python scripts, their tests
         run: |
           python3 spikes/test_check_results.py
+          python3 spikes/test_deploy_gate.py
           python3 spikes/test_platform_notes.py
           python3 spikes/body-paper/test-world/test_town_report.py
           python3 spikes/body-paper/test-world/test_town_datapack.py

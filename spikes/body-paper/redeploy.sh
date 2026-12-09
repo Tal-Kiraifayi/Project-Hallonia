@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Puts this worktree's build into a server folder for testing, only when the checks passed on it.
+# Run from Git Bash, with that server stopped:  bash redeploy.sh <the test server's folder>
+# Decision record 3 (docs/decisions/0003-server-checks-stay-out-of-ci.md): "no build is deployed for testing unless
+# that command said AS EXPECTED on its commit"; its amendment of 2026-12-08 has this script enforce it.
+# The rule is ../deploy_gate.py, asked about this worktree's head; it refuses when the worktree has uncommitted
+# changes. In order:
+#   1. ask the rule; on a refusal print its line and stop, having built and changed nothing;
+#   2. build the jar;
+#   3. ask the rule again;
+#   4. install into the folder given only if the second answer is a deploy for the same commit as the first.
+# Each answer's line names the commit and the run it relied on. It never stops or starts a server: those steps stay
+# the operator's (README, "Deploying a build for testing").
+set -euo pipefail
+if [ "$#" -ne 1 ] || [ -z "$1" ]; then
+  echo "usage: bash redeploy.sh <the test server's folder>" >&2
+  exit 2
+fi
+SPIKE=$(cd "$(dirname "$0")" && pwd)
+# Gradle reads the folder as a Windows path under Git Bash (pwd -W), and as it is elsewhere.
+TARGET=$(cd "$1" 2>/dev/null && { pwd -W 2>/dev/null || pwd; }) || { echo "refused: no such folder: $1" >&2; exit 1; }
+# The first Python that runs. On Windows "python3" can be a stand-in that only offers to install Python.
+PYTHON=""
+for candidate in python3 python; do
+  if command -v "$candidate" >/dev/null 2>&1 && "$candidate" -c "" >/dev/null 2>&1; then
+    PYTHON=$candidate
+    break
+  fi
+done
+if [ -z "$PYTHON" ]; then
+  echo "refused: no Python to ask the deploy rule with" >&2
+  exit 1
+fi
+
+# Asks the rule and prints its answer. Fail closed: only an exit status of 0 together with a "deploying" first line is
+# a deploy. On a deploy, sets DEPLOYED to the commit the line names; on anything else, the script stops.
+ask_the_rule() {
+  local status=0 answer first
+  answer=$("$PYTHON" "$SPIKE/../deploy_gate.py" HEAD "$SPIKE") || status=$?
+  printf '%s\n' "$answer"
+  first=${answer%%$'\n'*}
+  case "$status:$first" in
+    "0:deploying "*:*) ;;
+    *) exit 1 ;;
+  esac
+  DEPLOYED=${first#deploying }
+  DEPLOYED=${DEPLOYED%%:*}
+}
+
+ask_the_rule
+FIRST=$DEPLOYED
+cd "$SPIKE"
+./gradlew jar
+ask_the_rule
+if [ "$DEPLOYED" != "$FIRST" ]; then
+  echo "refused: the commit changed while the jar was built, from $FIRST to $DEPLOYED; nothing was installed" >&2
+  exit 1
+fi
+./gradlew installPlugin "-PserverDir=$TARGET"
+echo "installed into $TARGET; start the server there"
