@@ -1342,11 +1342,14 @@ final class AiOrderChecks {
             super.setUp(arena);
         }
 
-        /** The scene, then that its calls met one busy answer for each hand-off refused: so the staging took place. */
+        /**
+         * The scene, then that its calls met exactly one busy answer: so the staging took place. The 1 is written out, not
+         * read from {@link #REFUSED}, so a staging that refuses nothing fails here whatever the constant says.
+         */
         @Override
         void play() throws Exception {
             super.play();
-            expectEqual(REFUSED, busy.get(), "server_busy answers met, one for each hand-off refused");
+            expectEqual(1, busy.get(), "server_busy answers met");
         }
     }
 
