@@ -2,11 +2,29 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.RequestList;
+import dev.hallonia.spike.core.loop.DecisionLogFile;
 import dev.hallonia.spike.core.loop.Escalation;
 import dev.hallonia.spike.core.loop.EventDetail;
+import dev.hallonia.spike.core.loop.LogLine;
+import dev.hallonia.spike.core.loop.Loop;
+import dev.hallonia.spike.core.loop.LoopGame;
+import dev.hallonia.spike.core.loop.LoopSettings;
+import dev.hallonia.spike.core.loop.McpEndpoint;
+import dev.hallonia.spike.core.loop.McpProtocol;
+import dev.hallonia.spike.core.loop.OrderResult;
+import dev.hallonia.spike.core.loop.OrderWord;
+import dev.hallonia.spike.core.loop.OwnerLine;
 import dev.hallonia.spike.core.loop.PersonText;
+import dev.hallonia.spike.core.loop.Snapshot;
+import dev.hallonia.spike.core.loop.Tool;
+import dev.hallonia.spike.core.loop.ToolEntries;
+import dev.hallonia.spike.paper.transport.GsonJson;
+import dev.hallonia.spike.paper.transport.LoopListener;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.lang.reflect.Proxy;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -17,7 +35,10 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
@@ -90,6 +111,7 @@ final class AiOrderChecks {
                 new AiOrderToACompanionNotArrived(),
                 new TypedHoldWhileTheAiWaits(),
                 new TwoPlayersAndNoOwnerSetting(),
+                new TwoPlayersAndNoOwnerSettingAfterServerBusy(),
                 new OwnerSettingNamesOne(),
                 new NoChangeAnswers(),
                 new TypedOrderDropsRequestAndStalesAiOrder(),
@@ -1139,7 +1161,12 @@ final class AiOrderChecks {
 
     // ---- criteria 11 and 14: no owner named, two players online ----
 
-    private static final class TwoPlayersAndNoOwnerSetting extends AiPlayCheck {
+    /**
+     * The scene runs on the loop {@link AiPlayCheck} starts for it. {@link TwoPlayersAndNoOwnerSettingAfterServerBusy}
+     * stages the same scene on a loop it builds by hand, so the scene reaches its loop, the loop's port and the demo
+     * through {@link #loop}, {@link #port} and {@link #demo}.
+     */
+    private static class TwoPlayersAndNoOwnerSetting extends AiPlayCheck {
         private TypedScene first;
         private TypedScene second;
 
@@ -1155,27 +1182,201 @@ final class AiOrderChecks {
                     + "player's /companion ask gets \"No AI is attached to Ranger.\" and is not kept";
         }
 
+        /** Where the scene's calls go. */
+        int port() {
+            return own.port();
+        }
+
+        /** The loop whose queues the scene reads. */
+        Loop loop() {
+            return own.loop().loop();
+        }
+
+        /** The demo the scene's players join. */
+        DemoMode demo() {
+            return own.demo;
+        }
+
         @Override
         void setUp(Arena arena) {
-            first = TypedScene.joined(arena, own.demo, StandInPlayer.NAME, 0);
-            second = TypedScene.joined(arena, own.demo, SECOND_NAME, 4);
+            first = TypedScene.joined(arena, demo(), StandInPlayer.NAME, 0);
+            second = TypedScene.joined(arena, demo(), SECOND_NAME, 4);
         }
 
         @Override
         void play() throws Exception {
             Map<String, Object> refused = answer("refused_more_than_one_companion", List.of(), List.of(), 0L);
             refused.remove("version");
-            expectEqual(refused, order("1-1", "hold"), "give_order");
-            expectEqual(Map.of("refused", "more_than_one_companion"), call("get_status", Map.of()), "get_status");
-            expectEqual(Map.of("refused", "more_than_one_companion"), call("wait_for_event", Map.of()), "wait_for_event");
+            expectEqual(refused, callTool(port(), "give_order", Map.of("event_id", "1-1", "word", "hold")), "give_order");
+            expectEqual(Map.of("refused", "more_than_one_companion"), callTool(port(), "get_status", Map.of()),
+                    "get_status");
+            expectEqual(Map.of("refused", "more_than_one_companion"), callTool(port(), "wait_for_event", Map.of()),
+                    "wait_for_event");
             for (TypedScene player : List.of(first, second)) {
                 int from = heardCount(player);
                 onMain(() -> player.type("ask", "come", "here"));
                 expectEqual(List.of(A2_LINE), heardSince(player, from), player.player.asPlayer().getName() + "'s request");
-                expectEqual(0, onMain(() -> own.loop().loop().queued(player.key()).size()), "events queued");
+                expectEqual(0, onMain(() -> loop().queued(player.key()).size()), "events queued");
                 expectEqual(Stance.Order.FOLLOW, onMain(() -> player.companion().order()), "order");
             }
             seen.add("all three tools refused as more_than_one_companion; both requests got the a2 line");
+        }
+    }
+
+    /**
+     * The scene of {@code loop_two_players_no_owner_setting}, with the main server thread's first hand-off refused, as
+     * the loop meets a server too busy to take its work up within the hand-off's limit: {@code give_order} is answered
+     * {@code server_busy} and nothing is applied (loop contract, section 6). In a full run all checks start in one
+     * main-thread tick, and the plain scene's first {@code give_order} can meet that answer so (HAL-CHK-12); here it
+     * meets it every time, with no clock.
+     *
+     * <p>How the set-up came to be: the check builds its loop by hand ({@link StagedLoop}), on the Paper side of the
+     * loop's interface with {@link FirstHandOffsRefused} put between them; the players and companions are made as in the
+     * scene. The loop {@link AiPlayCheck} starts for every scene is left idle: no call goes to it.
+     */
+    private static final class TwoPlayersAndNoOwnerSettingAfterServerBusy extends TwoPlayersAndNoOwnerSetting {
+        /** Hand-offs refused before the first one let through: the first {@code give_order} is busy, the next is not. */
+        private static final int REFUSED = 1;
+        private StagedLoop staged;
+
+        @Override
+        public String id() {
+            return "loop_two_players_no_owner_setting_after_server_busy";
+        }
+
+        @Override
+        public String claim() {
+            return super.claim() + ", when the main server thread refuses the first hand-off, so that the first give_order "
+                    + "is answered server_busy";
+        }
+
+        @Override
+        int port() {
+            return staged.port();
+        }
+
+        @Override
+        Loop loop() {
+            return staged.loop();
+        }
+
+        @Override
+        DemoMode demo() {
+            return staged.demo();
+        }
+
+        @Override
+        void setUp(Arena arena) {
+            staged = StagedLoop.open(REFUSED, ending);
+            super.setUp(arena);
+        }
+    }
+
+    /**
+     * A loop built by hand as the plugin's start builds its own ({@code AiLoop.open}): the settings text the check's own
+     * loops have, read the same way, on a free loopback port; the Paper side of the loop's interface; the loop with its
+     * hand-off limit as in play ({@link Loop#of}); the tools and the listener; a demo told of it. Between the loop and
+     * the Paper side is {@link FirstHandOffsRefused}. Unlike the plugin's, it has no once-a-second clock task: the
+     * scene asks nothing of it. Everything is ended with the check.
+     */
+    private record StagedLoop(int port, Loop loop, DemoMode demo) {
+        static StagedLoop open(int refused, LoopChecks.CheckEnd ending) {
+            SpikePlugin plugin = JavaPlugin.getPlugin(SpikePlugin.class);
+            int port = LoopChecks.freeLoopbackPort();
+            YamlConfiguration file = new YamlConfiguration();
+            try {
+                file.loadFromString("ai-loop:\n  port: " + port + "\n  wait-seconds: 5\n");
+            } catch (InvalidConfigurationException unreadable) {
+                throw new IllegalStateException("the check's settings text did not load", unreadable);
+            }
+            LoopSettings settings = LoopSettingsFile.read(file, plugin.getLogger());
+            Path recordFolder = CheckRecordFolders.fresh();
+            GsonJson json = new GsonJson();
+            // The decision log's file is opened only by a line written, and a late line is still written after close.
+            DecisionLogFile logFile = DecisionLogFile.in(plugin.getDataFolder().toPath(), json, plugin.getLogger()::warning);
+            PaperLoopGame game = new PaperLoopGame(plugin, settings, logFile);
+            Loop loop = Loop.of(new FirstHandOffsRefused(game, refused), settings);
+            game.tell(loop);
+            // Ended in the order the plugin ends its own: the companions, then the listener, then the log.
+            DemoMode demo = new DemoMode(plugin, game, recordFolder);
+            ending.onEnd(demo::removeAll);
+            try {
+                List<Tool> tools = Tool.of(loop);
+                List<Map<String, Object>> entries = ToolEntries.served(ToolListResource.read(plugin), tools);
+                McpProtocol protocol = new McpProtocol(tools, entries, plugin.getPluginMeta().getVersion(), json,
+                        plugin.getLogger()::warning, loop::clientConnected);
+                LoopListener listener = LoopListener.open(new McpEndpoint(settings.port(), protocol));
+                ending.onEnd(listener::close);
+            } catch (IOException cannotOpen) {
+                throw new UncheckedIOException("the staged loop's listener did not open", cannotOpen);
+            } finally {
+                ending.onEnd(logFile::close);
+            }
+            return new StagedLoop(settings.port(), loop, demo);
+        }
+    }
+
+    /**
+     * Decorator (GoF) over the Paper side of the loop's interface: its first {@code refused} hand-offs to the main server
+     * thread are refused, as Paper's scheduler refuses work it will not take, and the loop answers {@code server_busy}
+     * for each with nothing applied; every hand-off after them, and everything else, goes to the Paper side as it is.
+     * Counted, not timed: no clock decides which hand-off is refused.
+     */
+    private static final class FirstHandOffsRefused implements LoopGame {
+        private final LoopGame game;
+        private final AtomicInteger stillToRefuse;
+
+        FirstHandOffsRefused(LoopGame game, int refused) {
+            this.game = game;
+            this.stillToRefuse = new AtomicInteger(refused);
+        }
+
+        @Override
+        public <T> Future<T> onMainThread(Callable<T> work) {
+            if (stillToRefuse.getAndUpdate(left -> Math.max(0, left - 1)) > 0) {
+                throw new RejectedExecutionException("refused by the check, to stage a server too busy for the hand-off");
+            }
+            return game.onMainThread(work);
+        }
+
+        @Override
+        public List<String> candidates() {
+            return game.candidates();
+        }
+
+        @Override
+        public Optional<Snapshot> snapshot(String companionKey) {
+            return game.snapshot(companionKey);
+        }
+
+        @Override
+        public OrderResult applyOrder(String companionKey, OrderWord word, Map<String, Object> arguments) {
+            return game.applyOrder(companionKey, word, arguments);
+        }
+
+        @Override
+        public String tellOwner(String companionKey, OwnerLine line) {
+            return game.tellOwner(companionKey, line);
+        }
+
+        @Override
+        public void askOwner(String companionKey, Escalation.Asked.TheOwner asked) {
+            game.askOwner(companionKey, asked);
+        }
+
+        @Override
+        public boolean isMainServerThread() {
+            return game.isMainServerThread();
+        }
+
+        @Override
+        public Instant now() {
+            return game.now();
+        }
+
+        @Override
+        public void log(LogLine line) {
+            game.log(line);
         }
     }
 
