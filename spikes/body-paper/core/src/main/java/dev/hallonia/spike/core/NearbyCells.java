@@ -3,6 +3,8 @@ package dev.hallonia.spike.core;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The cells round one, nearest first, for finding the nearest place a body can stand near a spot that is not one
@@ -21,6 +23,10 @@ public final class NearbyCells {
             .thenComparingInt(cell -> -cell.y())
             .thenComparingInt(Cell::x)
             .thenComparingInt(Cell::z);
+    /**
+     * The sorted offsets of each reach asked for, worked out the first time it is asked and kept: two reaches so far.
+     */
+    private static final Map<List<Integer>, List<Cell>> OFFSETS = new ConcurrentHashMap<>();
 
     private NearbyCells() {
     }
@@ -36,6 +42,18 @@ public final class NearbyCells {
      * the range), and within {@code upOrDown} up or down.
      */
     public static List<Cell> around(Cell centre, int across, int upOrDown) {
+        return offsets(across, upOrDown).stream().map(offset -> centre.offset(offset.x(), offset.y(), offset.z()))
+                .toList();
+    }
+
+    /**
+     * The offsets of a reach from its centre, sorted nearest first: worked out once for each reach, then the same list.
+     */
+    static List<Cell> offsets(int across, int upOrDown) {
+        return OFFSETS.computeIfAbsent(List.of(across, upOrDown), reach -> sortedOffsets(across, upOrDown));
+    }
+
+    private static List<Cell> sortedOffsets(int across, int upOrDown) {
         List<Cell> offsets = new ArrayList<>();
         for (int dx = -across; dx <= across; dx++) {
             for (int dz = -across; dz <= across; dz++) {
@@ -48,6 +66,6 @@ public final class NearbyCells {
             }
         }
         offsets.sort(NEAREST_FIRST);
-        return offsets.stream().map(offset -> centre.offset(offset.x(), offset.y(), offset.z())).toList();
+        return List.copyOf(offsets);
     }
 }

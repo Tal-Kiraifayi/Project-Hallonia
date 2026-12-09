@@ -1,5 +1,7 @@
 package dev.hallonia.spike.core.loop;
 
+import dev.hallonia.spike.core.WholeNumbers;
+
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -55,14 +57,16 @@ final class LoopSettingsReader {
         return byDefault;
     }
 
-    /** A whole number in range. A number with a fraction, a text or a list is of the wrong type, even if it reads as one. */
+    /**
+     * A whole number in range, by the core's one rule ({@link WholeNumbers}). A number with a fraction, a text or a
+     * list is of the wrong type, even if it reads as one.
+     */
     private int wholeNumber(String key, int byDefault, int lowest, int highest, String note) {
         Object given = section.get(key);
         if (given == null) {
             return byDefault;
         }
-        boolean whole = given instanceof Integer || given instanceof Long || given instanceof Short || given instanceof Byte;
-        if (whole && ((Number) given).longValue() >= lowest && ((Number) given).longValue() <= highest) {
+        if (WholeNumbers.isInRange(given, lowest, highest)) {
             return ((Number) given).intValue();
         }
         refuse(key, shown(given), "a whole number from " + lowest + " to " + highest + note, String.valueOf(byDefault));

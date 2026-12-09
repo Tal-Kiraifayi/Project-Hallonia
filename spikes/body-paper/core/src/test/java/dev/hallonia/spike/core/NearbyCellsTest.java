@@ -2,6 +2,7 @@ package dev.hallonia.spike.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.HashSet;
@@ -77,10 +78,11 @@ class NearbyCellsTest {
         assertEquals(List.of(SPOT, SPOT.above(), SPOT.below()), cells.subList(0, 3));
     }
 
-    /** The reach every other caller has is the one it had: 3 across and 2 up or down. */
+    /** The sorted offsets of a reach are worked out once, not on every try: the same list each time. */
     @Test
-    void theUsualReachIsUnchanged() {
-        assertEquals(NearbyCells.around(SPOT, 3, 2), NearbyCells.around(SPOT));
+    void theOffsetsOfAReachAreWorkedOutOnce() {
+        assertSame(NearbyCells.offsets(16, 2), NearbyCells.offsets(16, 2));
+        assertSame(NearbyCells.offsets(3, 2), NearbyCells.offsets(3, 2));
     }
 
     @Test

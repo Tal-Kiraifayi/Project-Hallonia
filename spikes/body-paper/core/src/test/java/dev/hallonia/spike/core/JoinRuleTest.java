@@ -1,6 +1,8 @@
 package dev.hallonia.spike.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.hallonia.spike.core.JoinRule.Aim;
 import dev.hallonia.spike.core.JoinRule.KeptPlace;
@@ -126,6 +128,35 @@ class JoinRuleTest {
         assertEquals(Aim.AWAY_FOR_THE_EXPIRY, never.aim(Optional.of(kept(100.5, -40.5, Duration.ZERO)), OWNER));
         assertEquals(Aim.AWAY_FOR_THE_EXPIRY, never.aim(Optional.of(kept(100.5, -40.5, Duration.ofSeconds(-5))),
                 OWNER));
+    }
+
+    /** A clock stepped back: a negative time away is less than the expiry, so row 5 (reading 4, accepted). */
+    @Test
+    void aNegativeTimeAwayUsesTheKeptPlace() {
+        assertEquals(Aim.AT_THE_KEPT_PLACE, aim(kept(105.5, -40.5, Duration.ofSeconds(-90))));
+    }
+
+    /**
+     * The test the game asks of a place it has found, at each try: in the owner's world and within 16 blocks of where
+     * the owner is, by the rule's own measure, so a companion appears within 16 blocks of their owner whichever place
+     * is tried (decision 38, as ruled for its build on 2026-12-08).
+     */
+    @Test
+    void aPlaceExactly16BlocksAwayIsWithinAChunk() {
+        assertTrue(JoinRule.withinAChunk(new Spot(WORLD, 100.5 + 16.0, -40.5), OWNER));
+        assertTrue(JoinRule.withinAChunk(new Spot(WORLD, 100.5 + 9.6, -40.5 - 12.8), OWNER));
+    }
+
+    @Test
+    void aPlaceAHairMoreThan16BlocksAwayIsNotWithinAChunk() {
+        Spot ownerAtTheOrigin = new Spot(WORLD, 0.0, 0.0);
+        assertFalse(JoinRule.withinAChunk(new Spot(WORLD, -Math.nextUp(16.0), 0.0), ownerAtTheOrigin));
+        assertTrue(JoinRule.withinAChunk(new Spot(WORLD, -16.0, 0.0), ownerAtTheOrigin));
+    }
+
+    @Test
+    void aPlaceInAnotherWorldIsNotWithinAChunk() {
+        assertFalse(JoinRule.withinAChunk(new Spot("world_nether", 100.5, -40.5), OWNER));
     }
 
     /** What is kept is the place and the time of leaving, read from the clock passed in. */

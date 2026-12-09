@@ -20,16 +20,17 @@ import java.util.Optional;
  *   <tr><td>2</td><td>The kept place is in another world than the owner is in now</td><td>Near the owner</td></tr>
  *   <tr><td>3</td><td>The kept place is more than 16 blocks from the owner</td><td>Near the owner</td></tr>
  *   <tr><td>4</td><td>The owner was away for the expiry or longer, or the expiry is 0</td><td>Near the owner</td></tr>
- *   <tr><td>5</td><td>Otherwise: within 16 blocks and away for less than the expiry</td><td>At the kept place, then
- *       near the owner</td></tr>
+ *   <tr><td>5</td><td>Otherwise: within 16 blocks and away for less than the expiry</td><td>At the nearest standing
+ *       place to the kept place if that place is within 16 blocks of the owner, else near the owner</td></tr>
  *   <tr><td>-</td><td>Anything else (a place no row can read)</td><td>Near the owner</td></tr>
  * </table>
  * Near the owner is beside them, as {@code /companion fresh} puts a companion, failing that the nearest standing place
- * within 16 blocks of them; the game tries the places {@link Aim#tries} names, in that order, and with none, the
- * companion waits as they always have. The 16 blocks are "within 1 chunk" (a chunk is 16 blocks across), measured as
- * the work area measures its 16 blocks: straight across, height not asked ({@link HorizontalDistance}), in the same
- * world, exactly 16 counting as within. The time away is wall-clock time from the owner's leaving to this join, by the
- * clock passed in; exactly the expiry counts as expired.
+ * within 16 blocks of them; the game tries the places {@link Aim#tries} names, in that order, takes a place found only
+ * if it is {@link #withinAChunk} of the owner, and with none, the companion waits as they always have. So a companion
+ * appears within 16 blocks of their owner, whatever place is tried. The 16 blocks are "within 1 chunk" (a chunk is 16
+ * blocks across), measured as the work area measures its 16 blocks: straight across, height not asked
+ * ({@link HorizontalDistance}), in the same world, exactly 16 counting as within. The time away is wall-clock time from
+ * the owner's leaving to this join, by the clock passed in; exactly the expiry counts as expired.
  */
 public final class JoinRule {
     /** "Within 1 chunk" (decision 38): a chunk is 16 blocks across. */
@@ -55,7 +56,7 @@ public final class JoinRule {
 
     /** A place the game tries for a joining companion's first body. */
     public enum Place {
-        /** The nearest standing place to the kept place, as the game has always looked for it. */
+        /** The nearest standing place to the kept place, as the game has always looked for it, if within 16 blocks. */
         KEPT_PLACE,
         /** Beside the owner, as {@code /companion fresh} puts a companion. */
         BESIDE_THE_OWNER,
@@ -84,6 +85,18 @@ public final class JoinRule {
     public JoinRule(CompanionSettings settings, InstantSource clock) {
         this.expiry = settings.keptPlaceExpiry();
         this.clock = clock;
+    }
+
+    /**
+     * True if a place is within 16 blocks of the owner by the rule's own measure: in the owner's world, and straight
+     * across no more than 16 blocks from where the owner is. The game asks it of every place it finds for a joining
+     * companion, at each try, so a companion appears within 16 blocks of their owner whichever place is tried, and an
+     * owner who has moved on while the companion waits is measured where they are now (decision 38, as ruled for its
+     * build on 2026-12-08).
+     */
+    public static boolean withinAChunk(Spot place, Spot owner) {
+        return place.world().equals(owner.world())
+                && HorizontalDistance.between(place.x(), place.z(), owner.x(), owner.z()) <= WITHIN_BLOCKS;
     }
 
     /** What to keep when an owner leaves while their companion stood here: the place, and now, by the clock. */

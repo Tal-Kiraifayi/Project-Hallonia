@@ -1,6 +1,7 @@
 package dev.hallonia.spike.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -56,29 +57,38 @@ class CompanionSettingsTest {
         assertEquals(List.of(), lines);
     }
 
+    /** A missing value says nothing (decision 38, as ruled for its build on 2026-12-08): no section at all. */
     @Test
-    void noSectionAtAllIsMissingWithOneLine() {
+    void noSectionAtAllGivesTheDefaultAndNoLine() {
         assertEquals(CompanionSettings.DEFAULTS, read(null));
-        assertEquals(List.of("SPIKE|demo|setting|companion.kept-place-minutes|missing; using 30"), lines);
+        assertEquals(List.of(), lines);
     }
 
     @Test
-    void aSectionWithoutTheKeyIsMissingWithOneLine() {
+    void aSectionWithoutTheKeyGivesTheDefaultAndNoLine() {
         assertEquals(CompanionSettings.DEFAULTS, read(Map.of()));
-        assertEquals(List.of("SPIKE|demo|setting|companion.kept-place-minutes|missing; using 30"), lines);
+        assertEquals(List.of(), lines);
     }
 
     @Test
-    void aKeyWithNoValueIsMissingWithOneLine() {
+    void aKeyWithNoValueGivesTheDefaultAndNoLine() {
         assertEquals(CompanionSettings.DEFAULTS, readOne(null));
-        assertEquals(List.of("SPIKE|demo|setting|companion.kept-place-minutes|missing; using 30"), lines);
+        assertEquals(List.of(), lines);
+    }
+
+    /** Not a missing key: a section that is set, but not to a mapping, gives one line, as the loop's reader does. */
+    @Test
+    void aSectionThatIsNoMappingGivesTheDefaultAndOneLine() {
+        assertEquals(CompanionSettings.DEFAULTS, read(5));
+        assertEquals(List.of("SPIKE|demo|setting|companion|5 is not accepted (a mapping of settings); using every"
+                + " default"), lines);
     }
 
     @Test
-    void aSectionThatIsNoMappingHasTheKeyMissingWithOneLine() {
-        assertEquals(CompanionSettings.DEFAULTS, read(5));
-        assertEquals(List.of("SPIKE|demo|setting|companion.kept-place-minutes|missing (companion is not a mapping);"
-                + " using 30"), lines);
+    void aSectionThatIsATextIsNamedAsATextNeverShown() {
+        assertEquals(CompanionSettings.DEFAULTS, read("thirty\nSPIKE|forged"));
+        assertEquals(List.of("SPIKE|demo|setting|companion|a text is not accepted (a mapping of settings); using every"
+                + " default"), lines);
     }
 
     @Test
@@ -125,12 +135,42 @@ class CompanionSettingsTest {
         assertEquals(List.of(notAccepted("a list"), notAccepted("a mapping")), lines);
     }
 
+    /**
+     * An unknown key under companion is ignored with one line, the loop's way (decision 38, as ruled for its build).
+     */
     @Test
-    void anotherKeyBesideItChangesNothingAndSaysNothing() {
+    void anUnknownKeyChangesNothingAndGivesOneLine() {
         Map<String, Object> section = new HashMap<>();
         section.put("kept-place-minutes", 12);
         section.put("colour", "red");
         assertEquals(new CompanionSettings(12), read(section));
-        assertEquals(List.of(), lines);
+        assertEquals(List.of("SPIKE|demo|setting|companion.colour|unknown key, ignored"), lines);
+    }
+
+    /** The key's name is cleaned as the loop cleans text from the file: a control character becomes a space. */
+    @Test
+    void anUnknownKeysNameIsCleanedBeforeTheLog() {
+        Map<String, Object> section = new HashMap<>();
+        section.put("bad\nSPIKE|forged", 1);
+        read(section);
+        assertEquals(List.of("SPIKE|demo|setting|companion.bad SPIKE|forged|unknown key, ignored"), lines);
+    }
+
+    /** And cut to 64 characters, the loop's limit for a key from the file. */
+    @Test
+    void anUnknownKeysNameIsCutAt64Characters() {
+        Map<String, Object> section = new HashMap<>();
+        section.put("k".repeat(70), 1);
+        read(section);
+        assertEquals(List.of("SPIKE|demo|setting|companion." + "k".repeat(64) + "|unknown key, ignored"), lines);
+    }
+
+    /** The range holds when the settings are made, not only when they are read. */
+    @Test
+    void settingsOutsideTheRangeCannotBeMade() {
+        assertThrows(IllegalArgumentException.class, () -> new CompanionSettings(-1));
+        assertThrows(IllegalArgumentException.class, () -> new CompanionSettings(1441));
+        assertEquals(0, new CompanionSettings(0).keptPlaceMinutes());
+        assertEquals(1440, new CompanionSettings(1440).keptPlaceMinutes());
     }
 }
