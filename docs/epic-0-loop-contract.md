@@ -37,11 +37,13 @@ An event is `{"event_id", "kind", "made_at", "version", "snapshot", ...}` plus t
 | Kind | Raised by | Extra fields |
 |---|---|---|
 | `request` | The owner typing `/companion ask <words>` (open point a; N9 for the cases that raise none) | `words`: the owner's text, in the form below |
-| `goal_finished` | E-06 row 6: an errand ended and nothing waits. Every ending raises it: the count reached, and the early stops (pack full, nothing in reach, owner too far), because each ends the errand | `errand` (its name, such as `gather wood`), `reason_code` (`count_reached`, `pack_full`, `nothing_in_reach`, `owner_far` or `other`), `reason` and `tally` (the words the owner is told) |
-| `timer` | E-06 row 13: no event delivered for the interval of open point e. The interval starts at attach and starts again at each delivered event | None |
+| `goal_finished` | E-06 row 6: an errand ended, nothing waits, and an AI drives the companion ("Who is asked", below). Every ending raises it: the count reached, and the early stops (pack full, nothing in reach, owner too far), because each ends the errand | `errand` (its name, such as `gather wood`), `reason_code` (`count_reached`, `pack_full`, `nothing_in_reach`, `owner_far` or `other`), `reason` and `tally` (the words the owner is told). As built (design detail, Proposed): for crafting and smelting, the thing made is `count_reached`, no room in the pack is `pack_full`, no crafting table or furnace within reach is `nothing_in_reach`, and every other ending, a missing ingredient or fuel included, is `other`: what they lack is in their pack, not out in the world. One table in the game's code holds every ending of every errand with its code (`StopReasons`) |
+| `timer` | E-06 row 13: no event delivered for the interval of open point e. The interval starts at attach and starts again at each delivered event. As built (design detail, Proposed): it also starts again whenever a timer is made, whatever the queue then does with it; and while the calls act on no single companion (section 1: none, or more than one candidate) no timer is made and the interval is not started again, so once a single companion is the candidate again a timer is made at the next once-a-second question after the interval has run out | None |
 | `no_row_matches` | E-06 row 14 | `what` (a short code from the game) |
 
 In Epic 0 the `no_row_matches` event has no cause in play other than an order word nobody knows, which is today's ask-the-owner line; the unit test of S0.2.3, criterion 3, uses a made-up kind. No new chat line is needed for it.
+
+**Who is asked: an AI that drives this companion** (as built with S0.2.3; design detail, Proposed). The three kinds the game raises by itself, `goal_finished`, `timer` and `no_row_matches`, are made only when an AI drives the companion: an AI is attached (section 4) and this companion is the one the calls act on (section 1; the design's decision 28 treats a companion the calls do not act on as having no AI). Spike E-06 names the same thing: "when an AI session drives the bot". When no AI drives them, rows 6 and 13 ask nobody; row 14 goes to the owner in chat when the event is a typed order word, and for any other event asks nobody, with only the server's log line written; all as with no AI attached (open point f2). It is one rule, written once as `Loop.drives`, which the route for the three rows asks; the request and the timer's own question ask its two parts, attached and the one candidate, each where they need them. A companion's presence is no part of it: with no body their tick does no work, so no errand ends by its own tick while they are away. The server's log line for a no-row answer is written where the table is asked, in every case, whoever is then asked.
 
 `event_id` is a string unique within a server run and bound to one companion (section 6). `made_at` is the server's time in UTC, ISO 8601 with milliseconds. `version` is section 6's.
 
@@ -49,12 +51,12 @@ The snapshot holds only what the game holds or reads today, through the public P
 
 | Field | Content | Source on `main` |
 |---|---|---|
-| `companion.name` | Always `Ranger` | `DemoCompanion.NAME` |
-| `companion.state` | `arriving` (no body yet, it waits for ground), `alive`, `dead` (in its 5-second return), `unloaded` (its body went with its chunk) | `DemoCompanion`: `hasArrived`, `tick`, `lostWithItsChunk`; `Respawn` |
+| `companion.name` | The name the companion was given when they were made; in the demo always `Ranger` | `DemoCompanion.name()`, the name passed in when the companion is made (`CompanionVoice`); the demo passes `DemoMode.COMPANION_NAME` |
+| `companion.state` | `arriving` (no body yet, it waits for ground), `alive`, `dead` (in its 5-second return), `unloaded` (its body went with its chunk) | The core's one `Presence` (not arrived, here, dead, away), worked out from the body's facts each time it is asked (`Presence.answer`, asked through `BodyPresence.presence()`), and its word by `Snapshot.stateWord`: `arriving`, `alive`, `dead`, `unloaded` in that order |
 | `companion.at` | `world`, `x`, `y`, `z`; absent unless `alive` | The body's location |
 | `companion.health`, `companion.max_health` | Numbers | The body; `HungerUpkeep` |
 | `companion.food` | 0 to 20, and `hunger_state`: `fast_healing`, `healing`, `steady`, `starving` | `Hunger` |
-| `companion.order` | `follow` or `hold` | `DemoCompanion.order()` |
+| `companion.order` | `follow` or `hold` | `DemoCompanion.order()`, which is `Stance`'s standing order |
 | `companion.walking` | `following`, `no_way`, `left_behind`, `going_round`, `walking_back`, or absent | `FollowSteering` |
 | `companion.job` | `name`, `doing`, `progress` (the words the owner is told), or absent | `CurrentErrand`, `Errand` |
 | `companion.waiting_jobs` | Up to 8: `name`, `blocks_from_owner` | The backlog (`Backlog`, `WaitingJob`) |
@@ -89,7 +91,7 @@ Not in the snapshot, because the game does not read them today: time of day, wea
 
 Criterion 3: "The order's form: for each word of open point (b), its arguments (what `gather` takes); how letter case is treated; the answer's words for every outcome an order can have: those of open points (c), (c2) and (d), and every other outcome the typed command has today (for example `resume` with nothing waiting, a `gather` it cannot start, a body that has not arrived)."
 
-**The entry point.** An order is applied by the same method a typed `/companion <word>` reaches: `DemoCompanion.order`, `start` or `resume`, then `Workload.obey`, `schedule` or `resume`, and the triage table, on the main server thread (`G-08`). So every check a typed command meets, the AI's order meets (design limits). Today two of the typed command's lines are said above that entry point, in `GatherCommand`: the usage line for a bad argument and the "will gather" or "will harvest" line after a `gather` is taken on. The builder of S0.2.2 moves both below the point the two paths share, so the tool and the typed command say the same thing.
+**The entry point.** An order is applied by the same method the four typed order words reach (`/companion follow`, `hold`, `gather` and `resume`), `CompanionOrders.apply`: for `follow` and `hold`, `DemoCompanion.order`, which has the workload obey it and, if the order was weighed, then changes the standing order; for `gather` and `resume`, the workload's `schedule` and `resume`, reached through `DemoCompanion.workload()`; and the triage table, on the main server thread (`G-08`). So every check a typed command meets, the AI's order meets (design limits). Two of the typed command's lines were once said above that entry point, in `GatherCommand`: the usage line for a bad argument and the "will gather" or "will harvest" line after a `gather` is taken on. S0.2.2 moved both below the point the two paths share, into `CompanionOrders`, so the tool and the typed command say the same thing.
 
 **Arguments and letter case.**
 
@@ -123,7 +125,7 @@ The checks every order meets, in this order; the first that fails is the outcome
 
 An order to a companion that is dead in its 5-second return passes these checks, as a typed command does: its body is not null. What follows is as N4 proposes.
 
-Then the word's own outcomes, which are the typed command's. The lines are today's, in `TriageLines`, `GatherCommand` and `Workload`.
+Then the word's own outcomes, which are the typed command's. The lines are today's, in `TriageLines`, `CompanionOrders` and `Workload`.
 
 | Word | Outcome | When | Owner told today |
 |---|---|---|---|
@@ -269,7 +271,7 @@ Not tried: the user scope and the project scope of `claude mcp add` (only the lo
 | `Origin` | A request with no `Origin` is accepted (an app, not a browser page). A request whose `Origin` host is `127.0.0.1`, `localhost` or `[::1]` is accepted. Any other `Origin` is refused with 403 and no body. Proposed: the scheme and the port of the `Origin` are not looked at | The MCP specification: a server must validate `Origin` and answer an invalid one with 403 (F0.1, finding 3). The trial: Claude Code sends none |
 | `Host` | A request whose `Host` is not `127.0.0.1:<port>` or `localhost:<port>` is refused with 403. Proposed: so is a request with no `Host` | The reason the specification gives for checking `Origin` is DNS rebinding; a `Host` check closes the same door for a request with no `Origin` |
 | Request size | A request body over 64 KiB is refused with 413 and not read. Proposed, known limits in Epic 0, the first an exception to "not read": the size is known before reading only when the request gives its length, so a body sent in chunks is read up to the limit and then refused. There is no read timeout, and the listener has 8 threads, so a process on the same machine can hold them and keep the AI's calls waiting. That machine is trusted in Epic 0 (the next row); revisit with authentication, in Epics 2 and 3 | The largest call (`give_order`) is under 1 KiB |
-| Authentication | **None in Epic 0.** The endpoint answers the same machine only, and decision 6 creates no secret | The MCP specification says a server should authenticate every connection; decision 6 sets that aside for Epic 0. Revisit in Epics 2 and 3 |
+| Authentication | **None in Epic 0.** The endpoint answers the same machine only, and decision 6 creates no secret | The MCP specification says a server should authenticate every connection; decision 6 sets that aside for Epic 0. Revisit in Epics 2 and 3, or as soon as the endpoint must answer a caller off this machine ([decision record 7](decisions/0007-ai-endpoint-loopback-no-token-for-epic-0.md)) |
 | Protocol revision | The server answers `initialize` on `2025-11-25` and answers `server/discover` (revision `2026-07-28`) with "method not found". Proposed: the `MCP-Protocol-Version` header of later requests is not checked, and arguments sent to a tool that takes none are ignored | The trial: both client runtimes go on with `2025-11-25` |
 | A `GET` for an event stream | Refused with 405. Proposed: so is every method but `POST`; a path other than `/mcp` is refused with 404 | The transport allows it; the trial: the app accepts it |
 | The protocol layer | A small server of our own, not the official MCP Java SDK, for Epic 0, as N13 proposes and [decision record 6](decisions/0006-own-mcp-server-for-epic-0.md) records | Decision record 6 |
@@ -289,7 +291,7 @@ Criterion 8: "The timeouts: the settings key of the wait timer, and for each app
 | Claude Code: the idle window on an HTTP server | 5 minutes with no response and no progress | Same page. 45 seconds is under it |
 | Claude Code: a main-conversation call past 2 minutes | Moves to a background task | Same page. 45 seconds is under it |
 | Codex: `tool_timeout_sec` | **90**, set in its configuration for the `hallonia` server; its documented default is 60 | F0.1, finding 4b (F0.3 uses it) |
-| The nudge interval of open point e | `ai-loop.nudge-minutes`, **5**, starting at attach and again at each delivered event | Open point e (the design's decision 7) |
+| The nudge interval of open point e | `ai-loop.nudge-minutes`, **5**, starting at attach, again at each delivered event and again when a timer is made; not started again while the calls act on no single companion (section 2, the `timer` row) | Open point e (the design's decision 7) |
 | Gone after | `ai-loop.gone-after-seconds`, as N3 proposes | Section 4 |
 
 Trial, way 10 (Claude Code 2.1.335, plain http, loopback):
@@ -373,7 +375,7 @@ There is no N6: a request typed before any AI attaches is open point a2 (the des
 | Tools and transport | MCP, Streamable HTTP transport | Adopt | Requirements `AI-03` |
 | Protocol revision | MCP `2025-11-25` | Adapt | The current revision is `2026-07-28`; both client runtimes fall back to `2025-11-25` (the trial). Revisit as decision record 6 says |
 | Protocol implementation | Official MCP Java SDK | **Deviate**, for Epic 0 only | [Decision record 6](decisions/0006-own-mcp-server-for-epic-0.md) |
-| Authentication | MCP specification: a server should authenticate every connection | Deviate, for Epic 0 only | Decision 6 (same machine, no token). Revisit in Epics 2 and 3 |
+| Authentication | MCP specification: a server should authenticate every connection | Deviate, for Epic 0 only | Decision 6 (same machine, no token). Revisit in Epics 2 and 3, or as soon as the endpoint must answer a caller off this machine: [decision record 7](decisions/0007-ai-endpoint-loopback-no-token-for-epic-0.md) |
 | The wait call | Long polling (RFC 6202) | Adopt | AI decision design, section 4 |
 | Stale orders | Optimistic concurrency control (a version per order) | Adopt | AI decision design, section 4; `E-05` |
 | `Origin` and `Host` | MCP specification, Streamable HTTP, security warning | Adopt, with a `Host` check added | Section 7 |
@@ -382,4 +384,4 @@ There is no N6: a request typed before any AI attaches is open point a2 (the des
 | Untrusted text | OWASP Top 10 for LLM Applications, LLM01 | Adopt | Section 2 |
 | Evaluation | Scored evaluation set with a rubric | Adopt | The agentic engineering standards, section 1, principle 6 |
 
-The authentication deviation is decision 6 of the Epic 0 design, an owner decision; the SDK deviation has decision record 6.
+The authentication deviation is decision 6 of the Epic 0 design, an owner decision, recorded with its risk and its revisit triggers as decision record 7 (the owner, 2026-12-08); the SDK deviation has decision record 6.

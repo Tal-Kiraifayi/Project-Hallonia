@@ -1,6 +1,10 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.CompanionEvents;
+import dev.hallonia.spike.core.DeathLines;
+import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.loop.Effect;
+import dev.hallonia.spike.core.loop.Escalation;
 import dev.hallonia.spike.core.loop.Order;
 import dev.hallonia.spike.core.loop.OrderResult;
 import dev.hallonia.spike.core.loop.OrderWord;
@@ -16,22 +20,27 @@ import java.util.function.Consumer;
  * "The entry point"; the Epic 0 design's F0.2 limits: "an order reaches the companion only through the same entry point
  * as a typed command"). So every check a typed command meets, the AI's order meets, and both say the same lines.
  *
- * <p>The order of what happens here is the contract's last two checks, then the word: its arguments
- * ({@code refused_bad_argument}), then whether the companion has arrived ({@code refused_not_arrived}), then
- * {@link DemoCompanion#order}, {@link DemoCompanion#weigh} or {@link DemoCompanion#resume}, which weigh it against the
- * work in hand by the triage table. The typed command meets the arrival check earlier, as every typed word does, so a
- * typed order reaches this one only with a body; the AI's order meets it here. {@code NO_CHANGE} meets the same two
- * checks and applies nothing. Call only on the main server thread (G-08).
+ * <p>The order of what happens here is the contract's last three checks, then the word: its arguments
+ * ({@code refused_bad_argument}), then whether the companion's body is away with an unloaded area
+ * ({@code refused_unloaded}), then whether the companion has arrived ({@code refused_not_arrived}), then
+ * {@link DemoCompanion#order}, {@link Workload#schedule} or {@link Workload#resume}, which weigh it against the
+ * work in hand by the triage table. "Away" is asked before "not arrived", which is then only for a companion that has
+ * not yet had a body, and the tick in which the body has gone but the companion's own tick has not yet seen it counts as
+ * away (the Epic 0 design, decision 37; the loop contract, section 3, the row {@code refused_unloaded}; the owner,
+ * 2026-12-08). The typed command meets the away and arrival checks earlier, as every typed word does, so a typed order
+ * reaches these only with a body there; the AI's order meets them here. {@code NO_CHANGE} meets the same three checks
+ * and applies nothing. Call only on the main server thread (G-08).
  */
 final class CompanionOrders {
     /** The typed command's usage words for {@code gather}, which its help lists too. */
     static final String GATHER_USAGE = "gather <wood|crops> [count]";
     private static final String FOLLOW_SETS_ASIDE =
-            " /companion follow brings it back to you and sets the job aside until /companion resume.";
+            " /companion follow brings them back to you and sets the job aside until /companion resume.";
 
     /**
      * Who is told what when an order is refused here: the owner who typed it hears the typed command's line, and for the
-     * AI's order nobody is told (contract N8). The AI reads the refusal in its answer.
+     * AI's order nobody is told (contract N8). The AI reads the refusal in its answer. An order the owner typed that the
+     * triage table cannot weigh is escalated (E-06 row 14), and the route says who is asked.
      */
     enum WhenRefused {
         TYPED {
@@ -41,13 +50,23 @@ final class CompanionOrders {
             }
 
             @Override
-            void notArrived(Consumer<String> owner) {
-                owner.accept(DemoCompanion.NAME + Arrival.WAITING);
+            void unloaded(CompanionVoice voice) {
+                voice.tellOwner(DeathLines.tooFarAwayLine(voice.name()));
             }
 
             @Override
-            void cannotWeigh(OrderWord word, Consumer<String> owner) {
-                owner.accept(TriageLines.cannotWeigh(word.wire()));
+            void notArrived(CompanionVoice voice) {
+                voice.tellOwner(Arrival.waitingLine(voice.name()));
+            }
+
+            /**
+             * The fallback for an order the tables cannot weigh: this entry point hands it on as E-06 row 14, since the
+             * triage table's answer is not an events-table decision. The owner with no AI driving the companion, as
+             * before; the AI otherwise (the Epic 0 design, S0.2.3).
+             */
+            @Override
+            void cannotWeigh(OrderWord word, Escalate escalate) {
+                escalate.escalated(CompanionEvents.Decision.NO_ROW, new Escalation.Raised.TypedOrder(word.wire()));
             }
         },
         AI_ORDER {
@@ -56,21 +75,33 @@ final class CompanionOrders {
             }
 
             @Override
-            void notArrived(Consumer<String> owner) {
+            void unloaded(CompanionVoice voice) {
             }
 
             @Override
-            void cannotWeigh(OrderWord word, Consumer<String> owner) {
+            void notArrived(CompanionVoice voice) {
+            }
+
+            /** The AI's own word stays {@code refused_unknown_word} and raises nothing. */
+            @Override
+            void cannotWeigh(OrderWord word, Escalate escalate) {
             }
         };
 
         /** Only {@code gather} takes arguments when typed, so the typed command's line is its usage line. */
         abstract void badArgument(Consumer<String> owner);
 
-        abstract void notArrived(Consumer<String> owner);
+        /**
+         * Typed, the owner hears the typed command's line for a companion who is away: {@code tooFarAway}, with the name
+         * of the companion in hand.
+         */
+        abstract void unloaded(CompanionVoice voice);
 
-        /** The triage table did not weigh the word: typed, the owner hears the line the typed command always gave. */
-        abstract void cannotWeigh(OrderWord word, Consumer<String> owner);
+        /** Typed, the owner hears the waiting line, with the name of the companion in hand. */
+        abstract void notArrived(CompanionVoice voice);
+
+        /** The triage table did not weigh the word. */
+        abstract void cannotWeigh(OrderWord word, Escalate escalate);
     }
 
     private CompanionOrders() {
@@ -95,19 +126,24 @@ final class CompanionOrders {
             whenRefused.badArgument(companion::tellOwner);
             return outcomeOnly(Outcome.REFUSED_BAD_ARGUMENT);
         }
-        if (!companion.hasArrived()) {
-            whenRefused.notArrived(companion::tellOwner);
+        Presence presence = companion.presence();
+        if (presence == Presence.AWAY) {
+            whenRefused.unloaded(companion);
+            return outcomeOnly(Outcome.REFUSED_UNLOADED);
+        }
+        if (presence == Presence.NOT_ARRIVED) {
+            whenRefused.notArrived(companion);
             return outcomeOnly(Outcome.REFUSED_NOT_ARRIVED);
         }
         Optional<WorkOutcome> done = switch (word) {
-            case FOLLOW -> obeyed(companion.order(DemoCompanion.Order.FOLLOW));
-            case HOLD -> obeyed(companion.order(DemoCompanion.Order.HOLD));
+            case FOLLOW -> obeyed(companion.order(Stance.Order.FOLLOW));
+            case HOLD -> obeyed(companion.order(Stance.Order.HOLD));
             case GATHER -> gather(companion, order.get());
-            case RESUME -> Optional.of(companion.resume());
+            case RESUME -> Optional.of(companion.workload().resume());
             case NO_CHANGE -> Optional.of(WorkOutcome.of(Outcome.NO_CHANGE));
         };
         return done.map(weighed -> new OrderResult(weighed.outcome(), weighed.effects(), List.of()))
-                .orElseGet(() -> notWeighed(word, whenRefused, companion::tellOwner));
+                .orElseGet(() -> notWeighed(word, whenRefused, companion::escalated));
     }
 
     /** Empty if the triage table did not weigh it. */
@@ -121,9 +157,9 @@ final class CompanionOrders {
      */
     private static Optional<WorkOutcome> gather(DemoCompanion companion, Order order) {
         Errand errand = order.kind() == Order.Kind.WOOD ? new GatherWood(order.count()) : new HarvestCrops(order.count());
-        Optional<WorkOutcome> weighed = companion.weigh(errand);
+        Optional<WorkOutcome> weighed = companion.workload().schedule(errand);
         if (weighed.isPresent() && weighed.get().carriedOut()) {
-            companion.tellOwner(willGatherLine(order));
+            companion.tellOwner(willGatherLine(companion.name(), order));
         }
         return weighed;
     }
@@ -132,11 +168,12 @@ final class CompanionOrders {
      * The triage table did not weigh a word it has a row for: E-06 row 1 answered other than "use the triage table" (on a
      * no-row answer the workload has written its no-row line to the log), or the triage table answered "ask the owner".
      * Neither happens in play today. The contract has no outcome of its own for this, so the order is
-     * refused as a word the companion cannot take, {@code refused_unknown_word}, and nothing is applied. Typed, the owner
-     * hears the line the typed command gave before S0.2.2; for the AI's order nobody is told (contract N8).
+     * refused as a word the companion cannot take, {@code refused_unknown_word}, and nothing is applied. Typed, it is
+     * escalated as E-06 row 14: with no AI attached the owner hears the line the typed command gave before S0.2.2, with an
+     * AI attached the AI is asked and the owner is told nothing; for the AI's order nobody is told (contract N8).
      */
-    static OrderResult notWeighed(OrderWord word, WhenRefused whenRefused, Consumer<String> owner) {
-        whenRefused.cannotWeigh(word, owner);
+    static OrderResult notWeighed(OrderWord word, WhenRefused whenRefused, Escalate escalate) {
+        whenRefused.cannotWeigh(word, escalate);
         return outcomeOnly(Outcome.REFUSED_UNKNOWN_WORD);
     }
 
@@ -151,11 +188,11 @@ final class CompanionOrders {
     }
 
     /** "Ranger will gather 8 logs from trees within 16 blocks of you. ..." or "Ranger will harvest 8 ripe plants ...". */
-    static String willGatherLine(Order order) {
+    static String willGatherLine(String name, Order order) {
         String within = " within " + (int) WorkArea.SEARCH_RANGE + " blocks of you. ";
         String plan = order.kind() == Order.Kind.WOOD
-                ? " will gather " + order.count() + " logs from trees" + within + "It takes only a tree it can take whole, and replants it."
-                : " will harvest " + order.count() + " ripe plants" + within + "It plants each one again.";
-        return DemoCompanion.NAME + plan + FOLLOW_SETS_ASIDE;
+                ? " will gather " + order.count() + " logs from trees" + within + "They take only a tree they can take whole, and replant it."
+                : " will harvest " + order.count() + " ripe plants" + within + "They plant each one again.";
+        return name + plan + FOLLOW_SETS_ASIDE;
     }
 }

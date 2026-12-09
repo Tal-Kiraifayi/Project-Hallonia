@@ -2,6 +2,11 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.HungerRules;
 import dev.hallonia.spike.core.TickGuard;
+import dev.hallonia.spike.core.loop.EventDetail;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
@@ -11,6 +16,7 @@ import java.util.logging.LogRecord;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Mannequin;
@@ -61,7 +67,8 @@ final class DemoChecks {
                 new FirstJoinAtBed(),
                 new FirstJoinAtWorldSpawn(),
                 new JoinsWhereItStoodWhenUnloadedJustBefore(),
-                new JoinsAtBedAfterLeavingWhileDead());
+                new JoinsAtBedAfterLeavingWhileDead(),
+                new RightTakenBackAfterAHardStop());
     }
 
     /**
@@ -286,7 +293,7 @@ final class DemoChecks {
             this.arena = arena;
             Block head = Checks.placeBed(arena, BED_DZ, false);
             bedSide = arena.at(0, BED_DZ - 1, 0.0F);
-            demo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class));
+            demo = newDemo();
             player = new StandInPlayer(arena.at(ScriptedCompanionCheck.OWNER_DX, 0, Arena.FACING_PLUS_X));
             player.sleptIn(head.getLocation(), bedSide);
             rejoin();
@@ -303,7 +310,7 @@ final class DemoChecks {
             if (tick < KILLED_AT) {
                 return null;
             }
-            String told = DemoCompanion.NAME + " was killed. It comes back at your bed in 5 seconds, once no monster is within 10 blocks there.";
+            String told = "Ranger was killed. They come back at your bed in 5 seconds, once no monster is within 10 blocks there.";
             expect(player.heard().contains(told), "its owner did not hear where it comes back: " + player.heard());
             demo.removeAll();
             return verdict("appeared at the bed's side; killed, its owner heard: " + told);
@@ -342,7 +349,7 @@ final class DemoChecks {
             spawn = Bukkit.getWorlds().getFirst().getSpawnLocation();
             forcedHere = !spawn.getWorld().isChunkForceLoaded(spawn.getBlockX() >> 4, spawn.getBlockZ() >> 4);
             spawn.getWorld().setChunkForceLoaded(spawn.getBlockX() >> 4, spawn.getBlockZ() >> 4, true);
-            demo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class));
+            demo = newDemo();
             player = new StandInPlayer(arena.at(ScriptedCompanionCheck.OWNER_DX, 0, Arena.FACING_PLUS_X));
             rejoin();
         }
@@ -357,7 +364,8 @@ final class DemoChecks {
             double fromSpawn = FollowSteering.horizontalDistance(at, spawn);
             expect(fromSpawn <= 3.5 && Math.abs(at.getY() - spawn.getY()) <= 3.0, Checks.fmt("it appeared %.1f blocks across from the"
                     + " world's spawn", fromSpawn));
-            String told = NoWayNotice.cannotKeepUp(at);
+            String told = Checks.fmt("Ranger cannot keep up with you. They wait at %d %d %d.", at.getBlockX(), at.getBlockY(),
+                    at.getBlockZ());
             expect(player.heard().stream().filter(told::equals).count() == 1, "not told once that it cannot keep up: " + player.heard());
             demo.removeAll();
             letChunkGo();
@@ -583,7 +591,7 @@ final class DemoChecks {
         @Override
         Outcome observe(Arena arena, int tick, List<String> fresh) {
             if (tick == HOLD_AT) {
-                companion.order(DemoCompanion.Order.HOLD);
+                companion.order(Stance.Order.HOLD);
                 post = body().getLocation();
             }
             if (tick == OWNER_TO_BED_AT) {
@@ -731,7 +739,8 @@ final class DemoChecks {
                     KILLED_AT, MONSTER_LEAVES_AT, awayWhileMonsterNear, saidDelayed, owner.isDead(), VERDICT_AT, back, fromBed,
                     owner.told(), log());
             return verdict(awayWhileMonsterNear && saidDelayed && owner.isDead() && back && fromBed <= 0.5
-                    && timesSaid("body spawned") == 2 && owner.told().equals(List.of(Respawn.killedLine(Home.of(owner)),
+                    && timesSaid("body spawned") == 2 && owner.told().equals(List.of(
+                            "Ranger was killed. They come back at your bed in 5 seconds, once no monster is within 10 blocks there.",
                             "Ranger cannot resurrect until monsters are gone", "Ranger is resurrected now at your bed.")), detail);
         }
     }
@@ -855,13 +864,21 @@ final class DemoChecks {
         StandInPlayer player;
         DemoCompanion companion;
         Arena arena;
+        /** Where the check's demo keeps its record of the operator rights it gave: a folder of the check's own. */
+        Path recordFolder;
+
+        /** A demo of the check's own, its record of operator rights in a folder of its own, empty when it is made. */
+        DemoMode newDemo() {
+            recordFolder = CheckRecordFolders.fresh();
+            return new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), recordFolder);
+        }
 
         /**
          * The stand-in has slept in a bed whose side is 2 blocks in front of where it stands, so the companion, which no
          * longer appears beside its owner on joining, appears there: where it appeared before that rule.
          */
         void join(Arena arena) {
-            demo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class));
+            demo = newDemo();
             player = new StandInPlayer(arena.at(ScriptedCompanionCheck.OWNER_DX, 0, Arena.FACING_PLUS_X));
             this.arena = arena;
             Location bedSide = arena.at(ScriptedCompanionCheck.OWNER_DX + 2, 0, 90.0F);
@@ -935,7 +952,7 @@ final class DemoChecks {
             join(arena);
             expect(companion != null, "joining gave no companion");
             expect(player.isOperator(), "not made an operator on a server bound to this machine");
-            expect(player.heardLineStarting(DemoCompanion.NAME + " is your companion. /companion follow"),
+            expect(player.heardLineStarting("Ranger is your companion. /companion follow"),
                     "no greeting with the help");
         }
 
@@ -987,6 +1004,11 @@ final class DemoChecks {
         private void wordsThatAnswerAtOnce() {
             run();
             expect(lastHeard().startsWith("/companion follow"), "no word did not answer with the help");
+            expect(lastHeard().contains(" Right-click the companion for their pack, sneak and right-click to ask them to make"
+                    + " something. They follow on foot; come fetches them when they cannot keep up. A new order is weighed"
+                    + " against the job in hand: follow and hold set the job aside, backlog lists what waits, resume sends them"
+                    + " back, drop forgets it. The world starts peaceful; mob <type> switches it to easy. fresh makes them as"
+                    + " new beside you: what was in their pack is gone. Also: "), "the help reads " + lastHeard());
             run("nosuchword");
             expect(lastHeard().startsWith("/companion follow"), "a wrong word did not answer with the help");
             run("hunger", "6");
@@ -1000,8 +1022,10 @@ final class DemoChecks {
             expect(player.opened().equals(List.of(companion.pack().getInventory())), "pack did not open the pack screen");
             int heardBefore = player.heard().size();
             run("trade");
-            expect(player.tradeScreensOpened() == 0 && player.heard().size() == heardBefore + 1,
-                    "trade with nothing to make did not say so");
+            expect(player.tradeScreensOpened() == 0 && player.heard().size() == heardBefore + 1
+                    && lastHeard().equals("Ranger can make nothing from their pack or from what you carry. Put logs, planks or"
+                            + " ore in their pack (right-click Ranger) and ask again."),
+                    "trade with nothing to make did not say so: " + lastHeard());
             PackStore.of(companion.pack()).add(org.bukkit.Material.OAK_LOG, 2);
             run("trade");
             expect(player.tradeScreensOpened() == 1, "trade with logs in the pack did not open the request screen");
@@ -1056,7 +1080,7 @@ final class DemoChecks {
     private static final class MadeFresh extends DemoWithStandInPlayer {
         private static final int FRESH_AT = 10;
         private static final int VERDICT_AT = 15;
-        private static final String LOG_LINE = "SPIKE|demo|" + DemoCompanion.NAME + "|";
+        private static final String LOG_LINE = "SPIKE|demo|Ranger|";
         private final List<String> logged = new ArrayList<>();
         private final Handler capture = new Handler() {
             @Override
@@ -1084,6 +1108,12 @@ final class DemoChecks {
             @Override
             public String name() {
                 return "chores";
+            }
+
+            /** A stand-in tells its owner nothing when it ends: its ending names no reason. */
+            @Override
+            public ErrandEnding ending() {
+                return new ErrandEnding(EventDetail.ReasonCode.OTHER, "", "");
             }
 
             /** A stand-in for an errand the owner gave, weighed as one: important, not urgent. */
@@ -1143,7 +1173,8 @@ final class DemoChecks {
                 oldBody = companion.body();
                 player.asPlayer().setOp(false);
                 run("fresh");
-                expect(demo.of(player.id()) == old && lastHeard().startsWith("Only an operator"),
+                expect(demo.of(player.id()) == old
+                                && lastHeard().equals("Only an operator can make Ranger fresh: what is in their pack would be gone."),
                         "fresh obeyed a player who is not an operator");
                 player.asPlayer().setOp(true);
                 run("fresh");
@@ -1166,7 +1197,7 @@ final class DemoChecks {
         private void judge(Arena arena) {
             expect(companion != old, "fresh kept the old companion");
             expect(!oldBody.isValid(), "the old body is still in the world");
-            expect(!old.isOnErrand() && !companion.isOnErrand(), "an errand is still running");
+            expect(!old.workload().hasErrand() && !companion.workload().hasErrand(), "an errand is still running");
             int ended = logged.indexOf("errand ended early: chores");
             int fresh = logged.indexOf("made fresh");
             expect(ended >= 0 && fresh > ended, "the log did not say the errand ended and then made fresh: " + logged);
@@ -1183,10 +1214,11 @@ final class DemoChecks {
             expect(companion.hunger().foodLevel() == HungerRules.MAX_FOOD
                     && companion.hunger().saturation() == HungerRules.START_SATURATION && companion.hunger().exhaustion() == 0.0F,
                     "hunger is " + companion.hunger().foodLevel() + " and " + companion.hunger().saturation());
-            expect(companion.order() == DemoCompanion.Order.FOLLOW, "the order is " + companion.order());
+            expect(companion.order() == Stance.Order.FOLLOW, "the order is " + companion.order());
             expect(distanceToOwner() <= 2.5 && companion.body().getY() == arena.at(0, 0, 0.0F).getY(),
                     "it is not on the ground beside its owner");
-            expect(lastHeard().equals(CompanionCommand.FRESH_REPLY), "the owner heard " + lastHeard());
+            expect(lastHeard().equals("Ranger is as new: their starting kit, 8 bread and nothing else. What was in their pack is gone."),
+                    "the owner heard " + lastHeard());
         }
 
         /** Every real item in the pack, by kind, the worn row included; the row's markers and the hunger gauge left out. */
@@ -1311,6 +1343,12 @@ final class DemoChecks {
                 return "watch";
             }
 
+            /** A stand-in tells its owner nothing when it ends: its ending names no reason. */
+            @Override
+            public ErrandEnding ending() {
+                return new ErrandEnding(EventDetail.ReasonCode.OTHER, "", "");
+            }
+
             /** A stand-in for an errand the owner gave, weighed as one: important, not urgent. */
             @Override
             public String orderWord() {
@@ -1412,6 +1450,103 @@ final class DemoChecks {
     }
 
     /**
+     * A hard stop with a player the demo made an operator. The demo is thrown away with neither a quit nor the plugin's
+     * stop, and the check puts the player's id on the server's real operator list, as the game keeps a right on disk
+     * through a stop (created directly). A second demo over the same folder takes the right back from the player, who is
+     * not online: the server has no player with that id. The check calls the second demo's reconciling itself, so it
+     * does not prove that {@code start()} calls it; the played case SES-11 in docs/manualTest_companionBody.md does. The
+     * server's operator list is left as the check found it, whatever the verdict.
+     */
+    private static final class RightTakenBackAfterAHardStop extends DemoWithStandInPlayer {
+        private int operatorsBefore;
+        private int operatorsWithIt;
+        private int recordedOnJoining;
+
+        @Override
+        public String id() {
+            return "demo_operator_right_taken_back_after_a_hard_stop";
+        }
+
+        @Override
+        public String claim() {
+            return "An operator right the demo gave does not outlive a hard stop: with the demo thrown away with neither a quit"
+                    + " nor a stop, and the right on the server's operator list, a second demo over the same folder takes it"
+                    + " back from the player, who is not online, and empties its record";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 5;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            operatorsBefore = Bukkit.getOperators().size();
+            join(arena);
+            expect(player.isOperator(), "joining did not make the stand-in an operator");
+            recordedOnJoining = recordLines().size();
+            expect(recordLines().equals(List.of(player.id().toString())),
+                    "after joining the record held " + recordedOnJoining + " lines, not the stand-in's id alone");
+            onTheServersList().setOp(true);
+            operatorsWithIt = Bukkit.getOperators().size();
+            expect(onTheServersList().isOp(), "the id could not be put on the server's operator list");
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            boolean online;
+            boolean operatorAfter;
+            int recordedAfter;
+            try {
+                new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), recordFolder).takeBackRightsLeftFromAStop();
+                online = Bukkit.getPlayer(player.id()) != null;
+                operatorAfter = onTheServersList().isOp();
+                recordedAfter = recordLines().size();
+            } finally {
+                leaveTheOperatorListAsFound();
+            }
+            int operatorsAfter = Bukkit.getOperators().size();
+            expect(!online, "the server has a player online with the stand-in's id");
+            expect(!operatorAfter, "after the second demo reconciled, the player is still an operator");
+            expect(recordedAfter == 0, "after the second demo reconciled, the record holds " + recordedAfter + " lines");
+            expect(operatorsAfter == operatorsBefore, "the server's operator list was not left as found");
+            return verdict(Checks.fmt("joined: an operator, the record held %d line, the stand-in's id; the id put on the"
+                    + " server's operator list (%d operators before, %d with it); the demo thrown away; a second demo over the"
+                    + " same folder reconciled: the player, not online, an operator: %s, the record held %d lines; the"
+                    + " server's operator list left at %d", recordedOnJoining, operatorsBefore, operatorsWithIt,
+                    operatorAfter, recordedAfter, operatorsAfter));
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            leaveTheOperatorListAsFound();
+            return super.onTimeout(arena);
+        }
+
+        /** The stand-in's id as the server sees it: a player who is not online, by id. */
+        private OfflinePlayer onTheServersList() {
+            return Bukkit.getOfflinePlayer(player.id());
+        }
+
+        /** The check put the stand-in's id on the list, so taking it off leaves the list as found. */
+        private void leaveTheOperatorListAsFound() {
+            if (player != null && onTheServersList().isOp()) {
+                onTheServersList().setOp(false);
+            }
+        }
+
+        /** The record's lines, read here and not through the demo, so that the demo is not its own witness. */
+        private List<String> recordLines() {
+            Path file = recordFolder.resolve(DemoMode.RIGHTS_RECORD);
+            try {
+                return Files.exists(file) ? Files.readAllLines(file).stream().filter(line -> !line.isBlank()).toList() : List.of();
+            } catch (IOException unreadable) {
+                throw new UncheckedIOException("the check could not read the demo's record", unreadable);
+            }
+        }
+    }
+
+    /**
      * An errand runs when the companion is free and finishes by itself. A follow order sets the next one aside,
      * as it is, and nothing takes it up again until the owner sends it back; it then carries on where it was.
      */
@@ -1437,6 +1572,12 @@ final class DemoChecks {
             @Override
             public String name() {
                 return "count";
+            }
+
+            /** A stand-in tells its owner nothing when it ends: its ending names no reason. */
+            @Override
+            public ErrandEnding ending() {
+                return new ErrandEnding(EventDetail.ReasonCode.OTHER, "", "");
             }
 
             /** A stand-in for an errand the owner gave, weighed as one: important, not urgent. */
@@ -1484,19 +1625,19 @@ final class DemoChecks {
                 companion.start(first);
             }
             if (tick == SECOND_AT - 1) {
-                busyBetween = companion.isOnErrand();
+                busyBetween = companion.workload().hasErrand();
             }
             if (tick == SECOND_AT) {
                 companion.start(second);
             }
             if (tick == ORDER_AT) {
-                companion.order(DemoCompanion.Order.FOLLOW);
+                companion.order(Stance.Order.FOLLOW);
             }
             if (tick == RESUME_AT) {
-                busyWhileSetAside = companion.isOnErrand();
-                waitingWhileSetAside = companion.waitingJobs();
+                busyWhileSetAside = companion.workload().hasErrand();
+                waitingWhileSetAside = companion.workload().waitingJobs();
                 workedWhileSetAside = second.worked;
-                companion.resume();
+                companion.workload().resume();
             }
             if (tick < VERDICT_AT) {
                 return null;
@@ -1505,14 +1646,15 @@ final class DemoChecks {
                             + " sent back, paused %d, %d in all; while set aside: on an errand %b, %d waiting; on an errand at"
                             + " the end: %b, %d waiting; owner told: %s; log: %s",
                     first.worked, first.paused, workedWhileSetAside, second.paused, second.worked, busyWhileSetAside,
-                    waitingWhileSetAside, companion.isOnErrand(), companion.waitingJobs(), owner.told(), log());
+                    waitingWhileSetAside, companion.workload().hasErrand(), companion.workload().waitingJobs(),
+                    owner.told(), log());
             boolean firstRanOut = first.worked == WORK_TICKS && first.paused == 0 && !busyBetween;
             boolean secondSetAside = workedWhileSetAside == ORDER_AT - SECOND_AT && second.paused == 1
                     && timesSaid("errand shelved: count") == 1 && !busyWhileSetAside && waitingWhileSetAside == 1;
             boolean secondTakenUp = second.worked == WORK_TICKS && timesSaid("errand taken up again: count") == 1;
             return verdict(firstRanOut && secondSetAside && secondTakenUp && timesSaid("errand started: count") == 2
                     && timesSaid("errand finished: count") == 2 && timesSaid("errand ended early") == 0
-                    && !companion.isOnErrand() && companion.waitingJobs() == 0, detail);
+                    && !companion.workload().hasErrand() && companion.workload().waitingJobs() == 0, detail);
         }
     }
 }

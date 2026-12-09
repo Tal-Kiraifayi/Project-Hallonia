@@ -8,6 +8,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
+import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.loop.Snapshot;
 import dev.hallonia.spike.paper.transport.GsonJson;
 import java.io.IOException;
@@ -31,7 +32,7 @@ class EvaluationSetSnapshotsTest {
     private static final String PACK = "companion.pack.";
 
     private static Snapshot everyFieldPresent() {
-        Snapshot.Companion companion = new Snapshot.Companion("Ranger", Snapshot.State.ALIVE,
+        Snapshot.Companion companion = new Snapshot.Companion("Ranger", Presence.HERE,
                 new Snapshot.Place("world", 1, 64, -2), 19.5, 20.0, 18, Snapshot.HungerState.HEALING, Snapshot.Order.FOLLOW,
                 Snapshot.Walking.FOLLOWING, new Snapshot.Job("gather wood", "gathering wood", "3 of 8 logs"),
                 List.of(new Snapshot.WaitingJob("gather crops", 12.0)), Map.of("oak_log", 3), "iron_sword", "zombie");

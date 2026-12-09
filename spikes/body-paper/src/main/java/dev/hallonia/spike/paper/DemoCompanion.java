@@ -1,10 +1,10 @@
 package dev.hallonia.spike.paper;
 
-import dev.hallonia.spike.core.DeathLines;
+import dev.hallonia.spike.core.CompanionEvents;
 import dev.hallonia.spike.core.Hunger;
-import dev.hallonia.spike.core.KeptHealth;
-import dev.hallonia.spike.core.TimeAway;
+import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.loop.Effect;
+import dev.hallonia.spike.core.loop.Escalation;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
 import java.time.InstantSource;
 import java.util.List;
@@ -14,8 +14,6 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.bukkit.Location;
 import org.bukkit.Tag;
-import org.bukkit.attribute.Attribute;
-import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Mob;
@@ -32,49 +30,43 @@ import org.bukkit.potion.PotionEffectType;
  * <p>Its body is put only on ground it can stand on ({@link Arrival}). Until there is some beside its owner,
  * a new companion has no body at all, and commands to it are answered with the wait.
  */
-final class DemoCompanion {
-    enum Order {
-        FOLLOW, HOLD;
-
-        /** The word the owner gives it by, which the triage table knows it by. */
-        String word() {
-            return name().toLowerCase(Locale.ROOT);
-        }
-    }
-
-    static final String NAME = "Ranger";
-
+final class DemoCompanion implements CompanionVoice {
+    /** The name they were given when they were made, which every line that names them carries. */
+    private final String name;
     /** Every part of the companion tells its owner through this, so an order can give the lines it caused. */
     private final RecordingOwner owner;
     private final Consumer<String> events;
-    private final CompanionPack pack = new CompanionPack(NAME);
+    private final CompanionPack pack;
     private final Hunger hunger = new Hunger();
     private final HungerUpkeep hungerUpkeep;
-    private final Meal meal = new Meal(pack, hunger, this::say);
+    private final Meal meal;
     private final Sleep sleep = new Sleep(this::say);
-    private final Posture posture;
+    /** How their body looks: the skin, the pose, the swing and the dressing. */
+    private final Appearance appearance;
     private final Fight fight;
     private final HealthWatch healthWatch;
     private final Workload work;
-    private final Respawn respawn;
-    private final Arrival arrival;
+    /** Their one body, and the one answer to their presence. */
+    private final BodyPresence presence;
     private final NoWayNotice noWay;
     /** Kept for the owner's visit, as this object is, so the 30 minutes of the full-pack lines end with it. */
     private final FullPackNotice fullPack;
-    private final TimeAway timeAway = new TimeAway();
-    private ResolvableProfile skin = Skins.builtIn(Skins.DEFAULT_BUILT_IN);
-    private Order order = Order.FOLLOW;
-    private Mannequin body;
-    private FollowSteering steering;
-    private Worker worker;
-    /** Where its body stood when its chunk was unloaded with it; null otherwise. */
-    private Location stoodWhenUnloaded;
-    /** The health its body had when it went with its chunk, for its next body. */
-    private final KeptHealth keptHealth = new KeptHealth();
+    /** Where what their events table escalates goes: the loop they were told of, or none ({@link #tellEscalationsTo}). */
+    private LoopCompanions loop = LoopCompanions.NONE;
+    /** Follow or hold, and the walking that carries it out. */
+    private final Stance stance;
 
-    /** A companion made beside its owner, as {@code /companion fresh} makes one. */
-    DemoCompanion(Owner owner, Consumer<String> events) {
-        this(owner, events, Arrival::aimBesideOwner);
+    /** A companion made beside its owner, as {@code /companion fresh} makes one, with the name they are given. */
+    DemoCompanion(String name, Owner owner, Consumer<String> events) {
+        this(name, owner, events, Arrival::aimBesideOwner, CompanionEvents.TABLE);
+    }
+
+    /**
+     * For the checks only: a companion made beside their owner whose events table is the one given, so that a check can
+     * show the workload acts on whatever its table answers. In play every companion has the core's own table.
+     */
+    DemoCompanion(String name, Owner owner, Consumer<String> events, CompanionEvents.Table table) {
+        this(name, owner, events, Arrival::aimBesideOwner, table);
     }
 
     /**
@@ -82,26 +74,30 @@ final class DemoCompanion {
      * no such place (the first join since the server started) at their respawn point or the world's spawn. It
      * is a new companion, with its starting kit; only the place is remembered.
      */
-    static DemoCompanion joining(Owner owner, Consumer<String> events, Location lastPlace) {
-        return new DemoCompanion(owner, events, arrival -> arrival.aimAtLastPlace(lastPlace));
+    static DemoCompanion joining(String name, Owner owner, Consumer<String> events, Location lastPlace) {
+        return new DemoCompanion(name, owner, events, arrival -> arrival.aimAtLastPlace(lastPlace), CompanionEvents.TABLE);
     }
 
-    private DemoCompanion(Owner owner, Consumer<String> events, Consumer<Arrival> firstPlace) {
+    private DemoCompanion(String name, Owner owner, Consumer<String> events, Consumer<Arrival> firstPlace,
+                          CompanionEvents.Table table) {
+        this.name = name;
+        this.pack = new CompanionPack(name);
+        this.meal = new Meal(pack, hunger, this::say);
         this.owner = new RecordingOwner(owner);
         this.events = events;
-        this.hungerUpkeep = new HungerUpkeep(hunger, this::say, this.owner::tell);
+        this.hungerUpkeep = new HungerUpkeep(name, hunger, this::say, this.owner::tell);
         this.fight = new Fight(this.owner, hunger, this::say);
         this.healthWatch = new HealthWatch(this::say, hungerUpkeep);
-        this.posture = new Posture(this.owner, sleep, this::say);
-        this.arrival = new Arrival(this.owner, this::say);
-        this.noWay = new NoWayNotice(this.owner, this::say);
-        this.respawn = new Respawn(this.owner, hunger, this::say, this::letGo, this::spawnBody);
-        this.work = new Workload(this.owner, this::say);
-        this.fullPack = new FullPackNotice(this.owner, InstantSource.system());
+        this.appearance = new Appearance(this.owner, sleep, pack, this::say);
+        this.presence = new BodyPresence(name, this.owner, hunger, this::say, appearance, new BodyChangesHere());
+        this.noWay = new NoWayNotice(name, this.owner, this::say);
+        this.stance = new Stance(this.owner);
+        this.work = new Workload(new TriageLines(name), this.owner, this::say, this::escalated, table,
+                presence::worker);
+        this.fullPack = new FullPackNotice(name, this.owner, InstantSource.system());
         pack.giveIronKit();
         pack.giveRations();
-        firstPlace.accept(arrival);
-        spawnBody();
+        presence.arrive(firstPlace);
     }
 
     /**
@@ -110,19 +106,22 @@ final class DemoCompanion {
      * they join again.
      */
     Location lastPlace() {
-        if (body != null && (wasUnloaded(body) || body.isValid() && !body.isDead())) {
-            return body.getLocation();
-        }
-        return body == null ? stoodWhenUnloaded : null;
+        return presence.lastPlace();
     }
 
-    /** False until its first body has been put beside its owner: there was no ground to put it on yet. */
-    boolean hasArrived() {
-        return body != null;
+    /** The one answer to what the companion's presence is, from their body's owner ({@link BodyPresence#presence}). */
+    Presence presence() {
+        return presence.presence();
     }
 
-    Order order() {
-        return order;
+    /** The name they were given when they were made. */
+    @Override
+    public String name() {
+        return name;
+    }
+
+    Stance.Order order() {
+        return stance.order();
     }
 
     CompanionPack pack() {
@@ -131,7 +130,7 @@ final class DemoCompanion {
 
     /** The current body's steering, or null before it has arrived. The checks read what it is doing. */
     FollowSteering steering() {
-        return steering;
+        return presence.steering();
     }
 
     /**
@@ -143,12 +142,12 @@ final class DemoCompanion {
     }
 
     boolean hasBody(Mannequin candidate) {
-        return candidate.equals(body);
+        return presence.hasBody(candidate);
     }
 
     /** The current body, or null before it has arrived. A new one replaces it each time it returns after dying. */
     Mannequin body() {
-        return body;
+        return presence.body();
     }
 
     /**
@@ -157,10 +156,10 @@ final class DemoCompanion {
      * what it did to the work in hand, or empty if the triage table did not weigh it; its owner is told nothing here
      * ({@link CompanionOrders} says who is told what).
      */
-    Optional<List<Effect>> order(Order newOrder) {
-        Optional<List<Effect>> obeyed = work.obey(newOrder.word(), worker);
+    Optional<List<Effect>> order(Stance.Order newOrder) {
+        Optional<List<Effect>> obeyed = work.obey(newOrder.word());
         if (obeyed.isPresent()) {
-            order = newOrder;
+            stance.obeyed(newOrder);
         }
         return obeyed;
     }
@@ -170,34 +169,35 @@ final class DemoCompanion {
      * it did not take the errand on; its owner has been told why.
      */
     boolean start(Errand newErrand) {
-        Optional<WorkOutcome> weighed = weigh(newErrand);
+        Optional<WorkOutcome> weighed = work.schedule(newErrand);
         if (weighed.isEmpty()) {
-            tellOwner(TriageLines.cannotWeigh(newErrand.orderWord()));
+            // The fallback for an order the tables cannot weigh: this entry point hands it on as E-06 row 14, since the
+            // triage table's answer is not an events-table decision. The route says who is asked, the owner or an AI.
+            escalated(CompanionEvents.Decision.NO_ROW, new Escalation.Raised.TypedOrder(newErrand.orderWord()));
         }
         return weighed.map(WorkOutcome::carriedOut).orElse(false);
     }
 
     /**
-     * As {@link #start}, with what came of it in the loop contract's words (section 3): started, started after the unit
-     * in hand, or refused with the backlog full, and what it did to the work in hand. Empty if the triage table did not
-     * weigh it; its owner is told nothing here ({@link CompanionOrders} says who is told what).
+     * The loop they are driven by from now on: what their events table escalates goes there
+     * ({@link LoopCompanions#escalated}). Until a loop is told of them, it goes where it goes with no loop.
      */
-    Optional<WorkOutcome> weigh(Errand newErrand) {
-        return work.schedule(newErrand, worker);
+    void tellEscalationsTo(LoopCompanions driving) {
+        loop = driving;
     }
 
-    boolean isOnErrand() {
-        return work.hasErrand();
+    /** What their events table escalated, with the table's answer as it gave it, handed to the one route. */
+    void escalated(CompanionEvents.Decision decision, Escalation.Raised raised) {
+        loop.escalated(this, decision, raised);
     }
 
-    /** The errand in hand, if any; the loop's snapshot reads it. */
-    Optional<Errand> errandInHand() {
-        return work.inHand();
-    }
-
-    /** The errands set aside on its backlog, oldest first; the loop's snapshot reads them. */
-    List<WaitingJob> waitingJobList() {
-        return work.waiting();
+    /**
+     * Everything they have been asked to do and have not done ({@link Workload}): what callers that only read or tell
+     * their work reach directly. An order or an errand comes through {@link #order} or {@link #start}, which add their
+     * own step.
+     */
+    Workload workload() {
+        return work;
     }
 
     /** The mob it is fighting now, or null; the loop's snapshot reads it. */
@@ -207,26 +207,12 @@ final class DemoCompanion {
 
     /** True while its body has gone with an unloaded chunk and waits for that chunk, even before its own tick has seen it. */
     boolean waitsUnloaded() {
-        return body == null ? stoodWhenUnloaded != null : wasUnloaded(body);
-    }
-
-    /** How many errands wait on its backlog. */
-    int waitingJobs() {
-        return work.waitingJobs();
-    }
-
-    /** {@code /companion backlog}. */
-    void tellBacklog() {
-        work.tellBacklog();
-    }
-
-    /** {@code /companion resume}, with what came of it in the loop contract's words (section 3). */
-    WorkOutcome resume() {
-        return work.resume(worker);
+        return presence.waitsUnloaded();
     }
 
     /** A chat line for its owner that no part of it says on its own: an order's line, or the loop's. */
-    void tellOwner(String line) {
+    @Override
+    public void tellOwner(String line) {
         owner.tell(line);
     }
 
@@ -235,27 +221,17 @@ final class DemoCompanion {
         return owner.recording(work);
     }
 
-    /** {@code /companion drop}. True if at least one waiting job was forgotten. */
-    boolean dropBacklog() {
-        return work.drop();
-    }
-
     void skin(ResolvableProfile newSkin) {
-        skin = newSkin;
-        body.setProfile(newSkin);
+        appearance.skin(newSkin, presence.body());
     }
 
     /** A pose asked for by command lasts only while the companion stands idle; see {@link Posture}. */
     void pose(Pose pose) {
-        posture.ask(pose);
+        appearance.pose(pose);
     }
 
-    /**
-     * @platform.paper arm-swing: swingMainHand(). Seen in a client.
-     * @platform.neoforge arm-swing: swing(InteractionHand.MAIN_HAND). Tested server side on 26.1.2.
-     */
     void swing() {
-        body.swingMainHand();
+        appearance.swing(presence.body());
     }
 
     /**
@@ -264,50 +240,27 @@ final class DemoCompanion {
      * with its chunk, or not yet put anywhere) there is nothing to dress: its next body is dressed from the pack.
      */
     void dress() {
+        Mannequin body = presence.body();
         if (body == null) {
             return;
         }
         meal.interrupt(body);
-        pack.dress(body);
+        appearance.dress(body);
     }
 
     /**
-     * At its owner's word: brought beside them at once, if there is ground there to stand on. The one way, with
-     * {@code /companion fresh}, that it is put beside them (owner, 2026-12-05: "Only on /companion come"). With
-     * no body, its last one unloaded with a chunk far off, a body is made beside them; a body gone with its chunk that its
-     * own tick has not yet seen is taken for gone first, as its tick would, and never for dead. True if it was brought;
-     * false, and nothing done, with no ground there, or while it is dead, in its return: then its owner is told that it is
-     * dead and when it comes back, or what holds it ({@link Respawn#comeLine}). It counts as dead when its return is
-     * underway, or, in the tick it is killed, before its first tick dead, when its body is still in the world and dead.
-     * Only a companion brought counts as taken on (loop contract, section 6).
+     * At their owner's word: brought beside them at once, if there is ground there to stand on, as their body's owner
+     * says ({@link BodyPresence#comeToOwner}); a body there is moved beside them ({@link #moveTo}). Only a companion
+     * brought counts as taken on (loop contract, section 6).
      */
     boolean comeToOwner() {
-        if (body != null && wasUnloaded(body)) {
-            lostWithItsChunk();
-        }
-        if (respawn.isUnderway() || body != null && body.isDead()) {
-            owner.tell(respawn.comeLine());
-            return false;
-        }
-        Location place = arrival.placeNow();
-        if (place == null) {
-            return false;
-        }
-        if (body == null) {
-            stoodWhenUnloaded = null;
-            makeBody(place);
-            return true;
-        }
-        return moveTo(place);
+        return presence.comeToOwner(this::moveTo);
     }
 
     /** The companion is gone: its owner left, it was made fresh, or the plugin stopped. Its work goes with it. */
     void remove() {
-        work.forgetAll(worker);
-        if (body != null) {
-            sleep.wake(body);
-            takeOutOfTheWorld(body);
-        }
+        work.forgetAll();
+        presence.remove(sleep::wake);
     }
 
     /** A blocked hit takes no health, so the shield rule reports it. */
@@ -316,30 +269,22 @@ final class DemoCompanion {
     }
 
     /**
-     * One game tick, highest priority first. First its body: one gone with its chunk is noticed, and with no body a new
-     * one is tried; then its time away is counted from what is true after that, so the tick a body is made counts as back
-     * ({@link #tellIfTooFarAway}); with still no body, nothing more. Then waiting to return while dead, then damage taken
-     * and hunger, then a fight if something is after it or its owner, otherwise sleep, its errand or following, and a
-     * meal. The pose comes last, from what it ended up doing.
+     * One game tick, highest priority first. First their body ({@link BodyPresence#tick}): one gone with its chunk is
+     * noticed, and with no body a new one is tried; then their time away is counted; with still no body, nothing more;
+     * then waiting to return while dead. Then damage taken and hunger, then a fight if something is after them or their
+     * owner, otherwise sleep, their errand or following, and a meal. The pose comes last, from what they ended up
+     * doing.
      */
     void tick() {
-        if (body != null && wasUnloaded(body)) {
-            lostWithItsChunk();
-        }
-        if (body == null) {
-            spawnBody();
-        }
-        tellIfTooFarAway();
-        if (body == null) {
+        if (!presence.tick()) {
             return;
         }
-        if (body.isDead()) {
-            respawn.tick();
-            return;
-        }
+        // Only a new body, or one lost with its chunk, changes these, and neither comes in the rest of this tick.
+        Mannequin body = presence.body();
+        FollowSteering steering = presence.steering();
         fight.coolDown();
         healthWatch.noteDamageTaken(body);
-        tickHunger();
+        tickHunger(body, steering);
         if (body.isDead()) {
             return;
         }
@@ -348,25 +293,25 @@ final class DemoCompanion {
             // A slime's touch can be the last hit. A dead body does no work; the next tick starts its return.
             return;
         }
-        Mob attacker = ownerWithinLeash() ? fight.nearestAttacker(body) : null;
+        Mob attacker = stance.ownerWithinLeash(body) ? fight.nearestAttacker(body) : null;
         fight.noteOpponent(attacker, body);
         if (attacker != null) {
-            work.pause(worker);
+            work.pause();
             meal.interrupt(body);
             sleep.wake(body);
-            fight.engage(body, steering, attacker, order == Order.FOLLOW);
+            fight.engage(body, steering, attacker, stance.isFollowing());
         } else {
             ShieldArm.lower(body);
-            restOrFollow();
+            restOrFollow(body, steering);
         }
-        posture.update(body, attacker != null, steering.isWalking());
+        appearance.updatePose(body, attacker != null, steering.isWalking());
     }
 
     /**
      * Hunger runs before anything moves this tick, so that what the body did since the last tick is charged
      * at the pace it was done. Starvation can kill on hard, which is why the caller looks at the body again.
      */
-    private void tickHunger() {
+    private void tickHunger(Mannequin body, FollowSteering steering) {
         hungerUpkeep.tick(body, steering);
         healthWatch.noteHealing(body);
         pack.showHunger(hunger.foodLevel(), hunger.saturation(), body.hasPotionEffect(PotionEffectType.HUNGER));
@@ -377,46 +322,36 @@ final class DemoCompanion {
      * Otherwise it works on its errand if it has one, or takes up a waiting one, or follows or holds, and eats
      * if it is hungry. On hold it stays at its post, awake.
      */
-    private void restOrFollow() {
+    private void restOrFollow(Mannequin body, FollowSteering steering) {
         Block ownerBed = owner.location().getBlock();
-        if (order == Order.FOLLOW && owner.isSleeping() && ownerWithinLeash() && Tag.BEDS.isTagged(ownerBed.getType())) {
-            work.pause(worker);
+        if (stance.isFollowing() && owner.isSleeping() && stance.ownerWithinLeash(body)
+                && Tag.BEDS.isTagged(ownerBed.getType())) {
+            work.pause();
             sleep.tick(body, steering, ownerBed);
             return;
         }
         sleep.wake(body);
         if (!work.hasErrand()) {
-            work.idle(worker);
+            work.idle();
         }
         if (!work.hasErrand()) {
-            followOrHold();
+            stance.followOrHold(body, steering, noWay);
         } else if (meal.isEating()) {
             // An errand waits while the companion eats: its hands are full.
-            work.pause(worker);
+            work.pause();
             steering.stop();
         } else {
-            work.work(worker);
+            work.work();
         }
         meal.tick(body);
     }
 
     /**
-     * Following, it walks however far its owner is, goes round what it cannot cross, and says once when it has
-     * found no way or cannot keep up. It is never put beside its owner while it follows (owner, 2026-12-05:
-     * "Ranger should not be teleporting to me").
+     * Brought to a standing place beside their owner ({@link Stance#moveTo}); put there without walking, so their
+     * hunger forgets where they were ({@link HungerUpkeep#forgetMovement}). True if moved.
      */
-    private void followOrHold() {
-        if (order == Order.HOLD) {
-            steering.stop();
-        } else {
-            steering.tick(owner.location());
-            noWay.update(steering, body.getLocation());
-        }
-    }
-
-    /** Brought to a standing place beside its owner; with none, or a body that cannot be moved, it stays. True if moved. */
     private boolean moveTo(Location place) {
-        if (place == null || !steering.putAt(place)) {
+        if (!stance.moveTo(place, presence.steering())) {
             return false;
         }
         hungerUpkeep.forgetMovement();
@@ -427,149 +362,31 @@ final class DemoCompanion {
         events.accept(event);
     }
 
-    /** A fight never pulls the companion further from its owner than this; past it, following wins. */
-    private boolean ownerWithinLeash() {
-        Location at = owner.location();
-        return at.getWorld() == body.getWorld()
-                && FollowSteering.horizontalDistance(body.getLocation(), at) <= WorkArea.LEASH;
-    }
-
-    /**
-     * On death it drops what it was doing, and forgets what waited: a dead body neither sleeps, eats nor works.
-     * It comes back at its owner's respawn point, or the world's spawn.
-     */
-    private void letGo() {
-        sleep.wake(body);
-        meal.interrupt(body);
-        work.forgetAll(worker);
-        arrival.aimHome();
-    }
-
-    /**
-     * True if the body has gone with its chunk without being killed: no player is near enough to keep that chunk full.
-     * A chunk that drops below full keeps the body in the world, not valid and not ticking, and makes it valid again
-     * when it is full again; only a chunk unloaded outright takes the body out of the world, and a body is never saved
-     * with the world. So a body found here is still in the world, and {@link #lostWithItsChunk} takes it out.
-     *
-     * @platform.paper unloaded-body: Entity#isValid is false and its health above 0 once its chunk drops below full
-     *     (Moonrise EntityLookup#entityStatusChange calls ServerLevel.EntityCallbacks#onTrackingEnd, which clears
-     *     Entity.valid); the body stays in the chunk's ChunkEntitySlices until the chunk is unloaded outright, and
-     *     onTrackingStart makes it valid again if the chunk is full first. Tested headless with a real unload by chunk
-     *     ticket, the chunk left below full and the chunk unloaded outright, and with Entity#remove.
-     * @platform.neoforge unloaded-body: Below full, PersistentEntitySectionManager#updateChunkStatus stops tracking the
-     *     body (ServerLevel#getEntity(UUID) no longer finds it) and keeps it in its section; only a chunk unloaded
-     *     outright removes it, with getRemovalReason() UNLOADED_TO_CHUNK. Read in the 26.1.2 source. Not built.
-     */
-    private static boolean wasUnloaded(Mannequin body) {
-        return !body.isValid() && body.getHealth() > 0.0;
-    }
-
-    /**
-     * It has not gone anywhere: it is not dead, and its next body goes where this one stood, once that is loaded again.
-     * If it was following an owner now out of its reach, its owner is told once that it cannot keep up, and where it
-     * waits: its steering may have had no tick to say so, and no body comes to say it while the chunk stays unloaded.
-     * That it is too far away is told later, if at all ({@link #tellIfTooFarAway}). Nothing is said when it reappears.
-     * The body is taken out of the world before it is let go: left in a chunk kept below full, it would be valid again
-     * when that chunk is full, beside the next body ({@link #wasUnloaded}). Nobody sees it go: a chunk below full is not
-     * sent to a player. Its health on this tick is kept for its next body ({@link #makeBody}).
-     */
-    private void lostWithItsChunk() {
-        stoodWhenUnloaded = body.getLocation();
-        say(String.format(Locale.ROOT, "unloaded with its chunk: waits at %d %d %d until that is loaded again",
-                stoodWhenUnloaded.getBlockX(), stoodWhenUnloaded.getBlockY(), stoodWhenUnloaded.getBlockZ()));
-        if (order == Order.FOLLOW && !work.hasErrand()) {
-            steering.whyOutOfReach(owner.location()).ifPresent(why -> noWay.leftBehind(stoodWhenUnloaded, why));
+    /** What a body's coming and going means for the rest of this companion, as their body's owner asks. */
+    private final class BodyChangesHere implements BodyPresence.BodyChanges {
+        @Override
+        public Worker bodyMade(Mannequin body, FollowSteering steering) {
+            hungerUpkeep.forgetMovement();
+            Worker worker = new Worker(name, body, steering, pack, hunger, owner, DemoCompanion.this::say, fullPack);
+            fight.forgetOpponent();
+            healthWatch.watch(body);
+            return worker;
         }
-        meal.interrupt(body);
-        work.pause(worker);
-        keptHealth.keep(body.getHealth());
-        takeOutOfTheWorld(body);
-        body = null;
-        arrival.aimWhereItStood(stoodWhenUnloaded);
-    }
 
-    /**
-     * Each of its ticks, from the tick it finds its body gone with its chunk: once it has been gone 10 seconds without a
-     * break, its owner is told once that it is too far away; back sooner, nothing is said for that time away (the owner,
-     * 2026-12-07: told only once it has been gone 10 seconds; the loop contract, W3; the counting is {@link TimeAway}'s).
-     * A time away ends when a body is back, however that came about: its area loaded again, or {@code /companion come}.
-     * It ends with the companion too, when its owner leaves, and nothing is said then.
-     */
-    private void tellIfTooFarAway() {
-        if (timeAway.tick(waitsUnloaded())) {
-            owner.tell(DeathLines.tooFarAway.fill(DeathLines.Values.of(NAME)));
+        @Override
+        public void leavingWithItsArea(Location stood, FollowSteering steering, Mannequin body) {
+            if (stance.isFollowing() && !work.hasErrand()) {
+                steering.whyOutOfReach(owner.location()).ifPresent(why -> noWay.leftBehind(stood, why));
+            }
+            meal.interrupt(body);
+            work.pause();
         }
-    }
 
-    /** A new body where it is aimed ({@link Arrival}). False, and no body, while there is no ground there to stand on. */
-    private boolean spawnBody() {
-        Location place = arrival.place();
-        if (place == null) {
-            return false;
+        @Override
+        public void lettingGo(Mannequin body) {
+            sleep.wake(body);
+            meal.interrupt(body);
+            work.forgetAll();
         }
-        stoodWhenUnloaded = null;
-        makeBody(place);
-        return true;
-    }
-
-    /**
-     * The one way the companion gets a body: any body it had before is taken out of the world first, so it never has two
-     * (the return after death reaches this, while the companion still refers to its dead body).
-     *
-     * <p>Its health: a body that comes after one that went with its chunk starts at the health that body had on the tick
-     * the companion found it gone, never more than the new body's maximum, however it comes: its area loaded again, or
-     * {@code /companion come} (the owner, 2026-12-08: a hurt companion stays hurt when its area unloads and loads again).
-     * That health is used once, then forgotten. Any other body starts at full health, the mannequin's own 20: the first
-     * body after its owner joins, a fresh companion's, and the return after death, which is at full health and fed, as a
-     * respawned player (the owner, 2026-12-08). The health is set before the health watch is pointed at the new body,
-     * so it is not taken for damage: nothing "took" is logged and no hunger is charged for it. Its hunger is the
-     * companion's and carries over. What is on the body itself and is not its health, absorption and potion effects, is
-     * not kept: the next body starts without them.
-     */
-    private void makeBody(Location place) {
-        if (body != null) {
-            takeOutOfTheWorld(body);
-        }
-        body = CompanionBody.spawn(place, skin);
-        body.setHealth(keptHealth.startingHealth(maxHealth(body)));
-        pack.dress(body);
-        steering = new FollowSteering(body, hunger::canSprint);
-        hungerUpkeep.forgetMovement();
-        worker = new Worker(body, steering, pack, hunger, owner, this::say, fullPack);
-        fight.forgetOpponent();
-        healthWatch.watch(body);
-        say("body spawned");
-    }
-
-    /**
-     * Takes a body out of the world, wherever it is: in a full chunk, or in one below full where it is not valid. A body
-     * the game has already taken out stays as it was, as a removal keeps its first reason.
-     *
-     * @platform.paper body-removal: Entity#remove discards the body (Entity#discard, reason DISCARDED), in a chunk below
-     *     full too; Entity#setRemoved keeps the first removal reason. Tested headless.
-     * @platform.neoforge body-removal: Entity.discard() does the same in the 26.1.2 source. Not built.
-     */
-    private static void takeOutOfTheWorld(Mannequin body) {
-        body.remove();
-    }
-
-    /**
-     * The most health a body can have.
-     *
-     * @platform.paper body-health: Attribute.MAX_HEALTH's value, 20 for a mannequin, read with getAttribute; the health
-     *     itself is set with LivingEntity#setHealth, which fires no damage or regain event. Tested headless.
-     * @platform.neoforge body-health: getMaxHealth() and setHealth(float) on the LivingEntity. Not built.
-     */
-    private static double maxHealth(Mannequin body) {
-        AttributeInstance max = body.getAttribute(Attribute.MAX_HEALTH);
-        return max == null ? body.getHealth() : max.getValue();
-    }
-
-    /**
-     * A bare companion body, as {@link CompanionBody#spawn} makes it, belonging to no companion: the checks build their
-     * own bodies with it. A companion gets its bodies only through {@link #makeBody}.
-     */
-    static Mannequin bareBody(Location at, ResolvableProfile skin) {
-        return CompanionBody.spawn(at, skin);
     }
 }

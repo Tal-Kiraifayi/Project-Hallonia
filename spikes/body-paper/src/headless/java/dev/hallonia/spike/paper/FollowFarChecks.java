@@ -82,7 +82,8 @@ final class FollowFarChecks {
             if (tick < VERDICT_AT) {
                 return null;
             }
-            List<String> expected = List.of(NoWayNotice.cannotKeepUp(stood));
+            List<String> expected = List.of(Checks.fmt("Ranger cannot keep up with you. They wait at %d %d %d.", stood.getBlockX(),
+                    stood.getBlockY(), stood.getBlockZ()));
             String detail = Checks.fmt("unloaded at tick %d, its owner told on that tick: %s; told in all: %s; log: %s", unloadedAt,
                     toldOnUnloadTick, owner.told(), log());
             return verdict(unloadedAt > GONE_AT && toldOnUnloadTick.equals(expected) && owner.told().equals(expected), detail);
@@ -231,12 +232,13 @@ final class FollowFarChecks {
             if (goneAgainAt < 0 || tick < goneAgainAt + VERDICT_AFTER) {
                 return null;
             }
-            String said = NoWayNotice.cannotKeepUp(standingAt);
+            String said = Checks.fmt("Ranger cannot keep up with you. They wait at %d %d %d.", standingAt.getBlockX(),
+                    standingAt.getBlockY(), standingAt.getBlockZ());
             String detail = Checks.fmt("moved %.2f blocks while behind; told before its owner came back: %s; came %d ticks after"
                             + " they came back; told in all: %s; logged cannot keep up %d time(s); another world tried: %s; log: %s",
                     movedWhileBehind, toldBeforeBack, arrivedAt - BACK_AT, owner.told(), timesSaid("cannot keep up"), otherWorld, log());
             return verdict(movedWhileBehind < 0.3 && toldBeforeBack.equals(List.of(said)) && arrivedAt > BACK_AT
-                    && owner.told().size() == 2 && owner.told().get(1).startsWith(DemoCompanion.NAME + " cannot keep up with you. It waits at ")
+                    && owner.told().size() == 2 && owner.told().get(1).startsWith("Ranger cannot keep up with you. They wait at ")
                     && timesSaid("cannot keep up") == 2 && timesSaid("body spawned") == 1, detail);
         }
 

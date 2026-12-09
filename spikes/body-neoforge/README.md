@@ -3,6 +3,9 @@
 Throwaway code. It answers one question: can a vanilla mannequin do what a Hallonia companion needs, on a real server, without changing game classes?
 
 - **Run on:** Minecraft 26.3, NeoForge 26.3.0.119, headless dedicated server, 2026-12-04. That is the Minecraft version the [Paper spike](../body-paper/README.md) runs on.
+- **Run again on 2026-12-08** at `5d8cbce`, one full run, AS EXPECTED: "35 checks: 32 passed, 3 failed; 2 known gaps, 2 accepted either way". `vex_hunt_goal` failed and `blaze_hunt_goal` passed, both accepted either way.
+- **Thirty runs on 2026-12-08** at `3a531ba`, after the hunt checks were taken off chance (see [Mob targeting](#mob-targeting)): every one AS EXPECTED, "35 checks: 33 passed, 2 failed; 2 known gaps, 0 accepted either way". Every check gave the same result in all 30. The vex's first charge came between tick 1 and tick 280. In 4 runs (7, 11, 16 and 18) the blaze passed on its launch with no fireball landing by tick 400.
+- **Thirty more runs on 2026-12-08** at `cc906e2`, after each hunt scene was given to its check and every join from the first check tick was passed on: every one AS EXPECTED, "35 checks: 33 passed, 2 failed; 2 known gaps, 0 accepted either way". Every check gave the same result in all 30. The vex's first charge came between tick 1 and tick 238; in run 19 it charged at tick 14 and no blow landed by tick 400. In 2 runs (2 and 22) the blaze passed on its launch with no fireball landing.
 - **First run on 26.1.2** (NeoForge 26.1.2.126, 2026-12-02), because that build was already in the local Gradle cache. The move to 26.3 changed no result: the same 33 of 35 checks pass, and every number in the details of the walking, jumping, knockback, damage and armour checks is the same. What the code needed for 26.3 is listed under [Moving to 26.3](#moving-to-263).
 - **Not covered:** anything a person has to see (leg animation, arm swing, skin, inventory screen). The "velocity" checks emulate Paper's only public movement route on NeoForge; the [Paper spike](../body-paper/README.md) repeats them through the real Paper API.
 
@@ -10,12 +13,19 @@ Throwaway code. It answers one question: can a vanilla mannequin do what a Hallo
 
 1. Create `run/server.properties` with these lines: `level-type=minecraft\:flat`, `server-port=25599`, `server-ip=127.0.0.1`, `online-mode=true`, `pause-when-empty-seconds=0`. The `run/` folder is not in git, because the server writes a generated secret into that file.
 2. Accept the Minecraft EULA for this local server: put `eula=true` in `run/eula.txt`.
-3. Create `build/moddev/minecraft_assets.properties` with two lines, `assets_root=<path to .minecraft/assets>` and `asset_index=36`, the index Minecraft 26.4 names (`assetIndex.id` in its version file, `versions/26.4/26.4.json`). A server never reads it, but the run task wants the file. The task that normally writes it needs Java 21.
+3. Create `build/moddev/minecraft_assets.properties` with two lines, `assets_root=<path to .minecraft/assets>` and `asset_index=36`, the asset index Minecraft 26.4 names (`assetIndex.id` in the game's version file, `versions/26.4/26.4.json`). A server never reads it, but the run task wants the file. The task that normally writes it needs Java 21.
 4. Run `./gradlew headlessChecks -x downloadAssets`.
 
 That starts the server, which runs the checks, and then judges the run. It ends with `AS EXPECTED` and exit status 0 only if the results match [expected-results.tsv](expected-results.tsv): every check passes except the known gaps listed there, the known gaps still fail, and 35 checks ran. `./gradlew runServer -x downloadAssets` runs the server without the verdict.
 
 The server binds to `127.0.0.1:25599`, runs every check at once in its own roofed arena, writes `run/spike-results.tsv`, logs `SPIKE|...` lines and stops itself. One run takes about 30 seconds.
+
+**In a second checkout** (a git worktree), steps 1 and 2 are replaced by `bash copy-run.sh <a run folder that already works> <port>`, the twin of Paper's [copy-server.sh](../body-paper/copy-server.sh). Give every copy its own port, from 1024 to 65535.
+- **Copied:** the EULA file as it is (the script accepts nothing on anyone's behalf), `config` and `defaultconfigs`, and the settings file, written filtered: the generated management secret left out, the given port and the level `world`. The copy binds to that port instead of 25599.
+- **Not copied:** the world, `mods` (the spike's mod is loaded from the build), logs, results and the lists of players.
+- **Refused, naming the key and never its value:** a source with a remote console, query or management server switched on (`true` in any case), or with a remote-console password, keystore or keystore password set, or with no EULA or settings file. Keys are read as the game reads them, with `=`, `:` or a space between key and value. A refused or failed copy leaves nothing behind; the copy is moved into place only when it is complete.
+- **Still needed in each checkout:** step 3, the assets file.
+- **Tested** with Paper's script by [test_copy_scripts.py](../body-paper/test_copy_scripts.py), which CI runs.
 
 ## Moving to 26.3
 
@@ -58,31 +68,38 @@ The V2 behaviours (hunger, crafting and smelting, gathering) and the demo compan
 
 ## Results
 
-35 checks. 31 passed on every run. Two are mob types that cannot be made to attack. Two flying mobs target every time but do not always land a hit inside the arena.
+35 checks. 33 passed in every one of the thirty runs of 2026-12-08. The other two are mob types that cannot be made to attack.
 
 ### Mob targeting
 
-Hunting mobs were given vanilla's own `NearestAttackableTargetGoal` for the mannequin class. Nothing else was changed.
+Hunting mobs were given vanilla's own `NearestAttackableTargetGoal` for the mannequin class. Nothing else about the mob was changed.
 
-| Check | Result | Detail from the last full run |
+**What a hunt check judges.** The claim is that the mob *attacks* an untouched mannequin, so "attacks" is judged as the attack made at the mannequin, not as the blow landing: where a projectile or a charge goes is the game's aim, and a check that waits for a hit rests on chance. The judge is the one the [Paper spike's](../body-paper/README.md) hunt checks use (`TargetingChecks.HuntGoal`): the attack made at the mannequin, or the mannequin hurt, whichever comes first. After an attack the check keeps watching for damage until tick 400, or 100 ticks after the attack if that is later, and its detail says whether a blow landed.
+- **Skeleton, pillager, blaze and witch:** the attack is a projectile whose owner is the mob, launched while the mob's target is the mannequin: an arrow, an arrow, a small fireball, a splash potion. The check sees it through NeoForge's `EntityJoinLevelEvent`, which `Level#addFreshEntity` fires as the projectile enters the level. A blaze fires its small fireballs three to a volley (`Blaze.BlazeAttackGoal`: steps 2, 3 and 4 of a volley fire, and the fifth starts a 100-tick wait): about 60, 66 and 72 ticks after it has its target in sight, and again at about 238, 244 and 250, so at most six in 400 ticks, and all can miss. Every kept first-damage tick fits, 12 or 13 ticks after one of those shots. It failed 3 runs of 22 when a blow was asked for, and in the thirty runs it passed 4 times on its launch with no fireball landing.
+- **Vex:** the attack is its charge (`Vex#isCharging`) while its target is the mannequin. In the arena as built, a vex's random moves can take it out through the floor or the roof, where it loses sight of the mannequin and its target: in 12 runs it left in 6 and never charged. So this check's scene is its own. The vex is bound to the mannequin's block (`Vex#setBoundOrigin`, which an evoker uses for each vex it summons), and every block its random move could pick outside the room is made solid. The game's `VexRandomMoveGoal` picks up to 7 blocks away in x and z and 5 in y, and takes any empty block. The vex flies through blocks. Its charge needs a free move control and the target in sight. Its limit for the first charge is the Paper check's, 2,000 ticks; every other hunt check has 400. A simulation of the game's rules, [estimates/vex-first-charge](estimates/vex-first-charge/VexSim.java), puts no charge by tick 400 at 0.0034 of runs, in a tail that halves about every 50 ticks. It reads light against the first 35 full runs of this scene: their median first charge was tick 86 against the simulation's 61, and 4 came after tick 200 against its 2. So no charge by tick 2,000 is put at about one run in 10^8 to one in 10^12: an estimate, not a proof. The file says what the simulation leaves out.
+- **Silverfish:** the attack is the blow; its judge is unchanged. This check's floor is smooth stone. On the arena's stone floor the silverfish failed 3 runs of 34 ("never targeted"): with no target yet, the game's `SilverfishMergeWithStoneGoal` can turn a host block next to it into its infested form and remove it. The host blocks are those `Blocks` builds an `InfestedBlock` for (stone, cobblestone, four kinds of stone bricks, deepslate); smooth stone is not one of them. Still left to chance: the arena's open sides, 6 blocks from the silverfish, over which a silverfish that strolled off before it had its target would fall. In 35 full runs it had its target by tick 40 and stayed on the floor.
+- **Every other hunt check:** the attack is the blow, as before.
+- **Still left to chance in every hunt check:** the added target goal takes its target on a roll of 1 in 5, made about every other tick while the mannequin is in sight; from the roll alone, no target in 400 ticks is about 4 in 10^20. The runs show a longer tail than the roll alone gives: in 35 full runs the latest first target was tick 88, about a 1 in 20,000 chance for one check from the roll alone. Why is not known; no hunt check went untargeted in them.
+
+| Check | Result | Detail from the last full run (run 30 of 2026-12-08) |
 |---|---|---|
 | `baseline_zombie_ignores` | PASS | Unaided, a zombie 5 blocks away never targets a mannequin (200 ticks) |
-| `zombie_hunt_goal` | PASS | Targeted at tick 2, first damage at tick 54 |
-| `skeleton_hunt_goal` | PASS | Targeted at tick 2, first damage at tick 26 |
-| `creeper_hunt_goal` | PASS | Targeted at tick 4, exploded, mannequin left on 1.8 health |
-| `spider_hunt_goal` | PASS | First damage at tick 50 |
-| `witch_hunt_goal` | PASS | First damage at tick 79 |
-| `pillager_hunt_goal` | PASS | First damage at tick 77 |
-| `vindicator_hunt_goal` | PASS | First damage at tick 37 |
-| `evoker_hunt_goal` | PASS | First damage at tick 35 |
+| `zombie_hunt_goal` | PASS | Targeted at tick 3, first damage at tick 53 |
+| `skeleton_hunt_goal` | PASS | Targeted at tick 15, arrow launched at it at tick 35, first damage at tick 102 |
+| `creeper_hunt_goal` | PASS | Targeted at tick 7, exploded at tick 67, mannequin left on 1.8 health |
+| `spider_hunt_goal` | PASS | First damage at tick 45 |
+| `witch_hunt_goal` | PASS | Splash potion launched at it at tick 61, first damage at tick 72 |
+| `pillager_hunt_goal` | PASS | Arrow launched at it at tick 86, first damage at tick 147 |
+| `vindicator_hunt_goal` | PASS | First damage at tick 36 |
+| `evoker_hunt_goal` | PASS | First damage at tick 44 |
 | `ravager_hunt_goal` | PASS | First damage at tick 39 |
-| `drowned_hunt_goal` | PASS | First damage at tick 155, with the mannequin standing in water (see findings) |
-| `endermite_hunt_goal` | PASS | First damage at tick 43 |
-| `silverfish_hunt_goal` | PASS | First damage at tick 43 |
-| `blaze_hunt_goal` | 3 of 4 runs | Targeted in every run. In one run no fireball hit within 400 ticks. |
-| `vex_hunt_goal` | 2 of 4 runs | Targeted in every run. A vex flies through walls and did not always return to hit. |
-| `zombie_set_target_only` | PASS | Setting the target once, with no added goal, is enough. Target still set at first damage. |
-| `enderman_set_target_only` | PASS | Same, first damage at tick 32 |
+| `drowned_hunt_goal` | PASS | First damage at tick 134, with the mannequin standing in water (see findings) |
+| `endermite_hunt_goal` | PASS | First damage at tick 73 |
+| `silverfish_hunt_goal` | PASS | Targeted at tick 9, first damage at tick 42 |
+| `blaze_hunt_goal` | PASS | Small fireball launched at it at tick 71, first damage at tick 84 |
+| `vex_hunt_goal` | PASS | Targeted at tick 7, charged at it at tick 81, first damage at tick 98 |
+| `zombie_set_target_only` | PASS | Setting the target once, with no added goal, is enough. Target still set at first damage, tick 53. |
+| `enderman_set_target_only` | PASS | Same, first damage at tick 31 |
 | `piglin_angry_at_memory` | PASS | Anger memory naming the mannequin, first damage at tick 19 |
 | `hoglin_attack_target_memory` | PASS | Attack-target memory set, first damage at tick 22 |
 | `warden_attack_target` | PASS | Anger raised and target set with the warden's own public methods, first damage at tick 18 |
@@ -121,6 +138,7 @@ Hunting mobs were given vanilla's own `NearestAttackableTargetGoal` for the mann
 5. **A warden needs anger as well as a target.** `increaseAngerAt` then `setAttackTarget`, both public.
 6. **The vanilla attack call is useless on a mannequin; a damage source works.** Weapon damage needs the attack-damage attribute added. Neither that attribute nor follow range is marked syncable, so neither is sent to clients.
 7. **A real vanilla brain cannot simply sit beside the mannequin.** Sensors write to `body.getBrain()`, the entity's own brain, which is a protected field. Replacing it worked here by reflection. A real mod would need an access transformer on NeoForge and internals on Paper. The nearest-entity sensor also needs the follow-range attribute added.
+8. **The Paper spike's vex check rests on its limit alone.** Its arena is the open room that the vex here left through the floor or the roof in 6 runs of 12, and it gets by with its 2,000-tick limit. If this check's scene holds, the bound origin and the closed room, the same scene on Paper would let that limit come down. Nothing is changed there for it; it is listed in [known issues](../../docs/known-issues.md).
 
 ## Platform notes in the code
 

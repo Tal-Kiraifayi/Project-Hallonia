@@ -307,7 +307,7 @@ final class BodyCountChecks {
         Outcome observe(Arena arena, int tick, List<String> fresh) {
             floor.watch(tick);
             if (tick == HOLD_AT) {
-                companion.order(DemoCompanion.Order.HOLD);
+                companion.order(Stance.Order.HOLD);
             }
             if (tick == KILLED_AT) {
                 dead = body();
@@ -406,7 +406,7 @@ final class BodyCountChecks {
         @Override
         Outcome observe(Arena arena, int tick, List<String> fresh) {
             if (tick == HOLD_AT) {
-                companion.order(DemoCompanion.Order.HOLD);
+                companion.order(Stance.Order.HOLD);
             }
             if (tick == HURT_AT) {
                 body().setHealth(HURT_TO);
@@ -518,7 +518,7 @@ final class BodyCountChecks {
         Outcome observe(Arena arena, int tick, List<String> fresh) {
             floor.watch(tick);
             if (tick == HOLD_AT) {
-                companion.order(DemoCompanion.Order.HOLD);
+                companion.order(Stance.Order.HOLD);
             }
             if (tick == HURT_AT) {
                 body().setHealth(HURT_TO);
@@ -591,6 +591,8 @@ final class BodyCountChecks {
      */
     private static final class StrangerOnTheFloorStays extends ScriptedCompanionCheck {
         private static final double STRANGER_DZ = 3.0;
+        /** The name the check gives its companion, and the stranger the same one: that is the point of the check. */
+        private static final String NAME = "Ranger";
         private HeldArea area;
         private FloorCount floor;
         private Location place;
@@ -621,9 +623,9 @@ final class BodyCountChecks {
             floor = new FloorCount(area);
             place = area.place();
             away = arena.at(200, 0, 90.0F);
-            stranger = arena.track(DemoCompanion.bareBody(place.clone().add(0.0, 0.0, STRANGER_DZ),
+            stranger = arena.track(CompanionBody.spawn(NAME, place.clone().add(0.0, 0.0, STRANGER_DZ),
                     Skins.builtIn(Skins.DEFAULT_BUILT_IN)));
-            startCompanion(place);
+            startCompanion(place, NAME);
         }
 
         @Override

@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.bukkit.Location;
@@ -43,9 +44,9 @@ import org.bukkit.inventory.ItemStack;
 final class GatherWood implements Errand {
     /** Why it stopped: a few words for the log, and the same in a sentence for the owner. */
     enum Stop {
-        COUNT_REACHED("count reached", "it has the logs you asked for"),
-        PACK_FULL("pack full", "its pack is full"),
-        NO_TREE("no tree in range", "there is no tree it can cut within " + (int) WorkArea.SEARCH_RANGE + " blocks of you"),
+        COUNT_REACHED("count reached", "they have the logs you asked for"),
+        PACK_FULL("pack full", "their pack is full"),
+        NO_TREE("no tree in range", "there is no tree they can cut within " + (int) WorkArea.SEARCH_RANGE + " blocks of you"),
         OWNER_FAR(GatherStop.OWNER_FAR);
 
         private final GatherStop.Reason reason;
@@ -80,6 +81,8 @@ final class GatherWood implements Errand {
     private Step step = Step.SEEK;
     private Tree tree;
     private WalkToSpot walk;
+    /** Set when it stops; null until then. */
+    private ErrandEnding ending;
 
     GatherWood(int wanted) {
         this.wanted = wanted;
@@ -129,6 +132,11 @@ final class GatherWood implements Errand {
         };
     }
 
+    @Override
+    public ErrandEnding ending() {
+        return Objects.requireNonNull(ending, "asked how it ended before it ended");
+    }
+
     /**
      * Whatever interrupted it, or set it aside, may have walked it away from the tree, so it walks back before it
      * goes on, with a fresh allowance for the walk.
@@ -146,9 +154,9 @@ final class GatherWood implements Errand {
     private boolean seek(Worker worker) {
         tree = Tree.nearest(worker.body().getLocation(), worker.owner().location(), WorkArea.SEARCH_RANGE, skippedFeet);
         if (tree == null) {
-            return stop(worker, noTreeInRange(worker));
+            return stop(worker, Stop.NO_TREE, noTreeInRange(worker));
         }
-        TreeChoice.Refusal refusal = TreeChoice.refusal(tree, worker.body().getEyeHeight());
+        TreeChoice.Refusal refusal = TreeChoice.refusal(worker.name(), tree, worker.body().getEyeHeight());
         if (refusal != null) {
             leaveStanding(worker, refusal);
             return true;
@@ -164,7 +172,7 @@ final class GatherWood implements Errand {
     /** A tree it may not take is skipped for the rest of the errand, so its owner hears of it once. */
     private void leaveStanding(Worker worker, TreeChoice.Refusal why) {
         worker.say().accept("left the " + tree.describe() + " standing: " + why.forLog());
-        worker.owner().tell(DemoCompanion.NAME + " left the " + tree.describeForOwner() + " standing: " + why.forOwner() + ".");
+        worker.owner().tell(worker.name() + " left the " + tree.describeForOwner() + " standing: " + why.forOwner() + ".");
         skippedFeet.add(tree.foot());
         tree = null;
     }
@@ -174,7 +182,7 @@ final class GatherWood implements Errand {
         Location owner = worker.owner().location();
         double eyeHeight = worker.body().getEyeHeight();
         Tree nearest = Tree.nearest(owner, owner, WorkArea.FAR_SIGHT, skippedFeet,
-                candidate -> TreeChoice.refusal(candidate, eyeHeight) == null);
+                candidate -> TreeChoice.refusal(worker.name(), candidate, eyeHeight) == null);
         if (nearest == null) {
             return Stop.NO_TREE.reason;
         }
@@ -182,7 +190,7 @@ final class GatherWood implements Errand {
         int blocks = (int) Math.round(FollowSteering.horizontalDistance(owner, foot));
         String way = Compass.way(foot.getX() - owner.getX(), foot.getZ() - owner.getZ());
         worker.say().accept("nearest tree it could cut: the " + nearest.describe() + ", " + blocks + " blocks " + way + " of its owner");
-        return Stop.NO_TREE.reason.and("The nearest it can see is " + Article.of(nearest.kindForOwner()) + " "
+        return Stop.NO_TREE.reason.and("The nearest they can see is " + Article.of(nearest.kindForOwner()) + " "
                 + blocks + " blocks to the " + way);
     }
 
@@ -272,35 +280,35 @@ final class GatherWood implements Errand {
             case PLANTED -> "replanted " + name + " at " + foot.getX() + " " + foot.getY() + " " + foot.getZ();
         });
         if (planted == Planting.Result.NOTHING_TO_PLANT) {
-            notesForOwner.add("It could not replant the " + tree.describeForOwner() + ": no sapling fell.");
+            notesForOwner.add("They could not replant the " + tree.describeForOwner() + ": no sapling fell.");
         }
     }
 
-    /** A full pack's stop line is followed by the owner's full-pack line ({@link FullPackNotice}). */
     private boolean stop(Worker worker, Stop why) {
-        boolean goesOn = stop(worker, why.reason);
-        if (why == Stop.PACK_FULL) {
-            worker.fullPack().tell();
-        }
-        return goesOn;
+        return stop(worker, why, why.reason);
     }
 
-    private boolean stop(Worker worker, GatherStop.Reason why) {
+    /**
+     * Tells why it stopped, in these words, and keeps that as its ending, with the code its stop has in the table of stop
+     * reasons. Always returns false: the errand is over.
+     */
+    private boolean stop(Worker worker, Stop stop, GatherStop.Reason why) {
         int logs = gathered();
         int left = Math.max(0, hands.cutInAll() - logs);
         int standing = logsLeftStanding + logsLeftInTreeInHand();
         List<String> forOwner = new ArrayList<>();
-        forOwner.add("It picked up " + Plural.of(logs, "log") + ".");
+        forOwner.add("They picked up " + Plural.of(logs, "log") + ".");
         if (left > 0) {
-            forOwner.add("It cut " + left + " more that it had to leave lying.");
+            forOwner.add("They cut " + left + " more that they had to leave lying.");
         }
         if (standing > 0) {
-            forOwner.add("It left " + Plural.of(standing, "log") + " standing in a tree it cut.");
+            forOwner.add("They left " + Plural.of(standing, "log") + " standing in a tree they cut.");
         }
         forOwner.addAll(notesForOwner);
-        return STOPPED.report(worker, hands::pause, why,
+        ending = STOPPED.report(worker, hands::pause, StopReasons.of(stop), why,
                 Plural.of(logs, "log") + " gathered" + (left > 0 ? ", " + left + " left lying" : ""),
                 String.join(" ", forOwner));
+        return false;
     }
 
     /** The logs still standing in the tree it is at, if it has cut any of that tree; 0 otherwise. */

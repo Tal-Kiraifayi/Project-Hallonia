@@ -7,6 +7,7 @@ import dev.hallonia.spike.core.Smelting;
 import dev.hallonia.spike.core.Stock;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
@@ -35,6 +36,28 @@ import org.bukkit.inventory.ItemStack;
  *     experience; the game hands that out when a player takes from the result slot. Read from code.
  */
 final class SmeltErrand implements Errand {
+    /** How a smelting errand ends: once, by name, each with its code in {@link StopReasons}. */
+    enum Ending {
+        /** Nothing is left to cook: what they could smelt is in their pack. */
+        SMELTED,
+        /** No furnace recipe makes what was asked for. */
+        NOTHING_SMELTS_INTO_IT,
+        /** The pack holds nothing that smelts into it. */
+        NOTHING_TO_SMELT,
+        /** No furnace is within reach. */
+        NO_FURNACE_IN_REACH,
+        /** The furnace they walked to is gone. */
+        FURNACE_GONE,
+        /** They cannot get to the furnace. */
+        NO_WAY_TO_FURNACE,
+        /** The furnace holds something else. */
+        FURNACE_IN_USE,
+        /** The pack has no room for what is done; the rest stays in the furnace. */
+        NO_ROOM,
+        /** Nothing is left to burn. */
+        NO_FUEL
+    }
+
     /** As many as the pack has the makings of. */
     static final int ALL = Integer.MAX_VALUE;
     /** The furnace lights the next piece in the same tick the last one burns out, so one tick ahead is in time. */
@@ -51,6 +74,8 @@ final class SmeltErrand implements Errand {
     private boolean lookedInside;
     private int toLoad;
     private int smelted;
+    /** Set when it ends; null until then. */
+    private ErrandEnding ending;
 
     SmeltErrand(String wanted, int count, RecipeBook book, FuelRule rule) {
         this.wanted = wanted;
@@ -85,25 +110,31 @@ final class SmeltErrand implements Errand {
         return switch (furnace.tick(worker)) {
             case WALKING -> true;
             case THERE -> tend(worker);
-            case GONE -> refuse(worker, "the furnace is gone");
-            case NO_WAY -> refuse(worker, "it cannot get to the furnace");
+            case GONE -> refuse(worker, Ending.FURNACE_GONE, "the furnace is gone");
+            case NO_WAY -> refuse(worker, Ending.NO_WAY_TO_FURNACE, "they cannot get to the furnace");
         };
+    }
+
+    @Override
+    public ErrandEnding ending() {
+        return Objects.requireNonNull(ending, "asked how it ended before it ended");
     }
 
     /** Refuses at once what cannot be smelted, before any walking. Returns false if it refused. */
     private boolean decide(Worker worker) {
         Optional<Smelting> known = book.smeltingInto(wanted);
         if (known.isEmpty()) {
-            return refuse(worker, "nothing smelts into it in a furnace");
+            return refuse(worker, Ending.NOTHING_SMELTS_INTO_IT, "nothing smelts into it in a furnace");
         }
         smelting = known.get();
         int held = inputsIn(PackStore.of(worker.pack()).stock()).total();
         if (held == 0) {
-            return refuse(worker, "it holds nothing that smelts into it (" + Formula.describe(smelting.accepts()) + ")");
+            return refuse(worker, Ending.NOTHING_TO_SMELT,
+                    "they hold nothing that smelts into it (" + Formula.describe(smelting.accepts()) + ")");
         }
         Block nearest = Workplaces.nearest(worker.body().getLocation(), Material.FURNACE);
         if (nearest == null) {
-            return refuse(worker, "it needs a furnace within " + Workplaces.SEARCH_RADIUS + " blocks");
+            return refuse(worker, Ending.NO_FURNACE_IN_REACH, "they need a furnace within " + Workplaces.SEARCH_RADIUS + " blocks");
         }
         furnace = new Approach(nearest);
         toLoad = Math.min(count, held);
@@ -119,11 +150,11 @@ final class SmeltErrand implements Errand {
         if (!lookedInside) {
             lookedInside = true;
             if (isInUse(slots)) {
-                return refuse(worker, "the furnace is in use for something else");
+                return refuse(worker, Ending.FURNACE_IN_USE, "the furnace is in use for something else");
             }
         }
         if (!collect(worker, slots, store)) {
-            return refuse(worker, "its pack has no room; the rest is in the furnace");
+            return refuse(worker, Ending.NO_ROOM, "their pack has no room; the rest is in the furnace");
         }
         boolean cooking = !Items.isNothing(slots.getSmelting());
         if (!cooking && (toLoad == 0 || inputsIn(store.stock()).isEmpty())) {
@@ -203,7 +234,7 @@ final class SmeltErrand implements Errand {
     private boolean makePlanks(Worker worker, PackStore store) {
         for (String planks : PackFuel.kindsOfPlanks()) {
             CraftPlan plan = book.planner().planDirect(planks, 1, store.stock());
-            if (PackCrafter.craft(plan, store, worker.body().getWorld()) == null) {
+            if (PackCrafter.craft(plan, store, worker.body().getWorld()).isEmpty()) {
                 CraftPlan.Step step = plan.steps().getLast();
                 worker.say().accept("crafted " + step.made() + " " + step.formula().makes() + " from " + step.uses() + " for fuel");
                 return true;
@@ -231,7 +262,8 @@ final class SmeltErrand implements Errand {
     }
 
     private boolean finish(Worker worker) {
-        Report.done(worker, "smelted " + smelted + " " + wanted + ", fuel used: " + fuelSummary());
+        ending = Report.done(worker, StopReasons.of(Ending.SMELTED),
+                "smelted " + smelted + " " + wanted + ", fuel used: " + fuelSummary());
         return false;
     }
 
@@ -242,7 +274,8 @@ final class SmeltErrand implements Errand {
             int noRoomFor = store.add(uncooked.clone());
             slots.setSmelting(noRoomFor == 0 ? null : uncooked.asQuantity(noRoomFor));
         }
-        return refuse(worker, "it has no fuel left after " + smelted + " (it burns charcoal, saplings, leaf litter, planks and logs)");
+        return refuse(worker, Ending.NO_FUEL,
+                "they have no fuel left after " + smelted + " (they burn charcoal, saplings, leaf litter, planks and logs)");
     }
 
     private Stock inputsIn(Stock stock) {
@@ -266,10 +299,12 @@ final class SmeltErrand implements Errand {
             runs.add((to - from) + " " + fuelUsed.get(from));
             from = to;
         }
-        return runs.isEmpty() ? "none of its own" : String.join(", then ", runs);
+        return runs.isEmpty() ? "none of their own" : String.join(", then ", runs);
     }
 
-    private boolean refuse(Worker worker, String reason) {
-        return Report.refuse(worker, "smelt " + wanted, reason);
+    /** Tells the owner why, and keeps that as its ending. Always returns false: the errand is over. */
+    private boolean refuse(Worker worker, Ending why, String reason) {
+        ending = Report.refuse(worker, "smelt " + wanted, StopReasons.of(why), reason);
+        return false;
     }
 }

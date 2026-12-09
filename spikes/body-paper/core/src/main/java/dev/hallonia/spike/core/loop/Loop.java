@@ -1,6 +1,8 @@
 package dev.hallonia.spike.core.loop;
 
+import dev.hallonia.spike.core.Presence;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -11,8 +13,8 @@ import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
 
 /**
- * The AI loop's core: the companions it knows, their versions and queues, whether an AI is attached, and the tools of
- * S0.2.1 and S0.2.2. The game calls the notices on its main server thread; the listener calls the tools on threads of
+ * The AI loop's core: the companions it knows, their versions and queues, whether an AI is attached, the tools of
+ * S0.2.1 and S0.2.2, and E-06 row 13's interval (S0.2.3), read by the game's clock ({@link LoopGame#now}). The game calls the notices on its main server thread; the listener calls the tools on threads of
  * its own, which never touch the game (loop contract, section 6, "Threads"): what a tool needs of the game is handed to
  * the main server thread. One lock guards everything here; a wait call blocks on it with the wait timer as its limit,
  * and lets it go while the main server thread works for it.
@@ -23,6 +25,7 @@ public final class Loop {
     private final Duration waitLimit;
     private final HandOff handOff;
     private final Duration handOffLimit;
+    private final Duration nudgeInterval;
     private final ReentrantLock lock = new ReentrantLock();
     private final Condition changed = lock.newCondition();
     private final Map<String, TrackedCompanion> companions = new HashMap<>();
@@ -31,17 +34,28 @@ public final class Loop {
     private int openWaits;
     /** Contract, section 4; see {@link #isAttached}. */
     private boolean attached;
+    /**
+     * When E-06 row 13's interval last started: at attach, at each event delivered and at each timer made; null until the
+     * AI attaches. One interval, for the companion the calls act on (the Epic 0 design, S0.2.3).
+     */
+    private Instant nudgeFrom;
 
+    /** With the nudge interval at its default (open point e). */
     public Loop(LoopGame game, int queueLength, Duration waitLimit, Duration handOffLimit) {
+        this(game, queueLength, waitLimit, handOffLimit, LoopSettings.DEFAULTS.nudgeInterval());
+    }
+
+    public Loop(LoopGame game, int queueLength, Duration waitLimit, Duration handOffLimit, Duration nudgeInterval) {
         this.game = game;
         this.queueLength = queueLength;
         this.waitLimit = waitLimit;
         this.handOff = new HandOff(game, handOffLimit);
         this.handOffLimit = handOffLimit;
+        this.nudgeInterval = nudgeInterval;
     }
 
     public static Loop of(LoopGame game, LoopSettings settings) {
-        return new Loop(game, settings.queueLength(), settings.waitLimit(), HandOff.LIMIT);
+        return new Loop(game, settings.queueLength(), settings.waitLimit(), HandOff.LIMIT, settings.nudgeInterval());
     }
 
     // ---- what the game tells the loop, on the main server thread ----
@@ -88,8 +102,13 @@ public final class Loop {
             if (companions.get(key) != companion || snapshot.isEmpty()) {
                 return Optional.empty();
             }
-            QueuedEvent event = new QueuedEvent(companion.nextEventId(), detail, game.now(), companion.version(), snapshot.get());
+            Instant now = game.now();
+            QueuedEvent event = new QueuedEvent(companion.nextEventId(), detail, now, companion.version(), snapshot.get());
             QueueChange change = companion.queue().offer(event);
+            if (detail.kind() == EventKind.TIMER) {
+                // Made, whether queued or merged into a queued one: the interval starts again (the Epic 0 design, S0.2.3).
+                nudgeFrom = now;
+            }
             changed.signalAll();
             return Optional.of(change);
         } finally {
@@ -131,7 +150,10 @@ public final class Loop {
         try {
             long ticket = ++latestWait;
             openWaits++;
-            attached = true;
+            if (!attached) {
+                attached = true;
+                nudgeFrom = game.now();
+            }
             changed.signalAll();
             try {
                 return waitAs(ticket);
@@ -180,13 +202,13 @@ public final class Loop {
      * snapshot could be taken), the answer is {@link AskRule.Answer#NOT_RAISED} and nothing is kept, never a silent
      * {@code RAISED}. Call on the main server thread, from the command.
      */
-    public AskRule.Answer request(String key, String typedWords, boolean arrived) {
+    public AskRule.Answer request(String key, String typedWords, Presence presence) {
         Optional<String> words = AskRule.words(typedWords);
         AskRule.Answer answer;
         lock.lock();
         try {
-            boolean driven = candidates().stream().map(TrackedCompanion::key).toList().equals(List.of(key));
-            answer = AskRule.answer(words, arrived, driven, attached);
+            // The two parts of drives(key), kept apart because the request's answer tells the owner which one failed.
+            answer = AskRule.answer(words, presence, isTheOneCandidate(key), attached);
         } finally {
             lock.unlock();
         }
@@ -210,6 +232,47 @@ public final class Loop {
         } finally {
             lock.unlock();
         }
+    }
+
+    /**
+     * E-06 row 13's question, asked once a second on the main server thread: the companion the calls act on, if the
+     * interval of open point e has run out with an AI attached; empty otherwise, and with no single candidate (the Epic 0
+     * design, S0.2.3). Whether a timer is then made is the table's and the routing's to say; making one starts the
+     * interval again ({@link #raise}).
+     *
+     * @param now the time to judge by, the game's ({@link LoopGame#now})
+     */
+    public Optional<String> nudgeDue(Instant now) {
+        lock.lock();
+        try {
+            if (!attached || now.isBefore(nudgeFrom.plus(nudgeInterval))) {
+                return Optional.empty();
+            }
+            List<TrackedCompanion> found = candidates();
+            return found.size() == 1 ? Optional.of(found.getFirst().key()) : Optional.empty();
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * Whether an AI drives this companion: an AI is attached (contract, section 4) and this companion is the one the
+     * calls act on, the one candidate (section 1; N2). Spike E-06's escalation target asks the AI "when an AI session
+     * drives the bot"; the Epic 0 design's decision 28, extended to rows 6, 13 and 14 by the Epic 0 design's S0.2.3
+     * (Proposed), treats a companion the calls do not act on as having no AI. The request and the route of what the
+     * table escalates both ask this.
+     */
+    public boolean drives(String key) {
+        lock.lock();
+        try {
+            return attached && isTheOneCandidate(key);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private boolean isTheOneCandidate(String key) {
+        return candidates().stream().map(TrackedCompanion::key).toList().equals(List.of(key));
     }
 
     /** True while a {@code wait_for_event} call is open. Section 4's "gone" (S0.2.4) asks this too. */
@@ -368,10 +431,14 @@ public final class Loop {
         return Optional.of(handedOut(companion, head, fresh.get()));
     }
 
-    /** Taken off the queue, and noted as delivered as it goes out, so the AI can answer it with one order. */
-    private static Map<String, Object> handedOut(TrackedCompanion companion, QueuedEvent queued, QueuedEvent asDelivered) {
+    /**
+     * Taken off the queue, and noted as delivered as it goes out, so the AI can answer it with one order. Every delivery
+     * passes here, so here row 13's interval starts again (contract, section 8).
+     */
+    private Map<String, Object> handedOut(TrackedCompanion companion, QueuedEvent queued, QueuedEvent asDelivered) {
         companion.queue().remove(queued);
         companion.noteDelivered(asDelivered);
+        nudgeFrom = game.now();
         return Answers.event(asDelivered);
     }
 

@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.DeathLines;
 import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.HungerRules;
+import dev.hallonia.spike.core.Plural;
 import dev.hallonia.spike.core.Resurrection;
 import java.util.List;
 import java.util.Locale;
@@ -20,6 +21,8 @@ import org.bukkit.entity.Enemy;
 final class Respawn {
     private static final double RETURN_CLEARANCE = 10.0;
 
+    /** The name of the companion it brings back, which every line it tells carries. */
+    private final String name;
     private final Owner owner;
     private final Hunger hunger;
     private final Consumer<String> say;
@@ -32,7 +35,8 @@ final class Respawn {
      * @param newBody runs when it is safe to come back and spawns the new body; false if there was no ground
      *     to put it on, and it is run again on a later tick
      */
-    Respawn(Owner owner, Hunger hunger, Consumer<String> say, Runnable letGo, BooleanSupplier newBody) {
+    Respawn(String name, Owner owner, Hunger hunger, Consumer<String> say, Runnable letGo, BooleanSupplier newBody) {
+        this.name = name;
         this.owner = owner;
         this.hunger = hunger;
         this.say = say;
@@ -54,16 +58,21 @@ final class Respawn {
             resurrection.begin();
             letGo.run();
             say.accept("killed");
-            owner.tell(killedLine(Home.of(owner)));
+            owner.tell(killedLine(name, Home.of(owner)));
             return;
         }
         resurrection.tick(this::monsterNearHome, newBody).ifPresent(this::told);
     }
 
-    /** What its owner is told when it is killed: where it comes back, and on what condition. */
-    static String killedLine(Home home) {
-        return DemoCompanion.NAME + " was killed. It comes back at " + home.called() + " in 5 seconds, once no monster is within "
-                + (int) RETURN_CLEARANCE + " blocks there.";
+    /**
+     * What the owner is told when the companion is killed: where they come back, after how long, and on what condition.
+     * The time is the countdown's own ({@link Resurrection#countdownSeconds}), so the line cannot say a time the countdown
+     * does not run.
+     */
+    static String killedLine(String name, Home home) {
+        return name + " was killed. They come back at " + home.called() + " in "
+                + Plural.of(Resurrection.countdownSeconds(), "second") + ", once no monster is within " + (int) RETURN_CLEARANCE
+                + " blocks there.";
     }
 
     /**
@@ -80,7 +89,7 @@ final class Respawn {
      * the tick it is killed, before its countdown has begun, the time left is the whole countdown it begins with, "00:05".
      */
     String comeLine() {
-        DeathLines.Values values = DeathLines.Values.of(DemoCompanion.NAME).at(Home.of(owner).called()).in(resurrection.ticksLeft());
+        DeathLines.Values values = DeathLines.Values.of(name).at(Home.of(owner).called()).in(resurrection.ticksLeft());
         List<DeathLines> parts = resurrection.heardOnCome();
         return DeathLines.join(parts.get(0).fill(values), parts.get(1).fill(values));
     }
@@ -94,7 +103,7 @@ final class Respawn {
                 // No ground there: the arrival has logged where it waits.
             }
         }
-        owner.tell(part.fill(DeathLines.Values.of(DemoCompanion.NAME).at(Home.of(owner).called())));
+        owner.tell(part.fill(DeathLines.Values.of(name).at(Home.of(owner).called())));
     }
 
     /**

@@ -58,18 +58,24 @@ final class RequestMenu {
     private record Part(int slot, ItemStack items) {
     }
 
+    /** The name of the companion asked, which the screen's title and its lines carry. */
+    private final String name;
     private final List<RequestList.Offer> offers;
     private final RecipeBook book;
 
-    private RequestMenu(List<RequestList.Offer> offers, RecipeBook book) {
+    private RequestMenu(String name, List<RequestList.Offer> offers, RecipeBook book) {
+        this.name = name;
         this.offers = offers;
         this.book = book;
     }
 
-    /** {@code ownerHolds} is what the owner carries and could hand over. */
-    static RequestMenu of(CompanionPack pack, Stock ownerHolds, RecipeBook book) {
+    /**
+     * {@code name} is the companion's, whose {@code pack} it is; {@code ownerHolds} is what the owner carries and could
+     * hand over.
+     */
+    static RequestMenu of(String name, CompanionPack pack, Stock ownerHolds, RecipeBook book) {
         PackStore store = PackStore.of(pack);
-        return new RequestMenu(RequestList.of(book.allFormulas(), book.allSmeltings(), store.stock(), ownerHolds,
+        return new RequestMenu(name, RequestList.of(book.allFormulas(), book.allSmeltings(), store.stock(), ownerHolds,
                 store::hasRoomFor), book);
     }
 
@@ -77,10 +83,18 @@ final class RequestMenu {
         return offers;
     }
 
+    /**
+     * The screen's title, for example "Ranger can make": built here and nowhere else, and given to the trade list
+     * {@link #merchant} makes, so that what a check reads is the title the owner sees.
+     */
+    String title() {
+        return name + " can make";
+    }
+
     /** The trade list to open for the owner: one trade for each offer, in the same order. */
     Merchant merchant() {
-        Merchant merchant = Bukkit.createMerchant(Component.text(DemoCompanion.NAME + " can make"));
-        merchant.setRecipes(offers.stream().map(RequestMenu::tradeFor).toList());
+        Merchant merchant = Bukkit.createMerchant(Component.text(title()));
+        merchant.setRecipes(offers.stream().map(offer -> tradeFor(name, offer)).toList());
         return merchant;
     }
 
@@ -104,10 +118,10 @@ final class RequestMenu {
     HandOver handOver(Material result, Inventory tradeSlots, CompanionPack pack) {
         RequestList.Offer offer = offerOf(result);
         if (offer == null) {
-            return new HandOver.Refused(DemoCompanion.NAME + " no longer offers that. Close this and ask again.");
+            return new HandOver.Refused(name + " no longer offers that. Close this and ask again.");
         }
         if (!offer.needsOwnersItems()) {
-            return new HandOver.Refused(DemoCompanion.NAME + " needs nothing from you for that. Choose its line to ask for it.");
+            return new HandOver.Refused(name + " needs nothing from you for that. Choose its line to ask for it.");
         }
         if (!holds(tradeSlots, offer.fromOwner())) {
             return new HandOver.Refused("Put " + offer.fromOwner() + " in the two slots first.");
@@ -115,7 +129,7 @@ final class RequestMenu {
         List<Part> parts = partsAskedFor(tradeSlots, offer.fromOwner());
         PackStore store = PackStore.of(pack);
         if (!store.hasRoomForItems(parts.stream().map(Part::items).toList())) {
-            return new HandOver.Refused(DemoCompanion.NAME + " has no room in its pack for " + offer.fromOwner()
+            return new HandOver.Refused(name + " has no room in their pack for " + offer.fromOwner()
                     + ". Nothing was taken.");
         }
         parts.forEach(part -> move(part, tradeSlots, store));
@@ -167,10 +181,10 @@ final class RequestMenu {
 
     // ---- what a line shows ----
 
-    private static MerchantRecipe tradeFor(RequestList.Offer offer) {
+    private static MerchantRecipe tradeFor(String name, RequestList.Offer offer) {
         Material makes = Items.material(offer.makes());
         ItemStack result = new ItemStack(makes, Math.min(offer.amount(), makes.getMaxStackSize()));
-        result.editMeta(meta -> meta.lore(tooltip(offer).stream().map(RequestMenu::plain).toList()));
+        result.editMeta(meta -> meta.lore(tooltip(name, offer).stream().map(RequestMenu::plain).toList()));
         MerchantRecipe trade = new MerchantRecipe(result, Integer.MAX_VALUE);
         trade.setIngredients(shown(offer.needsOwnersItems() ? offer.fromOwner() : offer.fromPack()));
         return trade;
@@ -188,16 +202,21 @@ final class RequestMenu {
                 .toList();
     }
 
-    static List<String> tooltip(RequestList.Offer offer) {
+    /** The lines of an offer's tooltip, naming the companion, who has this name, whose pack it uses. */
+    static List<String> tooltip(String name, RequestList.Offer offer) {
         List<String> lines = new ArrayList<>();
         if (offer.needsOwnersItems()) {
             lines.add("Needs from you: " + offer.fromOwner());
             if (!offer.fromPack().isEmpty()) {
-                lines.add("Adds from its pack: " + offer.fromPack());
+                lines.add("Adds from " + name + "'s pack: " + offer.fromPack());
             }
             lines.add("Choose this line, then click the result to hand them over");
         } else {
-            lines.add((offer.smelted() ? "Smelts all it holds: " : "Uses from its pack: ") + offer.fromPack());
+            if (offer.smelted()) {
+                lines.add("Smelts all " + name + " holds: " + offer.fromPack());
+            } else {
+                lines.add("Uses from " + name + "'s pack: " + offer.fromPack());
+            }
             lines.add("Choose this line to ask for it");
         }
         if (offer.smelted()) {

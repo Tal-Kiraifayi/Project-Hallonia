@@ -20,8 +20,8 @@ final class TreeChoice {
     private TreeChoice() {
     }
 
-    /** Null if it may take the tree; otherwise why not. {@code eyeHeight} is the companion's. */
-    static Refusal refusal(Tree tree, double eyeHeight) {
+    /** Null if it may take the tree; otherwise why not. {@code name} and {@code eyeHeight} are the companion's. */
+    static Refusal refusal(String name, Tree tree, double eyeHeight) {
         String fixture = PlayerFixtures.firstOn(tree);
         if (fixture != null) {
             return new Refusal("it has " + Article.of(fixture) + " on it",
@@ -37,8 +37,8 @@ final class TreeChoice {
         int inReach = tree.logsInReachFromGround(eyeHeight);
         if (inReach < logs) {
             return new Refusal(Plural.of(logs, "log") + ", " + inReach + " in reach from the ground",
-                    "it has " + Plural.of(logs, "log") + " and " + DemoCompanion.NAME + " can reach " + inReach
-                            + " from the ground. It only takes a tree it can take whole");
+                    "it has " + Plural.of(logs, "log") + " and " + name + " can reach " + inReach
+                            + " from the ground. They only take a tree they can take whole");
         }
         return null;
     }

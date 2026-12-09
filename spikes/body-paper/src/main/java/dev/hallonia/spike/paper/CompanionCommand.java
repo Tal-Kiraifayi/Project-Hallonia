@@ -1,5 +1,7 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.DeathLines;
+import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.loop.OrderWord;
 import dev.hallonia.spike.core.loop.OwnerLine;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
@@ -53,16 +55,19 @@ final class CompanionCommand implements TabExecutor {
             "gather", new GatherCommand());
     static final String HELP = "/companion follow | hold | come | swing | pose <pose> | skin <own, built-in or player name>"
             + " | kit | pack | trade | mob <type> | backlog | resume | drop | " + ASK_USAGE
-            + " | fresh. Right-click the companion for its pack, sneak"
-            + " and right-click to ask it to make something. It follows on foot; come fetches it when it cannot keep up."
+            + " | fresh. Right-click the companion for their pack, sneak"
+            + " and right-click to ask them to make something. They follow on foot; come fetches them when they cannot keep up."
             + " A new order is weighed against the job in hand: follow and hold"
-            + " set the job aside, backlog lists what waits, resume sends it back, drop forgets it."
-            + " The world starts peaceful; mob <type> switches it to easy. fresh makes it as new beside you: what"
-            + " was in its pack is gone. Also: "
+            + " set the job aside, backlog lists what waits, resume sends them back, drop forgets it."
+            + " The world starts peaceful; mob <type> switches it to easy. fresh makes them as new beside you: what"
+            + " was in their pack is gone. Also: "
             + String.join(" | ", BEHAVIOUR_COMMANDS.values().stream().map(Subcommand::usage).sorted().toList()) + ".";
 
-    static final String FRESH_REPLY = DemoCompanion.NAME + " is as new: its starting kit, 8 bread and nothing else."
-            + " What was in its pack is gone.";
+    /** What the owner is told once their companion, who has this name, has been made fresh. */
+    static String freshReply(String name) {
+        return name + " is as new: their starting kit, 8 bread and nothing else."
+                + " What was in their pack is gone.";
+    }
 
     private final CompanionRoster companions;
     private final RequestScreens requests;
@@ -92,7 +97,7 @@ final class CompanionCommand implements TabExecutor {
         }
         String word = args[0].toLowerCase(Locale.ROOT);
         if (word.equals("fresh")) {
-            makeFresh(player);
+            makeFresh(player, companion);
             return true;
         }
         if (word.equals("come")) {
@@ -105,8 +110,15 @@ final class CompanionCommand implements TabExecutor {
             ask(player, companion, List.of(args).subList(1, args.length));
             return true;
         }
-        if (!companion.hasArrived()) {
-            player.sendMessage(Component.text(DemoCompanion.NAME + Arrival.WAITING));
+        Presence presence = companion.presence();
+        if (presence == Presence.AWAY) {
+            // Before the wait: away is asked before not arrived (the Epic 0 design, decision 37). Told each time, at once,
+            // apart from the line told once after 10 seconds away; nothing changes and no version is raised.
+            player.sendMessage(Component.text(DeathLines.tooFarAwayLine(companion.name())));
+            return true;
+        }
+        if (presence == Presence.NOT_ARRIVED) {
+            player.sendMessage(Component.text(Arrival.waitingLine(companion.name())));
             return true;
         }
         boolean carriedOut = switch (word) {
@@ -146,10 +158,11 @@ final class CompanionCommand implements TabExecutor {
      *     other loop_ask checks).
      */
     private void ask(Player player, DemoCompanion companion, List<String> words) {
-        String line = switch (loop.ask(player.getUniqueId(), String.join(" ", words), companion.hasArrived())) {
+        String line = switch (loop.ask(player.getUniqueId(), String.join(" ", words), companion.presence())) {
             case USAGE_LINE -> askUsageLine();
-            case WAITING_LINE -> DemoCompanion.NAME + Arrival.WAITING;
-            case NOT_DRIVEN, NO_AI_ATTACHED, NOT_RAISED -> OwnerLine.NO_AI_ATTACHED.text(DemoCompanion.NAME);
+            case TOO_FAR_AWAY -> DeathLines.tooFarAwayLine(companion.name());
+            case WAITING_LINE -> Arrival.waitingLine(companion.name());
+            case NOT_DRIVEN, NO_AI_ATTACHED, NOT_RAISED -> OwnerLine.NO_AI_ATTACHED.text(companion.name());
             case RAISED -> null;
         };
         if (line != null) {
@@ -176,9 +189,9 @@ final class CompanionCommand implements TabExecutor {
             }
             case "pack" -> player.openInventory(companion.pack().getInventory());
             case "trade" -> requests.open(player, companion);
-            case "backlog" -> companion.tellBacklog();
+            case "backlog" -> companion.workload().tellBacklog();
             case "drop" -> {
-                return companion.dropBacklog();
+                return companion.workload().drop();
             }
             case "mob" -> {
                 // It switches the world off peaceful, for everyone on the server, so it takes an operator.
@@ -195,14 +208,17 @@ final class CompanionCommand implements TabExecutor {
         return true;
     }
 
-    /** A test command, like mob: it throws away what the companion carries, so it takes an operator. */
-    private void makeFresh(Player player) {
+    /**
+     * A test command, like mob: it throws away what the companion carries, so it takes an operator. The refusal names the
+     * companion in hand; the reply names the fresh one.
+     */
+    private void makeFresh(Player player, DemoCompanion companion) {
         if (!player.isOp()) {
-            player.sendMessage(Component.text("Only an operator can make " + DemoCompanion.NAME + " fresh: what is in its pack would be gone."));
+            player.sendMessage(Component.text("Only an operator can make " + companion.name() + " fresh: what is in their pack would be gone."));
             return;
         }
-        companions.makeFresh(player);
-        player.sendMessage(Component.text(FRESH_REPLY));
+        DemoCompanion fresh = companions.makeFresh(player);
+        player.sendMessage(Component.text(freshReply(fresh.name())));
     }
 
     private static boolean runBehaviourCommand(Player player, DemoCompanion companion, String[] args) {

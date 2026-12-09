@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Backlog;
+import dev.hallonia.spike.core.loop.EventDetail;
 import java.util.ArrayList;
 import java.util.List;
 import org.bukkit.Location;
@@ -34,11 +35,11 @@ final class TriageChecks {
 
     /** The owner's line when a follow or hold order sets aside a tree it has cut into. */
     static String setAsideMidTree(Block foot) {
-        return DemoCompanion.NAME + " has put gathering wood aside: the oak at " + GatherChecks.GatherCheck.place(foot)
-                + " is part cut. /companion resume sends it back, /companion drop forgets it.";
+        return "Ranger has put gathering wood aside: the oak at " + GatherChecks.GatherCheck.place(foot)
+                + " is part cut. /companion resume sends them back, /companion drop forgets it.";
     }
 
-    static final String BACK_TO_WOOD = DemoCompanion.NAME + " is back to gathering wood.";
+    static final String BACK_TO_WOOD = "Ranger is back to gathering wood.";
 
     /**
      * (a) A crops order comes on the tick the first log of an oak breaks. The oak is finished first, felled whole
@@ -112,10 +113,10 @@ final class TriageChecks {
             int takenUp = said.indexOf("errand taken up again: gather wood");
             boolean inOrder = replanted >= 0 && replanted < shelved && shelved < cropsStarted && cropsStarted < cropsFinished
                     && cropsFinished < takenUp;
-            String finishFirst = DemoCompanion.NAME + " will finish the oak at " + place(firstFoot) + " first, then gather crops.";
-            String setAside = DemoCompanion.NAME + " has put gathering wood aside with ";
+            String finishFirst = "Ranger will finish the oak at " + place(firstFoot) + " first, then gather crops.";
+            String setAside = "Ranger has put gathering wood aside with ";
             boolean toldSetAside = owner.told().stream()
-                    .anyMatch(line -> line.startsWith(setAside) && line.endsWith(" of 5 logs. It goes back to it afterwards."));
+                    .anyMatch(line -> line.startsWith(setAside) && line.endsWith(" of 5 logs. They go back to it afterwards."));
             List<Integer> ages = GatherChecks.HarvestCheck.agesOf(plots);
             String detail = Checks.fmt("order taken: %b; when the crops started the first oak had %d of %d logs standing and"
                             + " its foot was %s; first oak now %d standing, foot %s; second oak %d standing; wheat ages %s;"
@@ -183,7 +184,7 @@ final class TriageChecks {
         void watch(Arena arena, int tick, List<String> fresh) {
             if (followAt < 0 && !breakTicks(fresh, "oak_log").isEmpty()) {
                 followAt = tick;
-                companion.order(DemoCompanion.Order.FOLLOW);
+                companion.order(Stance.Order.FOLLOW);
                 return;
             }
             if (followAt < 0) {
@@ -194,9 +195,9 @@ final class TriageChecks {
             } else if (tick == followAt + WAIT) {
                 fromOwnerBeforeResume = FollowSteering.horizontalDistance(body().getLocation(), owner.location());
                 handBeforeResume = inHand();
-                waitingBeforeResume = companion.waitingJobs();
-                busyBeforeResume = companion.isOnErrand();
-                companion.resume();
+                waitingBeforeResume = companion.workload().waitingJobs();
+                busyBeforeResume = companion.workload().hasErrand();
+                companion.workload().resume();
             }
         }
 
@@ -277,7 +278,7 @@ final class TriageChecks {
             int cropsStarted = said.indexOf("errand started: gather crops");
             int firstLog = indexStarting("broke oak_log");
             int takenUp = said.indexOf("errand taken up again: gather wood");
-            String setAside = DemoCompanion.NAME + " has put gathering wood aside with 0 of 3 logs. It goes back to it afterwards.";
+            String setAside = "Ranger has put gathering wood aside with 0 of 3 logs. They go back to it afterwards.";
             String detail = Checks.fmt("order taken: %b; oak now %d of %d standing, foot %s; wheat ages %s; owner told: %s; log: %s",
                     taken, logsStanding(foot, LOGS), LOGS, foot.getType(), GatherChecks.HarvestCheck.agesOf(plots),
                     owner.told(), log());
@@ -314,6 +315,12 @@ final class TriageChecks {
         @Override
         public String name() {
             return "chore " + number;
+        }
+
+        /** A stand-in tells its owner nothing when it ends: its ending names no reason. */
+        @Override
+        public ErrandEnding ending() {
+            return new ErrandEnding(EventDetail.ReasonCode.OTHER, "", "");
         }
 
         @Override
@@ -374,37 +381,38 @@ final class TriageChecks {
                 for (int number = 1; number <= 10; number++) {
                     taken.add(companion.start(new Chore(number)));
                 }
-                waitingAfterOrders = companion.waitingJobs();
+                waitingAfterOrders = companion.workload().waitingJobs();
                 toldAfterOrders = owner.told().getLast();
-                busyAfterOrders = companion.isOnErrand();
+                busyAfterOrders = companion.workload().hasErrand();
             }
             if (tick == FOLLOW_AT) {
-                companion.order(DemoCompanion.Order.FOLLOW);
+                companion.order(Stance.Order.FOLLOW);
             }
             if (tick == LIST_AT) {
-                companion.tellBacklog();
+                companion.workload().tellBacklog();
             }
             if (tick < VERDICT_AT) {
                 return null;
             }
-            String refused = DemoCompanion.NAME + " already has 8 jobs waiting, so it will not take on another."
+            String refused = "Ranger already has 8 jobs waiting, so they will not take on another."
                     + " /companion backlog lists them, /companion drop forgets them.";
-            String stopped = DemoCompanion.NAME + " already has 8 jobs waiting, so it has stopped doing chore 9 for good.";
+            String stopped = "Ranger already has 8 jobs waiting, so they have stopped doing chore 9 for good.";
             List<String> told = owner.told();
             List<String> listed = told.subList(told.size() - 9, told.size());
-            boolean listedInOrder = listed.getFirst().equals(DemoCompanion.NAME + " has 8 jobs waiting, oldest first:");
+            boolean listedInOrder = listed.getFirst().equals("Ranger has 8 jobs waiting, oldest first:");
             for (int number = 1; number <= 8; number++) {
                 listedInOrder &= listed.get(number).equals(number + ". Doing chore " + number + ".");
             }
             String detail = Checks.fmt("taken: %s; after the orders %d waiting, on an errand %b, last told: %s; at the end"
                             + " %d waiting, on an errand %b, order %s; owner told: %s; log: %s",
-                    taken, waitingAfterOrders, busyAfterOrders, toldAfterOrders, companion.waitingJobs(),
-                    companion.isOnErrand(), companion.order(), told, log());
+                    taken, waitingAfterOrders, busyAfterOrders, toldAfterOrders, companion.workload().waitingJobs(),
+                    companion.workload().hasErrand(), companion.order(), told, log());
             return verdict(taken.subList(0, 9).stream().allMatch(Boolean::booleanValue) && !taken.get(9)
                     && waitingAfterOrders == 8 && busyAfterOrders && toldAfterOrders.equals(refused)
                     && timesSaid("errand started: chore 10") == 0 && timesSaid("errand ended early: chore 9") == 1
-                    && told.contains(stopped) && companion.waitingJobs() == 8 && !companion.isOnErrand()
-                    && companion.order() == DemoCompanion.Order.FOLLOW && listedInOrder, detail);
+                    && told.contains(stopped) && companion.workload().waitingJobs() == 8
+                    && !companion.workload().hasErrand()
+                    && companion.order() == Stance.Order.FOLLOW && listedInOrder, detail);
         }
     }
 
@@ -453,24 +461,24 @@ final class TriageChecks {
             }
             if (followAt < 0 && fresh.stream().anyMatch(line -> line.startsWith("broke oak_log"))) {
                 followAt = tick;
-                companion.order(DemoCompanion.Order.FOLLOW);
+                companion.order(Stance.Order.FOLLOW);
             }
             if (followAt < 0) {
                 return null;
             }
             if (tick == followAt + AFTER_FOLLOW) {
                 standingAtDrop = GatherChecks.GatherCheck.logsStanding(foot, LOGS);
-                companion.dropBacklog();
-                waitingAfterDrop = companion.waitingJobs();
-                companion.resume();
-                companion.tellBacklog();
+                companion.workload().drop();
+                waitingAfterDrop = companion.workload().waitingJobs();
+                companion.workload().resume();
+                companion.workload().tellBacklog();
             }
             if (tick < followAt + VERDICT_AFTER) {
                 return null;
             }
             // The loop contract's section 3, outcome nothing_waiting, word for word.
             String nothingWaits = "Nothing waits: Ranger has no jobs set aside.";
-            String dropped = DemoCompanion.NAME + " has forgotten 1 waiting job. Nothing will finish the oak at "
+            String dropped = "Ranger has forgotten 1 waiting job. Nothing will finish the oak at "
                     + GatherChecks.GatherCheck.place(foot) + ", which is part cut.";
             List<String> told = owner.told();
             String detail = Checks.fmt("%d of %d logs standing when dropped, %d now; %d waiting after the drop; owner told: %s;"
@@ -479,7 +487,7 @@ final class TriageChecks {
             GatherChecks.GatherCheck.removeItems(arena);
             return verdict(standingAtDrop == LOGS - 1 && GatherChecks.GatherCheck.logsStanding(foot, LOGS) == LOGS - 1
                     && waitingAfterDrop == 0 && timesSaid("backlog dropped: 1 waiting") == 1
-                    && timesSaid("errand taken up again") == 0 && !companion.isOnErrand()
+                    && timesSaid("errand taken up again") == 0 && !companion.workload().hasErrand()
                     && told.equals(List.of(setAsideMidTree(foot), dropped, nothingWaits, nothingWaits)),
                     detail);
         }
@@ -559,14 +567,14 @@ final class TriageChecks {
             }
             if (tick == leftAt + RESUME_AFTER) {
                 takenUpBeforeResume = timesSaid("errand taken up again");
-                companion.resume();
+                companion.workload().resume();
             }
         }
 
         @Override
         Outcome judge(Arena arena) {
-            String setAside = DemoCompanion.NAME + " has put gathering wood aside: you are more than 16 blocks away, and the"
-                    + " oak at " + place(foot) + " is part cut. /companion resume sends it back, /companion drop forgets it.";
+            String setAside = "Ranger has put gathering wood aside: you are more than 16 blocks away, and the"
+                    + " oak at " + place(foot) + " is part cut. /companion resume sends them back, /companion drop forgets it.";
             String detail = Checks.fmt("owner left at tick %d; set aside at tick %d, %.1f blocks from its owner, %d of %d logs"
                             + " standing; %.1f blocks from its owner %d ticks later, holding %s; taken up before resume: %d;"
                             + " oak now %d standing, foot %s; owner told: %s; log: %s",
@@ -626,16 +634,16 @@ final class TriageChecks {
                 }
             }
             if (waitingWhenStarted < 0 && fresh.stream().anyMatch(line -> line.startsWith("errand started: gather"))) {
-                waitingWhenStarted = companion.waitingJobs();
+                waitingWhenStarted = companion.workload().waitingJobs();
             }
             if (leftAt < 0 && fresh.stream().anyMatch(line -> line.startsWith(breakLine()))) {
                 leftAt = tick;
-                midUnitWhenLeft = companion.errandInHand().flatMap(Errand::partDone).isPresent();
+                midUnitWhenLeft = companion.workload().inHand().flatMap(Errand::partDone).isPresent();
                 owner.moveTo(ownerWalksTo(arena));
             }
             if (stoppedAt < 0 && fresh.stream().anyMatch(line -> line.startsWith(stopWord()))) {
                 stoppedAt = tick;
-                waitingAtStop = companion.waitingJobs();
+                waitingAtStop = companion.workload().waitingJobs();
                 fromOwnerAtStop = FollowSteering.horizontalDistance(body().getLocation(), owner.location());
             }
         }
@@ -725,8 +733,8 @@ final class TriageChecks {
 
         @Override
         String stopLine() {
-            return DemoCompanion.NAME + " has stopped gathering wood: you are more than 16 blocks away. It picked up 0 logs."
-                    + " It cut 1 more that it had to leave lying. It left 3 logs standing in a tree it cut.";
+            return "Ranger has stopped gathering wood: you are more than 16 blocks away. They picked up 0 logs."
+                    + " They cut 1 more that they had to leave lying. They left 3 logs standing in a tree they cut.";
         }
 
         @Override
@@ -804,7 +812,7 @@ final class TriageChecks {
 
         @Override
         String stopLine() {
-            return DemoCompanion.NAME + " has stopped gathering crops: you are more than 16 blocks away. It harvested 1 plant.";
+            return "Ranger has stopped gathering crops: you are more than 16 blocks away. They harvested 1 plant.";
         }
 
         @Override
@@ -886,12 +894,12 @@ final class TriageChecks {
                 companion.start(new GatherWood(LOGS));
             }
             if (waitingWhenWoodStarted < 0 && fresh.contains("errand started: gather wood")) {
-                waitingWhenWoodStarted = companion.waitingJobs();
+                waitingWhenWoodStarted = companion.workload().waitingJobs();
             }
             if (leftAt < 0 && fresh.stream().anyMatch(line -> line.startsWith("broke oak_log"))) {
                 leftAt = tick;
-                midUnitWhenOrdered = companion.errandInHand().flatMap(Errand::partDone).isPresent();
-                waitingWhenOrdered = companion.waitingJobs();
+                midUnitWhenOrdered = companion.workload().inHand().flatMap(Errand::partDone).isPresent();
+                waitingWhenOrdered = companion.workload().waitingJobs();
                 nextTaken = companion.start(new Chore(NEXT));
                 owner.moveTo(arena.at(OWNER_LEAVES_TO_DX, 0, Arena.FACING_PLUS_X));
                 return null;
@@ -906,13 +914,13 @@ final class TriageChecks {
 
         private Outcome judge(int setAsideAt) {
             String place = GatherChecks.GatherCheck.place(foot);
-            String finishFirst = DemoCompanion.NAME + " will finish the oak at " + place + " first, then chore " + NEXT + ".";
-            String setAside = DemoCompanion.NAME + " has put gathering wood aside: you are more than 16 blocks away, and the"
-                    + " oak at " + place + " is part cut. /companion resume sends it back, /companion drop forgets it.";
-            String full = DemoCompanion.NAME + " already has 8 jobs waiting, so it will not take on another."
+            String finishFirst = "Ranger will finish the oak at " + place + " first, then chore " + NEXT + ".";
+            String setAside = "Ranger has put gathering wood aside: you are more than 16 blocks away, and the"
+                    + " oak at " + place + " is part cut. /companion resume sends them back, /companion drop forgets it.";
+            String full = "Ranger already has 8 jobs waiting, so they will not take on another."
                     + " /companion backlog lists them, /companion drop forgets them.";
             List<String> told = owner.told();
-            List<WaitingJob> waiting = companion.waitingJobList();
+            List<WaitingJob> waiting = companion.workload().waiting();
             double fromOwner = FollowSteering.horizontalDistance(body().getLocation(), owner.location());
             int standing = GatherChecks.GatherCheck.logsStanding(foot, LOGS);
             String detail = Checks.fmt("chores taken: %s; %d waiting when wood started; at the first log (tick %d) mid-unit %b,"
@@ -920,13 +928,13 @@ final class TriageChecks {
                             + " waiting, the last %s, on an errand %b; oak %d of %d standing; owner told: %s; log: %s",
                     choresTaken, waitingWhenWoodStarted, leftAt, midUnitWhenOrdered, waitingWhenOrdered, nextTaken, setAsideAt,
                     fromOwner, waiting.size(), waiting.isEmpty() ? "none" : waiting.getLast().errand().name(),
-                    companion.isOnErrand(), standing, LOGS, told, log());
+                    companion.workload().hasErrand(), standing, LOGS, told, log());
             boolean staged = choresTaken.size() == WAITING_BEFORE && choresTaken.stream().allMatch(Boolean::booleanValue)
                     && waitingWhenWoodStarted == WAITING_BEFORE && midUnitWhenOrdered
                     && waitingWhenOrdered == WAITING_BEFORE && nextTaken;
             boolean woodEighth = setAsideAt == leftAt + 1 && fromOwner > WorkArea.LEASH
                     && waiting.size() == Backlog.MOST_WAITING && waiting.getLast().errand().name().equals("gather wood")
-                    && !companion.isOnErrand() && standing == LOGS - 1;
+                    && !companion.workload().hasErrand() && standing == LOGS - 1;
             boolean nextDropped = timesSaid("errand dropped: chore " + NEXT) == 1 && timesSaid("errand started: chore " + NEXT) == 0
                     && timesSaid("errand shelved: chore " + NEXT) == 0;
             boolean toldInOrder = told.size() == WAITING_BEFORE + 3 && told.get(WAITING_BEFORE).equals(finishFirst)
@@ -995,7 +1003,7 @@ final class TriageChecks {
         void watch(Arena arena, int tick, List<String> fresh) {
             if (followAt < 0 && !breakTicks(fresh, "oak_log").isEmpty()) {
                 followAt = tick;
-                companion.order(DemoCompanion.Order.FOLLOW);
+                companion.order(Stance.Order.FOLLOW);
                 owner.moveTo(arena.at(OWNER_WALKS_TO_DX, 0, Arena.FACING_PLUS_X));
                 return;
             }
@@ -1006,7 +1014,7 @@ final class TriageChecks {
                 companion.start(new CraftErrand("oak_planks", 4, RecipeBook.ofServer()));
             }
             if (tick == followAt + BACK_AFTER) {
-                toldOutOfRangeWhileAway = timesToldStarting(DemoCompanion.NAME + " has gathering wood waiting ");
+                toldOutOfRangeWhileAway = timesToldStarting("Ranger has gathering wood waiting ");
                 owner.moveTo(arena.at(OWNER_COMES_BACK_TO_DX, 0, Arena.FACING_PLUS_X));
             }
             if (takenUpAt < 0 && fresh.contains("errand taken up again: gather wood")) {
@@ -1020,15 +1028,15 @@ final class TriageChecks {
 
         @Override
         Outcome judge(Arena arena) {
-            String waits = DemoCompanion.NAME + " has gathering wood waiting 20 blocks to the east of you, at the oak at "
-                    + place(foot) + ". It goes back to it when you are within 16 blocks of it.";
+            String waits = "Ranger has gathering wood waiting 20 blocks to the east of you, at the oak at "
+                    + place(foot) + ". They go back to it when you are within 16 blocks of it.";
             String detail = Checks.fmt("followed at tick %d; told where it waits %d time(s) while the owner was away;"
                             + " taken up at tick %d, the owner back at tick %d; oak now %d of %d standing, foot %s; owner told: %s;"
                             + " log: %s",
                     followAt, toldOutOfRangeWhileAway, takenUpAt, followAt + BACK_AFTER, logsStanding(foot, LOGS), LOGS,
                     foot.getType(), owner.told(), log());
             return verdict(toldOutOfRangeWhileAway == 1 && owner.told().contains(waits)
-                    && timesToldStarting(DemoCompanion.NAME + " has gathering wood waiting ") == 1
+                    && timesToldStarting("Ranger has gathering wood waiting ") == 1
                     && said.indexOf("errand finished: craft 4 oak_planks") < said.indexOf("errand taken up again: gather wood")
                     && takenUpAt > followAt + BACK_AFTER && owner.told().contains(BACK_TO_WOOD)
                     && logsStanding(foot, LOGS) == 0 && foot.getType() == Material.OAK_SAPLING, detail);

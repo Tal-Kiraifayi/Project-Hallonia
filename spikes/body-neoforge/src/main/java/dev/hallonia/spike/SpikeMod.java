@@ -8,6 +8,7 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.EntityAttributeModificationEvent;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 /**
@@ -18,6 +19,9 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  * @platform.neoforge ai-loop-start: Not built: the AI loop runs on Paper only in Epic 0 (decision 6); see
  *     docs/neoforge-postponed-features.md, feature 2. The listener and JSON code are free of Paper types, so they move
  *     as they are; the mod would open them on the server-started event and close them on server-stopping.
+ * @platform.neoforge ai-loop-clock: Not built: the AI loop runs on Paper only in Epic 0 (decision 6); see
+ *     docs/neoforge-postponed-features.md, feature 2. E-06 row 13's question would be asked every 20th server tick from
+ *     the ServerTickEvent the mod already listens to, on the server thread.
  * @platform.neoforge ai-loop-settings: Not built: the AI loop runs on Paper only in Epic 0 (decision 6); see
  *     docs/neoforge-postponed-features.md, feature 2, and feature 6 for the settings record. The core's record takes a
  *     plain map; a NeoForge configuration file would fill it.
@@ -57,6 +61,7 @@ public final class SpikeMod {
     public SpikeMod(IEventBus modBus) {
         modBus.addListener(SpikeMod::giveMannequinAttributes);
         NeoForge.EVENT_BUS.addListener(SpikeMod::onServerTick);
+        NeoForge.EVENT_BUS.addListener(SpikeMod::onEntityJoinLevel);
     }
 
     /**
@@ -81,5 +86,19 @@ public final class SpikeMod {
             run = new SpikeRun(event.getServer(), Checks.all());
         }
         run.tick();
+    }
+
+    /**
+     * Level#addFreshEntity fires this as a projectile enters the level, so a check sees each launch (NeoForge's
+     * EntityJoinLevelEvent Javadoc). The checks only read the event and never cancel it.
+     *
+     * @platform.neoforge attack-seen: EntityJoinLevelEvent, which Level#addFreshEntity fires, passed to the running
+     *     checks; a hunt check takes a projectile whose owner is its mob, while the mob's target is the mannequin, as
+     *     that mob's attack. Tested on 26.3.
+     */
+    private static void onEntityJoinLevel(EntityJoinLevelEvent event) {
+        if (run != null) {
+            run.entityJoined(event.getEntity());
+        }
     }
 }

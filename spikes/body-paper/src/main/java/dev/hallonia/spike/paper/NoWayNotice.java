@@ -12,23 +12,26 @@ import org.bukkit.Location;
  * and why; the owner gets the sentence. Each is said again only after it has reached its owner since.
  */
 final class NoWayNotice {
-    static final String NO_WAY = " cannot find a way to you. It waits here.";
+    static final String NO_WAY = " cannot find a way to you. They wait here.";
     /** Filled with where it waits, as whole-block coordinates. */
-    static final String CANNOT_KEEP_UP = " cannot keep up with you. It waits at %d %d %d.";
+    static final String CANNOT_KEEP_UP = " cannot keep up with you. They wait at %d %d %d.";
 
+    /** The name of the companion it speaks for. */
+    private final String name;
     private final Owner owner;
     private final Consumer<String> say;
     private boolean toldNoWay;
     private boolean toldBehind;
 
-    NoWayNotice(Owner owner, Consumer<String> say) {
+    NoWayNotice(String name, Owner owner, Consumer<String> say) {
+        this.name = name;
         this.owner = owner;
         this.say = say;
     }
 
     /** The sentence its owner gets when it cannot keep up, standing at this place. */
-    static String cannotKeepUp(Location at) {
-        return DemoCompanion.NAME + String.format(Locale.ROOT, CANNOT_KEEP_UP, at.getBlockX(), at.getBlockY(), at.getBlockZ());
+    static String cannotKeepUp(String name, Location at) {
+        return name + String.format(Locale.ROOT, CANNOT_KEEP_UP, at.getBlockX(), at.getBlockY(), at.getBlockZ());
     }
 
     /** Call each tick it follows, after the steering has had its tick. */
@@ -36,7 +39,7 @@ final class NoWayNotice {
         if (steering.hasNoWay() && !toldNoWay) {
             toldNoWay = true;
             log("no way to its owner", steering, bodyAt);
-            owner.tell(DemoCompanion.NAME + NO_WAY);
+            owner.tell(name + NO_WAY);
         } else if (steering.isLeftBehind()) {
             leftBehind(bodyAt, steering.reason());
         } else if (!steering.isWalking()) {
@@ -53,7 +56,7 @@ final class NoWayNotice {
         if (!toldBehind) {
             toldBehind = true;
             log("cannot keep up", bodyAt, why);
-            owner.tell(cannotKeepUp(bodyAt));
+            owner.tell(cannotKeepUp(name, bodyAt));
         }
     }
 

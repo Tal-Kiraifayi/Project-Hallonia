@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Hunger;
+import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.Stock;
 import dev.hallonia.spike.core.loop.Snapshot;
 import java.util.LinkedHashMap;
@@ -14,7 +15,8 @@ import org.bukkit.inventory.ItemStack;
 
 /**
  * Reads a companion and its owner into the loop's {@link Snapshot}, with only what the game holds or reads today (loop
- * contract, section 2, and its "Source on main" column). Call on the main server thread (G-08).
+ * contract, section 2, and its "Source on main" column). Call on the main server thread (G-08). The companion's state is
+ * their one presence answer ({@link DemoCompanion#presence}), which the core puts in the contract's words.
  *
  * @platform.paper ai-loop-snapshot: Reads the mannequin (getLocation, getHealth, the MAX_HEALTH attribute, isDead,
  *     isValid, the main hand of its equipment), the pack's inventory slots, the fight's Mob and its EntityType key, and the owner's Location, all through
@@ -29,19 +31,24 @@ final class CompanionSnapshot {
     }
 
     private static Snapshot.Companion companionPart(DemoCompanion companion, Owner owner) {
-        Snapshot.State state = stateOf(companion);
-        Mannequin body = state == Snapshot.State.ALIVE || state == Snapshot.State.DEAD ? companion.body() : null;
-        String held = state == Snapshot.State.ALIVE ? heldIn(body) : null;
-        Mob opponent = state == Snapshot.State.ALIVE ? companion.opponent() : null;
-        return new Snapshot.Companion(DemoCompanion.NAME, state,
-                state == Snapshot.State.ALIVE ? place(body.getLocation()) : null,
-                body == null ? null : body.getHealth(),
-                body == null ? null : body.getAttribute(Attribute.MAX_HEALTH).getValue(),
+        Presence presence = companion.presence();
+        boolean here = presence == Presence.HERE;
+        // A body in the world, alive or dead in the return: only then is there a health to give. With any other
+        // presence the body is null here, so a body gone with its area cannot be read.
+        boolean bodyInTheWorld = here || presence == Presence.DEAD;
+        Mannequin body = bodyInTheWorld ? companion.body() : null;
+        String held = here ? heldIn(body) : null;
+        Mob opponent = here ? companion.opponent() : null;
+        return new Snapshot.Companion(companion.name(), presence,
+                here ? place(body.getLocation()) : null,
+                bodyInTheWorld ? body.getHealth() : null,
+                bodyInTheWorld ? body.getAttribute(Attribute.MAX_HEALTH).getValue() : null,
                 companion.hunger().foodLevel(),
-                hungerState(companion.hunger(), state == Snapshot.State.ALIVE ? body : null),
-                companion.order() == DemoCompanion.Order.HOLD ? Snapshot.Order.HOLD : Snapshot.Order.FOLLOW,
-                state == Snapshot.State.ALIVE ? walking(companion.steering()) : null,
-                companion.errandInHand().map(errand -> new Snapshot.Job(errand.name(), errand.doing(), errand.progress()))
+                hungerState(companion.hunger(), presence, body),
+                companion.order() == Stance.Order.HOLD ? Snapshot.Order.HOLD : Snapshot.Order.FOLLOW,
+                here ? walking(companion.steering()) : null,
+                companion.workload().inHand()
+                        .map(errand -> new Snapshot.Job(errand.name(), errand.doing(), errand.progress()))
                         .orElse(null),
                 waitingJobs(companion, owner),
                 pack(companion.pack().storage()),
@@ -58,23 +65,12 @@ final class CompanionSnapshot {
         return Items.isNothing(inHand) ? null : Items.id(inHand.getType());
     }
 
-    /** {@code arriving}: no body yet; {@code unloaded}: its body went with its chunk; {@code dead}: in its return. */
-    private static Snapshot.State stateOf(DemoCompanion companion) {
-        if (companion.waitsUnloaded()) {
-            return Snapshot.State.UNLOADED;
-        }
-        if (!companion.hasArrived()) {
-            return Snapshot.State.ARRIVING;
-        }
-        return companion.body().isDead() ? Snapshot.State.DEAD : Snapshot.State.ALIVE;
-    }
-
     /**
      * With no live body (none yet, unloaded, or dead in its return), nothing ticks and nobody is hurt: the game's food
      * tick branch for an unhurt body.
      */
-    private static Snapshot.HungerState hungerState(Hunger hunger, Mannequin body) {
-        Hunger.State state = body == null ? hunger.state(false, false) : HungerUpkeep.stateOf(hunger, body);
+    private static Snapshot.HungerState hungerState(Hunger hunger, Presence presence, Mannequin body) {
+        Hunger.State state = presence == Presence.HERE ? HungerUpkeep.stateOf(hunger, body) : hunger.state(false, false);
         return switch (state) {
             case FAST_HEALING -> Snapshot.HungerState.FAST_HEALING;
             case HEALING -> Snapshot.HungerState.HEALING;
@@ -88,7 +84,7 @@ final class CompanionSnapshot {
      * no {@code walking} at all.
      */
     private static Snapshot.Walking walking(FollowSteering steering) {
-        if (steering == null || !steering.isWalking() || !steering.isAfterItsLeader()) {
+        if (!steering.isWalking() || !steering.isAfterItsLeader()) {
             return null;
         }
         if (steering.hasNoWay()) {
@@ -106,7 +102,7 @@ final class CompanionSnapshot {
     /** A job waiting in another world than its owner's has no distance, as {@code owner.blocks_away} has none. */
     private static List<Snapshot.WaitingJob> waitingJobs(DemoCompanion companion, Owner owner) {
         Location ownerAt = owner.location();
-        return companion.waitingJobList().stream()
+        return companion.workload().waiting().stream()
                 .map(job -> new Snapshot.WaitingJob(job.errand().name(), distance(job.place(), ownerAt)))
                 .toList();
     }
@@ -124,10 +120,14 @@ final class CompanionSnapshot {
 
     private static Snapshot.Owner ownerPart(DemoCompanion companion, Owner owner) {
         Location ownerAt = owner.location();
-        Mannequin body = stateOf(companion) == Snapshot.State.ALIVE ? companion.body() : null;
-        Double blocksAway = body != null && body.getWorld().equals(ownerAt.getWorld())
-                ? FollowSteering.horizontalDistance(body.getLocation(), ownerAt) : null;
+        Double blocksAway = companion.presence() == Presence.HERE ? blocksAway(companion.body(), ownerAt) : null;
         return new Snapshot.Owner(place(ownerAt), blocksAway, owner.isDead(), owner.isSleeping());
+    }
+
+    /** None with the body in another world than the owner's, as a waiting job has none then ({@link #waitingJobs}). */
+    private static Double blocksAway(Mannequin body, Location ownerAt) {
+        return body.getWorld().equals(ownerAt.getWorld())
+                ? FollowSteering.horizontalDistance(body.getLocation(), ownerAt) : null;
     }
 
     private static Snapshot.Place place(Location at) {

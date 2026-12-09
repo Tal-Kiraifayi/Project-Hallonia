@@ -1,9 +1,13 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.DeathLines;
+import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.Stock;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -59,10 +63,11 @@ final class RequestScreens implements Listener {
 
     void open(Player player, DemoCompanion companion) {
         Stock ownerHolds = Items.stockOf(player.getInventory().getStorageContents());
-        RequestMenu menu = RequestMenu.of(companion.pack(), ownerHolds, RecipeBook.ofServer());
+        RequestMenu menu = RequestMenu.of(companion.name(), companion.pack(), ownerHolds, RecipeBook.ofServer());
         if (menu.offers().isEmpty()) {
-            player.sendMessage(Component.text(DemoCompanion.NAME + " can make nothing from its pack or from what you"
-                    + " carry. Put logs, planks or ore in its pack (right-click it) and ask again."));
+            // "Right-click Ranger", not "them": straight after "logs, planks or ore", "them" would point at the logs.
+            player.sendMessage(Component.text(companion.name() + " can make nothing from their pack or from what you"
+                    + " carry. Put logs, planks or ore in their pack (right-click " + companion.name() + ") and ask again."));
             return;
         }
         player.openMerchant(menu.merchant(), true);
@@ -77,7 +82,7 @@ final class RequestScreens implements Listener {
         }
         screen.menu.choose(event.getIndex()).ifPresent(errand -> {
             event.setCancelled(true);
-            ask(player, screen.companion, errand);
+            ask(player, screen.companion, () -> Optional.of(errand));
         });
     }
 
@@ -95,10 +100,19 @@ final class RequestScreens implements Listener {
             // The result slot is empty: there was nothing to click.
             return;
         }
-        switch (screen.menu.handOver(chosen.getResult().getType(), tradeSlots, screen.companion.pack())) {
-            case RequestMenu.HandOver.Accepted accepted -> ask(player, screen.companion, accepted.errand());
-            case RequestMenu.HandOver.Refused refused -> player.sendMessage(Component.text(refused.why()));
-        }
+        ask(player, screen.companion, () -> handedOver(player, screen, chosen, tradeSlots));
+    }
+
+    /** The owner's items handed over for the line clicked, and its errand; or why not, told to the owner, and nothing. */
+    private static Optional<Errand> handedOver(Player player, Screen screen, MerchantRecipe chosen,
+                                               MerchantInventory tradeSlots) {
+        return switch (screen.menu.handOver(chosen.getResult().getType(), tradeSlots, screen.companion.pack())) {
+            case RequestMenu.HandOver.Accepted accepted -> Optional.of(accepted.errand());
+            case RequestMenu.HandOver.Refused refused -> {
+                player.sendMessage(Component.text(refused.why()));
+                yield Optional.empty();
+            }
+        };
     }
 
     @EventHandler
@@ -109,23 +123,41 @@ final class RequestScreens implements Listener {
     }
 
     /**
-     * The order a line stands for: the typed {@code craft} or {@code smelt} it is ({@link Errand#orderWord}), weighed by the
-     * same triage table and noted to the AI loop by the same rule as that word typed ({@link LoopCompanions#ownerOrdered}):
-     * taken on, it raises the version and does to queued events what a typed order does (contract, section 6; N11). A
-     * screen may not be closed from inside one of its own events, so that waits for the next tick.
+     * The one point every order of the screen passes through, a line chosen or a hand-over on the result slot. While the
+     * companion is away, their body gone with an unloaded area, it is answered as the typed word it stands for is then:
+     * "Ranger is too far away", and nothing is handed over or asked (the Epic 0 design, decision 37; the loop contract,
+     * section 3, the row {@code refused_unloaded}). Otherwise the order is the typed {@code craft} or {@code smelt} it is
+     * ({@link Errand#orderWord}), weighed by the same triage table and noted to the AI loop by the same rule as that word
+     * typed ({@link LoopCompanions#ownerOrdered}): taken on, it raises the version and does to queued events what a typed
+     * order does (contract, section 6; N11). A screen may not be closed from inside one of its own events, so that waits
+     * for the next tick.
+     *
+     * @param order the errand the screen's action makes, run only if the companion is there; empty if it made none
      */
-    private void ask(Player player, DemoCompanion companion, Errand errand) {
-        loop.ownerOrdered(player.getUniqueId(), errand.orderWord(), companion.start(errand));
-        Bukkit.getScheduler().runTask(plugin, () -> {
-            player.closeInventory();
-            if (errand instanceof SmeltErrand) {
-                showFurnace(player, companion);
-            }
+    private void ask(Player player, DemoCompanion companion, Supplier<Optional<Errand>> order) {
+        if (companion.presence() == Presence.AWAY) {
+            player.sendMessage(Component.text(DeathLines.tooFarAwayLine(companion.name())));
+            return;
+        }
+        order.get().ifPresent(errand -> {
+            loop.ownerOrdered(player.getUniqueId(), errand.orderWord(), companion.start(errand));
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                player.closeInventory();
+                if (errand instanceof SmeltErrand) {
+                    showFurnace(player, companion);
+                }
+            });
         });
     }
 
-    /** The furnace the companion is about to use: the one nearest to it. */
+    /**
+     * The furnace the companion is about to use: the one nearest to them. Nothing, if their body has gone with its area
+     * since the order: there is no body to stand beside.
+     */
     private static void showFurnace(Player player, DemoCompanion companion) {
+        if (companion.presence() == Presence.AWAY) {
+            return;
+        }
         Block nearest = Workplaces.nearest(companion.body().getLocation(), Material.FURNACE);
         if (nearest != null && nearest.getState(false) instanceof Furnace furnace) {
             player.openInventory(furnace.getInventory());

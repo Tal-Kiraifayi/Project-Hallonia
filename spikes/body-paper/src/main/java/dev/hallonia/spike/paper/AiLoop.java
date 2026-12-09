@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.GameTime;
 import dev.hallonia.spike.core.loop.EndpointStart;
 import dev.hallonia.spike.core.loop.Loop;
 import dev.hallonia.spike.core.loop.LoopLines;
@@ -17,6 +18,7 @@ import java.util.Optional;
 import java.util.logging.Logger;
 import org.bukkit.configuration.Configuration;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
 
 /**
  * The AI loop as the plugin runs it: settings, the core, the Paper side of its interface, and the listener. Started when
@@ -25,18 +27,24 @@ import org.bukkit.plugin.java.JavaPlugin;
  *
  * @platform.paper ai-loop-start: Opened in JavaPlugin#onEnable on the main server thread and closed in onDisable, after
  *     the demo's companions have ended. Tested headless (loop_off_opens_no_port, loop_port_taken_server_runs_on).
+ * @platform.paper ai-loop-clock: E-06 row 13's question is asked once a second by a BukkitScheduler#runTaskTimer task,
+ *     every 20 ticks (vanilla SharedConstants.TICKS_PER_SECOND, the core's GameTime), on the main server thread. It is
+ *     started only after the listener has opened, so never with the loop off or its port taken, and cancelled with the
+ *     loop. Tested headless (loop_off_opens_no_port: no task with the loop off).
  */
 final class AiLoop {
     private final LoopSettings settings;
     private final Loop loop;
     private final PaperLoopGame game;
     private final LoopListener listener;
+    private final BukkitTask clock;
 
-    private AiLoop(LoopSettings settings, Loop loop, PaperLoopGame game, LoopListener listener) {
+    private AiLoop(LoopSettings settings, Loop loop, PaperLoopGame game, LoopListener listener, BukkitTask clock) {
         this.settings = settings;
         this.loop = loop;
         this.game = game;
         this.listener = listener;
+        this.clock = clock;
     }
 
     /**
@@ -80,7 +88,21 @@ final class AiLoop {
         McpProtocol protocol = new McpProtocol(tools, entries, plugin.getPluginMeta().getVersion(), new GsonJson(), log::warning);
         LoopListener listener = LoopListener.open(new McpEndpoint(settings.port(), protocol));
         log.info(LoopLines.listening(settings.port()));
-        return new AiLoop(settings, loop, game, listener);
+        return new AiLoop(settings, loop, game, listener, startClock(plugin, game, listener));
+    }
+
+    /**
+     * After the listener has opened, so never with the loop off or its port taken (the Epic 0 design, S0.2.3, criterion
+     * 6); if the task cannot be started, the listener is closed again and nothing runs.
+     */
+    private static BukkitTask startClock(JavaPlugin plugin, PaperLoopGame game, LoopListener listener) {
+        try {
+            return plugin.getServer().getScheduler().runTaskTimer(plugin, game::askWhetherTimeHasPassed,
+                    GameTime.TICKS_PER_SECOND, GameTime.TICKS_PER_SECOND);
+        } catch (RuntimeException cannotSchedule) {
+            listener.close();
+            throw cannotSchedule;
+        }
     }
 
     /** The settings it started with. Checks read its port here, never from a constant. */
@@ -98,6 +120,7 @@ final class AiLoop {
     }
 
     void stop() {
+        clock.cancel();
         listener.close();
     }
 }

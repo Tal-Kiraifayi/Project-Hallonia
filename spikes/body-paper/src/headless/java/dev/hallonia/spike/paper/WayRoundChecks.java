@@ -91,7 +91,7 @@ final class WayRoundChecks {
         @Override
         public void start(Arena arena) {
             RoundFencedYard.buildYard(arena);
-            body = arena.track(DemoCompanion.bareBody(arena.at(-5, RoundFencedYard.YARD_DZ, Arena.FACING_PLUS_X),
+            body = arena.track(CompanionBody.spawn("Ranger", arena.at(-5, RoundFencedYard.YARD_DZ, Arena.FACING_PLUS_X),
                     Skins.builtIn(Skins.DEFAULT_BUILT_IN)));
             steering = new FollowSteering(body);
             ownerAt = arena.at(0, RoundFencedYard.YARD_DZ, 90.0F);
@@ -453,7 +453,7 @@ final class WayRoundChecks {
             if (toldAgainAt < 0 || tick < toldAgainAt + VERDICT_AFTER_TOLD_AGAIN) {
                 return null;
             }
-            String said = DemoCompanion.NAME + NoWayNotice.NO_WAY;
+            String said = "Ranger cannot find a way to you. They wait here.";
             String detail = Checks.fmt("told %d time(s) before the fence was taken out, moved %.2f blocks while it waited; came"
                             + " %d ticks after the fence was taken out, told %d time(s) by then; penned again at tick %d, told again"
                             + " at tick %d; logged no way %d time(s); %s; log: %s",
@@ -899,7 +899,7 @@ final class WayRoundChecks {
             int searches = companion.steering().searches() - searchesBefore;
             String detail = Checks.fmt("%d searches in the %d ticks from its first; owner told: %s; log: %s", searches, WATCH_FOR,
                     owner.told(), log());
-            return verdict(searches == 5 && owner.told().equals(List.of(DemoCompanion.NAME + NoWayNotice.NO_WAY)) && jumps == 0, detail);
+            return verdict(searches == 5 && owner.told().equals(List.of("Ranger cannot find a way to you. They wait here.")) && jumps == 0, detail);
         }
     }
 

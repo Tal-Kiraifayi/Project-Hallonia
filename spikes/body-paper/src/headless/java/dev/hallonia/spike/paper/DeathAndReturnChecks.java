@@ -19,7 +19,7 @@ final class DeathAndReturnChecks {
     /** The tick its countdown ends, the return first tried. */
     private static final int COUNTDOWN_ENDS_AT = 106;
     private static final String KILLED_AT_BED =
-            "Ranger was killed. It comes back at your bed in 5 seconds, once no monster is within 10 blocks there.";
+            "Ranger was killed. They come back at your bed in 5 seconds, once no monster is within 10 blocks there.";
 
     private DeathAndReturnChecks() {
     }
@@ -39,7 +39,8 @@ final class DeathAndReturnChecks {
                 new TooFarAwayAfterTenSeconds(false),
                 new TooFarAwayAfterTenSeconds(true),
                 new ComeBeforeTenSeconds(),
-                new BackOnTheTenthSecond());
+                new BackOnTheTenthSecond(),
+                new HungerWhileDead());
     }
 
     /** A companion beside a stand-in owner who slept in a bed 2 blocks in front of them, killed on tick 5. */
@@ -162,6 +163,44 @@ final class DeathAndReturnChecks {
     }
 
     /**
+     * {@code /companion hunger} typed on tick 25, while Ranger is dead and their countdown runs: the answer says they are
+     * away until they return, in place of their food and health.
+     */
+    private static final class HungerWhileDead extends KilledBesideItsOwner {
+        private static final int ASKED_AT = 25;
+        private String answer;
+        private boolean deadWhenAsked;
+
+        @Override
+        public String id() {
+            return "demo_hunger_while_dead_tells_away_until_they_return";
+        }
+
+        @Override
+        public String claim() {
+            return "Asked with /companion hunger while dead in their countdown, the demo companion answers"
+                    + " \"Ranger: is away until they return.\"";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return ASKED_AT + 10;
+        }
+
+        @Override
+        Outcome afterKill(Arena arena, int tick) {
+            if (tick == ASKED_AT) {
+                deadWhenAsked = body().isDead();
+                answer = new HungerCommand().answer(companion, List.of());
+            }
+            if (tick <= ASKED_AT) {
+                return null;
+            }
+            return verdict(deadWhenAsked && "Ranger: is away until they return.".equals(answer),
+                    Checks.fmt("dead when asked: %b; answered: %s; log: %s", deadWhenAsked, answer, log()));
+        }
+    }
+    /**
      * A zombie, placed by the check with no AI, 3 blocks from its owner's bed: when its countdown ends on tick 106 the
      * return is held, and its owner is told once, then; {@code /companion come} on tick 120 hears that it is dead and what
      * holds it. The zombie is taken away on tick 130, and it comes back on the next tick, its owner told so. The log
@@ -261,7 +300,7 @@ final class DeathAndReturnChecks {
                 return null;
             }
             return toldExactly(List.of(KILLED_AT_BED,
-                    "Ranger is waiting: there is no ground it can stand on at your bed.",
+                    "Ranger is waiting: there is no ground they can stand on at your bed.",
                     "Ranger cannot manifest here",
                     "Ranger is dead. Ranger cannot manifest here"));
         }
@@ -310,7 +349,7 @@ final class DeathAndReturnChecks {
                 return null;
             }
             return toldExactly(List.of(KILLED_AT_BED,
-                    "Ranger is waiting: there is no ground it can stand on at your bed.",
+                    "Ranger is waiting: there is no ground they can stand on at your bed.",
                     "Ranger cannot manifest here",
                     "Ranger is dead. Ranger cannot manifest here"));
         }
@@ -450,7 +489,7 @@ final class DeathAndReturnChecks {
             List<String> expected = new ArrayList<>();
             for (int each = 0; each < unloads; each++) {
                 int went = unloadedAt.get(each);
-                expected.add(Checks.fmt("tick %d: Ranger cannot keep up with you. It waits at %s.", went, waitedAt().get(each)));
+                expected.add(Checks.fmt("tick %d: Ranger cannot keep up with you. They wait at %s.", went, waitedAt().get(each)));
                 expected.add(Checks.fmt("tick %d: Ranger is too far away", went + TimeAway.TOO_FAR_AWAY_TICKS));
             }
             List<Mannequin> onTheFloor = floor.mannequins();
@@ -537,7 +576,7 @@ final class DeathAndReturnChecks {
         @Override
         Outcome observe(Arena arena, int tick, List<String> fresh) {
             if (tick == HOLD_AT) {
-                companion.order(DemoCompanion.Order.HOLD);
+                companion.order(Stance.Order.HOLD);
             }
             if (tick == GONE_AT) {
                 owner.moveTo(arena.at(OWNER_DX, 0, Arena.FACING_PLUS_X));
@@ -670,8 +709,8 @@ final class DeathAndReturnChecks {
             }
             String waits = waitedAt();
             List<String> expected = heldAgain
-                    ? List.of(Checks.fmt("tick %d: Ranger cannot keep up with you. It waits at %s.", unloadedAt, waits))
-                    : List.of(Checks.fmt("tick %d: Ranger cannot keep up with you. It waits at %s.", unloadedAt, waits),
+                    ? List.of(Checks.fmt("tick %d: Ranger cannot keep up with you. They wait at %s.", unloadedAt, waits))
+                    : List.of(Checks.fmt("tick %d: Ranger cannot keep up with you. They wait at %s.", unloadedAt, waits),
                             Checks.fmt("tick %d: Ranger is too far away", unloadedAt + TimeAway.TOO_FAR_AWAY_TICKS));
             boolean backAsExpected = heldAgain ? reappearedAt > 0 && reappearedAt < unloadedAt + TimeAway.TOO_FAR_AWAY_TICKS
                     : reappearedAt < 0;
@@ -750,7 +789,7 @@ final class DeathAndReturnChecks {
         Outcome observe(Arena arena, int tick, List<String> fresh) {
             heard.note(tick, owner.told());
             if (tick == HOLD_AT) {
-                companion.order(DemoCompanion.Order.HOLD);
+                companion.order(Stance.Order.HOLD);
             }
             if (tick == GONE_AT) {
                 owner.moveTo(arena.at(OWNER_DX, 0, Arena.FACING_PLUS_X));
@@ -842,7 +881,7 @@ final class DeathAndReturnChecks {
             heard.note(tick, owner.told());
             floor.watch(tick);
             if (tick == HOLD_AT) {
-                companion.order(DemoCompanion.Order.HOLD);
+                companion.order(Stance.Order.HOLD);
             }
             if (tick == GONE_AT) {
                 area.letGo();

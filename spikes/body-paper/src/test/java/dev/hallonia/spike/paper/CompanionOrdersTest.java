@@ -2,36 +2,98 @@ package dev.hallonia.spike.paper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import dev.hallonia.spike.core.CompanionEvents;
+import dev.hallonia.spike.core.loop.Escalation;
+import dev.hallonia.spike.core.loop.EventDetail;
+import dev.hallonia.spike.core.loop.Order;
 import dev.hallonia.spike.core.loop.OrderResult;
 import dev.hallonia.spike.core.loop.OrderWord;
 import dev.hallonia.spike.core.loop.Outcome;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
  * The entry point when the triage table does not weigh a word it has a row for (E-06 row 1 answers other than "use the
  * triage table"; no row of play reaches it today): the order is refused as a word the companion cannot take, and who is
- * told what follows who gave it. Expected lines are written out in full, from the typed command's line before S0.2.2.
+ * told what follows who gave it. Typed, it is E-06 row 14, escalated through the one route: with no AI attached the
+ * owner hears the line the typed command gave before S0.2.2, written out in full here; with an AI attached the AI gets
+ * {@code no_row_matches} and the owner is told nothing (the Epic 0 design, S0.2.3). The AI's own word raises nothing.
  */
 class CompanionOrdersTest {
     private static final String CANNOT_WEIGH_HOLD =
-            "Ranger does not know how urgent or important \"hold\" is against its other work, so it has done nothing about it.";
+            "Ranger does not know how urgent or important \"hold\" is against their other work, so they have done nothing about it.";
+    private static final OrderResult REFUSED = new OrderResult(Outcome.REFUSED_UNKNOWN_WORD, List.of(), List.of());
 
-    @Test
-    void typedTheOwnerHearsTheCannotWeighLineAndTheWordIsRefused() {
-        List<String> told = new ArrayList<>();
-        OrderResult result = CompanionOrders.notWeighed(OrderWord.HOLD, CompanionOrders.WhenRefused.TYPED, told::add);
-        assertEquals(new OrderResult(Outcome.REFUSED_UNKNOWN_WORD, List.of(), List.of()), result);
-        assertEquals(List.of(CANNOT_WEIGH_HOLD), told);
+    /** The companion as the route sees them: their name, and every line told to their owner, in the order told. */
+    private record Voice(String name, List<String> told) implements CompanionVoice {
+        @Override
+        public void tellOwner(String line) {
+            told.add(line);
+        }
     }
 
-    /** Contract N8: a refusal of the AI's order tells the owner nothing; the AI reads it in the answer. */
+    /** What the route did: lines to the owner, events for the AI. */
+    private static final class Routed {
+        final List<String> told = new ArrayList<>();
+        final List<EventDetail> toTheAi = new ArrayList<>();
+
+        /** The route as the loop runs it, an AI driving the companion or not. */
+        Escalate route(boolean driven) {
+            return (decision, raised) -> EscalationRoute.carryOut(new Voice("Ranger", told),
+                    Escalation.whoIsAsked(decision, raised, driven), toTheAi::add);
+        }
+    }
+
     @Test
-    void fromTheAiTheOwnerIsToldNothingAndTheWordIsRefused() {
-        List<String> told = new ArrayList<>();
-        OrderResult result = CompanionOrders.notWeighed(OrderWord.GATHER, CompanionOrders.WhenRefused.AI_ORDER, told::add);
-        assertEquals(new OrderResult(Outcome.REFUSED_UNKNOWN_WORD, List.of(), List.of()), result);
-        assertEquals(List.of(), told);
+    void typedItIsEscalatedAsRow14WithTheWordAndRefused() {
+        List<String> escalated = new ArrayList<>();
+        OrderResult result = CompanionOrders.notWeighed(OrderWord.HOLD, CompanionOrders.WhenRefused.TYPED,
+                (decision, raised) -> escalated.add(decision + " " + raised));
+        assertEquals(REFUSED, result);
+        assertEquals(List.of(CompanionEvents.Decision.NO_ROW + " " + new Escalation.Raised.TypedOrder("hold")), escalated);
+    }
+
+    @Test
+    void typedWithNoAiDrivingTheCompanionTheOwnerHearsTheCannotWeighLine() {
+        Routed routed = new Routed();
+        assertEquals(REFUSED, CompanionOrders.notWeighed(OrderWord.HOLD, CompanionOrders.WhenRefused.TYPED, routed.route(false)));
+        assertEquals(List.of(CANNOT_WEIGH_HOLD), routed.told);
+        assertEquals(List.of(), routed.toTheAi);
+    }
+
+    @Test
+    void typedWithAnAiDrivingTheCompanionTheAiGetsNoRowMatchesAndTheOwnerIsToldNothing() {
+        Routed routed = new Routed();
+        assertEquals(REFUSED, CompanionOrders.notWeighed(OrderWord.HOLD, CompanionOrders.WhenRefused.TYPED, routed.route(true)));
+        assertEquals(List.of(), routed.told);
+        assertEquals(List.of(new EventDetail.NoRowMatches("new_order")), routed.toTheAi);
+    }
+
+    /** Contract N8: a refusal of the AI's order tells the owner nothing; the AI reads it in the answer, and nothing is raised. */
+    @Test
+    void fromTheAiTheOwnerIsToldNothingNothingIsRaisedAndTheWordIsRefused() {
+        for (boolean driven : new boolean[] {true, false}) {
+            Routed routed = new Routed();
+            OrderResult result = CompanionOrders.notWeighed(OrderWord.GATHER, CompanionOrders.WhenRefused.AI_ORDER,
+                    routed.route(driven));
+            assertEquals(REFUSED, result);
+            assertEquals(List.of(), routed.told);
+            assertEquals(List.of(), routed.toTheAi);
+        }
+    }
+
+    /** What the owner hears once a gather order is taken on names the companion by the name it is given, whatever it is. */
+    @Test
+    void theWillGatherLinesCarryTheNameGiven() {
+        Order wood = Order.checked(OrderWord.GATHER, Map.of("kind", "wood", "count", 8L)).orElseThrow();
+        Order crops = Order.checked(OrderWord.GATHER, Map.of("kind", "crops", "count", 4L)).orElseThrow();
+        assertEquals("Wren will gather 8 logs from trees within 16 blocks of you. They take only a tree they can take whole,"
+                + " and replant it. /companion follow brings them back to you and sets the job aside until /companion resume.",
+                CompanionOrders.willGatherLine("Wren", wood));
+        assertEquals("Wren will harvest 4 ripe plants within 16 blocks of you. They plant each one again. /companion follow"
+                + " brings them back to you and sets the job aside until /companion resume.",
+                CompanionOrders.willGatherLine("Wren", crops));
     }
 }

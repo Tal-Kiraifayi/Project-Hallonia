@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.CompanionEvents;
 import dev.hallonia.spike.core.loop.EventDetail;
 import dev.hallonia.spike.core.loop.Loop;
 import dev.hallonia.spike.core.loop.LoopSettings;
@@ -12,6 +13,7 @@ import java.net.SocketException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -22,7 +24,9 @@ import java.util.logging.Handler;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.configuration.InvalidConfigurationException;
@@ -57,7 +61,8 @@ final class LoopChecks {
                 new EndpointRefusesForeignOriginAndHost(),
                 new SettingOutOfRangeLogged(),
                 new OffOpensNoPort(),
-                new PortTakenServerRunsOn());
+                new PortTakenServerRunsOn(),
+                new ClockRunsWithTheLoop());
     }
 
     static AiLoop pluginsLoop() {
@@ -193,13 +198,18 @@ final class LoopChecks {
         private final List<String> said = new ArrayList<>();
         private org.bukkit.entity.Mannequin tracked;
 
-        private StandInCompanion(Location ownerAt) {
+        private StandInCompanion(Location ownerAt, CompanionEvents.Table table) {
             owner = new StandInOwner(ownerAt);
-            companion = new DemoCompanion(owner, said::add);
+            companion = ScriptedCompanionCheck.makeCompanion(owner, said::add, table);
         }
 
         static StandInCompanion beside(Arena arena) {
-            return new StandInCompanion(arena.at(ScriptedCompanionCheck.OWNER_DX, 0, Arena.FACING_PLUS_X));
+            return beside(arena, CompanionEvents.TABLE);
+        }
+
+        /** With an events table of the check's own, to show that the workload acts on whatever its table answers. */
+        static StandInCompanion beside(Arena arena, CompanionEvents.Table table) {
+            return new StandInCompanion(arena.at(ScriptedCompanionCheck.OWNER_DX, 0, Arena.FACING_PLUS_X), table);
         }
 
         void tick(Arena arena) {
@@ -266,6 +276,41 @@ final class LoopChecks {
         }
     }
 
+    /**
+     * The tasks of the plugin on the server's scheduler that a piece of work left behind it, and that are still there
+     * some ticks later: work handed to the main thread by any check's thread runs on the next tick and is gone, a task
+     * that repeats stays. Taken before and after, on the main thread, so nothing the checks schedule there comes between.
+     */
+    static final class TasksLeft {
+        private final Set<Integer> added;
+
+        private TasksLeft(Set<Integer> added) {
+            this.added = added;
+        }
+
+        static TasksLeft by(Runnable work) {
+            Set<Integer> before = pending();
+            work.run();
+            Set<Integer> after = new HashSet<>(pending());
+            after.removeAll(before);
+            return new TasksLeft(after);
+        }
+
+        /** The ones still pending and not cancelled now. Ask at least two ticks after the work. */
+        Set<Integer> stillRunning() {
+            Set<Integer> running = new HashSet<>(added);
+            running.retainAll(pending());
+            return running;
+        }
+
+        private static Set<Integer> pending() {
+            return Bukkit.getScheduler().getPendingTasks().stream()
+                    .filter(task -> task.getOwner() == JavaPlugin.getPlugin(SpikePlugin.class) && !task.isCancelled())
+                    .map(task -> task.getTaskId())
+                    .collect(Collectors.toSet());
+        }
+    }
+
     static int freeLoopbackPort() {
         try (ServerSocket socket = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
             return socket.getLocalPort();
@@ -287,6 +332,12 @@ final class LoopChecks {
         @Override
         public String name() {
             return name;
+        }
+
+        /** A stand-in tells its owner nothing when it ends: its ending names no reason. */
+        @Override
+        public ErrandEnding ending() {
+            return new ErrandEnding(EventDetail.ReasonCode.OTHER, "", "");
         }
 
         @Override
@@ -396,7 +447,7 @@ final class LoopChecks {
         private void giveItAJobAndAWaitingOne() {
             DemoCompanion companion = standIn.companion();
             companion.start(new Chores("chores set aside"));
-            companion.order(DemoCompanion.Order.FOLLOW);
+            companion.order(Stance.Order.FOLLOW);
             companion.start(new Chores("chores in hand"));
         }
 
@@ -566,7 +617,7 @@ final class LoopChecks {
                 if (!turn.takeTurn()) {
                     return null;
                 }
-                demo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), loop.companions());
+                demo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), loop.companions(), CheckRecordFolders.fresh());
                 turn.onEnd(demo::removeAll);
                 demo.onJoin(new PlayerJoinEvent(player.asPlayer(), Component.empty()));
                 int port = loop.settings().port();
@@ -829,6 +880,8 @@ final class LoopChecks {
         private StandInPlayer player;
         private String started = "";
         private int ordersTyped;
+        private TasksLeft tasks;
+        private int startedAt = -1;
 
         /** The settings file's text for this attempt, on the port given. */
         abstract String settingsFile(int port);
@@ -871,22 +924,22 @@ final class LoopChecks {
                 return;
             }
             LoopLog log = LoopLog.listen();
-            AiLoop.Started attempt;
+            AiLoop.Started[] attempt = new AiLoop.Started[1];
             try {
-                attempt = AiLoop.start(JavaPlugin.getPlugin(SpikePlugin.class), file);
+                tasks = TasksLeft.by(() -> attempt[0] = AiLoop.start(JavaPlugin.getPlugin(SpikePlugin.class), file));
             } catch (RuntimeException thrown) {
                 log.stop();
                 wrong.add("the plugin's start-up of the loop threw " + thrown);
                 return;
             }
             List<String> lines = log.stop();
-            attempt.running().ifPresent(made -> {
+            attempt[0].running().ifPresent(made -> {
                 made.stop();
                 wrong.add("an endpoint was made");
             });
             judgeLines(port, lines);
             started = "port " + port + ", lines " + lines;
-            demo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), attempt.companions());
+            demo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), attempt[0].companions(), CheckRecordFolders.fresh());
             ending.onEnd(demo::removeAll);
             player = new StandInPlayer(arena.at(ScriptedCompanionCheck.OWNER_DX, 0, Arena.FACING_PLUS_X));
             Location bedSide = arena.at(ScriptedCompanionCheck.OWNER_DX + 2, 0, 90.0F);
@@ -902,12 +955,15 @@ final class LoopChecks {
 
         @Override
         public Outcome tick(Arena arena, int tick) {
-            return ending.guarded(() -> step());
+            return ending.guarded(() -> step(tick));
         }
 
-        private Outcome step() {
+        private Outcome step(int tick) {
             if (demo == null) {
                 return Outcome.fail("wrong: " + wrong);
+            }
+            if (startedAt < 0) {
+                startedAt = tick;
             }
             demo.tick();
             DemoCompanion companion = demo.of(player.id());
@@ -917,15 +973,21 @@ final class LoopChecks {
                 }
                 return null;
             }
-            if (!probe.isDone()) {
+            if (!probe.isDone() || tick < startedAt + TICKS_FOR_TASKS_TO_RUN) {
                 return null;
             }
             String found = probe.join();
             if (found.startsWith("LISTENED") || !found.endsWith(" 200")) {
                 wrong.add(found);
             }
+            // The Epic 0 design, S0.2.3, criterion 6: no timer of the loop runs, so the start left no task on the scheduler.
+            Set<Integer> running = tasks.stillRunning();
+            if (!running.isEmpty()) {
+                wrong.add("the start left tasks running on the scheduler: " + running);
+            }
             return wrong.isEmpty()
-                    ? Outcome.pass(started + (portStaysShut() ? "; nothing listened there; " : "; ") + found + "; the companion obeyed hold, then follow")
+                    ? Outcome.pass(started + (portStaysShut() ? "; nothing listened there; " : "; ") + found
+                            + "; no task of the loop left running; the companion obeyed hold, then follow")
                     : Outcome.fail("wrong: " + wrong + "; " + started);
         }
 
@@ -934,7 +996,7 @@ final class LoopChecks {
             boolean first = ordersTyped == 0;
             String word = first ? "hold" : "follow";
             demo.command().onCommand(player.asPlayer(), null, "companion", new String[] {word});
-            DemoCompanion.Order expected = first ? DemoCompanion.Order.HOLD : DemoCompanion.Order.FOLLOW;
+            Stance.Order expected = first ? Stance.Order.HOLD : Stance.Order.FOLLOW;
             if (companion.order() != expected) {
                 wrong.add("after /companion " + word + " its order was " + companion.order());
             }
@@ -948,6 +1010,9 @@ final class LoopChecks {
         }
     }
 
+    /** Ticks after a start before a task it left is judged: work handed over from a thread has run by then. */
+    private static final int TICKS_FOR_TASKS_TO_RUN = 3;
+
     private static final class OffOpensNoPort extends StartAttemptCheck {
         private final int port = freeLoopbackPort();
 
@@ -959,7 +1024,8 @@ final class LoopChecks {
         @Override
         public String claim() {
             return "With the AI endpoint turned off, the plugin starts, nothing listens on its port, the off line naming the "
-                    + "port is logged, and the companion still obeys typed orders";
+                    + "port is logged, no task of the loop is left running on the scheduler, and the companion still obeys typed"
+                    + " orders";
         }
 
         @Override
@@ -997,7 +1063,8 @@ final class LoopChecks {
         @Override
         public String claim() {
             return "With the AI endpoint's port already taken, the plugin starts without it, one line names the port and the "
-                    + "reason, the server's own endpoint answers on, and the companion still obeys typed orders";
+                    + "reason, the server's own endpoint answers on, no task of the loop is left running on the scheduler, and the"
+                    + " companion still obeys typed orders";
         }
 
         @Override
@@ -1039,6 +1106,87 @@ final class LoopChecks {
             if (lines.size() != 1 || !lines.getFirst().startsWith(prefix) || lines.getFirst().length() == prefix.length()) {
                 wrong.add("lines " + lines);
             }
+        }
+    }
+
+    /**
+     * The other side of the loop-off check: with the loop on, its start leaves exactly one task running on the scheduler,
+     * the clock that asks E-06 row 13's question once a second (the Epic 0 design, S0.2.3), and stopping the loop cancels
+     * it. So the loop-off check's "no task left" is not a count that can never see one. How the set-up came to be: the
+     * settings file is written by the check, on a free loopback port; the loop is started through the one method the
+     * plugin's start-up calls ({@link AiLoop#start}), and stopped as the plugin stops it.
+     */
+    private static final class ClockRunsWithTheLoop implements Check {
+        private final List<String> wrong = new ArrayList<>();
+        private TasksLeft tasks;
+        private AiLoop started;
+        private int startedAt;
+        private int stoppedAt = -1;
+        private Set<Integer> runningWhileOn = Set.of();
+
+        @Override
+        public String id() {
+            return "loop_clock_runs_with_the_loop";
+        }
+
+        @Override
+        public String claim() {
+            return "With the AI loop on, its start leaves exactly one task running on the scheduler, its clock, and stopping the "
+                    + "loop cancels it";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 200;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            YamlConfiguration file = new YamlConfiguration();
+            try {
+                file.loadFromString("ai-loop:\n  port: " + freeLoopbackPort() + "\n  wait-seconds: 5\n");
+            } catch (InvalidConfigurationException unreadable) {
+                throw new IllegalStateException("the check's settings text did not load", unreadable);
+            }
+            AiLoop.Started[] attempt = new AiLoop.Started[1];
+            tasks = TasksLeft.by(() -> attempt[0] = AiLoop.start(JavaPlugin.getPlugin(SpikePlugin.class), file));
+            started = attempt[0].running().orElse(null);
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            if (started == null) {
+                return Outcome.fail("the loop did not start");
+            }
+            if (tick < TICKS_FOR_TASKS_TO_RUN) {
+                return null;
+            }
+            if (stoppedAt < 0) {
+                runningWhileOn = tasks.stillRunning();
+                if (runningWhileOn.size() != 1) {
+                    wrong.add("tasks left running while on: " + runningWhileOn);
+                }
+                started.stop();
+                stoppedAt = tick;
+                return null;
+            }
+            if (tick < stoppedAt + TICKS_FOR_TASKS_TO_RUN) {
+                return null;
+            }
+            Set<Integer> runningAfter = tasks.stillRunning();
+            if (!runningAfter.isEmpty()) {
+                wrong.add("tasks still running after the stop: " + runningAfter);
+            }
+            String found = "while on, the start's tasks still running: " + runningWhileOn + "; after the stop: " + runningAfter;
+            return wrong.isEmpty() ? Outcome.pass(found) : Outcome.fail("wrong: " + wrong + "; " + found);
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            if (started != null && stoppedAt < 0) {
+                started.stop();
+            }
+            return Outcome.fail("timed out; wrong " + wrong);
         }
     }
 }

@@ -15,6 +15,12 @@ public enum Outcome {
     REFUSED_STALE,
     REFUSED_UNKNOWN_WORD,
     REFUSED_BAD_ARGUMENT,
+    /**
+     * The companion's body is away with an unloaded area; asked before {@link #REFUSED_NOT_ARRIVED}, which is then only for
+     * a companion that has not yet had a body (the Epic 0 design, decision 37; the loop contract, section 3, the row
+     * {@code refused_unloaded}; the owner, 2026-12-08).
+     */
+    REFUSED_UNLOADED,
     REFUSED_NOT_ARRIVED,
     // ---- each word's own ----
     /** {@code follow} or {@code hold}: the order is set. */

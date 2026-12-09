@@ -21,6 +21,7 @@ class OutcomeNamesTest {
                         "refused_stale",
                         "refused_unknown_word",
                         "refused_bad_argument",
+                        "refused_unloaded",
                         "refused_not_arrived",
                         "done",
                         "started",

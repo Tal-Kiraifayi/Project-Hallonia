@@ -1,9 +1,11 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.RequestList;
 import dev.hallonia.spike.core.loop.EventDetail;
 import dev.hallonia.spike.core.loop.PersonText;
 import java.lang.reflect.Proxy;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -54,7 +56,7 @@ final class AiOrderChecks {
      * The loop contract's section 3, outcome {@code refused_backlog_full}: its words, given in full under the effect
      * {@code waiting_errand_dropped}, which has the same line.
      */
-    private static final String BACKLOG_FULL = "Ranger already has 8 jobs waiting, so it will not take on another."
+    private static final String BACKLOG_FULL = "Ranger already has 8 jobs waiting, so they will not take on another."
             + " /companion backlog lists them, /companion drop forgets them.";
     /*
      * The typed gather's lines, word for word as GatherCommand said them before S0.2.2 moved them to the entry point
@@ -65,12 +67,12 @@ final class AiOrderChecks {
     private static final String GATHER_USAGE_LINE = "/companion gather <wood|crops> [count]: a count from 1 to 256, 8 if you"
             + " give none.";
     /** {@code gather wood} with no count, so 8. */
-    private static final String WILL_GATHER_8_LOGS = "Ranger will gather 8 logs from trees within 16 blocks of you. It takes"
-            + " only a tree it can take whole, and replants it. /companion follow brings it back to you and sets the job aside"
+    private static final String WILL_GATHER_8_LOGS = "Ranger will gather 8 logs from trees within 16 blocks of you. They take"
+            + " only a tree they can take whole, and replant it. /companion follow brings them back to you and sets the job aside"
             + " until /companion resume.";
     /** {@code gather crops 4}. */
-    private static final String WILL_HARVEST_4_PLANTS = "Ranger will harvest 4 ripe plants within 16 blocks of you. It plants"
-            + " each one again. /companion follow brings it back to you and sets the job aside until /companion resume.";
+    private static final String WILL_HARVEST_4_PLANTS = "Ranger will harvest 4 ripe plants within 16 blocks of you. They plant"
+            + " each one again. /companion follow brings them back to you and sets the job aside until /companion resume.";
 
     private AiOrderChecks() {
     }
@@ -105,6 +107,22 @@ final class AiOrderChecks {
             throw new IllegalStateException(tool + " answered HTTP " + answer.status() + " " + answer.body());
         }
         return LoopHttp.toolAnswer(answer);
+    }
+
+    /**
+     * A stand-in for the open trade screen: it answers only whose it is, as the request screens' listener asks nothing
+     * else. With it a check hands the listener the event the game raises when a player picks a line.
+     */
+    static MerchantView screenOf(StandInPlayer player) {
+        return (MerchantView) Proxy.newProxyInstance(MerchantView.class.getClassLoader(), new Class<?>[] {MerchantView.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getPlayer" -> player.asPlayer();
+                    case "equals" -> proxy == args[0];
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "toString" -> "a stand-in trade screen";
+                    default -> method.getReturnType() == boolean.class ? Boolean.FALSE
+                            : method.getReturnType() == int.class ? Integer.valueOf(0) : null;
+                });
     }
 
     /** A demo with one stand-in player who has joined it. */
@@ -176,8 +194,10 @@ final class AiOrderChecks {
             } catch (InvalidConfigurationException unreadable) {
                 throw new IllegalStateException("the check's settings text did not load", unreadable);
             }
+            // The folder first: if it cannot be had, no loop has been started, so no listener is left open.
+            Path recordFolder = CheckRecordFolders.fresh();
             AiLoop.Started started = AiLoop.start(JavaPlugin.getPlugin(SpikePlugin.class), file);
-            DemoMode demo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), started.companions());
+            DemoMode demo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), started.companions(), recordFolder);
             ending.onEnd(() -> {
                 demo.removeAll();
                 started.running().ifPresent(AiLoop::stop);
@@ -197,9 +217,9 @@ final class AiOrderChecks {
     /**
      * A check that plays the AI from a thread of its own, over HTTP, while the main server thread runs the game. The
      * set-up is made in {@link #setUp} on the main thread; {@link #play} runs in the background and reaches the game only
-     * through {@link #onMain}.
+     * through {@link #onMain}. {@link AwayOrderChecks} builds on it too.
      */
-    private abstract static class AiPlayCheck implements Check {
+    abstract static class AiPlayCheck implements Check {
         private static final long MAIN_THREAD_LIMIT_SECONDS = 10;
         private static final long WAIT_OPEN_LIMIT_SECONDS = 15;
         final List<String> wrong = Collections.synchronizedList(new ArrayList<>());
@@ -446,7 +466,7 @@ final class AiOrderChecks {
                     return null;
                 }
                 companion.start(new LoopChecks.Chores("chores set aside"));
-                companion.order(DemoCompanion.Order.FOLLOW);
+                companion.order(Stance.Order.FOLLOW);
                 companion.start(new LoopChecks.Chores("chores in hand"));
                 deadBody = companion.body();
                 deadBody.setHealth(0.0);
@@ -470,7 +490,7 @@ final class AiOrderChecks {
                 return null;
             }
             boolean stoppedAfterReturn = scene.heardSince(heardBeforeReturn).stream()
-                    .anyMatch(line -> line.startsWith(DemoCompanion.NAME + " has stopped gathering wood"));
+                    .anyMatch(line -> line.startsWith("Ranger has stopped gathering wood"));
             if (!stoppedAfterReturn) {
                 return tick - ordersTypedAt > 300 ? end(Outcome.fail("the gather did not run after the return; seen " + seen)) : null;
             }
@@ -490,8 +510,9 @@ final class AiOrderChecks {
             if (!own.loop().loop().hasOpenWait()) {
                 return tick - KILL_AT > 40 ? end(Outcome.fail("the AI's wait call was not open 40 ticks after the kill")) : null;
             }
-            expect(!companion.isOnErrand() && companion.waitingJobs() == 0, "after its first dead tick it still had an errand ("
-                    + companion.isOnErrand() + ") or " + companion.waitingJobs() + " waiting jobs");
+            expect(!companion.workload().hasErrand() && companion.workload().waitingJobs() == 0,
+                    "after its first dead tick it still had an errand (" + companion.workload().hasErrand() + ") or "
+                            + companion.workload().waitingJobs() + " waiting jobs");
             scene.type("ask", "hold", "on");
             int port = own.port();
             // Async: were the wait call already answered, a plain thenApply would send give_order from this, the main
@@ -513,19 +534,23 @@ final class AiOrderChecks {
             // Contract N4 and section 3: a hold passes the checks while dead, and is done; nothing was in hand to set aside.
             expectEqual(Map.of("outcome", "done", "effects", List.of(), "said_to_owner", List.of(), "version", requestVersion + 1),
                     answer, "the AI's hold while dead");
-            expect(companion.order() == DemoCompanion.Order.HOLD, "the AI's hold while dead left the order " + companion.order());
+            expect(companion.order() == Stance.Order.HOLD,
+                    "the AI's hold while dead left the order " + companion.order());
             expect(companion.body() == deadBody && deadBody.isDead(), "the AI's hold was not answered while it was dead");
             seen.add("the AI's hold at tick " + tick + ": " + answer.get("outcome") + ", version " + answer.get("version"));
             int heard = scene.player.heard().size();
             // From the AI's HOLD to FOLLOW first, so the typed hold has an order to change.
             scene.type("follow");
-            expect(companion.order() == DemoCompanion.Order.FOLLOW, "a typed follow while dead left the order " + companion.order());
+            expect(companion.order() == Stance.Order.FOLLOW,
+                    "a typed follow while dead left the order " + companion.order());
             scene.type("hold");
-            expect(companion.order() == DemoCompanion.Order.HOLD, "a typed hold while dead left the order " + companion.order());
+            expect(companion.order() == Stance.Order.HOLD,
+                    "a typed hold while dead left the order " + companion.order());
             scene.type("follow");
-            expect(companion.order() == DemoCompanion.Order.FOLLOW, "a typed follow while dead left the order " + companion.order());
+            expect(companion.order() == Stance.Order.FOLLOW,
+                    "a typed follow while dead left the order " + companion.order());
             scene.type("gather", "wood");
-            expect(companion.isOnErrand(), "a typed gather while dead started no errand");
+            expect(companion.workload().hasErrand(), "a typed gather while dead started no errand");
             List<String> lines = scene.heardSince(heard);
             expectEqual(List.of(WILL_GATHER_8_LOGS), lines, "while dead the owner heard");
             expect(companion.body() == deadBody && deadBody.isDead(), "the orders were not all typed while it was dead");
@@ -720,14 +745,14 @@ final class AiOrderChecks {
 
         @Override
         void setUp(Arena arena) {
-            DemoMode typedDemo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class));
+            DemoMode typedDemo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), CheckRecordFolders.fresh());
             ending.onEnd(typedDemo::removeAll);
             typed = TypedScene.joined(arena, typedDemo, StandInPlayer.NAME, 0);
             byAi = TypedScene.joined(arena, own.demo, SECOND_NAME, 4);
             for (TypedScene scene : List.of(typed, byAi)) {
                 DemoCompanion companion = scene.companion();
                 companion.start(new LoopChecks.Chores("chores set aside"));
-                companion.order(DemoCompanion.Order.FOLLOW);
+                companion.order(Stance.Order.FOLLOW);
                 companion.start(new LoopChecks.Chores("chores in hand"));
             }
         }
@@ -765,8 +790,8 @@ final class AiOrderChecks {
 
         private static String state(TypedScene scene) {
             DemoCompanion companion = scene.companion();
-            return companion.order() + ", in hand " + companion.errandInHand().map(Errand::name).orElse("nothing") + ", waiting "
-                    + companion.waitingJobList().stream().map(job -> job.errand().name()).toList();
+            return companion.order() + ", in hand " + companion.workload().inHand().map(Errand::name).orElse("nothing")
+                    + ", waiting " + companion.workload().waiting().stream().map(job -> job.errand().name()).toList();
         }
     }
 
@@ -777,6 +802,12 @@ final class AiOrderChecks {
         @Override
         public String name() {
             return "fell the test tree";
+        }
+
+        /** A stand-in tells its owner nothing when it ends: its ending names no reason. */
+        @Override
+        public ErrandEnding ending() {
+            return new ErrandEnding(EventDetail.ReasonCode.OTHER, "", "");
         }
 
         @Override
@@ -832,24 +863,24 @@ final class AiOrderChecks {
             step("resume", "nothing_waiting", List.of(), List.of(NOTHING_WAITS));
             onMain(() -> {
                 companion.start(new LoopChecks.Chores("chores x"));
-                companion.order(DemoCompanion.Order.FOLLOW);
+                companion.order(Stance.Order.FOLLOW);
                 companion.start(new LoopChecks.Chores("chores y"));
             });
-            step("resume", "busy", List.of(), List.of(DemoCompanion.NAME + " is busy chores y. It goes back to its waiting jobs when that is done."));
+            step("resume", "busy", List.of(), List.of("Ranger is busy chores y. They go back to their waiting jobs when that is done."));
             onMain(() -> {
                 for (int i = 0; i < 7; i++) {
                     companion.start(new LoopChecks.Chores("chores " + i));
                 }
             });
-            expectEqual(8, onMain(companion::waitingJobs), "waiting jobs before the full-backlog steps");
+            expectEqual(8, onMain(companion.workload()::waitingJobs), "waiting jobs before the full-backlog steps");
             step("gather", "refused_backlog_full", List.of(), List.of(BACKLOG_FULL), "kind", "wood");
             step("follow", "done", List.of("job_stopped"), null);
             onMain(() -> {
-                companion.dropBacklog();
+                companion.workload().drop();
                 companion.start(new HalfDone(arena.at(0, 0, 0.0F)));
             });
             step("gather", "starts_after_unit", List.of(), List.of(
-                    DemoCompanion.NAME + " will finish the test tree first, then gather wood.",
+                    "Ranger will finish the test tree first, then gather wood.",
                     WILL_GATHER_8_LOGS),
                     "kind", "wood");
             step("gather", "starts_after_unit", List.of("waiting_errand_set_aside"), null, "kind", "crops", "count", 2L);
@@ -858,7 +889,8 @@ final class AiOrderChecks {
                     companion.start(new LoopChecks.Chores("more chores " + i));
                 }
             });
-            expectEqual(7, onMain(companion::waitingJobs), "waiting jobs, with one errand waiting for the unit");
+            expectEqual(7, onMain(companion.workload()::waitingJobs),
+                    "waiting jobs, with one errand waiting for the unit");
             step("hold", "done", List.of("job_set_aside", "waiting_errand_dropped"), null);
             outOfRange(companion);
         }
@@ -866,17 +898,17 @@ final class AiOrderChecks {
         /** One job set aside where the body stands, then the owner walks 20 blocks off, and the body is put beside them. */
         private void outOfRange(DemoCompanion companion) throws Exception {
             onMain(() -> {
-                companion.dropBacklog();
-                companion.order(DemoCompanion.Order.FOLLOW);
+                companion.workload().drop();
+                companion.order(Stance.Order.FOLLOW);
                 companion.start(new LoopChecks.Chores("far chores"));
-                companion.order(DemoCompanion.Order.FOLLOW);
+                companion.order(Stance.Order.FOLLOW);
                 owner.player.moveTo(arena.at(ScriptedCompanionCheck.OWNER_DX + 20, 0, Arena.FACING_PLUS_X));
             });
             step("resume", "waiting_out_of_range", List.of(), null);
             onMain(() -> {
                 companion.body().teleport(arena.at(ScriptedCompanionCheck.OWNER_DX + 19, 0, Arena.FACING_PLUS_X));
                 companion.start(new LoopChecks.Chores("near chores"));
-                companion.order(DemoCompanion.Order.FOLLOW);
+                companion.order(Stance.Order.FOLLOW);
             });
             step("resume", "resumed", List.of("told_out_of_range"), null);
         }
@@ -937,7 +969,7 @@ final class AiOrderChecks {
             Map<String, Object> second = order(id, "follow");
             expectEqual(answer("refused_second_order", List.of(), List.of(), 1L), second, "a second order");
             expectEqual(List.of(), heardSince(owner, from), "lines for a second order");
-            expectEqual(DemoCompanion.Order.HOLD, onMain(() -> owner.companion().order()), "order after a second order");
+            expectEqual(Stance.Order.HOLD, onMain(() -> owner.companion().order()), "order after a second order");
             from = heardCount(owner);
             onMain(() -> owner.type("gather", "wood", "0"));
             expectEqual(List.of(GATHER_USAGE_LINE), heardSince(owner, from), "lines for the same bad argument typed");
@@ -951,8 +983,8 @@ final class AiOrderChecks {
             Map<String, Object> answer = order((String) event.get("event_id"), word, arguments);
             expectEqual(answer(outcome, List.of(), List.of(), version), answer, word + " " + List.of(arguments));
             expectEqual(List.of(), heardSince(owner, from), "lines for " + word);
-            expectEqual(DemoCompanion.Order.FOLLOW, onMain(() -> owner.companion().order()), "order after " + word);
-            expect(!onMain(() -> owner.companion().isOnErrand()), "an errand in hand after " + word);
+            expectEqual(Stance.Order.FOLLOW, onMain(() -> owner.companion().order()), "order after " + word);
+            expect(!onMain(() -> owner.companion().workload().hasErrand()), "an errand in hand after " + word);
             seen.add(word + " " + List.of(arguments) + ": " + answer.get("outcome"));
         }
     }
@@ -987,11 +1019,13 @@ final class AiOrderChecks {
 
         @Override
         void play() throws Exception {
-            expect(!onMain(() -> owner.companion().hasArrived()), "the companion arrived, so this proves nothing");
+            expect(onMain(() -> owner.companion().presence() == Presence.NOT_ARRIVED),
+                    "the companion arrived, so this proves nothing");
             call("wait_for_event", Map.of());
             int from = heardCount(owner);
             onMain(() -> owner.type("ask", "come", "here"));
-            expectEqual(List.of(DemoCompanion.NAME + Arrival.WAITING), heardSince(owner, from), "lines for a request before arrival");
+            expectEqual(List.of("Ranger is waiting: there is no ground under you they can stand on."), heardSince(owner, from),
+                    "lines for a request before arrival");
             expectEqual(0, onMain(() -> own.loop().loop().queued(owner.key()).size()), "events queued before arrival");
             for (String word : List.of("follow", "NO_CHANGE")) {
                 onMain(() -> own.loop().loop().raise(owner.key(), new EventDetail.Request(PersonText.byOwner("come here"))));
@@ -1002,7 +1036,7 @@ final class AiOrderChecks {
                 expectEqual(List.of(), heardSince(owner, from), "lines for " + word);
                 seen.add(word + ": " + answer.get("outcome"));
             }
-            expectEqual(DemoCompanion.Order.FOLLOW, onMain(() -> owner.companion().order()), "order");
+            expectEqual(Stance.Order.FOLLOW, onMain(() -> owner.companion().order()), "order");
         }
     }
 
@@ -1061,7 +1095,7 @@ final class AiOrderChecks {
             CompletableFuture<TwentyTicksOn> twentyTicksOn = new CompletableFuture<>();
             onMain(() -> {
                 owner.type("hold");
-                expectEqual(DemoCompanion.Order.HOLD, owner.companion().order(), "order in the tick hold was typed");
+                expectEqual(Stance.Order.HOLD, owner.companion().order(), "order in the tick hold was typed");
                 stoodAtTheOrder = owner.companion().body().getLocation();
                 owner.player.moveTo(arena.at(ScriptedCompanionCheck.OWNER_DX - 8, 0, Arena.FACING_PLUS_X));
                 // Scheduled in the tick hold was typed, so the server's scheduler runs it on that tick + 20 at any tick
@@ -1135,7 +1169,7 @@ final class AiOrderChecks {
                 onMain(() -> player.type("ask", "come", "here"));
                 expectEqual(List.of(A2_LINE), heardSince(player, from), player.player.asPlayer().getName() + "'s request");
                 expectEqual(0, onMain(() -> own.loop().loop().queued(player.key()).size()), "events queued");
-                expectEqual(DemoCompanion.Order.FOLLOW, onMain(() -> player.companion().order()), "order");
+                expectEqual(Stance.Order.FOLLOW, onMain(() -> player.companion().order()), "order");
             }
             seen.add("all three tools refused as more_than_one_companion; both requests got the a2 line");
         }
@@ -1175,8 +1209,8 @@ final class AiOrderChecks {
             Map<String, Object> event = askedWhileWaiting(named, "hold", "there");
             Map<String, Object> held = order((String) event.get("event_id"), "hold");
             expectEqual("done", held.get("outcome"), "the named player's order");
-            expectEqual(DemoCompanion.Order.HOLD, onMain(() -> named.companion().order()), "the named player's companion");
-            expectEqual(DemoCompanion.Order.FOLLOW, onMain(() -> other.companion().order()), "the other player's companion");
+            expectEqual(Stance.Order.HOLD, onMain(() -> named.companion().order()), "the named player's companion");
+            expectEqual(Stance.Order.FOLLOW, onMain(() -> other.companion().order()), "the other player's companion");
             // The named player's companion is on hold, the other's on follow: the snapshot says whose it is.
             Map<String, Object> status = call("get_status", Map.of());
             expect(status.get("snapshot") instanceof Map<?, ?> snapshot && snapshot.get("companion") instanceof Map<?, ?> companion
@@ -1193,7 +1227,8 @@ final class AiOrderChecks {
             expectEqual(Map.of("refused", "no_companion"), call("get_status", Map.of()), "get_status with the named player gone");
             expectEqual(Map.of("nothing_yet", true, "companion", "none"), call("wait_for_event", Map.of()),
                     "wait_for_event with the named player gone");
-            expectEqual(DemoCompanion.Order.FOLLOW, onMain(() -> other.companion().order()), "the other player's companion at the end");
+            expectEqual(Stance.Order.FOLLOW, onMain(() -> other.companion().order()),
+                    "the other player's companion at the end");
             seen.add("the named player's hold applied, the other's request got the a2 line; with the named player gone, no companion");
         }
     }
@@ -1229,7 +1264,7 @@ final class AiOrderChecks {
             int from = heardCount(owner);
             expectEqual(answer("no_change", List.of(), List.of(N_LINE), version), order(id, "NO_CHANGE"), "NO_CHANGE");
             expectEqual(List.of(N_LINE), heardSince(owner, from), "lines for NO_CHANGE to a request");
-            expectEqual(DemoCompanion.Order.HOLD, onMain(() -> owner.companion().order()), "order after NO_CHANGE");
+            expectEqual(Stance.Order.HOLD, onMain(() -> owner.companion().order()), "order after NO_CHANGE");
             from = heardCount(owner);
             expectEqual(answer("refused_second_order", List.of(), List.of(), version), order(id, "NO_CHANGE"), "a second NO_CHANGE");
             onMain(() -> own.loop().loop().raise(owner.key(), new EventDetail.NoRowMatches("check_made")));
@@ -1277,7 +1312,7 @@ final class AiOrderChecks {
             Map<String, Object> answer = order((String) event.get("event_id"), "hold");
             expectEqual(answer("refused_stale", List.of(), List.of(), (Long) event.get("version") + 1), answer, "the late order");
             expectEqual(List.of(), heardSince(owner, from), "lines for the late order");
-            expectEqual(DemoCompanion.Order.FOLLOW, onMain(() -> owner.companion().order()), "order after the late order");
+            expectEqual(Stance.Order.FOLLOW, onMain(() -> owner.companion().order()), "order after the late order");
             seen.add("the queued request dropped by a typed hold; the AI's hold after a typed follow: " + answer.get("outcome")
                     + " at version " + answer.get("version"));
         }
@@ -1334,7 +1369,7 @@ final class AiOrderChecks {
             expectEqual(0L, kept.get("version"), "the kept request's version");
             onMain(() -> {
                 owner.companion().start(new LoopChecks.Chores("chores to forget"));
-                owner.companion().order(DemoCompanion.Order.FOLLOW);
+                owner.companion().order(Stance.Order.FOLLOW);
                 owner.type("ask", "fetch", "wood");
                 owner.type("drop");
             });
@@ -1391,7 +1426,7 @@ final class AiOrderChecks {
             expectEqual(1, queued(), "requests queued before the screen's order");
             boolean chosen = onMain(this::chooseACraftOnTheScreen);
             expect(chosen, "the screen took no line: no craft from the pack alone was on it");
-            expect(onMain(() -> owner.companion().isOnErrand()), "the screen's craft was not taken on");
+            expect(onMain(() -> owner.companion().workload().hasErrand()), "the screen's craft was not taken on");
             expectEqual(0, queued(), "requests queued after the screen's order");
             Map<String, Object> afterScreen = askedWhileWaiting(owner, "fetch", "wood");
             expectEqual(1L, afterScreen.get("version"), "the version after the screen's order");
@@ -1408,7 +1443,7 @@ final class AiOrderChecks {
         private boolean chooseACraftOnTheScreen() {
             owner.type("trade");
             DemoCompanion companion = owner.companion();
-            List<RequestList.Offer> offers = RequestMenu.of(companion.pack(),
+            List<RequestList.Offer> offers = RequestMenu.of(companion.name(), companion.pack(),
                     Items.stockOf(owner.player.asPlayer().getInventory().getStorageContents()), RecipeBook.ofServer()).offers();
             for (int line = 0; line < offers.size(); line++) {
                 if (!offers.get(line).needsOwnersItems() && !offers.get(line).smelted()) {
@@ -1419,19 +1454,6 @@ final class AiOrderChecks {
                 }
             }
             return false;
-        }
-
-        /** A stand-in for the open trade screen: it answers only whose it is, as the listener asks nothing else. */
-        private static MerchantView screenOf(StandInPlayer player) {
-            return (MerchantView) Proxy.newProxyInstance(MerchantView.class.getClassLoader(), new Class<?>[] {MerchantView.class},
-                    (proxy, method, args) -> switch (method.getName()) {
-                        case "getPlayer" -> player.asPlayer();
-                        case "equals" -> proxy == args[0];
-                        case "hashCode" -> System.identityHashCode(proxy);
-                        case "toString" -> "a stand-in trade screen";
-                        default -> method.getReturnType() == boolean.class ? Boolean.FALSE
-                                : method.getReturnType() == int.class ? Integer.valueOf(0) : null;
-                    });
         }
 
         private int queued() throws Exception {

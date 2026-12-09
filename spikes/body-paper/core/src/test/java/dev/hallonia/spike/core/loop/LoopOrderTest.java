@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.hallonia.spike.core.Presence;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -13,8 +14,11 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * Story S0.2.2 in the core, on a fake game: {@code give_order}'s checks in the loop contract's order (section 3), its
@@ -206,7 +210,8 @@ class LoopOrderTest {
     @Test
     void theEntryPointsRefusalsPassThroughAndRaiseNoVersion() {
         companionHere(KEY);
-        for (Outcome refusal : List.of(Outcome.REFUSED_BAD_ARGUMENT, Outcome.REFUSED_NOT_ARRIVED, Outcome.REFUSED_BACKLOG_FULL)) {
+        for (Outcome refusal : List.of(Outcome.REFUSED_BAD_ARGUMENT, Outcome.REFUSED_UNLOADED, Outcome.REFUSED_NOT_ARRIVED,
+                Outcome.REFUSED_BACKLOG_FULL)) {
             game.entryPoint = word -> new OrderResult(refusal, List.of(), List.of());
             String id = deliveredRequest();
             assertEquals(answer(refusal.wire(), 0L), order(id, "gather", "kind", "wood"));
@@ -480,13 +485,19 @@ class LoopOrderTest {
 
     // ---- the request (criteria 1, 10 and 14) ----
 
+    /** A companion dead in the return goes on to the checks after presence as one here does ({@link AskRule#answer}). */
+    static Stream<Presence> hereOrDead() {
+        return Stream.of(Presence.HERE, Presence.DEAD);
+    }
+
     @SuppressWarnings("unchecked")
-    @Test
-    void aRequestFromTheOneDrivenWithAnAiAttachedIsRaisedWithTheWordsTrimmed() {
+    @ParameterizedTest
+    @MethodSource("hereOrDead")
+    void aRequestFromTheOneDrivenWithAnAiAttachedIsRaisedWithTheWordsTrimmed(Presence hereOrDead) {
         companionHere(KEY);
         loop.waitForEvent();
         loop.typedOrderRaisedVersion(KEY);
-        assertEquals(AskRule.Answer.RAISED, loop.request(KEY, "  stay here while I look around ", true));
+        assertEquals(AskRule.Answer.RAISED, loop.request(KEY, "  stay here while I look around ", hereOrDead));
         Map<String, Object> event = (Map<String, Object>) loop.waitForEvent().get("event");
         assertEquals("request", event.get("kind"));
         assertEquals(Map.of("text", "stay here while I look around", "from", "owner", "cut", false), event.get("words"));
@@ -495,61 +506,67 @@ class LoopOrderTest {
 
     /** Contract, section 2: the words are cut at 256 characters and marked cut. */
     @SuppressWarnings("unchecked")
-    @Test
-    void wordsLongerThan256CharactersAreCutAndMarked() {
+    @ParameterizedTest
+    @MethodSource("hereOrDead")
+    void wordsLongerThan256CharactersAreCutAndMarked(Presence hereOrDead) {
         companionHere(KEY);
         loop.waitForEvent();
-        loop.request(KEY, "w".repeat(300), true);
+        loop.request(KEY, "w".repeat(300), hereOrDead);
         Map<String, Object> event = (Map<String, Object>) loop.waitForEvent().get("event");
         assertEquals(Map.of("text", "w".repeat(256), "from", "owner", "cut", true), event.get("words"));
     }
 
     /** Criterion 10, open point a2: with no AI attached nothing is kept, so an AI that attaches later gets nothing. */
-    @Test
-    void aRequestWithNoAiAttachedIsNotKept() {
+    @ParameterizedTest
+    @MethodSource("hereOrDead")
+    void aRequestWithNoAiAttachedIsNotKept(Presence hereOrDead) {
         companionHere(KEY);
-        assertEquals(AskRule.Answer.NO_AI_ATTACHED, loop.request(KEY, "come here", true));
+        assertEquals(AskRule.Answer.NO_AI_ATTACHED, loop.request(KEY, "come here", hereOrDead));
         assertEquals(List.of(), loop.queued(KEY));
         assertEquals(Map.of("nothing_yet", true, "companion", "here"), loop.waitForEvent());
     }
 
     /** Criterion 14: with the owner setting empty and two players online, neither companion is driven. */
-    @Test
-    void aRequestWithTwoCandidatesIsNotDrivenAndNotKept() {
+    @ParameterizedTest
+    @MethodSource("hereOrDead")
+    void aRequestWithTwoCandidatesIsNotDrivenAndNotKept(Presence hereOrDead) {
         companionHere("owner-a");
         companionHere("owner-b");
         loop.waitForEvent();
-        assertEquals(AskRule.Answer.NOT_DRIVEN, loop.request("owner-a", "come here", true));
+        assertEquals(AskRule.Answer.NOT_DRIVEN, loop.request("owner-a", "come here", hereOrDead));
         assertEquals(List.of(), loop.queued("owner-a"));
     }
 
     /** Criterion 14: the owner setting names someone else, so this player's companion is no candidate. */
-    @Test
-    void aRequestFromACompanionThatIsNoCandidateIsNotDrivenAndNotKept() {
+    @ParameterizedTest
+    @MethodSource("hereOrDead")
+    void aRequestFromACompanionThatIsNoCandidateIsNotDrivenAndNotKept(Presence hereOrDead) {
         companionHere("owner-b");
         loop.companionMade(KEY);
         loop.waitForEvent();
-        assertEquals(AskRule.Answer.NOT_DRIVEN, loop.request(KEY, "come here", true));
+        assertEquals(AskRule.Answer.NOT_DRIVEN, loop.request(KEY, "come here", hereOrDead));
         assertEquals(List.of(), loop.queued(KEY));
     }
 
     /** No silent failure: with no snapshot to be had, the request is not raised, nothing is queued, and the owner is told. */
-    @Test
-    void aRequestWithNoSnapshotToBeHadIsNotRaisedAndNothingIsQueued() {
+    @ParameterizedTest
+    @MethodSource("hereOrDead")
+    void aRequestWithNoSnapshotToBeHadIsNotRaisedAndNothingIsQueued(Presence hereOrDead) {
         companionHere(KEY);
         loop.waitForEvent();
         game.noSnapshotOf.add(KEY);
-        assertEquals(AskRule.Answer.NOT_RAISED, loop.request(KEY, "come here", true));
+        assertEquals(AskRule.Answer.NOT_RAISED, loop.request(KEY, "come here", hereOrDead));
         assertEquals(List.of(), loop.queued(KEY));
     }
 
     /** The same when the companion ends in the instant the request is raised, while its snapshot is taken. */
-    @Test
-    void aRequestForACompanionThatEndsAsItIsRaisedIsNotRaised() {
+    @ParameterizedTest
+    @MethodSource("hereOrDead")
+    void aRequestForACompanionThatEndsAsItIsRaisedIsNotRaised(Presence hereOrDead) {
         companionHere(KEY);
         loop.waitForEvent();
         game.beforeEachSnapshot = () -> loop.companionEnded(KEY);
-        assertEquals(AskRule.Answer.NOT_RAISED, loop.request(KEY, "come here", true));
+        assertEquals(AskRule.Answer.NOT_RAISED, loop.request(KEY, "come here", hereOrDead));
         assertEquals(List.of(), loop.queued(KEY));
     }
 
@@ -557,8 +574,17 @@ class LoopOrderTest {
     void noWordsOrNotArrivedRaiseNothing() {
         companionHere(KEY);
         loop.waitForEvent();
-        assertEquals(AskRule.Answer.USAGE_LINE, loop.request(KEY, "   ", true));
-        assertEquals(AskRule.Answer.WAITING_LINE, loop.request(KEY, "come here", false));
+        assertEquals(AskRule.Answer.USAGE_LINE, loop.request(KEY, "   ", Presence.HERE));
+        assertEquals(AskRule.Answer.WAITING_LINE, loop.request(KEY, "come here", Presence.NOT_ARRIVED));
+        assertEquals(List.of(), loop.queued(KEY));
+    }
+
+    /** A companion away: "too far away" and nothing raised, with an AI attached and the companion the one driven. */
+    @Test
+    void awayRaisesNothing() {
+        companionHere(KEY);
+        loop.waitForEvent();
+        assertEquals(AskRule.Answer.TOO_FAR_AWAY, loop.request(KEY, "come here", Presence.AWAY));
         assertEquals(List.of(), loop.queued(KEY));
     }
 }

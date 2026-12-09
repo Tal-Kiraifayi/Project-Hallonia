@@ -32,6 +32,7 @@ jobs:
       - name: Python scripts, their tests
         run: |
           python3 spikes/test_check_results.py
+          python3 spikes/test_deploy_gate.py
           python3 spikes/test_platform_notes.py
           python3 spikes/body-paper/test-world/test_town_report.py
           python3 spikes/body-paper/test-world/test_town_datapack.py
@@ -44,9 +45,17 @@ jobs:
           python3 ai/evaluation/test_run_set.py
           python3 ai/test_loop_tools.py
           python3 spikes/test_transport_imports.py
+          python3 spikes/test_companion_name_reads.py
+          python3 spikes/test_verified_versions.py
+
+      - name: Verified versions, the build files and the README match verified-versions.json
+        run: python3 spikes/verified_versions.py .
 
       - name: AI loop transport, no Paper, Bukkit or Adventure name in the listener and JSON code
         run: python3 spikes/transport_imports.py spikes/body-paper/src/main/java/dev/hallonia/spike/paper/transport
+
+      - name: Companion's name, read only from the companion; defined once, in the demo that makes companions
+        run: python3 spikes/companion_name_reads.py spikes/body-paper/src/main/java/dev/hallonia/spike/paper
 
       - name: Agent rules, CLAUDE.md and AGENTS.md hold the same text
         run: cmp CLAUDE.md AGENTS.md || { echo "CLAUDE.md and AGENTS.md differ; change both in the same commit."; exit 1; }
