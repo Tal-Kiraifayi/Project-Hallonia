@@ -73,7 +73,7 @@ tasks.test {
 // The commit this build was made from, with "-dirty" if files were changed since. It becomes part of the
 // plugin's version, so the server log and the /version command say which build is running.
 val headCommit = providers.exec {
-    commandLine("git", "rev-parse", "--short=7", "HEAD")
+    commandLine("git", "rev-parse", "HEAD")
     isIgnoreExitValue = true
 }.standardOutput.asText.map { it.trim() }
 
@@ -84,12 +84,19 @@ val changedFiles = providers.exec {
     isIgnoreExitValue = true
 }.standardOutput.asText.map { it.trim() }
 
-val buildCommit = headCommit.zip(changedFiles) { commit, changed ->
-    if (commit.isEmpty()) "unknown" else if (changed.isEmpty()) commit else "$commit-dirty"
+// Read once per build, so the plugin's version and the stamp handed to the judge come from the same reading.
+// The stamp is the full commit; the version shows its first seven characters.
+val buildStamp: String by lazy {
+    val commit = headCommit.get()
+    if (commit.isEmpty()) "unknown" else if (changedFiles.get().isEmpty()) commit else "$commit-dirty"
+}
+val buildCommit: String by lazy {
+    if (buildStamp == "unknown") buildStamp
+    else buildStamp.take(7) + (if (buildStamp.endsWith("-dirty")) "-dirty" else "")
 }
 
 tasks.processResources {
-    val commit = buildCommit.get()
+    val commit = buildCommit
     inputs.property("buildCommit", commit)
     filesMatching("plugin.yml") {
         expand("buildCommit" to commit)
@@ -168,7 +175,10 @@ tasks.register<Exec>("headlessChecks") {
     group = "verification"
     description = "Runs every check in a real server and fails unless the results match expected-results.tsv."
     dependsOn(headlessRun)
-    val judge = mutableListOf<Any>("python", file("../check_results.py"), results, file("expected-results.tsv"))
+    // The build's stamp, so the judge records the run against the commit the plugin was built from (decision record 3
+    // and its amendment; ../run_record.py).
+    val judge = mutableListOf<Any>("python", file("../check_results.py"), results, file("expected-results.tsv"),
+        "--stamp=$buildStamp")
     if (withLongCheck) {
         // Asked for by name, so that a long run in which it did not run is not taken for a pass.
         judge += "smelt_45_spruce_logs"
