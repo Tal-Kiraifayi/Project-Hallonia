@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.loop.AskRule;
 import dev.hallonia.spike.core.loop.OrderWord;
 import dev.hallonia.spike.core.loop.OwnerLine;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
@@ -105,7 +106,14 @@ final class CompanionCommand implements TabExecutor {
             ask(player, companion, List.of(args).subList(1, args.length));
             return true;
         }
-        if (!companion.hasArrived()) {
+        DemoCompanion.Presence presence = companion.presence();
+        if (presence == DemoCompanion.Presence.AWAY) {
+            // Before the wait: away is asked before not arrived (the Epic 0 design, decision 37). Told each time, at once,
+            // apart from the line told once after 10 seconds away; nothing changes and no version is raised.
+            player.sendMessage(Component.text(DemoCompanion.tooFarAwayLine()));
+            return true;
+        }
+        if (presence == DemoCompanion.Presence.NOT_ARRIVED) {
             player.sendMessage(Component.text(DemoCompanion.NAME + Arrival.WAITING));
             return true;
         }
@@ -146,8 +154,9 @@ final class CompanionCommand implements TabExecutor {
      *     other loop_ask checks).
      */
     private void ask(Player player, DemoCompanion companion, List<String> words) {
-        String line = switch (loop.ask(player.getUniqueId(), String.join(" ", words), companion.hasArrived())) {
+        String line = switch (loop.ask(player.getUniqueId(), String.join(" ", words), askPresence(companion))) {
             case USAGE_LINE -> askUsageLine();
+            case TOO_FAR_AWAY -> DemoCompanion.tooFarAwayLine();
             case WAITING_LINE -> DemoCompanion.NAME + Arrival.WAITING;
             case NOT_DRIVEN, NO_AI_ATTACHED, NOT_RAISED -> OwnerLine.NO_AI_ATTACHED.text(DemoCompanion.NAME);
             case RAISED -> null;
@@ -155,6 +164,18 @@ final class CompanionCommand implements TabExecutor {
         if (line != null) {
             player.sendMessage(Component.text(line));
         }
+    }
+
+    /**
+     * The companion's one answer to their presence ({@link DemoCompanion#presence}), as the ask rule needs it: here or dead
+     * in the return, the request goes on to its other checks.
+     */
+    private static AskRule.Presence askPresence(DemoCompanion companion) {
+        return switch (companion.presence()) {
+            case NOT_ARRIVED -> AskRule.Presence.NOT_ARRIVED;
+            case AWAY -> AskRule.Presence.AWAY;
+            case HERE, DEAD -> AskRule.Presence.THERE;
+        };
     }
 
     /** Contract N9: the usage line for {@code /companion ask} with no words, in the form of the other commands' lines. */

@@ -58,15 +58,17 @@ final class CompanionSnapshot {
         return Items.isNothing(inHand) ? null : Items.id(inHand.getType());
     }
 
-    /** {@code arriving}: no body yet; {@code unloaded}: its body went with its chunk; {@code dead}: in its return. */
+    /**
+     * The companion's one answer to their presence ({@link DemoCompanion#presence}), in the snapshot's words:
+     * {@code arriving}: no body yet; {@code unloaded}: their body went with its chunk; {@code dead}: in the return.
+     */
     private static Snapshot.State stateOf(DemoCompanion companion) {
-        if (companion.waitsUnloaded()) {
-            return Snapshot.State.UNLOADED;
-        }
-        if (!companion.hasArrived()) {
-            return Snapshot.State.ARRIVING;
-        }
-        return companion.body().isDead() ? Snapshot.State.DEAD : Snapshot.State.ALIVE;
+        return switch (companion.presence()) {
+            case AWAY -> Snapshot.State.UNLOADED;
+            case NOT_ARRIVED -> Snapshot.State.ARRIVING;
+            case DEAD -> Snapshot.State.DEAD;
+            case HERE -> Snapshot.State.ALIVE;
+        };
     }
 
     /**

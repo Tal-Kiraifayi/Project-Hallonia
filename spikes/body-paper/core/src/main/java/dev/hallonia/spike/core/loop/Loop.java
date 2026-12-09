@@ -180,13 +180,13 @@ public final class Loop {
      * snapshot could be taken), the answer is {@link AskRule.Answer#NOT_RAISED} and nothing is kept, never a silent
      * {@code RAISED}. Call on the main server thread, from the command.
      */
-    public AskRule.Answer request(String key, String typedWords, boolean arrived) {
+    public AskRule.Answer request(String key, String typedWords, AskRule.Presence presence) {
         Optional<String> words = AskRule.words(typedWords);
         AskRule.Answer answer;
         lock.lock();
         try {
             boolean driven = candidates().stream().map(TrackedCompanion::key).toList().equals(List.of(key));
-            answer = AskRule.answer(words, arrived, driven, attached);
+            answer = AskRule.answer(words, presence, driven, attached);
         } finally {
             lock.unlock();
         }
