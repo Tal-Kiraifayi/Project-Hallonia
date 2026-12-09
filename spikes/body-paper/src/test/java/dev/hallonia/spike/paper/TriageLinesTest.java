@@ -20,7 +20,7 @@ class TriageLinesTest {
     void theNextLineNamesTheCompanion() {
         Errand.PartDone unit = new Errand.PartDone("the oak at 3 101 8", "is part cut", null);
         assertEquals("Ranger will gather crops once they have finished the oak at 3 101 8.",
-                TriageLines.nextAfterUnit("Ranger", errand("gather crops", "", null), unit));
+                new TriageLines("Ranger").nextAfterUnit(errand("gather crops", "", null), unit));
     }
 
     /**
@@ -33,33 +33,33 @@ class TriageLinesTest {
         Errand wood = errand("gather wood", "3 of 8 logs", unit);
         Errand crops = errand("gather crops", "", null);
         WaitingJob waiting = new WaitingJob(wood, AT_THE_OAK);
-        assertEquals("Nothing waits: Wren has no jobs set aside.", TriageLines.nothingWaits("Wren"));
+        assertEquals("Nothing waits: Wren has no jobs set aside.", new TriageLines("Wren").nothingWaits());
         assertEquals("Wren will finish the oak at 3 101 8 first, then gather crops.",
-                TriageLines.finishUnitFirst("Wren", unit, crops));
+                new TriageLines("Wren").finishUnitFirst(unit, crops));
         assertEquals("Wren has put gathering wood aside with 3 of 8 logs. They go back to it afterwards.",
-                TriageLines.setAsideForAnErrand("Wren", wood));
+                new TriageLines("Wren").setAsideForAnErrand(wood));
         assertEquals("Wren has put gathering wood aside: the oak at 3 101 8 is part cut. /companion resume sends them back,"
-                + " /companion drop forgets it.", TriageLines.setAsideForAnOrder("Wren", wood));
+                + " /companion drop forgets it.", new TriageLines("Wren").setAsideForAnOrder(wood));
         assertEquals("Wren has put gathering wood aside: you are more than 16 blocks away, and the oak at 3 101 8 is part cut."
-                + " /companion resume sends them back, /companion drop forgets it.", TriageLines.setAsideOwnerFar("Wren", wood));
+                + " /companion resume sends them back, /companion drop forgets it.", new TriageLines("Wren").setAsideOwnerFar(wood));
         assertEquals("Wren already has 8 jobs waiting, so they have stopped gathering wood for good: nothing will finish the"
-                + " oak at 3 101 8, which is part cut.", TriageLines.stoppedForGood("Wren", wood));
+                + " oak at 3 101 8, which is part cut.", new TriageLines("Wren").stoppedForGood(wood));
         assertEquals("Wren already has 8 jobs waiting, so they will not take on another. /companion backlog lists them,"
-                + " /companion drop forgets them.", TriageLines.backlogFull("Wren"));
+                + " /companion drop forgets them.", new TriageLines("Wren").backlogFull());
         assertEquals("Wren does not know how urgent or important \"hold\" is against their other work, so they have done"
-                + " nothing about it.", TriageLines.cannotWeigh("Wren", "hold"));
-        assertEquals("Wren is back to gathering wood.", TriageLines.backTo("Wren", wood));
+                + " nothing about it.", new TriageLines("Wren").cannotWeigh("hold"));
+        assertEquals("Wren is back to gathering wood.", new TriageLines("Wren").backTo(wood));
         assertEquals("Wren has gathering wood waiting 20 blocks to the east of you, at the oak at 3 101 8. They go back to it"
-                + " when you are within 16 blocks of it.", TriageLines.waitsOutOfRange("Wren", waiting, OWNER_WEST_OF_THE_OAK));
+                + " when you are within 16 blocks of it.", new TriageLines("Wren").waitsOutOfRange(waiting, OWNER_WEST_OF_THE_OAK));
         assertEquals("Wren is busy gathering wood. They go back to their waiting jobs when that is done.",
-                TriageLines.busyWith("Wren", wood));
+                new TriageLines("Wren").busyWith(wood));
         assertEquals(List.of("Wren has 1 job waiting, oldest first:",
                         "1. Gathering wood, with 3 of 8 logs, and the oak at 3 101 8 is part cut."),
-                TriageLines.backlog("Wren", List.of(waiting)));
+                new TriageLines("Wren").backlog(List.of(waiting)));
         assertEquals("Wren will gather crops once they have finished the oak at 3 101 8.",
-                TriageLines.nextAfterUnit("Wren", crops, unit));
+                new TriageLines("Wren").nextAfterUnit(crops, unit));
         assertEquals("Wren has forgotten 1 waiting job. Nothing will finish the oak at 3 101 8, which is part cut.",
-                TriageLines.dropped("Wren", List.of(waiting)));
+                new TriageLines("Wren").dropped(List.of(waiting)));
     }
 
     /** A stand-in errand: its name ("gather wood", doing "gathering wood"), its progress and the piece part done, if any. */

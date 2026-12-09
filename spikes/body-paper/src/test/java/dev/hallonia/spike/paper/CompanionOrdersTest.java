@@ -26,6 +26,14 @@ class CompanionOrdersTest {
             "Ranger does not know how urgent or important \"hold\" is against their other work, so they have done nothing about it.";
     private static final OrderResult REFUSED = new OrderResult(Outcome.REFUSED_UNKNOWN_WORD, List.of(), List.of());
 
+    /** The companion as the route sees them: their name, and every line told to their owner, in the order told. */
+    private record Voice(String name, List<String> told) implements CompanionVoice {
+        @Override
+        public void tellOwner(String line) {
+            told.add(line);
+        }
+    }
+
     /** What the route did: lines to the owner, events for the AI. */
     private static final class Routed {
         final List<String> told = new ArrayList<>();
@@ -33,8 +41,8 @@ class CompanionOrdersTest {
 
         /** The route as the loop runs it, an AI driving the companion or not. */
         Escalate route(boolean driven) {
-            return (decision, raised) -> EscalationRoute.carryOut("Ranger", Escalation.whoIsAsked(decision, raised, driven), told::add,
-                    toTheAi::add);
+            return (decision, raised) -> EscalationRoute.carryOut(new Voice("Ranger", told),
+                    Escalation.whoIsAsked(decision, raised, driven), toTheAi::add);
         }
     }
 

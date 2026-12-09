@@ -30,7 +30,7 @@ import org.bukkit.potion.PotionEffectType;
  * <p>Its body is put only on ground it can stand on ({@link Arrival}). Until there is some beside its owner,
  * a new companion has no body at all, and commands to it are answered with the wait.
  */
-final class DemoCompanion {
+final class DemoCompanion implements CompanionVoice {
     /** The name they were given when they were made, which every line that names them carries. */
     private final String name;
     /** Every part of the companion tells its owner through this, so an order can give the lines it caused. */
@@ -92,7 +92,7 @@ final class DemoCompanion {
         this.presence = new BodyPresence(name, this.owner, hunger, this::say, appearance, new BodyChangesHere());
         this.noWay = new NoWayNotice(name, this.owner, this::say);
         this.stance = new Stance(this.owner);
-        this.work = new Workload(name, this.owner, this::say, this::escalated, table, presence::worker);
+        this.work = new Workload(new TriageLines(name), this.owner, this::say, this::escalated, table, presence::worker);
         this.fullPack = new FullPackNotice(name, this.owner, InstantSource.system());
         pack.giveIronKit();
         pack.giveRations();
@@ -114,7 +114,8 @@ final class DemoCompanion {
     }
 
     /** The name they were given when they were made. */
-    String name() {
+    @Override
+    public String name() {
         return name;
     }
 
@@ -209,7 +210,8 @@ final class DemoCompanion {
     }
 
     /** A chat line for its owner that no part of it says on its own: an order's line, or the loop's. */
-    void tellOwner(String line) {
+    @Override
+    public void tellOwner(String line) {
         owner.tell(line);
     }
 

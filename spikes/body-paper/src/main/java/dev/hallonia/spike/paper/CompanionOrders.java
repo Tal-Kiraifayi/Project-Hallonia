@@ -49,13 +49,13 @@ final class CompanionOrders {
             }
 
             @Override
-            void unloaded(String name, Consumer<String> owner) {
-                owner.accept(BodyPresence.tooFarAwayLine(name));
+            void unloaded(CompanionVoice voice) {
+                voice.tellOwner(BodyPresence.tooFarAwayLine(voice.name()));
             }
 
             @Override
-            void notArrived(String name, Consumer<String> owner) {
-                owner.accept(Arrival.waitingLine(name));
+            void notArrived(CompanionVoice voice) {
+                voice.tellOwner(Arrival.waitingLine(voice.name()));
             }
 
             /**
@@ -74,11 +74,11 @@ final class CompanionOrders {
             }
 
             @Override
-            void unloaded(String name, Consumer<String> owner) {
+            void unloaded(CompanionVoice voice) {
             }
 
             @Override
-            void notArrived(String name, Consumer<String> owner) {
+            void notArrived(CompanionVoice voice) {
             }
 
             /** The AI's own word stays {@code refused_unknown_word} and raises nothing. */
@@ -94,10 +94,10 @@ final class CompanionOrders {
          * Typed, the owner hears the typed command's line for a companion who is away: {@code tooFarAway}, with the name
          * of the companion in hand.
          */
-        abstract void unloaded(String name, Consumer<String> owner);
+        abstract void unloaded(CompanionVoice voice);
 
         /** Typed, the owner hears the waiting line, with the name of the companion in hand. */
-        abstract void notArrived(String name, Consumer<String> owner);
+        abstract void notArrived(CompanionVoice voice);
 
         /** The triage table did not weigh the word. */
         abstract void cannotWeigh(OrderWord word, Escalate escalate);
@@ -127,11 +127,11 @@ final class CompanionOrders {
         }
         Presence presence = companion.presence();
         if (presence == Presence.AWAY) {
-            whenRefused.unloaded(companion.name(), companion::tellOwner);
+            whenRefused.unloaded(companion);
             return outcomeOnly(Outcome.REFUSED_UNLOADED);
         }
         if (presence == Presence.NOT_ARRIVED) {
-            whenRefused.notArrived(companion.name(), companion::tellOwner);
+            whenRefused.notArrived(companion);
             return outcomeOnly(Outcome.REFUSED_NOT_ARRIVED);
         }
         Optional<WorkOutcome> done = switch (word) {

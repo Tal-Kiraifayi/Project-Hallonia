@@ -16,8 +16,16 @@ class EscalationRouteTest {
     private final List<String> told = new ArrayList<>();
     private final List<EventDetail> toTheAi = new ArrayList<>();
 
+    /** The companion as the route sees them: their name, and every line told to their owner, in the order told. */
+    private record Voice(String name, List<String> told) implements CompanionVoice {
+        @Override
+        public void tellOwner(String line) {
+            told.add(line);
+        }
+    }
+
     private void carryOut(Asked asked) {
-        EscalationRoute.carryOut("Ranger", asked, told::add, toTheAi::add);
+        EscalationRoute.carryOut(new Voice("Ranger", told), asked, toTheAi::add);
     }
 
     @Test
@@ -38,7 +46,7 @@ class EscalationRouteTest {
     /** The line names the companion by the name the route is given, whatever it is. */
     @Test
     void theOwnerHearsTheCannotWeighLineWithTheNameGiven() {
-        EscalationRoute.carryOut("Wren", new Asked.TheOwner("craft"), told::add, toTheAi::add);
+        EscalationRoute.carryOut(new Voice("Wren", told), new Asked.TheOwner("craft"), toTheAi::add);
         assertEquals(List.of("Wren does not know how urgent or important \"craft\" is against their other work, so they have"
                 + " done nothing about it."), told);
     }
