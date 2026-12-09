@@ -99,7 +99,7 @@ Story S0.2.5 of the [Epic 0 design](epic-0-proof-of-direction.md), "The decision
 
 ### The allowance used (criterion 3): the method
 
-Status: **Proposed**, unfinished. No reading is taken in this story; the readings are S0.2.7's. The method's last three steps wait on the three points marked to be read in the app.
+Status: **Proposed**, unfinished. No reading is taken in this story; the readings are S0.2.7's. The method's last three steps wait on the three points marked to be read in the app, which the owner reads at the hour's first reading (S0.2.7). Until then the method and the smallest step stand on the vendor's page, not on the app.
 
 What is known:
 
@@ -108,23 +108,23 @@ What is known:
 | A run's own cost | Each evaluation run above was measured by the app's own figure for that one run, `total_cost_usd` in a headless run's output, in US dollars, shown here to three places. A headless run is one session, so that figure belongs to the run alone, whatever else ran at the time | Repository (this page, "Scores") |
 | The loop's pace | About 140 to 160 tool calls in an hour of play, and a sub-agent capped at 300 turns, so one start lasts about two hours | Repository ([`ai/claude-code/README.md`](../ai/claude-code/README.md), "How long one start lasts") |
 | A display for one session | In the command-line app, `/usage` shows a Session block: the current session's token usage by model (input, output, cache read, cache write) and an estimated cost the app works out locally from the token counts at list price. It starts again at 0 when `/clear` starts a new session. The status line's cost field holds the same total. The page's example shows token counts in thousands with one decimal (`1.2k`) and the cost in cents (`$0.55`) | Vendor |
-| A display for the account | On a Pro, Max, Ultra, Team or Enterprise plan, the same screen also shows plan usage bars and a breakdown of recent use, over the last 24 hours or 7 days, by skill, sub-agent, plugin and tool server, as shares of the total. That breakdown is worked out from the session history on this machine only. On Team and Enterprise plans the allowance resets on a rolling five-hour window and a weekly window, and is shared with Claude chat and Cowork | Vendor |
+| A display for the account | On a Pro, Max, Ultra, Team or Enterprise plan, the same screen also shows plan usage bars and a breakdown of recent use, over the last 24 hours or 7 days, by skill, sub-agent, plugin and tool server, as shares of the total. The page says the breakdown's figures are worked out from the session history on this machine, so use from other devices or claude.ai is not in them. It does not say how the bars are worked out, nor whether they are for the whole account. On Team and Enterprise plans the allowance resets on a rolling five-hour window and a weekly window, and is shared with Claude chat and Cowork | Vendor |
 | Subscription and the cost figure | For a Pro, Max or Ultra subscriber the Session block's cost figure "isn't relevant for billing purposes": the use counts against the plan's bars, not dollars | Vendor |
 | What the cache line covers | The Session block's prompt cache line covers the main conversation only, not sub-agents. Whether the Session block's token counts include the loop's sub-agent is not said on the page | Vendor |
 
-To be read in the app, by the owner or someone at the owner's screen, before the method can be used:
+To be read in the app by the owner, at the hour's first reading (S0.2.7), before the method can be used. No one has looked at the display yet; the owner's answers so far are quoted with each point.
 
-1. **Per session or per account.** Which display the owner's app shows today, the one the hour will run in (the command-line app's `/usage`, the desktop app, or both), and whether its figure is for one session or for the whole account.
-2. **Its smallest step.** The smallest change the display shows: for a token count (100 tokens, if it shows `1.2k` as the vendor's example does), for a cost (one cent), or for a plan bar (one per cent, or what it shows).
-3. **Where it is read.** The command or the screen, and whether the loop's sub-agent's tokens are in it.
+1. **Per session or per account.** Which display the owner's app shows today, the one the hour will run in (the command-line app's `/usage`, the desktop app, or both), and whether its figure is for one session or for the whole account. Asked of the owner on 2026-12-09; not yet answered.
+2. **Its smallest step.** The smallest change the display shows: for a token count, for a cost, or for a plan bar. The owner: "Cannot tell / later" (2026-12-09). From the vendor page's examples (`1.2k`, `$0.55`, shares as `25%`), **vendor, not seen in the app**: 100 tokens for a count shown as `1.2k`, one cent for a cost, one per cent for a share.
+3. **Where it is read.** The command or the screen, and whether the loop's sub-agent's tokens are in it. The owner, on where the desktop app shows usage: "Cannot tell / later" (2026-12-09); on whether the loop's sub-agent's tokens are in it: "Cannot tell / later (Recommended)" (2026-12-09). The vendor's page says nothing of the desktop app, and does not say whether the Session block's totals include sub-agents.
 
 The method, once those are settled:
 
 1. **Before the run.** In the session that will run the loop, started fresh (`/clear`, or a new session), read the display and write down every figure it shows, with the time.
 2. **After the run.** In the same session, before anything else is asked of it, read the same display again, with the time.
-3. **The run's use.** The difference between the two readings, in the display's own unit, rounded to its smallest step. A reading for one session belongs to that run alone, as the evaluation runs' `total_cost_usd` did, even with other sessions running at the same time.
+3. **The run's use.** The difference between the two readings, in the display's own unit, rounded to its smallest step. A Session block's reading belongs to the run alone only if the hour's first reading shows that the loop's sub-agent's tokens are in it; the vendor's page does not say. If they are not in it, or it cannot be told, the Session block does not measure the loop.
 4. **Tokens per completed goal (#21).** The run's tokens divided by the run's completed goals: a `gather` that reached its count (contract N12), counted from the run's decision log by `decision_log_measures.py`. With no completed goal in the run, it is recorded as not measurable, with that reason.
-5. **When it cannot be told apart.** Where the only display is for the whole account and other sessions were running during the run (other sessions on the same account can run at the same time), tokens per completed goal is recorded as **not measurable** for that run, with that reason. No figure is worked out from a reading that cannot be told apart from other sessions' use.
+5. **When it cannot be told apart.** Tokens per completed goal is recorded as **not measurable** for a run, with the reason, when the only reading that holds the loop's use cannot be told apart from other sessions' use (other sessions on the same account can run at the same time), or when it cannot be told whether the reading holds the loop's sub-agent's use at all. No figure is worked out from such a reading. On the vendor's page alone, the loop's use is not shown as separable from the owner's other sessions.
 
 ### Paper internals used (criterion 5)
 
