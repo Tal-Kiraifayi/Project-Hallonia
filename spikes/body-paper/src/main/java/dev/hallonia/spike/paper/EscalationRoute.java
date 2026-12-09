@@ -35,10 +35,18 @@ final class EscalationRoute {
     static void carryOut(CompanionVoice companion, Asked asked, Consumer<EventDetail> toTheAi) {
         switch (asked) {
             case Asked.TheAi theAi -> toTheAi.accept(theAi.event());
-            case Asked.TheOwner theOwner ->
-                    companion.tellOwner(new TriageLines(companion.name()).cannotWeigh(theOwner.orderWord()));
+            case Asked.TheOwner theOwner -> askOwner(companion, theOwner);
             case Asked.Nobody nobody -> {
             }
         }
+    }
+
+    /**
+     * The one place row 14 asks the owner: the line an order the triage table cannot weigh has always had, from the
+     * companion's name and the order word. The route above, and the loop for a {@code no_row_matches} that found no AI
+     * after all (loop contract, N7 and section 6), both come here.
+     */
+    static void askOwner(CompanionVoice companion, Asked.TheOwner asked) {
+        companion.tellOwner(new TriageLines(companion.name()).cannotWeigh(asked.orderWord()));
     }
 }

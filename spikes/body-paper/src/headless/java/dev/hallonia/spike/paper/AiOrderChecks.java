@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.RequestList;
+import dev.hallonia.spike.core.loop.Escalation;
 import dev.hallonia.spike.core.loop.EventDetail;
 import dev.hallonia.spike.core.loop.PersonText;
 import java.lang.reflect.Proxy;
@@ -1264,7 +1265,8 @@ final class AiOrderChecks {
             expectEqual(Stance.Order.HOLD, onMain(() -> owner.companion().order()), "order after NO_CHANGE");
             from = heardCount(owner);
             expectEqual(answer("refused_second_order", List.of(), List.of(), version), order(id, "NO_CHANGE"), "a second NO_CHANGE");
-            onMain(() -> own.loop().loop().raise(owner.key(), new EventDetail.NoRowMatches("check_made")));
+            onMain(() -> own.loop().loop().raise(owner.key(),
+                    new EventDetail.NoRowMatches("check_made", new Escalation.Asked.Nobody())));
             Map<String, Object> notARequest = nextEvent();
             expectEqual(answer("no_change", List.of(), List.of(), version),
                     order((String) notARequest.get("event_id"), "no_change"), "NO_CHANGE to " + notARequest.get("kind"));

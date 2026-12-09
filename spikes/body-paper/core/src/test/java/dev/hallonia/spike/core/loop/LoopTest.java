@@ -159,7 +159,7 @@ class LoopTest {
     void whenTheCompanionEndsItsQueuedEventsAreDropped() {
         companionHere(KEY);
         request(KEY, "one");
-        loop.raise(KEY, new EventDetail.NoRowMatches("unknown_word"));
+        loop.raise(KEY, new EventDetail.NoRowMatches("unknown_word", new Escalation.Asked.Nobody()));
         assertEquals(2, loop.companionEnded(KEY).size());
         loop.companionMade(KEY);
         assertEquals(List.of(), loop.queued(KEY));
@@ -214,7 +214,7 @@ class LoopTest {
     void anOrderTheOwnerTypedRaisesTheVersionDropsARequestAndRefreshesANoRowMatches() {
         companionHere(KEY);
         request(KEY, "superseded by a typed order");
-        loop.raise(KEY, new EventDetail.NoRowMatches("unknown_word"));
+        loop.raise(KEY, new EventDetail.NoRowMatches("unknown_word", new Escalation.Asked.Nobody()));
         List<QueuedEvent> dropped = loop.typedOrderRaisedVersion(KEY);
         assertEquals(List.of(EventKind.REQUEST), dropped.stream().map(QueuedEvent::kind).toList());
         Map<String, Object> event = eventIn(loop.waitForEvent());
@@ -265,7 +265,7 @@ class LoopTest {
         game.unansweredTries.set(1);
         game.whileTheNextHandOffWaits.set(() -> {
             longWait.typedOrderRaisedVersion(KEY);
-            longWait.raise(KEY, new EventDetail.NoRowMatches("unknown_word"));
+            longWait.raise(KEY, new EventDetail.NoRowMatches("unknown_word", new Escalation.Asked.Nobody()));
         });
         Map<String, Object> event = eventIn(longWait.waitForEvent());
         assertEquals("no_row_matches", event.get("kind"));
@@ -278,7 +278,7 @@ class LoopTest {
         game.candidates.add(KEY);
         longWait.companionMade(KEY);
         longWait.raise(KEY, new EventDetail.Request(PersonText.byOwner("dropped while it is refreshed")));
-        longWait.raise(KEY, new EventDetail.NoRowMatches("unknown_word"));
+        longWait.raise(KEY, new EventDetail.NoRowMatches("unknown_word", new Escalation.Asked.Nobody()));
         longWait.aiOrderRaisedVersion(KEY);
         game.unansweredTries.set(1);
         game.whileTheNextHandOffWaits.set(() -> longWait.typedOrderRaisedVersion(KEY));

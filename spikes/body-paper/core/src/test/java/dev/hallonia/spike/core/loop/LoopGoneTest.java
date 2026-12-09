@@ -65,7 +65,7 @@ class LoopGoneTest {
                 "they have the logs", "They picked up 8 logs."));
         loop.raise(KEY, new EventDetail.Timer());
         loop.raise(KEY, new EventDetail.NoRowMatches("new_order", new Escalation.Asked.TheOwner("craft")));
-        loop.raise(KEY, new EventDetail.NoRowMatches("made_for_the_test"));
+        loop.raise(KEY, new EventDetail.NoRowMatches("made_for_the_test", new Escalation.Asked.Nobody()));
     }
 
     // ---- gone by stop ----
@@ -280,6 +280,33 @@ class LoopGoneTest {
         assertEquals(queuedIds.subList(0, 3), went.getFirst().dropped().stream().map(QueuedEvent::id).toList());
         assertEquals(List.of(new Escalation.Asked.TheOwner("craft")), game.askedOwner);
         assertEquals(List.of(GONE_LINE), game.told);
+    }
+
+    /** The gone line first, then the kept no-row-matches, as the owner meets them in chat. */
+    @Test
+    void n7TheGoneLineComesBeforeTheKeptNoRowMatches() {
+        companionHere();
+        waitCallAt(T0);
+        queueOneOfEachKind();
+        loop.stop();
+        loop.askWhetherGone(T0.plusSeconds(1));
+        assertEquals(List.of(GONE_LINE, new Escalation.Asked.TheOwner("craft")), game.toldAndAsked);
+    }
+
+    /**
+     * Contract, section 6: row 14 is escalated, never dropped. A no-row-matches the game made for the AI, which went as
+     * it was made (stop on the listener's thread between the route's question and the queue), goes where row 14 sends
+     * it with no AI. Staged by stopping as the event's snapshot is taken.
+     */
+    @Test
+    void aNoRowMatchesMadeForTheAiAsTheAiGoesGoesToTheOwnerInstead() {
+        companionHere();
+        waitCallAt(T0);
+        game.beforeEachSnapshot = loop::stop;
+        loop.raiseIfDriven(KEY, new EventDetail.NoRowMatches("new_order", new Escalation.Asked.TheOwner("craft")));
+        game.beforeEachSnapshot = null;
+        assertEquals(List.of(), loop.queued(KEY));
+        assertEquals(List.of(new Escalation.Asked.TheOwner("craft")), game.askedOwner);
     }
 
     @Test
