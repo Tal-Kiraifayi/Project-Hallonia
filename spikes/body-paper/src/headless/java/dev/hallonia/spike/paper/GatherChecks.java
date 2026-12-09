@@ -286,6 +286,21 @@ final class GatherChecks {
             arena.block(dx + 1, logs + 1, dz, Material.SPRUCE_LOG);
         }
 
+        /** The top leaf of a tree from {@link #plantTree}, found from the foot of its trunk. */
+        static Block topLeaf(Block foot, int logs) {
+            return foot.getRelative(0, logs, 0);
+        }
+
+        /**
+         * True while the top leaf of a tree from {@link #plantTree} still stands. A check whose verdict a leaf's
+         * drop could change asks it with the verdict, so that a scene whose leaf decayed, and could have dropped a
+         * sapling, a stick or an apple (LeavesBlock and the oak leaves' loot table, the game's 26.1.2 source), fails
+         * and says so.
+         */
+        static boolean topLeafStands(Block foot, int logs) {
+            return topLeaf(foot, logs).getType() == Material.OAK_LEAVES;
+        }
+
         /** A leaf block beside a log. A grown one is set to "one block from a log", as the game would have it. */
         static void placeLeaf(Block block, boolean placedByAPlayer) {
             Leaves leaf = (Leaves) Material.OAK_LEAVES.createBlockData();
@@ -391,7 +406,22 @@ final class GatherChecks {
                 brokeAt.add(tick);
                 handAtBreak.add(inHand());
             }
+            if (!withAxe && now == 0 && standing > 0) {
+                decayTopLeaf(arena);
+            }
             standing = now;
+        }
+
+        /**
+         * On the tick the top log breaks, the check itself does what the game's random tick may do to the leaf left
+         * with no log beside it: the leaf goes and drops a sapling at its middle (LeavesBlock#randomTick and
+         * Block#popResource, the game's 26.1.2 source), here every time and with the drop chosen, not by the dice.
+         * The sapling is put down by command and falls to the stump, where the companion fetches what fell.
+         */
+        private void decayTopLeaf(Arena arena) {
+            Block leaf = topLeaf(foot, LOGS);
+            leaf.setType(Material.AIR, false);
+            lay(arena, leaf.getLocation().add(0.5, 0.5, 0.5), new ItemStack(Material.OAK_SAPLING));
         }
 
         @Override
@@ -412,12 +442,13 @@ final class GatherChecks {
             boolean replanted = foot.getType() == Material.OAK_SAPLING && inPack(Material.OAK_SAPLING) == 0;
             String detail = Checks.fmt("logs broke at ticks %s: %s ticks of hitting each (rule: %d), %s ticks from one log to the next; "
                             + "in hand at each break: %s; axe wear %d; %d logs in the pack; foot of the trunk is now %s, %d saplings left; "
-                            + "leaves broken: %d; in hand at the end: %s; owner told: %s; log: %s",
+                            + "leaves broken: %d; top leaf now %s; in hand at the end: %s; owner told: %s; log: %s",
                     brokeAt, reportedTicks, ruleTicks, gaps, handAtBreak, wear, inPack(Material.OAK_LOG), foot.getType(),
-                    inPack(Material.OAK_SAPLING), timesSaid("broke oak_leaves"), inHand(), owner.told(), log());
+                    inPack(Material.OAK_SAPLING), timesSaid("broke oak_leaves"), topLeaf(foot, LOGS).getType(),
+                    inHand(), owner.told(), log());
             return verdict(timed && held && wear == (withAxe ? LOGS : 0) && inPack(Material.OAK_LOG) == LOGS && replanted
                     && timesSaid("broke oak_leaves") == 0 && inHand() == Material.IRON_SWORD
-                    && stoppedFor(GatherWood.Stop.COUNT_REACHED, LOGS), detail);
+                    && stoppedFor(GatherWood.Stop.COUNT_REACHED, LOGS) && topLeafStands(foot, LOGS), detail);
         }
 
         private int axeWear() {
@@ -504,12 +535,12 @@ final class GatherChecks {
         @Override
         Outcome judge(Arena arena) {
             String detail = Checks.fmt("foot of the trunk is now %s; in the pack: %d saplings, %d logs; leaves broken: %d; "
-                            + "items still lying by the tree: %d; log: %s",
+                            + "items still lying by the tree: %d; top leaf now %s; log: %s",
                     foot.getType(), inPack(Material.OAK_SAPLING), inPack(Material.OAK_LOG), timesSaid("broke oak_leaves"),
-                    itemsLyingNear(foot), log());
+                    itemsLyingNear(foot), topLeaf(foot, LOGS).getType(), log());
             return verdict(foot.getType() == Material.OAK_SAPLING && inPack(Material.OAK_SAPLING) == 2
                     && inPack(Material.OAK_LOG) == LOGS && timesSaid("broke oak_leaves") == 0 && itemsLyingNear(foot) == 0
-                    && timesSaid("replanted oak_sapling") == 1, detail);
+                    && timesSaid("replanted oak_sapling") == 1 && topLeafStands(foot, LOGS), detail);
         }
     }
 
@@ -1358,11 +1389,13 @@ final class GatherChecks {
             int started = timesSaid("eating");
             int eaten = timesSaid("ate ");
             String detail = Checks.fmt("meals started: %d, eaten: %d; food stayed in its hand through each: %b; logs cut while eating: %d; "
-                            + "health %.1f; %d logs in the pack, %d of 4 still standing; in hand at the end: %s; log: %s",
+                            + "health %.1f; %d logs in the pack, %d of 4 still standing; in hand at the end: %s;"
+                            + " top leaf now %s; log: %s",
                     started, eaten, foodStayedInHand, logsCutWhileEating, body().getHealth(), inPack(Material.OAK_LOG),
-                    logsStanding(foot, LOGS), inHand(), log());
+                    logsStanding(foot, LOGS), inHand(), topLeaf(foot, LOGS).getType(), log());
             return verdict(started >= 1 && eaten == started && foodStayedInHand && logsCutWhileEating == 0
-                    && inPack(Material.OAK_LOG) == LOGS && logsStanding(foot, LOGS) == 0 && inHand() == Material.IRON_SWORD, detail);
+                    && inPack(Material.OAK_LOG) == LOGS && logsStanding(foot, LOGS) == 0
+                    && inHand() == Material.IRON_SWORD && topLeafStands(foot, LOGS), detail);
         }
     }
 
@@ -1658,13 +1691,14 @@ final class GatherChecks {
         @Override
         Outcome judge(Arena arena) {
             String detail = Checks.fmt("%d logs in the pack, %d left lying; sticks in the pack: %d, still lying: %d; "
-                            + "said it left the stick: %d time(s); log: %s",
+                            + "said it left the stick: %d time(s); top leaf now %s; log: %s",
                     inPack(Material.OAK_LOG), lyingInArena(arena, Material.OAK_LOG), inPack(Material.STICK),
-                    lyingInArena(arena, Material.STICK), timesSaid("left 1 stick it could not get to"), log());
+                    lyingInArena(arena, Material.STICK), timesSaid("left 1 stick it could not get to"),
+                    topLeaf(foot, LOGS).getType(), log());
             return verdict(inPack(Material.OAK_LOG) == LOGS && lyingInArena(arena, Material.OAK_LOG) == 0
                     && inPack(Material.STICK) == 0 && lyingInArena(arena, Material.STICK) == 1
                     && timesSaid("left 1 stick it could not get to") == 1 && timesSaid("left ") == 1
-                    && stoppedFor(GatherWood.Stop.COUNT_REACHED, LOGS), detail);
+                    && stoppedFor(GatherWood.Stop.COUNT_REACHED, LOGS) && topLeafStands(foot, LOGS), detail);
         }
     }
 
@@ -1958,6 +1992,7 @@ final class GatherChecks {
         private static final int LOGS = 2;
         private static final int STRANGERS_LOGS = 3;
         private Item strangers;
+        private Block foot;
 
         @Override
         public String id() {
@@ -1977,7 +2012,7 @@ final class GatherChecks {
 
         @Override
         void scene(Arena arena) {
-            plantTree(arena, TREE_DX, 0, LOGS);
+            foot = plantTree(arena, TREE_DX, 0, LOGS);
             startCompanion(arena, OWNER_DX, 0);
             strangers = lay(arena, arena.at(TREE_DX - 1, 1, 0.0F), new ItemStack(Material.SPRUCE_LOG, STRANGERS_LOGS));
             strangers.setThrower(UUID.randomUUID());
@@ -1989,12 +2024,12 @@ final class GatherChecks {
         @Override
         Outcome judge(Arena arena) {
             String detail = Checks.fmt("the stranger's %d spruce logs: %d still lying, %d in the pack; the owner's stick in the"
-                            + " pack: %d; oak logs in the pack: %d; log: %s", STRANGERS_LOGS,
+                            + " pack: %d; oak logs in the pack: %d; top leaf now %s; log: %s", STRANGERS_LOGS,
                     lyingInArena(arena, Material.SPRUCE_LOG), inPack(Material.SPRUCE_LOG), inPack(Material.STICK),
-                    inPack(Material.OAK_LOG), log());
+                    inPack(Material.OAK_LOG), topLeaf(foot, LOGS).getType(), log());
             return verdict(!strangers.isDead() && lyingInArena(arena, Material.SPRUCE_LOG) == STRANGERS_LOGS
                     && inPack(Material.SPRUCE_LOG) == 0 && inPack(Material.STICK) == 1 && inPack(Material.OAK_LOG) == LOGS
-                    && stoppedFor(GatherWood.Stop.COUNT_REACHED, LOGS), detail);
+                    && stoppedFor(GatherWood.Stop.COUNT_REACHED, LOGS) && topLeafStands(foot, LOGS), detail);
         }
     }
 
