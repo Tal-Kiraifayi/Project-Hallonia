@@ -114,6 +114,7 @@ final class GatherChecks {
         private static final double ARENA_REACH = 24.0;
         private static final int START_AT = 5;
         private static final Pattern BREAK_TICKS = Pattern.compile("in (\\d+) ticks$");
+        private static final Pattern PICKED_UP = Pattern.compile("picked up (\\d+) (\\S+)");
         private Errand errand;
         private int finishedAt = -1;
 
@@ -256,6 +257,22 @@ final class GatherChecks {
                 }
             }
             return ticks;
+        }
+
+        /**
+         * How many of this kind its "picked up N <kind>" lines add up to, each line's count read as a number: the
+         * game merges like drops lying close together into one stack (ItemEntity, the game's 26.1.2 source), and a
+         * stack is picked up in one line, so one drop or several can come in one line of any count.
+         */
+        int pickedUp(String kind) {
+            int picked = 0;
+            for (String line : said) {
+                Matcher matcher = PICKED_UP.matcher(line);
+                if (matcher.matches() && matcher.group(2).equals(kind)) {
+                    picked += Integer.parseInt(matcher.group(1));
+                }
+            }
+            return picked;
         }
 
         static Block blockAt(Arena arena, int dx, int dy, int dz) {
@@ -554,7 +571,6 @@ final class GatherChecks {
         private final List<Material> handAtLeaf = new ArrayList<>();
         private final List<Block> leaves = new ArrayList<>();
         private Block foot;
-        private boolean twoDropped;
 
         @Override
         public String id() {
@@ -600,35 +616,21 @@ final class GatherChecks {
             List<Integer> broken = breakTicks(fresh, "oak_leaves");
             leafTicks.addAll(broken);
             broken.forEach(leaf -> handAtLeaf.add(inHand()));
-            if (!twoDropped && !broken.isEmpty()) {
-                dropTwoSaplings(arena);
-            }
-        }
-
-        /**
-         * On the tick the first leaf breaks, the check itself puts down two saplings in one stack where that leaf
-         * was: two saplings dropped close together lie so once the game has merged them (ItemEntity, the game's
-         * 26.1.2 source). The companion picks them up in one line, "picked up 2 oak_sapling". Put down by command,
-         * not by the dice.
-         */
-        private void dropTwoSaplings(Arena arena) {
-            twoDropped = true;
-            leaves.stream().filter(leaf -> leaf.getType().isAir()).findFirst().ifPresent(leaf ->
-                    lay(arena, leaf.getLocation().add(0.5, 0.5, 0.5), new ItemStack(Material.OAK_SAPLING, 2)));
         }
 
         @Override
         Outcome judge(Arena arena) {
             int leavesLeft = (int) leaves.stream().filter(leaf -> leaf.getType() == Material.OAK_LEAVES).count();
-            boolean pickedSapling = timesSaid("picked up 1 oak_sapling") > 0;
+            int saplingsPickedUp = pickedUp("oak_sapling");
+            boolean pickedSapling = saplingsPickedUp > 0;
             boolean planted = foot.getType() == Material.OAK_SAPLING;
             boolean byHand = handAtLeaf.stream().allMatch(hand -> hand == Material.AIR);
             boolean timed = leafTicks.stream().allMatch(ticks -> ticks == LEAF_TICKS);
             String detail = Checks.fmt("%d of %d leaves broken by the companion, ticks of hitting each: %s, in hand: %s; "
-                            + "leaves left: %d; a sapling dropped and was picked up: %b; planted: %b; %d logs in the pack; "
-                            + "owner told: %s; log: %s",
-                    leafTicks.size(), leaves.size(), leafTicks, handAtLeaf, leavesLeft, pickedSapling, planted,
-                    inPack(Material.OAK_LOG), owner.told(), log());
+                            + "leaves left: %d; a sapling dropped and was picked up: %b (%d picked up); planted: %b;"
+                            + " %d logs in the pack; owner told: %s; log: %s",
+                    leafTicks.size(), leaves.size(), leafTicks, handAtLeaf, leavesLeft, pickedSapling, saplingsPickedUp,
+                    planted, inPack(Material.OAK_LOG), owner.told(), log());
             boolean waitedAndSaidSo = timesSaid("waiting up to 60 seconds for oak_sapling to fall") == 1
                     && lastTold().endsWith(" They could not replant the oak at " + place(foot) + ": no sapling fell.");
             return verdict(!leafTicks.isEmpty() && timed && byHand && planted == pickedSapling
