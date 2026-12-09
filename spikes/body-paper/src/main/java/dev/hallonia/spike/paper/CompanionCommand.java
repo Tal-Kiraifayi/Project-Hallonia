@@ -3,11 +3,14 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.DeathLines;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.loop.OrderWord;
+import dev.hallonia.spike.core.loop.Outcome;
 import dev.hallonia.spike.core.loop.OwnerLine;
+import dev.hallonia.spike.core.loop.TypedOrder;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Stream;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Difficulty;
@@ -102,7 +105,8 @@ final class CompanionCommand implements TabExecutor {
         }
         if (word.equals("come")) {
             // Before the wait below: with its body unloaded far off, come is how its owner fetches it.
-            noteTypedOrder(player, word, companion.comeToOwner());
+            noteTypedOrder(player,
+                    companion.comeToOwner() ? Optional.of(TypedOrder.of(word, Outcome.DONE)) : Optional.empty());
             return true;
         }
         if (word.equals("ask")) {
@@ -121,22 +125,23 @@ final class CompanionCommand implements TabExecutor {
             player.sendMessage(Component.text(Arrival.waitingLine(companion.name())));
             return true;
         }
-        boolean carriedOut = switch (word) {
+        Optional<TypedOrder> takenOn = switch (word) {
             case "follow" -> typedOrder(companion, OrderWord.FOLLOW);
             case "hold" -> typedOrder(companion, OrderWord.HOLD);
             case "resume" -> typedOrder(companion, OrderWord.RESUME);
             default -> runOther(player, companion, word, args);
         };
-        noteTypedOrder(player, word, carriedOut);
+        noteTypedOrder(player, takenOn);
         return true;
     }
 
     /**
-     * Through the one entry point the AI's order reaches too (loop contract, section 3). True if taken on, by the same
-     * outcomes as the AI's order ({@link dev.hallonia.spike.core.loop.Outcome#raisesTheVersion}).
+     * Through the one entry point the AI's order reaches too (loop contract, section 3). The order as taken on, by the
+     * same outcomes as the AI's order ({@link Outcome#raisesTheVersion}); empty if it came to nothing.
      */
-    private static boolean typedOrder(DemoCompanion companion, OrderWord word) {
-        return CompanionOrders.apply(companion, word, Map.of(), CompanionOrders.WhenRefused.TYPED).outcome().raisesTheVersion();
+    private static Optional<TypedOrder> typedOrder(DemoCompanion companion, OrderWord word) {
+        Outcome outcome = CompanionOrders.apply(companion, word, Map.of(), CompanionOrders.WhenRefused.TYPED).outcome();
+        return outcome.raisesTheVersion() ? Optional.of(TypedOrder.of(word.wire(), outcome)) : Optional.empty();
     }
 
     /**
@@ -144,8 +149,8 @@ final class CompanionCommand implements TabExecutor {
      * each (contract, section 6; Proposed); so it drops a queued request (N11) only then. The request screen's orders go by
      * the same rule ({@link LoopCompanions#ownerOrdered}).
      */
-    private void noteTypedOrder(Player player, String word, boolean takenOn) {
-        loop.ownerOrdered(player.getUniqueId(), word, takenOn);
+    private void noteTypedOrder(Player player, Optional<TypedOrder> takenOn) {
+        loop.ownerOrdered(player.getUniqueId(), takenOn);
     }
 
     /**
@@ -175,8 +180,11 @@ final class CompanionCommand implements TabExecutor {
         return "/companion " + ASK_USAGE;
     }
 
-    /** Every other word. True if taken on; it matters only for a word that raises the version. */
-    private boolean runOther(Player player, DemoCompanion companion, String word, String[] args) {
+    /**
+     * Every other word. The order as taken on, for a word that gives one; empty for a word that gives none, or one that
+     * came to nothing. {@code drop}, which the contract's section 3 gives no outcome, is {@code done} when taken on.
+     */
+    private Optional<TypedOrder> runOther(Player player, DemoCompanion companion, String word, String[] args) {
         String argument = args.length > 1 ? args[1] : "";
         switch (word) {
             case "swing" -> companion.swing();
@@ -191,7 +199,7 @@ final class CompanionCommand implements TabExecutor {
             case "trade" -> requests.open(player, companion);
             case "backlog" -> companion.workload().tellBacklog();
             case "drop" -> {
-                return companion.workload().drop();
+                return companion.workload().drop() ? Optional.of(TypedOrder.of(word, Outcome.DONE)) : Optional.empty();
             }
             case "mob" -> {
                 // It switches the world off peaceful, for everyone on the server, so it takes an operator.
@@ -205,7 +213,7 @@ final class CompanionCommand implements TabExecutor {
                 return runBehaviourCommand(player, companion, args);
             }
         }
-        return true;
+        return Optional.empty();
     }
 
     /**
@@ -221,11 +229,11 @@ final class CompanionCommand implements TabExecutor {
         player.sendMessage(Component.text(freshReply(fresh.name())));
     }
 
-    private static boolean runBehaviourCommand(Player player, DemoCompanion companion, String[] args) {
+    private static Optional<TypedOrder> runBehaviourCommand(Player player, DemoCompanion companion, String[] args) {
         Subcommand subcommand = BEHAVIOUR_COMMANDS.get(args[0].toLowerCase(Locale.ROOT));
         if (subcommand == null) {
             player.sendMessage(Component.text(HELP));
-            return false;
+            return Optional.empty();
         }
         return subcommand.run(player, companion, List.of(args).subList(1, args.length));
     }

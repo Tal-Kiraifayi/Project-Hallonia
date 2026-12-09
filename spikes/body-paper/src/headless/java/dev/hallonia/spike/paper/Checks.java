@@ -48,6 +48,7 @@ final class Checks {
         checks.addAll(GameAsksChecks.all());
         checks.addAll(CompanionNameChecks.all());
         checks.addAll(AiGoneChecks.all());
+        checks.addAll(DecisionLogChecks.all());
         return checks;
     }
 

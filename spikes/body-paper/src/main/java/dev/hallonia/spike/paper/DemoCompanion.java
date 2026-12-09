@@ -4,8 +4,10 @@ import dev.hallonia.spike.core.CompanionEvents;
 import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.JoinRule;
 import dev.hallonia.spike.core.Presence;
+import dev.hallonia.spike.core.Triage;
 import dev.hallonia.spike.core.loop.Effect;
 import dev.hallonia.spike.core.loop.Escalation;
+import dev.hallonia.spike.core.loop.TypedOrder;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
 import java.time.InstantSource;
 import java.util.List;
@@ -97,7 +99,7 @@ final class DemoCompanion implements CompanionVoice {
         this.presence = new BodyPresence(name, this.owner, hunger, this::say, appearance, new BodyChangesHere());
         this.noWay = new NoWayNotice(name, this.owner, this::say);
         this.stance = new Stance(this.owner);
-        this.work = new Workload(new TriageLines(name), this.owner, this::say, this::escalated, table,
+        this.work = new Workload(new TriageLines(name), this.owner, this::say, this::escalated, tableAnswers(), table,
                 presence::worker);
         this.fullPack = new FullPackNotice(name, this.owner, InstantSource.system());
         pack.giveIronKit();
@@ -174,13 +176,22 @@ final class DemoCompanion implements CompanionVoice {
      * it did not take the errand on; its owner has been told why.
      */
     boolean start(Errand newErrand) {
+        return take(newErrand).isPresent();
+    }
+
+    /**
+     * As {@link #start}, giving the order as it was taken on, with its word, its arguments and its outcome, for the
+     * decision log's {@code order_typed} line (loop contract, section 5); empty if it did not take the errand on.
+     */
+    Optional<TypedOrder> take(Errand newErrand) {
         Optional<WorkOutcome> weighed = work.schedule(newErrand);
         if (weighed.isEmpty()) {
             // The fallback for an order the tables cannot weigh: this entry point hands it on as E-06 row 14, since the
             // triage table's answer is not an events-table decision. The route says who is asked, the owner or an AI.
             escalated(CompanionEvents.Decision.NO_ROW, new Escalation.Raised.TypedOrder(newErrand.orderWord()));
         }
-        return weighed.map(WorkOutcome::carriedOut).orElse(false);
+        return weighed.filter(WorkOutcome::carriedOut)
+                .map(taken -> new TypedOrder(newErrand.orderWord(), newErrand.arguments(), taken.outcome()));
     }
 
     /**
@@ -189,6 +200,23 @@ final class DemoCompanion implements CompanionVoice {
      */
     void tellEscalationsTo(LoopCompanions driving) {
         loop = driving;
+    }
+
+    /**
+     * Where their tables' answers go for the decision log: the loop they are driven by, as it is when each is given.
+     */
+    private TableAnswers tableAnswers() {
+        return new TableAnswers() {
+            @Override
+            public void answered(CompanionEvents.Decision answer) {
+                loop.tableAnswered(DemoCompanion.this, answer);
+            }
+
+            @Override
+            public void triaged(Triage.Decision answer) {
+                loop.triaged(DemoCompanion.this, answer);
+            }
+        };
     }
 
     /** What their events table escalated, with the table's answer as it gave it, handed to the one route. */

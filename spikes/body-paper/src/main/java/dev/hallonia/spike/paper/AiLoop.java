@@ -12,6 +12,8 @@ import dev.hallonia.spike.core.loop.ToolEntries;
 import dev.hallonia.spike.paper.transport.GsonJson;
 import dev.hallonia.spike.paper.transport.LoopListener;
 import java.io.IOException;
+import java.nio.file.Path;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -24,6 +26,8 @@ import org.bukkit.scheduler.BukkitTask;
  * The AI loop as the plugin runs it: settings, the core, the Paper side of its interface, and the listener. Started when
  * the plugin is enabled, in demo and check mode alike, and stopped when it is disabled. With {@code ai-loop.enabled}
  * false, or a port that cannot be opened, or no tool list, there is no loop: one line says why, and the game runs on.
+ * With the loop off nothing of the decision log is made or deleted (the Epic 0 design, S0.2.5, criterion 7); with it
+ * started, the log's day files older than {@code ai-loop.log-days} days are deleted (loop contract, section 5).
  *
  * @platform.paper ai-loop-start: Opened in JavaPlugin#onEnable on the main server thread and closed in onDisable, after
  *     the demo's companions have ended. Tested headless (loop_off_opens_no_port, loop_port_taken_server_runs_on).
@@ -39,13 +43,16 @@ final class AiLoop {
     private final PaperLoopGame game;
     private final LoopListener listener;
     private final BukkitTask clock;
+    private final DecisionLogFile logFile;
 
-    private AiLoop(LoopSettings settings, Loop loop, PaperLoopGame game, LoopListener listener, BukkitTask clock) {
+    private AiLoop(LoopSettings settings, Loop loop, PaperLoopGame game, LoopListener listener, BukkitTask clock,
+                   DecisionLogFile logFile) {
         this.settings = settings;
         this.loop = loop;
         this.game = game;
         this.listener = listener;
         this.clock = clock;
+        this.logFile = logFile;
     }
 
     /**
@@ -65,6 +72,15 @@ final class AiLoop {
      * one line says why and the game runs on without it.
      */
     static Started start(JavaPlugin plugin, Configuration settingsFile) {
+        return start(plugin, settingsFile, plugin.getDataFolder().toPath());
+    }
+
+    /**
+     * As {@link #start(JavaPlugin, Configuration)}, with the decision log's folder in {@code dataFolder}: the plugin's
+     * own data folder in play; a folder of a check's own, so the check can see what the start made there and nothing
+     * else.
+     */
+    static Started start(JavaPlugin plugin, Configuration settingsFile, Path dataFolder) {
         Logger log = plugin.getLogger();
         LoopSettings settings = LoopSettingsFile.read(settingsFile, log);
         EndpointStart start = EndpointStart.of(settings);
@@ -73,23 +89,41 @@ final class AiLoop {
             return new Started(Optional.empty());
         }
         try {
-            return new Started(Optional.of(open(plugin, settings, log)));
+            return new Started(Optional.of(open(plugin, settings, log, dataFolder)));
         } catch (IOException | RuntimeException cannotStart) {
             log.warning(LoopLines.notStarted(settings.port(), String.valueOf(cannotStart.getMessage())));
             return new Started(Optional.empty());
         }
     }
 
-    private static AiLoop open(JavaPlugin plugin, LoopSettings settings, Logger log) throws IOException {
-        PaperLoopGame game = new PaperLoopGame(plugin, settings);
+    private static AiLoop open(JavaPlugin plugin, LoopSettings settings, Logger log, Path dataFolder)
+            throws IOException {
+        GsonJson json = new GsonJson();
+        DecisionLogFile logFile = DecisionLogFile.in(dataFolder, json, log::warning);
+        PaperLoopGame game = new PaperLoopGame(plugin, settings, logFile);
         Loop loop = Loop.of(game, settings);
         game.tell(loop);
         List<Tool> tools = Tool.of(loop);
         List<Map<String, Object>> entries = ToolEntries.served(ToolListResource.read(plugin), tools);
-        McpProtocol protocol = new McpProtocol(tools, entries, plugin.getPluginMeta().getVersion(), new GsonJson(), log::warning);
+        McpProtocol protocol = new McpProtocol(tools, entries, plugin.getPluginMeta().getVersion(), json, log::warning,
+                loop::clientConnected);
         LoopListener listener = LoopListener.open(new McpEndpoint(settings.port(), protocol));
         log.info(LoopLines.listening(settings.port()));
-        return new AiLoop(settings, loop, game, listener, startClock(plugin, game, listener));
+        AiLoop started = new AiLoop(settings, loop, game, listener, startClock(plugin, game, listener), logFile);
+        keep(logFile, game, settings, log);
+        return started;
+    }
+
+    /**
+     * Loop contract, section 5: files older than {@code ai-loop.log-days} days are deleted when the loop starts, 0
+     * keeping every file; only the log's own day files are touched, and no folder is made for it.
+     */
+    private static void keep(DecisionLogFile logFile, PaperLoopGame game, LoopSettings settings, Logger log) {
+        List<String> deleted =
+                logFile.deleteOlderThan(game.now().atZone(ZoneOffset.UTC).toLocalDate(), settings.logDays());
+        if (!deleted.isEmpty()) {
+            log.info(LoopLines.decisionLogFilesDeleted(deleted.size(), settings.logDays()));
+        }
     }
 
     /**
@@ -128,5 +162,11 @@ final class AiLoop {
     void stop() {
         clock.cancel();
         listener.close();
+        logFile.close();
+    }
+
+    /** Where the decision log's day files are. Checks read the folder here. */
+    DecisionLogFile logFile() {
+        return logFile;
     }
 }

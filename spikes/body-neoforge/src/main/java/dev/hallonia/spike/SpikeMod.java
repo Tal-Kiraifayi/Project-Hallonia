@@ -36,6 +36,9 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  * @platform.neoforge companion-ask: Not built: /companion ask is Paper only for now (Epic 0 design, S0.2.2). The mod
  *     has no /companion command; one would be a Brigadier command, and ask would take its words as a greedy string
  *     argument.
+ * @platform.neoforge ai-loop-decision-log: Not built: the AI loop runs on Paper only in Epic 0 (decision 6). A mod has
+ *     no plugin data folder; the day files would go in a folder of the mod's own under the server folder, written the
+ *     same way, as the core makes every line.
  * @platform.neoforge ai-loop-orders: Not built: the AI loop runs on Paper only in Epic 0 (decision 6). The mod has no
  *     /companion command and no order entry point; once it has both, the AI's order would reach the one entry point the
  *     typed order reaches, on the server thread the server's executor hands work to.

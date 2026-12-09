@@ -14,8 +14,11 @@ import java.util.Optional;
  * @param arguments every input but {@code event_id}, {@code word} and {@code model}
  * @param model the model the AI says it is, cut at 64 characters; empty if not given as text. It never refuses an
  *     order (contract, section 5, Proposed)
+ * @param givenWord the {@code word} input as the AI sent it, for the decision log's {@code order_received} line
+ *     (section 5); {@code null} if none was sent
  */
-public record GiveOrderCall(String eventId, Optional<OrderWord> word, Map<String, Object> arguments, Optional<String> model) {
+public record GiveOrderCall(String eventId, Optional<OrderWord> word, Map<String, Object> arguments,
+                            Optional<String> model, Object givenWord) {
     public static final String EVENT_ID = "event_id";
     public static final String WORD = "word";
     public static final String MODEL = "model";
@@ -26,6 +29,7 @@ public record GiveOrderCall(String eventId, Optional<OrderWord> word, Map<String
         Object word = arguments.remove(WORD);
         Object model = arguments.remove(MODEL);
         return new GiveOrderCall(eventId instanceof String id ? id : null, OrderWord.of(word), arguments,
-                model instanceof String self ? Optional.of(TextCut.person(self, TextCut.NAME)) : Optional.empty());
+                model instanceof String self ? Optional.of(TextCut.person(self, TextCut.NAME)) : Optional.empty(),
+                word);
     }
 }

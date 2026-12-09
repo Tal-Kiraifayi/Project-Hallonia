@@ -2,9 +2,14 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.loop.Order;
 import dev.hallonia.spike.core.loop.OrderWord;
+import dev.hallonia.spike.core.loop.Outcome;
+import dev.hallonia.spike.core.loop.TypedOrder;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import org.bukkit.entity.Player;
 
 /**
@@ -26,9 +31,22 @@ final class GatherCommand implements Subcommand {
     }
 
     @Override
-    public boolean run(Player player, DemoCompanion companion, List<String> words) {
-        return CompanionOrders.apply(companion, OrderWord.GATHER, arguments(words), CompanionOrders.WhenRefused.TYPED)
-                .outcome().raisesTheVersion();
+    public Optional<TypedOrder> run(Player player, DemoCompanion companion, List<String> words) {
+        Map<String, Object> arguments = arguments(words);
+        Outcome outcome = CompanionOrders.apply(companion, OrderWord.GATHER, arguments,
+                CompanionOrders.WhenRefused.TYPED).outcome();
+        return outcome.raisesTheVersion()
+                ? Order.checked(OrderWord.GATHER, arguments).map(taken -> new TypedOrder(OrderWord.GATHER.wire(),
+                        checkedArguments(taken), outcome))
+                : Optional.empty();
+    }
+
+    /** The order's arguments as the game checked them: the kind's word and the count, the default filled in. */
+    private static Map<String, Object> checkedArguments(Order taken) {
+        Map<String, Object> checked = new LinkedHashMap<>();
+        checked.put(Order.KIND, taken.kind().name().toLowerCase(Locale.ROOT));
+        checked.put(Order.COUNT, taken.count());
+        return checked;
     }
 
     /**

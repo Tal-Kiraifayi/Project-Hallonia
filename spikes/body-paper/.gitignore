@@ -8,3 +8,6 @@ server-town/
 # make-town-server.sh names its result <server folder>-town, whatever the server folder is called.
 *-town/
 run-output.log
+# The AI loop's decision log, in a server's plugin data folder: never committed (loop contract, section 5), whatever the
+# server folder is called. It holds the owner's player ID, positions and request words.
+decision-log/

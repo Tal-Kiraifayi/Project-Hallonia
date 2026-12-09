@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.CompanionEvents;
+import dev.hallonia.spike.core.loop.DecisionLines;
 import dev.hallonia.spike.core.loop.EventDetail;
 import dev.hallonia.spike.core.loop.Loop;
 import dev.hallonia.spike.core.loop.LoopSettings;
@@ -221,9 +222,9 @@ final class LoopChecks {
 
         /** Tells the loop of it as the demo tells of a player's companion; the hold ends it with the loop, then removes it. */
         void registerWith(AiLoop loop, CheckEnd hold) {
-            hold.onEnd(() -> loop.companions().ended(owner.id()));
+            hold.onEnd(() -> loop.companions().ended(owner.id(), DecisionLines.Ended.LEFT));
             hold.onEnd(companion::remove);
-            loop.companions().made(owner.id(), STAND_IN_NAME, companion, owner);
+            loop.companions().made(owner.id(), STAND_IN_NAME, companion, owner, DecisionLines.Made.JOINED);
         }
 
         String key() {

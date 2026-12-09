@@ -6,7 +6,9 @@ import dev.hallonia.spike.core.FuelRule;
 import dev.hallonia.spike.core.Smelting;
 import dev.hallonia.spike.core.Stock;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import org.bukkit.Material;
@@ -92,6 +94,17 @@ final class SmeltErrand implements Errand {
     @Override
     public String orderWord() {
         return "smelt";
+    }
+
+    /** The item's game id and how many are wanted; no count when it smelts all it holds. */
+    @Override
+    public Map<String, Object> arguments() {
+        Map<String, Object> arguments = new LinkedHashMap<>();
+        arguments.put("item", wanted);
+        if (count != ALL) {
+            arguments.put("count", count);
+        }
+        return arguments;
     }
 
     @Override

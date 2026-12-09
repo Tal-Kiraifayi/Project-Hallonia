@@ -25,7 +25,7 @@ class LoopDrivesTest {
     private final Loop loop = new Loop(game, 16, Duration.ofMillis(1), Duration.ofMillis(100));
 
     private void made(String key) {
-        loop.companionMade(key);
+        loop.companionMade(key, DecisionLines.Made.JOINED);
     }
 
     /** What the route does for an ended errand with nothing waiting: asks who, and raises for the AI if it is asked. */

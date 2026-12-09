@@ -31,7 +31,7 @@ class LoopNudgeTest {
 
     private void companionHere() {
         game.candidates.add(KEY);
-        loop.companionMade(KEY);
+        loop.companionMade(KEY, DecisionLines.Made.JOINED);
     }
 
     /** The first wait call attaches the AI (contract, section 4), at the fake's time now. */
@@ -108,12 +108,12 @@ class LoopNudgeTest {
         companionHere();
         attachAt(T0);
         game.candidates.add("owner-b");
-        loop.companionMade("owner-b");
+        loop.companionMade("owner-b", DecisionLines.Made.JOINED);
         Instant ranOut = T0.plus(FIVE_MINUTES);
         assertEquals(Optional.empty(), loop.nudgeDue(ranOut));
         assertEquals(java.util.List.of(), loop.queued(KEY));
         game.candidates.remove("owner-b");
-        loop.companionEnded("owner-b");
+        loop.companionEnded("owner-b", DecisionLines.Ended.LEFT);
         Instant nextSecond = ranOut.plusSeconds(1);
         assertEquals(Optional.of(KEY), loop.nudgeDue(nextSecond));
         game.now = nextSecond;
@@ -130,7 +130,7 @@ class LoopNudgeTest {
     void aTimerDroppedAsItArrivesAtAFullQueueStartsTheIntervalAgainToo() {
         Loop full = new Loop(game, 1, Duration.ofMillis(1), Duration.ofMillis(100), FIVE_MINUTES);
         game.candidates.add(KEY);
-        full.companionMade(KEY);
+        full.companionMade(KEY, DecisionLines.Made.JOINED);
         game.now = T0;
         full.waitForEvent();
         full.raise(KEY, new EventDetail.Request(PersonText.byOwner("hold the door")));
@@ -164,7 +164,7 @@ class LoopNudgeTest {
         companionHere();
         attachAt(T0);
         game.candidates.add("owner-b");
-        loop.companionMade("owner-b");
+        loop.companionMade("owner-b", DecisionLines.Made.JOINED);
         assertEquals(Optional.empty(), loop.nudgeDue(T0.plus(Duration.ofHours(1))));
         game.candidates.clear();
         assertEquals(Optional.empty(), loop.nudgeDue(T0.plus(Duration.ofHours(1))));
@@ -176,7 +176,7 @@ class LoopNudgeTest {
         LoopSettings oneMinute = LoopSettings.read(Map.of("nudge-minutes", 1, "wait-seconds", 5), line -> { });
         Loop fromSettings = Loop.of(game, oneMinute);
         game.candidates.add(KEY);
-        fromSettings.companionMade(KEY);
+        fromSettings.companionMade(KEY, DecisionLines.Made.JOINED);
         fromSettings.raise(KEY, new EventDetail.Request(PersonText.byOwner("hello")));
         game.now = T0;
         fromSettings.waitForEvent();
@@ -212,7 +212,7 @@ class LoopNudgeTest {
     void aNoRowMatchesEscalatedToAFullQueueIsKeptAndDelivered() {
         Loop small = new Loop(game, 1, Duration.ofMillis(1), Duration.ofMillis(100), FIVE_MINUTES);
         game.candidates.add(KEY);
-        small.companionMade(KEY);
+        small.companionMade(KEY, DecisionLines.Made.JOINED);
         small.raise(KEY, new EventDetail.NoRowMatches("owner_far", new Escalation.Asked.Nobody()));
         small.raise(KEY, new EventDetail.NoRowMatches("made_for_the_test", new Escalation.Asked.Nobody()));
         assertEquals("owner_far", eventIn(small.waitForEvent()).get("what"));

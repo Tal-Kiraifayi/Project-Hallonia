@@ -3,9 +3,11 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.HungerRules;
 import dev.hallonia.spike.core.Presence;
+import dev.hallonia.spike.core.loop.TypedOrder;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
@@ -37,9 +39,9 @@ final class HungerCommand implements Subcommand {
     }
 
     @Override
-    public boolean run(Player player, DemoCompanion companion, List<String> words) {
+    public Optional<TypedOrder> run(Player player, DemoCompanion companion, List<String> words) {
         player.sendMessage(Component.text(answer(companion, words)));
-        return true;
+        return Optional.empty();
     }
 
     /** Does what the words ask and returns the line for the player. Kept apart from the player so a check can call it. */

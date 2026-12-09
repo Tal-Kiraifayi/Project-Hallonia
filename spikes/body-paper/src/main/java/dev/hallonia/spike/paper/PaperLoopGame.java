@@ -2,8 +2,11 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.CompanionEvents;
 import dev.hallonia.spike.core.Presence;
+import dev.hallonia.spike.core.Triage;
 import dev.hallonia.spike.core.loop.AskRule;
+import dev.hallonia.spike.core.loop.DecisionLines;
 import dev.hallonia.spike.core.loop.Escalation;
+import dev.hallonia.spike.core.loop.LogLine;
 import dev.hallonia.spike.core.loop.Loop;
 import dev.hallonia.spike.core.loop.LoopGame;
 import dev.hallonia.spike.core.loop.LoopSettings;
@@ -11,6 +14,7 @@ import dev.hallonia.spike.core.loop.OrderResult;
 import dev.hallonia.spike.core.loop.OrderWord;
 import dev.hallonia.spike.core.loop.OwnerLine;
 import dev.hallonia.spike.core.loop.Snapshot;
+import dev.hallonia.spike.core.loop.TypedOrder;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -34,12 +38,14 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
 
     private final Plugin plugin;
     private final LoopSettings settings;
+    private final DecisionLogFile logFile;
     private final Map<String, Known> companions = new ConcurrentHashMap<>();
     private Loop loop;
 
-    PaperLoopGame(Plugin plugin, LoopSettings settings) {
+    PaperLoopGame(Plugin plugin, LoopSettings settings, DecisionLogFile logFile) {
         this.plugin = plugin;
         this.settings = settings;
+        this.logFile = logFile;
     }
 
     /** The loop these notices go to; set once, before the endpoint opens. */
@@ -48,15 +54,15 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
     }
 
     @Override
-    public void made(UUID ownerId, String ownerName, DemoCompanion companion, Owner owner) {
+    public void made(UUID ownerId, String ownerName, DemoCompanion companion, Owner owner, DecisionLines.Made why) {
         companions.put(ownerId.toString(), new Known(ownerName, companion, owner));
-        loop.companionMade(ownerId.toString());
+        loop.companionMade(ownerId.toString(), why);
         companion.tellEscalationsTo(this);
     }
 
     @Override
-    public void ended(UUID ownerId) {
-        loop.companionEnded(ownerId.toString());
+    public void ended(UUID ownerId, DecisionLines.Ended why) {
+        loop.companionEnded(ownerId.toString(), why);
         companions.remove(ownerId.toString());
     }
 
@@ -66,21 +72,34 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
     }
 
     @Override
-    public void typedOrderApplied(UUID ownerId) {
-        loop.typedOrderRaisedVersion(ownerId.toString());
+    public void typedOrderApplied(UUID ownerId, TypedOrder order) {
+        loop.typedOrderRaisedVersion(ownerId.toString(), order);
     }
 
     /**
      * Whether an AI drives the companion is the loop's to say ({@link Loop#drives}): attached, and this the one the calls
      * act on; an AI that has gone (S0.2.4) does not. A companion the loop does not know is routed as with no AI. The
      * event for the AI is queued only if the AI still drives the companion as it is queued
-     * ({@link Loop#raiseIfDriven}).
+     * ({@link Loop#raiseIfDriven}). The owner is asked through the loop, which writes the decision log's line for it
+     * ({@link Loop#askOwner}), or here directly for a companion the loop does not know.
      */
     @Override
     public void escalated(DemoCompanion companion, CompanionEvents.Decision decision, Escalation.Raised raised) {
         Optional<String> key = keyOf(companion);
         EscalationRoute.route(companion, decision, raised, key.isPresent() && loop.drives(key.get()),
-                event -> loop.raiseIfDriven(key.orElseThrow(), event));
+                event -> loop.raiseIfDriven(key.orElseThrow(), event),
+                asked -> key.ifPresentOrElse(known -> loop.askOwner(known, asked),
+                        () -> EscalationRoute.askOwner(companion, asked)));
+    }
+
+    @Override
+    public void tableAnswered(DemoCompanion companion, CompanionEvents.Decision answer) {
+        keyOf(companion).ifPresent(key -> loop.tableAnswered(key, answer));
+    }
+
+    @Override
+    public void triaged(DemoCompanion companion, Triage.Decision answer) {
+        keyOf(companion).ifPresent(key -> loop.triaged(key, answer));
     }
 
     /**
@@ -180,5 +199,13 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
     @Override
     public Instant now() {
         return Instant.now().truncatedTo(ChronoUnit.MILLIS);
+    }
+
+    /**
+     * Each line of the decision log, written to the day's file in the plugin's data folder ({@link DecisionLogFile}).
+     */
+    @Override
+    public void log(LogLine line) {
+        logFile.append(line);
     }
 }
