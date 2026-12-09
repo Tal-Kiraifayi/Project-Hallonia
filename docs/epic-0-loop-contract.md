@@ -196,6 +196,17 @@ The rows that write `table_row` lines are the ones S0.2.3 makes data in `core`: 
 
 **Text written by players in the log.** Only the owner's `words` of a `request`, in its `event_made` line (S0.2.5, criterion 4). No secret is in the log: decision 6 creates none.
 
+**As built (design detail, Proposed).** Story S0.2.5 fixed the log's form where the table above leaves it open:
+
+- **`table_row` lines.** A line's `row` is the row's number as text (`"1"`, `"2"`, `"4"`, `"14"`), so that a row such as 3a could be named. Its `decision` holds, for row 1, the triage table's answer in lower case (`obey_now`, `obey_now_shelving_job`, `start_now`, `start_now_shelving_job`, `finish_unit_then_start`, `ask_owner`); for row 2, `set_job_aside`; for row 4, `start_next`; for row 14 with no AI driving the companion, for an order word the tables cannot weigh, `ask_owner`. Those rows write one line each time they decide. Row 3 writes none: the job is stopped by the gathering errand's own stop for a far owner, which stops it whatever the table answers, so a line would claim a decision the table did not make. Rows 5 and 5a write none: they are carried out on the idle ticks that follow an errand's end, which measure again where the owner and the waiting jobs are, so what the companion does can differ from the answer the table gave. Row 3a, asked on every tick the owner is far, writes none. Rows 6, 13 and 14 with an AI driving the companion write none: their decision is the `event_made` line, of tier 1; with none, rows 6 and 13 do nothing. Row 14 with no AI for any other event asks nobody and writes no `table_row` line: in Epic 0 that case does not arise in play (section 2), and the server's own log line is still written. Row 7 and the rows not yet in the table write none.
+- **`event_dropped`'s `why`.** One word for each rule that drops an event (section 6): `queue_full` ("When full"), `ai_order` (an order from the AI raised the version, N5), `typed_order` (an order the owner typed, N11, and N5 for a goal-finished or timer), `ai_gone` (N7), `companion_ended` (the companion ended, or was replaced under the same owner).
+- **`order_typed`.** Written when an order the owner gave in the game, typed or chosen on the request screen, raised the version, and only then. It carries the word, then the word's arguments as the game checked them (`gather`: `kind` and `count`, the default filled in; `craft` and `smelt`: `item` and `count`, with no `count` for a smelt of all the pack holds), then `outcome` and `version` (after). The outcome is section 3's code; `come` and `drop`, which section 3 gives none, are `done`.
+- **`client`.** The `name` and `version` of the `initialize` call's `clientInfo`, as the app sent them, each `null` if not sent as text. An `attached` line with no app connected in this server run has `client` `null`.
+- **`companion`.** `null` on a line about no single companion: a `client_connected`, `attached` or `wait_replaced` with no candidate or more than one, a `gone` that drove none, an `order_received` refused for no companion or more than one.
+- **`tier`.** The number `0` or `1`, or the text `ai` or `owner`. Every `table_row` line is tier 1, the table's.
+- **Order.** A companion's `companion_ended` line comes before the `event_dropped` lines of the events its end dropped; the same for `gone` and an order and the events they drop. An event dropped as it arrives has its `event_made` line first.
+- **Keeping.** "Older than N days": a day file dated D is deleted when D is before the loop's start date (UTC) minus N days; so with 30, the file of 30 days ago is kept and the file of 31 days ago goes. Only files named `yyyy-mm-dd.jsonl` with a real date are touched.
+
 ## 6. The event queue, versions and threads
 
 Criterion 6: "The event queue: the order events are delivered in; its longest length and what happens when it is full; whether events of one kind are merged; whether an event is delivered once or until it is answered; what a second wait call gets while one is open; what a wait call gets when no companion exists yet; what happens to an event still queued when an order raises the companion's version (S0.2.2, criterion 5): dropped, given a fresh snapshot, or delivered as it is."
@@ -339,6 +350,15 @@ Each is read from the decision log (section 5) unless it says otherwise.
 | Paper internals used | The number of places in the loop's code that use a class outside the public Paper API, or reflection. Counted by a script over the production source sets `spikes/body-paper/src/main/java` and `spikes/body-paper/core/src/main/java`: imports of `net.minecraft`, `org.bukkit.craftbukkit` or `com.mojang`, and any use of `java.lang.reflect`. The headless check sources (`src/headless`) are not counted: they ship in the jar for the check run and use a reflection proxy over a public interface, which is test code. On `main` today the count over the two production sets is 0. Target 0 |
 
 Tokens per completed goal (#21) uses the definition N12 settles, with the allowance read from the app (S0.2.5, criterion 3).
+
+**As built (design detail, Proposed).** The measures script of S0.2.5 (`spikes/decision_log_measures.py`) reads the definitions above this way:
+
+- A `companion_ended` line ends a stretch of attached time only when it is for the companion the stretch's `attached` line names, or for any companion when that line names none.
+- A stretch still open at the end of the files read ends at the last line read.
+- A request with no `order_received` within 120 seconds is a break at the moment the 120 seconds run out, `made_at` plus 120 seconds; an order at exactly 120 seconds is within them.
+- A request dropped by an order the owner typed is no break only if it was dropped within those 120 seconds.
+- In the share of decisions by tier, `ai` is counted from `order_received` lines only; tiers 0 and 1 from `table_row` and `event_made` lines; `owner` from `order_typed` and the `event_made` lines of tier `owner`.
+- `/companion fresh` ends a stretch, as its `companion_ended` line does; the stretch starts again only with the next `attached` line.
 
 ## 11. New open points
 
