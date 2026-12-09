@@ -576,7 +576,7 @@ final class DeathAndReturnChecks {
         @Override
         Outcome observe(Arena arena, int tick, List<String> fresh) {
             if (tick == HOLD_AT) {
-                companion.order(DemoCompanion.Order.HOLD);
+                companion.order(Stance.Order.HOLD);
             }
             if (tick == GONE_AT) {
                 owner.moveTo(arena.at(OWNER_DX, 0, Arena.FACING_PLUS_X));
@@ -789,7 +789,7 @@ final class DeathAndReturnChecks {
         Outcome observe(Arena arena, int tick, List<String> fresh) {
             heard.note(tick, owner.told());
             if (tick == HOLD_AT) {
-                companion.order(DemoCompanion.Order.HOLD);
+                companion.order(Stance.Order.HOLD);
             }
             if (tick == GONE_AT) {
                 owner.moveTo(arena.at(OWNER_DX, 0, Arena.FACING_PLUS_X));
@@ -881,7 +881,7 @@ final class DeathAndReturnChecks {
             heard.note(tick, owner.told());
             floor.watch(tick);
             if (tick == HOLD_AT) {
-                companion.order(DemoCompanion.Order.HOLD);
+                companion.order(Stance.Order.HOLD);
             }
             if (tick == GONE_AT) {
                 area.letGo();

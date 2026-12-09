@@ -135,8 +135,8 @@ final class CompanionOrders {
             return outcomeOnly(Outcome.REFUSED_NOT_ARRIVED);
         }
         Optional<WorkOutcome> done = switch (word) {
-            case FOLLOW -> obeyed(companion.order(DemoCompanion.Order.FOLLOW));
-            case HOLD -> obeyed(companion.order(DemoCompanion.Order.HOLD));
+            case FOLLOW -> obeyed(companion.order(Stance.Order.FOLLOW));
+            case HOLD -> obeyed(companion.order(Stance.Order.HOLD));
             case GATHER -> gather(companion, order.get());
             case RESUME -> Optional.of(companion.resume());
             case NO_CHANGE -> Optional.of(WorkOutcome.of(Outcome.NO_CHANGE));

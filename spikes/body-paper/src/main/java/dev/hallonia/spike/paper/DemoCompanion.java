@@ -31,15 +31,6 @@ import org.bukkit.potion.PotionEffectType;
  * a new companion has no body at all, and commands to it are answered with the wait.
  */
 final class DemoCompanion {
-    enum Order {
-        FOLLOW, HOLD;
-
-        /** The word the owner gives it by, which the triage table knows it by. */
-        String word() {
-            return name().toLowerCase(Locale.ROOT);
-        }
-    }
-
     /** The name they were given when they were made, which every line that names them carries. */
     private final String name;
     /** Every part of the companion tells its owner through this, so an order can give the lines it caused. */
@@ -62,7 +53,8 @@ final class DemoCompanion {
     private final FullPackNotice fullPack;
     /** Where what their events table escalates goes: the loop they were told of, or none ({@link #tellEscalationsTo}). */
     private LoopCompanions loop = LoopCompanions.NONE;
-    private Order order = Order.FOLLOW;
+    /** Follow or hold, and the walking that carries it out. */
+    private final Stance stance;
 
     /** A companion made beside its owner, as {@code /companion fresh} makes one, with the name they are given. */
     DemoCompanion(String name, Owner owner, Consumer<String> events) {
@@ -99,6 +91,7 @@ final class DemoCompanion {
         this.appearance = new Appearance(this.owner, sleep, pack, this::say);
         this.presence = new BodyPresence(name, this.owner, hunger, this::say, appearance, new BodyChangesHere());
         this.noWay = new NoWayNotice(name, this.owner, this::say);
+        this.stance = new Stance(this.owner);
         this.work = new Workload(name, this.owner, this::say, this::escalated, table);
         this.fullPack = new FullPackNotice(name, this.owner, InstantSource.system());
         pack.giveIronKit();
@@ -125,8 +118,8 @@ final class DemoCompanion {
         return name;
     }
 
-    Order order() {
-        return order;
+    Stance.Order order() {
+        return stance.order();
     }
 
     CompanionPack pack() {
@@ -161,10 +154,10 @@ final class DemoCompanion {
      * what it did to the work in hand, or empty if the triage table did not weigh it; its owner is told nothing here
      * ({@link CompanionOrders} says who is told what).
      */
-    Optional<List<Effect>> order(Order newOrder) {
+    Optional<List<Effect>> order(Stance.Order newOrder) {
         Optional<List<Effect>> obeyed = work.obey(newOrder.word(), presence.worker());
         if (obeyed.isPresent()) {
-            order = newOrder;
+            stance.obeyed(newOrder);
         }
         return obeyed;
     }
@@ -335,13 +328,13 @@ final class DemoCompanion {
             // A slime's touch can be the last hit. A dead body does no work; the next tick starts its return.
             return;
         }
-        Mob attacker = ownerWithinLeash(body) ? fight.nearestAttacker(body) : null;
+        Mob attacker = stance.ownerWithinLeash(body) ? fight.nearestAttacker(body) : null;
         fight.noteOpponent(attacker, body);
         if (attacker != null) {
             work.pause(presence.worker());
             meal.interrupt(body);
             sleep.wake(body);
-            fight.engage(body, steering, attacker, order == Order.FOLLOW);
+            fight.engage(body, steering, attacker, stance.isFollowing());
         } else {
             ShieldArm.lower(body);
             restOrFollow(body, steering);
@@ -366,7 +359,8 @@ final class DemoCompanion {
      */
     private void restOrFollow(Mannequin body, FollowSteering steering) {
         Block ownerBed = owner.location().getBlock();
-        if (order == Order.FOLLOW && owner.isSleeping() && ownerWithinLeash(body) && Tag.BEDS.isTagged(ownerBed.getType())) {
+        if (stance.isFollowing() && owner.isSleeping() && stance.ownerWithinLeash(body)
+                && Tag.BEDS.isTagged(ownerBed.getType())) {
             work.pause(presence.worker());
             sleep.tick(body, steering, ownerBed);
             return;
@@ -376,7 +370,7 @@ final class DemoCompanion {
             work.idle(presence.worker());
         }
         if (!work.hasErrand()) {
-            followOrHold(body, steering);
+            stance.followOrHold(body, steering, noWay);
         } else if (meal.isEating()) {
             // An errand waits while the companion eats: its hands are full.
             work.pause(presence.worker());
@@ -388,22 +382,11 @@ final class DemoCompanion {
     }
 
     /**
-     * Following, it walks however far its owner is, goes round what it cannot cross, and says once when it has
-     * found no way or cannot keep up. It is never put beside its owner while it follows (owner, 2026-12-05:
-     * "Ranger should not be teleporting to me").
+     * Brought to a standing place beside its owner ({@link Stance#moveTo}); put there without walking, so its hunger
+     * forgets where it was ({@link HungerUpkeep#forgetMovement}). True if moved.
      */
-    private void followOrHold(Mannequin body, FollowSteering steering) {
-        if (order == Order.HOLD) {
-            steering.stop();
-        } else {
-            steering.tick(owner.location());
-            noWay.update(steering, body.getLocation());
-        }
-    }
-
-    /** Brought to a standing place beside its owner; with none, or a body that cannot be moved, it stays. True if moved. */
     private boolean moveTo(Location place) {
-        if (place == null || !presence.steering().putAt(place)) {
+        if (!stance.moveTo(place, presence.steering())) {
             return false;
         }
         hungerUpkeep.forgetMovement();
@@ -412,13 +395,6 @@ final class DemoCompanion {
 
     private void say(String event) {
         events.accept(event);
-    }
-
-    /** A fight never pulls the companion further from its owner than this; past it, following wins. */
-    private boolean ownerWithinLeash(Mannequin body) {
-        Location at = owner.location();
-        return at.getWorld() == body.getWorld()
-                && FollowSteering.horizontalDistance(body.getLocation(), at) <= WorkArea.LEASH;
     }
 
     /** What a body's coming and going means for the rest of this companion, as their body's owner asks. */
@@ -434,7 +410,7 @@ final class DemoCompanion {
 
         @Override
         public void leavingWithItsArea(Location stood, FollowSteering steering, Mannequin body) {
-            if (order == Order.FOLLOW && !work.hasErrand()) {
+            if (stance.isFollowing() && !work.hasErrand()) {
                 steering.whyOutOfReach(owner.location()).ifPresent(why -> noWay.leftBehind(stood, why));
             }
             meal.interrupt(body);

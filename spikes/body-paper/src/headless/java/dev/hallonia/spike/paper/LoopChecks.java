@@ -447,7 +447,7 @@ final class LoopChecks {
         private void giveItAJobAndAWaitingOne() {
             DemoCompanion companion = standIn.companion();
             companion.start(new Chores("chores set aside"));
-            companion.order(DemoCompanion.Order.FOLLOW);
+            companion.order(Stance.Order.FOLLOW);
             companion.start(new Chores("chores in hand"));
         }
 
@@ -996,7 +996,7 @@ final class LoopChecks {
             boolean first = ordersTyped == 0;
             String word = first ? "hold" : "follow";
             demo.command().onCommand(player.asPlayer(), null, "companion", new String[] {word});
-            DemoCompanion.Order expected = first ? DemoCompanion.Order.HOLD : DemoCompanion.Order.FOLLOW;
+            Stance.Order expected = first ? Stance.Order.HOLD : Stance.Order.FOLLOW;
             if (companion.order() != expected) {
                 wrong.add("after /companion " + word + " its order was " + companion.order());
             }

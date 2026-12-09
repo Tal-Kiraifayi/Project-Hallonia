@@ -184,7 +184,7 @@ final class TriageChecks {
         void watch(Arena arena, int tick, List<String> fresh) {
             if (followAt < 0 && !breakTicks(fresh, "oak_log").isEmpty()) {
                 followAt = tick;
-                companion.order(DemoCompanion.Order.FOLLOW);
+                companion.order(Stance.Order.FOLLOW);
                 return;
             }
             if (followAt < 0) {
@@ -386,7 +386,7 @@ final class TriageChecks {
                 busyAfterOrders = companion.isOnErrand();
             }
             if (tick == FOLLOW_AT) {
-                companion.order(DemoCompanion.Order.FOLLOW);
+                companion.order(Stance.Order.FOLLOW);
             }
             if (tick == LIST_AT) {
                 companion.tellBacklog();
@@ -411,7 +411,7 @@ final class TriageChecks {
                     && waitingAfterOrders == 8 && busyAfterOrders && toldAfterOrders.equals(refused)
                     && timesSaid("errand started: chore 10") == 0 && timesSaid("errand ended early: chore 9") == 1
                     && told.contains(stopped) && companion.waitingJobs() == 8 && !companion.isOnErrand()
-                    && companion.order() == DemoCompanion.Order.FOLLOW && listedInOrder, detail);
+                    && companion.order() == Stance.Order.FOLLOW && listedInOrder, detail);
         }
     }
 
@@ -460,7 +460,7 @@ final class TriageChecks {
             }
             if (followAt < 0 && fresh.stream().anyMatch(line -> line.startsWith("broke oak_log"))) {
                 followAt = tick;
-                companion.order(DemoCompanion.Order.FOLLOW);
+                companion.order(Stance.Order.FOLLOW);
             }
             if (followAt < 0) {
                 return null;
@@ -1002,7 +1002,7 @@ final class TriageChecks {
         void watch(Arena arena, int tick, List<String> fresh) {
             if (followAt < 0 && !breakTicks(fresh, "oak_log").isEmpty()) {
                 followAt = tick;
-                companion.order(DemoCompanion.Order.FOLLOW);
+                companion.order(Stance.Order.FOLLOW);
                 owner.moveTo(arena.at(OWNER_WALKS_TO_DX, 0, Arena.FACING_PLUS_X));
                 return;
             }

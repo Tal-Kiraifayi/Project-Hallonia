@@ -585,7 +585,7 @@ final class DemoChecks {
         @Override
         Outcome observe(Arena arena, int tick, List<String> fresh) {
             if (tick == HOLD_AT) {
-                companion.order(DemoCompanion.Order.HOLD);
+                companion.order(Stance.Order.HOLD);
                 post = body().getLocation();
             }
             if (tick == OWNER_TO_BED_AT) {
@@ -1200,7 +1200,7 @@ final class DemoChecks {
             expect(companion.hunger().foodLevel() == HungerRules.MAX_FOOD
                     && companion.hunger().saturation() == HungerRules.START_SATURATION && companion.hunger().exhaustion() == 0.0F,
                     "hunger is " + companion.hunger().foodLevel() + " and " + companion.hunger().saturation());
-            expect(companion.order() == DemoCompanion.Order.FOLLOW, "the order is " + companion.order());
+            expect(companion.order() == Stance.Order.FOLLOW, "the order is " + companion.order());
             expect(distanceToOwner() <= 2.5 && companion.body().getY() == arena.at(0, 0, 0.0F).getY(),
                     "it is not on the ground beside its owner");
             expect(lastHeard().equals("Ranger is as new: their starting kit, 8 bread and nothing else. What was in their pack is gone."),
@@ -1520,7 +1520,7 @@ final class DemoChecks {
                 companion.start(second);
             }
             if (tick == ORDER_AT) {
-                companion.order(DemoCompanion.Order.FOLLOW);
+                companion.order(Stance.Order.FOLLOW);
             }
             if (tick == RESUME_AT) {
                 busyWhileSetAside = companion.isOnErrand();

@@ -275,7 +275,7 @@ final class ArrivalChecks {
         @Override
         Outcome observe(Arena arena, int tick, List<String> fresh) {
             if (tick == HELD_AT) {
-                companion.order(DemoCompanion.Order.HOLD);
+                companion.order(Stance.Order.HOLD);
             }
             if (tick == CALLED_AT) {
                 heldAt = body().getLocation();

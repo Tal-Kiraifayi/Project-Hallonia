@@ -45,7 +45,7 @@ final class CompanionSnapshot {
                 bodyInTheWorld ? body.getAttribute(Attribute.MAX_HEALTH).getValue() : null,
                 companion.hunger().foodLevel(),
                 hungerState(companion.hunger(), presence, body),
-                companion.order() == DemoCompanion.Order.HOLD ? Snapshot.Order.HOLD : Snapshot.Order.FOLLOW,
+                companion.order() == Stance.Order.HOLD ? Snapshot.Order.HOLD : Snapshot.Order.FOLLOW,
                 here ? walking(companion.steering()) : null,
                 companion.errandInHand().map(errand -> new Snapshot.Job(errand.name(), errand.doing(), errand.progress()))
                         .orElse(null),

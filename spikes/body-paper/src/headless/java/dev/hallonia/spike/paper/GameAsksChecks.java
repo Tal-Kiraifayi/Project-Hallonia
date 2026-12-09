@@ -291,7 +291,7 @@ final class GameAsksChecks {
             Map<String, Object> first = call("wait_for_event", Map.of());
             expectEqual(NOTHING_YET, first, "the first wait call");
             expectEqual(List.of(WILL_HARVEST_2, NO_CROP), heardSince(owner, heard), "lines the owner heard after the wait");
-            expectEqual(DemoCompanion.Order.FOLLOW, onMain(() -> owner.companion().order()), "order");
+            expectEqual(Stance.Order.FOLLOW, onMain(() -> owner.companion().order()), "order");
             seen.add("nothing queued; the owner heard the started and stop lines only; the first wait answered " + first);
         }
     }

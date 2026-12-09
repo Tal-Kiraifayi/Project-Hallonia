@@ -307,7 +307,7 @@ final class BodyCountChecks {
         Outcome observe(Arena arena, int tick, List<String> fresh) {
             floor.watch(tick);
             if (tick == HOLD_AT) {
-                companion.order(DemoCompanion.Order.HOLD);
+                companion.order(Stance.Order.HOLD);
             }
             if (tick == KILLED_AT) {
                 dead = body();
@@ -406,7 +406,7 @@ final class BodyCountChecks {
         @Override
         Outcome observe(Arena arena, int tick, List<String> fresh) {
             if (tick == HOLD_AT) {
-                companion.order(DemoCompanion.Order.HOLD);
+                companion.order(Stance.Order.HOLD);
             }
             if (tick == HURT_AT) {
                 body().setHealth(HURT_TO);
@@ -518,7 +518,7 @@ final class BodyCountChecks {
         Outcome observe(Arena arena, int tick, List<String> fresh) {
             floor.watch(tick);
             if (tick == HOLD_AT) {
-                companion.order(DemoCompanion.Order.HOLD);
+                companion.order(Stance.Order.HOLD);
             }
             if (tick == HURT_AT) {
                 body().setHealth(HURT_TO);
