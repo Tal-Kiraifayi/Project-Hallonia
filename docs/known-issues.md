@@ -28,6 +28,7 @@ Seeded 2026-12-08 from the open items, the clean-code review of main at 03cedec,
 | LIM-2 | The cap at the body's maximum health is unit-tested only. | #92 |
 | LIM-3 | Since Minecraft 26.4 the game takes its path types from block tags, which a data pack can change. Paper's API doesn't follow them; NeoForge's would. | dev/mc-26.4 finding |
 | LIM-4 | On a server that falls behind, a meal can end early, a companion's own included: Paper finishes it once more wall time than the meal's use time and one tick has passed (1650 ms for bread). The companion then eats sooner and does not lose the food. A stall early in the meal is made up; the rule fires only when the server is still about 100 ms or more behind at the time the meal would end. | #98, found with HAL-CHK-5 |
+| LIM-5 | A companion's pack, work in hand, backlog and health are not kept when their owner leaves or the server stops: the next join makes a new companion with the starting kit, so a player loses what the companion carried. Keeping a companion across visits belongs to a later epic. | This change, found while playing CMB-22 |
 
 ## Technical debt
 
