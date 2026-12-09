@@ -86,9 +86,10 @@ final class AiGoneChecks {
         }
 
         /**
-         * Clock time, waiting for a line that must come: the first line the owner is told after the first {@code heard},
-         * by {@code limitSeconds} from {@code since} (a {@link System#nanoTime} reading). The check fails, naming the
-         * limit, if none came by then. Returns the seconds from {@code since} to when it was seen, or to the limit.
+         * Clock time, waiting for a line that must come: the first line the owner hears after the first {@code heard}
+         * lines, by {@code limitSeconds} from {@code since} (a {@link System#nanoTime} reading). The check fails, naming
+         * the limit, if none came by then. Returns the seconds from {@code since} to when it was seen, or to the limit
+         * on a miss (not a measurement).
          */
         double firstLineWithin(int heard, long since, long limitSeconds) throws Exception {
             long giveUp = since + TimeUnit.SECONDS.toNanos(limitSeconds);
