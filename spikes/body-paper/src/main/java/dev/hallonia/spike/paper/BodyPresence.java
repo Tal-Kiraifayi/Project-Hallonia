@@ -5,7 +5,6 @@ import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.KeptHealth;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.TimeAway;
-import io.papermc.paper.datacomponent.item.ResolvableProfile;
 import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -21,19 +20,14 @@ import org.bukkit.entity.Mannequin;
  * out here, each time it is asked, from what it holds ({@link Presence#answer}), because the game moves it in two ways
  * the companion does not see until their own tick (the area unloads; the body is killed).
  *
- * <p>What a body's coming and going means for the rest of the companion is passed in ({@link BodyChanges}); this class
- * knows nothing else of them. The steering and the worker are made with each body: both are null until the first body,
+ * <p>Each new body is made with the companion's skin and dressed from their pack ({@link Appearance}). What a body's
+ * coming and going means for the rest of the companion is passed in ({@link BodyChanges}); this class knows nothing else
+ * of them. The steering and the worker are made with each body: both are null until the first body,
  * and stay the last ones while the body is away.
  */
 final class BodyPresence {
     /** What a body's coming and going means for the rest of the companion, in the order this class asks. */
     interface BodyChanges {
-        /** The skin a new body is made with. */
-        ResolvableProfile skin();
-
-        /** Puts on a new body what the pack says. */
-        void dress(Mannequin body);
-
         /**
          * A new body is made, with its steering: what was the last body's is forgotten, and the new one is watched. Gives
          * the worker the companion's errands use with this body.
@@ -52,6 +46,8 @@ final class BodyPresence {
     private final Owner owner;
     private final Hunger hunger;
     private final Consumer<String> say;
+    /** How each new body looks, as the last one did. */
+    private final Appearance appearance;
     private final BodyChanges changes;
     private final Arrival arrival;
     private final Respawn respawn;
@@ -64,11 +60,13 @@ final class BodyPresence {
     /** Where its body stood when its chunk was unloaded with it; null otherwise. */
     private Location stoodWhenUnloaded;
 
-    BodyPresence(String name, Owner owner, Hunger hunger, Consumer<String> say, BodyChanges changes) {
+    BodyPresence(String name, Owner owner, Hunger hunger, Consumer<String> say, Appearance appearance,
+                 BodyChanges changes) {
         this.name = name;
         this.owner = owner;
         this.hunger = hunger;
         this.say = say;
+        this.appearance = appearance;
         this.changes = changes;
         this.arrival = new Arrival(name, owner, say);
         this.respawn = new Respawn(name, owner, hunger, say, this::letGo, this::spawnBody);
@@ -290,9 +288,9 @@ final class BodyPresence {
         if (body != null) {
             takeOutOfTheWorld(body);
         }
-        body = CompanionBody.spawn(name, place, changes.skin());
+        body = CompanionBody.spawn(name, place, appearance.skin());
         body.setHealth(keptHealth.startingHealth(maxHealth(body)));
-        changes.dress(body);
+        appearance.dress(body);
         steering = new FollowSteering(body, hunger::canSprint);
         worker = changes.bodyMade(body, steering);
         say.accept("body spawned");

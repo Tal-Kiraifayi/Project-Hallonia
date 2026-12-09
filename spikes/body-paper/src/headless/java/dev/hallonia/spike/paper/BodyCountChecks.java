@@ -623,7 +623,7 @@ final class BodyCountChecks {
             floor = new FloorCount(area);
             place = area.place();
             away = arena.at(200, 0, 90.0F);
-            stranger = arena.track(DemoCompanion.bareBody(NAME, place.clone().add(0.0, 0.0, STRANGER_DZ),
+            stranger = arena.track(CompanionBody.spawn(NAME, place.clone().add(0.0, 0.0, STRANGER_DZ),
                     Skins.builtIn(Skins.DEFAULT_BUILT_IN)));
             startCompanion(place, NAME);
         }

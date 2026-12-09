@@ -50,7 +50,8 @@ final class DemoCompanion {
     private final HungerUpkeep hungerUpkeep;
     private final Meal meal;
     private final Sleep sleep = new Sleep(this::say);
-    private final Posture posture;
+    /** How their body looks: the skin, the pose, the swing and the dressing. */
+    private final Appearance appearance;
     private final Fight fight;
     private final HealthWatch healthWatch;
     private final Workload work;
@@ -61,7 +62,6 @@ final class DemoCompanion {
     private final FullPackNotice fullPack;
     /** Where what their events table escalates goes: the loop they were told of, or none ({@link #tellEscalationsTo}). */
     private LoopCompanions loop = LoopCompanions.NONE;
-    private ResolvableProfile skin = Skins.builtIn(Skins.DEFAULT_BUILT_IN);
     private Order order = Order.FOLLOW;
 
     /** A companion made beside its owner, as {@code /companion fresh} makes one, with the name they are given. */
@@ -96,8 +96,8 @@ final class DemoCompanion {
         this.hungerUpkeep = new HungerUpkeep(name, hunger, this::say, this.owner::tell);
         this.fight = new Fight(this.owner, hunger, this::say);
         this.healthWatch = new HealthWatch(this::say, hungerUpkeep);
-        this.posture = new Posture(this.owner, sleep, this::say);
-        this.presence = new BodyPresence(name, this.owner, hunger, this::say, new BodyChangesHere());
+        this.appearance = new Appearance(this.owner, sleep, pack, this::say);
+        this.presence = new BodyPresence(name, this.owner, hunger, this::say, appearance, new BodyChangesHere());
         this.noWay = new NoWayNotice(name, this.owner, this::say);
         this.work = new Workload(name, this.owner, this::say, this::escalated, table);
         this.fullPack = new FullPackNotice(name, this.owner, InstantSource.system());
@@ -265,21 +265,16 @@ final class DemoCompanion {
     }
 
     void skin(ResolvableProfile newSkin) {
-        skin = newSkin;
-        presence.body().setProfile(newSkin);
+        appearance.skin(newSkin, presence.body());
     }
 
     /** A pose asked for by command lasts only while the companion stands idle; see {@link Posture}. */
     void pose(Pose pose) {
-        posture.ask(pose);
+        appearance.pose(pose);
     }
 
-    /**
-     * @platform.paper arm-swing: swingMainHand(). Seen in a client.
-     * @platform.neoforge arm-swing: swing(InteractionHand.MAIN_HAND). Tested server side on 26.1.2.
-     */
     void swing() {
-        presence.body().swingMainHand();
+        appearance.swing(presence.body());
     }
 
     /**
@@ -293,7 +288,7 @@ final class DemoCompanion {
             return;
         }
         meal.interrupt(body);
-        pack.dress(body);
+        appearance.dress(body);
     }
 
     /**
@@ -351,7 +346,7 @@ final class DemoCompanion {
             ShieldArm.lower(body);
             restOrFollow(body, steering);
         }
-        posture.update(body, attacker != null, steering.isWalking());
+        appearance.updatePose(body, attacker != null, steering.isWalking());
     }
 
     /**
@@ -426,27 +421,8 @@ final class DemoCompanion {
                 && FollowSteering.horizontalDistance(body.getLocation(), at) <= WorkArea.LEASH;
     }
 
-    /**
-     * A bare companion body with this name on its plate, as {@link CompanionBody#spawn} makes it, belonging to no
-     * companion: the checks build their own bodies with it. A companion gets its bodies only from their body's owner
-     * ({@link BodyPresence}).
-     */
-    static Mannequin bareBody(String name, Location at, ResolvableProfile skin) {
-        return CompanionBody.spawn(name, at, skin);
-    }
-
     /** What a body's coming and going means for the rest of this companion, as their body's owner asks. */
     private final class BodyChangesHere implements BodyPresence.BodyChanges {
-        @Override
-        public ResolvableProfile skin() {
-            return skin;
-        }
-
-        @Override
-        public void dress(Mannequin body) {
-            pack.dress(body);
-        }
-
         @Override
         public Worker bodyMade(Mannequin body, FollowSteering steering) {
             hungerUpkeep.forgetMovement();
