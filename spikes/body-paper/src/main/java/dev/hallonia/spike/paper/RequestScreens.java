@@ -135,7 +135,7 @@ final class RequestScreens implements Listener {
      */
     private void ask(Player player, DemoCompanion companion, Supplier<Optional<Errand>> order) {
         if (companion.presence() == Presence.AWAY) {
-            player.sendMessage(Component.text(DemoCompanion.tooFarAwayLine(companion.name())));
+            player.sendMessage(Component.text(BodyPresence.tooFarAwayLine(companion.name())));
             return;
         }
         order.get().ifPresent(errand -> {

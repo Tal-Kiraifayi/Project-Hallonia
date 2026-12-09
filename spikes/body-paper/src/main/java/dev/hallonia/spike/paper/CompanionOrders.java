@@ -50,7 +50,7 @@ final class CompanionOrders {
 
             @Override
             void unloaded(String name, Consumer<String> owner) {
-                owner.accept(DemoCompanion.tooFarAwayLine(name));
+                owner.accept(BodyPresence.tooFarAwayLine(name));
             }
 
             @Override

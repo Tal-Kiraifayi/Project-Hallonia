@@ -83,7 +83,7 @@ final class CompanionSnapshot {
      * no {@code walking} at all.
      */
     private static Snapshot.Walking walking(FollowSteering steering) {
-        if (steering == null || !steering.isWalking() || !steering.isAfterItsLeader()) {
+        if (!steering.isWalking() || !steering.isAfterItsLeader()) {
             return null;
         }
         if (steering.hasNoWay()) {
