@@ -26,7 +26,7 @@ import org.bukkit.Location;
  */
 final class Arrival {
     private static final int RETRY_TICKS = 20;
-    static final String WAITING = " is waiting: there is no ground under you they can stand on.";
+    private static final String WAITING = " is waiting: there is no ground under you they can stand on.";
     /** Filled with where: "your bed", "your respawn anchor", "your respawn point", "the world's spawn". */
     static final String WAITING_AT = " is waiting: there is no ground they can stand on at %s.";
 
@@ -34,6 +34,8 @@ final class Arrival {
     private record Attempt(Location place, String toldWhileWaiting, String loggedWhileWaiting) {
     }
 
+    /** The name of the companion it puts, which the lines told while they wait carry. */
+    private final String name;
     private final Owner owner;
     private final Consumer<String> say;
     private Supplier<Attempt> aim;
@@ -41,7 +43,8 @@ final class Arrival {
     private String toldOfWait;
     private int ticksToRetry;
 
-    Arrival(Owner owner, Consumer<String> say) {
+    Arrival(String name, Owner owner, Consumer<String> say) {
+        this.name = name;
         this.owner = owner;
         this.say = say;
         aimBesideOwner();
@@ -61,7 +64,7 @@ final class Arrival {
         aim(() -> {
             Location there = StandingPlace.nearest(lastPlace);
             Home home = Home.of(owner);
-            return new Attempt(there != null ? there : StandingPlace.nearest(home.at()), waitingAt(home.called()),
+            return new Attempt(there != null ? there : StandingPlace.nearest(home.at()), waitingAt(name, home.called()),
                     "waiting: no ground where it stood or at " + home.called());
         });
     }
@@ -70,7 +73,7 @@ final class Arrival {
     void aimHome() {
         aim(() -> {
             Home home = Home.of(owner);
-            return new Attempt(StandingPlace.nearest(home.at()), waitingAt(home.called()), "waiting: no ground at " + home.called());
+            return new Attempt(StandingPlace.nearest(home.at()), waitingAt(name, home.called()), "waiting: no ground at " + home.called());
         });
     }
 
@@ -86,8 +89,16 @@ final class Arrival {
         ticksToRetry = 0;
     }
 
-    private static String waitingAt(String where) {
-        return DemoCompanion.NAME + String.format(Locale.ROOT, WAITING_AT, where);
+    /**
+     * The waiting line beside the owner, for the companion who has this name: no ground under their owner that they can
+     * stand on. Told when a body cannot be put beside the owner, and to an order given before the companion has arrived.
+     */
+    static String waitingLine(String name) {
+        return name + WAITING;
+    }
+
+    private static String waitingAt(String name, String where) {
+        return name + String.format(Locale.ROOT, WAITING_AT, where);
     }
 
     /** Call every tick the body should be placed: a place to put it now, or null while it waits. */
@@ -122,7 +133,7 @@ final class Arrival {
     }
 
     private Attempt besideOwner() {
-        return new Attempt(StandingPlace.besideOwner(owner), DemoCompanion.NAME + WAITING, "waiting: no ground beside its owner to stand on");
+        return new Attempt(StandingPlace.besideOwner(owner), waitingLine(name), "waiting: no ground beside its owner to stand on");
     }
 
     private void tell(Attempt tried) {

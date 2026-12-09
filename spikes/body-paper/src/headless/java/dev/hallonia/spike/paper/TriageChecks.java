@@ -35,11 +35,11 @@ final class TriageChecks {
 
     /** The owner's line when a follow or hold order sets aside a tree it has cut into. */
     static String setAsideMidTree(Block foot) {
-        return DemoCompanion.NAME + " has put gathering wood aside: the oak at " + GatherChecks.GatherCheck.place(foot)
+        return "Ranger has put gathering wood aside: the oak at " + GatherChecks.GatherCheck.place(foot)
                 + " is part cut. /companion resume sends them back, /companion drop forgets it.";
     }
 
-    static final String BACK_TO_WOOD = DemoCompanion.NAME + " is back to gathering wood.";
+    static final String BACK_TO_WOOD = "Ranger is back to gathering wood.";
 
     /**
      * (a) A crops order comes on the tick the first log of an oak breaks. The oak is finished first, felled whole
@@ -113,8 +113,8 @@ final class TriageChecks {
             int takenUp = said.indexOf("errand taken up again: gather wood");
             boolean inOrder = replanted >= 0 && replanted < shelved && shelved < cropsStarted && cropsStarted < cropsFinished
                     && cropsFinished < takenUp;
-            String finishFirst = DemoCompanion.NAME + " will finish the oak at " + place(firstFoot) + " first, then gather crops.";
-            String setAside = DemoCompanion.NAME + " has put gathering wood aside with ";
+            String finishFirst = "Ranger will finish the oak at " + place(firstFoot) + " first, then gather crops.";
+            String setAside = "Ranger has put gathering wood aside with ";
             boolean toldSetAside = owner.told().stream()
                     .anyMatch(line -> line.startsWith(setAside) && line.endsWith(" of 5 logs. They go back to it afterwards."));
             List<Integer> ages = GatherChecks.HarvestCheck.agesOf(plots);
@@ -278,7 +278,7 @@ final class TriageChecks {
             int cropsStarted = said.indexOf("errand started: gather crops");
             int firstLog = indexStarting("broke oak_log");
             int takenUp = said.indexOf("errand taken up again: gather wood");
-            String setAside = DemoCompanion.NAME + " has put gathering wood aside with 0 of 3 logs. They go back to it afterwards.";
+            String setAside = "Ranger has put gathering wood aside with 0 of 3 logs. They go back to it afterwards.";
             String detail = Checks.fmt("order taken: %b; oak now %d of %d standing, foot %s; wheat ages %s; owner told: %s; log: %s",
                     taken, logsStanding(foot, LOGS), LOGS, foot.getType(), GatherChecks.HarvestCheck.agesOf(plots),
                     owner.told(), log());
@@ -394,12 +394,12 @@ final class TriageChecks {
             if (tick < VERDICT_AT) {
                 return null;
             }
-            String refused = DemoCompanion.NAME + " already has 8 jobs waiting, so they will not take on another."
+            String refused = "Ranger already has 8 jobs waiting, so they will not take on another."
                     + " /companion backlog lists them, /companion drop forgets them.";
-            String stopped = DemoCompanion.NAME + " already has 8 jobs waiting, so they have stopped doing chore 9 for good.";
+            String stopped = "Ranger already has 8 jobs waiting, so they have stopped doing chore 9 for good.";
             List<String> told = owner.told();
             List<String> listed = told.subList(told.size() - 9, told.size());
-            boolean listedInOrder = listed.getFirst().equals(DemoCompanion.NAME + " has 8 jobs waiting, oldest first:");
+            boolean listedInOrder = listed.getFirst().equals("Ranger has 8 jobs waiting, oldest first:");
             for (int number = 1; number <= 8; number++) {
                 listedInOrder &= listed.get(number).equals(number + ". Doing chore " + number + ".");
             }
@@ -477,7 +477,7 @@ final class TriageChecks {
             }
             // The loop contract's section 3, outcome nothing_waiting, word for word.
             String nothingWaits = "Nothing waits: Ranger has no jobs set aside.";
-            String dropped = DemoCompanion.NAME + " has forgotten 1 waiting job. Nothing will finish the oak at "
+            String dropped = "Ranger has forgotten 1 waiting job. Nothing will finish the oak at "
                     + GatherChecks.GatherCheck.place(foot) + ", which is part cut.";
             List<String> told = owner.told();
             String detail = Checks.fmt("%d of %d logs standing when dropped, %d now; %d waiting after the drop; owner told: %s;"
@@ -572,7 +572,7 @@ final class TriageChecks {
 
         @Override
         Outcome judge(Arena arena) {
-            String setAside = DemoCompanion.NAME + " has put gathering wood aside: you are more than 16 blocks away, and the"
+            String setAside = "Ranger has put gathering wood aside: you are more than 16 blocks away, and the"
                     + " oak at " + place(foot) + " is part cut. /companion resume sends them back, /companion drop forgets it.";
             String detail = Checks.fmt("owner left at tick %d; set aside at tick %d, %.1f blocks from its owner, %d of %d logs"
                             + " standing; %.1f blocks from its owner %d ticks later, holding %s; taken up before resume: %d;"
@@ -732,7 +732,7 @@ final class TriageChecks {
 
         @Override
         String stopLine() {
-            return DemoCompanion.NAME + " has stopped gathering wood: you are more than 16 blocks away. They picked up 0 logs."
+            return "Ranger has stopped gathering wood: you are more than 16 blocks away. They picked up 0 logs."
                     + " They cut 1 more that they had to leave lying. They left 3 logs standing in a tree they cut.";
         }
 
@@ -811,7 +811,7 @@ final class TriageChecks {
 
         @Override
         String stopLine() {
-            return DemoCompanion.NAME + " has stopped gathering crops: you are more than 16 blocks away. They harvested 1 plant.";
+            return "Ranger has stopped gathering crops: you are more than 16 blocks away. They harvested 1 plant.";
         }
 
         @Override
@@ -913,10 +913,10 @@ final class TriageChecks {
 
         private Outcome judge(int setAsideAt) {
             String place = GatherChecks.GatherCheck.place(foot);
-            String finishFirst = DemoCompanion.NAME + " will finish the oak at " + place + " first, then chore " + NEXT + ".";
-            String setAside = DemoCompanion.NAME + " has put gathering wood aside: you are more than 16 blocks away, and the"
+            String finishFirst = "Ranger will finish the oak at " + place + " first, then chore " + NEXT + ".";
+            String setAside = "Ranger has put gathering wood aside: you are more than 16 blocks away, and the"
                     + " oak at " + place + " is part cut. /companion resume sends them back, /companion drop forgets it.";
-            String full = DemoCompanion.NAME + " already has 8 jobs waiting, so they will not take on another."
+            String full = "Ranger already has 8 jobs waiting, so they will not take on another."
                     + " /companion backlog lists them, /companion drop forgets them.";
             List<String> told = owner.told();
             List<WaitingJob> waiting = companion.waitingJobList();
@@ -1013,7 +1013,7 @@ final class TriageChecks {
                 companion.start(new CraftErrand("oak_planks", 4, RecipeBook.ofServer()));
             }
             if (tick == followAt + BACK_AFTER) {
-                toldOutOfRangeWhileAway = timesToldStarting(DemoCompanion.NAME + " has gathering wood waiting ");
+                toldOutOfRangeWhileAway = timesToldStarting("Ranger has gathering wood waiting ");
                 owner.moveTo(arena.at(OWNER_COMES_BACK_TO_DX, 0, Arena.FACING_PLUS_X));
             }
             if (takenUpAt < 0 && fresh.contains("errand taken up again: gather wood")) {
@@ -1027,7 +1027,7 @@ final class TriageChecks {
 
         @Override
         Outcome judge(Arena arena) {
-            String waits = DemoCompanion.NAME + " has gathering wood waiting 20 blocks to the east of you, at the oak at "
+            String waits = "Ranger has gathering wood waiting 20 blocks to the east of you, at the oak at "
                     + place(foot) + ". They go back to it when you are within 16 blocks of it.";
             String detail = Checks.fmt("followed at tick %d; told where it waits %d time(s) while the owner was away;"
                             + " taken up at tick %d, the owner back at tick %d; oak now %d of %d standing, foot %s; owner told: %s;"
@@ -1035,7 +1035,7 @@ final class TriageChecks {
                     followAt, toldOutOfRangeWhileAway, takenUpAt, followAt + BACK_AFTER, logsStanding(foot, LOGS), LOGS,
                     foot.getType(), owner.told(), log());
             return verdict(toldOutOfRangeWhileAway == 1 && owner.told().contains(waits)
-                    && timesToldStarting(DemoCompanion.NAME + " has gathering wood waiting ") == 1
+                    && timesToldStarting("Ranger has gathering wood waiting ") == 1
                     && said.indexOf("errand finished: craft 4 oak_planks") < said.indexOf("errand taken up again: gather wood")
                     && takenUpAt > followAt + BACK_AFTER && owner.told().contains(BACK_TO_WOOD)
                     && logsStanding(foot, LOGS) == 0 && foot.getType() == Material.OAK_SAPLING, detail);

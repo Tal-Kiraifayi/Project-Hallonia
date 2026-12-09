@@ -17,16 +17,19 @@ import java.time.InstantSource;
  */
 final class FullPackNotice {
     private final FullPackLineRule rule = new FullPackLineRule();
+    /** The name of the companion whose pack it is, in front of the owner's line. */
+    private final String name;
     private final Owner owner;
     private final InstantSource clock;
 
-    FullPackNotice(Owner owner, InstantSource clock) {
+    FullPackNotice(String name, Owner owner, InstantSource clock) {
+        this.name = name;
         this.owner = owner;
         this.clock = clock;
     }
 
     /** A full pack has just ended an errand, and its stop line has been told: the owner's line follows it. */
     void tell() {
-        owner.tell(DemoCompanion.NAME + ": " + rule.recordEnding(clock.instant()).words());
+        owner.tell(name + ": " + rule.recordEnding(clock.instant()).words());
     }
 }

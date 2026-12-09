@@ -29,6 +29,12 @@ import org.bukkit.plugin.Plugin;
  * Constructing it changes nothing on the server; {@link #start()} wires it in.
  */
 final class DemoMode implements Listener, CompanionRoster {
+    /**
+     * The name the demo gives each companion it makes, on join and on {@code /companion fresh}: defined here, where
+     * companions are made, and read only by the makers. Every other part gets the name from what it holds: the companion,
+     * their worker, or the name it was made with (known issue M8).
+     */
+    static final String COMPANION_NAME = "Ranger";
     /** The file, in the record folder, that holds the ids of the players this demo made operators. */
     static final String RIGHTS_RECORD = "operator-rights-given.txt";
     private final Plugin plugin;
@@ -128,8 +134,14 @@ final class DemoMode implements Listener, CompanionRoster {
         companions.forEach((ownerId, companion) -> tickGuard.tick(ownerId, companion::tick));
     }
 
+    /**
+     * Reported from inside the guard, so it must not throw itself: with no companion kept for that owner, which the tick
+     * gives no way to happen, the line names the demo's name for its companion rather than fail and stop the others' ticks.
+     */
     private void logTickTrouble(UUID ownerId, RuntimeException trouble) {
-        plugin.getLogger().log(Level.SEVERE, "SPIKE|demo|" + DemoCompanion.NAME
+        DemoCompanion companion = companions.get(ownerId);
+        String name = companion != null ? companion.name() : COMPANION_NAME;
+        plugin.getLogger().log(Level.SEVERE, "SPIKE|demo|" + name
                 + "|its tick threw; the other companions carry on, and this is not logged again while it lasts", trouble);
     }
 
@@ -153,8 +165,9 @@ final class DemoMode implements Listener, CompanionRoster {
                 .forEach(companion -> companion.noteBlocked(damage));
     }
 
-    private void logEvent(String event) {
-        plugin.getLogger().info("SPIKE|demo|" + DemoCompanion.NAME + "|" + event);
+    /** A line of the server's log for the companion who has this name; the makers bind it with the name they give. */
+    private void logEvent(String name, String event) {
+        plugin.getLogger().info("SPIKE|demo|" + name + "|" + event);
     }
 
     /** The rule's lines give counts only, never a player's name or id. */
@@ -188,9 +201,11 @@ final class DemoMode implements Listener, CompanionRoster {
         // after a stop that took nothing back, so they do not outlive a changed setting (VisitOperatorRights).
         operators.joined(player.getUniqueId(), player.isOp());
         PlayerOwner owner = new PlayerOwner(player);
-        DemoCompanion companion = keep(player, DemoCompanion.joining(owner, this::logEvent, lastPlaces.get(player.getUniqueId())));
+        String name = COMPANION_NAME;
+        DemoCompanion companion = keep(player, DemoCompanion.joining(name, owner, line -> logEvent(name, line),
+                lastPlaces.get(player.getUniqueId())));
         loop.made(player.getUniqueId(), player.getName(), companion, owner);
-        player.sendMessage(Component.text(DemoCompanion.NAME + " is your companion. " + CompanionCommand.HELP));
+        player.sendMessage(Component.text(companion.name() + " is your companion. " + CompanionCommand.HELP));
     }
 
     /** The old companion's errand ends early and its backlog is forgotten; the new one is made beside its owner. */
@@ -202,9 +217,10 @@ final class DemoMode implements Listener, CompanionRoster {
             old.remove();
         }
         PlayerOwner freshOwner = new PlayerOwner(owner);
-        DemoCompanion fresh = keep(owner, new DemoCompanion(freshOwner, this::logEvent));
+        String name = COMPANION_NAME;
+        DemoCompanion fresh = keep(owner, new DemoCompanion(name, freshOwner, line -> logEvent(name, line)));
         loop.made(owner.getUniqueId(), owner.getName(), fresh, freshOwner);
-        logEvent("made fresh");
+        logEvent(fresh.name(), "made fresh");
         return fresh;
     }
 

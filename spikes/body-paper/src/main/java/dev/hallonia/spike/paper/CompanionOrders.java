@@ -48,13 +48,13 @@ final class CompanionOrders {
             }
 
             @Override
-            void unloaded(Consumer<String> owner) {
-                owner.accept(DemoCompanion.tooFarAwayLine());
+            void unloaded(String name, Consumer<String> owner) {
+                owner.accept(DemoCompanion.tooFarAwayLine(name));
             }
 
             @Override
-            void notArrived(Consumer<String> owner) {
-                owner.accept(DemoCompanion.NAME + Arrival.WAITING);
+            void notArrived(String name, Consumer<String> owner) {
+                owner.accept(Arrival.waitingLine(name));
             }
 
             /**
@@ -73,11 +73,11 @@ final class CompanionOrders {
             }
 
             @Override
-            void unloaded(Consumer<String> owner) {
+            void unloaded(String name, Consumer<String> owner) {
             }
 
             @Override
-            void notArrived(Consumer<String> owner) {
+            void notArrived(String name, Consumer<String> owner) {
             }
 
             /** The AI's own word stays {@code refused_unknown_word} and raises nothing. */
@@ -89,10 +89,14 @@ final class CompanionOrders {
         /** Only {@code gather} takes arguments when typed, so the typed command's line is its usage line. */
         abstract void badArgument(Consumer<String> owner);
 
-        /** Typed, the owner hears the typed command's line for a companion who is away: {@code tooFarAway}. */
-        abstract void unloaded(Consumer<String> owner);
+        /**
+         * Typed, the owner hears the typed command's line for a companion who is away: {@code tooFarAway}, with the name
+         * of the companion in hand.
+         */
+        abstract void unloaded(String name, Consumer<String> owner);
 
-        abstract void notArrived(Consumer<String> owner);
+        /** Typed, the owner hears the waiting line, with the name of the companion in hand. */
+        abstract void notArrived(String name, Consumer<String> owner);
 
         /** The triage table did not weigh the word. */
         abstract void cannotWeigh(OrderWord word, Escalate escalate);
@@ -122,11 +126,11 @@ final class CompanionOrders {
         }
         DemoCompanion.Presence presence = companion.presence();
         if (presence == DemoCompanion.Presence.AWAY) {
-            whenRefused.unloaded(companion::tellOwner);
+            whenRefused.unloaded(companion.name(), companion::tellOwner);
             return outcomeOnly(Outcome.REFUSED_UNLOADED);
         }
         if (presence == DemoCompanion.Presence.NOT_ARRIVED) {
-            whenRefused.notArrived(companion::tellOwner);
+            whenRefused.notArrived(companion.name(), companion::tellOwner);
             return outcomeOnly(Outcome.REFUSED_NOT_ARRIVED);
         }
         Optional<WorkOutcome> done = switch (word) {
@@ -153,7 +157,7 @@ final class CompanionOrders {
         Errand errand = order.kind() == Order.Kind.WOOD ? new GatherWood(order.count()) : new HarvestCrops(order.count());
         Optional<WorkOutcome> weighed = companion.weigh(errand);
         if (weighed.isPresent() && weighed.get().carriedOut()) {
-            companion.tellOwner(willGatherLine(order));
+            companion.tellOwner(willGatherLine(companion.name(), order));
         }
         return weighed;
     }
@@ -182,11 +186,11 @@ final class CompanionOrders {
     }
 
     /** "Ranger will gather 8 logs from trees within 16 blocks of you. ..." or "Ranger will harvest 8 ripe plants ...". */
-    static String willGatherLine(Order order) {
+    static String willGatherLine(String name, Order order) {
         String within = " within " + (int) WorkArea.SEARCH_RANGE + " blocks of you. ";
         String plan = order.kind() == Order.Kind.WOOD
                 ? " will gather " + order.count() + " logs from trees" + within + "They take only a tree they can take whole, and replant it."
                 : " will harvest " + order.count() + " ripe plants" + within + "They plant each one again.";
-        return DemoCompanion.NAME + plan + FOLLOW_SETS_ASIDE;
+        return name + plan + FOLLOW_SETS_ASIDE;
     }
 }

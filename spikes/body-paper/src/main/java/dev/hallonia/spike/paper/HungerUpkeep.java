@@ -51,6 +51,8 @@ final class HungerUpkeep {
     /** jumpFromGround gives a body 0.42 upwards, which reads as 0.33 one tick later; a step up a slab gives none. */
     private static final double JUMP_LIFT = 0.2;
 
+    /** The name of the companion whose hunger it keeps, which the owner's line carries. */
+    private final String name;
     private final Hunger hunger;
     private final Consumer<String> say;
     private final Consumer<String> tellOwner;
@@ -60,7 +62,8 @@ final class HungerUpkeep {
     private int lastFoodLevel;
     private Hunger.State lastState = Hunger.State.STEADY;
 
-    HungerUpkeep(Hunger hunger, Consumer<String> say, Consumer<String> tellOwner) {
+    HungerUpkeep(String name, Hunger hunger, Consumer<String> say, Consumer<String> tellOwner) {
+        this.name = name;
         this.hunger = hunger;
         this.say = say;
         this.tellOwner = tellOwner;
@@ -166,7 +169,7 @@ final class HungerUpkeep {
             say.accept(String.format(Locale.ROOT, "hungrier: food %d of %d", foodLevel, HungerRules.MAX_FOOD));
             if (!hunger.canSprint() && lastFoodLevel > HungerRules.SPRINT_LEVEL) {
                 say.accept("too hungry to sprint");
-                tellOwner.accept(DemoCompanion.NAME + " is too hungry to sprint. They eat food from their pack by themselves.");
+                tellOwner.accept(name + " is too hungry to sprint. They eat food from their pack by themselves.");
             }
         }
         lastFoodLevel = foodLevel;

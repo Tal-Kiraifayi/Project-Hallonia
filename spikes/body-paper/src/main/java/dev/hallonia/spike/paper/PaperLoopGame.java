@@ -108,8 +108,9 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
 
     @Override
     public String tellOwner(String companionKey, OwnerLine line) {
-        String text = line.text(DemoCompanion.NAME);
-        known(companionKey).companion().tellOwner(text);
+        DemoCompanion companion = known(companionKey).companion();
+        String text = line.text(companion.name());
+        companion.tellOwner(text);
         return text;
     }
 

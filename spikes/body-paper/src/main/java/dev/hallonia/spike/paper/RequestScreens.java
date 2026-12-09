@@ -61,11 +61,11 @@ final class RequestScreens implements Listener {
 
     void open(Player player, DemoCompanion companion) {
         Stock ownerHolds = Items.stockOf(player.getInventory().getStorageContents());
-        RequestMenu menu = RequestMenu.of(companion.pack(), ownerHolds, RecipeBook.ofServer());
+        RequestMenu menu = RequestMenu.of(companion.name(), companion.pack(), ownerHolds, RecipeBook.ofServer());
         if (menu.offers().isEmpty()) {
             // "Right-click Ranger", not "them": straight after "logs, planks or ore", "them" would point at the logs.
-            player.sendMessage(Component.text(DemoCompanion.NAME + " can make nothing from their pack or from what you"
-                    + " carry. Put logs, planks or ore in their pack (right-click " + DemoCompanion.NAME + ") and ask again."));
+            player.sendMessage(Component.text(companion.name() + " can make nothing from their pack or from what you"
+                    + " carry. Put logs, planks or ore in their pack (right-click " + companion.name() + ") and ask again."));
             return;
         }
         player.openMerchant(menu.merchant(), true);
@@ -134,7 +134,7 @@ final class RequestScreens implements Listener {
      */
     private void ask(Player player, DemoCompanion companion, Supplier<Optional<Errand>> order) {
         if (companion.presence() == DemoCompanion.Presence.AWAY) {
-            player.sendMessage(Component.text(DemoCompanion.tooFarAwayLine()));
+            player.sendMessage(Component.text(DemoCompanion.tooFarAwayLine(companion.name())));
             return;
         }
         order.get().ifPresent(errand -> {

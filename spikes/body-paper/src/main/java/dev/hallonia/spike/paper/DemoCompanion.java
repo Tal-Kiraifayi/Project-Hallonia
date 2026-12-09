@@ -63,15 +63,15 @@ final class DemoCompanion {
         AWAY
     }
 
-    static final String NAME = "Ranger";
-
+    /** The name they were given when they were made, which every line that names them carries. */
+    private final String name;
     /** Every part of the companion tells its owner through this, so an order can give the lines it caused. */
     private final RecordingOwner owner;
     private final Consumer<String> events;
-    private final CompanionPack pack = new CompanionPack(NAME);
+    private final CompanionPack pack;
     private final Hunger hunger = new Hunger();
     private final HungerUpkeep hungerUpkeep;
-    private final Meal meal = new Meal(pack, hunger, this::say);
+    private final Meal meal;
     private final Sleep sleep = new Sleep(this::say);
     private final Posture posture;
     private final Fight fight;
@@ -95,17 +95,17 @@ final class DemoCompanion {
     /** The health its body had when it went with its chunk, for its next body. */
     private final KeptHealth keptHealth = new KeptHealth();
 
-    /** A companion made beside its owner, as {@code /companion fresh} makes one. */
-    DemoCompanion(Owner owner, Consumer<String> events) {
-        this(owner, events, Arrival::aimBesideOwner, CompanionEvents.TABLE);
+    /** A companion made beside its owner, as {@code /companion fresh} makes one, with the name they are given. */
+    DemoCompanion(String name, Owner owner, Consumer<String> events) {
+        this(name, owner, events, Arrival::aimBesideOwner, CompanionEvents.TABLE);
     }
 
     /**
      * For the checks only: a companion made beside their owner whose events table is the one given, so that a check can
      * show the workload acts on whatever its table answers. In play every companion has the core's own table.
      */
-    DemoCompanion(Owner owner, Consumer<String> events, CompanionEvents.Table table) {
-        this(owner, events, Arrival::aimBesideOwner, table);
+    DemoCompanion(String name, Owner owner, Consumer<String> events, CompanionEvents.Table table) {
+        this(name, owner, events, Arrival::aimBesideOwner, table);
     }
 
     /**
@@ -113,22 +113,26 @@ final class DemoCompanion {
      * no such place (the first join since the server started) at their respawn point or the world's spawn. It
      * is a new companion, with its starting kit; only the place is remembered.
      */
-    static DemoCompanion joining(Owner owner, Consumer<String> events, Location lastPlace) {
-        return new DemoCompanion(owner, events, arrival -> arrival.aimAtLastPlace(lastPlace), CompanionEvents.TABLE);
+    static DemoCompanion joining(String name, Owner owner, Consumer<String> events, Location lastPlace) {
+        return new DemoCompanion(name, owner, events, arrival -> arrival.aimAtLastPlace(lastPlace), CompanionEvents.TABLE);
     }
 
-    private DemoCompanion(Owner owner, Consumer<String> events, Consumer<Arrival> firstPlace, CompanionEvents.Table table) {
+    private DemoCompanion(String name, Owner owner, Consumer<String> events, Consumer<Arrival> firstPlace,
+                          CompanionEvents.Table table) {
+        this.name = name;
+        this.pack = new CompanionPack(name);
+        this.meal = new Meal(pack, hunger, this::say);
         this.owner = new RecordingOwner(owner);
         this.events = events;
-        this.hungerUpkeep = new HungerUpkeep(hunger, this::say, this.owner::tell);
+        this.hungerUpkeep = new HungerUpkeep(name, hunger, this::say, this.owner::tell);
         this.fight = new Fight(this.owner, hunger, this::say);
         this.healthWatch = new HealthWatch(this::say, hungerUpkeep);
         this.posture = new Posture(this.owner, sleep, this::say);
-        this.arrival = new Arrival(this.owner, this::say);
-        this.noWay = new NoWayNotice(this.owner, this::say);
-        this.respawn = new Respawn(this.owner, hunger, this::say, this::letGo, this::spawnBody);
-        this.work = new Workload(this.owner, this::say, this::escalated, table);
-        this.fullPack = new FullPackNotice(this.owner, InstantSource.system());
+        this.arrival = new Arrival(name, this.owner, this::say);
+        this.noWay = new NoWayNotice(name, this.owner, this::say);
+        this.respawn = new Respawn(name, this.owner, hunger, this::say, this::letGo, this::spawnBody);
+        this.work = new Workload(name, this.owner, this::say, this::escalated, table);
+        this.fullPack = new FullPackNotice(name, this.owner, InstantSource.system());
         pack.giveIronKit();
         pack.giveRations();
         firstPlace.accept(arrival);
@@ -161,6 +165,11 @@ final class DemoCompanion {
             return Presence.NOT_ARRIVED;
         }
         return body.isDead() ? Presence.DEAD : Presence.HERE;
+    }
+
+    /** The name they were given when they were made. */
+    String name() {
+        return name;
     }
 
     Order order() {
@@ -559,7 +568,7 @@ final class DemoCompanion {
      */
     private void tellIfTooFarAway() {
         if (timeAway.tick(presence() == Presence.AWAY)) {
-            owner.tell(tooFarAwayLine());
+            owner.tell(tooFarAwayLine(name));
         }
     }
 
@@ -568,8 +577,8 @@ final class DemoCompanion {
      * ({@link #tellIfTooFarAway}), and as the answer to a typed word each time it is typed while the body is away (the
      * Epic 0 design, decisions 30, 33 and 37; the loop contract, W3 and section 3, the row {@code refused_unloaded}).
      */
-    static String tooFarAwayLine() {
-        return DeathLines.tooFarAway.fill(DeathLines.Values.of(NAME));
+    static String tooFarAwayLine(String name) {
+        return DeathLines.tooFarAway.fill(DeathLines.Values.of(name));
     }
 
     /** A new body where it is aimed ({@link Arrival}). False, and no body, while there is no ground there to stand on. */
@@ -601,12 +610,12 @@ final class DemoCompanion {
         if (body != null) {
             takeOutOfTheWorld(body);
         }
-        body = CompanionBody.spawn(place, skin);
+        body = CompanionBody.spawn(name, place, skin);
         body.setHealth(keptHealth.startingHealth(maxHealth(body)));
         pack.dress(body);
         steering = new FollowSteering(body, hunger::canSprint);
         hungerUpkeep.forgetMovement();
-        worker = new Worker(body, steering, pack, hunger, owner, this::say, fullPack);
+        worker = new Worker(name, body, steering, pack, hunger, owner, this::say, fullPack);
         fight.forgetOpponent();
         healthWatch.watch(body);
         say("body spawned");
@@ -637,10 +646,10 @@ final class DemoCompanion {
     }
 
     /**
-     * A bare companion body, as {@link CompanionBody#spawn} makes it, belonging to no companion: the checks build their
-     * own bodies with it. A companion gets its bodies only through {@link #makeBody}.
+     * A bare companion body with this name on its plate, as {@link CompanionBody#spawn} makes it, belonging to no
+     * companion: the checks build their own bodies with it. A companion gets its bodies only through {@link #makeBody}.
      */
-    static Mannequin bareBody(Location at, ResolvableProfile skin) {
-        return CompanionBody.spawn(at, skin);
+    static Mannequin bareBody(String name, Location at, ResolvableProfile skin) {
+        return CompanionBody.spawn(name, at, skin);
     }
 }

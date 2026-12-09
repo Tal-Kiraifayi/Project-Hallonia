@@ -33,7 +33,7 @@ final class CompanionSnapshot {
         Mannequin body = state == Snapshot.State.ALIVE || state == Snapshot.State.DEAD ? companion.body() : null;
         String held = state == Snapshot.State.ALIVE ? heldIn(body) : null;
         Mob opponent = state == Snapshot.State.ALIVE ? companion.opponent() : null;
-        return new Snapshot.Companion(DemoCompanion.NAME, state,
+        return new Snapshot.Companion(companion.name(), state,
                 state == Snapshot.State.ALIVE ? place(body.getLocation()) : null,
                 body == null ? null : body.getHealth(),
                 body == null ? null : body.getAttribute(Attribute.MAX_HEALTH).getValue(),

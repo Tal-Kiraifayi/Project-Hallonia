@@ -607,7 +607,7 @@ final class CraftChecks {
             Stock ownerCarries = new Stock();
             ownerCarries.add("coal", 1);
             ownerCarries.add("stick", 1);
-            return RequestMenu.of(companion.pack(), ownerCarries, RecipeBook.ofServer());
+            return RequestMenu.of(companion.name(), companion.pack(), ownerCarries, RecipeBook.ofServer());
         }
 
         private static String describe(List<MerchantRecipe> trades) {
@@ -684,7 +684,7 @@ final class CraftChecks {
         private RequestMenu menu() {
             Stock ownerCarries = new Stock();
             ownerCarries.add("oak_planks", 1);
-            return RequestMenu.of(companion.pack(), ownerCarries, RecipeBook.ofServer());
+            return RequestMenu.of(companion.name(), companion.pack(), ownerCarries, RecipeBook.ofServer());
         }
 
         private static ItemStack namedPlank() {
@@ -735,7 +735,7 @@ final class CraftChecks {
             if (tick < ASK_AT) {
                 return null;
             }
-            RequestMenu menu = RequestMenu.of(companion.pack(), new Stock(), RecipeBook.ofServer());
+            RequestMenu menu = RequestMenu.of(companion.name(), companion.pack(), new Stock(), RecipeBook.ofServer());
             int lines = menu.offers().size();
             boolean belowTheFirst = menu.choose(-1).isEmpty();
             boolean pastTheLast = menu.choose(lines).isEmpty() && menu.choose(Integer.MAX_VALUE).isEmpty();
@@ -777,7 +777,7 @@ final class CraftChecks {
             Stock others = stock("brown_mushroom", "spider_eye");
 
             List<RequestList.Offer> fromPack = list(all, new Stock(), true);
-            List<String> tooltip = fromPack.size() == 1 ? RequestMenu.tooltip(fromPack.getFirst()) : List.of();
+            List<String> tooltip = fromPack.size() == 1 ? RequestMenu.tooltip("Ranger", fromPack.getFirst()) : List.of();
             boolean threeKindsListed = fromPack.size() == 1 && fromPack.getFirst().makes().equals(WANTED)
                     && tooltip.getFirst().equals("Uses from Ranger's pack: 1 brown_mushroom, 1 spider_eye, 1 sugar");
             List<RequestList.Offer> threeFromOwner = list(new Stock(), all, true);
@@ -791,7 +791,7 @@ final class CraftChecks {
                                     + " the owner: %d lines. Sugar in the pack and two with the owner: %d line, tooltip %s."
                                     + " The same with no room in the pack: %d lines.",
                             WANTED, fromPack.size(), tooltip, threeFromOwner.size(), twoFromOwner.size(),
-                            twoFromOwner.isEmpty() ? List.of() : RequestMenu.tooltip(twoFromOwner.getFirst()), noRoom.size()));
+                            twoFromOwner.isEmpty() ? List.of() : RequestMenu.tooltip("Ranger", twoFromOwner.getFirst()), noRoom.size()));
         }
 
         private static List<RequestList.Offer> list(Stock pack, Stock owner, boolean packHasRoom) {

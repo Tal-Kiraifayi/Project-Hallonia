@@ -150,8 +150,8 @@ final class DemoBodyChecks {
 
         @Override
         public void start(Arena arena) {
-            body = arena.track(DemoCompanion.bareBody(arena.at(0, 0, Arena.FACING_PLUS_X), Skins.builtIn(Skins.DEFAULT_BUILT_IN)));
-            CompanionPack pack = new CompanionPack(DemoCompanion.NAME);
+            body = arena.track(DemoCompanion.bareBody("Ranger", arena.at(0, 0, Arena.FACING_PLUS_X), Skins.builtIn(Skins.DEFAULT_BUILT_IN)));
+            CompanionPack pack = new CompanionPack("Ranger");
             pack.giveIronKit();
             pack.dress(body);
         }
@@ -200,8 +200,8 @@ final class DemoBodyChecks {
 
         @Override
         public void start(Arena arena) {
-            body = arena.track(DemoCompanion.bareBody(arena.at(0, 0, Arena.FACING_PLUS_X), Skins.builtIn(Skins.DEFAULT_BUILT_IN)));
-            pack = new CompanionPack(DemoCompanion.NAME);
+            body = arena.track(DemoCompanion.bareBody("Ranger", arena.at(0, 0, Arena.FACING_PLUS_X), Skins.builtIn(Skins.DEFAULT_BUILT_IN)));
+            pack = new CompanionPack("Ranger");
             pack.getInventory().setItem(BOOTS_SLOT, new ItemStack(Material.IRON_HELMET));
             pack.getInventory().setItem(HELMET_SLOT, new ItemStack(Material.DIRT));
             homeless = pack.tidy().size();

@@ -156,7 +156,7 @@ final class GatherWood implements Errand {
         if (tree == null) {
             return stop(worker, Stop.NO_TREE, noTreeInRange(worker));
         }
-        TreeChoice.Refusal refusal = TreeChoice.refusal(tree, worker.body().getEyeHeight());
+        TreeChoice.Refusal refusal = TreeChoice.refusal(worker.name(), tree, worker.body().getEyeHeight());
         if (refusal != null) {
             leaveStanding(worker, refusal);
             return true;
@@ -172,7 +172,7 @@ final class GatherWood implements Errand {
     /** A tree it may not take is skipped for the rest of the errand, so its owner hears of it once. */
     private void leaveStanding(Worker worker, TreeChoice.Refusal why) {
         worker.say().accept("left the " + tree.describe() + " standing: " + why.forLog());
-        worker.owner().tell(DemoCompanion.NAME + " left the " + tree.describeForOwner() + " standing: " + why.forOwner() + ".");
+        worker.owner().tell(worker.name() + " left the " + tree.describeForOwner() + " standing: " + why.forOwner() + ".");
         skippedFeet.add(tree.foot());
         tree = null;
     }
@@ -182,7 +182,7 @@ final class GatherWood implements Errand {
         Location owner = worker.owner().location();
         double eyeHeight = worker.body().getEyeHeight();
         Tree nearest = Tree.nearest(owner, owner, WorkArea.FAR_SIGHT, skippedFeet,
-                candidate -> TreeChoice.refusal(candidate, eyeHeight) == null);
+                candidate -> TreeChoice.refusal(worker.name(), candidate, eyeHeight) == null);
         if (nearest == null) {
             return Stop.NO_TREE.reason;
         }

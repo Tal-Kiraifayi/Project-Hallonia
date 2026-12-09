@@ -15,14 +15,14 @@ final class Report {
     /** For example "cannot craft stick: they need 2 more planks of any kind". */
     static ErrandEnding refuse(Worker worker, String task, ReasonCode code, String reason) {
         worker.say().accept("cannot " + task + ": " + reason);
-        worker.owner().tell(DemoCompanion.NAME + " cannot " + task + ": " + reason + ".");
+        worker.owner().tell(worker.name() + " cannot " + task + ": " + reason + ".");
         return new ErrandEnding(code, reason, "");
     }
 
     /** For example "crafted 4 stick", told to the owner as "Ranger crafted 4 stick. Look in their pack." */
     static ErrandEnding done(Worker worker, ReasonCode code, String whatItDid) {
         worker.say().accept(whatItDid);
-        worker.owner().tell(DemoCompanion.NAME + " " + whatItDid + ". Look in their pack.");
+        worker.owner().tell(worker.name() + " " + whatItDid + ". Look in their pack.");
         return new ErrandEnding(code, "", whatItDid);
     }
 }

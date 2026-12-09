@@ -26,11 +26,20 @@ class GatherStopTest {
         ErrandEnding ending = GatherStop.ending(ReasonCode.PACK_FULL, why, tally);
 
         assertEquals(new ErrandEnding(ReasonCode.PACK_FULL, "their pack is full", "They picked up 2 logs."), ending);
-        assertEquals("Ranger has stopped gathering wood: their pack is full. They picked up 2 logs.", stopped.ownerLine(why, tally));
+        assertEquals("Ranger has stopped gathering wood: their pack is full. They picked up 2 logs.", stopped.ownerLine("Ranger", why, tally));
         for (String ownersLine : new String[] {LONG_LINE, SHORT_LINE}) {
             assertFalse(ending.reason().contains(ownersLine), "the reason holds the owner's line");
             assertFalse(ending.tally().contains(ownersLine), "the tally holds the owner's line");
         }
+    }
+
+    /** The stop line names the companion by the name it is given, whatever it is. */
+    @Test
+    void theStopLineCarriesTheNameGiven() {
+        GatherStop stopped = new GatherStop("gather", "gathering wood");
+        GatherStop.Reason why = new GatherStop.Reason("pack full", "their pack is full");
+        assertEquals("Wren has stopped gathering wood: their pack is full. They picked up 2 logs.",
+                stopped.ownerLine("Wren", why, "They picked up 2 logs."));
     }
 
     /** A reason with a sentence after it ("The nearest they can see is ...") is carried whole, as it was said. */

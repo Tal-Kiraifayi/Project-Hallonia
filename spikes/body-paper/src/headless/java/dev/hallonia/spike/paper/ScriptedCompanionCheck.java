@@ -1,7 +1,9 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.CompanionEvents;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import org.bukkit.Location;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Pose;
@@ -27,10 +29,34 @@ abstract class ScriptedCompanionCheck implements Check {
      */
     void startCompanion(Location ownerAt) {
         owner = new StandInOwner(ownerAt);
-        companion = new DemoCompanion(owner, line -> {
-            said.add(line);
-            onSaid(line);
-        });
+        companion = makeCompanion(owner, this::heard, CompanionEvents.TABLE);
+    }
+
+    /** As {@link #startCompanion(Location)}, with a name of the check's own for the companion. */
+    void startCompanion(Location ownerAt, String name) {
+        owner = new StandInOwner(ownerAt);
+        companion = makeCompanion(name, owner, this::heard, CompanionEvents.TABLE);
+    }
+
+    /**
+     * The one place a check makes a companion, as {@code /companion fresh} makes one, with the name and the events table
+     * given: in play every companion has the core's own table, {@link CompanionEvents#TABLE}.
+     */
+    static DemoCompanion makeCompanion(String name, Owner owner, Consumer<String> events, CompanionEvents.Table table) {
+        return new DemoCompanion(name, owner, events, table);
+    }
+
+    /**
+     * As {@link #makeCompanion(String, Owner, Consumer, CompanionEvents.Table)}, with the name the demo gives its companion,
+     * which is the name the checks' expected lines carry, written out.
+     */
+    static DemoCompanion makeCompanion(Owner owner, Consumer<String> events, CompanionEvents.Table table) {
+        return makeCompanion(DemoMode.COMPANION_NAME, owner, events, table);
+    }
+
+    private void heard(String line) {
+        said.add(line);
+        onSaid(line);
     }
 
     /**

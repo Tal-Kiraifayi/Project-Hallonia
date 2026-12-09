@@ -111,13 +111,14 @@ classDiagram
         +makeFresh(Player) DemoCompanion
     }
     class DemoMode {
+        +COMPANION_NAME String
         +start() void
         +tick() void
         +onJoin(PlayerJoinEvent) void
         +makeFresh(Player) DemoCompanion
     }
     class DemoCompanion {
-        +NAME String
+        +name() String
         +tick() void
         +order(Order) void
         +start(Errand) boolean
@@ -667,7 +668,8 @@ classDiagram
         +open(Player, DemoCompanion) void
     }
     class RequestMenu {
-        +of(CompanionPack, Stock, RecipeBook) RequestMenu
+        +of(String, CompanionPack, Stock, RecipeBook) RequestMenu
+        +title() String
         +choose(int) Optional
     }
     class RequestList {
@@ -1037,7 +1039,7 @@ Code: [Hunger](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/H
 
 ### 2.9 Commands
 
-`CompanionCommand` is the `/companion` executor. It handles the body commands itself (follow, hold, come, swing, pose, skin, kit, pack, trade, mob) and the commands for the backlog (backlog, resume, drop), which `DemoCompanion` passes on to `Workload`. `fresh` asks the roster to end the companion and give the player a new one; it takes an operator, like `mob`. Every command but `fresh`, `come` and `ask` is first answered by what `DemoCompanion.presence()` says: a companion that has not arrived yet, with no body ever (`NOT_ARRIVED`), gets the wait, which is `Arrival.WAITING`, and a companion whose body is away with an unloaded area (`AWAY`) gets "Ranger is too far away"; `come` is asked first, since with its body unloaded far off it is how the owner fetches it. Each behaviour brings its own command as a `Subcommand` in a file of its own: hunger, craft, smelt, gather. `CompanionCommand` keeps them in a map, shows their usage in the help, and offers their options for tab completion.
+`CompanionCommand` is the `/companion` executor. It handles the body commands itself (follow, hold, come, swing, pose, skin, kit, pack, trade, mob) and the commands for the backlog (backlog, resume, drop), which `DemoCompanion` passes on to `Workload`. `fresh` asks the roster to end the companion and give the player a new one; it takes an operator, like `mob`. Every command but `fresh`, `come` and `ask` is first answered by what `DemoCompanion.presence()` says: a companion that has not arrived yet, with no body ever (`NOT_ARRIVED`), gets the wait, `Arrival.waitingLine` with their name, and a companion whose body is away with an unloaded area (`AWAY`) gets "Ranger is too far away"; `come` is asked first, since with its body unloaded far off it is how the owner fetches it. Each behaviour brings its own command as a `Subcommand` in a file of its own: hunger, craft, smelt, gather. `CompanionCommand` keeps them in a map, shows their usage in the help, and offers their options for tab completion.
 
 ```mermaid
 classDiagram
@@ -1322,7 +1324,7 @@ sequenceDiagram
             GW-->>CE: false
             CE->>CE: say "errand finished: gather wood"
         else seek, approach, work or collect
-            GW->>GW: when seeking, TreeChoice.refusal(tree, eyeHeight) before it walks
+            GW->>GW: when seeking, TreeChoice.refusal(name, tree, eyeHeight) before it walks
             GW->>F: tick(worker, tree)
             F->>TH: start(worker, log, true) or hit(worker)
             opt count reached
