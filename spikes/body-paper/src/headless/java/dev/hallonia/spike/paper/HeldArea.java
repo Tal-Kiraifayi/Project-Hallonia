@@ -22,6 +22,11 @@ final class HeldArea {
     static final double NEAR = 80.0;
     /** 400 blocks off: 24 chunks from the arenas' forced chunks and 20 from any area at {@link #NEAR}. */
     static final double FAR = 400.0;
+    /**
+     * The checks' own bound for a body to go once its area is let go: a cap, not a wait. A check goes on as soon as the
+     * body is gone, and fails only if it is not gone by then, saying whether the area was still full.
+     */
+    static final int UNLOAD_WITHIN = 200;
     private static final int FLOOR_HALF = 4;
     private final List<Block> built = new ArrayList<>();
     private final World world;

@@ -1,5 +1,7 @@
 package dev.hallonia.spike.paper;
 
+import static dev.hallonia.spike.paper.HeldArea.UNLOAD_WITHIN;
+
 import dev.hallonia.spike.core.TimeAway;
 import java.util.ArrayList;
 import java.util.List;
@@ -401,7 +403,6 @@ final class DeathAndReturnChecks {
      */
     private static final class AreaUnloadedTellsTooFarAway extends ScriptedCompanionCheck {
         private static final int GONE_AT = 20;
-        private static final int UNLOAD_WITHIN = 200;
         /** Longer than the 10 seconds, so that the line comes before it is back. */
         private static final int BACK_AFTER = 220;
         private static final int AGAIN_AFTER = 20;
@@ -530,7 +531,6 @@ final class DeathAndReturnChecks {
     private static final class ComeAsItsChunkUnloads extends ScriptedCompanionCheck {
         private static final int HOLD_AT = 5;
         private static final int GONE_AT = 20;
-        private static final int UNLOAD_WITHIN = 200;
         private static final int WATCH_AFTER = TimeAway.TOO_FAR_AWAY_TICKS + 10;
         private HeldArea area;
         private BodiesAtTheEnd bodies;
@@ -632,7 +632,6 @@ final class DeathAndReturnChecks {
      */
     private static final class TooFarAwayAfterTenSeconds extends ScriptedCompanionCheck {
         private static final int GONE_AT = 20;
-        private static final int UNLOAD_WITHIN = 200;
         private static final int HELD_AGAIN_AFTER = 140;
         private static final String UNLOADED = "unloaded with its chunk: waits at ";
         private final boolean heldAgain;
@@ -750,7 +749,6 @@ final class DeathAndReturnChecks {
     private static final class ComeBeforeTenSeconds extends ScriptedCompanionCheck {
         private static final int HOLD_AT = 5;
         private static final int GONE_AT = 20;
-        private static final int UNLOAD_WITHIN = 200;
         private static final int COME_AFTER = 100;
         private static final int VERDICT_AFTER = 260;
         private final HeardByTick heard = new HeardByTick();
@@ -844,7 +842,6 @@ final class DeathAndReturnChecks {
     private static final class BackOnTheTenthSecond extends ScriptedCompanionCheck {
         private static final int HOLD_AT = 5;
         private static final int GONE_AT = 20;
-        private static final int UNLOAD_WITHIN = 200;
         private static final int HELD_AGAIN_AFTER = 190;
         private static final int VERDICT_AFTER = 260;
         private final HeardByTick heard = new HeardByTick();

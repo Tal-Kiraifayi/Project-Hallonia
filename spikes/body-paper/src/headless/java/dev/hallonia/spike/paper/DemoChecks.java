@@ -1,5 +1,7 @@
 package dev.hallonia.spike.paper;
 
+import static dev.hallonia.spike.paper.HeldArea.UNLOAD_WITHIN;
+
 import dev.hallonia.spike.core.CompanionSettings;
 import dev.hallonia.spike.core.HungerRules;
 import dev.hallonia.spike.core.Presence;
@@ -434,17 +436,17 @@ final class DemoChecks {
      * joins again where
      * they left, 80 blocks off, so they appear beside them. A real unload: on the held floor beside the arena, their
      * owner walks back to the arena and the floor's chunk is let go; the check watches each tick, before the
-     * companion's tick, for their body to be taken out of the game's tracking, and their owner leaves in that tick.
+     * companion's tick, for their body to be taken out of the game's tracking, reads that the area is not full then,
+     * so that the body is known to have gone because the area unloaded, and their owner leaves in that tick.
      */
     private static final class JoinsBesideTheOwnerAfterItsAreaUnloadedAsTheyLeft extends DemoWithStandInPlayer {
         private static final int COME_AT = 5;
         private static final int GONE_AT = 20;
-        /** The bound the body count checks give a body to go once its chunk is let go. */
-        private static final int UNLOAD_WITHIN = 200;
         private static final int REJOIN_AFTER_QUIT = 5;
         private HeldArea area;
         private Location stood;
         private int quitAt = -1;
+        private boolean fullWhenGone;
         private double keptFromWhereItStood = -1.0;
 
         @Override
@@ -473,6 +475,7 @@ final class DemoChecks {
         public Outcome tick(Arena arena, int tick) {
             if (quitAt < 0 && tick > GONE_AT && companion.body() != null && !companion.body().isValid()) {
                 stood = companion.body().getLocation();
+                fullWhenGone = area.isFull();
                 quit();
                 quitAt = tick;
                 keptFromWhereItStood = demo.keptPlaceOf(player.id())
@@ -491,8 +494,9 @@ final class DemoChecks {
                 area.letGo();
             }
             if (quitAt < 0) {
-                return tick > GONE_AT + UNLOAD_WITHIN ? finish(Outcome.fail("their body never went with their area"))
-                        : null;
+                return tick > GONE_AT + UNLOAD_WITHIN ? finish(Outcome.fail(Checks.fmt("their body never"
+                        + " went with their area, let go at tick %d, %d ticks before; the area still full: %b", GONE_AT,
+                        tick - GONE_AT, area.isFull()))) : null;
             }
             if (tick < quitAt + REJOIN_AFTER_QUIT) {
                 return null;
@@ -503,15 +507,18 @@ final class DemoChecks {
             double stoodFromOwner = FollowSteering.horizontalDistance(stood, owner);
             double fromBeside = FollowSteering.horizontalDistance(at, besideAnOwnerFacingPlusX(owner));
             double fromWhereItStood = FollowSteering.horizontalDistance(at, stood);
+            expect(!fullWhenGone, "the area was still full on the tick their body was first seen gone, so it did not go"
+                    + " because the area unloaded");
             expect(keptFromWhereItStood >= 0.0 && keptFromWhereItStood < 0.01, Checks.fmt("the place kept when their"
                     + " owner left was %.2f blocks from where they stood (-1: none kept)", keptFromWhereItStood));
             expect(stoodFromOwner > 16.0, Checks.fmt("the scene: they stood %.1f blocks from where their owner joined"
                     + " again, not more than 16", stoodFromOwner));
             expect(fromBeside < 0.01, Checks.fmt("they appeared %.2f blocks from the place beside their owner and %.1f"
                     + " from where they stood", fromBeside, fromWhereItStood));
-            return finish(verdict(Checks.fmt("their body went with their area %d ticks after the area was let go, and"
-                    + " their owner left in that tick; the place kept was %.2f blocks from where they stood, %.1f from"
-                    + " where their owner joined again; they appeared %.2f blocks from the place beside them",
+            return finish(verdict(Checks.fmt("their body went with their area %d ticks after the area was let go, the"
+                    + " area not full then, and their owner left in that tick; the place kept was %.2f blocks from"
+                    + " where they stood, %.1f from where their owner joined again; they appeared %.2f blocks from the"
+                    + " place beside them",
                     quitAt - GONE_AT, keptFromWhereItStood, stoodFromOwner, fromBeside)));
         }
 
@@ -1129,7 +1136,6 @@ final class DemoChecks {
      */
     private static final class SearchReadsNoUnloadedChunkAndLoadsNone implements Check {
         private static final int OWNER_OFF = 12;
-        private static final int UNLOAD_WITHIN = 200;
         private final List<String> wrong = new ArrayList<>();
         private HeldArea area;
         private Location owner;

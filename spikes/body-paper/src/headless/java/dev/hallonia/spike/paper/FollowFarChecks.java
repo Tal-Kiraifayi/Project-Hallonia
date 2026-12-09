@@ -1,5 +1,7 @@
 package dev.hallonia.spike.paper;
 
+import static dev.hallonia.spike.paper.HeldArea.UNLOAD_WITHIN;
+
 import dev.hallonia.spike.core.TimeAway;
 import java.util.List;
 import org.bukkit.Bukkit;
@@ -33,8 +35,9 @@ final class FollowFarChecks {
      * tick to see them gone. A real unload: the demo companion follows their owner on the floor of a {@link HeldArea};
      * on tick 20 the check lets the floor's chunk go, with their owner still beside them (a stand-in, who holds no
      * chunk loaded). The wait for the body to go is bounded and its ticks are in the detail. The check looks each tick,
-     * before the companion's tick, for their body no longer valid, and on that tick moves their owner 200 blocks off;
-     * the companion's tick that follows is the first to find the body gone. No body comes while the chunk stays
+     * before the companion's tick, for their body no longer valid, and on that tick reads that the area is not full, so
+     * that the body is known to have gone because the area unloaded, and moves their owner 200 blocks off; the
+     * companion's tick that follows is the first to find the body gone. No body comes while the chunk stays
      * unloaded, so their owner is told that they cannot keep up, and where they wait, on that tick. 40 ticks after, the
      * area is held again with their owner still away, and their next body says nothing more: the line is told once in
      * all, up to the verdict, 10 seconds and more after the unload, so never that they are too far away either (the
@@ -42,12 +45,12 @@ final class FollowFarChecks {
      */
     private static final class UnloadedBeforeItsNextTick extends WayRoundChecks.Following {
         private static final int LET_GO_AT = 20;
-        /** The bound the body count checks give a body to go once its chunk is let go. */
-        private static final int UNLOAD_WITHIN = 200;
         private static final int HELD_AGAIN_AFTER = 40;
         private HeldArea area;
+        private FloorCount floor;
         private Location away;
         private Location stood;
+        private boolean fullWhenGone;
         private int ownerWentAt = -1;
         private int unloadedAt = -1;
         private int heldAgainAt = -1;
@@ -75,6 +78,7 @@ final class FollowFarChecks {
         @Override
         public void start(Arena arena) {
             area = HeldArea.besideArena(arena);
+            floor = new FloorCount(area);
             away = arena.at(200, 0, 90.0F);
             startCompanion(area.place());
         }
@@ -83,6 +87,7 @@ final class FollowFarChecks {
         void beforeCompanionTick(int tick) {
             if (ownerWentAt < 0 && tick > LET_GO_AT && body() != null && !body().isValid()) {
                 stood = body().getLocation();
+                fullWhenGone = area.isFull();
                 owner.moveTo(away);
                 ownerWentAt = tick;
             }
@@ -91,6 +96,7 @@ final class FollowFarChecks {
 
         @Override
         Outcome observe(Arena arena, int tick, List<String> fresh) {
+            floor.watch(tick);
             if (tick == LET_GO_AT) {
                 area.letGo();
             }
@@ -99,13 +105,17 @@ final class FollowFarChecks {
                 toldOnUnloadTick = List.copyOf(owner.told().subList(heardBeforeThisTick, owner.told().size()));
             }
             if (unloadedAt < 0) {
-                return tick > LET_GO_AT + UNLOAD_WITHIN
-                        ? finish(Outcome.fail(Checks.fmt("their body never went with their area, let go at tick %d;"
-                                + " log: %s", LET_GO_AT, log())))
-                        : null;
+                return tick > LET_GO_AT + UNLOAD_WITHIN ? finish(Outcome.fail(Checks.fmt("their body never"
+                        + " went with their area, let go at tick %d, %d ticks before; the area still full: %b; log: %s",
+                        LET_GO_AT, tick - LET_GO_AT, area.isFull(), log()))) : null;
+            }
+            if (stood == null) {
+                return finish(Outcome.fail(Checks.fmt("their body went with the area at tick %d, but the check never"
+                        + " saw it gone before the companion's tick, so their owner was not moved; log: %s", unloadedAt,
+                        log())));
             }
             if (tick == unloadedAt + HELD_AGAIN_AFTER) {
-                area.hold();
+                floor.holdAgain(tick);
                 heldAgainAt = tick;
             } else if (heldAgainAt >= 0 && backAt < 0 && fresh.contains("body spawned")) {
                 backAt = tick;
@@ -115,13 +125,14 @@ final class FollowFarChecks {
             }
             List<String> expected = List.of(Checks.fmt("Ranger cannot keep up with you. They wait at %d %d %d.", stood.getBlockX(),
                     stood.getBlockY(), stood.getBlockZ()));
-            String detail = Checks.fmt("let go at tick %d; their body went with the area at tick %d, %d ticks after;"
-                            + " their owner went 200 blocks off at tick %d; told on that tick: %s; held again at tick"
-                            + " %d; next body at tick %d; told in all by tick %d: %s; log: %s", LET_GO_AT, unloadedAt,
-                    unloadedAt - LET_GO_AT, ownerWentAt, toldOnUnloadTick, heldAgainAt, backAt, tick, owner.told(),
-                    log());
-            return finish(verdict(ownerWentAt == unloadedAt && toldOnUnloadTick.equals(expected) && backAt > heldAgainAt
-                    && owner.told().equals(expected), detail));
+            String detail = Checks.fmt("let go at tick %d; their body first seen gone at tick %d, the area full then:"
+                            + " %b; went with the area at tick %d, %d ticks after the let-go; their owner went 200"
+                            + " blocks off at tick %d; told on that tick: %s; held again at tick %d, full at tick %d;"
+                            + " next body at tick %d; told in all by tick %d: %s; log: %s", LET_GO_AT, ownerWentAt,
+                    fullWhenGone, unloadedAt, unloadedAt - LET_GO_AT, ownerWentAt, toldOnUnloadTick, heldAgainAt,
+                    floor.fullAt(), backAt, tick, owner.told(), log());
+            return finish(verdict(!fullWhenGone && ownerWentAt == unloadedAt && toldOnUnloadTick.equals(expected)
+                    && backAt > heldAgainAt && owner.told().equals(expected), detail));
         }
 
         private Outcome finish(Outcome outcome) {

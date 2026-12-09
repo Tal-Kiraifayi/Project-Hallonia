@@ -1,5 +1,7 @@
 package dev.hallonia.spike.paper;
 
+import static dev.hallonia.spike.paper.HeldArea.UNLOAD_WITHIN;
+
 import java.util.ArrayList;
 import java.util.List;
 import net.kyori.adventure.text.Component;
@@ -17,8 +19,6 @@ import org.bukkit.event.player.PlayerJoinEvent;
  */
 final class BodyCountChecks {
     private static final int LET_GO_AT = 20;
-    /** The unload checks' own bound for a body to go once its chunk is let go. */
-    private static final int UNLOAD_WITHIN = 200;
     /** Longer than the 10 seconds after which its owner hears that it is too far away, as in the play that showed it. */
     private static final int ELEVEN_SECONDS = 220;
     /** About 7 seconds, as the area unloaded while a tester respawned in play. */
