@@ -196,6 +196,8 @@ The game's lines call the companion "they" since 2026-12-08 (the owner: companio
 
 **Runs on 2026-12-08, the operator right after a hard stop:** at `ebb519a`, five full runs, each "239 checks: 235 passed, 4 failed; 4 known gaps, 0 accepted either way". The commit that adds this line changes nothing else.
 
+**Runs on 2026-12-09, the game asks, with two gather checks that rested on chance mended:** at `7a5a0b5`, five full runs, each "259 checks: 255 passed, 4 failed; 4 known gaps, 0 accepted either way". The commit that adds this line changes nothing else but the two known-issues rows that point to it.
+
 ### Mob targeting
 
 Hunting mobs were given one goal through the public `MobGoals` API ([HuntCompanionGoal.java](src/main/java/dev/hallonia/spike/paper/HuntCompanionGoal.java)). It finds the nearest visible companion in follow range and calls `setTarget`.
