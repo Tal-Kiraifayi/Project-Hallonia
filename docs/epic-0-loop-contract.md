@@ -205,6 +205,8 @@ The rows that write `table_row` lines are the ones S0.2.3 makes data in `core`: 
 - **`companion`.** `null` on a line about no single companion: a `client_connected`, `attached` or `wait_replaced` with no candidate or more than one, a `gone` that drove none, an `order_received` refused for no companion or more than one.
 - **`tier`.** The number `0` or `1`, or the text `ai` or `owner`. Every `table_row` line is tier 1, the table's.
 - **Order.** A companion's `companion_ended` line comes before the `event_dropped` lines of the events its end dropped; the same for `gone` and an order and the events they drop. An event dropped as it arrives has its `event_made` line first.
+- **Text the AI or the app sent** (`event_id`, `word` and `kind` as given, a `count` that is not a number, the client's `name` and `version`) is cut at 64 characters, as `model` is; a value that is not text is written as it was sent.
+- **A merged timer.** A `timer` merged into one already queued (section 6, "Merging") writes no line, though it starts the interval again: the log's `timer` lines are the timers queued or dropped, not every timer the table made.
 - **Keeping.** "Older than N days": a day file dated D is deleted when D is before the loop's start date (UTC) minus N days; so with 30, the file of 30 days ago is kept and the file of 31 days ago goes. Only files named `yyyy-mm-dd.jsonl` with a real date are touched.
 
 ## 6. The event queue, versions and threads
@@ -353,12 +355,11 @@ Tokens per completed goal (#21) uses the definition N12 settles, with the allowa
 
 **As built (design detail, Proposed).** The measures script of S0.2.5 (`spikes/decision_log_measures.py`) reads the definitions above this way:
 
-- A `companion_ended` line ends a stretch of attached time only when it is for the companion the stretch's `attached` line names, or for any companion when that line names none.
-- A stretch still open at the end of the files read ends at the last line read.
-- A request with no `order_received` within 120 seconds is a break at the moment the 120 seconds run out, `made_at` plus 120 seconds; an order at exactly 120 seconds is within them.
-- A request dropped by an order the owner typed is no break only if it was dropped within those 120 seconds.
-- In the share of decisions by tier, `ai` is counted from `order_received` lines only; tiers 0 and 1 from `table_row` and `event_made` lines; `owner` from `order_typed` and the `event_made` lines of tier `owner`.
-- `/companion fresh` ends a stretch, as its `companion_ended` line does; the stretch starts again only with the next `attached` line.
+- **Hour of play,** "attached time while the companion exists". A stretch starts at an `attached` line that names a companion; after one that names none, or after `/companion fresh` or the owner leaving and joining again with no `gone` since, it starts again at the next `companion_made`. It ends at a `gone`; at a `companion_ended` for the companion it is for (any companion when it is for none), so `/companion fresh` ends it; and at a new run of the loop, at the latest time read before it. A stretch still open at the end of the files read ends at the latest time read.
+- **A new run of the loop.** A server restarted on the same day writes to the same file and writes no line of its own when the loop starts, so a new run is told by these signs: a `companion_ended` with `server_stop`; an `attached` with no `gone` since the `attached` before it; a `companion_made` for a companion made with no `companion_ended` since (its end lost in a crash). An order after a new run is never paired with a request from before it. Every request is a record of its own: an `event_made` whose `event_id` was seen before opens a new one, and "a new run of the loop assumed at <file>:<line>" is printed; an `order_received` or a drop goes to the newest request with its id, in its run.
+- **A break for a request** with no `order_received` within 120 seconds falls at the moment the 120 seconds run out, `made_at` plus 120 seconds; an order at exactly 120 seconds is within them. It is no break if within those 120 seconds an order the owner typed dropped it (`typed_order`; a later drop does not undo the break), or the AI went or the companion ended and dropped it (`ai_gone`, `companion_ended`; N7: the `gone` or the end is the break).
+- **A time that goes back** is never silent and never in a number: each line whose `t` is earlier than the line before it, across files too, and each line whose UTC date is not its file's, is printed first, with file, line and size; a request time with a negative span and a stretch that ends before it starts are kept out of the counts and listed with file and line; the script then ends with exit status 3 (a bad line is 2).
+- **The share by tier** is a share of lines: 1 from `table_row` and `event_made` lines; `ai` from `order_received` lines only; `owner` from `order_typed` and the `event_made` lines of tier `owner`. No line has tier 0, so it cannot be counted, and one decision can appear at two tiers (a typed order the table weighs is a `table_row` line and an `order_typed` line).
 
 ## 11. New open points
 
