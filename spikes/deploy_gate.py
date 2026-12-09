@@ -181,7 +181,9 @@ def on_a_documents_only_commit(git, deciding, commit):
 def declared_run(git, commit, deciding):
     """Row 5: the commit verified-versions.json at this commit declares, when its runs were all as expected.
     `deciding` is each commit's newest clean Paper line while the local record counts, None when it does not."""
-    if not git(["ls-tree", "-z", "--name-only", commit, "--", DECLARATION]):
+    # --full-tree: the path is from the repository's root, whatever folder git is asked from (the redeploy script
+    # asks from the spike's folder). `git show <commit>:<path>` below is from the root already.
+    if not git(["ls-tree", "-z", "--name-only", "--full-tree", commit, "--", DECLARATION]):
         return None
     try:
         declared = json.loads(git(["show", f"{commit}:{DECLARATION}"]))

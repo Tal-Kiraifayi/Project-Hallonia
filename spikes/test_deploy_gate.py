@@ -71,7 +71,7 @@ class FakeGit:
             ("rev-parse", "--show-toplevel"): TOP + "\n",
             ("status", "--porcelain", "--untracked-files=all"): changes,
             ("rev-parse", "--path-format=absolute", "--git-common-dir"): str(record_folder) + "\n",
-            ("ls-tree", "-z", "--name-only", C, "--", deploy_gate.DECLARATION):
+            ("ls-tree", "-z", "--name-only", "--full-tree", C, "--", deploy_gate.DECLARATION):
                 "" if declared is None else deploy_gate.DECLARATION + "\0",
             ("show", f"{C}:{deploy_gate.DECLARATION}"): declared,
         }
@@ -642,6 +642,15 @@ class RuleWithRealGitTest(RealGitCase):
         head = self.commit("documents")
         answer = self.rule()
         self.assertEqual((answer.line, answer.skipped), (ROW_4.format(c=head, r=tested, n=1), 1))
+
+    def test_the_declaration_is_found_when_the_rule_is_asked_from_the_spike_folder(self):
+        """The redeploy script asks the rule from the Paper spike's folder; the declaration is at the root."""
+        tested = self.head()
+        (self.repo / deploy_gate.DECLARATION).write_text(declaration(commit=tested), encoding="utf-8")
+        (self.repo / "docs" / "a.md").write_text("two\n", encoding="utf-8")
+        head = self.commit("declared")
+        answer = deploy_gate.decide("HEAD", lambda args: run_record.run_git(args, self.repo / PAPER))
+        self.assertEqual(answer.line, ROW_5.format(c=head, r=tested, n=2))
 
     def test_a_record_naming_a_tree_and_not_a_commit_is_skipped_and_counted(self):
         tree = git(self.repo, "rev-parse", "HEAD^{tree}").strip()
