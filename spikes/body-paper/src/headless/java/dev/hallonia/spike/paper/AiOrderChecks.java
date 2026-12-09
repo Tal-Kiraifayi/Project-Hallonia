@@ -987,9 +987,10 @@ final class AiOrderChecks {
     }
 
     /**
-     * Contract N8 for a companion not arrived: its owner stands 40 blocks up in the air over the arena, where no ground
-     * is near (as the arrival checks have it), so it waits for ground. The game raises no request for it (N9), so the
-     * events are put on the queue through the core, directly.
+     * Contract N8 for a companion not arrived: its owner stands 30 blocks up over a pit of lava beyond the arena's
+     * edge, conjured by command and cleared at the end, with no ground beside them, under them or within 16 blocks (as
+     * the arrival checks have it), so the companion waits for ground when the owner joins (the Epic 0 design, decision
+     * 38). The game raises no request for them (N9), so the events are put on the queue through the core, directly.
      */
     private static final class AiOrderToACompanionNotArrived extends AiPlayCheck {
         private TypedScene owner;
@@ -1007,7 +1008,9 @@ final class AiOrderChecks {
 
         @Override
         void setUp(Arena arena) {
-            Location inTheAir = arena.at(ScriptedCompanionCheck.OWNER_DX, 0, Arena.FACING_PLUS_X).add(0.0, 40.0, 0.0);
+            List<Block> pit = ArrivalChecks.WaitsForGround.lavaPit(arena);
+            ending.onEnd(() -> pit.forEach(block -> block.setType(Material.AIR)));
+            Location inTheAir = ArrivalChecks.WaitsForGround.highOverThePit(arena);
             StandInPlayer player = new StandInPlayer(inTheAir, StandInPlayer.NAME);
             player.sleptIn(inTheAir, inTheAir);
             own.demo.onJoin(new PlayerJoinEvent(player.asPlayer(), Component.empty()));

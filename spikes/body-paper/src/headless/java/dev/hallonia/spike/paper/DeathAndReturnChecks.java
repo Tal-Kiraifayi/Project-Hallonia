@@ -983,9 +983,10 @@ final class DeathAndReturnChecks {
     }
 
     /**
-     * Its owner leaves while it is dead, in its return, and joins again: a companion is at its home, the respawn point
-     * the stand-in slept at, and alive, then and 20 ticks later. Nothing is built for this: the companion ends with its
-     * owner's visit, and a dead one stood nowhere, so the next join puts a new one at the home. That fits the owner's
+     * Their owner leaves while they are dead, in their return, and joins again: a companion is beside the owner, and
+     * alive, then and 20 ticks later; not at their home, the respawn point the stand-in slept at, 14 blocks off.
+     * Nothing is built for this: the companion ends with their owner's visit, and a dead one stood nowhere, so no place
+     * is kept and the next join puts a new one near the owner (the Epic 0 design, decision 38). That fits the owner's
      * ruling of 2026-12-07, "That is fine as long as I am still logged into the server".
      */
     private static final class OwnerLeavesInItsReturn extends DemoChecks.DemoWithStandInPlayer {
@@ -997,13 +998,13 @@ final class DeathAndReturnChecks {
 
         @Override
         public String id() {
-            return "demo_owner_leaves_in_its_return_finds_it_at_home_alive";
+            return "demo_owner_leaves_in_its_return_finds_them_beside_them_alive";
         }
 
         @Override
         public String claim() {
-            return "Its owner having left while it was dead in its return, the demo companion is at their respawn point and alive"
-                    + " when they join again";
+            return "Their owner having left while they were dead in their return, the demo companion is beside the owner and"
+                    + " alive when the owner joins again, not at the owner's respawn point";
         }
 
         @Override
@@ -1037,8 +1038,11 @@ final class DeathAndReturnChecks {
                     return verdict("");
                 }
                 Location home = arena.at(ScriptedCompanionCheck.OWNER_DX + 2, 0, 0.0F);
+                Location beside = DemoChecks.DemoWithStandInPlayer.besideAnOwnerFacingPlusX(player.asPlayer().getLocation());
+                double fromBeside = FollowSteering.horizontalDistance(companion.body().getLocation(), beside);
                 double fromHome = FollowSteering.horizontalDistance(companion.body().getLocation(), home);
-                expect(fromHome < 0.75, Checks.fmt("on joining again it appeared %.2f blocks from its home", fromHome));
+                expect(fromBeside < 0.01 && fromHome > 10.0, Checks.fmt("on joining again they appeared %.2f blocks from the"
+                        + " place beside their owner and %.2f from their home", fromBeside, fromHome));
                 expectAlive("on joining again");
             }
             if (tick < VERDICT_AT) {
@@ -1046,7 +1050,8 @@ final class DeathAndReturnChecks {
             }
             expectAlive("20 ticks after joining again");
             demo.removeAll();
-            return verdict("at its owner's respawn point and alive on joining again, and alive 20 ticks later");
+            return verdict("beside their owner, not at the owner's respawn point, and alive on joining again, and alive 20 ticks"
+                    + " later");
         }
 
         private void expectAlive(String when) {
