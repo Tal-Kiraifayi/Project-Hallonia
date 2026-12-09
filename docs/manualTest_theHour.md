@@ -237,7 +237,7 @@ A restart in either record fails the hour. `/companion fresh` or the owner leavi
 | The longest gap between two requests | The largest difference between the `t` of one such line and the next |
 | Requests dropped by an order the owner typed | `event_dropped` lines whose `why` is `typed_order` |
 | Each break's time into the hour | The break's time, as the script prints it, minus the first request's `t` |
-| `server_busy` lines | Lines whose `line` is `server_busy`, with a `t` from the first request's `t` to 62 minutes after it, each with its `tool` and, where it has one, its `event_id`. Each such answer writes one, so a slow server shows in them (contract, section 6, "Threads") |
+| `server_busy` lines | Lines whose `line` is `server_busy`, with a `t` from the first request's `t` to 62 minutes after it, each with its `tool` and, where it has one, its `event_id`. Each such answer writes one, so a slow server shows in them (contract, section 6, "Threads"). Counted by hand until the script counts them ([`known-issues.md`](known-issues.md), TD-19) |
 
 **The measures the script prints** (contract, section 10; design, S0.2.5 criterion 2). Each is recorded for the run, from the cut copy:
 
