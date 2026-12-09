@@ -4,6 +4,7 @@ import dev.hallonia.spike.core.CompanionEvents;
 import dev.hallonia.spike.core.DeathLines;
 import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.KeptHealth;
+import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.TimeAway;
 import dev.hallonia.spike.core.loop.Effect;
 import dev.hallonia.spike.core.loop.Escalation;
@@ -42,25 +43,6 @@ final class DemoCompanion {
         String word() {
             return name().toLowerCase(Locale.ROOT);
         }
-    }
-
-    /**
-     * What the companion's presence is. It is answered in one place, {@link #presence}, and every reader takes that
-     * answer rather than working it out from the body (the Epic 0 design, decision 37; the loop contract, section 3, the
-     * row {@code refused_unloaded}). Each is one of the snapshot's states (the loop contract, section 2).
-     */
-    enum Presence {
-        /** No body yet: there has been no ground beside their owner to put one on. The snapshot's {@code arriving}. */
-        NOT_ARRIVED,
-        /** A live body in the world. The snapshot's {@code alive}. */
-        HERE,
-        /** Dead, in the return. The snapshot's {@code dead}. */
-        DEAD,
-        /**
-         * The body gone with an unloaded area, the tick before the companion's own tick has seen it go included. The
-         * snapshot's {@code unloaded}.
-         */
-        AWAY
     }
 
     /** The name they were given when they were made, which every line that names them carries. */
@@ -155,7 +137,8 @@ final class DemoCompanion {
     /**
      * The one answer to what the companion's presence is ({@link Presence}). Away is asked first: a body gone with its area
      * is away even while the companion still refers to it, before their own tick has seen it go; not arrived is then only
-     * for a companion that has not yet had a body.
+     * for a companion that has not yet had a body. A body removed with health above 0 is dead to the game but away to
+     * this answer.
      */
     Presence presence() {
         if (waitsUnloaded()) {

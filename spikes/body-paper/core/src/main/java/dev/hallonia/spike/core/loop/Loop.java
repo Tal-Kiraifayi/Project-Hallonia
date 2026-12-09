@@ -1,5 +1,6 @@
 package dev.hallonia.spike.core.loop;
 
+import dev.hallonia.spike.core.Presence;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -201,7 +202,7 @@ public final class Loop {
      * snapshot could be taken), the answer is {@link AskRule.Answer#NOT_RAISED} and nothing is kept, never a silent
      * {@code RAISED}. Call on the main server thread, from the command.
      */
-    public AskRule.Answer request(String key, String typedWords, AskRule.Presence presence) {
+    public AskRule.Answer request(String key, String typedWords, Presence presence) {
         Optional<String> words = AskRule.words(typedWords);
         AskRule.Answer answer;
         lock.lock();

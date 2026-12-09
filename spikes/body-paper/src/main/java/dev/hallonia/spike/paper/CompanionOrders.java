@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.CompanionEvents;
+import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.loop.Effect;
 import dev.hallonia.spike.core.loop.Escalation;
 import dev.hallonia.spike.core.loop.Order;
@@ -124,12 +125,12 @@ final class CompanionOrders {
             whenRefused.badArgument(companion::tellOwner);
             return outcomeOnly(Outcome.REFUSED_BAD_ARGUMENT);
         }
-        DemoCompanion.Presence presence = companion.presence();
-        if (presence == DemoCompanion.Presence.AWAY) {
+        Presence presence = companion.presence();
+        if (presence == Presence.AWAY) {
             whenRefused.unloaded(companion.name(), companion::tellOwner);
             return outcomeOnly(Outcome.REFUSED_UNLOADED);
         }
-        if (presence == DemoCompanion.Presence.NOT_ARRIVED) {
+        if (presence == Presence.NOT_ARRIVED) {
             whenRefused.notArrived(companion.name(), companion::tellOwner);
             return outcomeOnly(Outcome.REFUSED_NOT_ARRIVED);
         }

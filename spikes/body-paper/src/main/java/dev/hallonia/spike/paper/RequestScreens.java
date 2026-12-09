@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.Stock;
 import java.util.HashMap;
 import java.util.Map;
@@ -133,7 +134,7 @@ final class RequestScreens implements Listener {
      * @param order the errand the screen's action makes, run only if the companion is there; empty if it made none
      */
     private void ask(Player player, DemoCompanion companion, Supplier<Optional<Errand>> order) {
-        if (companion.presence() == DemoCompanion.Presence.AWAY) {
+        if (companion.presence() == Presence.AWAY) {
             player.sendMessage(Component.text(DemoCompanion.tooFarAwayLine(companion.name())));
             return;
         }
@@ -153,7 +154,7 @@ final class RequestScreens implements Listener {
      * since the order: there is no body to stand beside.
      */
     private static void showFurnace(Player player, DemoCompanion companion) {
-        if (companion.presence() == DemoCompanion.Presence.AWAY) {
+        if (companion.presence() == Presence.AWAY) {
             return;
         }
         Block nearest = Workplaces.nearest(companion.body().getLocation(), Material.FURNACE);

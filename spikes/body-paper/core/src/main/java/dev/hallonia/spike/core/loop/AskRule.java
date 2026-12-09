@@ -1,5 +1,6 @@
 package dev.hallonia.spike.core.loop;
 
+import dev.hallonia.spike.core.Presence;
 import java.util.Optional;
 
 /**
@@ -36,16 +37,6 @@ public final class AskRule {
         NOT_RAISED
     }
 
-    /** What the checks need to know of the companion's presence; the game answers it from its own. */
-    public enum Presence {
-        /** No body yet: there has been no ground to put one on. */
-        NOT_ARRIVED,
-        /** Their body gone with an unloaded area, the tick before their own tick has seen it go included. */
-        AWAY,
-        /** Here, or dead in the return: the request goes on to the checks after these. */
-        THERE
-    }
-
     private AskRule() {
     }
 
@@ -64,18 +55,22 @@ public final class AskRule {
 
     /**
      * Criterion 14's order: no words, away (the Epic 0 design, decision 37; Proposed for ask), not arrived, not the one
-     * driven, no AI attached.
+     * driven, no AI attached. A companion here and one dead in the return are answered alike, in this one place:
+     * criterion 14 has a check for a companion not arrived and the design one for a companion away, but none for one in
+     * the return, so for both the request goes on to the checks after presence.
      */
     public static Answer answer(Optional<String> words, Presence presence, boolean driven, boolean attached) {
         if (words.isEmpty()) {
             return Answer.USAGE_LINE;
         }
-        if (presence == Presence.AWAY) {
-            return Answer.TOO_FAR_AWAY;
-        }
-        if (presence == Presence.NOT_ARRIVED) {
-            return Answer.WAITING_LINE;
-        }
+        return switch (presence) {
+            case AWAY -> Answer.TOO_FAR_AWAY;
+            case NOT_ARRIVED -> Answer.WAITING_LINE;
+            case HERE, DEAD -> drivenAndAttached(driven, attached);
+        };
+    }
+
+    private static Answer drivenAndAttached(boolean driven, boolean attached) {
         if (!driven) {
             return Answer.NOT_DRIVEN;
         }

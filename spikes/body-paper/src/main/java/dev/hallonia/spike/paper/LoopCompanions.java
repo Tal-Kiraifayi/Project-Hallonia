@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.CompanionEvents;
+import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.loop.AskRule;
 import dev.hallonia.spike.core.loop.Escalation;
 import dev.hallonia.spike.core.loop.TypedWords;
@@ -27,7 +28,7 @@ interface LoopCompanions {
         }
 
         @Override
-        public AskRule.Answer ask(UUID ownerId, String typedWords, AskRule.Presence presence) {
+        public AskRule.Answer ask(UUID ownerId, String typedWords, Presence presence) {
             return AskRule.answer(AskRule.words(typedWords), presence, true, false);
         }
 
@@ -52,7 +53,7 @@ interface LoopCompanions {
      * {@code /companion ask <words>}: what came of it, by criterion 14's checks. Only {@link AskRule.Answer#RAISED} raises
      * an event; in every other case nothing is kept.
      */
-    AskRule.Answer ask(UUID ownerId, String typedWords, AskRule.Presence presence);
+    AskRule.Answer ask(UUID ownerId, String typedWords, Presence presence);
 
     /** An order the owner typed was carried out, with a word that raises the version (loop contract, section 6). */
     void typedOrderApplied(UUID ownerId);
