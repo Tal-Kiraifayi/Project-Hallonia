@@ -554,6 +554,7 @@ final class GatherChecks {
         private final List<Material> handAtLeaf = new ArrayList<>();
         private final List<Block> leaves = new ArrayList<>();
         private Block foot;
+        private boolean twoDropped;
 
         @Override
         public String id() {
@@ -599,6 +600,21 @@ final class GatherChecks {
             List<Integer> broken = breakTicks(fresh, "oak_leaves");
             leafTicks.addAll(broken);
             broken.forEach(leaf -> handAtLeaf.add(inHand()));
+            if (!twoDropped && !broken.isEmpty()) {
+                dropTwoSaplings(arena);
+            }
+        }
+
+        /**
+         * On the tick the first leaf breaks, the check itself puts down two saplings in one stack where that leaf
+         * was: two saplings dropped close together lie so once the game has merged them (ItemEntity, the game's
+         * 26.1.2 source). The companion picks them up in one line, "picked up 2 oak_sapling". Put down by command,
+         * not by the dice.
+         */
+        private void dropTwoSaplings(Arena arena) {
+            twoDropped = true;
+            leaves.stream().filter(leaf -> leaf.getType().isAir()).findFirst().ifPresent(leaf ->
+                    lay(arena, leaf.getLocation().add(0.5, 0.5, 0.5), new ItemStack(Material.OAK_SAPLING, 2)));
         }
 
         @Override
