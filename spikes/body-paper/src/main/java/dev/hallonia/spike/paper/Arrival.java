@@ -11,18 +11,19 @@ import org.bukkit.Location;
 /**
  * Putting a companion's body somewhere, or waiting until it can be: the place comes from {@link StandingPlace}.
  * Where the companion is aimed depends on why they are being put. In play they are put beside their owner only by
- * {@code /companion come} (owner, 2026-12-05, asked which arrivals may still place it beside them: "Only on /companion
- * come"); that ruling is about play, and joining is the Epic 0 design's decision 38 (owner, 2026-12-08: "companions tbh
- * should be at this minion level and cohort level just appearing at login if you are using the mod, within 1 chunk";
- * of the earlier ruling, "I didn't want them constantly moving to in front of me no matter what was happening during
- * the early tests"):
+ * {@code /companion come} (owner, 2026-12-05, asked which arrivals may still place their companion beside them: "Only
+ * on /companion come"); that ruling is about play, and joining is the Epic 0 design's decision 38 (owner, 2026-12-08:
+ * "companions tbh should be at this minion level and cohort level just appearing at login if you are using the mod,
+ * within 1 chunk"; of the earlier ruling, "I didn't want them constantly moving to in front of me no matter what was
+ * happening during the early tests"):
  * <ul>
  *   <li>Beside their owner: {@code /companion come}, at once ({@link #placeNow}), and {@code /companion fresh}, an
  *       operator's test command, which makes them as new.</li>
  *   <li>Joining: where the core's rule of decision 38 says ({@link JoinRule}), each place it names in its order: where
  *       their body stood when their owner left, or the nearest standing place to it, only when that is within 16
  *       blocks of their owner and the owner was away for less than the expiry; beside their owner; the nearest
- *       standing place within 16 blocks of them.</li>
+ *       standing place within 16 blocks of them. A place found is taken only if it is within 16 blocks of where the
+ *       owner is at that try.</li>
  *   <li>Coming back after dying: at their owner's respawn point or the world's spawn ({@link Home}).</li>
  *   <li>Its body unloaded with its chunk: where it stood, once that chunk is loaded again. Nothing is said: it
  *       has not gone anywhere.</li>
@@ -75,14 +76,19 @@ final class Arrival {
                 "waiting: no ground beside their owner or within 16 blocks of them"));
     }
 
+    /**
+     * The first place found, in the rule's order, that the rule says is within 16 blocks of where the owner is now
+     * ({@link JoinRule#withinAChunk}), asked at each try; or null.
+     */
     private Location firstOf(List<JoinRule.Place> tries, Optional<Location> keptPlace) {
+        JoinRule.Spot ownerAt = StandingPlace.joinSpot(owner.location());
         for (JoinRule.Place place : tries) {
             Location found = switch (place) {
                 case KEPT_PLACE -> keptPlace.map(StandingPlace::nearest).orElse(null);
                 case BESIDE_THE_OWNER -> StandingPlace.besideOwner(owner);
                 case WITHIN_A_CHUNK_OF_THE_OWNER -> StandingPlace.withinAChunkOf(owner.location());
             };
-            if (found != null) {
+            if (found != null && JoinRule.withinAChunk(StandingPlace.joinSpot(found), ownerAt)) {
                 return found;
             }
         }

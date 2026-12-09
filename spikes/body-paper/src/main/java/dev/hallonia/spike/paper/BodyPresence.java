@@ -159,17 +159,18 @@ final class BodyPresence {
     }
 
     /**
-     * At its owner's word: brought beside them at once, if there is ground there to stand on. In play the one way, with
-     * {@code /companion fresh}, that it is put beside them (owner, 2026-12-05, asked which arrivals may still place it
-     * beside them: "Only on /companion come"); a join may put the companion beside them too, by the Epic 0 design's
-     * decision 38 (owner, 2026-12-08, of that ruling: "I didn't want them constantly moving to in front of me no matter
-     * what was happening during the early tests"). With no body, its last one unloaded with a chunk far off, a body is
-     * made beside them; a body gone with its chunk that its own tick has not yet seen is taken for gone first, as its
-     * tick would, and never for dead. A body there is moved by {@code moveBody}, true if it was moved. True if it was
-     * brought; false, and nothing done, with no ground there, or while it is dead, in its return: then its owner is
-     * told that it is dead and when it comes back, or what holds it ({@link Respawn#comeLine}). It counts as dead when
-     * its return is underway, or, in the tick it is killed, before its first tick dead, when its body is still in the
-     * world and dead.
+     * At their owner's word: brought beside them at once, if there is ground there to stand on. In play the one way,
+     * with {@code /companion fresh}, that the companion is put beside their owner (owner, 2026-12-05, asked which
+     * arrivals may still place their companion beside them: "Only on /companion come"); a join may put the companion
+     * beside their owner too, by the Epic 0 design's decision 38 (owner, 2026-12-08, of that ruling: "I didn't want
+     * them constantly moving to in front of me no matter what was happening during the early tests"). With no body,
+     * their last one unloaded with a chunk far off, a body is made beside their owner; a body gone with its chunk that
+     * the companion's own tick has not yet seen is taken for gone first, as their tick would, and never for dead. A
+     * body there is moved by {@code moveBody}, true if it was moved. True if they were brought; false, and nothing
+     * done, with no ground there, or while they are dead, in their return: then their owner is told that they are dead
+     * and when they come back, or what holds them ({@link Respawn#comeLine}). They count as dead when their return is
+     * underway, or, in the tick they are killed, before their first tick dead, when their body is still in the world
+     * and dead.
      */
     boolean comeToOwner(Predicate<Location> moveBody) {
         if (body != null && wasUnloaded(body)) {

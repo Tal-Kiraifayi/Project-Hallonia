@@ -112,7 +112,7 @@ final class StandingPlace {
         }
         World world = spot.getWorld();
         world.getChunkAt(spot.getBlockX() >> 4, spot.getBlockZ() >> 4);
-        return firstPlaceAround(spot, NearbyCells.around(cellOf(spot)));
+        return firstPlaceAround(spot, NearbyCells.around(cellOf(spot)), (cell, floor) -> true);
     }
 
     /**
@@ -120,32 +120,50 @@ final class StandingPlace {
      * beside them (the Epic 0 design, decision 38, "within 1 chunk": {@link JoinRule}); null if there is none. A reach
      * of its own, for this use only: 16 blocks across, counted as the work area's search counts its 16 blocks (block
      * columns whose offset from the owner's is within 16 straight across, {@link NearbyCells#around(Cell, int, int)}),
-     * and the same 2 up or down as {@link #nearest}. Nearest first, as {@link #nearest} orders them. Nothing is loaded
-     * to look: a chunk not loaded is neither stood in nor passed ({@link BlockTerrain}), as the work area's search
-     * skips one too, and the next try a second later sees it once the owner's arrival has loaded it.
+     * and the same 2 up or down as {@link #nearest}. Nearest first, as {@link #nearest} orders them. Counting whole
+     * columns from the owner's block reaches a little further than 16 from where the owner is, up to about 16.7, so a
+     * place is taken only if the middle of its block is {@link JoinRule#withinAChunk} of the owner's own position
+     * (decision 38, as ruled for its build: a companion appears within 16 blocks of their owner, by the rule's own
+     * measure). Nothing is loaded to look: a chunk not loaded is neither stood in nor passed ({@link BlockTerrain}), as
+     * the work area's search skips one too, and the next try a second later sees it once the owner's arrival has loaded
+     * it.
      *
      * <p>What it costs, on the server thread: 797 columns of 5 cells, 3,985 cells at most, each asked whether its chunk
-     * is loaded and then read for a floor and the room above it; nearest first, so it stops at the first. It is asked
-     * only when there is no standing place beside the owner: once at the join, then once a second while the companion
-     * waits.
+     * is loaded and then read for a floor and the room above it; nearest first, so it stops at the first. The sorted
+     * cells are worked out once ({@link NearbyCells}). It is asked only when there is no standing place beside the
+     * owner: once at the join, then once a second while the companion waits.
      *
      * @platform.paper standing-within-a-chunk: BlockTerrain's standing height over Block#getCollisionShape, which reads
-     *     no block of a chunk World#isChunkLoaded says is not loaded. Tested headless.
+     *     no block of a chunk World#isChunkLoaded says is not loaded. Tested headless
+     *     (demo_join_search_reads_no_unloaded_chunk_and_loads_none).
      * @platform.neoforge standing-within-a-chunk: The same over BlockState.getCollisionShape(level, pos), with
      *     Level.hasChunk(x, z) for a loaded chunk. Not built.
      */
     static Location withinAChunkOf(Location owner) {
+        JoinRule.Spot ownerAt = joinSpot(owner);
         return firstPlaceAround(owner, NearbyCells.around(cellOf(owner), JoinRule.WITHIN_BLOCKS,
-                NearbyCells.UP_OR_DOWN));
+                NearbyCells.UP_OR_DOWN), (cell, floor) -> JoinRule.withinAChunk(
+                        new JoinRule.Spot(ownerAt.world(), cell.middleX(), cell.middleZ()), ownerAt));
     }
 
     /**
-     * The first standing place among {@code cells}, in the middle of its block and facing as {@code spot} does; or
-     * null.
+     * A place as the join rule reads it: its world's name and where it is across.
+     *
+     * @platform.paper join-world: World#getName, unique among a server's loaded worlds. Tested headless in one world;
+     *     a kept place in another world only by the core's unit tests.
+     * @platform.neoforge join-world: Level.dimension().identifier(), the dimension's key, as text. Not built.
      */
-    private static Location firstPlaceAround(Location spot, List<Cell> cells) {
+    static JoinRule.Spot joinSpot(Location place) {
+        return new JoinRule.Spot(place.getWorld().getName(), place.getX(), place.getZ());
+    }
+
+    /**
+     * The first standing place among {@code cells} that {@code fits}, in the middle of its block and facing as
+     * {@code spot} does; or null.
+     */
+    private static Location firstPlaceAround(Location spot, List<Cell> cells, BiPredicate<Cell, Double> fits) {
         BlockTerrain terrain = new BlockTerrain(spot.getWorld());
-        return firstAmong(terrain, cells, (cell, floor) -> true)
+        return firstAmong(terrain, cells, fits)
                 .map(cell -> atMiddle(spot, cell.x(), terrain.standingHeight(cell).getAsDouble(), cell.z()))
                 .orElse(null);
     }
