@@ -53,7 +53,7 @@ Before:
 claude --plugin-dir <path to ai/claude-code>
 ```
 
-2. Read the usage display and write the time. Start the loop:
+2. Read the plan's two per cents with their reset times (the desktop app's "Plan usage limits"), and `/usage` in this app; write the time. Start the loop:
 
 ```
 /hallonia:companion
@@ -73,7 +73,7 @@ After: play to minute 62 and ask nothing more. Stop the loop:
 /hallonia:companion stop
 ```
 
-Wait for "Ranger's AI has gone. They keep their last order." (about two minutes). Read the usage display. Say how it felt. Then log out.
+Wait for "Ranger's AI has gone. They keep their last order." (about two minutes). Read the two per cents and `/usage` again. Say how it felt. Then log out.
 
 ## Expected values
 
@@ -121,7 +121,9 @@ Each step says what to do and what should be seen.
 1. **The allow rule, before the hour, by the owner's own hand.** In the owner's own Claude Code settings (`~/.claude/settings.json`, under `permissions.allow`) the rule `mcp__plugin_hallonia_hallonia__*` is present (contract, section 7, "The allow rule"; the package's README). The package does not write it, and nothing else writes it for the owner. *Seen:* the rule is in the file.
 2. **The other sessions (the owner's choice).** Other sessions on the owner's account use the same allowance as the hour. The owner may stop them for the hour; nobody asks the owner to. Write which was chosen: other sessions stopped, or running.
 3. **Start the app,** a new run, not a resumed one: `claude --plugin-dir <path to ai/claude-code>`. Write down the app's version, and the model of the main conversation (the owner's choice; the sub-agent's model is the package's pin, `claude-haiku-5-5`). Write what the app shows that the headless trial could not: the workspace trust dialog, if one appears.
-4. **Read the allowance display, before the loop starts.** In the app run that will run the loop, read the usage display (the command-line app's `/usage`, to be confirmed in the app) and write down every figure it shows, with the time. Also write down, once, three things read from the app (the method's open points, [evaluation results](epic-0-evaluation-results.md), "The allowance used"): whether the display is for the one session or for the whole account; its smallest step; where it is read and whether the loop's sub-agent is counted in it.
+4. **Read the allowance, before the loop starts** ([evaluation results](epic-0-evaluation-results.md), "The allowance used"). Two readings, each written down with the time:
+   - *The plan's limits.* In the desktop app: the "Plan usage limits" popover above the message box, beside the model and effort picker, or its Settings, Usage page. Two rows, each a whole per cent with a reset time: the 5-hour limit, and the weekly limit for all models. Write both per cents and both reset times, and where they were read. They are for the account, not for one session, so the record says whether other sessions were running (step 2). Their smallest step is one per cent. *The trap:* "Current session" on the Usage page is the plan's 5-hour window, not one session of the app; it is never written down as a figure for one session. If a limit resets inside the hour, that row's difference is not usable, and the record says so. Starting the hour soon after a 5-hour reset makes that less likely; it is the owner's choice.
+   - *The command-line `/usage` Session block,* in this app run. This is the owner's own look during the hour, and only that: no session opens the app or types into an interactive session to read it. Type `/usage` and write down every figure of its Session block. Look for a line for the loop's sub-agent, or only the main conversation. The Session block is described from the vendor's page and has not been seen in the app; by that page its steps are 100 tokens for a count shown as `1.2k` and one cent for a cost, and the page does not say whether it holds a sub-agent's tokens.
 5. **Start the loop,** no more than 10 minutes before the first request. Run `/hallonia:companion`. *Seen:* the app says in one line that the companion's AI is running and that you talk to your companion with `/companion ask <words>`. Write the time as "loop started". Write how the background sub-agent shows in the app.
 6. **The first request.** The AI is attached at the sub-agent's first wait call, and nothing shows in chat when it is. The first request of the hour is the first one that does not get "No AI is attached to Ranger." If that line comes, wait ten seconds and ask again. Do not start the loop again: the skill does not start a second loop while one runs, and trying is a restart in the hand record. Such a line before the hour's first request is no break. A tester watching the day's file may tell the owner when the `attached` line is in, but the owner does not depend on it.
 7. **If the app asks to approve any tool,** write the time and the tool it names, and keep the app's window where a prompt would be seen. Allowing the one call once lets the loop go on and writes nothing. "Always allow" writes a rule to the owner's settings, which is the owner's to choose. The prompt is recorded either way as a finding against the package (the design, S0.2.8 criterion 6: no prompt appears). It does not fail the hour by itself; a call that waits on a prompt past 120 seconds is a late answer, and fails it.
@@ -129,7 +131,7 @@ Each step says what to do and what should be seen.
 9. **If the AI goes,** the cues are only these: the game says "Ranger's AI has gone. They keep their last order." during the hour; the app says the sub-agent ended; or a request made after the hour has begun gets "No AI is attached to Ranger." Then write the time and what you saw, run `/hallonia:companion` again, write the time you started it, and play on. A failed pass line does not end the hour. It is played to its 60 minutes whatever happens, because the breaks, the measures and your words are wanted either way.
 10. **The end.** From minute 60 keep playing and ask nothing more, until minute 62: the log is read to 62 minutes so the last request has its 120 seconds. Then stop the loop (say stop, or run `/hallonia:companion stop`). Write the time you stopped, and what the app said.
 11. **Wait for the game's "gone" line.** The skill's stop ends the sub-agent; neither the skill nor the sub-agent's file says the stop calls the `stop` tool (`ai/claude-code/skills/companion/SKILL.md`, "To stop"; `ai/claude-code/agents/companion-minion.md`, "The loop"). So the loop only stops calling, and the game says "Ranger's AI has gone. They keep their last order." after the 120 seconds of the contract (section 4), counted from the last wait call's arrival: about 75 to 121 seconds after the stop. That line is expected. It means do nothing. It is the end of the hour, not a break. Wait for it, so the log ends with a clean `gone`.
-12. **Read the allowance display again,** in the same app run, before anything else is asked of it, with the time.
+12. **Read the allowance again,** before anything else is asked of the app run, with the time: the plan's two per cents with their reset times, where they were read, and whether a limit reset inside the hour; and `/usage`'s Session block in the same app run. Look whether the Session block shows a line for the loop's sub-agent, or a count that moved by an hour's worth of calls (about 140 to 160 tool calls: the package's README, "How long one start lasts"). A count that hardly moved does not hold the sub-agent.
 13. **Say, in your own words, whether the companion felt responsive.** This is recorded for the gate. It is not a pass line.
 14. Only now may you log out. A tester then keeps the files ("What is kept").
 
@@ -236,10 +238,11 @@ A restart in either record fails the hour. `/companion fresh` or the owner leavi
 | Completed goals | `gather` errands that reached their count (contract, N12) |
 | Paper internals used | Not from the script: see below |
 
-Beside them: the allowance used, from the two readings of the display, the difference rounded to its smallest step ([evaluation results](epic-0-evaluation-results.md), "The allowance used"), and tokens per completed goal from it.
+Beside them, from the owner's two readings ([evaluation results](epic-0-evaluation-results.md), "The allowance used"):
 
-- If the app shows usage for the one session that runs the loop, that is the reading.
-- If only an account-wide display exists and other sessions were running, the reading is recorded with the plain statement that other sessions were running, and tokens per completed goal is recorded as **not measurable** for this run, with that reason. No figure is worked out from a reading that cannot be told apart.
+- **The allowance used:** both per cents before and after, with their reset times. It is the account's change, not the run's, so the record says whether other sessions were running. A row whose limit reset inside the hour has no usable difference, and the record says so.
+- **Tokens per completed goal:** worked out only if the owner's `/usage` Session block showed the loop's sub-agent's tokens (a line for it, or a count that moved by an hour's worth of calls): the Session block's tokens after less before, in its own unit rounded to its smallest step, divided by the completed goals of the cut copy.
+- Otherwise it is recorded as **not measurable** for this run, with the reasons: the plan's display shows a per cent of a plan limit, not tokens; it is for the whole account; one per cent of a weekly limit is far coarser than one goal; and the Session block did not show that the sub-agent's use is in it. Both readings are still recorded in full. No figure is worked out from a reading that cannot be told apart.
 - With no completed goal in the run, tokens per completed goal is also not measurable.
 
 **Paper internals used** (contract, section 10; design, S0.2.5 criterion 5; target 0). From the repository's root, at the commit the server runs:
@@ -261,8 +264,8 @@ The owner fills it in, or says it aloud afterwards. Times are by the owner's own
 | The app and its version | |
 | Model of the main conversation | |
 | Other sessions on the account | Stopped / running |
-| Allowance display: one session or whole account; its smallest step; where read | |
-| Allowance reading before (every figure, time) | |
+| Plan limits before: where read (popover or Usage page); the 5-hour and the weekly per cent, each with its reset time; the time | |
+| `/usage` Session block before: every figure; a line for the sub-agent, yes or no; the time | |
 | Time the loop was started | |
 | A request that got "No AI is attached to Ranger." before the hour: the time | |
 | Each time anything was started again: the time, what, and why | |
@@ -272,7 +275,8 @@ The owner fills it in, or says it aloud afterwards. Times are by the owner's own
 | A server stop in the hour, with the time | None / the time |
 | Time the first request was typed | |
 | Time you stopped the loop | |
-| Allowance reading after (every figure, time) | |
+| Plan limits after: as before; a limit that reset inside the hour, which row | |
+| `/usage` Session block after: every figure; a line for the sub-agent, or did the counts move by an hour's worth of calls; the time | |
 | In your own words: did the companion feel responsive? | |
 
 ## Things to ask the owner afterwards, if they did not say
@@ -307,7 +311,7 @@ The decision log holds the owner's player ID, positions and the words of every r
 
 Hours of play run from `attached` to `gone`, so they will be over 1 for the hour (the minutes before the first request and after the stop count). Say so beside decisions per hour.
 
-It holds no player's name or ID, no world's name, no coordinates and no request's words: a request is named by its number in the hour and the order word it got. If the owner wants a request quoted, the owner says so.
+Of the owner's allowance it holds only the hour's own two readings, as the owner chooses to record them: no other per cent or reset time, and not the name of the owner's subscription. It holds no player's name or ID, no world's name, no coordinates and no request's words: a request is named by its number in the hour and the order word it got. If the owner wants a request quoted, the owner says so.
 
 The results are **Tested** when the log has been read by two readers with the same counts. The pass line's verdict is a fact from the log. Recorded results are not rewritten: a second hour is a second record beside the first.
 
@@ -317,7 +321,7 @@ Each case is recorded in the results from the log. Whoever reads fills in the Re
 
 | ID | Set-up | Steps | Expected | Result |
 |---|---|---|---|---|
-| HR-01 | The check before the hour ticked in full. The owner joined the test server (a copy of a played world made that day), and the companion stands within 16 blocks of them: made by playing, the join made the companion. The allow rule is in the owner's own settings, put there by the owner | 1. The owner starts the app with the package. 2. The owner reads the usage display and runs `/hallonia:companion`. 3. The owner makes the first request that does not get "No AI is attached to Ranger.", within 10 minutes. 4. The owner plays 60 minutes, a request every 2 to 3 minutes. 5. The owner plays to minute 62, asking nothing, and stops the loop. 6. The owner waits for the game's "gone" line. 7. A tester keeps the files and makes the cut copy. 8. The script is run on the cut copy and the whole copy, and the counts of "Reading the log" are made | On the cut copy: the owner did not restart the loop, and every request was answered within 120 seconds of its time: the script's list of breaks is empty inside the hour, the restarts are 0, and the owner's hand record names no restart. If not, the hour fails, and each break is recorded with its time into the hour, kind and cause (design, S0.2.7 criterion 1) | |
+| HR-01 | The check before the hour ticked in full. The owner joined the test server (a copy of a played world made that day), and the companion stands within 16 blocks of them: made by playing, the join made the companion. The allow rule is in the owner's own settings, put there by the owner | 1. The owner starts the app with the package. 2. The owner reads the allowance (the plan's two per cents and `/usage`) and runs `/hallonia:companion`. 3. The owner makes the first request that does not get "No AI is attached to Ranger.", within 10 minutes. 4. The owner plays 60 minutes, a request every 2 to 3 minutes. 5. The owner plays to minute 62, asking nothing, and stops the loop. 6. The owner waits for the game's "gone" line. 7. A tester keeps the files and makes the cut copy. 8. The script is run on the cut copy and the whole copy, and the counts of "Reading the log" are made | On the cut copy: the owner did not restart the loop, and every request was answered within 120 seconds of its time: the script's list of breaks is empty inside the hour, the restarts are 0, and the owner's hand record names no restart. If not, the hour fails, and each break is recorded with its time into the hour, kind and cause (design, S0.2.7 criterion 1) | |
 | HR-02 | The kept log and the hand record of the hour | For each break found, find its cause from the log's lines around it (the `gone` and its `why`; the `event_sent` with no `order_received`; an `event_dropped` and its `why`; a `server_busy` line) and from the hand record (an approval prompt; a server stop; the allowance ran out; the app was closed) | Every break has its time into the hour, its kind and its cause, each named Verified from the log or Hypothesis. With no break, "no breaks" is the record (design, S0.2.7 criterion 2) | |
 | HR-03 | The kept log, the script's whole output for the hour's files, and the allowance readings | Record each measure of "Reading the log" for the run, by the contract's definition, with the Paper internals count at the commit | Each of the measures is recorded, with "not measurable" and its reason where that is the truth (design, S0.2.7 criterion 3; S0.2.5 criteria 2, 3 and 5) | |
 | HR-04 | The hour played | The owner says, in their own words, whether the companion felt responsive | The words are recorded, quoted with their date, for the gate. It is not a pass line (design, S0.2.7 criterion 4) | |
