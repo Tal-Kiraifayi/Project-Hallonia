@@ -618,7 +618,7 @@ final class LoopChecks {
                 if (!turn.takeTurn()) {
                     return null;
                 }
-                demo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), loop.companions());
+                demo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), loop.companions(), CheckRecordFolders.fresh());
                 turn.onEnd(demo::removeAll);
                 demo.onJoin(new PlayerJoinEvent(player.asPlayer(), Component.empty()));
                 int port = loop.settings().port();
@@ -940,7 +940,7 @@ final class LoopChecks {
             });
             judgeLines(port, lines);
             started = "port " + port + ", lines " + lines;
-            demo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), attempt[0].companions());
+            demo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), attempt[0].companions(), CheckRecordFolders.fresh());
             ending.onEnd(demo::removeAll);
             player = new StandInPlayer(arena.at(ScriptedCompanionCheck.OWNER_DX, 0, Arena.FACING_PLUS_X));
             Location bedSide = arena.at(ScriptedCompanionCheck.OWNER_DX + 2, 0, 90.0F);
