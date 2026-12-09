@@ -298,13 +298,18 @@ final class DecisionLogChecks {
             List<String> expected = withBusyLines(busy.get());
             expectEqual(expected, kinds, "this companion's lines");
             if (kinds.equals(expected)) {
-                judge(mine.stream().filter(line -> !BUSY_LINE.equals(line.get("line"))).toList(), eventId, event);
+                judge(mine, eventId, event);
             }
             seen.add(every.size() + " lines in " + dayFiles(folder).size()
                     + " day file(s), every one parsed; this companion's: " + kinds);
         }
 
-        /** The contract's lines in order, with one {@code server_busy} line for each busy answer before the order's. */
+        /**
+         * The contract's lines in order, with one {@code server_busy} line for each busy answer before the order's. Only
+         * the busy answers of {@code give_order} and {@code get_status} are counted by the caller: a wait call's
+         * {@code server_busy} line ({@code DecisionLines.waitBusy}) is not, so one would break this exact count and fail
+         * the check loudly. It is never hidden.
+         */
         private static List<String> withBusyLines(int busyAnswers) {
             List<String> lines = new ArrayList<>(IN_ORDER.subList(0, IN_ORDER.size() - 1));
             lines.addAll(Collections.nCopies(busyAnswers, BUSY_LINE));
@@ -312,8 +317,13 @@ final class DecisionLogChecks {
             return lines;
         }
 
+        /**
+         * {@code all} is this companion's lines, in the order {@link #withBusyLines} expects. The contract's lines are
+         * judged without the {@code server_busy} lines; each of those is judged on its own; the times, on every line.
+         */
         @SuppressWarnings("unchecked")
-        private void judge(List<Map<String, Object>> lines, String eventId, Map<String, Object> event) {
+        private void judge(List<Map<String, Object>> all, String eventId, Map<String, Object> event) {
+            List<Map<String, Object>> lines = all.stream().filter(line -> !BUSY_LINE.equals(line.get("line"))).toList();
             expectEqual(List.of(0L, 0L, "ai", "owner", "ai", 1L, "ai"),
                     lines.stream().map(line -> line.get("tier")).toList(), "the tiers");
             expectEqual("joined", lines.get(0).get("why"), "companion_made's why");
@@ -347,9 +357,30 @@ final class DecisionLogChecks {
             Map<String, Object> got = new LinkedHashMap<>(received);
             got.keySet().retainAll(expected.keySet());
             expectEqual(expected, got, "order_received");
-            List<String> times = lines.stream().map(line -> (String) line.get("t")).toList();
+            all.stream().filter(line -> BUSY_LINE.equals(line.get("line"))).forEach(busyLine -> judgeBusy(busyLine, eventId));
+            List<String> times = all.stream().map(line -> (String) line.get("t")).toList();
             expectEqual(times.stream().sorted().toList(), times, "the times, never going back");
             seen.add("event " + eventId + "; times " + times.getFirst() + " to " + times.getLast());
+        }
+
+        /**
+         * A {@code server_busy} line for this event's {@code give_order} (loop contract, section 5's line list: {@code
+         * tool}, and for {@code give_order} the {@code event_id} and {@code word}; section 6: one line for each such
+         * answer), in the fields and the order {@code DecisionLines.giveOrderBusy} gives it, at the game's tier, 0.
+         */
+        private void judgeBusy(Map<String, Object> busyLine, String eventId) {
+            expectEqual(List.of("t", "line", "companion", "tier", "tool", "event_id", "word"),
+                    new ArrayList<>(busyLine.keySet()), "server_busy's fields");
+            Map<String, Object> expected = new LinkedHashMap<>();
+            expected.put("line", BUSY_LINE);
+            expected.put("companion", owner.key());
+            expected.put("tier", 0L);
+            expected.put("tool", "give_order");
+            expected.put("event_id", eventId);
+            expected.put("word", "hold");
+            Map<String, Object> got = new LinkedHashMap<>(busyLine);
+            got.keySet().retainAll(expected.keySet());
+            expectEqual(expected, got, "server_busy");
         }
     }
 

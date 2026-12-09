@@ -1341,6 +1341,13 @@ final class AiOrderChecks {
             staged = StagedLoop.open(REFUSED, ending);
             super.setUp(arena);
         }
+
+        /** The scene, then that its calls met one busy answer for each hand-off refused: so the staging took place. */
+        @Override
+        void play() throws Exception {
+            super.play();
+            expectEqual(REFUSED, busy.get(), "server_busy answers met, one for each hand-off refused");
+        }
     }
 
     /**
