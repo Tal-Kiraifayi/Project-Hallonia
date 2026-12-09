@@ -31,14 +31,14 @@ final class FollowFarChecks {
     /**
      * Their owner gone 200 blocks off in the very tick their body goes with their area, before their steering has had a
      * tick to see them gone. A real unload: the demo companion follows their owner on the floor of a {@link HeldArea};
-     * on tick 20 the check lets the floor's chunk go, with their owner still beside them (a stand-in, who holds no chunk
-     * loaded). The wait for the body to go is bounded and its ticks are in the detail. The check looks each tick, before
-     * the companion's tick, for their body no longer valid, and on that tick moves their owner 200 blocks off; the
-     * companion's tick that follows is the first to find the body gone. No body comes while the chunk stays unloaded,
-     * so their owner is told that they cannot keep up, and where they wait, on that tick. 40 ticks after, the area is
-     * held again with their owner still away, and their next body says nothing more: the line is told once in all, up
-     * to the verdict, 10 seconds and more after the unload, so never that they are too far away either (the owner,
-     * 2026-12-07; the loop contract, W3).
+     * on tick 20 the check lets the floor's chunk go, with their owner still beside them (a stand-in, who holds no
+     * chunk loaded). The wait for the body to go is bounded and its ticks are in the detail. The check looks each tick,
+     * before the companion's tick, for their body no longer valid, and on that tick moves their owner 200 blocks off;
+     * the companion's tick that follows is the first to find the body gone. No body comes while the chunk stays
+     * unloaded, so their owner is told that they cannot keep up, and where they wait, on that tick. 40 ticks after, the
+     * area is held again with their owner still away, and their next body says nothing more: the line is told once in
+     * all, up to the verdict, 10 seconds and more after the unload, so never that they are too far away either (the
+     * owner, 2026-12-07; the loop contract, W3).
      */
     private static final class UnloadedBeforeItsNextTick extends WayRoundChecks.Following {
         private static final int LET_GO_AT = 20;
@@ -62,9 +62,9 @@ final class FollowFarChecks {
 
         @Override
         public String claim() {
-            return "Their body gone with their area unloaded in the tick their owner went 200 blocks off, the demo companion's"
-                    + " owner is told once, on that tick, that they cannot keep up and where they wait, and nothing more, their"
-                    + " next body included";
+            return "Their body gone with their area unloaded in the tick their owner went 200 blocks off, the demo"
+                    + " companion's owner is told once, on that tick, that they cannot keep up and where they wait, and"
+                    + " nothing more, their next body included";
         }
 
         @Override
@@ -99,8 +99,10 @@ final class FollowFarChecks {
                 toldOnUnloadTick = List.copyOf(owner.told().subList(heardBeforeThisTick, owner.told().size()));
             }
             if (unloadedAt < 0) {
-                return tick > LET_GO_AT + UNLOAD_WITHIN ? finish(Outcome.fail(Checks.fmt("their body never went with their"
-                        + " area, let go at tick %d; log: %s", LET_GO_AT, log()))) : null;
+                return tick > LET_GO_AT + UNLOAD_WITHIN
+                        ? finish(Outcome.fail(Checks.fmt("their body never went with their area, let go at tick %d;"
+                                + " log: %s", LET_GO_AT, log())))
+                        : null;
             }
             if (tick == unloadedAt + HELD_AGAIN_AFTER) {
                 area.hold();
@@ -113,10 +115,11 @@ final class FollowFarChecks {
             }
             List<String> expected = List.of(Checks.fmt("Ranger cannot keep up with you. They wait at %d %d %d.", stood.getBlockX(),
                     stood.getBlockY(), stood.getBlockZ()));
-            String detail = Checks.fmt("let go at tick %d; their body went with the area at tick %d, %d ticks after; their"
-                            + " owner went 200 blocks off at tick %d; told on that tick: %s; held again at tick %d; next body at"
-                            + " tick %d; told in all by tick %d: %s; log: %s", LET_GO_AT, unloadedAt, unloadedAt - LET_GO_AT,
-                    ownerWentAt, toldOnUnloadTick, heldAgainAt, backAt, tick, owner.told(), log());
+            String detail = Checks.fmt("let go at tick %d; their body went with the area at tick %d, %d ticks after;"
+                            + " their owner went 200 blocks off at tick %d; told on that tick: %s; held again at tick"
+                            + " %d; next body at tick %d; told in all by tick %d: %s; log: %s", LET_GO_AT, unloadedAt,
+                    unloadedAt - LET_GO_AT, ownerWentAt, toldOnUnloadTick, heldAgainAt, backAt, tick, owner.told(),
+                    log());
             return finish(verdict(ownerWentAt == unloadedAt && toldOnUnloadTick.equals(expected) && backAt > heldAgainAt
                     && owner.told().equals(expected), detail));
         }
@@ -129,9 +132,9 @@ final class FollowFarChecks {
 
         @Override
         public Outcome onTimeout(Arena arena) {
-            return finish(Outcome.fail(Checks.fmt("timed out: let go at tick %d, went at tick %d, owner went at tick %d, held"
-                    + " again at tick %d, next body at tick %d; owner told: %s; log: %s", LET_GO_AT, unloadedAt, ownerWentAt,
-                    heldAgainAt, backAt, owner.told(), log())));
+            return finish(Outcome.fail(Checks.fmt("timed out: let go at tick %d, went at tick %d, owner went at tick"
+                    + " %d, held again at tick %d, next body at tick %d; owner told: %s; log: %s", LET_GO_AT,
+                    unloadedAt, ownerWentAt, heldAgainAt, backAt, owner.told(), log())));
         }
     }
 

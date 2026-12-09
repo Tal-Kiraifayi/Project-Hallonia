@@ -751,15 +751,15 @@ final class ArrivalChecks {
     }
 
     /**
-     * Their body gone with their area, a real unload: the demo companion stands on the floor of a {@link HeldArea}, their
-     * owner beside them (a stand-in, who holds no chunk loaded), and on tick 10 the check lets the floor's chunk go, so
-     * that it drops below full and their body stops being valid without being killed. The wait for that is bounded and
-     * its ticks are in the detail. 40 ticks after the companion finds their body gone the area is held again. They are
-     * not taken for dead; no body is made while their area is let go; their next body stands where they stood at the
-     * next try once the area is loaded again, within 20 ticks, as the arrival tries once a second while it has no place
-     * ({@link Arrival}); and, back before 10 seconds away, their owner is told nothing, watched for 10 seconds and more
-     * after the unload (the owner, 2026-12-07: told only once they have been gone 10 seconds; the loop contract, W3). A
-     * body taken out of the world without being killed, the chunk staying loaded, is staged in
+     * Their body gone with their area, a real unload: the demo companion stands on the floor of a {@link HeldArea},
+     * their owner beside them (a stand-in, who holds no chunk loaded), and on tick 10 the check lets the floor's chunk
+     * go, so that it drops below full and their body stops being valid without being killed. The wait for that is
+     * bounded and its ticks are in the detail. 40 ticks after the companion finds their body gone the area is held
+     * again. They are not taken for dead; no body is made while their area is let go; their next body stands where they
+     * stood at the next try once the area is loaded again, within 20 ticks, as the arrival tries once a second while it
+     * has no place ({@link Arrival}); and, back before 10 seconds away, their owner is told nothing, watched for 10
+     * seconds and more after the unload (the owner, 2026-12-07: told only once they have been gone 10 seconds; the loop
+     * contract, W3). A body taken out of the world without being killed, the chunk staying loaded, is staged in
      * {@link BodyTakenOutWithoutBeingKilled}.
      */
     private static final class UnloadedBodyWaitsWhereItStood extends ScriptedCompanionCheck {
@@ -786,9 +786,9 @@ final class ArrivalChecks {
 
         @Override
         public String claim() {
-            return "Their body gone with their area unloaded, the demo companion is not taken for dead, no body is made while"
-                    + " that area is unloaded, their next body stands where they stood at the next try once it is loaded again,"
-                    + " within 20 ticks, and, back before 10 seconds away, their owner is told nothing";
+            return "Their body gone with their area unloaded, the demo companion is not taken for dead, no body is made"
+                    + " while that area is unloaded, their next body stands where they stood at the next try once it is"
+                    + " loaded again, within 20 ticks, and, back before 10 seconds away, their owner is told nothing";
         }
 
         @Override
@@ -821,8 +821,10 @@ final class ArrivalChecks {
                 stood = lastAt;
             }
             if (wentAt < 0) {
-                return tick > LET_GO_AT + UNLOAD_WITHIN ? finish(Outcome.fail(Checks.fmt("their body never went with their"
-                        + " area, let go at tick %d; log: %s", LET_GO_AT, log()))) : null;
+                return tick > LET_GO_AT + UNLOAD_WITHIN
+                        ? finish(Outcome.fail(Checks.fmt("their body never went with their area, let go at tick %d;"
+                                + " log: %s", LET_GO_AT, log())))
+                        : null;
             }
             if (heldAgainAt < 0 && fresh.contains("body spawned")) {
                 madeWhileLetGo++;
@@ -837,11 +839,12 @@ final class ArrivalChecks {
             if (tick < wentAt + TimeAway.TOO_FAR_AWAY_TICKS + 20) {
                 return null;
             }
-            String detail = Checks.fmt("let go at tick %d; their body went with the area at tick %d, %d ticks after; bodies"
-                            + " made while it was let go: %d; its floor %s; back at tick %d, %d ticks after it was held again,"
-                            + " %.2f blocks from where they stood; killed: %d; unloaded: %d; owner told: %s; log: %s", LET_GO_AT,
-                    wentAt, wentAt - LET_GO_AT, madeWhileLetGo, floor.detail(), backAt, backAt - heldAgainAt,
-                    backFromWhereItStood, timesSaid("killed"), timesSaid("unloaded with its chunk"), owner.told(), log());
+            String detail = Checks.fmt("let go at tick %d; their body went with the area at tick %d, %d ticks after;"
+                            + " bodies made while it was let go: %d; its floor %s; back at tick %d, %d ticks after it"
+                            + " was held again, %.2f blocks from where they stood; killed: %d; unloaded: %d; owner"
+                            + " told: %s; log: %s", LET_GO_AT, wentAt, wentAt - LET_GO_AT, madeWhileLetGo,
+                    floor.detail(), backAt, backAt - heldAgainAt, backFromWhereItStood, timesSaid("killed"),
+                    timesSaid("unloaded with its chunk"), owner.told(), log());
             return finish(verdict(madeWhileLetGo == 0 && backAt > heldAgainAt && backAt - heldAgainAt <= NEXT_TRY_WITHIN
                     && backFromWhereItStood >= 0.0 && backFromWhereItStood < 0.75 && timesSaid("killed") == 0
                     && timesSaid("unloaded with its chunk") == 1 && timesSaid("body spawned") == 2
@@ -856,8 +859,9 @@ final class ArrivalChecks {
 
         @Override
         public Outcome onTimeout(Arena arena) {
-            return finish(Outcome.fail(Checks.fmt("timed out: let go at tick %d, went at tick %d, held again at tick %d, back"
-                    + " at tick %d; owner told: %s; log: %s", LET_GO_AT, wentAt, heldAgainAt, backAt, owner.told(), log())));
+            return finish(Outcome.fail(Checks.fmt("timed out: let go at tick %d, went at tick %d, held again at tick"
+                    + " %d, back at tick %d; owner told: %s; log: %s", LET_GO_AT, wentAt, heldAgainAt, backAt,
+                    owner.told(), log())));
         }
     }
 
@@ -884,8 +888,8 @@ final class ArrivalChecks {
         @Override
         public String claim() {
             return "Their body taken out of the world without being killed, the chunk staying loaded (a real unload is"
-                    + " demo_unloaded_body_comes_back_where_it_stood), the demo companion is not taken for dead, their next"
-                    + " body stands where they stood at once, and, back at once, their owner is told nothing";
+                    + " demo_unloaded_body_comes_back_where_it_stood), the demo companion is not taken for dead, their"
+                    + " next body stands where they stood at once, and, back at once, their owner is told nothing";
         }
 
         @Override
@@ -910,8 +914,8 @@ final class ArrivalChecks {
             if (tick < VERDICT_AT) {
                 return null;
             }
-            String detail = Checks.fmt("back %.2f blocks from where they stood; killed: %d; taken for gone with its chunk: %d;"
-                            + " owner told: %s; log: %s", backFromWhereItStood, timesSaid("killed"),
+            String detail = Checks.fmt("back %.2f blocks from where they stood; killed: %d; taken for gone with its"
+                            + " chunk: %d; owner told: %s; log: %s", backFromWhereItStood, timesSaid("killed"),
                     timesSaid("unloaded with its chunk"), owner.told(), log());
             return verdict(backFromWhereItStood >= 0.0 && backFromWhereItStood < 0.75 && timesSaid("killed") == 0
                     && timesSaid("unloaded with its chunk") == 1 && timesSaid("body spawned") == 2
