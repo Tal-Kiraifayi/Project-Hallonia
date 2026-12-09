@@ -203,51 +203,18 @@ class BareEndingTest(GuardTestCase):
                 self.assertRefusedByRow(f"cat config/keys/signing{row.suffixes[0]}", row.number)
 
 
-class ReaderExceptionTest(GuardTestCase):
-    def test_one_call_of_the_reader_with_python_is_allowed(self):
-        self.assertAllowed(READER_CALL)
+class NoReaderExceptionTest(GuardTestCase):
+    """The owner, 2026-12-08, "B": no exception for the reader script. Agents read ports from the copy
+    scripts' output and the server log; the reader stays for people, outside this guard."""
 
-    def test_one_call_of_the_reader_with_python3_is_allowed(self):
-        self.assertAllowed("python3 scripts/read_server_property.py server.properties level-name")
+    def test_a_call_of_the_reader_with_python_is_refused(self):
+        self.assertRefusedByRow(READER_CALL, 4)
 
-    def test_a_script_of_the_same_name_in_another_folder_is_refused(self):
-        with tempfile.TemporaryDirectory() as folder:
-            Path(folder, "scripts").mkdir()
-            Path(folder, "scripts", "read_server_property.py").write_text("", encoding="utf-8")
-            self.assertRefusedByRow(READER_CALL, 4, cwd=folder)
+    def test_a_call_of_the_reader_with_python3_is_refused(self):
+        self.assertRefusedByRow("python3 scripts/read_server_property.py server.properties level-name", 4)
 
-    def test_a_semicolon_after_the_reader_is_refused(self):
-        self.assertRefusedByRow(READER_CALL + "; echo done", 4)
-
-    def test_a_double_ampersand_after_the_reader_is_refused(self):
-        self.assertRefusedByRow(READER_CALL + " && echo done", 4)
-
-    def test_a_double_bar_after_the_reader_is_refused(self):
-        self.assertRefusedByRow(READER_CALL + " || echo done", 4)
-
-    def test_a_pipe_after_the_reader_is_refused(self):
-        self.assertRefusedByRow(READER_CALL + " | sort", 4)
-
-    def test_a_single_ampersand_after_the_reader_is_refused(self):
-        self.assertRefusedByRow(READER_CALL + " &", 4)
-
-    def test_a_backtick_in_the_reader_call_is_refused(self):
-        self.assertRefusedByRow(READER_CALL + " `echo level-name`", 4)
-
-    def test_a_command_substitution_in_the_reader_call_is_refused(self):
-        self.assertRefusedByRow(READER_CALL + " $(echo level-name)", 4)
-
-    def test_an_input_redirect_in_the_reader_call_is_refused(self):
-        self.assertRefusedByRow(READER_CALL + " < keys.txt", 4)
-
-    def test_an_output_redirect_after_the_reader_is_refused(self):
-        self.assertRefusedByRow(READER_CALL + " > out.txt", 4)
-
-    def test_a_line_break_after_the_reader_is_refused(self):
-        self.assertRefusedByRow(READER_CALL + "\necho done", 4)
-
-    def test_a_reader_call_that_also_names_an_environment_file_is_refused(self):
-        self.assertRefusedByRow("python scripts/read_server_property.py server.properties .env", 1)
+    def test_reading_the_port_from_the_server_log_is_allowed(self):
+        self.assertAllowed('grep "Starting Minecraft server on" spikes/body-paper/server/logs/latest.log')
 
 
 class CommandLineTest(unittest.TestCase):
