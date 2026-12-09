@@ -58,4 +58,9 @@ public record LoopSettings(boolean enabled, int port, int waitSeconds, int nudge
     public Duration waitLimit() {
         return Duration.ofSeconds(waitSeconds);
     }
+
+    /** The interval of open point e, after which E-06 row 13 escalates "timer": {@code nudge-minutes} of wall time. */
+    public Duration nudgeInterval() {
+        return Duration.ofMinutes(nudgeMinutes);
+    }
 }

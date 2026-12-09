@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.bukkit.Location;
@@ -80,6 +81,8 @@ final class GatherWood implements Errand {
     private Step step = Step.SEEK;
     private Tree tree;
     private WalkToSpot walk;
+    /** Set when it stops; null until then. */
+    private ErrandEnding ending;
 
     GatherWood(int wanted) {
         this.wanted = wanted;
@@ -129,6 +132,11 @@ final class GatherWood implements Errand {
         };
     }
 
+    @Override
+    public ErrandEnding ending() {
+        return Objects.requireNonNull(ending, "asked how it ended before it ended");
+    }
+
     /**
      * Whatever interrupted it, or set it aside, may have walked it away from the tree, so it walks back before it
      * goes on, with a fresh allowance for the walk.
@@ -146,7 +154,7 @@ final class GatherWood implements Errand {
     private boolean seek(Worker worker) {
         tree = Tree.nearest(worker.body().getLocation(), worker.owner().location(), WorkArea.SEARCH_RANGE, skippedFeet);
         if (tree == null) {
-            return stop(worker, noTreeInRange(worker));
+            return stop(worker, Stop.NO_TREE, noTreeInRange(worker));
         }
         TreeChoice.Refusal refusal = TreeChoice.refusal(tree, worker.body().getEyeHeight());
         if (refusal != null) {
@@ -276,16 +284,15 @@ final class GatherWood implements Errand {
         }
     }
 
-    /** A full pack's stop line is followed by the owner's full-pack line ({@link FullPackNotice}). */
     private boolean stop(Worker worker, Stop why) {
-        boolean goesOn = stop(worker, why.reason);
-        if (why == Stop.PACK_FULL) {
-            worker.fullPack().tell();
-        }
-        return goesOn;
+        return stop(worker, why, why.reason);
     }
 
-    private boolean stop(Worker worker, GatherStop.Reason why) {
+    /**
+     * Tells why it stopped, in these words, and keeps that as its ending, with the code its stop has in the table of stop
+     * reasons. Always returns false: the errand is over.
+     */
+    private boolean stop(Worker worker, Stop stop, GatherStop.Reason why) {
         int logs = gathered();
         int left = Math.max(0, hands.cutInAll() - logs);
         int standing = logsLeftStanding + logsLeftInTreeInHand();
@@ -298,9 +305,10 @@ final class GatherWood implements Errand {
             forOwner.add("They left " + Plural.of(standing, "log") + " standing in a tree they cut.");
         }
         forOwner.addAll(notesForOwner);
-        return STOPPED.report(worker, hands::pause, why,
+        ending = STOPPED.report(worker, hands::pause, StopReasons.of(stop), why,
                 Plural.of(logs, "log") + " gathered" + (left > 0 ? ", " + left + " left lying" : ""),
                 String.join(" ", forOwner));
+        return false;
     }
 
     /** The logs still standing in the tree it is at, if it has cut any of that tree; 0 otherwise. */

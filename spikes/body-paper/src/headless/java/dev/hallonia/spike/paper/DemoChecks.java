@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.HungerRules;
 import dev.hallonia.spike.core.TickGuard;
+import dev.hallonia.spike.core.loop.EventDetail;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -1109,6 +1110,12 @@ final class DemoChecks {
                 return "chores";
             }
 
+            /** A stand-in tells its owner nothing when it ends: its ending names no reason. */
+            @Override
+            public ErrandEnding ending() {
+                return new ErrandEnding(EventDetail.ReasonCode.OTHER, "", "");
+            }
+
             /** A stand-in for an errand the owner gave, weighed as one: important, not urgent. */
             @Override
             public String orderWord() {
@@ -1336,6 +1343,12 @@ final class DemoChecks {
                 return "watch";
             }
 
+            /** A stand-in tells its owner nothing when it ends: its ending names no reason. */
+            @Override
+            public ErrandEnding ending() {
+                return new ErrandEnding(EventDetail.ReasonCode.OTHER, "", "");
+            }
+
             /** A stand-in for an errand the owner gave, weighed as one: important, not urgent. */
             @Override
             public String orderWord() {
@@ -1559,6 +1572,12 @@ final class DemoChecks {
             @Override
             public String name() {
                 return "count";
+            }
+
+            /** A stand-in tells its owner nothing when it ends: its ending names no reason. */
+            @Override
+            public ErrandEnding ending() {
+                return new ErrandEnding(EventDetail.ReasonCode.OTHER, "", "");
             }
 
             /** A stand-in for an errand the owner gave, weighed as one: important, not urgent. */

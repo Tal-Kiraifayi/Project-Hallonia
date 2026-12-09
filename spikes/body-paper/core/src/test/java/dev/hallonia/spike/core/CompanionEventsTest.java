@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Expectations: the companion events table as spike E-06, section 5 gives it, hit policy First. One test per row
- * (1, 2, 3, 3a, 4, 5, 5a, 6), a walk over every event and state the companion can raise, and the case that matches
+ * (1, 2, 3, 3a, 4, 5, 5a, 6, 13), a walk over every event and state the companion can raise, and the case that matches
  * no row (row 14). "Owner more than 16 blocks away" is the event OWNER_FAR itself; that the owner within 16 blocks raises no event is the adapter's, not the table's.
  */
 class CompanionEventsTest {
@@ -100,10 +100,29 @@ class CompanionEventsTest {
         }
     }
 
+    /** E-06, section 5, row 6: an errand ended and nothing waits (no next errand, an empty backlog). */
     @Test
-    void row6AnErrandEndedWithNothingWaitingDoesNothing() {
+    void row6AnErrandEndedWithNothingWaitingEscalatesGoalFinished() {
         for (State state : statesWhere(null, null, false, Waiting.NOTHING)) {
-            assertEquals(Decision.NOTHING, CompanionEvents.decide(Event.ERRAND_ENDED, state), state.toString());
+            assertEquals(Decision.ESCALATE_GOAL_FINISHED, CompanionEvents.decide(Event.ERRAND_ENDED, state), state.toString());
+        }
+    }
+
+    /** E-06, section 5, row 13: time passed with no event for the interval, whatever the companion's state. */
+    @Test
+    void row13TimePassedEscalatesTimerInEveryState() {
+        for (State state : everyState()) {
+            assertEquals(Decision.ESCALATE_TIMER, CompanionEvents.decide(Event.TIME_PASSED, state), state.toString());
+        }
+    }
+
+    /** The table the workload is given in play, {@link CompanionEvents#TABLE}, is this table: the same answer everywhere. */
+    @Test
+    void theCoresNamedTableAnswersAsTheTableItself() {
+        for (Event event : Event.values()) {
+            for (State state : everyState()) {
+                assertEquals(CompanionEvents.decide(event, state), CompanionEvents.TABLE.decide(event, state), event + " " + state);
+            }
         }
     }
 
@@ -122,7 +141,10 @@ class CompanionEventsTest {
         assertEquals(List.of(), unmatched);
     }
 
-    /** Row 14: an event or a state no row knows gets NO_ROW, never null and never an exception. */
+    /**
+     * Row 14: an event or a state no row knows gets NO_ROW, never null and never an exception. The event made for the test
+     * (S0.2.3, criterion 3) is one the table has no name for, given as null.
+     */
     @Test
     void row14NoMatchIsNoRow() {
         State any = new State(JobInHand.MID_UNIT, true, false, Waiting.ONE_NEAR_OWNER);

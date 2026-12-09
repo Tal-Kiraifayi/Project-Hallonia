@@ -1,10 +1,12 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.CompanionEvents;
 import dev.hallonia.spike.core.DeathLines;
 import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.KeptHealth;
 import dev.hallonia.spike.core.TimeAway;
 import dev.hallonia.spike.core.loop.Effect;
+import dev.hallonia.spike.core.loop.Escalation;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
 import java.time.InstantSource;
 import java.util.List;
@@ -81,6 +83,8 @@ final class DemoCompanion {
     /** Kept for the owner's visit, as this object is, so the 30 minutes of the full-pack lines end with it. */
     private final FullPackNotice fullPack;
     private final TimeAway timeAway = new TimeAway();
+    /** Where what their events table escalates goes: the loop they were told of, or none ({@link #tellEscalationsTo}). */
+    private LoopCompanions loop = LoopCompanions.NONE;
     private ResolvableProfile skin = Skins.builtIn(Skins.DEFAULT_BUILT_IN);
     private Order order = Order.FOLLOW;
     private Mannequin body;
@@ -93,7 +97,15 @@ final class DemoCompanion {
 
     /** A companion made beside its owner, as {@code /companion fresh} makes one. */
     DemoCompanion(Owner owner, Consumer<String> events) {
-        this(owner, events, Arrival::aimBesideOwner);
+        this(owner, events, Arrival::aimBesideOwner, CompanionEvents.TABLE);
+    }
+
+    /**
+     * For the checks only: a companion made beside their owner whose events table is the one given, so that a check can
+     * show the workload acts on whatever its table answers. In play every companion has the core's own table.
+     */
+    DemoCompanion(Owner owner, Consumer<String> events, CompanionEvents.Table table) {
+        this(owner, events, Arrival::aimBesideOwner, table);
     }
 
     /**
@@ -102,10 +114,10 @@ final class DemoCompanion {
      * is a new companion, with its starting kit; only the place is remembered.
      */
     static DemoCompanion joining(Owner owner, Consumer<String> events, Location lastPlace) {
-        return new DemoCompanion(owner, events, arrival -> arrival.aimAtLastPlace(lastPlace));
+        return new DemoCompanion(owner, events, arrival -> arrival.aimAtLastPlace(lastPlace), CompanionEvents.TABLE);
     }
 
-    private DemoCompanion(Owner owner, Consumer<String> events, Consumer<Arrival> firstPlace) {
+    private DemoCompanion(Owner owner, Consumer<String> events, Consumer<Arrival> firstPlace, CompanionEvents.Table table) {
         this.owner = new RecordingOwner(owner);
         this.events = events;
         this.hungerUpkeep = new HungerUpkeep(hunger, this::say, this.owner::tell);
@@ -115,7 +127,7 @@ final class DemoCompanion {
         this.arrival = new Arrival(this.owner, this::say);
         this.noWay = new NoWayNotice(this.owner, this::say);
         this.respawn = new Respawn(this.owner, hunger, this::say, this::letGo, this::spawnBody);
-        this.work = new Workload(this.owner, this::say);
+        this.work = new Workload(this.owner, this::say, this::escalated, table);
         this.fullPack = new FullPackNotice(this.owner, InstantSource.system());
         pack.giveIronKit();
         pack.giveRations();
@@ -202,9 +214,29 @@ final class DemoCompanion {
     boolean start(Errand newErrand) {
         Optional<WorkOutcome> weighed = weigh(newErrand);
         if (weighed.isEmpty()) {
-            tellOwner(TriageLines.cannotWeigh(newErrand.orderWord()));
+            // The fallback for an order the tables cannot weigh: this entry point hands it on as E-06 row 14, since the
+            // triage table's answer is not an events-table decision. The route says who is asked, the owner or an AI.
+            escalated(CompanionEvents.Decision.NO_ROW, new Escalation.Raised.TypedOrder(newErrand.orderWord()));
         }
         return weighed.map(WorkOutcome::carriedOut).orElse(false);
+    }
+
+    /**
+     * The loop they are driven by from now on: what their events table escalates goes there
+     * ({@link LoopCompanions#escalated}). Until a loop is told of them, it goes where it goes with no loop.
+     */
+    void tellEscalationsTo(LoopCompanions driving) {
+        loop = driving;
+    }
+
+    /** What their events table escalated, with the table's answer as it gave it, handed to the one route. */
+    void escalated(CompanionEvents.Decision decision, Escalation.Raised raised) {
+        loop.escalated(this, decision, raised);
+    }
+
+    /** E-06 row 13's interval has run out: the table is asked about the time passed ({@link Workload#timePassed}). */
+    void timePassed() {
+        work.timePassed();
     }
 
     /**

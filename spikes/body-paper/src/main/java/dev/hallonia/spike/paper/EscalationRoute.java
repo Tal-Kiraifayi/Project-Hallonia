@@ -1,0 +1,43 @@
+package dev.hallonia.spike.paper;
+
+import dev.hallonia.spike.core.CompanionEvents;
+import dev.hallonia.spike.core.loop.Escalation;
+import dev.hallonia.spike.core.loop.Escalation.Asked;
+import dev.hallonia.spike.core.loop.EventDetail;
+import java.util.function.Consumer;
+
+/**
+ * Carries out who is asked about what the companion events table escalated (spike E-06, section 5, rows 6, 13 and 14).
+ * Who is asked is the core's to say ({@link Escalation#whoIsAsked}), from the table's answer and whether an AI drives the
+ * companion; this only carries the answer out. Both sides of {@link LoopCompanions} route through here, the loop's and
+ * the one with no loop. Nothing here asks where the companion is.
+ */
+final class EscalationRoute {
+    private EscalationRoute() {
+    }
+
+    /**
+     * Asks the core who is asked, and carries the answer out.
+     *
+     * @param driven whether an AI drives this companion
+     * @param toTheAi raises an event for the AI, through the loop
+     */
+    static void route(DemoCompanion companion, CompanionEvents.Decision decision, Escalation.Raised raised, boolean driven,
+                      Consumer<EventDetail> toTheAi) {
+        carryOut(Escalation.whoIsAsked(decision, raised, driven), companion::tellOwner, toTheAi);
+    }
+
+    /**
+     * The AI gets its event; the owner gets the line an order the triage table cannot weigh has always had
+     * ({@link TriageLines#cannotWeigh}); nobody, nothing. The server's log line for an answer of no row is written where
+     * the table is asked ({@link Workload}), whoever is asked.
+     */
+    static void carryOut(Asked asked, Consumer<String> owner, Consumer<EventDetail> toTheAi) {
+        switch (asked) {
+            case Asked.TheAi theAi -> toTheAi.accept(theAi.event());
+            case Asked.TheOwner theOwner -> owner.accept(TriageLines.cannotWeigh(theOwner.orderWord()));
+            case Asked.Nobody nobody -> {
+            }
+        }
+    }
+}

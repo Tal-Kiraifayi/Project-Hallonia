@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import dev.hallonia.spike.core.loop.EventDetail;
 import org.junit.jupiter.api.Test;
 
 /** Triage lines no check reaches, written out in full. */
@@ -23,6 +24,11 @@ class TriageLinesTest {
             @Override
             public boolean tick(Worker worker) {
                 return false;
+            }
+
+            @Override
+            public ErrandEnding ending() {
+                return new ErrandEnding(EventDetail.ReasonCode.COUNT_REACHED, "", "");
             }
         };
         Errand.PartDone unit = new Errand.PartDone("the oak at 3 101 8", "is part cut", null);

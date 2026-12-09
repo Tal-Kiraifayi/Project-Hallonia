@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.bukkit.Bukkit;
 import org.bukkit.World;
@@ -27,58 +28,70 @@ import org.bukkit.inventory.ItemStack;
 final class PackCrafter {
     private static final int GRID_WIDTH = 3;
 
+    /** Why nothing was crafted: the crafting errand's ending, and the reason in the words the owner is told. */
+    record Refusal(CraftErrand.Ending ending, String reason) {
+    }
+
     private PackCrafter() {
     }
 
     /**
      * Tries the plan on a copy of the pack and, if everything fits, carries it out on the pack itself.
-     * Returns null when it is done, or the reason nothing was changed.
+     * Returns empty when it is done, or why nothing was changed.
      */
-    static String craft(CraftPlan plan, PackStore store, World world) {
+    static Optional<Refusal> craft(CraftPlan plan, PackStore store, World world) {
         if (plan.isRefused()) {
-            return plan.refusal();
+            return Optional.of(planRefused(plan));
         }
-        String refusal = carryOut(plan, store.copy(), world);
-        return refusal != null ? refusal : carryOut(plan, store, world);
+        Optional<Refusal> refusal = carryOut(plan, store.copy(), world);
+        return refusal.isPresent() ? refusal : carryOut(plan, store, world);
     }
 
-    /** The reason the plan cannot be carried out as the pack stands, or null if it can. Changes nothing. */
-    static String refusalFor(CraftPlan plan, PackStore store, World world) {
-        return plan.isRefused() ? plan.refusal() : carryOut(plan, store.copy(), world);
+    /** Why the plan cannot be carried out as the pack stands, or empty if it can. Changes nothing. */
+    static Optional<Refusal> refusalFor(CraftPlan plan, PackStore store, World world) {
+        return plan.isRefused() ? Optional.of(planRefused(plan)) : carryOut(plan, store.copy(), world);
     }
 
-    private static String carryOut(CraftPlan plan, PackStore store, World world) {
+    /** The planner's refusal: no crafting recipe makes it, or the pack lacks an ingredient ({@code CraftPlanner}). */
+    private static Refusal planRefused(CraftPlan plan) {
+        return new Refusal(CraftErrand.Ending.CANNOT_PLAN, plan.refusal());
+    }
+
+    private static Optional<Refusal> carryOut(CraftPlan plan, PackStore store, World world) {
         for (CraftPlan.Step step : plan.steps()) {
             Map<Set<String>, Stock> toUse = new LinkedHashMap<>();
             step.picked().forEach((kind, picked) -> toUse.put(kind, picked.copy()));
             for (int craft = 0; craft < step.crafts(); craft++) {
-                String refusal = craftOnce(step.formula(), toUse, store, world);
-                if (refusal != null) {
+                Optional<Refusal> refusal = craftOnce(step.formula(), toUse, store, world);
+                if (refusal.isPresent()) {
                     return refusal;
                 }
             }
         }
-        return null;
+        return Optional.empty();
     }
 
-    private static String craftOnce(Formula formula, Map<Set<String>, Stock> toUse, PackStore store, World world) {
+    private static Optional<Refusal> craftOnce(Formula formula, Map<Set<String>, Stock> toUse, PackStore store, World world) {
         ItemStack[] grid = layOut(formula, toUse);
         ItemCraftResult crafted = Bukkit.craftItemResult(grid, world);
         if (crafted.getResult().isEmpty()) {
-            return "the game does not make " + formula.makes() + " from that";
+            return Optional.of(new Refusal(CraftErrand.Ending.GAME_MAKES_NOTHING,
+                    "the game does not make " + formula.makes() + " from that"));
         }
         for (ItemStack ingredient : grid) {
             if (ingredient != null && store.take(ingredient.getType(), 1) == 0) {
-                return "their pack no longer holds " + Items.id(ingredient.getType());
+                return Optional.of(new Refusal(CraftErrand.Ending.INGREDIENT_GONE,
+                        "their pack no longer holds " + Items.id(ingredient.getType())));
             }
         }
         for (ItemStack gained : gainedFrom(crafted)) {
             int noRoomFor = store.add(gained);
             if (noRoomFor > 0) {
-                return "their pack has no room for " + noRoomFor + " " + Items.id(gained.getType());
+                return Optional.of(new Refusal(CraftErrand.Ending.NO_ROOM,
+                        "their pack has no room for " + noRoomFor + " " + Items.id(gained.getType())));
             }
         }
-        return null;
+        return Optional.empty();
     }
 
     /** One item in each filled cell of the recipe, in the top left of a crafting table's grid. */

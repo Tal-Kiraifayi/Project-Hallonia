@@ -53,6 +53,14 @@ interface Errand {
     boolean tick(Worker worker);
 
     /**
+     * How it ended, asked once {@link #tick} has returned false: its code from the one table of stop reasons
+     * ({@link StopReasons}) and the words the owner was told for that ending. The workload reads it there, the one stop
+     * path every errand shares: a full pack's ending is followed by the owner's full-pack line, and the ending is what an
+     * attached AI is told when nothing waits (the loop contract, section 2, {@code goal_finished}, and W4).
+     */
+    ErrandEnding ending();
+
+    /**
      * Called when the errand is paused, set aside or ended early, and possibly on several ticks in a row.
      * Puts away whatever the errand put in the companion's hands.
      */
