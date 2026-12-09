@@ -988,7 +988,7 @@ final class AiOrderChecks {
     }
 
     /**
-     * Contract N8 for a companion not arrived: its owner stands 30 blocks up over a pit of lava beyond the arena's
+     * Contract N8 for a companion not arrived: their owner stands 30 blocks up over a pit of lava beyond the arena's
      * edge, conjured by command and cleared at the end, with no ground beside them, under them or within 16 blocks (as
      * the arrival checks have it), so the companion waits for ground when the owner joins (the Epic 0 design, decision
      * 38). The game raises no request for them (N9), so the events are put on the queue through the core, directly.

@@ -72,7 +72,12 @@ final class DemoChecks {
                 new JoinsFarFromWhereItStood(),
                 new JoinsAfterTheKeptPlaceExpired(),
                 new JoinsWithNoGroundWithinAChunk(),
-                new KeptPlaceMinutesFromTheFile());
+                new KeptPlaceMinutesFromTheFile(),
+                new JoinsBesideTheOwnerWhenTheKeptGroundIsFar(),
+                new SearchTakesNoPlaceBeyond16BlocksOfTheOwner(),
+                new KeptPlaceMinutesZeroFromTheFileReachesTheJoin(),
+                new KeptPlaceMinutesOneAt59And60Seconds(),
+                new SearchReadsNoUnloadedChunkAndLoadsNone());
     }
 
     /**
@@ -611,9 +616,7 @@ final class DemoChecks {
      * Their owner joins 30 blocks up over a pit of lava beyond the arena's edge (the pit and the stone round it
      * conjured by command): no standing place beside them, under them or within 16 blocks across and 2 up or down. The
      * companion is not put anywhere, and their owner is told once, with the line for no ground beside them; a stone
-     * block conjured 10 blocks across from them, under the level of their feet, they appear on it within a second. The
-     * 16 blocks' search is also timed once, on the server thread, over the empty scene, where it reads every cell: the
-     * time is in the detail and is not judged.
+     * block conjured 10 blocks across from them, under the level of their feet, they appear on it within a second.
      */
     private static final class JoinsWithNoGroundWithinAChunk extends DemoWithStandInPlayer {
         private static final int GROUND_DX = 10;
@@ -623,8 +626,6 @@ final class DemoChecks {
         private final List<Block> built = new ArrayList<>();
         private Block ground;
         private boolean placedBeforeGround;
-        private boolean searchFoundNothing;
-        private double searchMillis = -1.0;
 
         @Override
         public String id() {
@@ -648,9 +649,6 @@ final class DemoChecks {
             this.arena = arena;
             built.addAll(ArrivalChecks.WaitsForGround.lavaPit(arena));
             Location owner = ArrivalChecks.WaitsForGround.highOverThePit(arena);
-            long before = System.nanoTime();
-            searchFoundNothing = StandingPlace.withinAChunkOf(owner) == null;
-            searchMillis = (System.nanoTime() - before) / 1.0E6;
             demo = newDemo();
             player = new StandInPlayer(owner);
             rejoin();
@@ -678,8 +676,6 @@ final class DemoChecks {
             Location onTheStone = ground.getLocation().add(0.5, 1.0, 0.5);
             double fromTheStone = FollowSteering.horizontalDistance(at, onTheStone);
             long toldWaiting = player.heard().stream().filter(WAITING::equals).count();
-            expect(searchFoundNothing, "the scene: the 16 blocks' search found a standing place before the stone was"
-                    + " set");
             expect(!placedBeforeGround, "they were put somewhere before there was ground within 16 blocks");
             expect(tick <= GROUND_AT + ONE_SECOND, Checks.fmt("they appeared %d ticks after the stone was set",
                     tick - GROUND_AT));
@@ -687,9 +683,8 @@ final class DemoChecks {
                     + " from the stone's top and %.2f above it", fromTheStone, at.getY() - onTheStone.getY()));
             expect(toldWaiting == 1, "their owner was not told once that they are waiting: " + player.heard());
             return finish(verdict(Checks.fmt("not put anywhere before the stone; they appeared on the stone %d ticks"
-                    + " after it was set, %.2f blocks across from its middle; their owner was told \"%s\" %d time(s);"
-                    + " the 16 blocks' search over the empty scene took %.2f ms", tick - GROUND_AT, fromTheStone,
-                    WAITING, toldWaiting, searchMillis)));
+                    + " after it was set, %.2f blocks across from its middle; their owner was told \"%s\" %d time(s)",
+                    tick - GROUND_AT, fromTheStone, WAITING, toldWaiting)));
         }
 
         private Outcome finish(Outcome outcome) {
@@ -711,8 +706,9 @@ final class DemoChecks {
     /**
      * The setting of decision 38 read through the one method the plugin's start-up calls ({@link
      * CompanionSettingsFile}), from settings files the check writes as text: a value in range is used with no line; out
-     * of range, a mapping under the key, and no {@code companion} section at all each give the default, 30, and one
-     * line.
+     * of range and a mapping under the key each give the default, 30, and one line; no {@code companion} section at all
+     * gives 30 and no line; a {@code companion} that is no mapping gives 30 and one line; an unknown key under it is
+     * ignored with one line (decision 38, as ruled for its build on 2026-12-08).
      */
     private static final class KeptPlaceMinutesFromTheFile implements Check {
         private static final String LINE = "SPIKE|demo|setting|companion.kept-place-minutes|";
@@ -728,8 +724,9 @@ final class DemoChecks {
         @Override
         public String claim() {
             return "companion.kept-place-minutes is read from the plugin's settings file: 5 gives 5 minutes and no"
-                    + " line; 2000, a mapping, and no companion section each give 30 minutes and one line, the mapping"
-                    + " shown as a mapping";
+                    + " line; 2000 and a mapping each give 30 minutes and one line, the mapping shown as a mapping; no"
+                    + " companion section gives 30 and no line; companion: 5 gives 30 and one line; an unknown key one"
+                    + " line";
         }
 
         @Override
@@ -745,19 +742,17 @@ final class DemoChecks {
             read("companion:\n  kept-place-minutes: 2000\n", 30, List.of(LINE + "2000" + ACCEPTED), wrong, seen);
             read("companion:\n  kept-place-minutes:\n    minutes: 5\n", 30, List.of(LINE + "a mapping" + ACCEPTED),
                     wrong, seen);
-            read("ai-loop:\n  port: 25581\n", 30, List.of(LINE + "missing; using 30"), wrong, seen);
+            read("ai-loop:\n  port: 25581\n", 30, List.of(), wrong, seen);
+            read("companion: 5\n", 30, List.of("SPIKE|demo|setting|companion|5 is not accepted (a mapping of settings);"
+                    + " using every default"), wrong, seen);
+            read("companion:\n  kept-place-minutes: 5\n  colour: red\n", 5,
+                    List.of("SPIKE|demo|setting|companion.colour|unknown key, ignored"), wrong, seen);
             outcome = wrong.isEmpty() ? Outcome.pass(String.join("; ", seen)) : Outcome.fail("wrong: " + wrong);
         }
 
         private static void read(String text, int minutes, List<String> lines, List<String> wrong, List<String> seen) {
-            YamlConfiguration file = new YamlConfiguration();
-            try {
-                file.loadFromString(text);
-            } catch (InvalidConfigurationException unreadable) {
-                throw new IllegalStateException("the YAML text did not load", unreadable);
-            }
             List<String> logged = new ArrayList<>();
-            CompanionSettings settings = CompanionSettingsFile.read(file, logged::add);
+            CompanionSettings settings = CompanionSettingsFile.read(yaml(text), logged::add);
             String shown = text.replace("\n", " ").trim();
             seen.add(Checks.fmt("%s: %d minutes, lines %s", shown, settings.keptPlaceMinutes(), logged));
             if (settings.keptPlaceMinutes() != minutes || !logged.equals(lines)) {
@@ -768,6 +763,461 @@ final class DemoChecks {
         @Override
         public Outcome tick(Arena arena, int tick) {
             return outcome;
+        }
+    }
+
+    /**
+     * The kept place is within 16 blocks of where their owner joins again, 15.5 off, but the place they stood is built
+     * over: a wall of stone conjured by command fills every column round it on the owner's side, so the nearest
+     * standing place to it is one block further off, 16.5 from the owner. A companion appears within 16 blocks of their
+     * owner whatever place is tried (decision 38, as ruled for its build on 2026-12-08), so they appear beside the
+     * owner instead.
+     */
+    private static final class JoinsBesideTheOwnerWhenTheKeptGroundIsFar extends DemoWithStandInPlayer {
+        private static final int COME_AT = 5;
+        private static final int QUIT_AT = 8;
+        private static final int REJOIN_AT = 10;
+        private final List<Block> built = new ArrayList<>();
+        private Location stood;
+        private Location groundNearIt;
+
+        @Override
+        public String id() {
+            return "demo_join_kept_place_whose_ground_is_beyond_16_blocks_appears_beside_them";
+        }
+
+        @Override
+        public String claim() {
+            return "The place they stood 15.5 blocks from where their owner joins again, but its nearest standing"
+                    + " place 16.5 off, the demo companion appears beside their owner, not there";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return REJOIN_AT + 5;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            join(arena);
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            demo.tick();
+            if (tick == COME_AT) {
+                player.moveTo(arena.at(8, 0, Arena.FACING_PLUS_X));
+                companion.comeToOwner();
+                arena.track(companion.body());
+            }
+            if (tick == QUIT_AT) {
+                stood = companion.body().getLocation();
+                quit();
+                Block foot = stood.getBlock();
+                for (int dx = -3; dx <= 0; dx++) {
+                    for (int dz = -3; dz <= 3; dz++) {
+                        for (int dy = 0; dy <= 3; dy++) {
+                            Block wall = foot.getRelative(dx, dy, dz);
+                            wall.setType(Material.STONE);
+                            built.add(wall);
+                        }
+                    }
+                }
+                player.moveTo(new Location(stood.getWorld(), stood.getX() - 15.5, stood.getY(), stood.getZ(),
+                        Arena.FACING_PLUS_X, 0.0F));
+                groundNearIt = StandingPlace.nearest(stood);
+            }
+            if (tick < REJOIN_AT) {
+                return null;
+            }
+            rejoin();
+            Location owner = player.asPlayer().getLocation();
+            Location usual = besideAnOwnerFacingPlusX(owner);
+            Location beside = new Location(owner.getWorld(), usual.getBlockX() + 0.5, owner.getY(),
+                    usual.getBlockZ() + 0.5);
+            double stoodFromOwner = FollowSteering.horizontalDistance(stood, owner);
+            double groundFromOwner = groundNearIt == null ? -1.0 : FollowSteering.horizontalDistance(groundNearIt,
+                    owner);
+            Location at = companion.body() == null ? null : companion.body().getLocation();
+            double fromBeside = at == null ? -1.0 : FollowSteering.horizontalDistance(at, beside);
+            double fromOwner = at == null ? -1.0 : FollowSteering.horizontalDistance(at, owner);
+            expect(stoodFromOwner <= 16.0 && groundFromOwner > 16.0, Checks.fmt("the scene: they stood %.2f blocks from"
+                    + " their owner and the nearest standing place to it is %.2f off", stoodFromOwner,
+                    groundFromOwner));
+            expect(at != null && fromBeside < 0.01, Checks.fmt("they appeared %.2f blocks from the place beside their"
+                    + " owner and %.2f from their owner (-1: no body)", fromBeside, fromOwner));
+            return finish(verdict(Checks.fmt("they stood %.2f blocks from their owner, the nearest standing place to"
+                    + " that %.2f off; they appeared %.2f blocks from the place beside their owner, %.2f from them",
+                    stoodFromOwner, groundFromOwner, fromBeside, fromOwner)));
+        }
+
+        private Outcome finish(Outcome outcome) {
+            demo.removeAll();
+            built.forEach(block -> block.setType(Material.AIR));
+            return outcome;
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return finish(Outcome.fail("timed out; wrong so far: " + wrong));
+        }
+    }
+
+    /**
+     * The wider search's own fit test. Their owner joins 30 blocks up over the pit of lava, at x and .99 of a block, so
+     * that a block column 16 columns behind them is counted by the search's columns but its middle is 16.49 blocks
+     * off, and one 16 columns ahead is 15.51 off. A single stone block conjured behind them gives no place, and their
+     * owner is told once that they wait; one conjured ahead, they appear on it within a second (decision 38, as ruled
+     * for its build: a companion appears within 16 blocks of their owner, by the rule's own measure).
+     */
+    private static final class SearchTakesNoPlaceBeyond16BlocksOfTheOwner extends DemoWithStandInPlayer {
+        private static final int AHEAD_AT = 40;
+        private static final int ONE_SECOND = 20;
+        private static final String WAITING = "Ranger is waiting: there is no ground under you they can stand on.";
+        private final List<Block> built = new ArrayList<>();
+        private Block behind;
+        private Block ahead;
+        private boolean placedBeforeAhead;
+
+        @Override
+        public String id() {
+            return "demo_join_search_takes_no_place_beyond_16_blocks_of_the_owner";
+        }
+
+        @Override
+        public String claim() {
+            return "With their owner at x.99 and the only ground 16 columns behind them, 16.49 blocks off, the demo"
+                    + " companion is not put there; with ground 16 columns ahead, 15.51 off, they appear on it";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return AHEAD_AT + ONE_SECOND + 10;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            this.arena = arena;
+            built.addAll(ArrivalChecks.WaitsForGround.lavaPit(arena));
+            Location owner = ArrivalChecks.WaitsForGround.highOverThePit(arena).add(0.49, 0.0, 0.0);
+            behind = owner.getBlock().getRelative(-16, -1, 0);
+            behind.setType(Material.STONE);
+            built.add(behind);
+            demo = newDemo();
+            player = new StandInPlayer(owner);
+            rejoin();
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            demo.tick();
+            if (tick < AHEAD_AT) {
+                placedBeforeAhead |= companion.presence() != Presence.NOT_ARRIVED;
+                return null;
+            }
+            if (tick == AHEAD_AT) {
+                ahead = player.asPlayer().getLocation().getBlock().getRelative(16, -1, 0);
+                ahead.setType(Material.STONE);
+                built.add(ahead);
+            }
+            if (companion.presence() == Presence.NOT_ARRIVED || companion.body() == null) {
+                return null;
+            }
+            Location owner = player.asPlayer().getLocation();
+            Location at = companion.body().getLocation();
+            double behindFromOwner = FollowSteering.horizontalDistance(behind.getLocation().add(0.5, 0.0, 0.5), owner);
+            double aheadFromOwner = FollowSteering.horizontalDistance(ahead.getLocation().add(0.5, 0.0, 0.5), owner);
+            double fromAhead = FollowSteering.horizontalDistance(at, ahead.getLocation().add(0.5, 1.0, 0.5));
+            long toldWaiting = player.heard().stream().filter(WAITING::equals).count();
+            expect(behindFromOwner > 16.0 && aheadFromOwner <= 16.0, Checks.fmt("the scene: the stone behind is %.2f"
+                    + " blocks from their owner, the one ahead %.2f", behindFromOwner, aheadFromOwner));
+            expect(!placedBeforeAhead, "they were put somewhere while the only ground was 16 columns behind");
+            expect(tick <= AHEAD_AT + ONE_SECOND, Checks.fmt("they appeared %d ticks after the stone ahead was set",
+                    tick - AHEAD_AT));
+            expect(fromAhead < 0.01, Checks.fmt("they appeared %.2f blocks from the stone ahead", fromAhead));
+            expect(toldWaiting == 1, "their owner was not told once that they are waiting: " + player.heard());
+            return finish(verdict(Checks.fmt("the stone behind %.2f blocks off: not put there for %d ticks; the stone"
+                    + " ahead %.2f off: they appeared on it %d ticks after it was set; told waiting %d time(s)",
+                    behindFromOwner, AHEAD_AT, aheadFromOwner, tick - AHEAD_AT, toldWaiting)));
+        }
+
+        private Outcome finish(Outcome outcome) {
+            demo.removeAll();
+            built.forEach(block -> block.setType(Material.AIR));
+            return outcome;
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return finish(Outcome.fail("timed out: placed before the stone ahead: " + placedBeforeAhead + "; heard: "
+                    + player.heard() + "; wrong so far: " + wrong));
+        }
+    }
+
+    /**
+     * The setting reaches a join through the plugin's own start: a demo made as the plugin's start makes it, from a
+     * settings file the check writes with {@code kept-place-minutes: 0}, and a clock of the check's own. Their owner
+     * leaves and joins again one second later within 16 blocks of where they stood: 0 never uses a kept place, so they
+     * appear beside their owner. The plugin's ready line for that setting says never, not "less than 0 minutes".
+     */
+    private static final class KeptPlaceMinutesZeroFromTheFileReachesTheJoin extends DemoWithStandInPlayer {
+        private static final int OWNER_WALKS_AT = 5;
+        private static final int QUIT_AT = 80;
+        private static final int REJOIN_AT = 85;
+        private static final int OWNER_BACK = 14;
+        private static final Instant LEFT = Instant.parse("2026-12-08T20:00:00Z");
+        private final List<String> logged = new ArrayList<>();
+        private Instant now = LEFT;
+        private Location stood;
+
+        @Override
+        public String id() {
+            return "demo_kept_place_minutes_zero_from_the_settings_file_reaches_the_join";
+        }
+
+        @Override
+        public String claim() {
+            return "With kept-place-minutes: 0 in the settings file the plugin's start reads, their owner joining again"
+                    + " a second later within 16 blocks of where they stood, the demo companion appears beside them;"
+                    + " the ready line says a kept place is never used";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return REJOIN_AT + 5;
+        }
+
+        @Override
+        DemoMode newDemo() {
+            return DemoMode.withSettingsFile(JavaPlugin.getPlugin(SpikePlugin.class), LoopCompanions.NONE,
+                    yaml("companion:\n  kept-place-minutes: 0\n"), logged::add, () -> now);
+        }
+
+        @Override
+        public void start(Arena arena) {
+            join(arena);
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            demo.tick();
+            if (tick == OWNER_WALKS_AT) {
+                player.moveTo(arena.at(8, 2, Arena.FACING_PLUS_X));
+            }
+            if (tick == QUIT_AT) {
+                stood = companion.body().getLocation();
+                quit();
+                player.moveTo(arena.at(8 - OWNER_BACK, 2, Arena.FACING_PLUS_X));
+            }
+            if (tick < REJOIN_AT) {
+                return null;
+            }
+            now = LEFT.plusSeconds(1);
+            rejoin();
+            Location owner = player.asPlayer().getLocation();
+            Location at = companion.body().getLocation();
+            double stoodFromOwner = FollowSteering.horizontalDistance(stood, owner);
+            double fromBeside = FollowSteering.horizontalDistance(at, besideAnOwnerFacingPlusX(owner));
+            String ready = DemoMode.readyLine(demo.settings());
+            expect(demo.settings().keptPlaceMinutes() == 0 && logged.isEmpty(), Checks.fmt("the demo has %d minutes,"
+                    + " lines %s", demo.settings().keptPlaceMinutes(), logged));
+            expect(stoodFromOwner <= 16.0, Checks.fmt("the scene: they stood %.1f blocks from where their owner joined"
+                    + " again, not within 16", stoodFromOwner));
+            expect(fromBeside < 0.01, Checks.fmt("they appeared %.2f blocks from the place beside their owner",
+                    fromBeside));
+            expect(ready.contains("never") && !ready.contains("less than 0"), "the ready line: " + ready);
+            demo.removeAll();
+            return verdict(Checks.fmt("the demo read 0 minutes; they stood %.1f blocks from where their owner joined"
+                    + " again a second later; they appeared %.2f blocks from the place beside them; ready line: %s",
+                    stoodFromOwner, fromBeside, ready));
+        }
+    }
+
+    /**
+     * The setting passed in reaches the join: 1 minute, by the demo's clock. Their owner leaves and joins again 59
+     * seconds later within 16 blocks: they appear where they stood. Their owner leaves again at once and joins 60
+     * seconds later: exactly the expiry counts as expired, so they appear beside them.
+     */
+    private static final class KeptPlaceMinutesOneAt59And60Seconds extends DemoWithStandInPlayer {
+        private static final int OWNER_WALKS_AT = 5;
+        private static final int QUIT_AT = 80;
+        private static final int REJOIN_AT = 85;
+        private static final int QUIT_AGAIN_AT = 86;
+        private static final int REJOIN_AGAIN_AT = 87;
+        private static final int OWNER_BACK = 14;
+        private static final Instant LEFT = Instant.parse("2026-12-08T20:00:00Z");
+        private Instant now = LEFT;
+        private Location stood;
+        private double at59FromWhereTheyStood = -1.0;
+        private Location stoodAgain;
+
+        @Override
+        public String id() {
+            return "demo_kept_place_minutes_one_used_at_59_seconds_not_at_60";
+        }
+
+        @Override
+        public String claim() {
+            return "With 1 minute passed in, their owner joining again within 16 blocks 59 seconds after leaving finds"
+                    + " the demo companion where they stood, and 60 seconds after leaving again, beside them";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return REJOIN_AGAIN_AT + 5;
+        }
+
+        @Override
+        DemoMode newDemo() {
+            return new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), LoopCompanions.NONE, new CompanionSettings(1),
+                    () -> now);
+        }
+
+        @Override
+        public void start(Arena arena) {
+            join(arena);
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            demo.tick();
+            if (tick == OWNER_WALKS_AT) {
+                player.moveTo(arena.at(8, 2, Arena.FACING_PLUS_X));
+            }
+            if (tick == QUIT_AT) {
+                stood = companion.body().getLocation();
+                quit();
+                player.moveTo(arena.at(8 - OWNER_BACK, 2, Arena.FACING_PLUS_X));
+            }
+            if (tick == REJOIN_AT) {
+                now = LEFT.plusSeconds(59);
+                rejoin();
+                at59FromWhereTheyStood = FollowSteering.horizontalDistance(companion.body().getLocation(), stood);
+            }
+            if (tick == QUIT_AGAIN_AT) {
+                stoodAgain = companion.body().getLocation();
+                quit();
+            }
+            if (tick < REJOIN_AGAIN_AT) {
+                return null;
+            }
+            now = LEFT.plusSeconds(59 + 60);
+            rejoin();
+            Location owner = player.asPlayer().getLocation();
+            Location at = companion.body().getLocation();
+            double fromBeside = FollowSteering.horizontalDistance(at, besideAnOwnerFacingPlusX(owner));
+            double againFromOwner = FollowSteering.horizontalDistance(stoodAgain, owner);
+            expect(at59FromWhereTheyStood >= 0.0 && at59FromWhereTheyStood < 0.75, Checks.fmt("59 seconds after"
+                    + " leaving they appeared %.2f blocks from where they stood", at59FromWhereTheyStood));
+            expect(againFromOwner <= 16.0, Checks.fmt("the scene: the second time they stood %.1f blocks from their"
+                    + " owner", againFromOwner));
+            expect(fromBeside < 0.01, Checks.fmt("60 seconds after leaving again they appeared %.2f blocks from the"
+                    + " place beside their owner", fromBeside));
+            demo.removeAll();
+            return verdict(Checks.fmt("59 seconds: %.2f blocks from where they stood; 60 seconds: %.2f from the place"
+                    + " beside their owner, %.1f from where they stood", at59FromWhereTheyStood, fromBeside,
+                    againFromOwner));
+        }
+    }
+
+    /**
+     * The wider search reads no chunk that is not loaded and loads none: called directly, as the join calls it, for a
+     * place 12 blocks off a held floor 400 blocks from the arena (conjured by command), once the floor's chunk has been
+     * let go and has unloaded. The floor is the only ground within 16 blocks. No place is found, and no chunk the
+     * search reaches has been loaded by it; the floor held again and its chunk loaded, the place is the floor's nearest
+     * column.
+     */
+    private static final class SearchReadsNoUnloadedChunkAndLoadsNone implements Check {
+        private static final int OWNER_OFF = 12;
+        private static final int UNLOAD_WITHIN = 200;
+        private final List<String> wrong = new ArrayList<>();
+        private HeldArea area;
+        private Location owner;
+        private int letGoAt = -1;
+        private int searchedAt = -1;
+        private int heldAgainAt = -1;
+        private String firstSearch = "";
+
+        @Override
+        public String id() {
+            return "demo_join_search_reads_no_unloaded_chunk_and_loads_none";
+        }
+
+        @Override
+        public String claim() {
+            return "The 16 blocks' search finds no place in a chunk that is not loaded and loads no chunk; the chunk"
+                    + " loaded again, it finds the place there";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return UNLOAD_WITHIN + FloorCount.FULL_WITHIN + 20;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            area = HeldArea.at(arena, HeldArea.FAR);
+            owner = area.place().add(-OWNER_OFF, 0.0, 0.0);
+            area.letGo();
+            letGoAt = 0;
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            if (searchedAt < 0) {
+                if (anyLoaded()) {
+                    return tick > UNLOAD_WITHIN ? finish(Outcome.fail("the floor's chunk never unloaded")) : null;
+                }
+                Location found = StandingPlace.withinAChunkOf(owner);
+                boolean loadedAfter = anyLoaded();
+                firstSearch = Checks.fmt("unloaded %d ticks after it was let go; found %s; a chunk loaded after: %b",
+                        tick - letGoAt, found, loadedAfter);
+                if (found != null || loadedAfter) {
+                    wrong.add(firstSearch);
+                }
+                searchedAt = tick;
+                area.hold();
+                heldAgainAt = tick;
+                return null;
+            }
+            if (!area.place().getWorld().isChunkLoaded(area.place().getBlockX() >> 4, area.place().getBlockZ() >> 4)) {
+                return tick > heldAgainAt + FloorCount.FULL_WITHIN
+                        ? finish(Outcome.fail("the floor never loaded again")) : null;
+            }
+            Location found = StandingPlace.withinAChunkOf(owner);
+            Block nearestColumn = area.place().getBlock().getRelative(-4, 0, 0);
+            boolean onIt = found != null && found.getBlockX() == nearestColumn.getX()
+                    && found.getBlockZ() == nearestColumn.getZ() && found.getY() == area.place().getY();
+            if (!onIt) {
+                wrong.add("held again, it found " + found + ", not the floor's nearest column " + nearestColumn);
+            }
+            String done = Checks.fmt("%s; held again, loaded %d ticks later, it found the floor's nearest column: %b",
+                    firstSearch, tick - heldAgainAt, onIt);
+            return finish(wrong.isEmpty() ? Outcome.pass(done) : Outcome.fail("wrong: " + String.join("; ", wrong)));
+        }
+
+        /** True if any chunk the search's 16 blocks reach round the owner is loaded. */
+        private boolean anyLoaded() {
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    int x = (owner.getBlockX() + dx * 16) >> 4;
+                    int z = (owner.getBlockZ() + dz * 16) >> 4;
+                    if (owner.getWorld().isChunkLoaded(x, z)) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        private Outcome finish(Outcome outcome) {
+            area.clear();
+            return outcome;
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return finish(Outcome.fail("timed out; wrong so far: " + wrong + "; " + firstSearch));
         }
     }
 
@@ -1243,6 +1693,17 @@ final class DemoChecks {
      * player. The demo is constructed and never started, so it registers no listener and leaves the world's
      * difficulty alone; a check calls the handler it wants to prove.
      */
+    /** A settings file with the text given, loaded as the plugin loads its own. */
+    static YamlConfiguration yaml(String text) {
+        YamlConfiguration file = new YamlConfiguration();
+        try {
+            file.loadFromString(text);
+        } catch (InvalidConfigurationException unreadable) {
+            throw new IllegalStateException("the YAML text did not load", unreadable);
+        }
+        return file;
+    }
+
     abstract static class DemoWithStandInPlayer implements Check {
         final List<String> wrong = new ArrayList<>();
         DemoMode demo;
