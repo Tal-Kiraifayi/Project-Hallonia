@@ -65,7 +65,7 @@ Class names are the names in the code. All paper classes are package-private exc
 
 ### 2.1 Companion body, owner and roster
 
-`DemoCompanion` is the companion. It holds the parts (pack, hunger, fight, errand and so on) and runs one `tick()` per game tick. It knows its owner only as an `Owner`, so the checks can run it with a stand-in. `CompanionBody` makes the mannequin. `Companions` tags the body so the rules can tell it from other mannequins. `DemoMode` gives each joining player one companion and is the `CompanionRoster` the command and the screens ask. It keeps, in memory only, where each owner's companion stood when the owner left, and hands that place to `DemoCompanion.joining`. `makeFresh(Player)` on the roster ends a player's companion, errand and all, and gives them a new one beside them.
+`DemoCompanion` is the companion. It holds the parts (pack, hunger, fight, errand and so on) and runs one `tick()` per game tick. It knows its owner only as an `Owner`, so the checks can run it with a stand-in. Three parts carry the body. `BodyPresence` owns the one body: making it, losing it with its area, letting it go when it dies, and taking it out, with the place and the health kept from an unload and the time away; it answers the companion's presence. `Appearance` is how the body looks: skin, pose, swing and dressing. `Stance` is follow or hold, and the walking that carries it out. None of the three knows `DemoCompanion`: what a body's coming and going means for the rest of the companion is passed to `BodyPresence` as `BodyPresence.BodyChanges`, and each body is handed to `Appearance` and `Stance` when they act on it. The workload is reached as `companion.workload()`. `CompanionBody` makes the mannequin. `Companions` tags the body so the rules can tell it from other mannequins. `DemoMode` gives each joining player one companion and is the `CompanionRoster` the command and the screens ask. It keeps, in memory only, where each owner's companion stood when the owner left, and hands that place to `DemoCompanion.joining`. `makeFresh(Player)` on the roster ends a player's companion, errand and all, and gives them a new one beside them.
 
 The body is put only on ground it can stand on, never in the air. Where it is aimed depends on why it is being put. The owner ruled on 2026-12-05, "Ranger should not be teleporting to me", and, asked which arrivals may still place the companion beside them, "Only on /companion come". `Arrival` holds the aim and the wait; `StandingPlace` finds the ground; `Home` says where home is.
 
@@ -120,10 +120,26 @@ classDiagram
     class DemoCompanion {
         +name() String
         +tick() void
-        +order(Order) void
+        +order(Stance.Order) Optional
         +start(Errand) boolean
         +presence() Presence
-        +comeToOwner() void
+        +comeToOwner() boolean
+        +workload() Workload
+    }
+    class BodyPresence {
+        +presence() Presence
+        +tick() boolean
+        +comeToOwner(Predicate) boolean
+        +remove(Consumer) void
+    }
+    class Appearance {
+        +skin(ResolvableProfile, Mannequin) void
+        +pose(Pose) void
+        +dress(Mannequin) void
+    }
+    class Stance {
+        +order() Order
+        +followOrHold(Mannequin, FollowSteering, NoWayNotice) void
     }
     class Presence {
         <<enumeration>>
@@ -131,6 +147,7 @@ classDiagram
         HERE
         DEAD
         AWAY
+        +answer(boolean, boolean, boolean, boolean) Presence
     }
     class Arrival {
         +place() Location
@@ -167,9 +184,15 @@ classDiagram
     CompanionRoster ..> DemoCompanion
     DemoCompanion --> Owner
     DemoCompanion ..> Presence
-    DemoCompanion ..> CompanionBody
-    DemoCompanion ..> Skins
-    DemoCompanion *-- Arrival
+    DemoCompanion *-- BodyPresence
+    DemoCompanion *-- Appearance
+    DemoCompanion *-- Stance
+    BodyPresence ..> Presence
+    BodyPresence ..> CompanionBody
+    BodyPresence --> Appearance
+    BodyPresence *-- Arrival
+    Appearance ..> Skins
+    Stance --> Owner
     Arrival --> Owner
     Arrival ..> StandingPlace
     Arrival ..> Home
@@ -185,9 +208,9 @@ classDiagram
     CompanionBody ..> Owner
 ```
 
-Notice that `DemoCompanion` depends on the `Owner` interface and never on `PlayerOwner`: only `DemoMode` creates the player-backed owner. `Arrival` is the only class that asks `StandingPlace` where to put a body, which keeps the wait-and-retry rule in one place (`WayRound` asks it only for the nearest place a walking body can get to). `StandingPlace` and `BlockTerrain` call each other: the list of what harms is `StandingPlace`'s and the rule for where a body can stand is `BlockTerrain`'s. `Presence` is the core's, the only enum for whether the companion has not arrived, is here, is dead in the return or is away with an unloaded area. `DemoCompanion.presence()` works it out on each call, away first. The commands, the order entry point, the ask rule (`AskRule`, in core) and the AI loop's snapshot read that answer. The snapshot puts it in the loop contract's words with `Snapshot.stateWord`, in core.
+Notice that `DemoCompanion` depends on the `Owner` interface and never on `PlayerOwner`: only `DemoMode` creates the player-backed owner. `Arrival` is the only class that asks `StandingPlace` where to put a body, which keeps the wait-and-retry rule in one place (`WayRound` asks it only for the nearest place a walking body can get to). `StandingPlace` and `BlockTerrain` call each other: the list of what harms is `StandingPlace`'s and the rule for where a body can stand is `BlockTerrain`'s. `Presence` is the core's, the only enum for whether the companion has not arrived, is here, is dead in the return or is away with an unloaded area. `BodyPresence.presence()` works it out on each call from four facts it holds, with the core's `Presence.answer`, away first; `DemoCompanion.presence()` reads it. The commands, the order entry point, the ask rule (`AskRule`, in core) and the AI loop's snapshot read that answer. The snapshot puts it in the loop contract's words with `Snapshot.stateWord`, in core.
 
-Code: [Arrival](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Arrival.java), [StandingPlace](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/StandingPlace.java), [Home](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Home.java), [RespawnPoint](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/RespawnPoint.java), [BlockTerrain](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/BlockTerrain.java), [DemoCompanion](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/DemoCompanion.java), [Presence](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/Presence.java), [DemoMode](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/DemoMode.java), [CompanionBody](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CompanionBody.java), [Companions](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Companions.java), [Owner](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Owner.java), [PlayerOwner](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/PlayerOwner.java), [CompanionRoster](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CompanionRoster.java), [Skins](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Skins.java), [TickGuard](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/TickGuard.java).
+Code: [Arrival](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Arrival.java), [StandingPlace](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/StandingPlace.java), [Home](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Home.java), [RespawnPoint](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/RespawnPoint.java), [BlockTerrain](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/BlockTerrain.java), [DemoCompanion](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/DemoCompanion.java), [BodyPresence](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/BodyPresence.java), [Appearance](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Appearance.java), [Stance](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Stance.java), [Presence](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/Presence.java), [DemoMode](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/DemoMode.java), [CompanionBody](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CompanionBody.java), [Companions](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Companions.java), [Owner](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Owner.java), [PlayerOwner](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/PlayerOwner.java), [CompanionRoster](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CompanionRoster.java), [Skins](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Skins.java), [TickGuard](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/TickGuard.java).
 
 ### 2.2 Errands and the worker
 
@@ -260,6 +283,7 @@ classDiagram
     class GatherWood
     class HarvestCrops
     class DemoCompanion
+    class BodyPresence
     class Owner {
         <<interface>>
     }
@@ -267,7 +291,8 @@ classDiagram
     class CompanionPack
     class Hunger
     DemoCompanion *-- Workload
-    DemoCompanion *-- Worker
+    DemoCompanion *-- BodyPresence
+    BodyPresence *-- Worker
     Workload *-- CurrentErrand
     Workload *-- Backlog
     Workload --> Owner
@@ -288,7 +313,7 @@ classDiagram
     DemoCompanion --> Owner
     DemoCompanion *-- CompanionPack
     DemoCompanion *-- Hunger
-    DemoCompanion *-- FollowSteering
+    BodyPresence *-- FollowSteering
     DemoCompanion ..> Errand
     CurrentErrand --> Errand
     Errand ..> Worker
@@ -447,11 +472,17 @@ classDiagram
     }
     class Walker
     class DemoCompanion
+    class BodyPresence
+    class Stance
     class Owner {
         <<interface>>
     }
-    DemoCompanion *-- FollowSteering
+    DemoCompanion *-- BodyPresence
+    DemoCompanion *-- Stance
+    BodyPresence *-- FollowSteering
     DemoCompanion *-- NoWayNotice
+    Stance ..> FollowSteering
+    Stance ..> NoWayNotice
     FollowSteering *-- WayRound
     FollowSteering ..> Walker
     FollowSteering ..> Stride
@@ -579,6 +610,7 @@ Code: [FollowSteering](../spikes/body-paper/src/main/java/dev/hallonia/spike/pap
 ```mermaid
 classDiagram
     class DemoCompanion
+    class BodyPresence
     class Fight {
         +coolDown() void
         +nearestAttacker(Mannequin) Mob
@@ -620,7 +652,8 @@ classDiagram
     class DemoMode
     DemoCompanion *-- Fight
     DemoCompanion *-- HealthWatch
-    DemoCompanion *-- Respawn
+    DemoCompanion *-- BodyPresence
+    BodyPresence *-- Respawn
     DemoCompanion ..> ShieldArm
     DemoCompanion ..> CubeMobTouch
     DemoCompanion *-- Hunger
@@ -1038,7 +1071,7 @@ classDiagram
     DemoCompanion *-- Meal
     DemoCompanion *-- HealthWatch
     DemoCompanion *-- CompanionPack
-    DemoCompanion *-- FollowSteering
+    DemoCompanion ..> FollowSteering
 ```
 
 Notice that `Hunger` knows nothing about Minecraft: `HungerUpkeep` maps the world's difficulty to `HungerDifficulty` and applies the returned health change to the body.
@@ -1047,7 +1080,7 @@ Code: [Hunger](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/H
 
 ### 2.9 Commands
 
-`CompanionCommand` is the `/companion` executor. It handles the body commands itself (follow, hold, come, swing, pose, skin, kit, pack, trade, mob) and the commands for the backlog (backlog, resume, drop), which `DemoCompanion` passes on to `Workload`. `fresh` asks the roster to end the companion and give the player a new one; it takes an operator, like `mob`. Every command but `fresh`, `come` and `ask` is first answered by what `DemoCompanion.presence()` says: a companion that has not arrived yet, with no body ever (`NOT_ARRIVED`), gets the wait, `Arrival.waitingLine` with their name, and a companion whose body is away with an unloaded area (`AWAY`) gets "Ranger is too far away"; `come` is asked first, since with its body unloaded far off it is how the owner fetches it. Each behaviour brings its own command as a `Subcommand` in a file of its own: hunger, craft, smelt, gather. `CompanionCommand` keeps them in a map, shows their usage in the help, and offers their options for tab completion.
+`CompanionCommand` is the `/companion` executor. It handles the body commands itself (follow, hold, come, swing, pose, skin, kit, pack, trade, mob) and the commands for the backlog (backlog, resume, drop), which go to the companion's `Workload` (`DemoCompanion.workload()`). `fresh` asks the roster to end the companion and give the player a new one; it takes an operator, like `mob`. Every command but `fresh`, `come` and `ask` is first answered by what `DemoCompanion.presence()` says: a companion that has not arrived yet, with no body ever (`NOT_ARRIVED`), gets the wait, `Arrival.waitingLine` with their name, and a companion whose body is away with an unloaded area (`AWAY`) gets "Ranger is too far away"; `come` is asked first, since with its body unloaded far off it is how the owner fetches it. Each behaviour brings its own command as a `Subcommand` in a file of its own: hunger, craft, smelt, gather. `CompanionCommand` keeps them in a map, shows their usage in the help, and offers their options for tab completion.
 
 ```mermaid
 classDiagram
@@ -1314,14 +1347,14 @@ sequenceDiagram
     CC->>GC: run(player, companion, words)
     GC->>GW: new GatherWood(count)
     GC->>DC: start(errand)
-    DC->>W: schedule(newErrand, worker)
+    DC->>W: schedule(newErrand)
     W->>CE: start(newErrand, worker)
     CE->>GW: name()
     GC->>Player: sendMessage "Ranger will gather 8 logs"
     loop every server tick
         DM->>DC: tick() through TickGuard
         DC->>DC: restOrFollow()
-        DC->>W: work(worker)
+        DC->>W: work()
         W->>CE: work(worker)
         CE->>GW: tick(worker)
         GW->>GW: pickup.tick, then WorkArea.ownerIsFar
@@ -1393,7 +1426,7 @@ Where the tags are on main (each cell is the number of lines in the file that ca
 | `WayRound`, `BlockTerrain`, `Home` | 6, 2, 2 | `stuck-clock`, `stuck-world`, `in-the-air`, `way-terrain`, `world-spawn` (NeoForge: Not built for all five) |
 | `ShieldArm`, `ShieldRule` | 3, 2 | `shield-raise`, `shield-wear`, `shield-block` |
 | `HuntCompanionGoal`, `MobHunting`, `CubeMobTouch` | 1, 4, 3 | `mob-targeting`, `mob-enters-world`, `brain-mobs`, `slime-touch` |
-| `DemoCompanion` | 4 | `arm-swing`, `unloaded-body` (NeoForge: Not built for `unloaded-body`) |
+| `BodyPresence`, `Appearance` | 6, 2 | `unloaded-body`, `body-removal`, `body-health`, `arm-swing` (NeoForge: Not built for the first three) |
 | `Fight` | 2 | `strike` |
 | `Pickup` | 5 | `item-pickup`, `item-thrower` |
 | `BlockBreaker`, `BlockChanges`, `Crops`, `Planting`, `Tree`, `Workplaces` | 7, 2, 2, 4, 4, 2 | `tree-search`, `tree-sight` (Tree; NeoForge: Not built), see the tags in each file |

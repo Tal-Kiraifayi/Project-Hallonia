@@ -268,10 +268,10 @@ final class DemoCompanion implements CompanionVoice {
     }
 
     /**
-     * One game tick, highest priority first. First its body ({@link BodyPresence#tick}): one gone with its chunk is
-     * noticed, and with no body a new one is tried; then its time away is counted; with still no body, nothing more; then
-     * waiting to return while dead. Then damage taken and hunger, then a fight if something is after it or its owner,
-     * otherwise sleep, its errand or following, and a meal. The pose comes last, from what it ended up doing.
+     * One game tick, highest priority first. First their body ({@link BodyPresence#tick}): one gone with its chunk is
+     * noticed, and with no body a new one is tried; then their time away is counted; with still no body, nothing more;
+     * then waiting to return while dead. Then damage taken and hunger, then a fight if something is after them or their
+     * owner, otherwise sleep, their errand or following, and a meal. The pose comes last, from what they ended up doing.
      */
     void tick() {
         if (!presence.tick()) {
@@ -345,8 +345,8 @@ final class DemoCompanion implements CompanionVoice {
     }
 
     /**
-     * Brought to a standing place beside its owner ({@link Stance#moveTo}); put there without walking, so its hunger
-     * forgets where it was ({@link HungerUpkeep#forgetMovement}). True if moved.
+     * Brought to a standing place beside their owner ({@link Stance#moveTo}); put there without walking, so their hunger
+     * forgets where they were ({@link HungerUpkeep#forgetMovement}). True if moved.
      */
     private boolean moveTo(Location place) {
         if (!stance.moveTo(place, presence.steering())) {

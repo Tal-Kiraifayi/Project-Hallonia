@@ -15,7 +15,7 @@ import org.bukkit.entity.Mannequin;
 
 /**
  * A companion's one body: making it, losing it with its area, letting it go when it dies, and taking it out, with
- * where it stood when its area unloaded, the health it had then, and the count of its time away. It holds the handle to
+ * where it stood when its area unloaded, the health it had then, and the count of the companion's time away. It holds the handle to
  * the body and the place kept from an unload, and nothing else stands for the companion's presence: the answer is worked
  * out here, each time it is asked, from what it holds ({@link Presence#answer}), because the game moves it in two ways
  * the companion does not see until their own tick (the area unloads; the body is killed).
@@ -37,7 +37,7 @@ final class BodyPresence {
         /** The body is going with its area, before it is taken out: what it was doing stops, as at {@code stood}. */
         void leavingWithItsArea(Location stood, FollowSteering steering, Mannequin body);
 
-        /** On its first tick dead, before its next body is aimed at home: what the body was doing is dropped. */
+        /** On the companion's first tick dead, before their next body is aimed at home: what the body was doing is dropped. */
         void lettingGo(Mannequin body);
     }
 
@@ -127,7 +127,7 @@ final class BodyPresence {
     }
 
     /**
-     * The body's part of one game tick: one gone with its chunk is noticed, and with no body a new one is tried; then its
+     * The body's part of one game tick: one gone with its chunk is noticed, and with no body a new one is tried; then the
      * time away is counted from what is true after that, so the tick a body is made counts as back
      * ({@link #tellIfTooFarAway}); then waiting to return while dead. True if there is a live body for the rest of the
      * tick; false with no body, or a dead one.
@@ -180,7 +180,7 @@ final class BodyPresence {
         return moveBody.test(place);
     }
 
-    /** The companion is gone: its body, if it has one, is taken out of the world, after {@code beforeTakingOut}. */
+    /** The companion is gone: their body, if they have one, is taken out of the world, after {@code beforeTakingOut}. */
     void remove(Consumer<Mannequin> beforeTakingOut) {
         if (body != null) {
             beforeTakingOut.accept(body);
