@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "tools": [
     {
       "name": "wait_for_event",
@@ -52,7 +52,7 @@
     },
     {
       "name": "stop",
-      "description": "Marks the companion's AI as gone at once: {\"stopped\": true}. The companion stays and keeps its last order.",
+      "description": "Marks the companion's AI as gone at once: {\"stopped\": true}. The companion stays and keeps their last order.",
       "inputSchema": {
         "type": "object",
         "properties": {}

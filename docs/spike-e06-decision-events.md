@@ -57,7 +57,7 @@ Two rules sit beside the table in [Workload.java](../spikes/body-paper/src/main/
 | Owner joins or logs out | `O-05`, `O-06` (Confirmed) | Arrives; leaves | Confirmed invariant |
 | Reply arrives after a newer order | `E-05` | Not built | Invariant: discarded |
 | Points limit, mode lock, link code invalid, sixth session | `PT-05` to `PT-09`, `X-04` | Not built | Invariants, server side (`PT-13`); never the AI's |
-| AI app closed, allowance used up, tool call not approved | `X-04`, `B-05` | Not built | No AI to ask: graceful degradation, the bot keeps its last order. Proposal 10.5 still asks "or leaves?" |
+| AI app closed, allowance used up, tool call not approved | `X-04`, `B-05` | Not built | No AI to ask: graceful degradation, the bot keeps their last order. Proposal 10.5 still asks "or leaves?" |
 
 ### 4.2 Tier 1: a row in a table
 
@@ -182,6 +182,6 @@ All eight accepted as proposed. Owner, 2026-12-06: "Accept all as proposed". Fol
 | The table | DMN decision table, hit policy First | Adopt | Already the form of Triage |
 | Orders by urgency and importance | Eisenhower matrix | Adopt | The owner's (heuristics section 8) |
 | No-match row, escalation target | ITIL functional escalation | Adapt | The target depends on whether an AI drives the bot |
-| AI absent | Graceful degradation (Circuit Breaker) | Adopt | `X-04`: the bot keeps its last order |
+| AI absent | Graceful degradation (Circuit Breaker) | Adopt | `X-04`: the bot keeps their last order |
 | Limits | Requirements section 11: limits deferred, early numbers in settings | Adopt | Health, durability, pack and timer limits |
 | Placement rule (section 2) | Tiered decision model, AI decision design section 2 | Adopt | — |
