@@ -59,7 +59,7 @@ final class HungerCommand implements Subcommand {
     }
 
     private static String reading(DemoCompanion companion) {
-        String reading = companion.body().isDead()
+        String reading = companion.presence() == DemoCompanion.Presence.DEAD
                 ? "is away until it returns"
                 : HungerUpkeep.describe(companion.hunger(), companion.body());
         return DemoCompanion.NAME + ": " + reading + ".";

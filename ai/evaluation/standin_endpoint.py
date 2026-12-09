@@ -351,7 +351,8 @@ class Session:
             return "refused_unknown_event"
         if self._open_orders:
             return "refused_second_order"
-        return argument_refusal(arguments) or OUTCOME_OF_WORD[arguments["word"].lower()]
+        return (argument_refusal(arguments) or presence_refusal(self._open_case["snapshot"])
+                or OUTCOME_OF_WORD[arguments["word"].lower()])
 
     def _record_order(self, arguments, outcome):
         """Every input the AI sent: the five known ones (null when not sent), and every other under unknown_inputs, so
@@ -377,6 +378,15 @@ def argument_refusal(arguments):
     if not arguments_fit_word(word.lower(), arguments):
         return "refused_bad_argument"
     return None
+
+
+def presence_refusal(snapshot):
+    """The check after the argument checks (section 3): refused_unloaded when the case's snapshot says the companion's
+    body is away with an unloaded area (the Epic 0 design, decision 37), or None. No case of the set says so; the
+    stand-in knows the word all the same, as the game's endpoint answers it."""
+    companion = snapshot.get("companion") if isinstance(snapshot, dict) else None
+    state = companion.get("state") if isinstance(companion, dict) else None
+    return "refused_unloaded" if state == "unloaded" else None
 
 
 def arguments_fit_word(word, arguments):

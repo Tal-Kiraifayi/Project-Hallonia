@@ -44,6 +44,7 @@ final class Checks {
         checks.addAll(AiOrderChecks.all());
         checks.addAll(DeathAndReturnChecks.all());
         checks.addAll(BodyCountChecks.all());
+        checks.addAll(AwayOrderChecks.all());
         return checks;
     }
 
