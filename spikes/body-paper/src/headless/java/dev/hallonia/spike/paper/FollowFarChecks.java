@@ -29,19 +29,29 @@ final class FollowFarChecks {
     }
 
     /**
-     * Its owner gone 200 blocks off, and its body unloaded with its chunk in that same tick, before its steering has had
-     * a tick to see them gone (here by Entity#remove, its chunk staying loaded, as the arrival checks stand in for an
-     * unloaded chunk). In the game the chunk stays unloaded and no new body comes to say anything, so its owner is told
-     * that it cannot keep up, and where it waits, on the tick its body goes; and only once, though here a new body
-     * stands there at once. Back at once, it is never told that it is too far away: that line comes only after 10
-     * seconds gone (the owner, 2026-12-07; the loop contract, W3; until then it came on the same tick, after this one). The
-     * lines are judged as told on the unload's tick, and the whole list 10 seconds and more after it.
+     * Their owner gone 200 blocks off in the very tick their body goes with their area, before their steering has had a
+     * tick to see them gone. A real unload: the demo companion follows their owner on the floor of a {@link HeldArea};
+     * on tick 20 the check lets the floor's chunk go, with their owner still beside them (a stand-in, who holds no chunk
+     * loaded). The wait for the body to go is bounded and its ticks are in the detail. The check looks each tick, before
+     * the companion's tick, for their body no longer valid, and on that tick moves their owner 200 blocks off; the
+     * companion's tick that follows is the first to find the body gone. No body comes while the chunk stays unloaded,
+     * so their owner is told that they cannot keep up, and where they wait, on that tick. 40 ticks after, the area is
+     * held again with their owner still away, and their next body says nothing more: the line is told once in all, up
+     * to the verdict, 10 seconds and more after the unload, so never that they are too far away either (the owner,
+     * 2026-12-07; the loop contract, W3).
      */
     private static final class UnloadedBeforeItsNextTick extends WayRoundChecks.Following {
-        private static final int GONE_AT = 20;
-        private static final int VERDICT_AT = GONE_AT + TimeAway.TOO_FAR_AWAY_TICKS + 20;
+        private static final int LET_GO_AT = 20;
+        /** The bound the body count checks give a body to go once its chunk is let go. */
+        private static final int UNLOAD_WITHIN = 200;
+        private static final int HELD_AGAIN_AFTER = 40;
+        private HeldArea area;
+        private Location away;
         private Location stood;
+        private int ownerWentAt = -1;
         private int unloadedAt = -1;
+        private int heldAgainAt = -1;
+        private int backAt = -1;
         private List<String> toldOnUnloadTick = List.of();
         private int heardBeforeThisTick;
 
@@ -52,41 +62,76 @@ final class FollowFarChecks {
 
         @Override
         public String claim() {
-            return "Its body unloaded with its chunk in the tick its owner went 200 blocks off, the demo companion's owner is told"
-                    + " once, on that tick, that it cannot keep up and where it waits, and, back at once, never that it is too far"
-                    + " away";
+            return "Their body gone with their area unloaded in the tick their owner went 200 blocks off, the demo companion's"
+                    + " owner is told once, on that tick, that they cannot keep up and where they wait, and nothing more, their"
+                    + " next body included";
         }
 
         @Override
         public int timeoutTicks() {
-            return VERDICT_AT + 10;
+            return LET_GO_AT + UNLOAD_WITHIN + TimeAway.TOO_FAR_AWAY_TICKS + 30;
         }
 
         @Override
         public void start(Arena arena) {
-            startCompanion(arena, -8, 0);
+            area = HeldArea.besideArena(arena);
+            away = arena.at(200, 0, 90.0F);
+            startCompanion(area.place());
+        }
+
+        @Override
+        void beforeCompanionTick(int tick) {
+            if (ownerWentAt < 0 && tick > LET_GO_AT && body() != null && !body().isValid()) {
+                stood = body().getLocation();
+                owner.moveTo(away);
+                ownerWentAt = tick;
+            }
+            heardBeforeThisTick = owner.told().size();
         }
 
         @Override
         Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == LET_GO_AT) {
+                area.letGo();
+            }
             if (unloadedAt < 0 && fresh.stream().anyMatch(line -> line.startsWith("unloaded with its chunk"))) {
                 unloadedAt = tick;
                 toldOnUnloadTick = List.copyOf(owner.told().subList(heardBeforeThisTick, owner.told().size()));
             }
-            heardBeforeThisTick = owner.told().size();
-            if (tick == GONE_AT) {
-                stood = body().getLocation();
-                owner.moveTo(arena.at(200, 0, 90.0F));
-                body().remove();
+            if (unloadedAt < 0) {
+                return tick > LET_GO_AT + UNLOAD_WITHIN ? finish(Outcome.fail(Checks.fmt("their body never went with their"
+                        + " area, let go at tick %d; log: %s", LET_GO_AT, log()))) : null;
             }
-            if (tick < VERDICT_AT) {
+            if (tick == unloadedAt + HELD_AGAIN_AFTER) {
+                area.hold();
+                heldAgainAt = tick;
+            } else if (heldAgainAt >= 0 && backAt < 0 && fresh.contains("body spawned")) {
+                backAt = tick;
+            }
+            if (tick < unloadedAt + TimeAway.TOO_FAR_AWAY_TICKS + 20) {
                 return null;
             }
             List<String> expected = List.of(Checks.fmt("Ranger cannot keep up with you. They wait at %d %d %d.", stood.getBlockX(),
                     stood.getBlockY(), stood.getBlockZ()));
-            String detail = Checks.fmt("unloaded at tick %d, its owner told on that tick: %s; told in all: %s; log: %s", unloadedAt,
-                    toldOnUnloadTick, owner.told(), log());
-            return verdict(unloadedAt > GONE_AT && toldOnUnloadTick.equals(expected) && owner.told().equals(expected), detail);
+            String detail = Checks.fmt("let go at tick %d; their body went with the area at tick %d, %d ticks after; their"
+                            + " owner went 200 blocks off at tick %d; told on that tick: %s; held again at tick %d; next body at"
+                            + " tick %d; told in all by tick %d: %s; log: %s", LET_GO_AT, unloadedAt, unloadedAt - LET_GO_AT,
+                    ownerWentAt, toldOnUnloadTick, heldAgainAt, backAt, tick, owner.told(), log());
+            return finish(verdict(ownerWentAt == unloadedAt && toldOnUnloadTick.equals(expected) && backAt > heldAgainAt
+                    && owner.told().equals(expected), detail));
+        }
+
+        private Outcome finish(Outcome outcome) {
+            companion.remove();
+            area.clear();
+            return outcome;
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return finish(Outcome.fail(Checks.fmt("timed out: let go at tick %d, went at tick %d, owner went at tick %d, held"
+                    + " again at tick %d, next body at tick %d; owner told: %s; log: %s", LET_GO_AT, unloadedAt, ownerWentAt,
+                    heldAgainAt, backAt, owner.told(), log())));
         }
     }
 
