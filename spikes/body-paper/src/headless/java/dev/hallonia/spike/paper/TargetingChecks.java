@@ -112,7 +112,7 @@ final class TargetingChecks {
      * @platform.paper attack-seen: ProjectileLaunchEvent with the mob as shooter, for an arrow from a bow or a crossbow,
      *     a small fireball and a thrown potion; Vex#isCharging for a vex's charge. Tested.
      * @platform.neoforge attack-seen: EntityJoinLevelEvent for a projectile whose owner is the mob; the game's
-     *     Vex#isCharging. Not built.
+     *     Vex#isCharging. Built in the NeoForge spike's TargetGoal check; tested on 26.3.
      */
     private static final class HuntGoal implements Check, Listener {
         /** The mobs whose attack is a projectile, launched at their target. */

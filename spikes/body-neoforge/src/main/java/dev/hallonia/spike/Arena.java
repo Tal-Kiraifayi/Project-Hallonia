@@ -20,9 +20,12 @@ import net.minecraft.world.level.block.state.BlockState;
 final class Arena {
     static final int FLOOR_Y = 100;
     static final float FACING_PLUS_X = -90.0F;
+    /** The arena runs this many blocks either way from its centre along X, and HALF_WIDTH along Z. */
+    static final int HALF_LENGTH = 15;
+    static final int HALF_WIDTH = 6;
+    /** The roof's height over the floor; the blocks between are the room. */
+    static final int ROOF_DY = 5;
     private static final int SPACING = 96;
-    private static final int HALF_LENGTH = 15;
-    private static final int HALF_WIDTH = 6;
     private static final int CENTER_Z = 8;
 
     final ServerLevel level;
@@ -50,12 +53,26 @@ final class Arena {
         for (int dx = -HALF_LENGTH; dx <= HALF_LENGTH; dx++) {
             for (int dz = -HALF_WIDTH; dz <= HALF_WIDTH; dz++) {
                 block(dx, 0, dz, stone);
-                for (int dy = 1; dy <= 4; dy++) {
+                for (int dy = 1; dy < ROOF_DY; dy++) {
                     block(dx, dy, dz, air);
                 }
-                block(dx, 5, dz, stone);
+                block(dx, ROOF_DY, dz, stone);
             }
         }
+    }
+
+    /** Lays the whole floor in one block. */
+    void floor(BlockState state) {
+        for (int dx = -HALF_LENGTH; dx <= HALF_LENGTH; dx++) {
+            for (int dz = -HALF_WIDTH; dz <= HALF_WIDTH; dz++) {
+                block(dx, 0, dz, state);
+            }
+        }
+    }
+
+    /** Whether a block is in the room: over the floor, under the roof and within the arena's sides. */
+    static boolean isInRoom(int dx, int dy, int dz) {
+        return Math.abs(dx) <= HALF_LENGTH && dy >= 1 && dy < ROOF_DY && Math.abs(dz) <= HALF_WIDTH;
     }
 
     /** dy 0 is the floor, dy 1 is the block an entity stands in. */

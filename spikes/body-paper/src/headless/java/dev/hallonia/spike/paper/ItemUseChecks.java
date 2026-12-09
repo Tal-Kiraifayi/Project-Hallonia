@@ -163,12 +163,37 @@ final class ItemUseChecks {
         }
     }
 
-    /** Eating, through the same item-use call. What the game does for a non-player is the finding. */
+    /**
+     * Eating, through the same item-use call. What the game does for a non-player is the finding.
+     *
+     * <p>The verdict rests on what the game's rules fix and Paper's wall-clock rule below cannot change: the use
+     * time the game gives bread as the meal starts, and that the meal then ends by itself in time, with one piece
+     * used up and health unchanged. How many ticks the meal took is in the detail and judged from above only,
+     * because on Paper a meal can end sooner when the server falls behind.
+     *
+     * @platform.paper meal-wall-clock: Paper finishes a food item early once more wall time than
+     *     (1 + use ticks) x 50 ms has passed since it was started: LivingEntity#updateUsingItem, "lag compensate
+     *     eating", with eatStartTime set to System.nanoTime() in startUsingItem (Paper's
+     *     LivingEntity.java.patch at f9a9898, the Paper 26.3 build these checks run on). For bread that is
+     *     1650 ms, so on a server that falls behind a meal can last fewer than 32 ticks. Tested: in a staged run,
+     *     with the server held at check tick 30 until 1700 ms after the meal began by a temporary edit that was
+     *     not committed, the meal ended after 29 ticks and this check passed.
+     * @platform.neoforge meal-wall-clock: No wall-clock rule. LivingEntity#updateUsingItem in NeoForge 26.3.0.119's
+     *     patched source counts the remaining use time down by one each tick and completes the item at 0 or below;
+     *     each tick it first fires the item-use tick event, through which a mod may change the remaining time.
+     *     Read from code.
+     */
     private static final class EatBread implements Check {
         private static final int PIECES = 2;
         private static final int START_AT_TICK = 2;
+        /**
+         * The game's use time for bread: Consumables.DEFAULT_FOOD, 1.6 seconds, times 20 in Consumable#consumeTicks,
+         * which Item#getUseDuration returns (decompiled 26.3).
+         */
+        private static final int BREAD_USE_TICKS = 32;
         private Mannequin mannequin;
         private double healthBefore;
+        private int useTicksAtStart;
 
         @Override
         public String id() {
@@ -177,7 +202,8 @@ final class ItemUseChecks {
 
         @Override
         public String claim() {
-            return "A hurt mannequin told to use bread eats it: the game runs the 32-tick meal and uses up one piece";
+            return "A hurt mannequin told to use bread eats it: the game gives the meal its use time of 32 ticks, "
+                    + "ends it by itself no later than that, uses up one piece and gives no health";
         }
 
         @Override
@@ -200,16 +226,23 @@ final class ItemUseChecks {
             if (tick == START_AT_TICK) {
                 healthBefore = mannequin.getHealth();
                 mannequin.startUsingItem(EquipmentSlot.HAND);
+                useTicksAtStart = mannequin.getActiveItemRemainingTime();
                 return mannequin.hasActiveItem() ? null : Outcome.fail("startUsingItem did not start a meal");
             }
-            if (mannequin.hasActiveItem()) {
-                return null;
-            }
-            int mealTicks = tick - START_AT_TICK;
+            return mannequin.hasActiveItem() ? null : judgeEndedMeal(tick - START_AT_TICK);
+        }
+
+        private Outcome judgeEndedMeal(int mealTicks) {
             int left = mannequin.getEquipment().getItemInMainHand().getAmount();
-            String detail = Checks.fmt("meal ended by itself after %d ticks, %d of %d pieces left, health %.1f before and %.1f after (the game feeds only players)",
-                    mealTicks, left, PIECES, healthBefore, mannequin.getHealth());
-            return left == PIECES - 1 && Math.abs(mealTicks - 32) <= 2 ? Outcome.pass(detail) : Outcome.fail(detail);
+            double healthAfter = mannequin.getHealth();
+            String detail = Checks.fmt("use time %d ticks at the start, the game's %d for bread; meal ended by itself after %d ticks, "
+                            + "%d of %d pieces left, health %.1f before and %.1f after (the game feeds only players)",
+                    useTicksAtStart, BREAD_USE_TICKS, mealTicks, left, PIECES, healthBefore, healthAfter);
+            // No later than the game's use time: a meal on time counts exactly 32 here, and Paper's wall-clock
+            // rule can only shorten a meal, so a count above 32 is a finding, not noise.
+            boolean byTheGamesRule = useTicksAtStart == BREAD_USE_TICKS && mealTicks <= BREAD_USE_TICKS
+                    && left == PIECES - 1 && healthAfter == healthBefore;
+            return byTheGamesRule ? Outcome.pass(detail) : Outcome.fail(detail);
         }
 
         @Override
