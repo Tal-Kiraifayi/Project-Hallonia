@@ -413,7 +413,7 @@ Each extension is a capability attached to the same companion object, and the mo
 | Cohort | The player's account is enabled for Cohort and for a set of abilities | The thin client, plus a configuration file that is valid and matches what the account is enabled for | Confirmed |
 | Auto | The player's account is enabled for Auto | The thin client, plus the configuration template (decision 17) | Template Confirmed. The rest is Proposed, by the same rule as Cohort. |
 
-- **The two sides (requirement G-09; owner, 2026-12-08):** "So like doggo, minion and cohort will be server side, but auto requires client side". The table above stands as decisions 18 and 19 gave it on 2026-12-03 and is not changed here. Whether its "thin client" cells for Minion and Cohort still include software in the player's Minecraft game is with the owner (requirements, section 12, item 14). In this file a tier is a mode (Minion, Cohort, Auto), which is the owner's word; server side and client side are called sides.
+- **The two sides (requirement G-09; owner, 2026-12-08):** "So like doggo, minion and cohort will be server side, but auto requires client side". The table above stands as decisions 18 and 19 gave it on 2026-12-03 and is not changed here. Two things are with the owner (requirements, section 12): whether "side" in those words has decision 16's meaning, whose side, or means where the software runs (item 13); and whether the "thin client" cells for Minion and Cohort still include software in the player's Minecraft game (item 15). In this file a tier is a mode (decision 18: "the minion tier"); server side and client side are called sides.
 
 - **What the thin client is (decision 20, Confirmed):** two parts on the player's side.
 
@@ -605,7 +605,7 @@ If spike 4 fails, the mannequin body cannot meet the mob requirement and option 
 13. **Community-funded portion (decision 19):** what the contributions pay for and who may use it (section 4.2). Not needed before the whitelist in V3.
 14. **V2 as built (2026-12-04):** 43 choices were made where the owner had not said, to get the three V2 behaviours running. They are in section 4.3, numbered so each can be confirmed or changed. Decision 8's V2 half is built: a meal gives no health, and healing comes from being well fed.
 
-The 12 decisions in section 12 of the requirements are still open.
+The decisions in section 12 of the requirements are still open; items 13 to 17 there were added on 2026-12-08 and touch decisions 15 to 18 and 20 here.
 
 ## 11. Effect on the requirements
 
