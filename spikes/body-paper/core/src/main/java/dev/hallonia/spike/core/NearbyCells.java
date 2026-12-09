@@ -27,13 +27,22 @@ public final class NearbyCells {
 
     /** The cell itself first, then every cell within {@link #ACROSS} across and {@link #UP_OR_DOWN} up or down. */
     public static List<Cell> around(Cell centre) {
+        return around(centre, ACROSS, UP_OR_DOWN);
+    }
+
+    /**
+     * As {@link #around(Cell)}, with a reach of the caller's own: every cell whose column is within {@code across}
+     * blocks straight across of the centre's, as the work area's search counts its 16 blocks (a column's offset within
+     * the range), and within {@code upOrDown} up or down.
+     */
+    public static List<Cell> around(Cell centre, int across, int upOrDown) {
         List<Cell> offsets = new ArrayList<>();
-        for (int dx = -ACROSS; dx <= ACROSS; dx++) {
-            for (int dz = -ACROSS; dz <= ACROSS; dz++) {
-                if (dx * dx + dz * dz > ACROSS * ACROSS) {
+        for (int dx = -across; dx <= across; dx++) {
+            for (int dz = -across; dz <= across; dz++) {
+                if (dx * dx + dz * dz > across * across) {
                     continue;
                 }
-                for (int dy = -UP_OR_DOWN; dy <= UP_OR_DOWN; dy++) {
+                for (int dy = -upOrDown; dy <= upOrDown; dy++) {
                     offsets.add(new Cell(dx, dy, dz));
                 }
             }
