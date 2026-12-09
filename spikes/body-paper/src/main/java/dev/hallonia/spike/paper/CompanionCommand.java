@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.DeathLines;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.loop.OrderWord;
 import dev.hallonia.spike.core.loop.OwnerLine;
@@ -113,7 +114,7 @@ final class CompanionCommand implements TabExecutor {
         if (presence == Presence.AWAY) {
             // Before the wait: away is asked before not arrived (the Epic 0 design, decision 37). Told each time, at once,
             // apart from the line told once after 10 seconds away; nothing changes and no version is raised.
-            player.sendMessage(Component.text(BodyPresence.tooFarAwayLine(companion.name())));
+            player.sendMessage(Component.text(DeathLines.tooFarAwayLine(companion.name())));
             return true;
         }
         if (presence == Presence.NOT_ARRIVED) {
@@ -159,7 +160,7 @@ final class CompanionCommand implements TabExecutor {
     private void ask(Player player, DemoCompanion companion, List<String> words) {
         String line = switch (loop.ask(player.getUniqueId(), String.join(" ", words), companion.presence())) {
             case USAGE_LINE -> askUsageLine();
-            case TOO_FAR_AWAY -> BodyPresence.tooFarAwayLine(companion.name());
+            case TOO_FAR_AWAY -> DeathLines.tooFarAwayLine(companion.name());
             case WAITING_LINE -> Arrival.waitingLine(companion.name());
             case NOT_DRIVEN, NO_AI_ATTACHED, NOT_RAISED -> OwnerLine.NO_AI_ATTACHED.text(companion.name());
             case RAISED -> null;

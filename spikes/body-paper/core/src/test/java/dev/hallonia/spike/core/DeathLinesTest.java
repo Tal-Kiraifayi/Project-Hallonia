@@ -46,6 +46,15 @@ class DeathLinesTest {
         assertEquals("Ranger is too far away", DeathLines.tooFarAway.fill(Values.of("Ranger")));
     }
 
+    /**
+     * The whole line the owner is told, with the name given, whatever it is: the loop contract's W3 part {@code tooFarAway},
+     * "$name is too far away", with "Wren" for {@code $name}.
+     */
+    @Test
+    void theTooFarAwayLineCarriesTheNameGiven() {
+        assertEquals("Wren is too far away", DeathLines.tooFarAwayLine("Wren"));
+    }
+
     @Test
     void monsterNearbyAsTyped() {
         assertEquals("$name cannot resurrect until monsters are gone", DeathLines.monsterNearby.words());

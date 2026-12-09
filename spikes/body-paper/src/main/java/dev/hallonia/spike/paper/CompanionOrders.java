@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.CompanionEvents;
+import dev.hallonia.spike.core.DeathLines;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.loop.Effect;
 import dev.hallonia.spike.core.loop.Escalation;
@@ -50,7 +51,7 @@ final class CompanionOrders {
 
             @Override
             void unloaded(CompanionVoice voice) {
-                voice.tellOwner(BodyPresence.tooFarAwayLine(voice.name()));
+                voice.tellOwner(DeathLines.tooFarAwayLine(voice.name()));
             }
 
             @Override

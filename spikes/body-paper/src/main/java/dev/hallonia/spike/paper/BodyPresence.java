@@ -246,17 +246,8 @@ final class BodyPresence {
      */
     private void tellIfTooFarAway() {
         if (timeAway.tick(presence() == Presence.AWAY)) {
-            owner.tell(tooFarAwayLine(name));
+            owner.tell(DeathLines.tooFarAwayLine(name));
         }
-    }
-
-    /**
-     * The owner's part {@code tooFarAway}, filled by its own method: told once after 10 seconds away
-     * ({@link #tellIfTooFarAway}), and as the answer to a typed word each time it is typed while the body is away (the
-     * Epic 0 design, decisions 30, 33 and 37; the loop contract, W3 and section 3, the row {@code refused_unloaded}).
-     */
-    static String tooFarAwayLine(String name) {
-        return DeathLines.tooFarAway.fill(DeathLines.Values.of(name));
     }
 
     /** A new body where it is aimed ({@link Arrival}). False, and no body, while there is no ground there to stand on. */

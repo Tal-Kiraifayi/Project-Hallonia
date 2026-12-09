@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.DeathLines;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.Stock;
 import java.util.HashMap;
@@ -135,7 +136,7 @@ final class RequestScreens implements Listener {
      */
     private void ask(Player player, DemoCompanion companion, Supplier<Optional<Errand>> order) {
         if (companion.presence() == Presence.AWAY) {
-            player.sendMessage(Component.text(BodyPresence.tooFarAwayLine(companion.name())));
+            player.sendMessage(Component.text(DeathLines.tooFarAwayLine(companion.name())));
             return;
         }
         order.get().ifPresent(errand -> {
