@@ -8,6 +8,7 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.EntityAttributeModificationEvent;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 /**
@@ -57,6 +58,7 @@ public final class SpikeMod {
     public SpikeMod(IEventBus modBus) {
         modBus.addListener(SpikeMod::giveMannequinAttributes);
         NeoForge.EVENT_BUS.addListener(SpikeMod::onServerTick);
+        NeoForge.EVENT_BUS.addListener(SpikeMod::onEntityJoinLevel);
     }
 
     /**
@@ -81,5 +83,19 @@ public final class SpikeMod {
             run = new SpikeRun(event.getServer(), Checks.all());
         }
         run.tick();
+    }
+
+    /**
+     * Level#addFreshEntity fires this as a projectile enters the level, so a check sees each launch (NeoForge's
+     * EntityJoinLevelEvent Javadoc). The checks only read the event and never cancel it.
+     *
+     * @platform.neoforge attack-seen: EntityJoinLevelEvent, which Level#addFreshEntity fires, passed to the running
+     *     checks; a hunt check takes a projectile whose owner is its mob, while the mob's target is the mannequin, as
+     *     that mob's attack. Tested on 26.3.
+     */
+    private static void onEntityJoinLevel(EntityJoinLevelEvent event) {
+        if (run != null) {
+            run.entityJoined(event.getEntity());
+        }
     }
 }
