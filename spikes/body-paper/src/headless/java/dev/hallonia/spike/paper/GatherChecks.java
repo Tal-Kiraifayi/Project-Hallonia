@@ -286,17 +286,18 @@ final class GatherChecks {
          * would drop. Returns the foot of the trunk.
          */
         static Block plantTree(Arena arena, int dx, int dz, int logs) {
-            Block foot = plantTreeLeafNotKept(arena, dx, dz, logs);
+            Block foot = plantTreeWithLeafThatMayDecay(arena, dx, dz, logs);
             keepTopLeaf(arena, dx, dz, logs);
             return foot;
         }
 
         /**
-         * The same tree with nothing beside its top leaf: once its top log is cut, the leaf may decay and drop a
-         * sapling, a stick or an apple by the game's dice. Only for a scene where the spruce log of
-         * {@link #plantTree} cannot stand; each caller says why.
+         * The same tree with nothing beside its top leaf, so that once its top log is cut the game may let the leaf
+         * decay and drop a sapling, a stick or an apple by its dice. Used in two kinds of scene only, each caller
+         * saying which: one that keeps its leaves with logs of its own, and a tree outside the arena, whose blocks
+         * the check takes down one by one, as the arena's build does not clear them.
          */
-        static Block plantTreeLeafNotKept(Arena arena, int dx, int dz, int logs) {
+        static Block plantTreeWithLeafThatMayDecay(Arena arena, int dx, int dz, int logs) {
             arena.block(dx, 0, dz, Material.DIRT);
             for (int dy = 1; dy <= logs; dy++) {
                 arena.block(dx, dy, dz, Material.OAK_LOG);
@@ -596,7 +597,7 @@ final class GatherChecks {
         @Override
         void scene(Arena arena) {
             // Its own spruce logs keep every leaf; the one plantTree adds would stand on top of its +X side leaf.
-            foot = plantTreeLeafNotKept(arena, TREE_DX, 0, LOGS);
+            foot = plantTreeWithLeafThatMayDecay(arena, TREE_DX, 0, LOGS);
             leaves.add(blockAt(arena, TREE_DX, LOGS + 1, 0));
             // A spruce log on the outer side of each leaf: a leaf beside any log stays at distance 1 and never decays, so no sapling
             // falls before the companion trims (LeavesBlock, the game's 26.1.2 source: distance through logs and leaves only, decay at 7).
@@ -1444,8 +1445,8 @@ final class GatherChecks {
 
         @Override
         void scene(Arena arena) {
-            // The spruce log plantTree adds would take the block of the branch; nothing here is cut.
-            foot = plantTreeLeafNotKept(arena, TREE_DX, 0, TRUNK);
+            // Its branch log takes the block plantTree's spruce log would take, and keeps the leaf itself.
+            foot = plantTreeWithLeafThatMayDecay(arena, TREE_DX, 0, TRUNK);
             branch = foot.getRelative(1, TRUNK, 0);
             branch.setType(Material.OAK_LOG, false);
             startCompanion(arena, OWNER_DX, 0);
@@ -1519,9 +1520,8 @@ final class GatherChecks {
 
         @Override
         void scene(Arena arena) {
-            // plantTree's spruce logs would stand above the roof, out of tidyUp's reach; no drop changes this verdict.
-            tallFoot = plantTreeLeafNotKept(arena, TREE_DX, 0, TALL);
-            shortFoot = plantTreeLeafNotKept(arena, SHORT_DX, SHORT_DZ, SHORT);
+            tallFoot = plantTree(arena, TREE_DX, 0, TALL);
+            shortFoot = plantTree(arena, SHORT_DX, SHORT_DZ, SHORT);
             startCompanion(arena, OWNER_DX, 0);
             give(Material.IRON_AXE, 1);
             give(Material.OAK_SAPLING, 1);
@@ -1968,8 +1968,7 @@ final class GatherChecks {
 
         @Override
         void scene(Arena arena) {
-            // plantTree's spruce log would stand above the roof, out of tidyUp's reach; no drop changes this verdict.
-            foot = plantTreeLeafNotKept(arena, TREE_DX, 0, TRUNK);
+            foot = plantTree(arena, TREE_DX, 0, TRUNK);
             arena.block(TREE_DX - 1, 0, 1, Material.DIRT);
             for (int dy = 1; dy <= WALL_HEIGHT; dy++) {
                 arena.block(TREE_DX - 1, dy, 1, Material.OAK_LOG);
@@ -2462,8 +2461,7 @@ final class GatherChecks {
 
         @Override
         void scene(Arena arena) {
-            // Two of these trees stand outside the arena, tidied block by block, and nothing here is cut: no leaf kept.
-            nearFoot = plantTreeLeafNotKept(arena, 4, -3, LOGS);
+            nearFoot = plantTree(arena, 4, -3, LOGS);
             putTorchOn(nearFoot);
             farFoot = plantOutside(arena, FAR_DX, FAR_DZ);
             usedFoot = plantOutside(arena, USED_DX, USED_DZ);
@@ -2475,7 +2473,8 @@ final class GatherChecks {
 
         /** A tree out past the arena's edge, which the next run does not clear, so each block is noted for tidying. */
         private Block plantOutside(Arena arena, int dx, int dz) {
-            Block foot = plantTreeLeafNotKept(arena, dx, dz, LOGS);
+            // Outside the arena: the blocks noted here are taken down by hand, and plantTree's spruce log is not one.
+            Block foot = plantTreeWithLeafThatMayDecay(arena, dx, dz, LOGS);
             for (int dy = -1; dy <= LOGS; dy++) {
                 outside.add(foot.getRelative(0, dy, 0));
             }
