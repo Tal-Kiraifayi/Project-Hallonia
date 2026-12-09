@@ -249,7 +249,7 @@ final class DemoCompanion implements CompanionVoice {
     }
 
     /**
-     * At its owner's word: brought beside them at once, if there is ground there to stand on, as their body's owner
+     * At their owner's word: brought beside them at once, if there is ground there to stand on, as their body's owner
      * says ({@link BodyPresence#comeToOwner}); a body there is moved beside them ({@link #moveTo}). Only a companion
      * brought counts as taken on (loop contract, section 6).
      */
