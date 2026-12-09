@@ -79,7 +79,7 @@ The body is put only on ground it can stand on, never in the air. Where it is ai
 
 Home is `Home.of(owner)`: the owner's respawn point (their bed or respawn anchor, a `RespawnPoint` that `Owner.respawnPoint()` gives, empty if they have none) or else the world's spawn. Following never places the body: it walks (see 2.3). `FollowSteering.putAt` moves an existing body for `come` and for lying down in a bed, and tells the way-finding that it was put there.
 
-`StandingPlace` has two ways to find ground. `besideOwner` takes the usual spot in front of the owner or the spot under the owner, whichever of the two has a standing place nearer the usual spot. `nearest` takes a spot of its own, then the cells round it, nearest first (`NearbyCells`, in core), and loads the chunk to look. A standing place is what the way-finding stands a body on (`BlockTerrain`, one rule for walking and for placing): a surface under the body's footprint that holds it, with the body's height above it free of anything it would collide with and of anything that harms. Looking straight down from a spot, the first thing a falling body would land on or in decides: if it is no standing place, or it harms, or it is the void, there is none. Water under its surface is floated in, half a block up, where the body has room. With no standing place `Arrival` tells the owner once, naming the place it tried, and asks again every second. A new companion has no body until there is ground (`hasArrived()` is false), and commands to it other than `fresh` and `come` are answered with the wait.
+`StandingPlace` has two ways to find ground. `besideOwner` takes the usual spot in front of the owner or the spot under the owner, whichever of the two has a standing place nearer the usual spot. `nearest` takes a spot of its own, then the cells round it, nearest first (`NearbyCells`, in core), and loads the chunk to look. A standing place is what the way-finding stands a body on (`BlockTerrain`, one rule for walking and for placing): a surface under the body's footprint that holds it, with the body's height above it free of anything it would collide with and of anything that harms. Looking straight down from a spot, the first thing a falling body would land on or in decides: if it is no standing place, or it harms, or it is the void, there is none. Water under its surface is floated in, half a block up, where the body has room. With no standing place `Arrival` tells the owner once, naming the place it tried, and asks again every second. A new companion has no body until there is ground (`presence()` is `NOT_ARRIVED`), and commands to it other than `fresh` and `come` are answered with the wait.
 
 Status: Tested headless (twelve checks in `ArrivalChecks` and five in `DemoChecks` for joining, see 2.10). Seen in a client on a played world on 2026-12-05: arrival on ground under an owner in the air, and `/companion fresh`. Seen in a client on a copy of a played world on 2026-12-05 and 2026-12-06: `/companion come` without damage, the first join at the bed, the return at the bed after a death, and a rejoin from where it stood. Not seen in a client: a join with no bed.
 
@@ -121,7 +121,7 @@ classDiagram
         +tick() void
         +order(Order) void
         +start(Errand) boolean
-        +hasArrived() boolean
+        +presence() Presence
         +comeToOwner() void
     }
     class Arrival {
@@ -1037,7 +1037,7 @@ Code: [Hunger](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/H
 
 ### 2.9 Commands
 
-`CompanionCommand` is the `/companion` executor. It handles the body commands itself (follow, hold, come, swing, pose, skin, kit, pack, trade, mob) and the commands for the backlog (backlog, resume, drop), which `DemoCompanion` passes on to `Workload`. `fresh` asks the roster to end the companion and give the player a new one; it takes an operator, like `mob`. Until the companion has a body (`hasArrived()` is false) every command but `fresh` and `come` is answered with the wait, which is `Arrival.WAITING`; `come` is asked first, since with its body unloaded far off it is how the owner fetches it. Each behaviour brings its own command as a `Subcommand` in a file of its own: hunger, craft, smelt, gather. `CompanionCommand` keeps them in a map, shows their usage in the help, and offers their options for tab completion.
+`CompanionCommand` is the `/companion` executor. It handles the body commands itself (follow, hold, come, swing, pose, skin, kit, pack, trade, mob) and the commands for the backlog (backlog, resume, drop), which `DemoCompanion` passes on to `Workload`. `fresh` asks the roster to end the companion and give the player a new one; it takes an operator, like `mob`. Every command but `fresh`, `come` and `ask` is first answered by what `DemoCompanion.presence()` says: a companion that has not arrived yet, with no body ever (`NOT_ARRIVED`), gets the wait, which is `Arrival.WAITING`, and a companion whose body is away with an unloaded area (`AWAY`) gets "Ranger is too far away"; `come` is asked first, since with its body unloaded far off it is how the owner fetches it. Each behaviour brings its own command as a `Subcommand` in a file of its own: hunger, craft, smelt, gather. `CompanionCommand` keeps them in a map, shows their usage in the help, and offers their options for tab completion.
 
 ```mermaid
 classDiagram
