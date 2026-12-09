@@ -198,6 +198,8 @@ The game's lines call the companion "they" since 2026-12-08 (the owner: companio
 
 **Runs on 2026-12-09, the game asks, with two gather checks that rested on chance mended:** at `7a5a0b5`, five full runs, each "259 checks: 255 passed, 4 failed; 4 known gaps, 0 accepted either way". The commit that adds this line changes nothing else but the two known-issues rows that point to it.
 
+**On 26.4, this branch only, 2026-12-09:** at `3d1bcd9`, on Paper 26.4 build 57 (alpha), six full runs, each "260 checks: 256 passed, 4 failed; 4 known gaps, 0 accepted either way", every check with the result it has on 26.3. One detail differs in every run and the check still passes: `hunger_swim_cost` has the companion in the water for 117 of 160 ticks (5.19 blocks, exhaustion 0.0374, a player's 0.0374), against 124 of 160 (5.10, 0.0404 against 0.0405) in every run on 26.3. The check compares the companion's cost with the game's own, and both moved together. The cause is a Hypothesis: 26.4 changed how an entity meets a fluid, read in the game's source.
+
 ### Mob targeting
 
 Hunting mobs were given one goal through the public `MobGoals` API ([HuntCompanionGoal.java](src/main/java/dev/hallonia/spike/paper/HuntCompanionGoal.java)). It finds the nearest visible companion in follow range and calls `setTarget`.
