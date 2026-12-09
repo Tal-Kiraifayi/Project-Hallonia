@@ -413,6 +413,8 @@ Each extension is a capability attached to the same companion object, and the mo
 | Cohort | The player's account is enabled for Cohort and for a set of abilities | The thin client, plus a configuration file that is valid and matches what the account is enabled for | Confirmed |
 | Auto | The player's account is enabled for Auto | The thin client, plus the configuration template (decision 17) | Template Confirmed. The rest is Proposed, by the same rule as Cohort. |
 
+- **The two sides (requirement G-09; owner, 2026-12-08):** "So like doggo, minion and cohort will be server side, but auto requires client side". The table above stands as decisions 18 and 19 gave it on 2026-12-03 and is not changed here. Whether its "thin client" cells for Minion and Cohort still include software in the player's Minecraft game is with the owner (requirements, section 12, item 14). In this file a tier is a mode (Minion, Cohort, Auto), which is the owner's word; server side and client side are called sides.
+
 - **What the thin client is (decision 20, Confirmed):** two parts on the player's side.
 
   | Part | What it is | State |

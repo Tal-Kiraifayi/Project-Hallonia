@@ -68,15 +68,15 @@ flowchart LR
     F6 --> F7
 ```
 
-| # | Feature | Proves | Requirements | Proposal spikes | Status |
-|---|---|---|---|---|---|
-| F0.1 | Prior art and outside rules | Nothing already built, and no outside rule, changes the design before code is written | Section 8 (unverified items); section 11 heuristic, itself Proposed: "check outside rules, such as terms of service and platform limits, before committing to a feature" | 10 | **Confirmed** (decision 2a) |
-| F0.2 | Decision loop with Claude Code | Proof 1: an AI app keeps the wait, decide, order loop going for an hour | `AI-03` to `AI-09`, `T-01`, `T-03`, `E-01` to `E-05`, `B-05`, `G-08`, `O-07` | 8 | **Confirmed** (decision 2) |
-| F0.3 | The same loop with Codex | Proof 1 on the second app | `AI-02`, `AI-10`, `Q-02` | 9 | **Confirmed** (decision 2) |
-| F0.4 | The body on NeoForge, seen in a client | Proof 2 on the second platform, on a core both platforms share | `G-02` to `G-04`, `B-05`, `B-06`, `Q-01` | 2, 3, 6, 7, 11 | **Confirmed** (decisions 2 and 23) |
-| F0.5 | Close the body proof on Paper | Proof 2's open points on the first platform | `B-05`, `B-06`; proposal section 1, main risks | 1, 3, 4, 5, 6, 11 | **Confirmed** (decision 2) |
-| F0.6 | Usage at scale | How many companions a plan carries | Proposal 8.1 | 13 | **Confirmed** (decision 2) |
-| F0.7 | Gate review | The owner's go or no-go, from measured results | `Q-03`; requirements section 12, item 1 | — | **Confirmed** (decision 2) |
+| # | Feature | Proves | Requirements | Proposal spikes | Status | Side (decision 39) |
+|---|---|---|---|---|---|---|
+| F0.1 | Prior art and outside rules | Nothing already built, and no outside rule, changes the design before code is written | Section 8 (unverified items); section 11 heuristic, itself Proposed: "check outside rules, such as terms of service and platform limits, before committing to a feature" | 10 | **Confirmed** (decision 2a) | Server |
+| F0.2 | Decision loop with Claude Code | Proof 1: an AI app keeps the wait, decide, order loop going for an hour | `AI-03` to `AI-09`, `T-01`, `T-03`, `E-01` to `E-05`, `B-05`, `G-08`, `O-07` | 8 | **Confirmed** (decision 2) | Server |
+| F0.3 | The same loop with Codex | Proof 1 on the second app | `AI-02`, `AI-10`, `Q-02` | 9 | **Confirmed** (decision 2) | Server |
+| F0.4 | The body on NeoForge, seen in a client | Proof 2 on the second platform, on a core both platforms share | `G-02` to `G-04`, `B-05`, `B-06`, `Q-01` | 2, 3, 6, 7, 11 | **Confirmed** (decisions 2 and 23) | Server |
+| F0.5 | Close the body proof on Paper | Proof 2's open points on the first platform | `B-05`, `B-06`; proposal section 1, main risks | 1, 3, 4, 5, 6, 11 | **Confirmed** (decision 2) | Server |
+| F0.6 | Usage at scale | How many companions a plan carries | Proposal 8.1 | 13 | **Confirmed** (decision 2) | Server |
+| F0.7 | Gate review | The owner's go or no-go, from measured results | `Q-03`; requirements section 12, item 1 | — | **Confirmed** (decision 2) | Server |
 
 ## 5. Rules for every story
 
@@ -93,10 +93,13 @@ flowchart LR
 5. **Platform differences are tagged** `@platform.*` beside the code, in the same commit.
 6. **Owner-facing words are the owner's.** A new command word or chat line is an open point until the owner confirms it; the product name is still Open (requirements section 12, item 11).
 7. **F0.1 is read first.** No F0.2 story is handed over before F0.1's findings have been read against this file. A finding that changes F0.2 changes this file first.
+8. **Every story names its side** (decision 39; requirements `G-09` and `Q-07`). Every story in Epic 0 is server side: it works for a player with an unmodded game, and its manual cases are played in one (rule 1). A story that needs software in the player's Minecraft game is client side, says so, and has a manual case played with that software. Epic 0 has none.
 
 ## 6. Stories and acceptance criteria
 
 ### F0.1 Prior art and outside rules
+
+Side: server, for every story of this feature (decision 39; section 5, rule 8).
 
 No code. The findings are one document, `docs/epic-0-prior-art-and-outside-rules.md`. Every finding carries a link or a file path and is marked Verified, Not verified or Conflicting.
 
@@ -120,6 +123,8 @@ No code. The findings are one document, `docs/epic-0-prior-art-and-outside-rules
 | 6 | Anything that would block F0.2, or change a limit or open point of F0.2 in this file, is listed first, with the line of this file it touches | Review |
 
 ### F0.2 Decision loop with Claude Code
+
+Side: server, for every story of this feature (decision 39; section 5, rule 8).
 
 The loop runs in **Minion mode with one companion** (decision 8, Confirmed): the sub-agent sends orders only. As the proposal sets a Minion out (section 6.5), it has no personality, is not asked to remember earlier requests, and says nothing in chat.
 
@@ -363,6 +368,8 @@ Three points the owner ruled on (decision 21):
 
 ### F0.3 The same loop with Codex
 
+Side: server, for every story of this feature (decision 39; section 5, rule 8).
+
 Starts after F0.2 passes. One endpoint and one tool list, with a thin package per app (`AI-10`). The contract's trial showed Claude Code calling the game's endpoint directly, with no bridge. Whether Codex does the same has been read in its documentation and not tried: S0.3.1 tries it first, and decision record 6 names a failure as a reason to revisit. Proposed: the two packages take the sub-agent's instructions from one text, so they cannot drift apart.
 
 **S0.3.1 The Codex package.**
@@ -381,6 +388,8 @@ Starts after F0.2 passes. One endpoint and one tool list, with a thin package pe
 | 3 | Each other criterion of F0.2 that fails on Codex is recorded against the Codex package (Proposed, by the pattern of `Q-01`, which covers platforms, not apps) | Review |
 
 ### F0.4 The body on NeoForge, seen in a client
+
+Side: server, for every story of this feature (decision 39; section 5, rule 8).
 
 The proof's behaviours only: it is there, it walks and follows, it fights, its pack opens. No sleep, no V2 behaviours.
 
@@ -435,6 +444,8 @@ The errand port and the rules behind it are not part of this story; they wait fo
 
 ### F0.5 Close the body proof on Paper
 
+Side: server, for every story of this feature (decision 39; section 5, rule 8).
+
 No new behaviour. The proposal (section 9) still lists as open on Paper: "smoothness of movement, jumping, catch-up, fighting back and being punched".
 
 | Story | Acceptance criterion | Proof |
@@ -449,6 +460,8 @@ No new behaviour. The proposal (section 9) still lists as open on Paper: "smooth
 
 ### F0.6 Usage at scale
 
+Side: server, for every story of this feature (decision 39; section 5, rule 8).
+
 Spike 13 asks for allowance used per hour "for 1, 3 and 5 minions on one session, and for 1 and 2 Cohort sessions". Squads and Cohort sessions are not built in Epic 0, so only the first figure can be measured here. See decision 3.
 
 | Story | Acceptance criterion | Proof |
@@ -456,6 +469,8 @@ Spike 13 asks for allowance used per hour "for 1, 3 and 5 minions on one session
 | S0.6.1 One companion | The allowance used per hour with 1 minion, from S0.2.5 criterion 3 and S0.3.2 criterion 2, is recorded against spike 13 for each app. The other four figures are recorded as not measured, with where decision 3 puts them | Measurement |
 
 ### F0.7 Gate review
+
+Side: server, for every story of this feature (decision 39; section 5, rule 8).
 
 | Story | Acceptance criterion | Proof |
 |---|---|---|
@@ -524,7 +539,9 @@ Every row was put to the owner on 2026-12-06 as a question with a recommended ru
 | 35 | A hurt companion after their area unloads and loads again. In a headless check on 2026-12-08, a body that went with its area at 10.8 of 20 health was followed by a new body at 20: the companion's hunger carried over, their health did not, so walking far away and back healed them for nothing. Asked whether a hurt companion should still be hurt then, with option A, health carries over, the new body starting at the health the old one had when it went, and option B, leave it, the owner chose A, in the reply "HP1 A" | **Confirmed**, owner, 2026-12-08. The return after death was not part of the question and is unchanged: full health and fed (the [V1 proposal](v1-companion-proposal.md), H8). Proposed, beyond that: the health kept is that of the tick the companion finds their body gone; it is given to the next body however that comes (the area loading again, or `/companion come`), once, and never above that body's maximum; the first body after a join, and the first body of a fresh companion, start at full health; absorption and potion effects are on the body and are not kept |
 | 36 | How a companion is referred to. The owner's words: "Can we correct next chance the pronouns for ranger and companions from it to they/them", and then: "Actually, in that example, you would want Ranger picked up 1 log, and then if he repeated that over and over, then it would be they picked up another log. Or Ranger's pack is full. And then the subsequent ones would be they or them. Think about the context of the conversational text of how it should be floating." Asked then when a new chat message says the name again, with option A, always: the name at the first mention in a message, they, them, their after it, every new message naming the companion again, nothing remembered between messages and nothing depending on time; and option B, a run that reaches across messages, the owner chose A, in the reply "DL5 A" | **Confirmed**, owner, 2026-12-08, the words as typed. Proposed, beyond those words: the verb agrees with what stands before it ("Ranger has", "they have"); "themselves", not "themself"; "it" stays for what is not a companion (a tree, an item, a job); the decision covers the lines a player is shown and the documents that quote them as expected, not lines written only to the server's log, not the tool words an AI reads (`ai/loop-tools.json`, which are versioned and scored and change on their own), and not text about a companion written before this decision, which changes when it is next edited. The owner's own lines (decisions 30 and 34) are untouched. Lines quoted in earlier decisions and in the loop contract read as they stood when they were quoted, until the change that builds this decision brings the contract's into line |
 | 37 | An order to a companion who is away. While a companion's body was away with an unloaded area, a typed `/companion follow`, `hold`, `gather` or `resume` answered that the companion was waiting for ground to stand on, which was false, and the AI's order was answered as for a companion not yet arrived; the loop contract had no answer for that state. Asked what such an order should do, with option A, it is refused, truly: a typed word tells the owner's own line "Ranger is too far away" and changes nothing, the AI's order gets a new answer word and the owner is told nothing, and `/companion come` still fetches them; and option B, the order is taken on and waits until the body is back, the owner chose A, in the reply "dl6 A" | **Confirmed**, owner, 2026-12-08. Proposed, beyond that: the word's name, `refused_unloaded`, and its place among an order's checks (the [loop contract](epic-0-loop-contract.md), section 3); the typed word raises no version and keeps a waiting request, as a `come` that brings nothing does; the line answers the typed word at once, each time, apart from the line told once after 10 seconds away (decision 33) |
-| 38 | Where a companion appears when their owner joins, and what the ruling of 2026-12-05 covers. On joining, until now: where they stood when the owner left, a place kept in memory for as long as the server ran, with no limit of time; or at the owner's bed or the world's spawn, on the first join after a server start and when the owner had left while their companion was dead or had no body. That came from reading the earlier ruling as covering joining too: on 2026-12-05 the owner said "Ranger should not be teleporting to me" and, to the question which arrivals may still place the companion beside them, "Only on /companion come". On 2026-12-08, asked whether a kept place should expire (option A, as passed on: the kept place expires after a time away, with the default held in settings, and after that the companion rejoins near their owner), the owner replied "A, but companions tbh should be at this minion level and cohort level just appearing at login if you are using the mod, within 1 chunk", and said of the earlier ruling: "I think prior feedback has tricked wrong. I didn't want them constantly moving to in front of me no matter what was happening during the early tests". On the default of that time, put to the owner as 30 minutes, the owner said the same day: "For number 1, I'm okay with 30 minutes." | **Confirmed**, owner, 2026-12-08, the words as typed: companions appear at login, within 1 chunk; a kept place expires (option A), by default after 30 minutes away; and what the owner did not want in the early tests was companions being moved in front of them during play. This corrects how the ruling of 2026-12-05 was read; it does not reverse it. Proposed, beyond those words, each a reading: the ruling of 2026-12-05 stands for play (a companion gets to their owner on their own feet, and is put beside them only by `/companion come`, or by the test command `/companion fresh`), and it was never the owner's rule for login; "at this minion level and cohort level" means in Minion mode and in Cohort mode alike; "if you are using the mod" means on any server that runs Hallonia, the Paper plugin and the NeoForge mod alike (Open, if the owner meant something narrower); "within 1 chunk" means within 16 blocks of the owner, on a place a companion can stand; the place they stood when the owner left is used when it is within those 16 blocks, in the owner's world, and the owner was away for less than the expiry; otherwise they appear beside the owner, as `/companion fresh` puts them (a choice made here among the places within 1 chunk), or failing that at the nearest standing place within 16 blocks, which is a wider search than today's; with no such place they wait, try again every second, and the owner is told once, as today; a join after the owner left while their companion was dead or had no body is also near the owner, where today it is the bed or the world's spawn; the expiry's settings key and its range, and that a time away of exactly 30 minutes counts as expired; the time away is wall-clock time from the owner's leaving to their joining, and as today nothing is kept across a server stop. Not touched by this decision, as read here: where a companion returns after dying (decisions 30 to 33) and a body back after its area loads again. Today the rule applies in one place, the Paper spike's demo, which has one kind of companion. Not built yet: until the change that builds it the game behaves as before, and the played cases SES-01, SES-07 and SES-08, the checks that judge where a companion appears on joining, and the documents that describe the arrival say what the game does today |
+| 38 | Where a companion appears when their owner joins, and what the ruling of 2026-12-05 covers. On joining, until now: where they stood when the owner left, a place kept in memory for as long as the server ran, with no limit of time; or at the owner's bed or the world's spawn, on the first join after a server start and when the owner had left while their companion was dead or had no body. That came from reading the earlier ruling as covering joining too: on 2026-12-05 the owner said "Ranger should not be teleporting to me" and, to the question which arrivals may still place the companion beside them, "Only on /companion come". On 2026-12-08, asked whether a kept place should expire (option A, as passed on: the kept place expires after a time away, with the default held in settings, and after that the companion rejoins near their owner), the owner replied "A, but companions tbh should be at this minion level and cohort level just appearing at login if you are using the mod, within 1 chunk", and said of the earlier ruling: "I think prior feedback has tricked wrong. I didn't want them constantly moving to in front of me no matter what was happening during the early tests". On the default of that time, put to the owner as 30 minutes, the owner said the same day: "For number 1, I'm okay with 30 minutes." | **Confirmed**, owner, 2026-12-08, the words as typed: companions appear at login, within 1 chunk; a kept place expires (option A), by default after 30 minutes away; and what the owner did not want in the early tests was companions being moved in front of them during play. This corrects how the ruling of 2026-12-05 was read; it does not reverse it. Proposed, beyond those words, each a reading: the ruling of 2026-12-05 stands for play (a companion gets to their owner on their own feet, and is put beside them only by `/companion come`, or by the test command `/companion fresh`), and it was never the owner's rule for login; "at this minion level and cohort level" means in Minion mode and in Cohort mode alike; "if you are using the mod" means on any server that runs Hallonia, the Paper plugin and the NeoForge mod alike, for a player with an unmodded game too (the owner's later words the same day, decision 39: Minion and Cohort are server side); "within 1 chunk" means within 16 blocks of the owner, on a place a companion can stand; the place they stood when the owner left is used when it is within those 16 blocks, in the owner's world, and the owner was away for less than the expiry; otherwise they appear beside the owner, as `/companion fresh` puts them (a choice made here among the places within 1 chunk), or failing that at the nearest standing place within 16 blocks, which is a wider search than today's; with no such place they wait, try again every second, and the owner is told once, as today; a join after the owner left while their companion was dead or had no body is also near the owner, where today it is the bed or the world's spawn; the expiry's settings key and its range, and that a time away of exactly 30 minutes counts as expired; the time away is wall-clock time from the owner's leaving to their joining, and as today nothing is kept across a server stop. Not touched by this decision, as read here: where a companion returns after dying (decisions 30 to 33) and a body back after its area loads again. Today the rule applies in one place, the Paper spike's demo, which has one kind of companion. Not built yet: until the change that builds it the game behaves as before, and the played cases SES-01, SES-07 and SES-08, the checks that judge where a companion appears on joining, and the documents that describe the arrival say what the game does today |
+| 39 | Which side each mode is on. Asked what "if you are using the mod" covered in decision 38, the owner said: "The original context here was because in doggo we allow players without the mod to interact but not have the owner features because it required advanced fx on client side too which paper didn't support", then "So like doggo, minion and cohort will be server side, but auto requires client side". (Doggo is another mod by the same owner.) | **Confirmed**, owner, 2026-12-08, the words as typed: Minion and Cohort are server side; Auto requires the client side. Requirement `G-09` carries it. For Epic 0, as a reading: every feature and story here is Minion or Cohort work, so server side (section 4; section 5, rule 8), and decision 38's rule holds on any server that runs Hallonia, for a player with an unmodded game too. What "server side" and "client side" mean is read in `G-09`; how the words sit with requirement `G-03` and with the proposal's decisions 18 and 20 is with the owner (requirements, section 12, items 13 to 16) |
+| 40 | May a player without the mod in their game join a NeoForge server that runs Hallonia and have what is server side, as on Paper? Recommended: yes | **Confirmed**, owner, 2026-12-08, the answer chosen as put: "Yes, let them join (Recommended)". Requirement `G-04`. F0.4 already asks it: S0.4.1 is played in an unmodded game, and its criterion 1 is this join. Fact: the NeoForge spike's manifest marks both of its dependencies `side = "SERVER"`, and the spike has no part for the game client. Not yet Tested: no unmodded game has joined Hallonia's NeoForge server; S0.4.1, criterion 1, is where it is |
 
 ## 9. Measures, and where the data comes from
 
