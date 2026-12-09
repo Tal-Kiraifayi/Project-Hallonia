@@ -10,7 +10,14 @@ Hallonia is AI-directed companion bots for Minecraft: Java Edition, as a Paper p
 - **Platform differences are tagged.** Every Paper and NeoForge difference is marked `@platform.*` beside the code, in the same commit. `spikes/platform_notes.py` collects them and fails on a malformed or one-sided tag.
 - **A build someone tests is pushed first.** Commit and push before asking anyone to test it.
 - **Game source is read locally, never committed.**
-- **Status labels:** Confirmed, Proposed, Verified, Tested, Open, Hypothesis. A decision by the owner is quoted in their words with its date.
+- **Status labels:** decisions are Proposed, Confirmed, Superseded or Rejected; evidence is Hypothesis, Tested or Verified. A decision by the owner is quoted in their words with its date.
+- **Verified versions.** `verified-versions.json` declares the newest Minecraft version each platform is verified on. It changes only with the checks, a played case and the owner's go. A newer stable version gets a `dev/mc-<version>` branch.
+- **The lab.** The played world is kept on the current Minecraft version and on the one before; the lab rolls only on the owner's OK. `main` targets the current one.
+- **A build is deployed for testing only when the checks said AS EXPECTED on its commit** (decision record 3).
+- **Secret scanning.** Before the first write in a session, read the repository's secret scanning and push protection settings. With either off, stop and report. Never bypass a push-protection block.
+- **Files an agent never reads, prints or copies,** whatever tool it has: environment files, private keys, key stores, a game server's properties file, credential stores. (For a runtime without this repository's hooks, this line is the rule.)
+- **A ruling applies to the situation it was given in.** Using it for another feature, phase or moment is a new decision for the owner.
+- **Who builds.** Claude Code sessions build this project; Codex reviews. How the team organises itself lives in its own space.
 - **One rule set, two files.** `CLAUDE.md` and `AGENTS.md` (the file Codex and other agents read) hold the same text. Change both in the same commit; CI fails if they differ.
 - **Decisions** that depart from a standard are recorded in [docs/decisions/](docs/decisions/), following the [standards alignment](docs/standards-alignment.md): comply or explain.
 

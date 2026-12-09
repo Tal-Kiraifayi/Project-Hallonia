@@ -2,7 +2,10 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.CompanionSettings;
 import dev.hallonia.spike.core.JoinRule;
+import dev.hallonia.spike.core.KeptIdsFile;
 import dev.hallonia.spike.core.TickGuard;
+import dev.hallonia.spike.core.VisitOperatorRights;
+import java.nio.file.Path;
 import java.time.InstantSource;
 import java.util.Collection;
 import java.util.HashMap;
@@ -39,6 +42,8 @@ final class DemoMode implements Listener, CompanionRoster {
      * their worker, or the name it was made with (known issue M8).
      */
     static final String COMPANION_NAME = "Ranger";
+    /** The file, in the record folder, that holds the ids of the players this demo made operators. */
+    static final String RIGHTS_RECORD = "operator-rights-given.txt";
     private final Plugin plugin;
     /** 127.0.0.0 to 127.255.255.255, written out in full: the addresses that never leave the machine. */
     private static final Pattern LOOPBACK_IPV4 = Pattern.compile("127(\\.(25[0-5]|2[0-4]\\d|1?\\d?\\d)){3}");
@@ -50,8 +55,14 @@ final class DemoMode implements Listener, CompanionRoster {
      * near the owner.
      */
     private final Map<UUID, Kept> keptPlaces = new HashMap<>();
-    /** The players this demo made operators, so that it can take exactly those rights back. */
-    private final Map<UUID, Player> madeOperator = new HashMap<>();
+    /**
+     * The players on the server now, by id, from their join to their quit. It only finds the player for an id, so that
+     * a right is given and taken back through the player object the join gave. Who holds a right the demo gave is not
+     * read here: {@link #operators} answers that from its record and its memory.
+     */
+    private final Map<UUID, Player> playersPresent = new HashMap<>();
+    /** The rule for the operator rights given for a visit, with its kept record. */
+    private final VisitOperatorRights operators;
     private final TickGuard<UUID> tickGuard = new TickGuard<>(this::logTickTrouble);
     private final RequestScreens requests;
     private final CompanionCommand command;
@@ -69,22 +80,24 @@ final class DemoMode implements Listener, CompanionRoster {
     }
 
     /** A demo the AI loop is not told of: the checks' own demos, which must not become the loop's candidates. */
-    DemoMode(Plugin plugin) {
-        this(plugin, LoopCompanions.NONE);
+    DemoMode(Plugin plugin, Path recordFolder) {
+        this(plugin, LoopCompanions.NONE, recordFolder);
     }
 
     /**
      * A demo that tells the AI loop of every companion it makes and ends, with the default settings and the system
-     * clock.
+     * clock. {@code recordFolder} is where it keeps the record of the operator rights it gives: the plugin's data folder
+     * in play, a folder of the check's own in a check. One record serves one demo on one server: two sharing a folder
+     * would take back each other's rights.
      */
-    DemoMode(Plugin plugin, LoopCompanions loop) {
-        this(plugin, loop, CompanionSettings.DEFAULTS, InstantSource.system());
+    DemoMode(Plugin plugin, LoopCompanions loop, Path recordFolder) {
+        this(plugin, loop, CompanionSettings.DEFAULTS, InstantSource.system(), recordFolder);
     }
 
     /**
      * As above, with the companion's settings and a clock for the time away between a quit and a join (decision 38).
      */
-    DemoMode(Plugin plugin, LoopCompanions loop, CompanionSettings settings, InstantSource clock) {
+    DemoMode(Plugin plugin, LoopCompanions loop, CompanionSettings settings, InstantSource clock, Path recordFolder) {
         this.settings = settings;
         this.joinRule = new JoinRule(settings, clock);
         this.plugin = plugin;
@@ -92,15 +105,19 @@ final class DemoMode implements Listener, CompanionRoster {
         this.requests = new RequestScreens(plugin, loop);
         this.command = new CompanionCommand(this, requests, loop);
         this.testersAreOperators = listensOnThisMachineOnly(Bukkit.getIp());
+        this.operators = new VisitOperatorRights(testersAreOperators, new KeptIdsFile(recordFolder.resolve(RIGHTS_RECORD)),
+                new OperatorRightsById(playersPresent::get), line -> logOperators(Level.INFO, line),
+                line -> logOperators(Level.WARNING, line));
     }
 
     /**
      * The demo the plugin's start makes: the companion's settings read from the plugin's settings file
-     * ({@link CompanionSettingsFile}), each line about a refused value or an unknown key to {@code log}.
+     * ({@link CompanionSettingsFile}), each line about a refused value or an unknown key to {@code log}; its record of
+     * the operator rights it gives in {@code recordFolder}.
      */
     static DemoMode withSettingsFile(Plugin plugin, LoopCompanions loop, Configuration settingsFile,
-                                     Consumer<String> log, InstantSource clock) {
-        return new DemoMode(plugin, loop, CompanionSettingsFile.read(settingsFile, log), clock);
+                                     Consumer<String> log, InstantSource clock, Path recordFolder) {
+        return new DemoMode(plugin, loop, CompanionSettingsFile.read(settingsFile, log), clock, recordFolder);
     }
 
     /** The companion's settings this demo was made with. */
@@ -121,8 +138,12 @@ final class DemoMode implements Listener, CompanionRoster {
                 + settings.keptPlaceMinutes() + " minutes ago";
     }
 
-    /** Registers the demo's listeners and makes every world peaceful. */
+    /**
+     * Takes back the operator rights a stop left behind, then registers the demo's listeners and makes every world
+     * peaceful.
+     */
     void start() {
+        takeBackRightsLeftFromAStop();
         if (!testersAreOperators) {
             plugin.getLogger().warning("SPIKE|demo|server-ip is not this machine only, so players are not made operators");
         }
@@ -132,6 +153,17 @@ final class DemoMode implements Listener, CompanionRoster {
         Bukkit.getPluginManager().registerEvents(this, plugin);
         Bukkit.getPluginManager().registerEvents(new PackScreens(plugin, this, requests), plugin);
         Bukkit.getPluginManager().registerEvents(new MobHunting(), plugin);
+    }
+
+    /**
+     * Reconciling: every id in the record is a right the demo gave and did not take back, because the server was
+     * stopped without a quit or the plugin's stop. Each is taken back, whatever the server listens on now, the player
+     * online or not. {@link #start()} calls this before it registers anything: the plugin is enabled while the server
+     * loads its worlds, before its first tick, and a joining player is only handled in a tick (MinecraftServer#loadLevel
+     * and #tickChildren in the game's source), so nobody has joined yet. A check calls it directly.
+     */
+    void takeBackRightsLeftFromAStop() {
+        operators.reconcile();
     }
 
     /** The executor for /companion; the plugin entry point attaches it, because only it can look the command up. */
@@ -199,28 +231,36 @@ final class DemoMode implements Listener, CompanionRoster {
         plugin.getLogger().info("SPIKE|demo|" + name + "|" + event);
     }
 
+    /** The rule's lines give counts only, never a player's name or id. */
+    private void logOperators(Level level, String line) {
+        plugin.getLogger().log(level, "SPIKE|demo|operators|" + line);
+    }
+
     /**
      * Called when the plugin stops. A server stops its plugins before it lets its players go, so no quit
-     * event comes for whoever is still online: their companions and their operator rights end here.
+     * event comes for whoever is still online: their companions end here, and every operator right the demo gave,
+     * the player online or not.
      */
     void removeAll() {
-        companions.keySet().forEach(loop::ended);
-        companions.values().forEach(DemoCompanion::remove);
-        companions.clear();
-        madeOperator.values().forEach(player -> player.setOp(false));
-        madeOperator.clear();
+        try {
+            companions.keySet().forEach(loop::ended);
+            companions.values().forEach(DemoCompanion::remove);
+            companions.clear();
+        } finally {
+            // A companion that throws as it is removed must not leave a right given for a visit behind.
+            operators.stopping();
+            playersPresent.clear();
+        }
     }
 
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
+        playersPresent.put(player.getUniqueId(), player);
         // Operator rights let the tester use /time, /gamemode and /summon. Only on a server nobody else can
-        // reach, and only for the visit: they are taken back on quit and when the plugin stops, so they do not
-        // outlive a changed setting. A server that is killed takes nothing back: /deop the player then.
-        if (testersAreOperators && !player.isOp()) {
-            player.setOp(true);
-            madeOperator.put(player.getUniqueId(), player);
-        }
+        // reach, and only for the visit: they are taken back on quit, when the plugin stops, and at the next start
+        // after a stop that took nothing back, so they do not outlive a changed setting (VisitOperatorRights).
+        operators.joined(player.getUniqueId(), player.isOp());
         PlayerOwner owner = new PlayerOwner(player);
         String name = COMPANION_NAME;
         Optional<Kept> kept = Optional.ofNullable(keptPlaces.get(player.getUniqueId()));
@@ -259,9 +299,8 @@ final class DemoMode implements Listener, CompanionRoster {
     public void onQuit(PlayerQuitEvent event) {
         DemoCompanion companion = companions.remove(event.getPlayer().getUniqueId());
         tickGuard.forget(event.getPlayer().getUniqueId());
-        if (madeOperator.remove(event.getPlayer().getUniqueId()) != null) {
-            event.getPlayer().setOp(false);
-        }
+        operators.left(event.getPlayer().getUniqueId());
+        playersPresent.remove(event.getPlayer().getUniqueId());
         if (companion != null) {
             loop.ended(event.getPlayer().getUniqueId());
             // Dead, or never put anywhere, it stood nowhere this visit: a place from an earlier one is not kept.
