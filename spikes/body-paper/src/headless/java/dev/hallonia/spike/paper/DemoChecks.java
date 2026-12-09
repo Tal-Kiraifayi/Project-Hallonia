@@ -2,6 +2,10 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.HungerRules;
 import dev.hallonia.spike.core.TickGuard;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
@@ -11,6 +15,7 @@ import java.util.logging.LogRecord;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Mannequin;
@@ -61,7 +66,8 @@ final class DemoChecks {
                 new FirstJoinAtBed(),
                 new FirstJoinAtWorldSpawn(),
                 new JoinsWhereItStoodWhenUnloadedJustBefore(),
-                new JoinsAtBedAfterLeavingWhileDead());
+                new JoinsAtBedAfterLeavingWhileDead(),
+                new RightTakenBackAfterAHardStop());
     }
 
     /**
@@ -286,7 +292,7 @@ final class DemoChecks {
             this.arena = arena;
             Block head = Checks.placeBed(arena, BED_DZ, false);
             bedSide = arena.at(0, BED_DZ - 1, 0.0F);
-            demo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class));
+            demo = newDemo();
             player = new StandInPlayer(arena.at(ScriptedCompanionCheck.OWNER_DX, 0, Arena.FACING_PLUS_X));
             player.sleptIn(head.getLocation(), bedSide);
             rejoin();
@@ -342,7 +348,7 @@ final class DemoChecks {
             spawn = Bukkit.getWorlds().getFirst().getSpawnLocation();
             forcedHere = !spawn.getWorld().isChunkForceLoaded(spawn.getBlockX() >> 4, spawn.getBlockZ() >> 4);
             spawn.getWorld().setChunkForceLoaded(spawn.getBlockX() >> 4, spawn.getBlockZ() >> 4, true);
-            demo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class));
+            demo = newDemo();
             player = new StandInPlayer(arena.at(ScriptedCompanionCheck.OWNER_DX, 0, Arena.FACING_PLUS_X));
             rejoin();
         }
@@ -855,13 +861,21 @@ final class DemoChecks {
         StandInPlayer player;
         DemoCompanion companion;
         Arena arena;
+        /** Where the check's demo keeps its record of the operator rights it gave: a folder of the check's own. */
+        Path recordFolder;
+
+        /** A demo of the check's own, its record of operator rights in a folder of its own, empty when it is made. */
+        DemoMode newDemo() {
+            recordFolder = CheckRecordFolders.fresh();
+            return new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), recordFolder);
+        }
 
         /**
          * The stand-in has slept in a bed whose side is 2 blocks in front of where it stands, so the companion, which no
          * longer appears beside its owner on joining, appears there: where it appeared before that rule.
          */
         void join(Arena arena) {
-            demo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class));
+            demo = newDemo();
             player = new StandInPlayer(arena.at(ScriptedCompanionCheck.OWNER_DX, 0, Arena.FACING_PLUS_X));
             this.arena = arena;
             Location bedSide = arena.at(ScriptedCompanionCheck.OWNER_DX + 2, 0, 90.0F);
@@ -1408,6 +1422,103 @@ final class DemoChecks {
             String detail = Checks.fmt("operators with server-ip %s; none with %s (the first is the empty setting); judged wrongly: %s",
                     THIS_MACHINE_ONLY, REACHABLE, wrong);
             return wrong.isEmpty() ? Outcome.pass(detail) : Outcome.fail(detail);
+        }
+    }
+
+    /**
+     * A hard stop with a player the demo made an operator. The demo is thrown away with neither a quit nor the plugin's
+     * stop, and the check puts the player's id on the server's real operator list, as the game keeps a right on disk
+     * through a stop (created directly). A second demo over the same folder takes the right back from the player, who is
+     * not online: the server has no player with that id. The check calls the second demo's reconciling itself, so it
+     * does not prove that {@code start()} calls it; the played case SES-11 in docs/manualTest_companionBody.md does. The
+     * server's operator list is left as the check found it, whatever the verdict.
+     */
+    private static final class RightTakenBackAfterAHardStop extends DemoWithStandInPlayer {
+        private int operatorsBefore;
+        private int operatorsWithIt;
+        private int recordedOnJoining;
+
+        @Override
+        public String id() {
+            return "demo_operator_right_taken_back_after_a_hard_stop";
+        }
+
+        @Override
+        public String claim() {
+            return "An operator right the demo gave does not outlive a hard stop: with the demo thrown away with neither a quit"
+                    + " nor a stop, and the right on the server's operator list, a second demo over the same folder takes it"
+                    + " back from the player, who is not online, and empties its record";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 5;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            operatorsBefore = Bukkit.getOperators().size();
+            join(arena);
+            expect(player.isOperator(), "joining did not make the stand-in an operator");
+            recordedOnJoining = recordLines().size();
+            expect(recordLines().equals(List.of(player.id().toString())),
+                    "after joining the record held " + recordedOnJoining + " lines, not the stand-in's id alone");
+            onTheServersList().setOp(true);
+            operatorsWithIt = Bukkit.getOperators().size();
+            expect(onTheServersList().isOp(), "the id could not be put on the server's operator list");
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            boolean online;
+            boolean operatorAfter;
+            int recordedAfter;
+            try {
+                new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), recordFolder).takeBackRightsLeftFromAStop();
+                online = Bukkit.getPlayer(player.id()) != null;
+                operatorAfter = onTheServersList().isOp();
+                recordedAfter = recordLines().size();
+            } finally {
+                leaveTheOperatorListAsFound();
+            }
+            int operatorsAfter = Bukkit.getOperators().size();
+            expect(!online, "the server has a player online with the stand-in's id");
+            expect(!operatorAfter, "after the second demo reconciled, the player is still an operator");
+            expect(recordedAfter == 0, "after the second demo reconciled, the record holds " + recordedAfter + " lines");
+            expect(operatorsAfter == operatorsBefore, "the server's operator list was not left as found");
+            return verdict(Checks.fmt("joined: an operator, the record held %d line, the stand-in's id; the id put on the"
+                    + " server's operator list (%d operators before, %d with it); the demo thrown away; a second demo over the"
+                    + " same folder reconciled: the player, not online, an operator: %s, the record held %d lines; the"
+                    + " server's operator list left at %d", recordedOnJoining, operatorsBefore, operatorsWithIt,
+                    operatorAfter, recordedAfter, operatorsAfter));
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            leaveTheOperatorListAsFound();
+            return super.onTimeout(arena);
+        }
+
+        /** The stand-in's id as the server sees it: a player who is not online, by id. */
+        private OfflinePlayer onTheServersList() {
+            return Bukkit.getOfflinePlayer(player.id());
+        }
+
+        /** The check put the stand-in's id on the list, so taking it off leaves the list as found. */
+        private void leaveTheOperatorListAsFound() {
+            if (player != null && onTheServersList().isOp()) {
+                onTheServersList().setOp(false);
+            }
+        }
+
+        /** The record's lines, read here and not through the demo, so that the demo is not its own witness. */
+        private List<String> recordLines() {
+            Path file = recordFolder.resolve(DemoMode.RIGHTS_RECORD);
+            try {
+                return Files.exists(file) ? Files.readAllLines(file).stream().filter(line -> !line.isBlank()).toList() : List.of();
+            } catch (IOException unreadable) {
+                throw new UncheckedIOException("the check could not read the demo's record", unreadable);
+            }
         }
     }
 
