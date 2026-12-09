@@ -6,6 +6,7 @@ import dev.hallonia.spike.core.loop.Escalation;
 import dev.hallonia.spike.core.loop.EventDetail;
 import dev.hallonia.spike.core.loop.PersonText;
 import java.lang.reflect.Proxy;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -194,8 +195,10 @@ final class AiOrderChecks {
             } catch (InvalidConfigurationException unreadable) {
                 throw new IllegalStateException("the check's settings text did not load", unreadable);
             }
+            // The folder first: if it cannot be had, no loop has been started, so no listener is left open.
+            Path recordFolder = CheckRecordFolders.fresh();
             AiLoop.Started started = AiLoop.start(JavaPlugin.getPlugin(SpikePlugin.class), file);
-            DemoMode demo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), started.companions());
+            DemoMode demo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), started.companions(), recordFolder);
             ending.onEnd(() -> {
                 demo.removeAll();
                 started.running().ifPresent(AiLoop::stop);
@@ -743,7 +746,7 @@ final class AiOrderChecks {
 
         @Override
         void setUp(Arena arena) {
-            DemoMode typedDemo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class));
+            DemoMode typedDemo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), CheckRecordFolders.fresh());
             ending.onEnd(typedDemo::removeAll);
             typed = TypedScene.joined(arena, typedDemo, StandInPlayer.NAME, 0);
             byAi = TypedScene.joined(arena, own.demo, SECOND_NAME, 4);

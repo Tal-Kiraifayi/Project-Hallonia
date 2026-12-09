@@ -7,5 +7,3 @@
 total	35
 breeze_attack_target_memory	FAIL	A breeze attacks players only in the game's own code
 creaking_attack_target_memory	FAIL	A creaking attacks players only in the game's own code
-blaze_hunt_goal	EITHER	Targets every run, but no fireball hit within 400 ticks in 1 run of 4
-vex_hunt_goal	EITHER	Targets every run, but flies through walls and did not return to hit in 2 runs of 4
