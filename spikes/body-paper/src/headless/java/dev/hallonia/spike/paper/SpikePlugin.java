@@ -75,8 +75,9 @@ public final class SpikePlugin extends JavaPlugin {
         getCommand("companion").setExecutor(demo.command());
         Bukkit.getPluginManager().registerEvents(new ShieldRule(demo::noteBlocked), this);
         Bukkit.getScheduler().runTaskTimer(this, demo::tick, 1L, 1L);
-        getLogger().info("SPIKE|demo|ready: join and a companion appears beside you, or where they stood when you left if that"
-                + " is within 16 blocks and you left less than " + settings.keptPlaceMinutes() + " minutes ago");
+        getLogger().info("SPIKE|demo|ready: join and a companion appears beside you, or where they stood when you left"
+                + " if that is within 16 blocks and you left less than " + settings.keptPlaceMinutes()
+                + " minutes ago");
         Bukkit.getWorlds().forEach(world ->
                 getLogger().info("SPIKE|demo|difficulty|" + world.getName() + "|" + world.getDifficulty()));
     }

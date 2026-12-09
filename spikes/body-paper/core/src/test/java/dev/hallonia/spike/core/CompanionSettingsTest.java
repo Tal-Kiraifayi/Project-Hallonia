@@ -31,7 +31,8 @@ class CompanionSettingsTest {
     }
 
     private static String notAccepted(String shown) {
-        return "SPIKE|demo|setting|companion.kept-place-minutes|" + shown + " is not accepted " + ACCEPTED + "; using 30";
+        return "SPIKE|demo|setting|companion.kept-place-minutes|" + shown + " is not accepted " + ACCEPTED
+                + "; using 30";
     }
 
     @Test

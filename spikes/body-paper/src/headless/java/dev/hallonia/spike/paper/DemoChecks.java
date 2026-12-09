@@ -87,7 +87,10 @@ final class DemoChecks {
         private static final int OWNER_WALKS_AT = 5;
         private static final int QUIT_AT = 80;
         private static final int REJOIN_AT = 85;
-        /** How far back along the arena their owner is when they join again: where they stood is then about 11 blocks off. */
+        /**
+         * How far back along the arena their owner is when they join again: where they stood is then about 11 blocks
+         * off.
+         */
         private static final int OWNER_BACK = 14;
         private Location stood;
 
@@ -98,8 +101,8 @@ final class DemoChecks {
 
         @Override
         public String claim() {
-            return "Their owner having left and joined again within 16 blocks of where they stood, less than 30 minutes later, the"
-                    + " demo companion appears where they stood, not beside them";
+            return "Their owner having left and joined again within 16 blocks of where they stood, less than 30 minutes"
+                    + " later, the demo companion appears where they stood, not beside them";
         }
 
         @Override
@@ -132,18 +135,23 @@ final class DemoChecks {
             double stoodFromOwner = FollowSteering.horizontalDistance(stood, owner);
             double fromWhereItStood = FollowSteering.horizontalDistance(at, stood);
             double fromBeside = FollowSteering.horizontalDistance(at, besideAnOwnerFacingPlusX(owner));
-            expect(stoodFromOwner <= 16.0, Checks.fmt("the scene: they stood %.1f blocks from where their owner joined again,"
-                    + " not within 16", stoodFromOwner));
-            expect(fromWhereItStood < 0.75, Checks.fmt("they appeared %.2f blocks from where they stood", fromWhereItStood));
-            expect(fromBeside > 3.0, Checks.fmt("they appeared %.2f blocks from the place beside their owner", fromBeside));
-            String done = Checks.fmt("stood %.1f blocks from where their owner joined again; they appeared %.2f blocks from where"
-                    + " they stood and %.1f from the place beside their owner", stoodFromOwner, fromWhereItStood, fromBeside);
+            expect(stoodFromOwner <= 16.0, Checks.fmt("the scene: they stood %.1f blocks from where their owner joined"
+                    + " again, not within 16", stoodFromOwner));
+            expect(fromWhereItStood < 0.75, Checks.fmt("they appeared %.2f blocks from where they stood",
+                    fromWhereItStood));
+            expect(fromBeside > 3.0, Checks.fmt("they appeared %.2f blocks from the place beside their owner",
+                    fromBeside));
+            String done = Checks.fmt("stood %.1f blocks from where their owner joined again; they appeared %.2f blocks"
+                    + " from where they stood and %.1f from the place beside their owner", stoodFromOwner,
+                    fromWhereItStood, fromBeside);
             demo.removeAll();
             return verdict(done);
         }
     }
 
-    /** As {@link JoinsWhereItStood}, their owner joining again more than 16 blocks from where they stood: beside them. */
+    /**
+     * As {@link JoinsWhereItStood}, their owner joining again more than 16 blocks from where they stood: beside them.
+     */
     private static final class JoinsFarFromWhereItStood extends DemoWithStandInPlayer {
         private static final int OWNER_WALKS_AT = 5;
         private static final int QUIT_AT = 80;
@@ -157,8 +165,8 @@ final class DemoChecks {
 
         @Override
         public String claim() {
-            return "Their owner having left and joined again more than 16 blocks from where they stood, the demo companion appears"
-                    + " beside them, not where they stood";
+            return "Their owner having left and joined again more than 16 blocks from where they stood, the demo"
+                    + " companion appears beside them, not where they stood";
         }
 
         @Override
@@ -191,12 +199,13 @@ final class DemoChecks {
             double stoodFromOwner = FollowSteering.horizontalDistance(stood, owner);
             double fromBeside = FollowSteering.horizontalDistance(at, besideAnOwnerFacingPlusX(owner));
             double fromWhereItStood = FollowSteering.horizontalDistance(at, stood);
-            expect(stoodFromOwner > 16.0, Checks.fmt("the scene: they stood %.1f blocks from where their owner joined again,"
-                    + " not more than 16", stoodFromOwner));
-            expect(fromBeside < 0.01, Checks.fmt("they appeared %.2f blocks from the place beside their owner and %.1f from where"
-                    + " they stood", fromBeside, fromWhereItStood));
-            String done = Checks.fmt("stood %.1f blocks from where their owner joined again; they appeared %.2f blocks from the place"
-                    + " beside them, %.1f from where they stood", stoodFromOwner, fromBeside, fromWhereItStood);
+            expect(stoodFromOwner > 16.0, Checks.fmt("the scene: they stood %.1f blocks from where their owner joined"
+                    + " again, not more than 16", stoodFromOwner));
+            expect(fromBeside < 0.01, Checks.fmt("they appeared %.2f blocks from the place beside their owner and %.1f"
+                    + " from where they stood", fromBeside, fromWhereItStood));
+            String done = Checks.fmt("stood %.1f blocks from where their owner joined again; they appeared %.2f blocks"
+                    + " from the place beside them, %.1f from where they stood", stoodFromOwner, fromBeside,
+                    fromWhereItStood);
             demo.removeAll();
             return verdict(done);
         }
@@ -223,8 +232,9 @@ final class DemoChecks {
 
         @Override
         public String claim() {
-            return "Their owner having left and joined again within 16 blocks of where they stood, exactly 30 minutes later by the"
-                    + " clock the demo is given, the demo companion appears beside them, not where they stood";
+            return "Their owner having left and joined again within 16 blocks of where they stood, exactly 30 minutes"
+                    + " later by the clock the demo is given, the demo companion appears beside them, not where they"
+                    + " stood";
         }
 
         @Override
@@ -234,8 +244,8 @@ final class DemoChecks {
 
         @Override
         DemoMode newDemo() {
-            return new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), LoopCompanions.NONE, CompanionSettings.DEFAULTS,
-                    () -> now);
+            return new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), LoopCompanions.NONE,
+                    CompanionSettings.DEFAULTS, () -> now);
         }
 
         @Override
@@ -264,13 +274,13 @@ final class DemoChecks {
             double stoodFromOwner = FollowSteering.horizontalDistance(stood, owner);
             double fromBeside = FollowSteering.horizontalDistance(at, besideAnOwnerFacingPlusX(owner));
             double fromWhereItStood = FollowSteering.horizontalDistance(at, stood);
-            expect(stoodFromOwner <= 16.0, Checks.fmt("the scene: they stood %.1f blocks from where their owner joined again,"
-                    + " not within 16", stoodFromOwner));
-            expect(fromBeside < 0.01, Checks.fmt("they appeared %.2f blocks from the place beside their owner and %.2f from where"
-                    + " they stood", fromBeside, fromWhereItStood));
-            String done = Checks.fmt("stood %.1f blocks from where their owner joined again, 30 minutes after they left; the"
-                    + " companion appeared %.2f blocks from the place beside them, %.1f from where they stood", stoodFromOwner, fromBeside,
-                    fromWhereItStood);
+            expect(stoodFromOwner <= 16.0, Checks.fmt("the scene: they stood %.1f blocks from where their owner joined"
+                    + " again, not within 16", stoodFromOwner));
+            expect(fromBeside < 0.01, Checks.fmt("they appeared %.2f blocks from the place beside their owner and %.2f"
+                    + " from where they stood", fromBeside, fromWhereItStood));
+            String done = Checks.fmt("stood %.1f blocks from where their owner joined again, 30 minutes after they"
+                    + " left; the companion appeared %.2f blocks from the place beside them, %.1f from where they"
+                    + " stood", stoodFromOwner, fromBeside, fromWhereItStood);
             demo.removeAll();
             return verdict(done);
         }
@@ -296,8 +306,8 @@ final class DemoChecks {
 
         @Override
         public String claim() {
-            return "On their owner's first join, the demo companion appears beside them, not at the bed they slept in 12 blocks"
-                    + " away, and killed, their owner is told they come back at their bed";
+            return "On their owner's first join, the demo companion appears beside them, not at the bed they slept in"
+                    + " 12 blocks away, and killed, their owner is told they come back at their bed";
         }
 
         @Override
@@ -321,10 +331,11 @@ final class DemoChecks {
             demo.tick();
             if (tick == 1) {
                 Location at = companion.body().getLocation();
-                fromBeside = FollowSteering.horizontalDistance(at, besideAnOwnerFacingPlusX(player.asPlayer().getLocation()));
+                fromBeside = FollowSteering.horizontalDistance(at,
+                        besideAnOwnerFacingPlusX(player.asPlayer().getLocation()));
                 fromBed = FollowSteering.horizontalDistance(at, bedSide);
-                expect(fromBeside < 0.01 && fromBed > 10.0, Checks.fmt("they appeared %.2f blocks from the place beside their owner"
-                        + " and %.2f from the bed's side", fromBeside, fromBed));
+                expect(fromBeside < 0.01 && fromBed > 10.0, Checks.fmt("they appeared %.2f blocks from the place beside"
+                        + " their owner and %.2f from the bed's side", fromBeside, fromBed));
                 companion.body().setHealth(0.0);
             }
             if (tick < KILLED_AT) {
@@ -333,8 +344,8 @@ final class DemoChecks {
             String told = "Ranger was killed. They come back at your bed in 5 seconds, once no monster is within 10 blocks there.";
             expect(player.heard().contains(told), "their owner did not hear where they come back: " + player.heard());
             demo.removeAll();
-            return verdict(Checks.fmt("appeared %.2f blocks from the place beside their owner, %.1f from the bed's side; killed,"
-                    + " their owner heard: %s", fromBeside, fromBed, told));
+            return verdict(Checks.fmt("appeared %.2f blocks from the place beside their owner, %.1f from the bed's"
+                    + " side; killed, their owner heard: %s", fromBeside, fromBed, told));
         }
     }
 
@@ -355,8 +366,8 @@ final class DemoChecks {
 
         @Override
         public String claim() {
-            return "On their owner's first join with no bed, the demo companion appears beside them, not at the world's spawn,"
-                    + " and their owner is not told that they cannot keep up";
+            return "On their owner's first join with no bed, the demo companion appears beside them, not at the world's"
+                    + " spawn, and their owner is not told that they cannot keep up";
         }
 
         @Override
@@ -386,14 +397,16 @@ final class DemoChecks {
             double fromBeside = FollowSteering.horizontalDistance(at, besideAnOwnerFacingPlusX(owner));
             double fromSpawn = at.distance(spawn);
             double spawnFromOwner = owner.distance(spawn);
-            expect(spawnFromOwner > 16.0, Checks.fmt("the scene: the world's spawn is %.1f blocks from their owner", spawnFromOwner));
-            expect(fromBeside < 0.01, Checks.fmt("they appeared %.2f blocks from the place beside their owner and %.1f from the world's"
-                    + " spawn", fromBeside, fromSpawn));
-            expect(!player.heardLineStarting("Ranger cannot keep up"), "their owner was told they cannot keep up: " + player.heard());
+            expect(spawnFromOwner > 16.0, Checks.fmt("the scene: the world's spawn is %.1f blocks from their owner",
+                    spawnFromOwner));
+            expect(fromBeside < 0.01, Checks.fmt("they appeared %.2f blocks from the place beside their owner and %.1f"
+                    + " from the world's spawn", fromBeside, fromSpawn));
+            expect(!player.heardLineStarting("Ranger cannot keep up"), "their owner was told they cannot keep up: "
+                    + player.heard());
             demo.removeAll();
             letChunkGo();
-            return verdict(Checks.fmt("appeared %.2f blocks from the place beside their owner, %.1f from the world's spawn; their"
-                    + " owner heard: %s", fromBeside, fromSpawn, player.heard()));
+            return verdict(Checks.fmt("appeared %.2f blocks from the place beside their owner, %.1f from the world's"
+                    + " spawn; their owner heard: %s", fromBeside, fromSpawn, player.heard()));
         }
 
         @Override
@@ -436,8 +449,8 @@ final class DemoChecks {
 
         @Override
         public String claim() {
-            return "Their area unloaded in the tick their owner left, the place the demo companion stood is kept, and when"
-                    + " they join again where they left, more than 16 blocks off, they appear beside them";
+            return "Their area unloaded in the tick their owner left, the place the demo companion stood is kept, and"
+                    + " when they join again where they left, more than 16 blocks off, they appear beside them";
         }
 
         @Override
@@ -473,7 +486,8 @@ final class DemoChecks {
                 area.letGo();
             }
             if (quitAt < 0) {
-                return tick > GONE_AT + UNLOAD_WITHIN ? finish(Outcome.fail("their body never went with their area")) : null;
+                return tick > GONE_AT + UNLOAD_WITHIN ? finish(Outcome.fail("their body never went with their area"))
+                        : null;
             }
             if (tick < quitAt + REJOIN_AFTER_QUIT) {
                 return null;
@@ -484,16 +498,16 @@ final class DemoChecks {
             double stoodFromOwner = FollowSteering.horizontalDistance(stood, owner);
             double fromBeside = FollowSteering.horizontalDistance(at, besideAnOwnerFacingPlusX(owner));
             double fromWhereItStood = FollowSteering.horizontalDistance(at, stood);
-            expect(keptFromWhereItStood >= 0.0 && keptFromWhereItStood < 0.01, Checks.fmt("the place kept when their owner left"
-                    + " was %.2f blocks from where they stood (-1: none kept)", keptFromWhereItStood));
-            expect(stoodFromOwner > 16.0, Checks.fmt("the scene: they stood %.1f blocks from where their owner joined again,"
-                    + " not more than 16", stoodFromOwner));
-            expect(fromBeside < 0.01, Checks.fmt("they appeared %.2f blocks from the place beside their owner and %.1f from where"
-                    + " they stood", fromBeside, fromWhereItStood));
-            return finish(verdict(Checks.fmt("their body went with their area %d ticks after the area was let go, and their owner"
-                    + " left in that tick; the place kept was %.2f blocks from where they stood, %.1f from where their owner joined"
-                    + " again; they appeared %.2f blocks from the place beside them", quitAt - GONE_AT, keptFromWhereItStood,
-                    stoodFromOwner, fromBeside)));
+            expect(keptFromWhereItStood >= 0.0 && keptFromWhereItStood < 0.01, Checks.fmt("the place kept when their"
+                    + " owner left was %.2f blocks from where they stood (-1: none kept)", keptFromWhereItStood));
+            expect(stoodFromOwner > 16.0, Checks.fmt("the scene: they stood %.1f blocks from where their owner joined"
+                    + " again, not more than 16", stoodFromOwner));
+            expect(fromBeside < 0.01, Checks.fmt("they appeared %.2f blocks from the place beside their owner and %.1f"
+                    + " from where they stood", fromBeside, fromWhereItStood));
+            return finish(verdict(Checks.fmt("their body went with their area %d ticks after the area was let go, and"
+                    + " their owner left in that tick; the place kept was %.2f blocks from where they stood, %.1f from"
+                    + " where their owner joined again; they appeared %.2f blocks from the place beside them",
+                    quitAt - GONE_AT, keptFromWhereItStood, stoodFromOwner, fromBeside)));
         }
 
         private Outcome finish(Outcome outcome) {
@@ -531,8 +545,8 @@ final class DemoChecks {
 
         @Override
         public String claim() {
-            return "Their owner having left while they were dead, the demo companion appears beside them on the next join, not at"
-                    + " their bed nor where they stood when they left the time before";
+            return "Their owner having left while they were dead, the demo companion appears beside them on the next"
+                    + " join, not at their bed nor where they stood when they left the time before";
         }
 
         @Override
@@ -575,16 +589,19 @@ final class DemoChecks {
             }
             rejoin();
             Location at = companion.body().getLocation();
-            double fromBeside = FollowSteering.horizontalDistance(at, besideAnOwnerFacingPlusX(player.asPlayer().getLocation()));
+            double fromBeside = FollowSteering.horizontalDistance(at,
+                    besideAnOwnerFacingPlusX(player.asPlayer().getLocation()));
             double fromBed = FollowSteering.horizontalDistance(at, bedSide);
             double fromWhereItStood = FollowSteering.horizontalDistance(at, stood);
             expect(firstBackFromWhereItStood >= 0.0 && firstBackFromWhereItStood < 0.75,
-                    Checks.fmt("on the first join again they appeared %.2f blocks from where they stood", firstBackFromWhereItStood));
-            expect(fromBeside < 0.01, Checks.fmt("after leaving while they were dead, they appeared %.2f blocks from the place beside"
-                    + " their owner, %.1f from the bed and %.1f from where they stood", fromBeside, fromBed, fromWhereItStood));
-            String done = Checks.fmt("appeared where they stood (%.2f blocks off) on joining again; after leaving while they were"
-                    + " dead, beside their owner (%.2f blocks off), %.1f from the bed and %.1f from where they stood",
-                    firstBackFromWhereItStood, fromBeside, fromBed, fromWhereItStood);
+                    Checks.fmt("on the first join again they appeared %.2f blocks from where they stood",
+                            firstBackFromWhereItStood));
+            expect(fromBeside < 0.01, Checks.fmt("after leaving while they were dead, they appeared %.2f blocks from"
+                    + " the place beside their owner, %.1f from the bed and %.1f from where they stood", fromBeside,
+                    fromBed, fromWhereItStood));
+            String done = Checks.fmt("appeared where they stood (%.2f blocks off) on joining again; after leaving while"
+                    + " they were dead, beside their owner (%.2f blocks off), %.1f from the bed and %.1f from where"
+                    + " they stood", firstBackFromWhereItStood, fromBeside, fromBed, fromWhereItStood);
             demo.removeAll();
             return verdict(done);
         }
@@ -616,8 +633,9 @@ final class DemoChecks {
 
         @Override
         public String claim() {
-            return "Their owner joining with no standing place within 16 blocks, the demo companion is not put anywhere, their owner"
-                    + " is told once that they are waiting, and they appear within a second of there being one 10 blocks off";
+            return "Their owner joining with no standing place within 16 blocks, the demo companion is not put"
+                    + " anywhere, their owner is told once that they are waiting, and they appear within a second of"
+                    + " there being one 10 blocks off";
         }
 
         @Override
@@ -653,22 +671,25 @@ final class DemoChecks {
                 return null;
             }
             if (companion.body() == null) {
-                return finish(Outcome.fail("they were put somewhere and went with their area: " + companion.presence()));
+                return finish(Outcome.fail("they were put somewhere and went with their area: "
+                        + companion.presence()));
             }
             Location at = companion.body().getLocation();
             Location onTheStone = ground.getLocation().add(0.5, 1.0, 0.5);
             double fromTheStone = FollowSteering.horizontalDistance(at, onTheStone);
             long toldWaiting = player.heard().stream().filter(WAITING::equals).count();
-            expect(searchFoundNothing, "the scene: the 16 blocks' search found a standing place before the stone was set");
+            expect(searchFoundNothing, "the scene: the 16 blocks' search found a standing place before the stone was"
+                    + " set");
             expect(!placedBeforeGround, "they were put somewhere before there was ground within 16 blocks");
-            expect(tick <= GROUND_AT + ONE_SECOND, Checks.fmt("they appeared %d ticks after the stone was set", tick - GROUND_AT));
-            expect(fromTheStone < 0.01 && at.getY() == onTheStone.getY(), Checks.fmt("they appeared %.2f blocks across from the"
-                    + " stone's top and %.2f above it", fromTheStone, at.getY() - onTheStone.getY()));
+            expect(tick <= GROUND_AT + ONE_SECOND, Checks.fmt("they appeared %d ticks after the stone was set",
+                    tick - GROUND_AT));
+            expect(fromTheStone < 0.01 && at.getY() == onTheStone.getY(), Checks.fmt("they appeared %.2f blocks across"
+                    + " from the stone's top and %.2f above it", fromTheStone, at.getY() - onTheStone.getY()));
             expect(toldWaiting == 1, "their owner was not told once that they are waiting: " + player.heard());
-            return finish(verdict(Checks.fmt("not put anywhere before the stone; they appeared on the stone %d ticks after it was"
-                    + " set, %.2f blocks across from its middle; their owner was told \"%s\" %d time(s); the 16 blocks' search"
-                    + " over the empty scene took %.2f ms", tick - GROUND_AT, fromTheStone, WAITING, toldWaiting,
-                    searchMillis)));
+            return finish(verdict(Checks.fmt("not put anywhere before the stone; they appeared on the stone %d ticks"
+                    + " after it was set, %.2f blocks across from its middle; their owner was told \"%s\" %d time(s);"
+                    + " the 16 blocks' search over the empty scene took %.2f ms", tick - GROUND_AT, fromTheStone,
+                    WAITING, toldWaiting, searchMillis)));
         }
 
         private Outcome finish(Outcome outcome) {
@@ -695,8 +716,8 @@ final class DemoChecks {
      */
     private static final class KeptPlaceMinutesFromTheFile implements Check {
         private static final String LINE = "SPIKE|demo|setting|companion.kept-place-minutes|";
-        private static final String ACCEPTED = " is not accepted (a whole number from 0 to 1440; 0 never uses a kept place);"
-                + " using 30";
+        private static final String ACCEPTED = " is not accepted (a whole number from 0 to 1440; 0 never uses a kept"
+                + " place); using 30";
         private Outcome outcome;
 
         @Override
@@ -706,8 +727,9 @@ final class DemoChecks {
 
         @Override
         public String claim() {
-            return "companion.kept-place-minutes is read from the plugin's settings file: 5 gives 5 minutes and no line; 2000,"
-                    + " a mapping, and no companion section each give 30 minutes and one line, the mapping shown as a mapping";
+            return "companion.kept-place-minutes is read from the plugin's settings file: 5 gives 5 minutes and no"
+                    + " line; 2000, a mapping, and no companion section each give 30 minutes and one line, the mapping"
+                    + " shown as a mapping";
         }
 
         @Override
@@ -721,7 +743,8 @@ final class DemoChecks {
             List<String> seen = new ArrayList<>();
             read("companion:\n  kept-place-minutes: 5\n", 5, List.of(), wrong, seen);
             read("companion:\n  kept-place-minutes: 2000\n", 30, List.of(LINE + "2000" + ACCEPTED), wrong, seen);
-            read("companion:\n  kept-place-minutes:\n    minutes: 5\n", 30, List.of(LINE + "a mapping" + ACCEPTED), wrong, seen);
+            read("companion:\n  kept-place-minutes:\n    minutes: 5\n", 30, List.of(LINE + "a mapping" + ACCEPTED),
+                    wrong, seen);
             read("ai-loop:\n  port: 25581\n", 30, List.of(LINE + "missing; using 30"), wrong, seen);
             outcome = wrong.isEmpty() ? Outcome.pass(String.join("; ", seen)) : Outcome.fail("wrong: " + wrong);
         }
@@ -1241,7 +1264,9 @@ final class DemoChecks {
             rejoin();
         }
 
-        /** The demo the check runs: the plugin's settings' defaults and the system clock, unless the check has its own. */
+        /**
+         * The demo the check runs: the plugin's settings' defaults and the system clock, unless the check has its own.
+         */
         DemoMode newDemo() {
             return new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class));
         }

@@ -135,10 +135,14 @@ final class StandingPlace {
      *     Level.hasChunk(x, z) for a loaded chunk. Not built.
      */
     static Location withinAChunkOf(Location owner) {
-        return firstPlaceAround(owner, NearbyCells.around(cellOf(owner), JoinRule.WITHIN_BLOCKS, NearbyCells.UP_OR_DOWN));
+        return firstPlaceAround(owner, NearbyCells.around(cellOf(owner), JoinRule.WITHIN_BLOCKS,
+                NearbyCells.UP_OR_DOWN));
     }
 
-    /** The first standing place among {@code cells}, in the middle of its block and facing as {@code spot} does; or null. */
+    /**
+     * The first standing place among {@code cells}, in the middle of its block and facing as {@code spot} does; or
+     * null.
+     */
     private static Location firstPlaceAround(Location spot, List<Cell> cells) {
         BlockTerrain terrain = new BlockTerrain(spot.getWorld());
         return firstAmong(terrain, cells, (cell, floor) -> true)

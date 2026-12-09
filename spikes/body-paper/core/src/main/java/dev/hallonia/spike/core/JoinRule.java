@@ -35,7 +35,10 @@ public final class JoinRule {
     /** "Within 1 chunk" (decision 38): a chunk is 16 blocks across. */
     public static final int WITHIN_BLOCKS = 16;
 
-    /** Where a place is, as the rule needs it: its world's name and where across, height left out as the measure leaves it. */
+    /**
+     * Where a place is, as the rule needs it: its world's name and where across, height left out as the measure leaves
+     * it.
+     */
     public record Spot(String world, double x, double z) {
         public Spot {
             Objects.requireNonNull(world, "world");
@@ -64,7 +67,8 @@ public final class JoinRule {
     public enum Aim {
         NO_KEPT_PLACE, OTHER_WORLD, MORE_THAN_A_CHUNK_AWAY, AWAY_FOR_THE_EXPIRY, AT_THE_KEPT_PLACE, ANYTHING_ELSE;
 
-        private static final List<Place> NEAR_THE_OWNER = List.of(Place.BESIDE_THE_OWNER, Place.WITHIN_A_CHUNK_OF_THE_OWNER);
+        private static final List<Place> NEAR_THE_OWNER = List.of(Place.BESIDE_THE_OWNER,
+                Place.WITHIN_A_CHUNK_OF_THE_OWNER);
         private static final List<Place> KEPT_THEN_NEAR =
                 List.of(Place.KEPT_PLACE, Place.BESIDE_THE_OWNER, Place.WITHIN_A_CHUNK_OF_THE_OWNER);
 

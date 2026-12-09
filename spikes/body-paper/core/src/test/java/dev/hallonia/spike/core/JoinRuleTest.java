@@ -24,7 +24,8 @@ class JoinRuleTest {
     private static final Instant JOINED = Instant.parse("2026-12-08T20:00:00Z");
     private static final String WORLD = "world";
     private static final Spot OWNER = new Spot(WORLD, 100.5, -40.5);
-    private static final List<Place> NEAR_THE_OWNER = List.of(Place.BESIDE_THE_OWNER, Place.WITHIN_A_CHUNK_OF_THE_OWNER);
+    private static final List<Place> NEAR_THE_OWNER = List.of(Place.BESIDE_THE_OWNER,
+            Place.WITHIN_A_CHUNK_OF_THE_OWNER);
 
     private final JoinRule rule = new JoinRule(CompanionSettings.DEFAULTS, InstantSource.fixed(JOINED));
 
@@ -112,8 +113,10 @@ class JoinRuleTest {
     @Test
     void theExpiryIsTheSettings() {
         JoinRule oneMinute = new JoinRule(new CompanionSettings(1), InstantSource.fixed(JOINED));
-        assertEquals(Aim.AWAY_FOR_THE_EXPIRY, oneMinute.aim(Optional.of(kept(105.5, -40.5, Duration.ofMinutes(1))), OWNER));
-        assertEquals(Aim.AT_THE_KEPT_PLACE, oneMinute.aim(Optional.of(kept(105.5, -40.5, Duration.ofSeconds(59))), OWNER));
+        assertEquals(Aim.AWAY_FOR_THE_EXPIRY, oneMinute.aim(Optional.of(kept(105.5, -40.5, Duration.ofMinutes(1))),
+                OWNER));
+        assertEquals(Aim.AT_THE_KEPT_PLACE, oneMinute.aim(Optional.of(kept(105.5, -40.5, Duration.ofSeconds(59))),
+                OWNER));
     }
 
     /** 0 minutes: a kept place is never used, even one kept in this very instant. */
@@ -121,7 +124,8 @@ class JoinRuleTest {
     void zeroMinutesNeverUsesAKeptPlace() {
         JoinRule never = new JoinRule(new CompanionSettings(0), InstantSource.fixed(JOINED));
         assertEquals(Aim.AWAY_FOR_THE_EXPIRY, never.aim(Optional.of(kept(100.5, -40.5, Duration.ZERO)), OWNER));
-        assertEquals(Aim.AWAY_FOR_THE_EXPIRY, never.aim(Optional.of(kept(100.5, -40.5, Duration.ofSeconds(-5))), OWNER));
+        assertEquals(Aim.AWAY_FOR_THE_EXPIRY, never.aim(Optional.of(kept(100.5, -40.5, Duration.ofSeconds(-5))),
+                OWNER));
     }
 
     /** What is kept is the place and the time of leaving, read from the clock passed in. */

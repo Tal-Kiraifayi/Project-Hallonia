@@ -58,7 +58,10 @@ final class DemoMode implements Listener, CompanionRoster {
     /** The one rule of where a joining companion is aimed (decision 38), with the expiry setting and the clock. */
     private final JoinRule joinRule;
 
-    /** What is kept when an owner leaves: where their companion stood, and that place with the time, as the rule reads it. */
+    /**
+     * What is kept when an owner leaves: where their companion stood, and that place with the time, as the rule reads
+     * it.
+     */
     private record Kept(Location stood, JoinRule.KeptPlace forTheRule) {
     }
 
@@ -67,12 +70,17 @@ final class DemoMode implements Listener, CompanionRoster {
         this(plugin, LoopCompanions.NONE);
     }
 
-    /** A demo that tells the AI loop of every companion it makes and ends, with the default settings and the system clock. */
+    /**
+     * A demo that tells the AI loop of every companion it makes and ends, with the default settings and the system
+     * clock.
+     */
     DemoMode(Plugin plugin, LoopCompanions loop) {
         this(plugin, loop, CompanionSettings.DEFAULTS, InstantSource.system());
     }
 
-    /** As above, with the companion's settings and a clock for the time away between a quit and a join (decision 38). */
+    /**
+     * As above, with the companion's settings and a clock for the time away between a quit and a join (decision 38).
+     */
     DemoMode(Plugin plugin, LoopCompanions loop, CompanionSettings settings, InstantSource clock) {
         this.joinRule = new JoinRule(settings, clock);
         this.plugin = plugin;
@@ -187,8 +195,8 @@ final class DemoMode implements Listener, CompanionRoster {
         Optional<Kept> kept = Optional.ofNullable(keptPlaces.get(player.getUniqueId()));
         JoinRule.Aim aim = joinRule.aim(kept.map(Kept::forTheRule), spotOf(player.getLocation()));
         logEvent(name, "joining: " + aim.name().toLowerCase(Locale.ROOT).replace('_', ' '));
-        DemoCompanion companion = keep(player, DemoCompanion.joining(name, owner, line -> logEvent(name, line), aim.tries(),
-                kept.map(Kept::stood)));
+        DemoCompanion companion = keep(player, DemoCompanion.joining(name, owner, line -> logEvent(name, line),
+                aim.tries(), kept.map(Kept::stood)));
         loop.made(player.getUniqueId(), player.getName(), companion, owner);
         player.sendMessage(Component.text(companion.name() + " is your companion. " + CompanionCommand.HELP));
     }

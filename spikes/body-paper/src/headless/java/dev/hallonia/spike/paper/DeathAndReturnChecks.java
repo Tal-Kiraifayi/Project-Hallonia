@@ -1003,8 +1003,8 @@ final class DeathAndReturnChecks {
 
         @Override
         public String claim() {
-            return "Their owner having left while they were dead in their return, the demo companion is beside the owner and"
-                    + " alive when the owner joins again, not at the owner's respawn point";
+            return "Their owner having left while they were dead in their return, the demo companion is beside the"
+                    + " owner and alive when the owner joins again, not at the owner's respawn point";
         }
 
         @Override
@@ -1038,11 +1038,12 @@ final class DeathAndReturnChecks {
                     return verdict("");
                 }
                 Location home = arena.at(ScriptedCompanionCheck.OWNER_DX + 2, 0, 0.0F);
-                Location beside = DemoChecks.DemoWithStandInPlayer.besideAnOwnerFacingPlusX(player.asPlayer().getLocation());
+                Location beside =
+                        DemoChecks.DemoWithStandInPlayer.besideAnOwnerFacingPlusX(player.asPlayer().getLocation());
                 double fromBeside = FollowSteering.horizontalDistance(companion.body().getLocation(), beside);
                 double fromHome = FollowSteering.horizontalDistance(companion.body().getLocation(), home);
-                expect(fromBeside < 0.01 && fromHome > 10.0, Checks.fmt("on joining again they appeared %.2f blocks from the"
-                        + " place beside their owner and %.2f from their home", fromBeside, fromHome));
+                expect(fromBeside < 0.01 && fromHome > 10.0, Checks.fmt("on joining again they appeared %.2f blocks"
+                        + " from the place beside their owner and %.2f from their home", fromBeside, fromHome));
                 expectAlive("on joining again");
             }
             if (tick < VERDICT_AT) {
@@ -1050,8 +1051,8 @@ final class DeathAndReturnChecks {
             }
             expectAlive("20 ticks after joining again");
             demo.removeAll();
-            return verdict("beside their owner, not at the owner's respawn point, and alive on joining again, and alive 20 ticks"
-                    + " later");
+            return verdict("beside their owner, not at the owner's respawn point, and alive on joining again, and alive"
+                    + " 20 ticks later");
         }
 
         private void expectAlive(String when) {

@@ -41,7 +41,8 @@ public record CompanionSettings(int keptPlaceMinutes) {
             log.accept(LINE + "missing; using " + DEFAULTS.keptPlaceMinutes);
             return DEFAULTS;
         }
-        boolean whole = given instanceof Integer || given instanceof Long || given instanceof Short || given instanceof Byte;
+        boolean whole = given instanceof Integer || given instanceof Long || given instanceof Short
+                || given instanceof Byte;
         if (whole && ((Number) given).longValue() >= 0 && ((Number) given).longValue() <= MOST_MINUTES) {
             return new CompanionSettings(((Number) given).intValue());
         }
@@ -52,7 +53,8 @@ public record CompanionSettings(int keptPlaceMinutes) {
     /** A value as the line shows it: a whole number or true or false as it is, anything else by what it is. */
     private static String shown(Object given) {
         if (given instanceof Number number) {
-            return given instanceof Double || given instanceof Float ? "a number with a fraction" : String.valueOf(number);
+            return given instanceof Double || given instanceof Float ? "a number with a fraction"
+                    : String.valueOf(number);
         }
         if (given instanceof Boolean yesOrNo) {
             return String.valueOf(yesOrNo);
