@@ -1,5 +1,7 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.CompanionSettings;
+import java.time.InstantSource;
 import java.util.Optional;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -67,12 +69,14 @@ public final class SpikePlugin extends JavaPlugin {
 
     private void startDemo() {
         startAiLoop();
-        demo = new DemoMode(this, aiLoop.companions());
+        CompanionSettings settings = CompanionSettingsFile.read(getConfig(), getLogger()::warning);
+        demo = new DemoMode(this, aiLoop.companions(), settings, InstantSource.system());
         demo.start();
         getCommand("companion").setExecutor(demo.command());
         Bukkit.getPluginManager().registerEvents(new ShieldRule(demo::noteBlocked), this);
         Bukkit.getScheduler().runTaskTimer(this, demo::tick, 1L, 1L);
-        getLogger().info("SPIKE|demo|ready: join and a companion appears where it last stood, or at your bed or the world's spawn");
+        getLogger().info("SPIKE|demo|ready: join and a companion appears beside you, or where they stood when you left if that"
+                + " is within 16 blocks and you left less than " + settings.keptPlaceMinutes() + " minutes ago");
         Bukkit.getWorlds().forEach(world ->
                 getLogger().info("SPIKE|demo|difficulty|" + world.getName() + "|" + world.getDifficulty()));
     }

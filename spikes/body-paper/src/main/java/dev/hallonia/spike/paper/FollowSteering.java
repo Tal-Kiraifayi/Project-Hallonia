@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.HorizontalDistance;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
@@ -272,7 +273,8 @@ final class FollowSteering {
         return (float) -Math.toDegrees(Math.atan2(rise, Math.max(horizontalDistance(from, to), 0.001)));
     }
 
+    /** Straight across, height not asked: the core's one measure, which the work area and the join rule use too. */
     static double horizontalDistance(Location a, Location b) {
-        return Math.hypot(a.getX() - b.getX(), a.getZ() - b.getZ());
+        return HorizontalDistance.between(a.getX(), a.getZ(), b.getX(), b.getZ());
     }
 }

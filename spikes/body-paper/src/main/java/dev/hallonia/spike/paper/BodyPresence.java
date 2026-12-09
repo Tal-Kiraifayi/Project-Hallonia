@@ -84,8 +84,8 @@ final class BodyPresence {
 
     /**
      * Where its body stands now, or where it stood when its chunk was unloaded, even if its own tick has not yet seen
-     * it go; null while it is dead or has not appeared. Its owner's leaving keeps this, so that it appears here when
-     * they join again.
+     * it go; null while it is dead or has not appeared. Their owner's leaving keeps this, for the join rule to weigh
+     * when the owner joins again (the Epic 0 design, decision 38).
      */
     Location lastPlace() {
         return switch (presence()) {
@@ -159,11 +159,13 @@ final class BodyPresence {
     }
 
     /**
-     * At its owner's word: brought beside them at once, if there is ground there to stand on. The one way, with
+     * At its owner's word: brought beside them at once, if there is ground there to stand on. In play the one way, with
      * {@code /companion fresh}, that it is put beside them (owner, 2026-12-05, asked which arrivals may still place it
-     * beside them: "Only on /companion come"). With no body, its last one unloaded with a chunk far off, a body is made
-     * beside them; a body gone with its chunk that its own tick has not yet seen is taken for gone first, as its tick
-     * would, and never for dead. A body there is moved by {@code moveBody}, true if it was moved. True if it was
+     * beside them: "Only on /companion come"); a join may put the companion beside them too, by the Epic 0 design's
+     * decision 38 (owner, 2026-12-08, of that ruling: "I didn't want them constantly moving to in front of me no matter
+     * what was happening during the early tests"). With no body, its last one unloaded with a chunk far off, a body is
+     * made beside them; a body gone with its chunk that its own tick has not yet seen is taken for gone first, as its
+     * tick would, and never for dead. A body there is moved by {@code moveBody}, true if it was moved. True if it was
      * brought; false, and nothing done, with no ground there, or while it is dead, in its return: then its owner is
      * told that it is dead and when it comes back, or what holds it ({@link Respawn#comeLine}). It counts as dead when
      * its return is underway, or, in the tick it is killed, before its first tick dead, when its body is still in the

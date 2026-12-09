@@ -1,20 +1,29 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.JoinRule;
+import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.bukkit.Location;
 
 /**
  * Putting a companion's body somewhere, or waiting until it can be: the place comes from {@link StandingPlace}.
- * Where it is aimed depends on why it is being put (owner, 2026-12-05, asked which arrivals may still place it
- * beside them: "Only on /companion come"):
+ * Where the companion is aimed depends on why they are being put. In play they are put beside their owner only by
+ * {@code /companion come} (owner, 2026-12-05, asked which arrivals may still place it beside them: "Only on /companion
+ * come"); that ruling is about play, and joining is the Epic 0 design's decision 38 (owner, 2026-12-08: "companions tbh
+ * should be at this minion level and cohort level just appearing at login if you are using the mod, within 1 chunk";
+ * of the earlier ruling, "I didn't want them constantly moving to in front of me no matter what was happening during
+ * the early tests"):
  * <ul>
- *   <li>Beside its owner: {@code /companion come}, at once ({@link #placeNow}), and {@code /companion fresh}, an
- *       operator's test command, which makes it as new.</li>
- *   <li>Joining: where its body last stood when its owner left, or the nearest standing place to it; with none,
- *       at its owner's respawn point or the world's spawn ({@link Home}).</li>
- *   <li>Coming back after dying: at its owner's respawn point or the world's spawn.</li>
+ *   <li>Beside their owner: {@code /companion come}, at once ({@link #placeNow}), and {@code /companion fresh}, an
+ *       operator's test command, which makes them as new.</li>
+ *   <li>Joining: where the core's rule of decision 38 says ({@link JoinRule}), each place it names in its order: where
+ *       their body stood when their owner left, or the nearest standing place to it, only when that is within 16
+ *       blocks of their owner and the owner was away for less than the expiry; beside their owner; the nearest
+ *       standing place within 16 blocks of them.</li>
+ *   <li>Coming back after dying: at their owner's respawn point or the world's spawn ({@link Home}).</li>
  *   <li>Its body unloaded with its chunk: where it stood, once that chunk is loaded again. Nothing is said: it
  *       has not gone anywhere.</li>
  * </ul>
@@ -55,18 +64,29 @@ final class Arrival {
         aim(this::besideOwner);
     }
 
-    /** The next body goes where it stood when its owner left, or near it; with none, home. Joining. */
-    void aimAtLastPlace(Location lastPlace) {
-        if (lastPlace == null) {
-            aimHome();
-            return;
+    /**
+     * Joining: the next body goes to the first of the places the join rule names, in its order, with ground to stand on
+     * ({@link JoinRule.Aim#tries}); {@code keptPlace} is where their body stood when their owner left, if the rule
+     * names it. With none, the companion waits, tries again every second, and their owner is told once, with the line
+     * for no ground beside them.
+     */
+    void aimOnJoining(List<JoinRule.Place> tries, Optional<Location> keptPlace) {
+        aim(() -> new Attempt(firstOf(tries, keptPlace), waitingLine(name),
+                "waiting: no ground beside their owner or within 16 blocks of them"));
+    }
+
+    private Location firstOf(List<JoinRule.Place> tries, Optional<Location> keptPlace) {
+        for (JoinRule.Place place : tries) {
+            Location found = switch (place) {
+                case KEPT_PLACE -> keptPlace.map(StandingPlace::nearest).orElse(null);
+                case BESIDE_THE_OWNER -> StandingPlace.besideOwner(owner);
+                case WITHIN_A_CHUNK_OF_THE_OWNER -> StandingPlace.withinAChunkOf(owner.location());
+            };
+            if (found != null) {
+                return found;
+            }
         }
-        aim(() -> {
-            Location there = StandingPlace.nearest(lastPlace);
-            Home home = Home.of(owner);
-            return new Attempt(there != null ? there : StandingPlace.nearest(home.at()), waitingAt(name, home.called()),
-                    "waiting: no ground where it stood or at " + home.called());
-        });
+        return null;
     }
 
     /** The next body goes to its owner's respawn point, or the world's spawn. Coming back after dying. */

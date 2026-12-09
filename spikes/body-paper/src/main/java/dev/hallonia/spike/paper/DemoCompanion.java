@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.CompanionEvents;
 import dev.hallonia.spike.core.Hunger;
+import dev.hallonia.spike.core.JoinRule;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.loop.Effect;
 import dev.hallonia.spike.core.loop.Escalation;
@@ -27,8 +28,9 @@ import org.bukkit.potion.PotionEffectType;
  * as events, which the demo writes to the server log, so a fight can be checked without a screenshot.
  * It knows its owner only as an {@link Owner}, so the headless checks can run it with a stand-in.
  *
- * <p>Its body is put only on ground it can stand on ({@link Arrival}). Until there is some beside its owner,
- * a new companion has no body at all, and commands to it are answered with the wait.
+ * <p>Their body is put only on ground they can stand on ({@link Arrival}). Until there is some where they are aimed,
+ * beside their owner or, on joining, within 16 blocks of them, a new companion has no body at all, and commands to them
+ * are answered with the wait.
  */
 final class DemoCompanion implements CompanionVoice {
     /** The name they were given when they were made, which every line that names them carries. */
@@ -70,12 +72,15 @@ final class DemoCompanion implements CompanionVoice {
     }
 
     /**
-     * A companion for an owner who has just joined: it appears where its body last stood when they left, or with
-     * no such place (the first join since the server started) at their respawn point or the world's spawn. It
-     * is a new companion, with its starting kit; only the place is remembered.
+     * A companion for an owner who has just joined: they appear at the first of {@code tries} with ground to stand on,
+     * the places the join rule names (the Epic 0 design, decision 38: within 1 chunk of their owner;
+     * {@link dev.hallonia.spike.core.JoinRule}); {@code keptPlace} is where their body stood when their owner left, if
+     * that is kept. They are a new companion, with their starting kit; only the place is remembered.
      */
-    static DemoCompanion joining(String name, Owner owner, Consumer<String> events, Location lastPlace) {
-        return new DemoCompanion(name, owner, events, arrival -> arrival.aimAtLastPlace(lastPlace), CompanionEvents.TABLE);
+    static DemoCompanion joining(String name, Owner owner, Consumer<String> events, List<JoinRule.Place> tries,
+                                 Optional<Location> keptPlace) {
+        return new DemoCompanion(name, owner, events, arrival -> arrival.aimOnJoining(tries, keptPlace),
+                CompanionEvents.TABLE);
     }
 
     private DemoCompanion(String name, Owner owner, Consumer<String> events, Consumer<Arrival> firstPlace,
@@ -102,8 +107,8 @@ final class DemoCompanion implements CompanionVoice {
 
     /**
      * Where its body stands now, or where it stood when its chunk was unloaded, even if its own tick has not yet seen
-     * it go; null while it is dead or has not appeared. Its owner's leaving keeps this, so that it appears here when
-     * they join again.
+     * it go; null while it is dead or has not appeared. Their owner's leaving keeps this, for the join rule to weigh
+     * when the owner joins again (the Epic 0 design, decision 38).
      */
     Location lastPlace() {
         return presence.lastPlace();
