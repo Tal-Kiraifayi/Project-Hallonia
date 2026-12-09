@@ -1,0 +1,9 @@
+runs 10000000, seed 1: first charge median tick 61
+  no charge by tick 50: 5437039 of 10000000 (0.544)
+  no charge by tick 100: 2454686 of 10000000 (0.245)
+  no charge by tick 150: 1220722 of 10000000 (0.122)
+  no charge by tick 200: 596656 of 10000000 (0.0597)
+  no charge by tick 250: 289585 of 10000000 (0.0290)
+  no charge by tick 300: 142600 of 10000000 (0.0143)
+  no charge by tick 350: 69755 of 10000000 (0.00698)
+  no charge by tick 400: 34164 of 10000000 (0.00342)
