@@ -141,6 +141,19 @@ classDiagram
         +order() Order
         +followOrHold(Mannequin, FollowSteering, NoWayNotice) void
     }
+    class CompanionVoice {
+        <<interface>>
+        +name() String
+        +tellOwner(String) void
+    }
+    class BodyChanges {
+        <<interface>>
+        +bodyMade(Mannequin, FollowSteering) Worker
+        +leavingWithItsArea(Location, FollowSteering, Mannequin) void
+        +lettingGo(Mannequin) void
+    }
+    note for BodyChanges "BodyPresence.BodyChanges, nested in BodyPresence. DemoCompanion realises it through its private inner class BodyChangesHere"
+    note for CompanionVoice "who speaks, and how their owner is told: given to the refusals in CompanionOrders and to EscalationRoute in place of a name beside a way to tell"
     class Presence {
         <<enumeration>>
         NOT_ARRIVED
@@ -187,6 +200,9 @@ classDiagram
     DemoCompanion *-- BodyPresence
     DemoCompanion *-- Appearance
     DemoCompanion *-- Stance
+    CompanionVoice <|.. DemoCompanion
+    BodyChanges <|.. DemoCompanion
+    BodyPresence --> BodyChanges
     BodyPresence ..> Presence
     BodyPresence ..> CompanionBody
     BodyPresence --> Appearance
@@ -238,10 +254,10 @@ classDiagram
         +pause(Worker) void
     }
     class Workload {
-        +schedule(Errand, Worker) boolean
-        +obey(String, Worker) boolean
-        +work(Worker) void
-        +resume(Worker) void
+        +schedule(Errand) boolean
+        +obey(String) boolean
+        +work() void
+        +resume() void
         +drop() void
     }
     class CurrentErrand {
@@ -298,9 +314,10 @@ classDiagram
     Workload --> Owner
     Workload --> Errand
     Workload ..> Triage
-    Workload ..> TriageLines
+    Workload *-- TriageLines
     Workload ..> WaitingJob
     Workload ..> Worker
+    note for Workload "reads the current Worker once as each call begins, through a Supplier that BodyPresence gives (its worker method)"
     CurrentErrand ..> Triage
     WaitingJob --> Errand
     WaitingJob ..> Owner
