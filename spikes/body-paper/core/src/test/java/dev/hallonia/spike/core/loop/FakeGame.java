@@ -90,6 +90,14 @@ final class FakeGame implements LoopGame {
         return text;
     }
 
+    /** What row 14 asked of an owner with no AI to ask, in the order asked. */
+    final List<Escalation.Asked.TheOwner> askedOwner = new CopyOnWriteArrayList<>();
+
+    @Override
+    public void askOwner(String companionKey, Escalation.Asked.TheOwner asked) {
+        askedOwner.add(asked);
+    }
+
     @Override
     public List<String> candidates() {
         return List.copyOf(candidates);

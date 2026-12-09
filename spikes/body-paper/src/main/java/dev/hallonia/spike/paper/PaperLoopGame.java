@@ -72,22 +72,27 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
 
     /**
      * Whether an AI drives the companion is the loop's to say ({@link Loop#drives}): attached, and this the one the calls
-     * act on; until "gone" is built (S0.2.4) an AI that attached once counts as attached. A companion the loop does not
-     * know is routed as with no AI.
+     * act on; an AI that has gone (S0.2.4) does not. A companion the loop does not know is routed as with no AI. The
+     * event for the AI is queued only if the AI still drives the companion as it is queued
+     * ({@link Loop#raiseIfDriven}).
      */
     @Override
     public void escalated(DemoCompanion companion, CompanionEvents.Decision decision, Escalation.Raised raised) {
         Optional<String> key = keyOf(companion);
         EscalationRoute.route(companion, decision, raised, key.isPresent() && loop.drives(key.get()),
-                event -> loop.raise(key.orElseThrow(), event));
+                event -> loop.raiseIfDriven(key.orElseThrow(), event));
     }
 
     /**
-     * Once a second, on the main server thread: E-06 row 13's question, asked of the core with the game's time. When the
-     * interval has run out, the companion the calls act on is told time has passed, and their events table decides.
+     * Once a second, on the main server thread, with the game's time: first whether the AI has gone (contract, section
+     * 4), which the core carries out, the owner's line among it; then E-06 row 13's question. When the interval has run
+     * out, the companion the calls act on is told time has passed, and their events table decides. An AI gone in this
+     * second is asked about no timer, as it is no longer attached.
      */
     void askWhetherTimeHasPassed() {
-        loop.nudgeDue(now()).map(companions::get).ifPresent(known -> known.companion().workload().timePassed());
+        Instant now = now();
+        loop.askWhetherGone(now);
+        loop.nudgeDue(now).map(companions::get).ifPresent(known -> known.companion().workload().timePassed());
     }
 
     private Optional<String> keyOf(DemoCompanion companion) {
@@ -113,6 +118,17 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
         String text = line.text(companion.name());
         companion.tellOwner(text);
         return text;
+    }
+
+    /**
+     * Row 14's no-AI path, as the escalation route carries it out for a companion with no AI ({@link EscalationRoute}).
+     */
+    @Override
+    public void askOwner(String companionKey, Escalation.Asked.TheOwner asked) {
+        DemoCompanion companion = known(companionKey).companion();
+        EscalationRoute.carryOut(companion, asked, event -> {
+            throw new IllegalStateException("the owner was asked, not the AI");
+        });
     }
 
     /** The loop asks only of a candidate it has just found here, on the main server thread, which alone changes the map. */

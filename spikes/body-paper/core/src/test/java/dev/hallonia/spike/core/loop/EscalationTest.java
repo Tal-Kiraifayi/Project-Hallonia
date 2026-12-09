@@ -131,11 +131,13 @@ class EscalationTest {
 
     /**
      * With an AI driving the companion, an order word the owner typed that the table cannot weigh goes to the AI as
-     * no-row-matches, named by its event, a new order; the owner is told nothing (E-06's escalation target).
+     * no-row-matches, named by its event, a new order; the owner is told nothing (E-06's escalation target). The event
+     * keeps what row 14 would ask with no AI, the owner with today's line, for the AI going before it is delivered
+     * (contract N7).
      */
     @Test
     void row14WithAnAiDrivingTheCompanionATypedOrderTheTableCannotWeighGoesToTheAi() {
-        assertEquals(new Asked.TheAi(new EventDetail.NoRowMatches("new_order")),
+        assertEquals(new Asked.TheAi(new EventDetail.NoRowMatches("new_order", new Asked.TheOwner("craft"))),
                 Escalation.whoIsAsked(Decision.NO_ROW, new Raised.TypedOrder("craft"), true));
     }
 

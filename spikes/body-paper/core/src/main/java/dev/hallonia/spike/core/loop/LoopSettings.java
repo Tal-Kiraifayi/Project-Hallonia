@@ -63,4 +63,9 @@ public record LoopSettings(boolean enabled, int port, int waitSeconds, int nudge
     public Duration nudgeInterval() {
         return Duration.ofMinutes(nudgeMinutes);
     }
+
+    /** Contract N3: how long an attached AI may go with no wait call open or arriving before it counts as gone. */
+    public Duration goneAfter() {
+        return Duration.ofSeconds(goneAfterSeconds);
+    }
 }

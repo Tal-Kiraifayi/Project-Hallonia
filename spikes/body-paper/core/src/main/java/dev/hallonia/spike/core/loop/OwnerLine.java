@@ -18,6 +18,17 @@ public enum OwnerLine {
         public String text(String companionName) {
             return companionName + " heard you and carries on as before.";
         }
+    },
+    /**
+     * Open point f2, once for each change from attached to gone (contract W2). The words are the owner's line of
+     * 2026-12-06, "It keeps its last order.", in the form the owner chose on 2026-12-08 for every line about a
+     * companion: the name at the first mention, they after ("They/them (Recommended)").
+     */
+    AI_GONE {
+        @Override
+        public String text(String companionName) {
+            return companionName + "'s AI has gone. They keep their last order.";
+        }
     };
 
     public abstract String text(String companionName);

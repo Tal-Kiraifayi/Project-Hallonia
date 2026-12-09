@@ -13,11 +13,12 @@ import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
 
 /**
- * The AI loop's core: the companions it knows, their versions and queues, whether an AI is attached, the tools of
- * S0.2.1 and S0.2.2, and E-06 row 13's interval (S0.2.3), read by the game's clock ({@link LoopGame#now}). The game calls the notices on its main server thread; the listener calls the tools on threads of
- * its own, which never touch the game (loop contract, section 6, "Threads"): what a tool needs of the game is handed to
- * the main server thread. One lock guards everything here; a wait call blocks on it with the wait timer as its limit,
- * and lets it go while the main server thread works for it.
+ * The AI loop's core: the companions it knows, their versions and queues, whether an AI is attached or gone, the four
+ * tools, E-06 row 13's interval (S0.2.3) and the gone-after time (S0.2.4), both read by the game's clock
+ * ({@link LoopGame#now}). The game calls the notices on its main server thread; the listener calls the tools on threads
+ * of its own, which never touch the game (loop contract, section 6, "Threads"): what a tool needs of the game is handed
+ * to the main server thread. One lock guards everything here; a wait call blocks on it with the wait timer as its
+ * limit, and lets it go while the main server thread works for it.
  */
 public final class Loop {
     private final LoopGame game;
@@ -26,6 +27,7 @@ public final class Loop {
     private final HandOff handOff;
     private final Duration handOffLimit;
     private final Duration nudgeInterval;
+    private final Duration goneAfter;
     private final ReentrantLock lock = new ReentrantLock();
     private final Condition changed = lock.newCondition();
     private final Map<String, TrackedCompanion> companions = new HashMap<>();
@@ -39,23 +41,35 @@ public final class Loop {
      * AI attaches. One interval, for the companion the calls act on (the Epic 0 design, S0.2.3).
      */
     private Instant nudgeFrom;
+    /** When the last {@code wait_for_event} call arrived; "gone" by the clock counts from it (contract, section 4). */
+    private Instant lastWaitArrived;
+    /** Changes to gone not yet carried out on the main server thread ({@link #askWhetherGone}). */
+    private final List<Going> toCarryOut = new ArrayList<>();
 
     /** With the nudge interval at its default (open point e). */
     public Loop(LoopGame game, int queueLength, Duration waitLimit, Duration handOffLimit) {
         this(game, queueLength, waitLimit, handOffLimit, LoopSettings.DEFAULTS.nudgeInterval());
     }
 
+    /** With the gone-after time at its default (contract N3). */
     public Loop(LoopGame game, int queueLength, Duration waitLimit, Duration handOffLimit, Duration nudgeInterval) {
+        this(game, queueLength, waitLimit, handOffLimit, nudgeInterval, LoopSettings.DEFAULTS.goneAfter());
+    }
+
+    public Loop(LoopGame game, int queueLength, Duration waitLimit, Duration handOffLimit, Duration nudgeInterval,
+                Duration goneAfter) {
         this.game = game;
         this.queueLength = queueLength;
         this.waitLimit = waitLimit;
         this.handOff = new HandOff(game, handOffLimit);
         this.handOffLimit = handOffLimit;
         this.nudgeInterval = nudgeInterval;
+        this.goneAfter = goneAfter;
     }
 
     public static Loop of(LoopGame game, LoopSettings settings) {
-        return new Loop(game, settings.queueLength(), settings.waitLimit(), HandOff.LIMIT, settings.nudgeInterval());
+        return new Loop(game, settings.queueLength(), settings.waitLimit(), HandOff.LIMIT, settings.nudgeInterval(),
+                settings.goneAfter());
     }
 
     // ---- what the game tells the loop, on the main server thread ----
@@ -92,6 +106,10 @@ public final class Loop {
      * main server thread. Empty if the loop knows no such companion.
      */
     public Optional<QueueChange> raise(String key, EventDetail detail) {
+        return raise(key, detail, false);
+    }
+
+    private Optional<QueueChange> raise(String key, EventDetail detail, boolean onlyIfDriven) {
         TrackedCompanion companion = tracked(key);
         if (companion == null) {
             return Optional.empty();
@@ -99,7 +117,7 @@ public final class Loop {
         Optional<Snapshot> snapshot = game.snapshot(key);
         lock.lock();
         try {
-            if (companions.get(key) != companion || snapshot.isEmpty()) {
+            if (companions.get(key) != companion || snapshot.isEmpty() || (onlyIfDriven && !drives(key))) {
                 return Optional.empty();
             }
             Instant now = game.now();
@@ -150,6 +168,7 @@ public final class Loop {
         try {
             long ticket = ++latestWait;
             openWaits++;
+            lastWaitArrived = game.now();
             if (!attached) {
                 attached = true;
                 nudgeFrom = game.now();
@@ -163,6 +182,108 @@ public final class Loop {
         } finally {
             lock.unlock();
         }
+    }
+
+    /**
+     * {@code stop} (contract, section 1): marks an attached AI gone at once (section 4), and answers {@code stopped}.
+     * The companion stays and keeps their last order (N10). Called when no AI is attached, gone or never attached,
+     * it answers the same and nothing else happens. A wait call open meanwhile is left alone: it answers as its timer
+     * says, and does not attach the AI again. What going away tells the owner is told on the main server thread, at the
+     * next {@link #askWhetherGone}.
+     */
+    public Map<String, Object> stop() {
+        lock.lock();
+        try {
+            if (attached) {
+                goAway(WentAway.Why.STOP);
+            }
+        } finally {
+            lock.unlock();
+        }
+        return Answers.stopped();
+    }
+
+    /**
+     * Section 4's "gone", asked once a second on the main server thread with the game's time, as row 13's question is.
+     * An attached AI is gone by the clock when no wait call is open and none has arrived for
+     * {@code ai-loop.gone-after-seconds} (N3), at that limit and not before. Then every change to gone since the last
+     * ask, by either cause, is carried out ({@link #carryOut}).
+     *
+     * @param now the time to judge by, the game's ({@link LoopGame#now})
+     * @return each change carried out, with what the decision log needs (S0.2.5)
+     */
+    public List<WentAway> askWhetherGone(Instant now) {
+        List<Going> due;
+        lock.lock();
+        try {
+            if (attached && openWaits == 0 && !now.isBefore(lastWaitArrived.plus(goneAfter))) {
+                goAway(WentAway.Why.NO_CALL);
+            }
+            due = List.copyOf(toCarryOut);
+            toCarryOut.clear();
+        } finally {
+            lock.unlock();
+        }
+        due.forEach(this::carryOut);
+        return due.stream().map(Going::wentAway).toList();
+    }
+
+    /**
+     * As {@link #raise}, for an event that is the AI's to answer (a row the table escalates, or the owner's request):
+     * made only if an AI drives the companion when the event is queued, judged under the same lock that queues it. So
+     * an AI that goes meanwhile, by {@code stop} on the listener's thread, leaves nothing queued for the next one to
+     * attach (N7: "the first event the AI gets is a new one").
+     */
+    public Optional<QueueChange> raiseIfDriven(String key, EventDetail detail) {
+        return raise(key, detail, true);
+    }
+
+    /**
+     * The change from attached to gone, with the lock held: N7 empties every queue, each {@code no_row_matches} taken
+     * aside for row 14's no-AI path and every other event dropped; what is to be told waits for the main server thread.
+     * The companion the AI drove is the one candidate now ({@link #drives}); with none or more than one, it drove none.
+     */
+    private void goAway(WentAway.Why why) {
+        attached = false;
+        List<TrackedCompanion> found = candidates();
+        Optional<String> driven = found.size() == 1 ? Optional.of(found.getFirst().key()) : Optional.empty();
+        List<QueuedEvent> dropped = new ArrayList<>();
+        List<Kept> kept = new ArrayList<>();
+        for (TrackedCompanion companion : companions.values()) {
+            for (QueuedEvent event : companion.queue().clear()) {
+                if (event.detail() instanceof EventDetail.NoRowMatches noRow) {
+                    kept.add(new Kept(companion, noRow));
+                } else {
+                    dropped.add(event);
+                }
+            }
+        }
+        toCarryOut.add(new Going(new WentAway(why, driven, dropped), kept));
+    }
+
+    /**
+     * On the main server thread: the owner's line of open point f2 (W2), once for this change, to the owner of the
+     * companion the AI drove, if that owner is still online (a companion is known only while its owner is); then each
+     * kept {@code no_row_matches} goes where row 14 sends it with no AI attached (N7), unless its companion has ended,
+     * which ends what it asked about (section 6).
+     */
+    private void carryOut(Going going) {
+        going.wentAway().companion().filter(key -> tracked(key) != null)
+                .ifPresent(key -> game.tellOwner(key, OwnerLine.AI_GONE));
+        for (Kept kept : going.kept()) {
+            if (tracked(kept.companion().key()) == kept.companion()
+                    && kept.event().withNoAi() instanceof Escalation.Asked.TheOwner owner) {
+                game.askOwner(kept.companion().key(), owner);
+            }
+        }
+    }
+
+    /** One change to gone, waiting for the main server thread. */
+    private record Going(WentAway wentAway, List<Kept> kept) {
+    }
+
+    /** A {@code no_row_matches} that was queued for this companion when the AI went. */
+    private record Kept(TrackedCompanion companion, EventDetail.NoRowMatches event) {
     }
 
     /** {@code get_status}: the one candidate's snapshot now. Takes nothing off the queue. */
@@ -215,15 +336,15 @@ public final class Loop {
         if (answer != AskRule.Answer.RAISED) {
             return answer;
         }
-        return raise(key, new EventDetail.Request(PersonText.byOwner(words.orElseThrow())))
+        return raiseIfDriven(key, new EventDetail.Request(PersonText.byOwner(words.orElseThrow())))
                 .map(queued -> AskRule.Answer.RAISED)
                 .orElse(AskRule.Answer.NOT_RAISED);
     }
 
     /**
-     * Contract, section 4: attached from the first {@code wait_for_event} call the endpoint receives. It belongs to no
-     * companion, so a fresh companion or its owner joining again keeps it. Until "gone" is built (S0.2.4), nothing ends it
-     * while the server runs.
+     * Contract, section 4: attached from the first {@code wait_for_event} call the endpoint receives, and again from
+     * the first that arrives after "gone". It belongs to no companion, so a fresh companion or its owner joining again
+     * keeps it. "Gone" ends it: {@link #stop}, or the clock ({@link #askWhetherGone}).
      */
     public boolean isAttached() {
         lock.lock();
@@ -275,7 +396,7 @@ public final class Loop {
         return candidates().stream().map(TrackedCompanion::key).toList().equals(List.of(key));
     }
 
-    /** True while a {@code wait_for_event} call is open. Section 4's "gone" (S0.2.4) asks this too. */
+    /** True while a {@code wait_for_event} call is open. Section 4's "gone" by the clock never comes while one is. */
     public boolean hasOpenWait() {
         lock.lock();
         try {

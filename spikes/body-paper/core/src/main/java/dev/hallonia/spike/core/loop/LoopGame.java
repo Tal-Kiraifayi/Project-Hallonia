@@ -46,6 +46,13 @@ public interface LoopGame {
     /** Tells this companion's owner a line that is not an order's own, and returns it as told. Main server thread only. */
     String tellOwner(String companionKey, OwnerLine line);
 
+    /**
+     * Tells this companion's owner what row 14 asks of them when no AI is attached: the line an order the triage table
+     * cannot weigh has always had (open point f2). Here for a {@code no_row_matches} still queued when the AI went away
+     * (contract N7). Main server thread only.
+     */
+    void askOwner(String companionKey, Escalation.Asked.TheOwner asked);
+
     /** Hands work to the main server thread (G-08); the future holds its result. */
     <T> Future<T> onMainThread(Callable<T> work);
 
