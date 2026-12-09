@@ -94,11 +94,16 @@ final class AiLoop {
 
     /**
      * After the listener has opened, so never with the loop off or its port taken (the Epic 0 design, S0.2.3, criterion
-     * 6); if the task cannot be started, the listener is closed again and nothing runs.
+     * 6); if the task cannot be started, the listener is closed again and nothing runs. The one task asks its two
+     * questions in their order: whether the AI has gone, then row 13's.
      */
     private static BukkitTask startClock(JavaPlugin plugin, PaperLoopGame game, LoopListener listener) {
+        Runnable everySecond = () -> {
+            game.askWhetherTheAiHasGone();
+            game.askWhetherTimeHasPassed();
+        };
         try {
-            return plugin.getServer().getScheduler().runTaskTimer(plugin, game::askWhetherTimeHasPassed,
+            return plugin.getServer().getScheduler().runTaskTimer(plugin, everySecond,
                     GameTime.TICKS_PER_SECOND, GameTime.TICKS_PER_SECOND);
         } catch (RuntimeException cannotSchedule) {
             listener.close();

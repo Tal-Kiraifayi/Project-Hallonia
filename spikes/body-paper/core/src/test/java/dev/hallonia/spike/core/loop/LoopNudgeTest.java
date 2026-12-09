@@ -213,8 +213,8 @@ class LoopNudgeTest {
         Loop small = new Loop(game, 1, Duration.ofMillis(1), Duration.ofMillis(100), FIVE_MINUTES);
         game.candidates.add(KEY);
         small.companionMade(KEY);
-        small.raise(KEY, new EventDetail.NoRowMatches("owner_far"));
-        small.raise(KEY, new EventDetail.NoRowMatches("made_for_the_test"));
+        small.raise(KEY, new EventDetail.NoRowMatches("owner_far", new Escalation.Asked.Nobody()));
+        small.raise(KEY, new EventDetail.NoRowMatches("made_for_the_test", new Escalation.Asked.Nobody()));
         assertEquals("owner_far", eventIn(small.waitForEvent()).get("what"));
         Map<String, Object> event = eventIn(small.waitForEvent());
         assertEquals("no_row_matches", event.get("kind"));

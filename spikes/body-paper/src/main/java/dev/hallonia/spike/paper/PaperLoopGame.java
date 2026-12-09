@@ -84,15 +84,21 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
     }
 
     /**
-     * Once a second, on the main server thread, with the game's time: first whether the AI has gone (contract, section
-     * 4), which the core carries out, the owner's line among it; then E-06 row 13's question. When the interval has run
-     * out, the companion the calls act on is told time has passed, and their events table decides. An AI gone in this
-     * second is asked about no timer, as it is no longer attached.
+     * Once a second, on the main server thread, before {@link #askWhetherTimeHasPassed}: whether the AI has gone
+     * (contract, section 4), asked of the core with the game's time. The core carries out each change to gone, the
+     * owner's line among it. An AI gone in this second is then asked about no timer, as it is no longer attached.
+     */
+    void askWhetherTheAiHasGone() {
+        loop.askWhetherGone(now());
+    }
+
+    /**
+     * Once a second, on the main server thread: E-06 row 13's question, asked of the core with the game's time. When
+     * the interval has run out, the companion the calls act on is told time has passed, and their events table
+     * decides.
      */
     void askWhetherTimeHasPassed() {
-        Instant now = now();
-        loop.askWhetherGone(now);
-        loop.nudgeDue(now).map(companions::get).ifPresent(known -> known.companion().workload().timePassed());
+        loop.nudgeDue(now()).map(companions::get).ifPresent(known -> known.companion().workload().timePassed());
     }
 
     private Optional<String> keyOf(DemoCompanion companion) {
@@ -120,15 +126,10 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
         return text;
     }
 
-    /**
-     * Row 14's no-AI path, as the escalation route carries it out for a companion with no AI ({@link EscalationRoute}).
-     */
+    /** Row 14's no-AI path, through the one place it asks the owner ({@link EscalationRoute#askOwner}). */
     @Override
     public void askOwner(String companionKey, Escalation.Asked.TheOwner asked) {
-        DemoCompanion companion = known(companionKey).companion();
-        EscalationRoute.carryOut(companion, asked, event -> {
-            throw new IllegalStateException("the owner was asked, not the AI");
-        });
+        EscalationRoute.askOwner(known(companionKey).companion(), asked);
     }
 
     /** The loop asks only of a candidate it has just found here, on the main server thread, which alone changes the map. */

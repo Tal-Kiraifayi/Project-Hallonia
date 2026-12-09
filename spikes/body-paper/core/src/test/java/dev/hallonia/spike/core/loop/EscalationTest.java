@@ -70,7 +70,7 @@ class EscalationTest {
         Asked expected = switch (answer) {
             case ESCALATE_GOAL_FINISHED -> new Asked.TheAi(COUNT_REACHED);
             case ESCALATE_TIMER -> new Asked.TheAi(new EventDetail.Timer());
-            case NO_ROW -> new Asked.TheAi(new EventDetail.NoRowMatches("errand_ended"));
+            case NO_ROW -> new Asked.TheAi(new EventDetail.NoRowMatches("errand_ended", new Escalation.Asked.Nobody()));
             default -> NOBODY;
         };
         assertEquals(expected, Escalation.whoIsAsked(answer, ENDED, true));
@@ -109,7 +109,7 @@ class EscalationTest {
     @Test
     void row14AnEventMadeForTheTestThatNoRowMatchesGoesToTheAi() {
         Decision tables = CompanionEvents.decide(null, new State(JobInHand.NONE, true, false, Waiting.NOTHING));
-        assertEquals(new Asked.TheAi(new EventDetail.NoRowMatches("made_for_the_test")),
+        assertEquals(new Asked.TheAi(new EventDetail.NoRowMatches("made_for_the_test", new Escalation.Asked.Nobody())),
                 Escalation.whoIsAsked(tables, new Raised.Named("made_for_the_test"), true));
     }
 

@@ -102,36 +102,78 @@ public final class Loop {
     }
 
     /**
-     * Makes an event for this companion, with its version and a snapshot taken now, and puts it on its queue. Call on the
-     * main server thread. Empty if the loop knows no such companion.
+     * For the unit tests and the headless checks only, which put events on the queue directly: makes an event for this
+     * companion, with its version and a snapshot taken now, and puts it on its queue, whether or not an AI drives the
+     * companion. Public because the checks are in the plugin's package. The game raises with {@link #raiseIfDriven}.
+     * Call on the main server thread. Empty if the loop knows no such companion, or no snapshot could be taken.
      */
     public Optional<QueueChange> raise(String key, EventDetail detail) {
-        return raise(key, detail, false);
+        Optional<Taken> taken = taken(key);
+        lock.lock();
+        try {
+            return taken.flatMap(made -> queue(made, detail));
+        } finally {
+            lock.unlock();
+        }
     }
 
-    private Optional<QueueChange> raise(String key, EventDetail detail, boolean onlyIfDriven) {
+    /**
+     * For an event that is the AI's to answer (a row the table escalates, or the owner's request): made only if an AI
+     * drives the companion when the event is queued, judged under the same lock that queues it. So an AI that goes
+     * meanwhile, by {@code stop} on the listener's thread, leaves nothing queued for the next one to attach (N7: "the
+     * first event the AI gets is a new one"). A {@code no_row_matches} not queued for that reason goes where row 14
+     * sends it with no AI, since row 14 is escalated, never dropped (contract, section 6). Call on the main server
+     * thread.
+     */
+    public Optional<QueueChange> raiseIfDriven(String key, EventDetail detail) {
+        Optional<Taken> taken = taken(key);
+        boolean driven;
+        Optional<QueueChange> queued;
+        lock.lock();
+        try {
+            driven = drives(key);
+            queued = driven ? taken.flatMap(made -> queue(made, detail)) : Optional.empty();
+        } finally {
+            lock.unlock();
+        }
+        if (!driven && tracked(key) != null && detail instanceof EventDetail.NoRowMatches noRow
+                && noRow.withNoAi() instanceof Escalation.Asked.TheOwner owner) {
+            game.askOwner(key, owner);
+        }
+        return queued;
+    }
+
+    /** A companion the loop knows and a snapshot of them taken now, outside the lock; empty if either is missing. */
+    private Optional<Taken> taken(String key) {
         TrackedCompanion companion = tracked(key);
         if (companion == null) {
             return Optional.empty();
         }
-        Optional<Snapshot> snapshot = game.snapshot(key);
-        lock.lock();
-        try {
-            if (companions.get(key) != companion || snapshot.isEmpty() || (onlyIfDriven && !drives(key))) {
-                return Optional.empty();
-            }
-            Instant now = game.now();
-            QueuedEvent event = new QueuedEvent(companion.nextEventId(), detail, now, companion.version(), snapshot.get());
-            QueueChange change = companion.queue().offer(event);
-            if (detail.kind() == EventKind.TIMER) {
-                // Made, whether queued or merged into a queued one: the interval starts again (the Epic 0 design, S0.2.3).
-                nudgeFrom = now;
-            }
-            changed.signalAll();
-            return Optional.of(change);
-        } finally {
-            lock.unlock();
+        return game.snapshot(key).map(snapshot -> new Taken(companion, snapshot));
+    }
+
+    /**
+     * With the lock held: the event made with the companion's version and the snapshot, and offered to their queue;
+     * empty if the companion ended or was made fresh since the snapshot was taken.
+     */
+    private Optional<QueueChange> queue(Taken taken, EventDetail detail) {
+        TrackedCompanion companion = taken.companion();
+        if (companions.get(companion.key()) != companion) {
+            return Optional.empty();
         }
+        Instant now = game.now();
+        QueuedEvent event =
+                new QueuedEvent(companion.nextEventId(), detail, now, companion.version(), taken.snapshot());
+        QueueChange change = companion.queue().offer(event);
+        if (detail.kind() == EventKind.TIMER) {
+            // Made, whether queued or merged into a queued one: the interval starts again (the Epic 0 design, S0.2.3).
+            nudgeFrom = now;
+        }
+        changed.signalAll();
+        return Optional.of(change);
+    }
+
+    private record Taken(TrackedCompanion companion, Snapshot snapshot) {
     }
 
     /** An order from the AI was applied and raised the version (S0.2.2 calls this). Returns the events it dropped. */
@@ -168,10 +210,11 @@ public final class Loop {
         try {
             long ticket = ++latestWait;
             openWaits++;
-            lastWaitArrived = game.now();
+            Instant arrived = game.now();
+            lastWaitArrived = arrived;
             if (!attached) {
                 attached = true;
-                nudgeFrom = game.now();
+                nudgeFrom = arrived;
             }
             changed.signalAll();
             try {
@@ -226,16 +269,6 @@ public final class Loop {
         }
         due.forEach(this::carryOut);
         return due.stream().map(Going::wentAway).toList();
-    }
-
-    /**
-     * As {@link #raise}, for an event that is the AI's to answer (a row the table escalates, or the owner's request):
-     * made only if an AI drives the companion when the event is queued, judged under the same lock that queues it. So
-     * an AI that goes meanwhile, by {@code stop} on the listener's thread, leaves nothing queued for the next one to
-     * attach (N7: "the first event the AI gets is a new one").
-     */
-    public Optional<QueueChange> raiseIfDriven(String key, EventDetail detail) {
-        return raise(key, detail, true);
     }
 
     /**
