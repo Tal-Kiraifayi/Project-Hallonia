@@ -92,7 +92,7 @@ final class DemoCompanion {
         this.presence = new BodyPresence(name, this.owner, hunger, this::say, appearance, new BodyChangesHere());
         this.noWay = new NoWayNotice(name, this.owner, this::say);
         this.stance = new Stance(this.owner);
-        this.work = new Workload(name, this.owner, this::say, this::escalated, table);
+        this.work = new Workload(name, this.owner, this::say, this::escalated, table, presence::worker);
         this.fullPack = new FullPackNotice(name, this.owner, InstantSource.system());
         pack.giveIronKit();
         pack.giveRations();
@@ -155,7 +155,7 @@ final class DemoCompanion {
      * ({@link CompanionOrders} says who is told what).
      */
     Optional<List<Effect>> order(Stance.Order newOrder) {
-        Optional<List<Effect>> obeyed = work.obey(newOrder.word(), presence.worker());
+        Optional<List<Effect>> obeyed = work.obey(newOrder.word());
         if (obeyed.isPresent()) {
             stance.obeyed(newOrder);
         }
@@ -167,7 +167,7 @@ final class DemoCompanion {
      * it did not take the errand on; its owner has been told why.
      */
     boolean start(Errand newErrand) {
-        Optional<WorkOutcome> weighed = weigh(newErrand);
+        Optional<WorkOutcome> weighed = work.schedule(newErrand);
         if (weighed.isEmpty()) {
             // The fallback for an order the tables cannot weigh: this entry point hands it on as E-06 row 14, since the
             // triage table's answer is not an events-table decision. The route says who is asked, the owner or an AI.
@@ -189,32 +189,13 @@ final class DemoCompanion {
         loop.escalated(this, decision, raised);
     }
 
-    /** E-06 row 13's interval has run out: the table is asked about the time passed ({@link Workload#timePassed}). */
-    void timePassed() {
-        work.timePassed();
-    }
-
     /**
-     * As {@link #start}, with what came of it in the loop contract's words (section 3): started, started after the unit
-     * in hand, or refused with the backlog full, and what it did to the work in hand. Empty if the triage table did not
-     * weigh it; its owner is told nothing here ({@link CompanionOrders} says who is told what).
+     * Everything they have been asked to do and have not done ({@link Workload}): what callers that only read or tell
+     * their work reach directly. An order or an errand comes through {@link #order} or {@link #start}, which add their own
+     * step.
      */
-    Optional<WorkOutcome> weigh(Errand newErrand) {
-        return work.schedule(newErrand, presence.worker());
-    }
-
-    boolean isOnErrand() {
-        return work.hasErrand();
-    }
-
-    /** The errand in hand, if any; the loop's snapshot reads it. */
-    Optional<Errand> errandInHand() {
-        return work.inHand();
-    }
-
-    /** The errands set aside on its backlog, oldest first; the loop's snapshot reads them. */
-    List<WaitingJob> waitingJobList() {
-        return work.waiting();
+    Workload workload() {
+        return work;
     }
 
     /** The mob it is fighting now, or null; the loop's snapshot reads it. */
@@ -227,21 +208,6 @@ final class DemoCompanion {
         return presence.waitsUnloaded();
     }
 
-    /** How many errands wait on its backlog. */
-    int waitingJobs() {
-        return work.waitingJobs();
-    }
-
-    /** {@code /companion backlog}. */
-    void tellBacklog() {
-        work.tellBacklog();
-    }
-
-    /** {@code /companion resume}, with what came of it in the loop contract's words (section 3). */
-    WorkOutcome resume() {
-        return work.resume(presence.worker());
-    }
-
     /** A chat line for its owner that no part of it says on its own: an order's line, or the loop's. */
     void tellOwner(String line) {
         owner.tell(line);
@@ -250,11 +216,6 @@ final class DemoCompanion {
     /** Runs the work, and gives the lines its owner was told meanwhile, in the order sent. */
     <T> RecordingOwner.Recorded<T> recordingWhatTheOwnerIsTold(Supplier<T> work) {
         return owner.recording(work);
-    }
-
-    /** {@code /companion drop}. True if at least one waiting job was forgotten. */
-    boolean dropBacklog() {
-        return work.drop();
     }
 
     void skin(ResolvableProfile newSkin) {
@@ -295,7 +256,7 @@ final class DemoCompanion {
 
     /** The companion is gone: its owner left, it was made fresh, or the plugin stopped. Its work goes with it. */
     void remove() {
-        work.forgetAll(presence.worker());
+        work.forgetAll();
         presence.remove(sleep::wake);
     }
 
@@ -331,7 +292,7 @@ final class DemoCompanion {
         Mob attacker = stance.ownerWithinLeash(body) ? fight.nearestAttacker(body) : null;
         fight.noteOpponent(attacker, body);
         if (attacker != null) {
-            work.pause(presence.worker());
+            work.pause();
             meal.interrupt(body);
             sleep.wake(body);
             fight.engage(body, steering, attacker, stance.isFollowing());
@@ -361,22 +322,22 @@ final class DemoCompanion {
         Block ownerBed = owner.location().getBlock();
         if (stance.isFollowing() && owner.isSleeping() && stance.ownerWithinLeash(body)
                 && Tag.BEDS.isTagged(ownerBed.getType())) {
-            work.pause(presence.worker());
+            work.pause();
             sleep.tick(body, steering, ownerBed);
             return;
         }
         sleep.wake(body);
         if (!work.hasErrand()) {
-            work.idle(presence.worker());
+            work.idle();
         }
         if (!work.hasErrand()) {
             stance.followOrHold(body, steering, noWay);
         } else if (meal.isEating()) {
             // An errand waits while the companion eats: its hands are full.
-            work.pause(presence.worker());
+            work.pause();
             steering.stop();
         } else {
-            work.work(presence.worker());
+            work.work();
         }
         meal.tick(body);
     }
@@ -414,14 +375,14 @@ final class DemoCompanion {
                 steering.whyOutOfReach(owner.location()).ifPresent(why -> noWay.leftBehind(stood, why));
             }
             meal.interrupt(body);
-            work.pause(presence.worker());
+            work.pause();
         }
 
         @Override
         public void lettingGo(Mannequin body) {
             sleep.wake(body);
             meal.interrupt(body);
-            work.forgetAll(presence.worker());
+            work.forgetAll();
         }
     }
 }

@@ -188,9 +188,9 @@ final class CompanionCommand implements TabExecutor {
             }
             case "pack" -> player.openInventory(companion.pack().getInventory());
             case "trade" -> requests.open(player, companion);
-            case "backlog" -> companion.tellBacklog();
+            case "backlog" -> companion.workload().tellBacklog();
             case "drop" -> {
-                return companion.dropBacklog();
+                return companion.workload().drop();
             }
             case "mob" -> {
                 // It switches the world off peaceful, for everyone on the server, so it takes an operator.

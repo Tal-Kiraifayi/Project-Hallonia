@@ -22,7 +22,7 @@ import java.util.function.Consumer;
  * <p>The order of what happens here is the contract's last three checks, then the word: its arguments
  * ({@code refused_bad_argument}), then whether the companion's body is away with an unloaded area
  * ({@code refused_unloaded}), then whether the companion has arrived ({@code refused_not_arrived}), then
- * {@link DemoCompanion#order}, {@link DemoCompanion#weigh} or {@link DemoCompanion#resume}, which weigh it against the
+ * {@link DemoCompanion#order}, {@link Workload#schedule} or {@link Workload#resume}, which weigh it against the
  * work in hand by the triage table. "Away" is asked before "not arrived", which is then only for a companion that has
  * not yet had a body, and the tick in which the body has gone but the companion's own tick has not yet seen it counts as
  * away (the Epic 0 design, decision 37; the loop contract, section 3, the row {@code refused_unloaded}; the owner,
@@ -138,7 +138,7 @@ final class CompanionOrders {
             case FOLLOW -> obeyed(companion.order(Stance.Order.FOLLOW));
             case HOLD -> obeyed(companion.order(Stance.Order.HOLD));
             case GATHER -> gather(companion, order.get());
-            case RESUME -> Optional.of(companion.resume());
+            case RESUME -> Optional.of(companion.workload().resume());
             case NO_CHANGE -> Optional.of(WorkOutcome.of(Outcome.NO_CHANGE));
         };
         return done.map(weighed -> new OrderResult(weighed.outcome(), weighed.effects(), List.of()))
@@ -156,7 +156,7 @@ final class CompanionOrders {
      */
     private static Optional<WorkOutcome> gather(DemoCompanion companion, Order order) {
         Errand errand = order.kind() == Order.Kind.WOOD ? new GatherWood(order.count()) : new HarvestCrops(order.count());
-        Optional<WorkOutcome> weighed = companion.weigh(errand);
+        Optional<WorkOutcome> weighed = companion.workload().schedule(errand);
         if (weighed.isPresent() && weighed.get().carriedOut()) {
             companion.tellOwner(willGatherLine(companion.name(), order));
         }

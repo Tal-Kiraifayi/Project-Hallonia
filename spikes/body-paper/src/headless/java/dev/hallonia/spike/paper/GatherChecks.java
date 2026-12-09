@@ -2308,12 +2308,12 @@ final class GatherChecks {
             if (setAsideAfter < 0 && said.contains("errand shelved: gather wood")) {
                 setAsideAfter = waited;
                 footWhenSetAside = foot.getType();
-                waitingWhenSetAside = companion.waitingJobs();
+                waitingWhenSetAside = companion.workload().waitingJobs();
             }
             if (waited == LEAVE_AFTER + BACK_AFTER) {
                 owner.moveTo(arena.at(OWNER_DX, 0, Arena.FACING_PLUS_X));
                 give(Material.OAK_SAPLING, 1);
-                companion.resume();
+                companion.workload().resume();
             }
         }
 
@@ -2982,7 +2982,7 @@ final class GatherChecks {
                 order(tick);
                 return null;
             }
-            if (companion.isOnErrand()) {
+            if (companion.workload().hasErrand()) {
                 return null;
             }
             heardPerErrand.add(List.copyOf(player.heard().subList(heardBefore, player.heard().size())));

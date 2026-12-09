@@ -507,8 +507,8 @@ final class AiOrderChecks {
             if (!own.loop().loop().hasOpenWait()) {
                 return tick - KILL_AT > 40 ? end(Outcome.fail("the AI's wait call was not open 40 ticks after the kill")) : null;
             }
-            expect(!companion.isOnErrand() && companion.waitingJobs() == 0, "after its first dead tick it still had an errand ("
-                    + companion.isOnErrand() + ") or " + companion.waitingJobs() + " waiting jobs");
+            expect(!companion.workload().hasErrand() && companion.workload().waitingJobs() == 0, "after its first dead tick it still had an errand ("
+                    + companion.workload().hasErrand() + ") or " + companion.workload().waitingJobs() + " waiting jobs");
             scene.type("ask", "hold", "on");
             int port = own.port();
             // Async: were the wait call already answered, a plain thenApply would send give_order from this, the main
@@ -542,7 +542,7 @@ final class AiOrderChecks {
             scene.type("follow");
             expect(companion.order() == Stance.Order.FOLLOW, "a typed follow while dead left the order " + companion.order());
             scene.type("gather", "wood");
-            expect(companion.isOnErrand(), "a typed gather while dead started no errand");
+            expect(companion.workload().hasErrand(), "a typed gather while dead started no errand");
             List<String> lines = scene.heardSince(heard);
             expectEqual(List.of(WILL_GATHER_8_LOGS), lines, "while dead the owner heard");
             expect(companion.body() == deadBody && deadBody.isDead(), "the orders were not all typed while it was dead");
@@ -782,8 +782,8 @@ final class AiOrderChecks {
 
         private static String state(TypedScene scene) {
             DemoCompanion companion = scene.companion();
-            return companion.order() + ", in hand " + companion.errandInHand().map(Errand::name).orElse("nothing") + ", waiting "
-                    + companion.waitingJobList().stream().map(job -> job.errand().name()).toList();
+            return companion.order() + ", in hand " + companion.workload().inHand().map(Errand::name).orElse("nothing") + ", waiting "
+                    + companion.workload().waiting().stream().map(job -> job.errand().name()).toList();
         }
     }
 
@@ -864,11 +864,11 @@ final class AiOrderChecks {
                     companion.start(new LoopChecks.Chores("chores " + i));
                 }
             });
-            expectEqual(8, onMain(companion::waitingJobs), "waiting jobs before the full-backlog steps");
+            expectEqual(8, onMain(companion.workload()::waitingJobs), "waiting jobs before the full-backlog steps");
             step("gather", "refused_backlog_full", List.of(), List.of(BACKLOG_FULL), "kind", "wood");
             step("follow", "done", List.of("job_stopped"), null);
             onMain(() -> {
-                companion.dropBacklog();
+                companion.workload().drop();
                 companion.start(new HalfDone(arena.at(0, 0, 0.0F)));
             });
             step("gather", "starts_after_unit", List.of(), List.of(
@@ -881,7 +881,7 @@ final class AiOrderChecks {
                     companion.start(new LoopChecks.Chores("more chores " + i));
                 }
             });
-            expectEqual(7, onMain(companion::waitingJobs), "waiting jobs, with one errand waiting for the unit");
+            expectEqual(7, onMain(companion.workload()::waitingJobs), "waiting jobs, with one errand waiting for the unit");
             step("hold", "done", List.of("job_set_aside", "waiting_errand_dropped"), null);
             outOfRange(companion);
         }
@@ -889,7 +889,7 @@ final class AiOrderChecks {
         /** One job set aside where the body stands, then the owner walks 20 blocks off, and the body is put beside them. */
         private void outOfRange(DemoCompanion companion) throws Exception {
             onMain(() -> {
-                companion.dropBacklog();
+                companion.workload().drop();
                 companion.order(Stance.Order.FOLLOW);
                 companion.start(new LoopChecks.Chores("far chores"));
                 companion.order(Stance.Order.FOLLOW);
@@ -975,7 +975,7 @@ final class AiOrderChecks {
             expectEqual(answer(outcome, List.of(), List.of(), version), answer, word + " " + List.of(arguments));
             expectEqual(List.of(), heardSince(owner, from), "lines for " + word);
             expectEqual(Stance.Order.FOLLOW, onMain(() -> owner.companion().order()), "order after " + word);
-            expect(!onMain(() -> owner.companion().isOnErrand()), "an errand in hand after " + word);
+            expect(!onMain(() -> owner.companion().workload().hasErrand()), "an errand in hand after " + word);
             seen.add(word + " " + List.of(arguments) + ": " + answer.get("outcome"));
         }
     }
@@ -1416,7 +1416,7 @@ final class AiOrderChecks {
             expectEqual(1, queued(), "requests queued before the screen's order");
             boolean chosen = onMain(this::chooseACraftOnTheScreen);
             expect(chosen, "the screen took no line: no craft from the pack alone was on it");
-            expect(onMain(() -> owner.companion().isOnErrand()), "the screen's craft was not taken on");
+            expect(onMain(() -> owner.companion().workload().hasErrand()), "the screen's craft was not taken on");
             expectEqual(0, queued(), "requests queued after the screen's order");
             Map<String, Object> afterScreen = askedWhileWaiting(owner, "fetch", "wood");
             expectEqual(1L, afterScreen.get("version"), "the version after the screen's order");

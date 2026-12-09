@@ -126,7 +126,7 @@ final class GameAsksChecks {
         }
 
         void untilTheErrandHasEnded(DemoCompanion companion) throws Exception {
-            untilOnATick(() -> !companion.isOnErrand(), "the errand's end");
+            untilOnATick(() -> !companion.workload().hasErrand(), "the errand's end");
         }
 
         /**
@@ -329,7 +329,7 @@ final class GameAsksChecks {
                 owner.player.moveTo(arena.at(ScriptedCompanionCheck.OWNER_DX + 20, 0, Arena.FACING_PLUS_X));
                 owner.companion().body().teleport(arena.at(ScriptedCompanionCheck.OWNER_DX + 19, 0, Arena.FACING_PLUS_X));
             });
-            expectEqual(1, onMain(() -> owner.companion().waitingJobs()), "jobs waiting");
+            expectEqual(1, onMain(() -> owner.companion().workload().waitingJobs()), "jobs waiting");
             int heard = heardCount(owner);
             onMain(() -> owner.type("gather", "crops", "2"));
             DemoCompanion companion = onMain(owner::companion);
@@ -552,7 +552,7 @@ final class GameAsksChecks {
 
     /**
      * E-06 row 13 end to end on the game side: the once-a-second question the loop's clock task asks
-     * ({@link PaperLoopGame#askWhetherTimeHasPassed}) reaches the companion ({@link DemoCompanion#timePassed}), whose
+     * ({@link PaperLoopGame#askWhetherTimeHasPassed}) reaches the companion ({@link Workload#timePassed}), whose
      * workload asks its table ({@link Workload#timePassed}); the route gives an AI driving the companion a
      * {@code timer}, and the open wait call returns it. A loop built from settings cannot have an interval under a
      * minute ({@code nudge-minutes} is 1 to 60), so this check builds its own loop with the core's constructor and an

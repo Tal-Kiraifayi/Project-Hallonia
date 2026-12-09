@@ -87,7 +87,7 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
      * interval has run out, the companion the calls act on is told time has passed, and their events table decides.
      */
     void askWhetherTimeHasPassed() {
-        loop.nudgeDue(now()).map(companions::get).ifPresent(known -> known.companion().timePassed());
+        loop.nudgeDue(now()).map(companions::get).ifPresent(known -> known.companion().workload().timePassed());
     }
 
     private Optional<String> keyOf(DemoCompanion companion) {
