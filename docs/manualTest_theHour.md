@@ -214,6 +214,9 @@ Both outputs are kept. The script reads the files in the order of their names, a
 | Dropped by an order the owner typed, but that order came after the 120 seconds were out | A break, at the request's time plus 120 seconds. A later drop does not undo it |
 | Never delivered; delivered and not answered (an `event_sent` with no `order_received`: the risk of contract section 8); dropped as it arrived at a full queue (`why` `queue_full`); answered late | A break, at the request's time plus 120 seconds |
 | Dropped because the AI went or the companion ended (`why` `ai_gone` or `companion_ended`; contract, N7), within the request's 120 seconds | Not counted as an unanswered request. The `gone`, or the end, is itself the break |
+| A `server_busy` line for its event: `tool` `give_order` with its `event_id` and `word`, or `tool` `wait_for_event` with its `event_id` (contract, section 5) | An answer the contract allows, and not an order received: nothing was applied, and the event's one order is not used up, so the AI may send the same order for that event again; after a `wait_for_event` one, the next wait call tries again (contract, section 6, "Threads"). It neither stops nor starts again the request's 120 seconds, which run from the request's time: an `order_received` within them answers the request, as for any other; with none, the request is a break at its time plus 120 seconds, and the `server_busy` line is named among its causes (HR-02) |
+
+**What the measures' script does with a `server_busy` line.** It reads it as every line: it checks its fields for its `tool` (a tool other than `give_order`, `wait_for_event` and `get_status` stops it, status 2), its tier, 0, and its time. It counts nothing from it: a `server_busy` line is not a decision, not a break and not among the lines by tier, and the script does not print it. A request is answered, for the script, only by an `order_received` for its `event_id`. So the `server_busy` lines of the hour are counted by hand (below).
 
 **What fails the hour.** Any break: an unanswered request, a `gone` line, or a restart of the loop. A restart is read from both records together (contract, section 10):
 
@@ -234,6 +237,7 @@ A restart in either record fails the hour. `/companion fresh` or the owner leavi
 | The longest gap between two requests | The largest difference between the `t` of one such line and the next |
 | Requests dropped by an order the owner typed | `event_dropped` lines whose `why` is `typed_order` |
 | Each break's time into the hour | The break's time, as the script prints it, minus the first request's `t` |
+| `server_busy` lines | Lines whose `line` is `server_busy`, with a `t` from the first request's `t` to 62 minutes after it, each with its `tool` and, where it has one, its `event_id`. Each such answer writes one, so a slow server shows in them (contract, section 6, "Threads") |
 
 **The measures the script prints** (contract, section 10; design, S0.2.5 criterion 2). Each is recorded for the run, from the cut copy:
 
