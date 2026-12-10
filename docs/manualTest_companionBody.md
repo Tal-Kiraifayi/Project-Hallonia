@@ -42,6 +42,8 @@ Then the owner's word of 2026-12-08, companions are "they", not "it": every line
 
 Then a fix with a server check and unit tests, none seen by a person: the operator right the demo gives for a visit is taken back at the next start after a hard stop (SES-11, new). Played once on `a80df95` on 2026-12-09, by a tester, and passed.
 
+Then a case for what a second player sees (APP-05, new), with no change to the code.
+
 | Result | Cases |
 |---|---|
 | Pass | 33 |
@@ -49,9 +51,9 @@ Then a fix with a server check and unit tests, none seen by a person: the operat
 | Fail, open | 0 |
 | Fixed, needs retest | 6 |
 | Known gap | 1 |
-| Not run | 47 |
+| Not run | 48 |
 | Retired | 5 |
-| **Total** | **101** |
+| **Total** | **102** |
 
 ## How to keep this file
 
@@ -72,6 +74,7 @@ Result words:
 | Fixed, needs retest | Failed, the code has changed since, nobody has seen it work yet |
 | Known gap | Cannot work yet for a known reason outside this code |
 | Not run | Nobody has tried it |
+| Not run, owner QA | Nobody has tried it, and it is for the owner to judge by playing. It counts as Not run, never as passed |
 
 ## Setup
 
@@ -119,6 +122,7 @@ Screenshots show the tester's player name, so they stay on the tester's machine 
 | APP-02 | Changing skin | `/companion skin own`, `skin alex`, `skin <a player name>` | The skin changes each time | B-02 | Not run | | |
 | APP-03 | Name plate | Look above its head | "Ranger", with no "NPC" line under it | B-08 | Pass | b2de009 | |
 | APP-04 | Low light | Look at it at dusk and at night | Lit like any player, no black or glowing parts | B-06 | Pass | b2de009 | |
+| APP-05 | Seen by a second player | Set-up: a test server as the demo, on a copy of a played world. The owner is on, with the Ranger that came by joining, in daylight, on open ground. By the pack, the owner puts a pickaxe in Ranger's main hand and a torch in the off hand (as PCK-11) and a helmet of another kind on the helmet slot (as PCK-05), so that this Ranger can be told from any other. A second player joins with an unmodded Minecraft client of the server's version and types `/companion hold`, so that their own Ranger stays out of the way. The second player then looks at the owner's Ranger and says aloud what they see; the owner writes it down. 1. Ranger stands beside the owner: their skin, whole and aligned, and the name above their head. 2. What they hold in each hand, and what they wear. 3. The owner walks about 20 blocks, then sprints about 20: how Ranger moves, legs and arms included. 4. The owner types `/companion hold` and walks on: whether Ranger stays. The owner says whether they saw the same | The second player sees the owner's Ranger, what they hold and wear, and their movement, as the owner does | B-06 | Not run, owner QA | | New. Not judged, but do not be surprised: the second player gets a companion of their own, also called Ranger, with the same skin and the same starting kit. While the server listens on this machine only (`server-ip` a loopback address), both players are operators for their visit, and a second client must run where it can reach that address; on a server that listens more widely nobody is made one, so `/give` and `/time` do not work. With two players on, an AI is refused unless a setting names the owner, so this case is not played during an hour with the AI. Write in this note how the second client reached the server |
 
 ### Movement
 
