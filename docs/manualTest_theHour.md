@@ -61,7 +61,7 @@ If it is not there, the hour is not started.
 claude --plugin-dir "<path to ai/claude-code>" --permission-mode manual
 ```
 
-The last option starts this one session in the mode that asks before any tool your settings do not already allow. It changes nothing in your settings.
+The last option starts this one session in the mode that asks before any tool your settings do not already allow. It changes nothing in your settings. You may choose a cheaper model.
 
 If the app asks whether to trust the folder, that is your own choice, as for any folder. If you do not trust it, the hour is not started. Write down that it asked. From here on, if the app asks to approve anything, write the time and what it names (step 7 of "The owner's steps").
 
@@ -140,7 +140,7 @@ Each step says what to do and what should be seen.
 
 1. **First, the allow rule, by the owner's own hand.** In the owner's own Claude Code settings (`~/.claude/settings.json`, under `permissions.allow`) this rule is present, exactly as the package's README gives it: `"mcp__plugin_hallonia_hallonia__*"` (contract, section 7, "The allow rule"; the package's README, "Before you start"). The owner puts it there. The package does not write it, the check before the hour asks the owner or reads only whether it is there (check 1), and nothing else writes it for the owner. If it is missing, the hour is not started. *Seen:* the owner says the rule is there, or that read says yes.
 2. **The other sessions (the owner's choice).** Other sessions on the owner's account use the same allowance as the hour. The owner may stop them for the hour; nobody asks the owner to. Write which was chosen: other sessions stopped, or running.
-3. **Start the app,** a new run, not a resumed one, from the repository's root folder, with the path in quotes: `claude --plugin-dir "<path to ai/claude-code>" --permission-mode manual`. Write down the app's version, the permission mode the session runs in, and the model of the main conversation (the owner's choice; the sub-agent's model is the package's pin, `claude-haiku-5-5`). Write what the app shows that the headless trial could not: the workspace trust dialog, if one appears.
+3. **Start the app,** a new run, not a resumed one, from the repository's root folder, with the path in quotes: `claude --plugin-dir "<path to ai/claude-code>" --permission-mode manual`. Write down the app's version, the permission mode the session runs in, and the model of the main conversation (the owner's choice; the sub-agent's model is the package's pin, `claude-haiku-5-5`). In the rehearsal the app's own conversation was already large at its first replies, before any request was made, so the owner may choose a cheaper model for that conversation; the loop keeps the package's pinned model either way. Write what the app shows that the headless trial could not: the workspace trust dialog, if one appears.
 
    *If the app asks whether to trust the folder.* The vendor's page says the app asks this when it is started in a folder not trusted before. The folder is the repository's root. The answer is the owner's own choice, as for any folder they work in; if the owner does not trust it, the hour is not started. Write down that the question came. In the rehearsal it did not come; whether it comes on the day is not known.
 
