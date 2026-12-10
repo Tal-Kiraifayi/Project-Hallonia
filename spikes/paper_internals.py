@@ -13,7 +13,8 @@ What is a place, read here:
   name under one of them anywhere in the code (it uses the class as much as an import does);
 - a name under java.lang.reflect, imported or written out in the code;
 - a call that hands back or works a java.lang.reflect object without naming the package: Class.forName, the Class
-  methods getField(s), getMethod(s), getConstructor(s) and their getDeclared forms, and setAccessible.
+  methods getField(s), getMethod(s), getConstructor(s) and their getDeclared forms, and setAccessible; and a method
+  reference to any of them (Class::forName, Object.class::getDeclaredMethods), which hands back the same.
 Comments, string literals and character literals are not code: a name in them is not counted. Java allows whitespace
 between a name's parts (JLS 25, chapter 3), so "net . minecraft" counts too. Each match is one place, printed as
 file:line: text with the line it starts on; the count is printed last.
@@ -32,9 +33,11 @@ _DOT = r'\s*\.\s*'
 INTERNAL = re.compile(r'(?<![\w.])(?:net' + _DOT + r'minecraft|org' + _DOT + r'bukkit' + _DOT + r'craftbukkit|com' + _DOT
                       + r'mojang)\b')
 REFLECT = re.compile(r'(?<![\w.])java' + _DOT + r'lang' + _DOT + r'reflect\b')
-REFLECTIVE_CALL = re.compile(
-    r'(?:\bClass' + _DOT + r'forName|\.\s*(?:getDeclared(?:Fields?|Methods?|Constructors?)|getFields?|getMethods?'
-    r'|getConstructors?|setAccessible))\s*\(')
+_REFLECTIVE_METHODS = (r'(?:getDeclared(?:Fields?|Methods?|Constructors?)|getFields?|getMethods?|getConstructors?'
+                       r'|setAccessible)')
+REFLECTIVE_CALL = re.compile(r'(?:\bClass' + _DOT + r'forName|\.\s*' + _REFLECTIVE_METHODS + r')\s*\(')
+# A method reference hands back the same objects as the call (Object.class::getDeclaredMethods).
+REFLECTIVE_REFERENCE = re.compile(r'(?:\bClass\s*::\s*forName|::\s*' + _REFLECTIVE_METHODS + r')\b')
 
 
 def code_only(text):
@@ -84,7 +87,7 @@ def places(folders):
             text = path.read_text(encoding='utf-8')
             lines = text.splitlines()
             code = code_only(text)
-            starts = sorted(match.start() for pattern in (INTERNAL, REFLECT, REFLECTIVE_CALL)
+            starts = sorted(match.start() for pattern in (INTERNAL, REFLECT, REFLECTIVE_CALL, REFLECTIVE_REFERENCE)
                             for match in pattern.finditer(code))
             for start in starts:
                 number = code.count('\n', 0, start) + 1
