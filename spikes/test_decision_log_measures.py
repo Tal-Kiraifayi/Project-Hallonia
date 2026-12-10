@@ -321,6 +321,26 @@ class BadLineTest(LogTest):
         self.assertEqual(result.returncode, 2)
         self.assertIn(':1: a event_made line with no words', result.stderr)
 
+    def test_a_goal_finished_with_no_errand_stops_with_file_and_line(self):
+        bad = line('event_made', '10:01:00.000', 1, event_id='1-1', kind='goal_finished', version=0, snapshot=SNAPSHOT,
+                   reason_code='count_reached', reason='done', tally='4')
+        path = self.day('2026-12-08.jsonl', [attached('10:00:00.000'), bad])
+        result = self.run_script(path)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn(f'{path}:2: a event_made line with no errand', result.stderr)
+        self.assertEqual(result.stdout, '')
+
+    def test_a_goal_finished_whose_errand_is_not_text_stops_with_file_and_line(self):
+        for errand in (None, 7):
+            with self.subTest(errand=errand):
+                bad = line('event_made', '10:01:00.000', 1, event_id='1-1', kind='goal_finished', version=0,
+                           snapshot=SNAPSHOT, errand=errand, reason_code='count_reached', reason='done', tally='4')
+                path = self.day('2026-12-08.jsonl', [attached('10:00:00.000'), bad])
+                result = self.run_script(path)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn(f'{path}:2: errand is not text: {errand!r}', result.stderr)
+                self.assertEqual(result.stdout, '')
+
     def test_a_line_kind_the_contract_does_not_list_stops(self):
         result = self.run_script(self.day('2026-12-08.jsonl', [line('made_up', '10:00:00.000', 0)]))
         self.assertEqual(result.returncode, 2)
