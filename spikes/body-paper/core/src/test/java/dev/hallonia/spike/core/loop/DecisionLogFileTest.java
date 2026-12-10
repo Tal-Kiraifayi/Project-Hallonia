@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.MappedByteBuffer;
+import java.nio.channels.ClosedByInterruptException;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.channels.ReadableByteChannel;
@@ -88,6 +89,30 @@ class DecisionLogFileTest {
         assertTrue(warnings.getFirst()
                         .startsWith("SPIKE|ai-loop|decision log|companion_made line not written to 2026-12-08.jsonl"),
                 warnings.getFirst());
+    }
+
+    /**
+     * An interrupt closes an interruptible channel (java.nio.channels.InterruptibleChannel): a line cut short by one is
+     * cut back through a channel that can still be used, and the thread is left interrupted.
+     */
+    @Test
+    void aLineCutShortByAnInterruptIsNotInTheFile_andTheThreadStaysInterrupted() throws IOException {
+        AtomicInteger bytesBeforeFailing = new AtomicInteger(Integer.MAX_VALUE);
+        DecisionLogFile file = new DecisionLogFile(folder(), LINE_TEXT, warnings::add,
+                path -> new InterruptedChannel(realChannel(path), bytesBeforeFailing), Files::list);
+        file.append(line("2026-12-08T10:00:00.000Z"));
+        String before = Files.readString(folder().resolve("2026-12-08.jsonl"), StandardCharsets.UTF_8);
+        bytesBeforeFailing.set(5);
+        file.append(line("2026-12-08T10:00:01.000Z"));
+        boolean interrupted = Thread.interrupted();
+        assertEquals(before, Files.readString(folder().resolve("2026-12-08.jsonl"), StandardCharsets.UTF_8));
+        assertTrue(interrupted, "the thread's interrupt was not kept");
+        assertEquals(1, warnings.size(), warnings.toString());
+        bytesBeforeFailing.set(Integer.MAX_VALUE);
+        file.append(line("2026-12-08T10:00:02.000Z"));
+        file.close();
+        assertEquals(List.of("2026-12-08T10:00:00.000Z companion_made", "2026-12-08T10:00:02.000Z companion_made"),
+                linesOf("2026-12-08.jsonl"));
     }
 
     @Test
@@ -193,8 +218,26 @@ class DecisionLogFileTest {
         return FileChannel.open(path, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
     }
 
+    /**
+     * A file channel that writes only so many bytes of a write and is then interrupted, as a thread interrupted in the
+     * middle of a write is: the channel is closed, the thread's interrupt status set, and
+     * {@link ClosedByInterruptException} thrown (java.nio.channels.InterruptibleChannel).
+     */
+    private static final class InterruptedChannel extends FailingChannel {
+        InterruptedChannel(FileChannel real, AtomicInteger bytesBeforeFailing) {
+            super(real, bytesBeforeFailing);
+        }
+
+        @Override
+        IOException failure(int allowed) throws IOException {
+            close();
+            Thread.currentThread().interrupt();
+            return new ClosedByInterruptException();
+        }
+    }
+
     /** A file channel that writes only so many bytes of a write, then fails, as a disk that fills does. */
-    private static final class FailingChannel extends FileChannel {
+    private static class FailingChannel extends FileChannel {
         private final FileChannel real;
         private final AtomicInteger bytesBeforeFailing;
 
@@ -212,7 +255,12 @@ class DecisionLogFileTest {
             ByteBuffer part = source.slice().limit(allowed);
             real.write(part);
             source.position(source.position() + allowed);
-            throw new IOException("no space left after " + allowed + " bytes");
+            throw failure(allowed);
+        }
+
+        /** What the write fails with once its allowed bytes are written. */
+        IOException failure(int allowed) throws IOException {
+            return new IOException("no space left after " + allowed + " bytes");
         }
 
         @Override
