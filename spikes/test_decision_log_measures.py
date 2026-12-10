@@ -359,6 +359,17 @@ class BadLineTest(LogTest):
                 self.assertIn(f'{path}:2: server_busy for an unknown tool {value!r}', result.stderr)
                 self.assertEqual(result.stdout, '')
 
+    def test_a_companion_that_is_neither_text_nor_null_stops_with_file_and_line(self):
+        # The contract's section 5: companion is the owner's player ID, or null on a line about no single companion.
+        # The script keys its companions by it.
+        for value in ([], {}, 7):
+            with self.subTest(value=value):
+                path = self.day('2026-12-08.jsonl', [attached('10:00:00.000'), made('10:00:01.000', companion=value)])
+                result = self.run_script(path)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn(f'{path}:2: companion is neither text nor null: {value!r}', result.stderr)
+                self.assertEqual(result.stdout, '')
+
     def test_a_line_kind_the_contract_does_not_list_stops(self):
         result = self.run_script(self.day('2026-12-08.jsonl', [line('made_up', '10:00:00.000', 0)]))
         self.assertEqual(result.returncode, 2)
