@@ -156,10 +156,15 @@ final class AiOrderChecks {
     /**
      * One turn of the main server thread: a task that does nothing, handed to it for its next tick and waited for, so
      * whatever tick was running when it was asked for has ended. For the next tick, not at once: a task handed over with
-     * no delay while a task of the scheduler runs is run in that same tick, right after it
-     * ({@code CraftScheduler.mainThreadHeartbeat} of Paper 26.3, read with javap). Waited for at most
+     * no delay can still run in the tick that is running. Waited for at most
      * {@link AiPlayCheck#MAIN_THREAD_LIMIT_SECONDS}, the checks' guard for one task on the main thread; past it the check
      * fails, naming {@code since}, what came before. Only ever from a thread of the check's own.
+     *
+     * @platform.paper scheduler-same-tick: A task handed over with no delay while another task of the scheduler runs is
+     *     run in that same tick, right after it (CraftScheduler#mainThreadHeartbeat takes in new tasks after each one). Read
+     *     with javap on 26.3; no check shows it.
+     * @platform.neoforge scheduler-same-tick: Work handed over goes through the server's own task queue; in which tick it
+     *     runs is not read. Not built.
      */
     private static void oneMainThreadTurn(String since) {
         if (Bukkit.isPrimaryThread()) {

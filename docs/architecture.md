@@ -1469,7 +1469,7 @@ Where the tags are on main (each cell is the number of lines in the file that ca
 | `BlockBreaker`, `BlockChanges`, `Crops`, `Planting`, `Tree`, `Workplaces` | 7, 2, 2, 4, 4, 2 | `tree-search`, `tree-sight` (Tree; NeoForge: Not built), see the tags in each file |
 | `HungerUpkeep`, `Meal`, `PackCrafter`, `PackFuel` | 14, 7, 2, 2 | see the tags in each file |
 | `CompanionPack`, `PlayerOwner`, `RecipeBook`, `RequestMenu`, `RequestScreens`, `Skins`, `SmeltErrand`, `Toolbelt` | 8, 4, 2, 2, 4, 2, 3, 5 | `respawn-point` (in `PlayerOwner`; NeoForge: Not built), see the tags in each file |
-| `SpikePlugin`, `SpikeRun`, `StandInPlayer` (paper headless) | 1, 2, 2 | `per-tick`, `headless-freeze`, `stand-in-player` |
+| `SpikePlugin`, `SpikeRun`, `StandInPlayer` (paper headless) | 1, 4, 2 | `per-tick`, `headless-freeze`, `check-weather`, `stand-in-player` |
 | `SpikeMod`, `Checks` (NeoForge) | 2, 7 | `attack-attribute`, `per-tick` |
 
 Core has no `@platform` tag: it holds no game class, so it has nothing that differs. At 194f121 the script reported 62 topics and 123 notes, none one-sided. On main at bb5fa51 a count of the tagged lines gives 129 in the two spikes, six more, from `StandingPlace`, `PlayerFixtures` and `Tree`; the script was not re-run for this page, so its topic count at bb5fa51 is Not verified. At 1d2a770 the script reports 77 topics and 153 notes, none one-sided; the per-file counts in the table are the tagged lines in each file. The new topics are the way-finding's (`way-round`, `way-terrain`, `stuck-clock`, `stuck-world`, `in-the-air`, `keep-up-reach`, `put-body`) and where a body is put (`standing-near`, `standing-reach`, `world-spawn`, `respawn-point`, `unloaded-body`). Each has a NeoForge note that says Not built.

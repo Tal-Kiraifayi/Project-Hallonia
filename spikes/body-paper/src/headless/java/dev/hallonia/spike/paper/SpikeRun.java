@@ -40,6 +40,10 @@ final class SpikeRun {
     /**
      * Clear weather, and the game's rule that changes it off, for the whole run: so no check meets rain or lightning by
      * chance. It sets the scene, as the difficulty does, and no check reads or needs weather.
+     *
+     * @platform.paper check-weather: World#setGameRule with GameRules.ADVANCE_WEATHER, World#setStorm and
+     *     World#setThundering. Done in every run; no check looks at the weather.
+     * @platform.neoforge check-weather: The NeoForge runner leaves the weather to the game. Not built.
      */
     private static void keepTheWeatherClear(World world) {
         world.setGameRule(GameRules.ADVANCE_WEATHER, false);
