@@ -11,6 +11,7 @@ import sys
 import tempfile
 import unittest
 from dataclasses import replace
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -22,6 +23,7 @@ import tick_time_results as results  # noqa: E402
 JAVA = HERE / "src/headless/java/dev/hallonia/spike/paper"
 SHORT = results.Lengths(empty_warm_up=20, baseline=40, warm_up=40, measured=100, empty_settle=20)
 NO_LIMIT = results.Limit(None, None)
+NOON = datetime(2026, 1, 2, 12, 0, tzinfo=timezone.utc)
 A_SECOND = results.Second(living=200, after_the_companion=0, hurt=0, machine_load=5.0, server_load=2.0,
                           companion_moved=0.0, server_average_ms=3.5, own_work_ms=1.0)
 
@@ -31,10 +33,13 @@ STAND_IN = '''
 import sys
 from pathlib import Path
 kind, planned, file, how = sys.argv[1:]
-print("[00:00:00 INFO]: Done (1.234s)! For help, type \\"help\\"", flush=True)
-if how == "never ends" or how == "is asked to stop":
+if how != "never up":
+    print("[00:00:00 INFO]: Done (1.234s)! For help, type \\"help\\"", flush=True)
+if how in ("never up", "never ends", "is asked to stop"):
     if how == "is asked to stop":
         (Path(file).parent / "stop-asked").touch()
+    if how == "never ends":
+        (Path(file).parent / "server-is-up.txt").touch()
     told = sys.stdin.readline().strip()
     (Path(file).parent / "server-was-told.txt").write_text(told, encoding="utf-8")
     sys.exit()
@@ -157,6 +162,18 @@ class PlanTest(unittest.TestCase):
         self.assertEqual((tick_time.FULL.warm_up, tick_time.FULL.measured, tick_time.FULL.baseline), (3600, 6000, 1200))
         self.assertEqual(tick_time.PLANS["measure"].limit, results.Limit(baseline_ms=0.2, other_load_percent=5.0))
         self.assertEqual((tick_time.REPEATS, tick_time.IDLE_SECONDS), (2, 600))
+
+    def test_a_block_needs_its_planned_length_and_a_minute_for_each_servers_start_and_stop(self):
+        a, b = results.set_of_blocks()[:2]
+        self.assertEqual(results.seconds_needed(a, tick_time.FULL), (3 * 9600 + 5000) / 20 + 3 * 60)
+        self.assertEqual(results.seconds_needed(b, tick_time.FULL), (2 * 9600 + 5000) / 20 + 2 * 60)
+
+    def test_what_is_over_at_the_end_time_fits_and_a_second_more_does_not(self):
+        until = NOON + timedelta(seconds=90)
+        self.assertTrue(results.fits(90, NOON, until))
+        self.assertFalse(results.fits(91, NOON, until))
+        self.assertFalse(results.fits(0, until + timedelta(seconds=1), until))
+        self.assertTrue(results.fits(91, NOON, None))
 
     def test_the_command_gives_the_server_its_world_its_memory_and_the_plugin_its_three_properties(self):
         block = results.Block(1, "B", ("BOXED_WITH", "BOXED_WITHOUT"))
@@ -407,13 +424,15 @@ class WholePlanTest(unittest.TestCase):
         planned = ",".join(f"{phase}:{ticks}" for phase, ticks in results.phases_of(block, kind, lengths))
         return [sys.executable, "-B", str(self.stand_in), kind, planned, str(file), next(self.ways, "as it should")]
 
-    def run_plan(self, *ways, limit=NO_LIMIT, one_block=False, lengths=SHORT):
+    def run_plan(self, *ways, limit=NO_LIMIT, one_block=False, lengths=SHORT, until=None, now=lambda: NOON):
         """Runs the plan with a server for each way, in order, and well-behaved ones after them. What it said."""
         self.started, self.ways = [], iter(ways)
         said = io.StringIO()
         plan = results.Plan("trial", self.BLOCKS, lengths, limit)
-        with mock.patch.object(tick_time, "server_command", self.command), contextlib.redirect_stdout(said):
-            tick_time.run_plan(plan, "java", self.server / "paper.jar", self.folder, one_block)
+        run = tick_time.Run("java", self.server / "paper.jar", self.folder, until)
+        with mock.patch.object(tick_time, "server_command", self.command), contextlib.redirect_stdout(said), \
+                mock.patch.object(tick_time, "now", now):
+            tick_time.run_plan(plan, run, one_block)
         return said.getvalue()
 
     def names(self):
@@ -583,6 +602,75 @@ class WholePlanTest(unittest.TestCase):
         self.assertEqual((self.folder / "server-was-told.txt").read_text(encoding="utf-8"), "stop")
         self.assertIn("block-1-A.set-aside-guard.tsv", self.names())
 
+    def needs(self, number):
+        return timedelta(seconds=results.seconds_needed(self.BLOCKS[number - 1], SHORT))
+
+    def test_blocks_that_fit_before_the_end_time_are_run(self):
+        self.run_plan(until=NOON + self.needs(1))  # Long enough for each of the two by itself, and the clock stands.
+        self.assertEqual(self.started, self.ALL)
+
+    def test_a_block_that_does_not_fit_is_not_started_and_the_missing_ones_are_named(self):
+        with self.assertRaisesRegex(tick_time.NotRun, r"the measurement is NOT done.* Missing: 2 \(B\)\."):
+            self.run_plan(until=NOON + self.needs(1), now=lambda: NOON + timedelta(hours=self.is_done(1)))
+        self.assertEqual((self.started, self.names()), (self.ALL[:2], ["block-1-A.tsv"]))
+
+    def is_done(self, number):
+        path = self.folder / f"block-{number}-{self.BLOCKS[number - 1].letter}.tsv"
+        return path.exists() and results.is_finished(tick_time.text_of(path))
+
+    def test_a_time_already_past_starts_nothing(self):
+        with self.assertRaisesRegex(tick_time.NotRun, r"Missing: 1 \(A\), 2 \(B\)\."):
+            self.run_plan(until=NOON - timedelta(minutes=1))
+        self.assertEqual((self.started, self.names()), ([], []))
+
+    def test_a_block_that_overruns_the_end_time_has_its_server_stopped_and_is_cut_off_and_no_repeat(self):
+        with self.assertRaisesRegex(tick_time.CutOff, "the latest end time came"):
+            self.run_plan("never ends", until=NOON + self.needs(1),
+                          now=lambda: NOON + timedelta(hours=(self.folder / "server-is-up.txt").exists()))
+        self.assertEqual(self.started, self.ALL[:1])
+        self.assertEqual(self.names(), ["block-1-A.cut-off.tsv", "server-is-up.txt", "server-was-told.txt"])
+        self.assertEqual((self.folder / "server-was-told.txt").read_text(encoding="utf-8"), "stop")
+        self.assertEqual(tick_time.set_aside_so_far(self.folder), 0)
+
+    def test_a_server_that_never_comes_up_is_not_waited_for_beyond_the_end_time(self):
+        until = NOON + self.needs(1)
+        with self.assertRaisesRegex(tick_time.CutOff, "did not start its reading"):
+            self.run_plan("never up", until=until, now=lambda: until - timedelta(seconds=1) if self.started else NOON)
+        self.assertEqual(self.names(), ["block-1-A.cut-off.tsv", "server-was-told.txt"])
+
+    def test_no_server_is_started_after_the_end_time_inside_a_block_either(self):
+        path = self.folder / "block-1-A.tsv"
+        with self.assertRaisesRegex(tick_time.CutOff, "the latest end time came"):
+            self.run_plan(until=NOON + self.needs(1), now=lambda: NOON + timedelta(
+                hours=path.exists() and "end\tSEEN_WITH\n" in tick_time.text_of(path)))
+        self.assertEqual((self.started, self.names()), (self.ALL[:1], ["block-1-A.cut-off.tsv"]))
+
+    def test_a_block_whole_at_the_end_time_is_finished(self):
+        path = self.folder / "block-1-A.tsv"
+        self.run_plan(until=NOON + self.needs(1), one_block=True, now=lambda: NOON + timedelta(
+            hours=path.exists() and "end\tSEEN_WITHOUT\n" in tick_time.text_of(path)))
+        self.assertEqual(self.names(), ["block-1-A.tsv"])
+
+    def test_a_first_baseline_within_the_limit_does_not_stop_the_server(self):
+        path = self.folder / "block-1-A.tsv"
+        self.folder.mkdir()
+        planned = results.phases(SHORT, first=True, last=False)
+        ticks = "".join(f"tick\tBASELINE_BEFORE\t{number}\t0.1\n" for number in range(SHORT.baseline))
+        second = "second\tBASELINE_BEFORE\t1\t0\t0\t0\t{}\t0.0\t0.0\t1.0\t1.0\n"
+        for load, stops in ((1.0, False), (50.0, True)):
+            with self.subTest(load=load):
+                path.write_text("server\tSEEN_WITH\ta server\n" + ticks + second.format(load), encoding="utf-8")
+                watch = tick_time.Watch(path, "SEEN_WITH", planned, self.LIMIT, None)
+                self.assertFalse(watch.says_stop(["SPIKE|measure|SEEN_WITH|BASELINE_BEFORE"]))
+                self.assertEqual(watch.says_stop(["SPIKE|measure|SEEN_WITH|WARM_UP"]), stops)
+
+    def test_an_idle_reading_that_was_cut_off_is_not_in_the_table(self):
+        self.folder.mkdir()
+        (self.folder / "idle.tsv").write_text("idle\t2026-01-02\t600 seconds\nload\t12:00:00\t1.0\t0.1\n",
+                                              encoding="utf-8")
+        self.run_plan()
+        self.assertIn("Idle reading: none.", tick_time.text_of(self.folder / "table.md"))
+
     def test_blocks_of_another_plan_are_refused_and_left_as_they_are(self):
         self.run_plan(one_block=True)
         with self.assertRaisesRegex(tick_time.NotRun, "other settings"):
@@ -609,13 +697,14 @@ class IdleTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.folder = Path(tmp.name) / "results"
 
-    def idle(self, *readings, seconds=3):
+    def idle(self, *readings, seconds=3, until=None):
         """An idle reading of so many seconds, with a program that gives these loads. What the script said."""
         program = "".join(f"print({each!r}, flush=True);" for each in readings)
         said = io.StringIO()
         with mock.patch.object(tick_time, "idle_command", lambda *_: [sys.executable, "-c", program]), \
-                mock.patch.object(tick_time, "IDLE_SECONDS", seconds), contextlib.redirect_stdout(said):
-            tick_time.run_idle("java", Path("server/paper.jar"), self.folder)
+                mock.patch.object(tick_time, "IDLE_SECONDS", seconds), contextlib.redirect_stdout(said), \
+                mock.patch.object(tick_time, "now", lambda: NOON):
+            tick_time.run_idle(tick_time.Run("java", Path("server/paper.jar"), self.folder, until))
         return said.getvalue()
 
     def test_it_writes_every_sample_with_its_time_and_the_mean_and_the_highest_without_its_own_load(self):
@@ -636,6 +725,13 @@ class IdleTest(unittest.TestCase):
         for path in self.folder.iterdir():
             self.assertFalse(results.is_finished(tick_time.text_of(path)))
 
+    def test_one_that_would_not_be_over_by_the_end_time_is_not_started(self):
+        with self.assertRaisesRegex(tick_time.NotRun, "the idle reading .* would not be over by"):
+            self.idle("2.0\t0.5", "4.5\t0.0", "3.0\t0.0", until=NOON + timedelta(seconds=62))
+        self.assertFalse(self.folder.exists())
+        self.idle("2.0\t0.5", "4.5\t0.0", "3.0\t0.0", until=NOON + timedelta(seconds=63))
+        self.assertTrue((self.folder / "idle.tsv").exists())
+
     def test_a_second_one_gets_a_name_of_its_own(self):
         for _ in range(2):
             self.idle("1.0\t0.0", seconds=1)
@@ -654,6 +750,30 @@ class MainTest(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "the limit is not set"):
                 tick_time.main(["measure", "java", "paper.jar", str(Path(tmp) / "results")])
             self.assertEqual(list(Path(tmp).iterdir()), [])
+
+    def test_the_end_time_is_read_as_utc(self):
+        args = ["measure", "--until", "2026-01-31T12:00Z", "java"]
+        self.assertEqual(tick_time.take_until(args), datetime(2026, 1, 31, 12, 0, tzinfo=timezone.utc))
+        self.assertEqual(args, ["measure", "java"])
+        self.assertIsNone(tick_time.take_until(args))
+
+    def test_an_end_time_that_cannot_be_read_is_refused_and_nothing_is_started(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for wrong in (["soon"], ["2026-01-31T12:00"], ["2026-01-31 12:00Z"], ["2026-01-31T12:00+01:00"],
+                          ["2026-01-31T27:00Z"], []):
+                for command in ("measure", "idle"):
+                    with self.subTest(wrong=wrong, command=command), \
+                            self.assertRaisesRegex(SystemExit, "the end time cannot be read"):
+                        tick_time.main([command, "java", "paper.jar", str(Path(tmp) / "results"), "--until", *wrong])
+            self.assertEqual(list(Path(tmp).iterdir()), [])
+
+    def test_the_end_time_given_reaches_the_plan_and_the_idle_reading(self):
+        given = ["java", "paper.jar", "results", "--until", "2026-01-31T12:00Z"]
+        for command, name in (("measure", "run_plan"), ("idle", "run_idle")):
+            with self.subTest(command=command), mock.patch.object(tick_time, name) as called:
+                tick_time.main([command, *given])
+                run = next(each for each in called.call_args.args if isinstance(each, tick_time.Run))
+                self.assertEqual(run.until, datetime(2026, 1, 31, 12, 0, tzinfo=timezone.utc))
 
     def test_anything_else_gets_the_usage(self):
         for args in ([], ["measure"], ["checks", "java", "paper.jar", "results"]):

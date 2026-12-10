@@ -18,23 +18,27 @@ nothing either, names the block cut off, and stops.
 What a reading is, what sets a block aside and the table: tick_time_results.py.
 """
 
+import math
 import shutil
 import subprocess
 import sys
 import time
+from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 
 from demo_start_check import ENABLING_FAILED, DemoServer
 from tick_time_results import (BASELINE_OVER, FINISHED, GUARD_BROKEN, IDLE, LOAD, RESULT, SET_ASIDE, TOOK, WARM_UP,
-                               Attempt, Block, BlockFile, Lengths, Limit, Plan, block_line, ending_of, fault_in,
-                               is_finished, line, phases_of, read_idle, set_of_blocks, settings_line, table, turn_of)
+                               START_AND_STOP, Attempt, Block, BlockFile, Lengths, Limit, Plan, block_line, ending_of,
+                               fault_in, fits, is_finished, line, phases_of, read_idle, seconds_needed, set_of_blocks,
+                               settings_line, table, turn_of)
 
 USAGE = """Measures the server's tick time with 200 mobs near one companion.
 
-    python tick_time.py idle    <java> <server jar> <results folder>
-    python tick_time.py measure <java> <server jar> <results folder> [--one-block]
-    python tick_time.py dry-run <java> <server jar> <results folder> [--one-block]
-    python tick_time.py trial   <java> <server jar> <results folder> [--one-block]
+    python tick_time.py idle    <java> <server jar> <results folder> [--until <time>]
+    python tick_time.py measure <java> <server jar> <results folder> [--until <time>] [--one-block]
+    python tick_time.py dry-run <java> <server jar> <results folder> [--until <time>] [--one-block]
+    python tick_time.py trial   <java> <server jar> <results folder> [--until <time>] [--one-block]
     python tick_time.py table   <results folder>
     python tick_time.py stop    <results folder>
 
@@ -45,6 +49,7 @@ trial    the whole set with every block cut down to a minute or two, with no lim
 table    the table once more, from the finished blocks' files alone
 stop     asks the one that is running in this folder to stop: its server ends by its stop command, and the block it was
          in is set aside as cut off. The same command as before goes on from there
+--until  the latest end time, in UTC, as 2026-01-31T12:00Z. A block that could not be over by then is not started
 
 The plugin has to be in the server folder (./gradlew installPlugin). Each plan needs a results folder of its own.
 """
@@ -63,6 +68,7 @@ PLANS = {plan.name: plan for plan in (
     Plan("trial", set_of_blocks(), SHORT),
 )}
 ONE_BLOCK = "--one-block"
+UNTIL, UNTIL_FORM = "--until", "%Y-%m-%dT%H:%MZ"
 
 # How many blocks that were set aside are run again in the whole set. A third is not: the measurement is then not done.
 REPEATS = 2
@@ -95,6 +101,23 @@ class CutOff(NotRun):
 
 class Stopped(CutOff):
     """Somebody asked."""
+
+
+@dataclass(frozen=True)
+class Run:
+    """What the command line says: with what, where the files go, and the latest end time or None."""
+    java: str
+    jar: Path
+    folder: Path
+    until: datetime | None = None
+
+
+def now():
+    return datetime.now(timezone.utc)
+
+
+def is_past(until):
+    return not fits(0, now(), until)
 
 
 # ---- the results folder ----
@@ -190,16 +213,20 @@ def begun(kind, phase):
 
 
 class Watch:
-    """What may end a server before its time: somebody asked, or its first baseline is over the limit. That one is read
-    once, when the crowd comes: until then the file is the plugin's alone."""
+    """What may end a server before its time: somebody asked, the latest end time came, or its first baseline is over
+    the limit. That one is read once, when the crowd comes: until then the file is the plugin's alone."""
 
-    def __init__(self, path, kind, planned, limit):
+    def __init__(self, path, kind, planned, limit, until):
         self._path, self._kind, self._planned, self._limit = path, kind, planned, limit
         self._stop_asked = path.parent / STOP_ASKED
+        self._until = until
         self._is_judged = False
 
+    def seconds_left(self):
+        return (self._until - now()).total_seconds() if self._until else math.inf
+
     def says_stop(self, output):
-        if self._stop_asked.exists():
+        if self._stop_asked.exists() or is_past(self._until):
             return True
         if self._is_judged or not any(begun(self._kind, WARM_UP) in each for each in output):
             return False
@@ -213,7 +240,8 @@ def run_server(command, server, output, ticks, watch):
     reading was given up, None if not."""
     clear_the_world(server)
     with DemoServer(command, server, output) as running:
-        if not running.wait_until_up(START_LIMIT) or any(ENABLING_FAILED in each for each in running.lines):
+        up = running.wait_until_up(min(START_LIMIT, watch.seconds_left()))
+        if not up or any(ENABLING_FAILED in each for each in running.lines):
             running.stop(STOP_LIMIT)
             raise CutOff(f"the server did not start its reading: see {output.name}")
         latest = time.monotonic() + ticks * SLOWEST_TICK + STOP_LIMIT
@@ -230,35 +258,40 @@ def run_server(command, server, output, ticks, watch):
 
 # ---- a block, and the plan ----
 
-def run_block(block, plan, java, jar, folder):
+def run_block(block, plan, run):
     """Runs the block once. True if it is finished; if not, its file says why, under a name that says so."""
-    turn = next_turn(folder)
-    path = file_of(folder, block)
+    turn = next_turn(run.folder)
+    path = file_of(run.folder, block)
     with path.open("x", encoding="utf-8", newline="\n") as file:
         file.write(block_line(turn, block) + settings_line(plan))
     try:
         for kind in block.kinds:
             say(f"block {block.number} ({block.letter}): {kind} started")
-            fault = run_kind(block, kind, plan, java, jar, path, f"turn-{turn}-{kind}.log")
+            fault = run_kind(block, kind, plan, run, path, f"turn-{turn}-{kind}.log")
             if fault:
                 return set_aside(path, *fault)
     except CutOff:
         rename_aside(path, CUT_OFF)
-        (folder / STOP_ASKED).unlink(missing_ok=True)
+        (run.folder / STOP_ASKED).unlink(missing_ok=True)
         raise
     add(path, line(FINISHED))
     say(f"block {block.number} ({block.letter}): finished")
     return True
 
 
-def run_kind(block, kind, plan, java, jar, path, log):
+def run_kind(block, kind, plan, run, path, log):
     """One kind in its own server. Why its block cannot stand, as fault_in says it; None when it can."""
+    out_of_time = CutOff("the latest end time came before the block was over, and its server is stopped. The same"
+                         " command with a later time goes on from here")
+    if is_past(run.until):
+        raise out_of_time
     planned = phases_of(block, kind, plan.lengths)
     logs = path.parent / "logs"
     logs.mkdir(exist_ok=True)
     started = time.monotonic()
-    given_up = run_server(server_command(java, jar, block, kind, plan.lengths, path), jar.parent, free_name(logs / log),
-                          sum(ticks for _, ticks in planned), Watch(path, kind, planned, plan.limit))
+    given_up = run_server(server_command(run.java, run.jar, block, kind, plan.lengths, path), run.jar.parent,
+                          free_name(logs / log), sum(ticks for _, ticks in planned),
+                          Watch(path, kind, planned, plan.limit, run.until))
     took = round(time.monotonic() - started)
     if (path.parent / STOP_ASKED).exists():
         raise Stopped("as asked. The same command goes on from here")
@@ -269,6 +302,8 @@ def run_kind(block, kind, plan, java, jar, path, log):
     if fault and fault[0] == BASELINE_OVER:
         return fault
     if not reading or not reading.ended:
+        if is_past(run.until):
+            raise out_of_time
         raise CutOff("the server ended before its reading was whole, and nothing here had ended it. The same command"
                      f" goes on from here. If it happens again, {log} may say why")
     if not fault:
@@ -282,24 +317,33 @@ def set_aside(path, reason, why):
     return False
 
 
-def run_until_finished(block, plan, java, jar, folder):
+def run_until_finished(block, plan, run, missing):
+    """missing: this block and the ones after it, by name."""
     while True:
-        if set_aside_so_far(folder) > REPEATS:
+        if set_aside_so_far(run.folder) > REPEATS:
             raise NotRun(f"and the measurement is NOT done. To run block {block.number} ({block.letter}) again would be"
                          f" repeat number {REPEATS + 1}, and the whole set has at most {REPEATS}. Every file is kept,"
                          " and those set aside say why")
-        if run_block(block, plan, java, jar, folder):
+        needed = seconds_needed(block, plan.lengths)
+        if not fits(needed, now(), run.until):
+            raise NotRun(f"and the measurement is NOT done. Block {block.number} ({block.letter}) needs up to"
+                         f" {needed / 60:.0f} minutes and would not be over by {run.until:{UNTIL_FORM}}, so it is not"
+                         f" started. Missing: {missing}. Every file is kept. The same command with a later time goes on"
+                         " from here")
+        if run_block(block, plan, run):
             return
 
 
-def run_plan(plan, java, jar, folder, one_block=False):
+def run_plan(plan, run, one_block=False):
     """Runs what is left of the plan, or its next block only. Writes the table when every block is finished."""
+    folder = run.folder
     folder.mkdir(parents=True, exist_ok=True)
     (folder / STOP_ASKED).unlink(missing_ok=True)  # Asked when nothing ran here.
     finished = finished_blocks(folder, plan)
     left = [block for block in plan.blocks if block.number not in finished]
-    for block in left[:1] if one_block else left:
-        run_until_finished(block, plan, java, jar, folder)
+    for number, block in enumerate(left[:1] if one_block else left):
+        missing = ", ".join(f"{each.number} ({each.letter})" for each in left[number:])
+        run_until_finished(block, plan, run, missing)
         finished.add(block.number)
     say(f"{len(finished)} of {len(plan.blocks)} blocks finished")
     if len(finished) == len(plan.blocks):
@@ -331,20 +375,26 @@ def idle_command(java, jar, seconds):
     return [java, "-cp", str(jar.parent / PLUGIN_JAR), IDLE_CLASS, str(seconds)]
 
 
-def run_idle(java, jar, folder):
+def run_idle(run):
     """The machine's load with no server of the measurement, read as the blocks read it, every second with its time, so
     that a short load that comes back can be seen."""
-    folder.mkdir(parents=True, exist_ok=True)
-    path = free_name(folder / "idle.tsv")
+    if not fits(IDLE_SECONDS + START_AND_STOP, now(), run.until):
+        raise NotRun(f"the idle reading of {IDLE_SECONDS} seconds would not be over by {run.until:{UNTIL_FORM}}, so it"
+                     " is not started")
+    run.folder.mkdir(parents=True, exist_ok=True)
+    path = free_name(run.folder / "idle.tsv")
     say(f"idle reading: {IDLE_SECONDS} seconds")
     with (path.open("x", encoding="utf-8", newline="\n") as file,
-          subprocess.Popen(idle_command(java, jar, IDLE_SECONDS), stdout=subprocess.PIPE, text=True) as reader):
+          subprocess.Popen(idle_command(run.java, run.jar, IDLE_SECONDS), stdout=subprocess.PIPE, text=True) as reader):
         file.write(line(IDLE, time.strftime("%Y-%m-%d"), f"{IDLE_SECONDS} seconds"))
         samples = []
         for sample in reader.stdout:
             samples.append(sample.split())
             file.write(line(LOAD, time.strftime("%H:%M:%S"), *samples[-1]))
             file.flush()
+            if is_past(run.until):
+                reader.terminate()
+                break
     if len(samples) != IDLE_SECONDS or not all(0 <= float(load) <= 100 for sample in samples for load in sample):
         raise NotRun(f"the idle reading in {path.name} is not whole: it has {len(samples)} of {IDLE_SECONDS} seconds,"
                      " or one whose load could not be read")
@@ -359,21 +409,36 @@ def say(what):
     print(f"tick time: {what}", flush=True)
 
 
+def take_until(args):
+    """The latest end time, taken out of the arguments; None when there is none."""
+    if UNTIL not in args:
+        return None
+    at = args.index(UNTIL)
+    given = args[at + 1:at + 2]
+    del args[at:at + 2]
+    try:
+        return datetime.strptime("".join(given), UNTIL_FORM).replace(tzinfo=timezone.utc)
+    except ValueError:
+        raise NotRun(f"the end time cannot be read: {' '.join(given) or 'there is none'}. It is in UTC, as"
+                     " 2026-01-31T12:00Z") from None
+
+
 def main(args):
     one_block = ONE_BLOCK in args
     args = [each for each in args if each != ONE_BLOCK]
     try:
+        until = take_until(args)
         if len(args) == 2 and args[0] == "table":
             write_table(Path(args[1]))
         elif len(args) == 2 and args[0] == "stop":
             (Path(args[1]) / STOP_ASKED).touch()
         elif len(args) == 4 and args[0] == "idle":
-            run_idle(args[1], Path(args[2]).resolve(), Path(args[3]).resolve())
+            run_idle(Run(args[1], Path(args[2]).resolve(), Path(args[3]).resolve(), until))
         elif len(args) == 4 and args[0] in PLANS:
             plan = PLANS[args[0]]
             if plan.name == "measure" and not plan.limit.is_set():
                 raise NotRun("the limit is not set. Fill in LIMIT in tick_time.py from the dry runs' baselines first")
-            run_plan(plan, args[1], Path(args[2]).resolve(), Path(args[3]).resolve(), one_block)
+            run_plan(plan, Run(args[1], Path(args[2]).resolve(), Path(args[3]).resolve(), until), one_block)
         else:
             sys.exit(USAGE)
     except NotRun as why:

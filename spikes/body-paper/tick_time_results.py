@@ -28,9 +28,14 @@ the reading program's own, "result" with the mean and the highest, "finished".
 
 import math
 from dataclasses import dataclass
+from datetime import timedelta
 from statistics import fmean, median
 
 CROWD = 200  # CrowdScene.CROWD
+
+TICKS_A_SECOND = 20
+# Room for one server to start and to stop, in seconds. The two dry runs at full length took 12 for both.
+START_AND_STOP = 60
 
 EMPTY_WARM_UP, BASELINE_BEFORE, WARM_UP, MEASURED, EMPTY_SETTLE, BASELINE_AFTER = (
     "EMPTY_WARM_UP", "BASELINE_BEFORE", "WARM_UP", "MEASURED", "EMPTY_SETTLE", "BASELINE_AFTER")
@@ -123,6 +128,17 @@ def phases(lengths, first, last):
 
 def phases_of(block, kind, lengths):
     return phases(lengths, first=kind == block.kinds[0], last=kind == block.kinds[-1])
+
+
+def seconds_needed(block, lengths):
+    """The longest this block takes: its ticks as planned, and the room its servers have to start and to stop."""
+    ticks = sum(ticks for kind in block.kinds for _, ticks in phases_of(block, kind, lengths))
+    return ticks / TICKS_A_SECOND + len(block.kinds) * START_AND_STOP
+
+
+def fits(seconds, now, until):
+    """Whether what takes so long, begun now, is over by the latest end time. Always, when there is none."""
+    return until is None or now + timedelta(seconds=seconds) <= until
 
 
 # ---- the lines this side writes ----
