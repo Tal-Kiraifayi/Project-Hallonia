@@ -26,8 +26,8 @@ final class AiGoneChecks {
     private static final int GONE_AFTER_SECONDS = 60;
     private static final String LEAST_GONE_AFTER = "  gone-after-seconds: " + GONE_AFTER_SECONDS + "\n";
     /**
-     * Clock time the line may take beyond the limit: the question is asked once a second, on the main server thread, so
-     * a slow server's scheduling has 5 seconds.
+     * Clock time the line may take beyond the limit, or after a stop: the question is asked once a second, on the main
+     * server thread, so a slow server's scheduling has 5 seconds.
      */
     private static final long LINE_LATE_LIMIT_SECONDS = 5;
     /** Clock time a check listens for a line that must not come: more than two of the once-a-second questions. */
@@ -77,9 +77,30 @@ final class AiGoneChecks {
             expectEqual(Stance.Order.HOLD, order, "the companion's order");
         }
 
-        /** Clock time: the lines come from a task the scheduler runs once a second. */
+        /**
+         * Clock time, listening for a line that must not come: the lines come from a task the scheduler runs once a
+         * second.
+         */
         void quietly() throws InterruptedException {
             Thread.sleep(QUIET_MILLIS);
+        }
+
+        /**
+         * Clock time, waiting for a line that must come: the first line the owner hears after the first {@code heard}
+         * lines, by {@code limitSeconds} from {@code since} (a {@link System#nanoTime} reading). The check fails, naming
+         * the limit, if none came by then. Returns the seconds from {@code since} to when it was seen, or to the limit
+         * on a miss (not a measurement).
+         */
+        double firstLineWithin(int heard, long since, long limitSeconds) throws Exception {
+            long giveUp = since + TimeUnit.SECONDS.toNanos(limitSeconds);
+            while (System.nanoTime() < giveUp) {
+                if (!heardSince(owner, heard).isEmpty()) {
+                    return (System.nanoTime() - since) / 1.0e9;
+                }
+                Thread.sleep(100);
+            }
+            expect(false, "no line within " + limitSeconds + " seconds");
+            return (System.nanoTime() - since) / 1.0e9;
         }
     }
 
@@ -111,11 +132,7 @@ final class AiGoneChecks {
             Map<String, Object> first = call("wait_for_event", Map.of());
             expectEqual(Map.of("nothing_yet", true, "companion", "here"), first, "the one wait call");
             expect(attached(), "not attached after the wait call");
-            long giveUp = called + TimeUnit.SECONDS.toNanos(GONE_AFTER_SECONDS + LINE_LATE_LIMIT_SECONDS);
-            while (heardSince(owner, heard).isEmpty() && System.nanoTime() < giveUp) {
-                Thread.sleep(100);
-            }
-            double after = (System.nanoTime() - called) / 1.0e9;
+            double after = firstLineWithin(heard, called, GONE_AFTER_SECONDS + LINE_LATE_LIMIT_SECONDS);
             quietly();
             List<String> lines = heardSince(owner, heard);
             expectEqual(List.of(GONE_LINE), lines, "the lines after the wait call");
@@ -197,9 +214,11 @@ final class AiGoneChecks {
             onMain(() -> owner.type("ask", "come", "and", "look"));
             expectEqual(1, queued(), "requests queued before stop");
             heard = heardCount(owner);
+            long stopSent = System.nanoTime();
             expectEqual(stopped, call("stop", Map.of()), "stop attached");
             expect(!attached(), "still attached after stop");
             expectEqual(0, queued(), "events queued after stop");
+            firstLineWithin(heard, stopSent, LINE_LATE_LIMIT_SECONDS);
             quietly();
             List<String> lines = heardSince(owner, heard);
             expectEqual(List.of(GONE_LINE), lines, "the lines after stop");
