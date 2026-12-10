@@ -6,8 +6,8 @@ Usage: python spikes/decision_log_measures.py <day file> [<day file> ...]
 The day files are decision-log/<yyyy-mm-dd>.jsonl in the Paper plugin's data folder (contract, section 5). They are read
 in date order, the order of their names, as one log, so a session that runs past midnight is one session. Every line is
 read: one that is not a JSON object, names a line kind the contract's section 5 does not list, has a `line` that is not
-text, a `tier` that is not its kind's, or lacks a field its kind must have stops the script with the file and the line
-number (exit status 2). No line is ever skipped.
+text, a `companion` that is neither text nor null, a `tier` that is not its kind's, or lacks a field its kind must have
+stops the script with the file and the line number (exit status 2). No line is ever skipped.
 
 A time that goes back is never silent and never in a number: each line whose `t` is earlier than the line before it,
 across files too, and each line whose UTC date is not its file's date, is printed first, with file and line; a span that
@@ -133,6 +133,9 @@ def checked(path, number, text):
     kind = record['line']
     if not isinstance(kind, str):
         raise BadLine(f'{where}: line is not text: {kind!r}')
+    if record['companion'] is not None and not isinstance(record['companion'], str):
+        # The owner's player ID, or null (the contract's section 5): the companions are kept by it.
+        raise BadLine(f'{where}: companion is neither text nor null: {record["companion"]!r}')
     if kind not in FIELDS:
         raise BadLine(f'{where}: "{kind}" is not a line kind of the contract\'s section 5')
     needed = list(FIELDS[kind])
