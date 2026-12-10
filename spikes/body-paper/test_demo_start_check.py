@@ -22,10 +22,10 @@ import demo_start_check as start_check  # noqa: E402
 
 BROKEN, ORDINARY = start_check.CASES
 PASSING = {
-    BROKEN: start_check.Facts(up=True, failed=True, failed_on_settings=True, ready=False, ended_by_stop=True,
-                              in_record=False, on_list=False, operators=0),
-    ORDINARY: start_check.Facts(up=True, failed=False, failed_on_settings=False, ready=True, ended_by_stop=True,
-                                in_record=False, on_list=False, operators=0),
+    BROKEN: start_check.Facts(up=True, failed=True, failed_on_settings=True, ready=False,
+                              said_taken_back=True, ended_by_stop=True, in_record=False, on_list=False, operators=0),
+    ORDINARY: start_check.Facts(up=True, failed=False, failed_on_settings=False, ready=True,
+                                said_taken_back=True, ended_by_stop=True, in_record=False, on_list=False, operators=0),
 }
 HEADER = "id\tresult\tclaim\tdetail\n"
 
@@ -39,27 +39,32 @@ settings = Path("plugins/HalloniaBodySpike/config.yml").read_text(encoding="utf-
 record, listed = Path("plugins/HalloniaBodySpike/operator-rights-given.txt"), Path("ops.json")
 def say(line):
     print("[00:00:00 INFO]: " + line, flush=True)
-def take_back():
+def take_back(when):
     owed = record.read_text(encoding="utf-8").split()
     kept = [entry for entry in json.loads(listed.read_text(encoding="utf-8")) if entry["uuid"] not in owed]
     listed.write_text(json.dumps(kept), encoding="utf-8")
     record.write_text("", encoding="utf-8")
+    if owed:
+        say(f"[HalloniaBodySpike] SPIKE|demo|operators|{len(owed)} operator right given for a visit taken back {when}")
+if how == "loses the right":
+    listed.write_text("[]", encoding="utf-8")
+    record.write_text("", encoding="utf-8")
 if how == "dies":
     sys.exit(1)
 if how != "never takes back" and how != "settings first":
-    take_back()
+    take_back("at start")
 if "*itself" in settings:
     say("Error occurred while enabling HalloniaBodySpike v0.0.1 (Is it up to date?)")
     say("java.lang.StackOverflowError: null")
 else:
     if how == "settings first":
-        take_back()
+        take_back("at start")
     say("[HalloniaBodySpike] SPIKE|demo|ready: join and a companion appears beside you")
 if how != "never up":
     say('Done (1.234s)! For help, type "help"')
 for line in sys.stdin:
     if line.strip() == "stop" and how != "does not stop":
-        take_back()
+        take_back("as the plugin stops")
         break
 '''
 
@@ -79,6 +84,7 @@ class JudgingTest(unittest.TestCase):
             "the server was not up": dict(up=False, in_record=None, on_list=None, operators=None),
             "still in the record": dict(in_record=True),
             "still on the operator list": dict(on_list=True, operators=1),
+            "did not say that its start took": dict(said_taken_back=False),
             "did not end by its stop command": dict(ended_by_stop=False),
         }
         for case, facts in PASSING.items():
@@ -275,13 +281,21 @@ class WholeStartTest(ServerFolderCase):
     def test_settings_read_first_fail_the_broken_start_alone(self):
         result, detail = self.start(BROKEN, "settings first")
         self.assertEqual(result, "FAIL")
-        self.assertIn("still in the record; the right left is still on the operator list. Seen", detail)
+        self.assertIn("still in the record; the right left is still on the operator list;", detail)
         self.assertEqual(self.start(ORDINARY, "settings first")[0], "PASS")
 
     def test_rights_taken_back_only_by_the_stop_fail_both_starts(self):
         for case in start_check.CASES:
             with self.subTest(case=case.id):
                 self.assertEqual(self.start(case, "never takes back")[0], "FAIL")
+
+    def test_a_right_lost_before_the_plugin_read_it_proves_nothing_and_fails_both_starts(self):
+        for case in start_check.CASES:
+            with self.subTest(case=case.id):
+                result, detail = self.start(case, "loses the right")
+                self.assertEqual(result, "FAIL")
+                self.assertIn("did not say that its start took the one right back. Seen", detail)
+                self.assertIn("in the record: no, on the operator list: no", detail)
 
     def test_a_server_never_up_fails_when_the_limit_passes_and_is_stopped(self):
         result, detail = self.start(ORDINARY, "never up", start_check.Limits(start=1, stop=60))
@@ -315,6 +329,11 @@ class WholeStartTest(ServerFolderCase):
 
 
 class CommandTest(unittest.TestCase):
+    def test_the_ai_loop_is_off_in_both_settings_files_so_its_port_is_never_opened(self):
+        for case in start_check.CASES:
+            with self.subTest(case=case.id):
+                self.assertTrue(case.settings.startswith("ai-loop:\n  enabled: false\n"))
+
     def test_the_world_is_the_checks_own_and_is_given_on_the_command_line(self):
         command = start_check.demo_command("java", Path("server/paper-1.jar"))
         self.assertEqual(command[command.index("--world") + 1], start_check.WORLD)

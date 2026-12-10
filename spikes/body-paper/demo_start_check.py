@@ -59,6 +59,8 @@ SERVER_IS_UP = "Done ("
 ENABLING_FAILED = f"Error occurred while enabling {PLUGIN_NAME}"
 OVERFLOWED = "StackOverflowError"
 DEMO_IS_READY = "SPIKE|demo|ready"
+# The rule's own line (VisitOperatorRights), for the one right left. At a stop it ends "as the plugin stops" instead.
+TAKEN_BACK_AT_START = "SPIKE|demo|operators|1 operator right given for a visit taken back at start"
 
 # The loop is off in both, so neither start opens the AI loop's port.
 ORDINARY_SETTINGS = "ai-loop:\n  enabled: false\n"
@@ -102,6 +104,7 @@ class Facts:
     failed_on_settings: bool
     failed: bool
     ready: bool
+    said_taken_back: bool
     ended_by_stop: bool
     in_record: bool | None = None
     on_list: bool | None = None
@@ -127,6 +130,8 @@ def problems(case, facts):
         found.append("the right left is still in the record")
     if facts.on_list:
         found.append("the right left is still on the operator list")
+    if not facts.said_taken_back:
+        found.append("the plugin did not say that its start took the one right back")
     if case.breaks_the_start and (not facts.failed_on_settings or facts.ready):
         found.append("the settings file did not break the plugin's start, so this start proves nothing")
     if not case.breaks_the_start and facts.failed:
@@ -147,7 +152,8 @@ def row(case, facts):
     found = problems(case, facts)
     ending = "by its stop command" if facts.ended_by_stop else "not by its stop command"
     seen = (f"server up: {yes_or_no(facts.up)}; the plugin's start failed: {yes_or_no(facts.failed)}, on its settings"
-            f" file: {yes_or_no(facts.failed_on_settings)}; the demo ready: {yes_or_no(facts.ready)}; the right left,"
+            f" file: {yes_or_no(facts.failed_on_settings)}; the demo ready: {yes_or_no(facts.ready)}; the start said it took"
+            f" the right back: {yes_or_no(facts.said_taken_back)}; the right left,"
             f" in the record: {yes_or_no(facts.in_record)}, on the operator list: {yes_or_no(facts.on_list)} (operators on"
             f" it: {'not read' if facts.operators is None else facts.operators}); the server started here is gone,"
             f" {ending}; the files changed are put back")
@@ -354,9 +360,10 @@ def observe(case, command, server, output, limits):
             in_record = is_in_record(server, player)
         ended_by_stop = running.stop(limits.stop)
     failed = any(ENABLING_FAILED in line for line in running.lines)
+    said_taken_back = any(TAKEN_BACK_AT_START in line for line in running.lines)
     return Facts(up=up, failed=failed, failed_on_settings=failed and any(OVERFLOWED in line for line in running.lines),
-                 ready=any(DEMO_IS_READY in line for line in running.lines), ended_by_stop=ended_by_stop,
-                 in_record=in_record, on_list=on_list, operators=operators)
+                 ready=any(DEMO_IS_READY in line for line in running.lines), said_taken_back=said_taken_back,
+                 ended_by_stop=ended_by_stop, in_record=in_record, on_list=on_list, operators=operators)
 
 
 def check(case, command, server, output, limits=Limits()):
