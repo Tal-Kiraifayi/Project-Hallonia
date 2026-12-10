@@ -683,7 +683,7 @@ final class BodyCountChecks {
      * chunk and the companion keeps that health. 20 ticks after it went, either {@code /companion fresh} makes a new
      * companion beside its owner, or its owner leaves and joins again where they left, 80 blocks off, so by the Epic 0
      * design's decision 38 the companion appears beside them at once, more than 16 blocks from where the last body
-     * stood. Either way that first body has 20, full health: what one
+     * stood and within 16 blocks of their owner. Either way that first body has 20, full health: what one
      * companion kept is not given to another (the owner, 2026-12-08: a hurt companion stays hurt when its area unloads
      * and loads again; a new companion is as a join makes it).
      */
