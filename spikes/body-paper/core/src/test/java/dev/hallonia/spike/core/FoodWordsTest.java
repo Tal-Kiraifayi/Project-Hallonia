@@ -26,7 +26,7 @@ class FoodWordsTest {
             chicken,                chicken,                chicken
             chorus_fruit,           chorus fruit,           chorus fruit
             cod,                    cod,                    cod
-            cod_bucket,             cod bucket,             cod bucket
+            cod_bucket,             cod bucket,             cod buckets
             cooked_beef,            cooked beef,            cooked beef
             cooked_chicken,         cooked chicken,         cooked chicken
             cooked_cod,             cooked cod,             cooked cod
@@ -48,18 +48,18 @@ class FoodWordsTest {
             porkchop,               porkchop,               porkchops
             potato,                 potato,                 potatoes
             pufferfish,             pufferfish,             pufferfish
-            pufferfish_bucket,      pufferfish bucket,      pufferfish bucket
+            pufferfish_bucket,      pufferfish bucket,      pufferfish buckets
             pumpkin_pie,            pumpkin pie,            pumpkin pies
             rabbit,                 rabbit,                 rabbit
             rabbit_stew,            rabbit stew,            rabbit stews
             rotten_flesh,           rotten flesh,           rotten flesh
             salmon,                 salmon,                 salmon
-            salmon_bucket,          salmon bucket,          salmon bucket
+            salmon_bucket,          salmon bucket,          salmon buckets
             spider_eye,             spider eye,             spider eyes
             suspicious_stew,        suspicious stew,        suspicious stews
             sweet_berries,          sweet berries,          sweet berries
             tropical_fish,          tropical fish,          tropical fish
-            tropical_fish_bucket,   tropical fish bucket,   tropical fish bucket
+            tropical_fish_bucket,   tropical fish bucket,   tropical fish buckets
             """)
     void everyFoodTheGameHasReadsAsWrittenHere(String id, String one, String two) {
         assertEquals(one, FoodWords.of(1, id));

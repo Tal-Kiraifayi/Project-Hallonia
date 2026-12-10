@@ -17,6 +17,7 @@ public final class FoodWords {
             Map.entry("apple", "s"),
             Map.entry("beetroot", "s"),
             Map.entry("bottle", "s"),
+            Map.entry("bucket", "s"),
             Map.entry("carrot", "s"),
             Map.entry("cookie", "s"),
             Map.entry("eye", "s"),
