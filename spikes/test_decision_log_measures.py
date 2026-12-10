@@ -190,6 +190,15 @@ class BreaksTest(LogTest):
             attached('10:00:00.000'), gone('10:30:00.000')]))
         self.assertEqual(found['restarts'], 0)
 
+    def test_a_client_connecting_in_the_same_millisecond_as_its_attach_is_no_restart(self):
+        # The game's times are cut to milliseconds: the app's first connect and its first attach can carry the same
+        # time. The connect comes first in the log, before any AI is attached: no restart, one session of 10 minutes.
+        found = self.measures(self.day('2026-12-08.jsonl', [
+            line('client_connected', '10:00:01.000', 0, client={'name': 'claude-code', 'version': '2.1.335'}),
+            attached('10:00:01.000'), gone('10:10:01.000')]))
+        self.assertEqual(found['restarts'], 0)
+        self.assertEqual(found['longest_session'][0], timedelta(minutes=10))
+
     def test_a_session_across_midnight_in_two_files(self):
         # 2026-12-08 23:50:00 to 2026-12-09 00:10:00: 20 minutes, one session; the request made 23:59:30 is answered
         # 00:00:10, in 40 s. The files are given newest first and read in date order.
@@ -222,6 +231,20 @@ class CountsTest(LogTest):
         self.assertEqual(found['escalations'], 3)
         self.assertAlmostEqual(found['escalations_per_hour'], 6.0)
         self.assertEqual(found['completed_goals'], 1)
+
+    def test_completed_goals_are_gathers_that_reached_their_count(self):
+        # N12: a completed goal is a gather that reached its count. A finished craft and a finished smelt carry
+        # count_reached too and are not; a finished gather of wood and one of crops (both started by the gather order)
+        # are: 2.
+        def finished(clock, event_id, errand):
+            return line('event_made', clock, 1, event_id=event_id, kind='goal_finished', version=0, snapshot=SNAPSHOT,
+                        errand=errand, reason_code='count_reached', reason='done', tally='4')
+        found = self.measures(self.day('2026-12-08.jsonl', [
+            attached('10:00:00.000'),
+            finished('10:01:00.000', '1-1', 'craft 4 oak_planks'), finished('10:02:00.000', '1-2', 'smelt 8 iron_ore'),
+            finished('10:03:00.000', '1-3', 'gather wood'), finished('10:04:00.000', '1-4', 'gather crops'),
+            gone('10:30:00.000')]))
+        self.assertEqual(found['completed_goals'], 2)
 
     def test_the_report_names_what_cannot_be_counted(self):
         path = self.day('2026-12-08.jsonl', [attached('10:00:00.000'), gone('10:30:00.000')])
@@ -393,6 +416,16 @@ class DroppedRequestsTest(LogTest):
             attached('10:00:00.000'), request('10:01:00.000', '1-1'),
             dropped('10:03:30.000', '1-1', 'typed_order'), gone('10:10:00.000')]))
         self.assertEqual(found['breaks'][0], (moment('10:03:00.000'), 'request_unanswered', '1-1'))
+
+    def test_a_request_dropped_at_a_server_stop_stays_with_its_run(self):
+        # Request 10:00:10; the server stops at 10:00:30, and its end drops the request: the companion_ended line, then
+        # its drop (the contract's order). The loop attaches again at 10:01:05, within the request's 120 s. The drop
+        # belongs to the run that ended, so no request_unanswered at 10:02:10: the only break is the gone at 10:05:00.
+        found = self.measures(self.day('2026-12-08.jsonl', [
+            made('10:00:00.000'), attached('10:00:01.000'), request('10:00:10.000', '1-1'),
+            ended('10:00:30.000', why='server_stop'), dropped('10:00:30.000', '1-1', 'companion_ended'),
+            made('10:01:00.000'), attached('10:01:05.000'), gone('10:05:00.000')]))
+        self.assertEqual([kind for _, kind, _ in found['breaks']], ['gone'])
 
     def test_a_typed_drop_within_the_120_seconds_is_no_break(self):
         found = self.measures(self.day('2026-12-08.jsonl', [
