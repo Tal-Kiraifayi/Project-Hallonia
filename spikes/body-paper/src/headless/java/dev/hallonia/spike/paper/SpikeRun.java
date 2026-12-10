@@ -9,6 +9,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.bukkit.Bukkit;
 import org.bukkit.Difficulty;
+import org.bukkit.GameRules;
 import org.bukkit.World;
 
 /**
@@ -30,9 +31,24 @@ final class SpikeRun {
     SpikeRun(Logger logger, World world, List<Check> checks) {
         this.logger = logger;
         world.setDifficulty(Difficulty.NORMAL);
+        keepTheWeatherClear(world);
         for (int i = 0; i < checks.size(); i++) {
             slots.add(new Slot(checks.get(i), new Arena(world, i)));
         }
+    }
+
+    /**
+     * Clear weather, and the game's rule that changes it off, for the whole run: so no check meets rain or lightning by
+     * chance. It sets the scene, as the difficulty does, and no check reads or needs weather.
+     *
+     * @platform.paper check-weather: World#setGameRule with GameRules.ADVANCE_WEATHER, World#setStorm and
+     *     World#setThundering. Done in every run; no check looks at the weather.
+     * @platform.neoforge check-weather: The NeoForge runner leaves the weather to the game. Not built.
+     */
+    private static void keepTheWeatherClear(World world) {
+        world.setGameRule(GameRules.ADVANCE_WEATHER, false);
+        world.setStorm(false);
+        world.setThundering(false);
     }
 
     void tick() {

@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import java.nio.file.Path;
 import java.time.InstantSource;
 import java.util.Optional;
 import org.bukkit.Bukkit;
@@ -67,9 +68,12 @@ public final class SpikePlugin extends JavaPlugin {
     }
 
     private void startDemo() {
+        Path recordFolder = getDataFolder().toPath();
+        // First, before anything that can fail: a settings file that refers to itself makes getConfig() throw.
+        DemoMode.takeBackRightsLeftFromAStop(this, recordFolder);
         startAiLoop();
         demo = DemoMode.withSettingsFile(this, aiLoop.companions(), getConfig(), getLogger()::warning,
-                InstantSource.system(), getDataFolder().toPath());
+                InstantSource.system(), recordFolder);
         demo.start();
         getCommand("companion").setExecutor(demo.command());
         Bukkit.getPluginManager().registerEvents(new ShieldRule(demo::noteBlocked), this);

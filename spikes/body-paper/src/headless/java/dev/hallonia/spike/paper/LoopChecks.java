@@ -897,7 +897,7 @@ final class LoopChecks {
         /** The settings file's text for this attempt, on the port given. */
         abstract String settingsFile(int port);
 
-        /** The port the attempt is made on; {@link #release} lets it go at the end. */
+        /** The port the attempt is made on, asked once, as the check starts; {@link #release} lets it go at the end. */
         abstract int port();
 
         void release() {
@@ -1025,8 +1025,6 @@ final class LoopChecks {
     private static final int TICKS_FOR_TASKS_TO_RUN = 3;
 
     private static final class OffOpensNoPort extends StartAttemptCheck {
-        private final int port = freeLoopbackPort();
-
         @Override
         public String id() {
             return "loop_off_opens_no_port";
@@ -1044,9 +1042,13 @@ final class LoopChecks {
             return "ai-loop:\n  enabled: false\n  port: " + port + "\n";
         }
 
+        /**
+         * Picked as the check starts, just before it is probed. Picked when the checks are built, seconds earlier, another
+         * program could take it in between, and the check would hear that program listen.
+         */
         @Override
         int port() {
-            return port;
+            return freeLoopbackPort();
         }
 
         @Override

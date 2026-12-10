@@ -34,7 +34,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.Callable;
-import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
@@ -144,7 +143,7 @@ final class AiOrderChecks {
             return first;
         }
         busyAnswers.incrementAndGet();
-        oneMainThreadTurn(tool, first);
+        oneMainThreadTurn(tool + " answered " + first);
         Map<String, Object> again = sentOnce(port, tool, arguments);
         if (BUSY.equals(again)) {
             busyAnswers.incrementAndGet();
@@ -155,27 +154,34 @@ final class AiOrderChecks {
     }
 
     /**
-     * One turn of the main server thread: a task that does nothing, handed to it and waited for, so the tick that held
-     * the busy hand-off has ended. Waited for at most {@link AiPlayCheck#MAIN_THREAD_LIMIT_SECONDS}, the checks' guard
-     * for one task on the main thread; past it the check fails, naming it.
+     * One turn of the main server thread: a task that does nothing, handed to it for its next tick and waited for, so
+     * whatever tick was running when it was asked for has ended. For the next tick, not at once: a task handed over with
+     * no delay can still run in the tick that is running. Waited for at most
+     * {@link AiPlayCheck#MAIN_THREAD_LIMIT_SECONDS}, the checks' guard for one task on the main thread; past it the check
+     * fails, naming {@code since}, what came before. Only ever from a thread of the check's own.
+     *
+     * @platform.paper scheduler-same-tick: A task handed over with no delay while another task of the scheduler runs is
+     *     run in that same tick, right after it (CraftScheduler#mainThreadHeartbeat takes in new tasks after each one). Read
+     *     with javap on 26.3; no check shows it.
+     * @platform.neoforge scheduler-same-tick: Work handed over goes through the server's own task queue; in which tick it
+     *     runs is not read. Not built.
      */
-    private static void oneMainThreadTurn(String tool, Map<String, Object> busy) {
+    private static void oneMainThreadTurn(String since) {
         if (Bukkit.isPrimaryThread()) {
-            throw new IllegalStateException(tool + " answered " + busy + " on the main server thread, which cannot wait"
-                    + " for a turn of its own");
+            throw new IllegalStateException(since + " on the main server thread, which cannot wait for a turn of its own");
         }
+        CompletableFuture<Void> turn = new CompletableFuture<>();
+        Bukkit.getScheduler().runTaskLater(JavaPlugin.getPlugin(SpikePlugin.class), () -> turn.complete(null), 1L);
         try {
-            Bukkit.getScheduler().callSyncMethod(JavaPlugin.getPlugin(SpikePlugin.class), () -> null)
-                    .get(AiPlayCheck.MAIN_THREAD_LIMIT_SECONDS, TimeUnit.SECONDS);
+            turn.get(AiPlayCheck.MAIN_THREAD_LIMIT_SECONDS, TimeUnit.SECONDS);
         } catch (TimeoutException late) {
             throw new IllegalStateException("no turn of the main server thread within "
-                    + AiPlayCheck.MAIN_THREAD_LIMIT_SECONDS + " seconds after " + tool + " answered " + busy, late);
+                    + AiPlayCheck.MAIN_THREAD_LIMIT_SECONDS + " seconds after " + since, late);
         } catch (InterruptedException stopping) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("stopped while waiting for a turn of the main server thread", stopping);
-        } catch (ExecutionException | CancellationException notRun) {
-            throw new IllegalStateException("the main server thread did not run its turn after " + tool + " answered "
-                    + busy, notRun);
+        } catch (ExecutionException notRun) {
+            throw new IllegalStateException("the main server thread did not run its turn after " + since, notRun);
         }
     }
 
@@ -298,6 +304,11 @@ final class AiOrderChecks {
      * A check that plays the AI from a thread of its own, over HTTP, while the main server thread runs the game. The
      * set-up is made in {@link #setUp} on the main thread; {@link #play} runs in the background and reaches the game only
      * through {@link #onMain}. {@link AwayOrderChecks} builds on it too.
+     *
+     * <p>Every check of a run starts in one main-thread tick, which can last for seconds, while a wait call's timer runs
+     * by the clock, for 5 seconds at its least. A wait call opened in that tick could run out before the check's first
+     * task on the main thread had its turn. So {@link #play} begins only once that tick has ended: one turn of the main
+     * server thread comes first ({@link #oneMainThreadTurn}).
      */
     abstract static class AiPlayCheck implements Check {
         private static final long MAIN_THREAD_LIMIT_SECONDS = 10;
@@ -336,6 +347,7 @@ final class AiOrderChecks {
                 setUp(arena);
                 script = LoopHttp.inTheBackground(() -> {
                     try {
+                        oneMainThreadTurn("the check was started");
                         play();
                         return null;
                     } catch (Exception | Error failed) {
@@ -1297,8 +1309,8 @@ final class AiOrderChecks {
     /**
      * The scene of {@code loop_two_players_no_owner_setting}, with the main server thread's first hand-off refused, as
      * the loop meets a server too busy to take its work up within the hand-off's limit: {@code give_order} is answered
-     * {@code server_busy} and nothing is applied (loop contract, section 6). In a full run all checks start in one
-     * main-thread tick, and the plain scene's first {@code give_order} can meet that answer so (HAL-CHK-12); here it
+     * {@code server_busy} and nothing is applied (loop contract, section 6). The plain scene's first {@code give_order}
+     * once met that answer in the long tick all checks start in (HAL-CHK-12), and any long tick can give it; here it
      * meets it every time, with no clock.
      *
      * <p>How the set-up came to be: the check builds its loop by hand ({@link StagedLoop}), on the Paper side of the
