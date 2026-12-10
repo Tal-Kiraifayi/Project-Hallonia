@@ -21,10 +21,12 @@ Scope is the proposal's proof-of-concept stage (section 4): one companion, on th
 
 ## 2. Where it stands (read on `main` at `e89f198`)
 
+This table is the state the design was written from, read at that commit. It is not kept current. For where things stand now, read the [body test plan](manualTest_companionBody.md), the two spikes' READMEs ([Paper](../spikes/body-paper/README.md), [NeoForge](../spikes/body-neoforge/README.md)) and the [known issues](known-issues.md).
+
 | Proof | Part | State | Evidence |
 |---|---|---|---|
-| 2. Body | Paper | Built well past the proof, and seen in a client. Of the 15 proof cases in F0.4, as the body test plan stood on 2026-12-10: 6 Pass, 1 Partial, 1 fixed and needing a retest, 7 Not run. Two of the 6 are weak: MOV-01 passed before the steering code changed and is to be rerun; MOV-02 was judged from screenshots | [Body test plan](manualTest_companionBody.md) |
-| 2. Body | NeoForge | Server checks only. Of 35: 33 pass on every run, 2 are known gaps. No demo; nothing seen in a client | [NeoForge spike](../spikes/body-neoforge/README.md) |
+| 2. Body | Paper | Built well past the proof, and seen in a client. Of the 15 proof cases in F0.4: 5 Pass, 2 Partial, 1 fixed and needing a retest, 6 Not run, 1 not written. Two of the 5 are weak: MOV-01 passed before the steering code changed and is to be rerun; MOV-02 was judged from screenshots | [Body test plan](manualTest_companionBody.md) |
+| 2. Body | NeoForge | Server checks only. Of 35: 31 pass on every run, 2 pass on some runs only (two flying mobs do not always land a hit), 2 are known gaps. No demo; nothing seen in a client | [NeoForge spike](../spikes/body-neoforge/README.md) |
 | 1. AI loop | Claude Code | Not started (spike 8) | Proposal section 9 |
 | 1. AI loop | Codex | Not started (spike 9) | Proposal section 9 |
 | Prior art | — | Researched; the findings document is in review (F0.1) | `docs/epic-0-prior-art-and-outside-rules.md` |
