@@ -208,6 +208,22 @@ class BreaksTest(LogTest):
         self.assertEqual(found['restarts'], 0)
         self.assertEqual(found['longest_session'][0], timedelta(minutes=10))
 
+    def test_the_first_connect_after_a_server_stop_is_no_restart(self):
+        # The stop is recorded by its companion_ended line; the app's next connect is the new run's first: 0 restarts.
+        found = self.measures(self.day('2026-12-08.jsonl', [
+            made('10:00:00.000'), attached('10:00:01.000'), ended('10:05:00.000', why='server_stop'),
+            line('client_connected', '10:06:00.000', 0, client={'name': 'claude-code', 'version': '2.1.335'}),
+            made('10:06:00.000'), attached('10:06:01.000'), gone('10:10:00.000')]))
+        self.assertEqual(found['restarts'], 0)
+
+    def test_a_reconnect_with_no_end_line_after_a_crash_is_a_restart(self):
+        # A crash leaves no gone and no end line; the app's reconnect is the only sign of it in the log: 1 restart.
+        found = self.measures(self.day('2026-12-08.jsonl', [
+            made('10:00:00.000'), attached('10:00:01.000'),
+            line('client_connected', '10:06:00.000', 0, client={'name': 'claude-code', 'version': '2.1.335'}),
+            gone('10:10:00.000')]))
+        self.assertEqual(found['restarts'], 1)
+
     def test_a_session_across_midnight_in_two_files(self):
         # 2026-12-08 23:50:00 to 2026-12-09 00:10:00: 20 minutes, one session; the request made 23:59:30 is answered
         # 00:00:10, in 40 s. The files are given newest first and read in date order.
@@ -416,6 +432,23 @@ class BadLineTest(LogTest):
         result = self.run_script(self.day('2026-12-08.jsonl', [bad]))
         self.assertEqual(result.returncode, 2)
         self.assertIn(':1: t ', result.stderr)
+
+    def test_a_time_that_cannot_be_turned_to_utc_stops(self):
+        # It parses, but a minute past the last moment the calendar holds in UTC: an unreadable line, not a traceback.
+        bad = attached('10:00:00.000')
+        bad['t'] = '9999-12-31T23:59:59.999-05:00'
+        result = self.run_script(self.day('2026-12-08.jsonl', [bad]))
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn(':1: t ', result.stderr)
+        self.assertNotIn('Traceback', result.stderr)
+
+    def test_a_line_that_is_not_utf_8_stops_with_file_and_line(self):
+        path = self.folder / '2026-12-08.jsonl'
+        path.write_bytes(json.dumps(attached('10:00:00.000')).encode('utf-8') + b'\n' + b'{"t": "\xff"}\n')
+        result = self.run_script(path)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn(f'{path}:2: not UTF-8', result.stderr)
+        self.assertEqual(result.stdout, '')
 
 
 
