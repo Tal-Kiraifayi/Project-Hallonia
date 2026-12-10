@@ -2357,10 +2357,11 @@ final class DemoChecks {
     /**
      * A hard stop with a player the demo made an operator. The demo is thrown away with neither a quit nor the plugin's
      * stop, and the check puts the player's id on the server's real operator list, as the game keeps a right on disk
-     * through a stop (created directly). A second demo over the same folder takes the right back from the player, who is
-     * not online: the server has no player with that id. The check calls the second demo's reconciling itself, so it
-     * does not prove that {@code start()} calls it; the played case SES-11 in docs/manualTest_companionBody.md does. The
-     * server's operator list is left as the check found it, whatever the verdict.
+     * through a stop (created directly). The first step of the plugin's start, over the same folder, takes the right back
+     * from the player, who is not online: the server has no player with that id. The check calls that step itself, so it
+     * does not prove that the start does; demo_start_check.py does, with a server started as the demo, and the played
+     * case SES-11 in docs/manualTest_companionBody.md. The server's operator list is left as the check found it,
+     * whatever the verdict.
      */
     private static final class RightTakenBackAfterAHardStop extends DemoWithStandInPlayer {
         private int operatorsBefore;
@@ -2375,8 +2376,8 @@ final class DemoChecks {
         @Override
         public String claim() {
             return "An operator right the demo gave does not outlive a hard stop: with the demo thrown away with neither a quit"
-                    + " nor a stop, and the right on the server's operator list, a second demo over the same folder takes it"
-                    + " back from the player, who is not online, and empties its record";
+                    + " nor a stop, and the right on the server's operator list, the first step of the plugin's next start"
+                    + " takes it back from the player, who is not online, and empties the demo's record";
         }
 
         @Override
@@ -2403,7 +2404,7 @@ final class DemoChecks {
             boolean operatorAfter;
             int recordedAfter;
             try {
-                new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), recordFolder).takeBackRightsLeftFromAStop();
+                DemoMode.takeBackRightsLeftFromAStop(JavaPlugin.getPlugin(SpikePlugin.class), recordFolder);
                 online = Bukkit.getPlayer(player.id()) != null;
                 operatorAfter = onTheServersList().isOp();
                 recordedAfter = recordLines().size();
@@ -2412,13 +2413,13 @@ final class DemoChecks {
             }
             int operatorsAfter = Bukkit.getOperators().size();
             expect(!online, "the server has a player online with the stand-in's id");
-            expect(!operatorAfter, "after the second demo reconciled, the player is still an operator");
-            expect(recordedAfter == 0, "after the second demo reconciled, the record holds " + recordedAfter + " lines");
+            expect(!operatorAfter, "after the start's first step, the player is still an operator");
+            expect(recordedAfter == 0, "after the start's first step, the record holds " + recordedAfter + " lines");
             expect(operatorsAfter == operatorsBefore, "the server's operator list was not left as found");
             return verdict(Checks.fmt("joined: an operator, the record held %d line, the stand-in's id; the id put on the"
-                    + " server's operator list (%d operators before, %d with it); the demo thrown away; a second demo over the"
-                    + " same folder reconciled: the player, not online, an operator: %s, the record held %d lines; the"
-                    + " server's operator list left at %d", recordedOnJoining, operatorsBefore, operatorsWithIt,
+                    + " server's operator list (%d operators before, %d with it); the demo thrown away; the start's first"
+                    + " step run over the same folder: the player, not online, an operator: %s, the record held %d lines;"
+                    + " the server's operator list left at %d", recordedOnJoining, operatorsBefore, operatorsWithIt,
                     operatorAfter, recordedAfter, operatorsAfter));
         }
 

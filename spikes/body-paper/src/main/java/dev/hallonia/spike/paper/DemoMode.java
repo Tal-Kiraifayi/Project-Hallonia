@@ -106,9 +106,9 @@ final class DemoMode implements Listener, CompanionRoster {
         this.requests = new RequestScreens(plugin, loop);
         this.command = new CompanionCommand(this, requests, loop);
         this.testersAreOperators = listensOnThisMachineOnly(Bukkit.getIp());
-        this.operators = new VisitOperatorRights(testersAreOperators, new KeptIdsFile(recordFolder.resolve(RIGHTS_RECORD)),
-                new OperatorRightsById(playersPresent::get), line -> logOperators(Level.INFO, line),
-                line -> logOperators(Level.WARNING, line));
+        this.operators = new VisitOperatorRights(testersAreOperators, rightsRecord(recordFolder),
+                new OperatorRightsById(playersPresent::get), operatorLines(plugin, Level.INFO),
+                operatorLines(plugin, Level.WARNING));
     }
 
     /**
@@ -140,11 +140,10 @@ final class DemoMode implements Listener, CompanionRoster {
     }
 
     /**
-     * Takes back the operator rights a stop left behind, then registers the demo's listeners and makes every world
-     * peaceful.
+     * Registers the demo's listeners and makes every world peaceful. The operator rights a stop left behind are taken
+     * back before there is a demo: {@link #takeBackRightsLeftFromAStop}.
      */
     void start() {
-        takeBackRightsLeftFromAStop();
         if (!testersAreOperators) {
             plugin.getLogger().warning("SPIKE|demo|server-ip is not this machine only, so players are not made operators");
         }
@@ -159,12 +158,21 @@ final class DemoMode implements Listener, CompanionRoster {
     /**
      * Reconciling: every id in the record is a right the demo gave and did not take back, because the server was
      * stopped without a quit or the plugin's stop. Each is taken back, whatever the server listens on now, the player
-     * online or not. {@link #start()} calls this before it registers anything: the plugin is enabled while the server
-     * loads its worlds, before its first tick, and a joining player is only handled in a tick (MinecraftServer#loadLevel
-     * and #tickChildren in the game's source), so nobody has joined yet. A check calls it directly.
+     * online or not. The plugin's start calls this before anything else in demo mode, so that nothing which fails after
+     * it can leave a right behind: it needs the record's folder, the log and the game's operator list, and no settings
+     * and no demo. The plugin is enabled while the server loads its worlds, before its first tick, and a joining player
+     * is only handled in a tick (MinecraftServer#loadLevel and #tickChildren in the game's source), so nobody has joined
+     * yet. The rule made here finds nobody present and may give no right, and it is gone before a demo over the same
+     * folder is made: one record has one owner at a time. The headless check of a hard stop calls it directly; that the
+     * start calls it, and first, is shown by demo_start_check.py, which starts a server as the demo.
      */
-    void takeBackRightsLeftFromAStop() {
-        operators.reconcile();
+    static void takeBackRightsLeftFromAStop(Plugin plugin, Path recordFolder) {
+        new VisitOperatorRights(false, rightsRecord(recordFolder), new OperatorRightsById(nobody -> null),
+                operatorLines(plugin, Level.INFO), operatorLines(plugin, Level.WARNING)).reconcile();
+    }
+
+    private static KeptIdsFile rightsRecord(Path recordFolder) {
+        return new KeptIdsFile(recordFolder.resolve(RIGHTS_RECORD));
     }
 
     /** The executor for /companion; the plugin entry point attaches it, because only it can look the command up. */
@@ -232,9 +240,9 @@ final class DemoMode implements Listener, CompanionRoster {
         plugin.getLogger().info("SPIKE|demo|" + name + "|" + event);
     }
 
-    /** The rule's lines give counts only, never a player's name or id. */
-    private void logOperators(Level level, String line) {
-        plugin.getLogger().log(level, "SPIKE|demo|operators|" + line);
+    /** Where the rule's lines go. They give counts only, never a player's name or id. */
+    private static Consumer<String> operatorLines(Plugin plugin, Level level) {
+        return line -> plugin.getLogger().log(level, "SPIKE|demo|operators|" + line);
     }
 
     /**

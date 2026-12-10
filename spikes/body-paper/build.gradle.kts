@@ -131,6 +131,15 @@ val installPlugin = tasks.register<Copy>("installPlugin") {
     into(serverDir.dir("plugins"))
 }
 
+/** The one server jar in the server folder. */
+fun paperJar(): File =
+    serverDir.asFile.listFiles { file -> file.name.startsWith("paper-") && file.name.endsWith(".jar") }
+        ?.singleOrNull()
+        ?: throw GradleException("No single paper-*.jar in ${serverDir.asFile}. Set the server folder up as the README describes.")
+
+// The Java a server is started with: the toolchain's.
+val serverJava = javaToolchains.launcherFor(java.toolchain).map { it.executablePath.asFile.absolutePath }
+
 /**
  * The check server never uses the AI loop's default port (25580), which the test server holds. A free loopback port is
  * found now (bound on port 0, read, let go) and written as the plugin's only setting, replacing any earlier file.
@@ -143,16 +152,22 @@ fun writeLoopPortForTheChecks() {
     settings.writeText("ai-loop:\n  port: $port\n")
 }
 
+val startCheck = file("demo_start_check.py")
+
+// First of all, because a start check that was killed half way left its made-up operator in the files the checks'
+// server starts with. It does nothing when there is nothing to put back, and if it fails that server does not start.
+val putBackAfterStartCheck = tasks.register<Exec>("putBackAfterStartCheck") {
+    description = "Puts back the server's files a start check that was killed half way left changed."
+    commandLine("python", startCheck, "--put-back", serverDir.asFile)
+}
+
 val headlessRun = tasks.register<Exec>("headlessRun") {
     group = "verification"
     description = "Starts the server, which runs every check at once, writes spike-results.tsv and stops."
-    dependsOn(installPlugin)
+    dependsOn(putBackAfterStartCheck, installPlugin)
     workingDir = serverDir.asFile
-    val java = javaToolchains.launcherFor(project.java.toolchain).map { it.executablePath.asFile.absolutePath }
     doFirst {
-        val paper = serverDir.asFile.listFiles { file -> file.name.startsWith("paper-") && file.name.endsWith(".jar") }
-            ?.singleOrNull()
-            ?: throw GradleException("No single paper-*.jar in ${serverDir.asFile}. Set the server folder up as the README describes.")
+        val paper = paperJar()
         // Results left by an earlier run must not be taken for this one's if the server dies early.
         if (results.exists() && !results.delete()) {
             throw GradleException("Could not delete $results. An old result could be taken for this run's.")
@@ -162,7 +177,7 @@ val headlessRun = tasks.register<Exec>("headlessRun") {
         standardOutput = serverLog.get().asFile.outputStream()
         // The repository's tool list file, which loop_tools_list_matches_the_file compares the served list with: the
         // file itself, never the copy in the plugin jar.
-        val asked = mutableListOf(java.get(), "-Xmx2G", "-Dhallonia.spike.mode=checks",
+        val asked = mutableListOf(serverJava.get(), "-Xmx2G", "-Dhallonia.spike.mode=checks",
             "-Dhallonia.loopTools=" + toolList.asFile.absolutePath)
         if (withLongCheck) {
             asked += "-Dhallonia.spike.long=true"
@@ -171,10 +186,22 @@ val headlessRun = tasks.register<Exec>("headlessRun") {
     }
 }
 
+// The demo's own start, which no check inside the server can make. It adds its two rows to the results, and the judge
+// decides: if the script breaks, its rows are missing, the total is short and the run is FAILED. So that the judge
+// still runs then, and records it, the script's exit status is not this build's.
+val demoStartCheck = tasks.register<Exec>("demoStartCheck") {
+    description = "Starts the server twice in demo mode and adds a row for each start to spike-results.tsv."
+    dependsOn(headlessRun)
+    isIgnoreExitValue = true
+    doFirst {
+        commandLine("python", startCheck, serverJava.get(), paperJar(), results, layout.buildDirectory.get().asFile)
+    }
+}
+
 tasks.register<Exec>("headlessChecks") {
     group = "verification"
     description = "Runs every check in a real server and fails unless the results match expected-results.tsv."
-    dependsOn(headlessRun)
+    dependsOn(demoStartCheck)
     // The build's stamp, so the judge records the run against the commit the plugin was built from (decision record 3
     // and its amendment; ../run_record.py).
     val judge = mutableListOf<Any>("python", file("../check_results.py"), results, file("expected-results.tsv"),
