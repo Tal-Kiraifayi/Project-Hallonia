@@ -187,6 +187,7 @@ class SnapshotTest {
         assertEquals(200, goal.reason().length());
         assertEquals(200, goal.tally().length());
         assertEquals("owner_far", goal.fields().get("reason_code"));
-        assertEquals(64, ((String) new EventDetail.NoRowMatches(LONG).fields().get("what")).length());
+        EventDetail noRow = new EventDetail.NoRowMatches(LONG, new Escalation.Asked.Nobody());
+        assertEquals(64, ((String) noRow.fields().get("what")).length());
     }
 }

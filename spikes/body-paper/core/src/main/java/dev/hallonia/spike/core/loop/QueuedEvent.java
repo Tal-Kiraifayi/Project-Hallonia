@@ -39,6 +39,10 @@ public final class QueuedEvent {
         return detail.kind();
     }
 
+    EventDetail detail() {
+        return detail;
+    }
+
     public long version() {
         return version;
     }

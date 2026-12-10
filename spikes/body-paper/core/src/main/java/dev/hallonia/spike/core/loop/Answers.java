@@ -33,6 +33,11 @@ public final class Answers {
         return Map.of("replaced", true);
     }
 
+    /** {@code stop}'s one answer, whether an AI was attached or not. */
+    static Map<String, Object> stopped() {
+        return Map.of("stopped", true);
+    }
+
     static Map<String, Object> refused(String why) {
         return Map.of("refused", why);
     }

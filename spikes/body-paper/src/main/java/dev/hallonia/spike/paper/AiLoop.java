@@ -27,10 +27,11 @@ import org.bukkit.scheduler.BukkitTask;
  *
  * @platform.paper ai-loop-start: Opened in JavaPlugin#onEnable on the main server thread and closed in onDisable, after
  *     the demo's companions have ended. Tested headless (loop_off_opens_no_port, loop_port_taken_server_runs_on).
- * @platform.paper ai-loop-clock: E-06 row 13's question is asked once a second by a BukkitScheduler#runTaskTimer task,
- *     every 20 ticks (vanilla SharedConstants.TICKS_PER_SECOND, the core's GameTime), on the main server thread. It is
- *     started only after the listener has opened, so never with the loop off or its port taken, and cancelled with the
- *     loop. Tested headless (loop_off_opens_no_port: no task with the loop off).
+ * @platform.paper ai-loop-clock: Whether the AI has gone (contract, section 4), then E-06 row 13's question, are asked
+ *     once a second by a BukkitScheduler#runTaskTimer task, every 20 ticks (vanilla SharedConstants.TICKS_PER_SECOND,
+ *     the core's GameTime), on the main server thread. It is started only after the listener has opened, so never with
+ *     the loop off or its port taken, and cancelled with the loop. Tested headless (loop_off_opens_no_port: no task
+ *     with the loop off; loop_attached_ai_gone_tells_the_owner_once: the gone line by the clock).
  */
 final class AiLoop {
     private final LoopSettings settings;
@@ -93,11 +94,16 @@ final class AiLoop {
 
     /**
      * After the listener has opened, so never with the loop off or its port taken (the Epic 0 design, S0.2.3, criterion
-     * 6); if the task cannot be started, the listener is closed again and nothing runs.
+     * 6); if the task cannot be started, the listener is closed again and nothing runs. The one task asks its two
+     * questions in their order: whether the AI has gone, then row 13's.
      */
     private static BukkitTask startClock(JavaPlugin plugin, PaperLoopGame game, LoopListener listener) {
+        Runnable everySecond = () -> {
+            game.askWhetherTheAiHasGone();
+            game.askWhetherTimeHasPassed();
+        };
         try {
-            return plugin.getServer().getScheduler().runTaskTimer(plugin, game::askWhetherTimeHasPassed,
+            return plugin.getServer().getScheduler().runTaskTimer(plugin, everySecond,
                     GameTime.TICKS_PER_SECOND, GameTime.TICKS_PER_SECOND);
         } catch (RuntimeException cannotSchedule) {
             listener.close();

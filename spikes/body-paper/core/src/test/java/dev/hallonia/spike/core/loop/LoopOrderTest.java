@@ -343,7 +343,7 @@ class LoopOrderTest {
     @Test
     void noChangeToAnyOtherEventSaysNothing() {
         companionHere(KEY);
-        loop.raise(KEY, new EventDetail.NoRowMatches("unknown_word"));
+        loop.raise(KEY, new EventDetail.NoRowMatches("unknown_word", new Escalation.Asked.Nobody()));
         assertEquals(answer("no_change", 0L), order(delivered(), "NO_CHANGE"));
         loop.raise(KEY, new EventDetail.GoalFinished("gather wood", EventDetail.ReasonCode.PACK_FULL, "pack full", "3 logs"));
         assertEquals(answer("no_change", 0L), order(delivered(), "NO_CHANGE"));

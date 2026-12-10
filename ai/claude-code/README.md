@@ -43,7 +43,7 @@ The sub-agent has a cap of **300 turns** (`maxTurns` in its file), so a loop tha
 | Other events (an errand finished, a nudge after 5 quiet minutes): one wait, one `NO_CHANGE`, at a generous 10 an hour | 20 |
 | Total | 140 to 160 |
 
-So one start lasts 300 / 160 to 300 / 140, about 1.9 to 2.1 hours at that pace, enough for the hour with room to spare. When the cap is reached the loop ends: Claude says so in one line and that `/hallonia:companion` starts it again, and after 120 seconds the game tells you "Ranger's AI has gone. It keeps its last order." Your companion keeps working on its last order in the meantime.
+So one start lasts 300 / 160 to 300 / 140, about 1.9 to 2.1 hours at that pace, enough for the hour with room to spare. When the cap is reached the loop ends: Claude says so in one line and that `/hallonia:companion` starts it again, and the game tells you "Ranger's AI has gone. They keep their last order." (the server counts `ai-loop.gone-after-seconds` from the loop's last wait call; with its default of 120, that is within about two minutes after the loop ends). Your companion keeps working on their last order in the meantime.
 
 ## What it does not do
 

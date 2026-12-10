@@ -14,6 +14,8 @@ Status: **Tested**. The six runs of story S0.2.6, criterion 2, of the [Epic 0 de
 | Package | `ai/claude-code` at that commit, loaded for each run with `--plugin-dir` |
 | Endpoint | The stand-in, `ai/evaluation/standin_endpoint.py`, on `127.0.0.1:25580` |
 
+The scores on this page were made with version 1 of the tool words. The file has moved on since, and these runs were not made again with it: version 2 added the answer word `refused_unloaded` to `give_order`'s description (the design's decision 37), and version 3 has `stop`'s description say that the companion keeps their last order (the design's decision 46).
+
 The commands, from the repository's root:
 
 ```

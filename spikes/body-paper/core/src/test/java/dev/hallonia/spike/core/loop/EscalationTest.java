@@ -70,7 +70,7 @@ class EscalationTest {
         Asked expected = switch (answer) {
             case ESCALATE_GOAL_FINISHED -> new Asked.TheAi(COUNT_REACHED);
             case ESCALATE_TIMER -> new Asked.TheAi(new EventDetail.Timer());
-            case NO_ROW -> new Asked.TheAi(new EventDetail.NoRowMatches("errand_ended"));
+            case NO_ROW -> new Asked.TheAi(new EventDetail.NoRowMatches("errand_ended", new Escalation.Asked.Nobody()));
             default -> NOBODY;
         };
         assertEquals(expected, Escalation.whoIsAsked(answer, ENDED, true));
@@ -109,7 +109,7 @@ class EscalationTest {
     @Test
     void row14AnEventMadeForTheTestThatNoRowMatchesGoesToTheAi() {
         Decision tables = CompanionEvents.decide(null, new State(JobInHand.NONE, true, false, Waiting.NOTHING));
-        assertEquals(new Asked.TheAi(new EventDetail.NoRowMatches("made_for_the_test")),
+        assertEquals(new Asked.TheAi(new EventDetail.NoRowMatches("made_for_the_test", new Escalation.Asked.Nobody())),
                 Escalation.whoIsAsked(tables, new Raised.Named("made_for_the_test"), true));
     }
 
@@ -131,11 +131,13 @@ class EscalationTest {
 
     /**
      * With an AI driving the companion, an order word the owner typed that the table cannot weigh goes to the AI as
-     * no-row-matches, named by its event, a new order; the owner is told nothing (E-06's escalation target).
+     * no-row-matches, named by its event, a new order; the owner is told nothing (E-06's escalation target). The event
+     * keeps what row 14 would ask with no AI, the owner with today's line, for the AI going before it is delivered
+     * (contract N7).
      */
     @Test
     void row14WithAnAiDrivingTheCompanionATypedOrderTheTableCannotWeighGoesToTheAi() {
-        assertEquals(new Asked.TheAi(new EventDetail.NoRowMatches("new_order")),
+        assertEquals(new Asked.TheAi(new EventDetail.NoRowMatches("new_order", new Asked.TheOwner("craft"))),
                 Escalation.whoIsAsked(Decision.NO_ROW, new Raised.TypedOrder("craft"), true));
     }
 

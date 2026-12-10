@@ -47,6 +47,7 @@ final class Checks {
         checks.addAll(AwayOrderChecks.all());
         checks.addAll(GameAsksChecks.all());
         checks.addAll(CompanionNameChecks.all());
+        checks.addAll(AiGoneChecks.all());
         return checks;
     }
 

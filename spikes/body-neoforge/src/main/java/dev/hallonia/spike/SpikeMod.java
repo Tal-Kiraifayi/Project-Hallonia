@@ -20,8 +20,8 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  *     docs/neoforge-postponed-features.md, feature 2. The listener and JSON code are free of Paper types, so they move
  *     as they are; the mod would open them on the server-started event and close them on server-stopping.
  * @platform.neoforge ai-loop-clock: Not built: the AI loop runs on Paper only in Epic 0 (decision 6); see
- *     docs/neoforge-postponed-features.md, feature 2. E-06 row 13's question would be asked every 20th server tick from
- *     the ServerTickEvent the mod already listens to, on the server thread.
+ *     docs/neoforge-postponed-features.md, feature 2. Whether the AI has gone, then E-06 row 13's question, would be
+ *     asked every 20th server tick from the ServerTickEvent the mod already listens to, on the server thread.
  * @platform.neoforge ai-loop-settings: Not built: the AI loop runs on Paper only in Epic 0 (decision 6); see
  *     docs/neoforge-postponed-features.md, feature 2, and feature 6 for the settings record. The core's record takes a
  *     plain map; a NeoForge configuration file would fill it.

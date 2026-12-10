@@ -68,7 +68,8 @@ class CompanionOrdersTest {
         Routed routed = new Routed();
         assertEquals(REFUSED, CompanionOrders.notWeighed(OrderWord.HOLD, CompanionOrders.WhenRefused.TYPED, routed.route(true)));
         assertEquals(List.of(), routed.told);
-        assertEquals(List.of(new EventDetail.NoRowMatches("new_order")), routed.toTheAi);
+        assertEquals(List.of(new EventDetail.NoRowMatches("new_order", new Escalation.Asked.TheOwner("hold"))),
+                routed.toTheAi);
     }
 
     /** Contract N8: a refusal of the AI's order tells the owner nothing; the AI reads it in the answer, and nothing is raised. */

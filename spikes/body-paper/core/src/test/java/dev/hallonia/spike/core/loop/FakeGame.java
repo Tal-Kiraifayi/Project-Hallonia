@@ -87,7 +87,19 @@ final class FakeGame implements LoopGame {
     public String tellOwner(String companionKey, OwnerLine line) {
         String text = line.text("Ranger");
         told.add(text);
+        toldAndAsked.add(text);
         return text;
+    }
+
+    /** What row 14 asked of an owner with no AI to ask, in the order asked. */
+    final List<Escalation.Asked.TheOwner> askedOwner = new CopyOnWriteArrayList<>();
+    /** Both of the above, in the one order the owner met them: each told line, and each asking as its record. */
+    final List<Object> toldAndAsked = new CopyOnWriteArrayList<>();
+
+    @Override
+    public void askOwner(String companionKey, Escalation.Asked.TheOwner asked) {
+        askedOwner.add(asked);
+        toldAndAsked.add(asked);
     }
 
     @Override

@@ -1,0 +1,246 @@
+package dev.hallonia.spike.paper;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Story S0.2.4 of the Epic 0 design, "The AI goes away", as the owner and an AI app would meet it: criterion 2, both
+ * cases (an attached AI goes, and the owner gets one line, once; no AI ever attached, and there is no such line), and
+ * the AI's {@code stop} over HTTP (loop contract, sections 1 and 4, N7 and N10).
+ *
+ * <p>The owner's line is the design's, open point f2, in the form the owner confirmed on 2026-12-08 ("They/them
+ * (Recommended)"): "Ranger's AI has gone. They keep their last order."
+ *
+ * <p>How each set-up came to be: each check starts a loop of its own through the one method the plugin's start-up calls
+ * ({@link AiLoop#start}), on a free loopback port, with a settings file the check writes: the wait timer at its least,
+ * 5 seconds, and for the checks that wait for the clock {@code gone-after-seconds} at its least, 60. A demo is told of
+ * the loop as the plugin tells its own; the companion is made by that demo's join handler, for a stand-in player who
+ * joins. Orders and requests are typed through the command a player types; the AI's calls go over HTTP to 127.0.0.1
+ * from a thread of the check's own. Nothing a player built is touched.
+ */
+final class AiGoneChecks {
+    private static final String GONE_LINE = "Ranger's AI has gone. They keep their last order.";
+    /** {@code ai-loop.gone-after-seconds} at the least it takes (the Epic 0 design, the settings under S0.2.1). */
+    private static final int GONE_AFTER_SECONDS = 60;
+    private static final String LEAST_GONE_AFTER = "  gone-after-seconds: " + GONE_AFTER_SECONDS + "\n";
+    /**
+     * Clock time the line may take beyond the limit, or after a stop: the question is asked once a second, on the main
+     * server thread, so a slow server's scheduling has 5 seconds.
+     */
+    private static final long LINE_LATE_LIMIT_SECONDS = 5;
+    /** Clock time a check listens for a line that must not come: more than two of the once-a-second questions. */
+    private static final long QUIET_MILLIS = 2_500L;
+
+    private AiGoneChecks() {
+    }
+
+    static List<Check> all() {
+        return List.of(new AttachedAiGoneTellsTheOwnerOnce(), new NeverAttachedNoGoneLine(), new StopOverHttp());
+    }
+
+    /** A check of this story: the loop's own, a stand-in owner who joined, and their typed {@code hold}. */
+    private abstract static class GoneCheck extends AiOrderChecks.AiPlayCheck {
+        AiOrderChecks.TypedScene owner;
+
+        @Override
+        void setUp(Arena arena) {
+            owner = AiOrderChecks.TypedScene.joined(arena, own.demo, StandInPlayer.NAME);
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 2400;
+        }
+
+        boolean attached() {
+            return own.loop().loop().isAttached();
+        }
+
+        /** Once their body is there, the owner types {@code hold}: the last order, which going away must keep. */
+        void holdTyped() throws Exception {
+            until(() -> bodyIsThere(), 15, "the companion had no body within 15 seconds");
+            onMain(() -> owner.type("hold"));
+        }
+
+        private boolean bodyIsThere() {
+            try {
+                return onMain(() -> owner.companion() != null && owner.companion().body() != null);
+            } catch (Exception notYet) {
+                return false;
+            }
+        }
+
+        void expectTheOrderKept() throws Exception {
+            Stance.Order order = onMain(() -> owner.companion().order());
+            expectEqual(Stance.Order.HOLD, order, "the companion's order");
+        }
+
+        /**
+         * Clock time, listening for a line that must not come: the lines come from a task the scheduler runs once a
+         * second.
+         */
+        void quietly() throws InterruptedException {
+            Thread.sleep(QUIET_MILLIS);
+        }
+
+        /**
+         * Clock time, waiting for a line that must come: the first line the owner hears after the first {@code heard}
+         * lines, by {@code limitSeconds} from {@code since} (a {@link System#nanoTime} reading). The check fails, naming
+         * the limit, if none came by then. Returns the seconds from {@code since} to when it was seen, or to the limit
+         * on a miss (not a measurement).
+         */
+        double firstLineWithin(int heard, long since, long limitSeconds) throws Exception {
+            long giveUp = since + TimeUnit.SECONDS.toNanos(limitSeconds);
+            while (System.nanoTime() < giveUp) {
+                if (!heardSince(owner, heard).isEmpty()) {
+                    return (System.nanoTime() - since) / 1.0e9;
+                }
+                Thread.sleep(100);
+            }
+            expect(false, "no line within " + limitSeconds + " seconds");
+            return (System.nanoTime() - since) / 1.0e9;
+        }
+    }
+
+    // ---- criterion 2: an attached AI goes ----
+
+    private static final class AttachedAiGoneTellsTheOwnerOnce extends GoneCheck {
+        @Override
+        public String id() {
+            return "loop_attached_ai_gone_tells_the_owner_once";
+        }
+
+        @Override
+        public String claim() {
+            return "With gone-after-seconds 60, an AI that made one wait call over HTTP and then nothing is gone"
+                    + " within 60 to 65 seconds of that call: the owner gets \"" + GONE_LINE + "\" once and nothing"
+                    + " else, and the companion keeps the order hold";
+        }
+
+        @Override
+        String settings() {
+            return LEAST_GONE_AFTER;
+        }
+
+        @Override
+        void play() throws Exception {
+            holdTyped();
+            int heard = heardCount(owner);
+            long called = System.nanoTime();
+            Map<String, Object> first = call("wait_for_event", Map.of());
+            expectEqual(Map.of("nothing_yet", true, "companion", "here"), first, "the one wait call");
+            expect(attached(), "not attached after the wait call");
+            double after = firstLineWithin(heard, called, GONE_AFTER_SECONDS + LINE_LATE_LIMIT_SECONDS);
+            quietly();
+            List<String> lines = heardSince(owner, heard);
+            expectEqual(List.of(GONE_LINE), lines, "the lines after the wait call");
+            expect(after >= GONE_AFTER_SECONDS,
+                    "the line came " + after + " seconds after the wait call, before the limit");
+            expect(!attached(), "still attached after the line");
+            expectTheOrderKept();
+            seen.add(String.format(Locale.ROOT, "one wait call answered %s; told %s, %.1f seconds after it; the order"
+                    + " still hold", first, lines, after));
+        }
+    }
+
+    // ---- criterion 2: no AI ever attached ----
+
+    private static final class NeverAttachedNoGoneLine extends GoneCheck {
+        @Override
+        public String id() {
+            return "loop_never_attached_no_gone_line";
+        }
+
+        @Override
+        public String claim() {
+            return "With gone-after-seconds 60 and no AI ever attached, the owner is told nothing in 65 seconds,"
+                    + " nothing is attached, and the companion keeps the order hold";
+        }
+
+        @Override
+        String settings() {
+            return LEAST_GONE_AFTER;
+        }
+
+        @Override
+        void play() throws Exception {
+            holdTyped();
+            int heard = heardCount(owner);
+            // Clock time: the gone-after time and the once-a-second question that would tell the line.
+            Thread.sleep(TimeUnit.SECONDS.toMillis(GONE_AFTER_SECONDS + LINE_LATE_LIMIT_SECONDS));
+            List<String> lines = heardSince(owner, heard);
+            expectEqual(List.of(), lines, "the lines with no AI ever attached");
+            expect(!attached(), "attached with no wait call");
+            expectTheOrderKept();
+            seen.add("no AI attached for " + (GONE_AFTER_SECONDS + LINE_LATE_LIMIT_SECONDS) + " seconds: told " + lines
+                    + "; the order still hold");
+        }
+    }
+
+    // ---- the AI's stop over HTTP ----
+
+    /**
+     * {@code stop} never attached, attached with a request queued, and again; then a wait call attaches the AI again.
+     * The request is typed with {@code /companion ask} while the AI is attached and no wait call is open, so it waits
+     * queued.
+     */
+    private static final class StopOverHttp extends GoneCheck {
+        @Override
+        public String id() {
+            return "loop_stop_over_http";
+        }
+
+        @Override
+        public String claim() {
+            return "stop over HTTP answers {\"stopped\": true}: never attached, it tells nothing; attached, the AI is"
+                    + " gone at once, the queued request is dropped, the owner gets \"" + GONE_LINE + "\" once and the"
+                    + " companion keeps hold; stopped again, it tells nothing; the next wait call attaches again and"
+                    + " gets the next request";
+        }
+
+        @Override
+        void play() throws Exception {
+            holdTyped();
+            Map<String, Object> stopped = Map.of("stopped", true);
+            int heard = heardCount(owner);
+            expectEqual(stopped, call("stop", Map.of()), "stop never attached");
+            quietly();
+            expectEqual(List.of(), heardSince(owner, heard), "the lines after stop with no AI attached");
+            expect(!attached(), "attached by stop");
+
+            call("wait_for_event", Map.of());
+            onMain(() -> owner.type("ask", "come", "and", "look"));
+            expectEqual(1, queued(), "requests queued before stop");
+            heard = heardCount(owner);
+            long stopSent = System.nanoTime();
+            expectEqual(stopped, call("stop", Map.of()), "stop attached");
+            expect(!attached(), "still attached after stop");
+            expectEqual(0, queued(), "events queued after stop");
+            firstLineWithin(heard, stopSent, LINE_LATE_LIMIT_SECONDS);
+            quietly();
+            List<String> lines = heardSince(owner, heard);
+            expectEqual(List.of(GONE_LINE), lines, "the lines after stop");
+            expectTheOrderKept();
+
+            int afterTheLine = heardCount(owner);
+            expectEqual(stopped, call("stop", Map.of()), "stop when gone");
+            quietly();
+            expectEqual(List.of(), heardSince(owner, afterTheLine), "the lines after a second stop");
+
+            Map<String, Object> event = askedWhileWaiting(owner, "follow", "me");
+            expect(attached(), "not attached again by the next wait call");
+            expectEqual(Map.of("text", "follow me", "from", "owner", "cut", false), event.get("words"),
+                    "the next request");
+            expectEqual(List.of(), heardSince(owner, afterTheLine), "the lines once attached again");
+            seen.add("never attached: stopped, told nothing; attached with one request queued: stopped, queue emptied,"
+                    + " told " + lines + ", order hold; again: stopped, told nothing; the next wait call attached and"
+                    + " got event " + event.get("event_id"));
+        }
+
+        private int queued() throws Exception {
+            return onMain(() -> own.loop().loop().queued(owner.key()).size());
+        }
+    }
+}

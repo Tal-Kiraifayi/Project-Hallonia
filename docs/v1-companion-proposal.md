@@ -594,7 +594,7 @@ If spike 4 fails, the mannequin body cannot meet the mob requirement and option 
 2. **Reuse against internals:** route 1 or route 2 for the villager brain (section 6.9)? Route 2 reuses more and breaks B-07 on Paper.
 3. **Inventory at logout:** saved on the server, or returned to the owner (section 6.9)?
 4. **Which side calls which:** accept section 5.2?
-5. **AI app closed mid-play:** the companion keeps its last order until logout (recommended, and consistent with X-04), or leaves?
+5. **AI app closed mid-play:** the companion keeps their last order until logout (recommended, and consistent with X-04), or leaves?
 6. **Mob coverage for V1:** must every mob type in section 6.4 be covered before V1, or can the brain-based and special mobs follow in a later version if spike 5 finds gaps on Paper?
 7. **Epic 0:** does it gate the other epics (decision 1 in the requirements)?
 8. **Built for V2 as H4 (section 4.3), awaiting the owner's confirmation; see section 10 item 14.** **Healing in V1:** decision 11 says V1 eating shows the item and consumes it, and hunger comes in V2. The game restores nothing when a companion eats. Does eating restore health in V1? The demo's placeholder is one health point per point of the food's nutrition. Recommended: keep it for V1 as it is, because without it a V1 companion has no way to recover, and replace it with hunger-driven healing in V2. The swap is about 5 lines of the eating code (estimate), and since V1 is internal (decision 13) nobody outside sees the healing pace change.

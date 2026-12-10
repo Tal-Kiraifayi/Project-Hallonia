@@ -3,6 +3,7 @@ package dev.hallonia.spike.core.loop;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 
 /** The fields an event carries for its kind (loop contract, section 2), with each text cut to its limit when made. */
 public sealed interface EventDetail {
@@ -70,10 +71,24 @@ public sealed interface EventDetail {
         }
     }
 
-    /** E-06 row 14: a condition no row of the table matches; {@code what} is a short code from the game. */
-    record NoRowMatches(String what) implements EventDetail {
+    /**
+     * E-06 row 14: a condition no row of the table matches; {@code what} is a short code from the game.
+     * {@code withNoAi} is who row 14 asks when no AI is attached ({@link Escalation#whoIsAsked} with no AI driving the
+     * companion), decided when the event is made and never sent: should the AI go before the event is delivered, that
+     * is where it goes (loop contract, N7 and section 6).
+     *
+     * <p>This type and {@link Escalation} name each other on purpose, for now: the escalation makes this event, and the
+     * event carries the escalation's no-AI answer, because the event is the one thing the loop keeps from when it is
+     * made to when the AI goes. Where that answer is kept is owed to the loop's own record of a queued event (known
+     * issue TD-15), not to the wire type.
+     */
+    record NoRowMatches(String what, Escalation.Asked withNoAi) implements EventDetail {
         public NoRowMatches {
             what = TextCut.game(what, TextCut.NAME);
+            Objects.requireNonNull(withNoAi, "withNoAi");
+            if (withNoAi instanceof Escalation.Asked.TheAi) {
+                throw new IllegalArgumentException("with no AI, row 14 cannot ask the AI");
+            }
         }
 
         @Override
