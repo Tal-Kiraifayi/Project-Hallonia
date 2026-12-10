@@ -115,6 +115,7 @@ final class GatherChecks {
         private static final int START_AT = 5;
         private static final Pattern BREAK_TICKS = Pattern.compile("in (\\d+) ticks$");
         private static final Pattern PICKED_UP = Pattern.compile("picked up (\\d+) (\\S+)");
+        private static final Pattern LEFT_LYING = Pattern.compile("gather stopped: .*, (\\d+) left lying");
         private Errand errand;
         private int finishedAt = -1;
 
@@ -235,6 +236,12 @@ final class GatherChecks {
             int stopLine = toldFirst.size();
             return stops.equals(List.of(expected)) && told.size() == stopLine + 1 + toldAfter.size()
                     && told.subList(0, stopLine).equals(toldFirst) && told.subList(stopLine + 1, told.size()).equals(toldAfter);
+        }
+
+        /** How many logs its stop line says it cut and had to leave lying; 0 if the line names none. */
+        int leftLyingAsToldAtTheStop() {
+            return said.stream().map(LEFT_LYING::matcher).filter(Matcher::matches)
+                    .mapToInt(stop -> Integer.parseInt(stop.group(1))).sum();
         }
 
         /** The last line its owner was told, or "" if none. */
@@ -368,6 +375,11 @@ final class GatherChecks {
 
         static int itemsLyingNear(Block foot) {
             return foot.getWorld().getNearbyEntitiesByType(Item.class, foot.getLocation(), 6.0).size();
+        }
+
+        static boolean onlyOakLogsLieNear(Block foot) {
+            return foot.getWorld().getNearbyEntitiesByType(Item.class, foot.getLocation(), 6.0).stream()
+                    .allMatch(item -> item.getItemStack().getType() == Material.OAK_LOG);
         }
 
         static int oakLogsLyingNear(Block foot) {
@@ -683,10 +695,19 @@ final class GatherChecks {
         }
     }
 
-    /** With room for one more log it takes one, picks it up, and stops. */
+    /**
+     * With room for one more log it takes one, picks it up, and stops. In about one run in eight it gives a log's drop up
+     * as one it cannot get to (HAL-DEF-10): it says so, cuts one more, and reports what it left. So the verdict takes the
+     * number of logs lost from its own stop line, and all else must agree with that number: the logs still standing, the
+     * oak logs lying, counted by amount as the game merges drops lying close together ({@code ItemEntity}), and whether
+     * it said it gave one up. At least one log must still stand, so at most {@link #MOST_LOST} may be lost: a companion
+     * that gives up drops it could reach must not cut the whole tree and pass.
+     */
     private static final class StopsWhenPackFull extends GatherCheck {
         private static final int LOGS = 4;
         private static final int ALMOST_A_STACK = 63;
+        /** With these lost and the one that fits cut, one log still stands: "the rest of the tree unbroken". */
+        private static final int MOST_LOST = LOGS - 2;
         private Block foot;
 
         @Override
@@ -720,18 +741,19 @@ final class GatherChecks {
         @Override
         Outcome judge(Arena arena) {
             int standing = logsStanding(foot, LOGS);
-            String detail = Checks.fmt("%d of 4 logs still there; %d logs in the pack (63 before); items lying by the tree: %d; "
-                            + "owner told: %s; log: %s",
-                    standing, inPack(Material.OAK_LOG), itemsLyingNear(foot), owner.told(), log());
-            boolean cutOneAndStopped = standing == LOGS - 1 && itemsLyingNear(foot) == 0
-                    && stoppedFor(GatherWood.Stop.PACK_FULL, 1, 0, List.of(), List.of(HEARD_LONG));
-            // About one run in ten the first log lands where it cannot get to it. It says so, cuts one more,
-            // which is the one that fits, and reports the one it left.
-            boolean leftOneItCouldNotGetTo = standing == LOGS - 2 && itemsLyingNear(foot) == 1
-                    && oakLogsLyingNear(foot) == 1 && lyingInArena(arena, Material.OAK_LOG) == 1
-                    && timesSaid("left 1 oak_log it could not get to") == 1
-                    && stoppedFor(GatherWood.Stop.PACK_FULL, 1, 1, List.of(), List.of(HEARD_LONG));
-            return verdict(inPack(Material.OAK_LOG) == ALMOST_A_STACK + 1 && (cutOneAndStopped || leftOneItCouldNotGetTo), detail);
+            int lost = leftLyingAsToldAtTheStop();
+            boolean saidItGaveOneUp = said.stream()
+                    .anyMatch(line -> line.startsWith("left ") && line.endsWith(" oak_log it could not get to"));
+            String detail = Checks.fmt("%d of 4 logs still there; %d logs in the pack (63 before); lost by its stop line: %d (at"
+                            + " most %d); oak logs lying by the tree: %d, in the arena: %d; said it gave one up: %b; owner told:"
+                            + " %s; log: %s",
+                    standing, inPack(Material.OAK_LOG), lost, MOST_LOST, oakLogsLyingNear(foot),
+                    lyingInArena(arena, Material.OAK_LOG), saidItGaveOneUp, owner.told(), log());
+            // One log cut for each lost, and the one that fits.
+            return verdict(lost <= MOST_LOST && inPack(Material.OAK_LOG) == ALMOST_A_STACK + 1 && standing == LOGS - 1 - lost
+                    && onlyOakLogsLieNear(foot) && oakLogsLyingNear(foot) == lost
+                    && lyingInArena(arena, Material.OAK_LOG) == lost && saidItGaveOneUp == lost > 0
+                    && stoppedFor(GatherWood.Stop.PACK_FULL, 1, lost, List.of(), List.of(HEARD_LONG)), detail);
         }
     }
 

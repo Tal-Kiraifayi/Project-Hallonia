@@ -1,9 +1,12 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.GameTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import org.bukkit.Bukkit;
 
 /**
  * Story S0.2.4 of the Epic 0 design, "The AI goes away", as the owner and an AI app would meet it: criterion 2, both
@@ -30,8 +33,16 @@ final class AiGoneChecks {
      * server thread, so a slow server's scheduling has 5 seconds.
      */
     private static final long LINE_LATE_LIMIT_SECONDS = 5;
-    /** Clock time a check listens for a line that must not come: more than two of the once-a-second questions. */
-    private static final long QUIET_MILLIS = 2_500L;
+    /**
+     * The server's own ticks a check listens for a line that must not come: 41. The question that tells the line is asked
+     * every 20 ticks ({@link AiLoop}'s clock), so they hold two of its runs at any tick rate.
+     */
+    private static final int QUIET_TICKS = 2 * GameTime.TICKS_PER_SECOND + 1;
+    /**
+     * Clock time those ticks may take, 2 seconds at the game's normal rate. It never ends the listening early: past it
+     * the check fails, as a server this slow has not shown that no line comes.
+     */
+    private static final long QUIET_LIMIT_SECONDS = 60;
 
     private AiGoneChecks() {
     }
@@ -78,11 +89,29 @@ final class AiGoneChecks {
         }
 
         /**
-         * Clock time, listening for a line that must not come: the lines come from a task the scheduler runs once a
-         * second.
+         * Listens for a line that must not come, for {@link #QUIET_TICKS} of the server's own ticks, read on the main
+         * server thread; fails the check if they have not come within {@link #QUIET_LIMIT_SECONDS} seconds.
          */
-        void quietly() throws InterruptedException {
-            Thread.sleep(QUIET_MILLIS);
+        void quietly() throws Exception {
+            long giveUp = System.nanoTime() + TimeUnit.SECONDS.toNanos(QUIET_LIMIT_SECONDS);
+            int from = onMain(Bukkit::getCurrentTick);
+            int now = from;
+            while (now - from < QUIET_TICKS) {
+                expectTicksBefore(giveUp);
+                Thread.sleep(10);
+                try {
+                    now = onMain(Bukkit::getCurrentTick);
+                } catch (TimeoutException noTickYet) {
+                    // The one thing waited out: the limit above decides. An interrupt or a disabled plugin ends the check.
+                }
+            }
+        }
+
+        private static void expectTicksBefore(long giveUp) {
+            if (System.nanoTime() > giveUp) {
+                throw new IllegalStateException("the server's ticks did not come: fewer than " + QUIET_TICKS + " in "
+                        + QUIET_LIMIT_SECONDS + " seconds, so this does not show that no line came");
+            }
         }
 
         /**
@@ -155,8 +184,8 @@ final class AiGoneChecks {
 
         @Override
         public String claim() {
-            return "With gone-after-seconds 60 and no AI ever attached, the owner is told nothing in 65 seconds,"
-                    + " nothing is attached, and the companion keeps the order hold";
+            return "With gone-after-seconds 60 and no AI ever attached, the owner is told nothing in 65 seconds and the"
+                    + " server's next 41 ticks, nothing is attached, and the companion keeps the order hold";
         }
 
         @Override
@@ -168,13 +197,16 @@ final class AiGoneChecks {
         void play() throws Exception {
             holdTyped();
             int heard = heardCount(owner);
-            // Clock time: the gone-after time and the once-a-second question that would tell the line.
+            // Clock time: the gone-after time, and 5 seconds more as for an AI that was attached. Then the server's own
+            // ticks, as on a slow server those seconds may hold no run of the question that would tell the line.
             Thread.sleep(TimeUnit.SECONDS.toMillis(GONE_AFTER_SECONDS + LINE_LATE_LIMIT_SECONDS));
+            quietly();
             List<String> lines = heardSince(owner, heard);
             expectEqual(List.of(), lines, "the lines with no AI ever attached");
             expect(!attached(), "attached with no wait call");
             expectTheOrderKept();
-            seen.add("no AI attached for " + (GONE_AFTER_SECONDS + LINE_LATE_LIMIT_SECONDS) + " seconds: told " + lines
+            seen.add("no AI attached for " + (GONE_AFTER_SECONDS + LINE_LATE_LIMIT_SECONDS) + " seconds and "
+                    + QUIET_TICKS + " ticks: told " + lines
                     + "; the order still hold");
         }
     }
