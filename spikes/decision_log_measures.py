@@ -86,6 +86,9 @@ EVENT_FIELDS = {
     'timer': (),
     'no_row_matches': ('what',),
 }
+# N12: a completed goal is a gather that reached its count. The errands the gather order starts, as a goal_finished
+# event names them (the errand's own name); a craft and a smelt also end with count_reached and are not gathers.
+GATHER_ERRANDS = ('gather wood', 'gather crops')
 # Section 5, server_busy: for give_order the event and the word; for wait_for_event the event.
 BUSY_FIELDS = {'give_order': ('event_id', 'word'), 'wait_for_event': ('event_id',), 'get_status': ()}
 # Which rows of the events table write a table_row line (the Epic 0 design, S0.2.5, criterion 9), so the count of table
@@ -183,10 +186,16 @@ def runs_and_stretches(records):
             found.append(open_stretch)
             open_stretch = None
 
+    stopped = False
     for record in records:
         kind = record['line']
         key = record['companion']
         before = latest
+        if stopped and kind != 'event_dropped':
+            # A server stop's companion_ended line comes before the drops its end made (the contract's order,
+            # section 5): those drops stay with the run that ended, and the next run begins after them.
+            run += 1
+            stopped = False
         if kind == 'attached':
             if attached:
                 close(before, record['_where'])
@@ -205,7 +214,7 @@ def runs_and_stretches(records):
             if open_stretch is not None and (open_stretch[2] is None or open_stretch[2] == key):
                 close(record['t'], record['_where'])
             if record['why'] == 'server_stop':
-                run += 1
+                stopped = True
                 attached = False
         elif kind == 'companion_made':
             if exists.get(key):
@@ -277,14 +286,23 @@ def breaks(records, stretch_list, request_list):
 def restart_moments(records, stretch_list):
     found = []
     last_gone = None
+    # Whether an AI is attached, followed in the log's order: a time can be shared by two lines (the game's times are
+    # cut to milliseconds), the order cannot.
+    attached_now = False
     for record in records:
         kind = record['line']
         if kind == 'gone':
             last_gone = record
-        elif kind == 'attached' and last_gone is not None and last_gone['companion'] == record['companion']:
-            found.append((record['t'], 'attached after gone'))
-            last_gone = None
-        elif kind == 'client_connected' and any(start <= record['t'] < end for start, end, _, _ in stretch_list):
+            attached_now = False
+        elif kind == 'attached':
+            if last_gone is not None and last_gone['companion'] == record['companion']:
+                found.append((record['t'], 'attached after gone'))
+                last_gone = None
+            attached_now = True
+        elif kind == 'companion_ended' and record['why'] == 'server_stop':
+            attached_now = False
+        elif kind == 'client_connected' and attached_now and any(
+                start <= record['t'] < end for start, end, _, _ in stretch_list):
             found.append((record['t'], 'client connected while attached'))
     return found
 
@@ -349,7 +367,8 @@ def measures(records):
         'escalations_per_hour': escalations / hours if hours else None,
         'tiers': tier_counts(records),
         'completed_goals': sum(1 for record in records if record['line'] == 'event_made'
-                               and record['kind'] == 'goal_finished' and record['reason_code'] == 'count_reached'),
+                               and record['kind'] == 'goal_finished' and record['reason_code'] == 'count_reached'
+                               and record['errand'] in GATHER_ERRANDS),
     }
 
 
