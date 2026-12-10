@@ -56,12 +56,12 @@ class NearbyCellsTest {
         assertEquals(29 * 5, cells.size());
     }
 
-    /** 16 columns over and 1 across: 15.51 and 0.51 from the owner, so 15.52 blocks off. One 16 back is 16.49 off. */
+    /** 16 columns over and 1 across: 15.51 and 0.51 from the owner, so 15.52 blocks off. One 16 back is 16.50 off. */
     @Test
     void aColumnWithinReachOfWhereOneStandsIsThereThoughItsOffsetIsOverIt() {
         List<Cell> cells = NearbyCells.withinReachOf(OFF_MIDDLE_X, 64, OFF_MIDDLE_Z, 16, 2);
         assertTrue(cells.contains(SPOT.offset(16, 0, 1)), "16 over and 1 across, 15.52 blocks off, is missing");
-        assertFalse(cells.contains(SPOT.offset(-16, 0, 0)), "16 back, 16.49 blocks off, is there");
+        assertFalse(cells.contains(SPOT.offset(-16, 0, 0)), "16 back, 16.50 blocks off, is there");
     }
 
     /** 9 over and 9 across is 8.51 each way, 12.03 blocks off; 9 over and 9 across the other way 9.49, 13.42 off. */
