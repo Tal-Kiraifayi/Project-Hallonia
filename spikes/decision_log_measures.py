@@ -6,8 +6,9 @@ Usage: python spikes/decision_log_measures.py <day file> [<day file> ...]
 The day files are decision-log/<yyyy-mm-dd>.jsonl in the Paper plugin's data folder (contract, section 5). They are read
 in date order, the order of their names, as one log, so a session that runs past midnight is one session. Every line is
 read: one that is not a JSON object, names a line kind the contract's section 5 does not list, has a `line` that is not
-text, a `companion` that is neither text nor null, a `tier` that is not its kind's, or lacks a field its kind must have
-stops the script with the file and the line number (exit status 2). No line is ever skipped.
+text, a `companion` that is neither text nor null, an `event_made` whose `event_id` is not text, a `tier` that is not
+its kind's, or lacks a field its kind must have stops the script with the file and the line number (exit status 2). No
+line is ever skipped.
 
 A time that goes back is never silent and never in a number: each line whose `t` is earlier than the line before it,
 across files too, and each line whose UTC date is not its file's date, is printed first, with file and line; a span that
@@ -25,7 +26,8 @@ The measures, by the contract's section 10 and its "As built" readings:
   from before it. A request whose `event_id` was seen before is a request of its own, and "a new run of the loop assumed
   at <file>:<line>" is printed.
 - Time from a request to its order: from a request's `event_made` line to the first `order_received` line for its
-  `event_id` in the same run, matched to the newest request with that id. The count, the median, the ninetieth
+  `event_id` in the same run, matched to the newest request with that id; an order whose `event_id` is not text (it is
+  written as the AI sent it) answers no request. The count, the median, the ninetieth
   percentile (nearest rank: the value at place ceil(0.9 n) of the n times in order), the longest, and each one over 120
   seconds.
 - Decision: one `order_received` line, whatever its outcome. Decisions, and decisions per hour of play.
@@ -152,6 +154,9 @@ def checked(path, number, text):
     missing = [name for name in needed if name not in record]
     if missing:
         raise BadLine(f'{where}: a {kind} line with no {", ".join(missing)}')
+    if kind == 'event_made' and not isinstance(record['event_id'], str):
+        # The game makes every event's id as text, and the requests are kept by it.
+        raise BadLine(f'{where}: event_id is not text: {record["event_id"]!r}')
     if kind == 'event_made' and record['kind'] == 'goal_finished' and not isinstance(record['errand'], str):
         # The completed goals (N12) are read from the errand's name.
         raise BadLine(f'{where}: errand is not text: {record["errand"]!r}')
@@ -260,7 +265,10 @@ def requests(records):
             found.append(request)
             newest[record['event_id']] = request
             continue
-        request = newest.get(record.get('event_id')) if kind in ('order_received', 'event_dropped') else None
+        # An order's event_id is as the AI sent it (the contract's section 5): one that is not text answers no request.
+        event_id = record.get('event_id')
+        is_answer = kind in ('order_received', 'event_dropped') and isinstance(event_id, str)
+        request = newest.get(event_id) if is_answer else None
         if request is None or request['run'] != record['_run']:
             continue
         if kind == 'order_received' and request['answered'] is None:
