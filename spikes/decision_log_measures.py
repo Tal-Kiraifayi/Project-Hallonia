@@ -89,6 +89,9 @@ EVENT_FIELDS = {
 # N12: a completed goal is a gather that reached its count. The errands the gather order starts, as a goal_finished
 # event names them (the errand's own name); a craft and a smelt also end with count_reached and are not gathers.
 GATHER_ERRANDS = ('gather wood', 'gather crops')
+# The forms of a craft's and a smelt's errand name ("craft 4 oak_planks", "smelt iron_ore"): they end with count_reached
+# too and are not completed goals. An errand of none of these names is not counted either, and is printed.
+MADE_ERRAND_PREFIXES = ('craft ', 'smelt ')
 # Section 5, server_busy: for give_order the event and the word; for wait_for_event the event.
 BUSY_FIELDS = {'give_order': ('event_id', 'word'), 'wait_for_event': ('event_id',), 'get_status': ()}
 # Which rows of the events table write a table_row line (the Epic 0 design, S0.2.5, criterion 9), so the count of table
@@ -366,9 +369,10 @@ def measures(records):
         'escalations': escalations,
         'escalations_per_hour': escalations / hours if hours else None,
         'tiers': tier_counts(records),
-        'completed_goals': sum(1 for record in records if record['line'] == 'event_made'
-                               and record['kind'] == 'goal_finished' and record['reason_code'] == 'count_reached'
-                               and record['errand'] in GATHER_ERRANDS),
+        'completed_goals': sum(1 for record in goals_reached(records) if record['errand'] in GATHER_ERRANDS),
+        'goals_not_counted': [(record['errand'], record['_where']) for record in goals_reached(records)
+                              if record['errand'] not in GATHER_ERRANDS
+                              and not record['errand'].startswith(MADE_ERRAND_PREFIXES)],
     }
 
 
@@ -378,6 +382,12 @@ def per_hour(value):
 
 def seconds(value):
     return '-' if value is None else f'{value:.3f} s'
+
+
+def goals_reached(records):
+    """The goal_finished events of errands that reached their count."""
+    return [record for record in records if record['line'] == 'event_made' and record['kind'] == 'goal_finished'
+            and record['reason_code'] == 'count_reached']
 
 
 def report(found):
@@ -411,6 +421,9 @@ def report(found):
     lines.append(f'  Table decisions are counted from the table_row lines of rows {", ".join(TABLE_ROWS_COUNTED)}; '
                  f'no line is written for rows {TABLE_ROWS_NOT_WRITTEN}.')
     lines.append(f'Completed goals (N12): {found["completed_goals"]}')
+    for errand, where in found['goals_not_counted']:
+        lines.append(f'  not counted as a completed goal: "{errand}" at {where} (an errand neither a gather nor a craft'
+                     ' or a smelt)')
     return '\n'.join(lines)
 
 
