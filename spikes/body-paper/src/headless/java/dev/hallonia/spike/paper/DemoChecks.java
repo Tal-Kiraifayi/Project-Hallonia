@@ -1041,8 +1041,10 @@ final class DemoChecks {
 
     /**
      * The setting passed in reaches the join: 1 minute, by the demo's clock. Their owner leaves and joins again 59
-     * seconds later within 16 blocks: they appear where they stood. Their owner leaves again at once and joins 60
-     * seconds later: exactly the expiry counts as expired, so they appear beside them.
+     * seconds later within 16 blocks: they appear where they stood. Their owner leaves again at once and joins 59
+     * seconds after that second leaving, 118 after the first: they appear where they stood, so the time kept is the
+     * last leaving's. Their owner leaves a third time and joins 60 seconds later: exactly the expiry counts as expired,
+     * so they appear beside them.
      */
     private static final class KeptPlaceMinutesOneAt59And60Seconds extends DemoWithStandInPlayer {
         private static final int OWNER_WALKS_AT = 5;
@@ -1050,12 +1052,18 @@ final class DemoChecks {
         private static final int REJOIN_AT = 85;
         private static final int QUIT_AGAIN_AT = 86;
         private static final int REJOIN_AGAIN_AT = 87;
+        private static final int QUIT_LAST_AT = 88;
+        private static final int REJOIN_LAST_AT = 89;
         private static final int OWNER_BACK = 14;
         private static final Instant LEFT = Instant.parse("2026-12-08T20:00:00Z");
+        private static final Instant LEFT_AGAIN = LEFT.plusSeconds(59);
+        private static final Instant LEFT_LAST = LEFT_AGAIN.plusSeconds(59);
         private Instant now = LEFT;
         private Location stood;
         private double at59FromWhereTheyStood = -1.0;
         private Location stoodAgain;
+        private double at59AgainFromWhereTheyStood = -1.0;
+        private Location stoodLast;
 
         @Override
         public String id() {
@@ -1065,12 +1073,13 @@ final class DemoChecks {
         @Override
         public String claim() {
             return "With 1 minute passed in, their owner joining again within 16 blocks 59 seconds after leaving finds"
-                    + " the demo companion where they stood, and 60 seconds after leaving again, beside them";
+                    + " the demo companion where they stood, again 59 seconds after leaving a second time (118 after"
+                    + " the first), and 60 seconds after leaving a third time, beside them";
         }
 
         @Override
         public int timeoutTicks() {
-            return REJOIN_AGAIN_AT + 5;
+            return REJOIN_LAST_AT + 5;
         }
 
         @Override
@@ -1096,7 +1105,7 @@ final class DemoChecks {
                 player.moveTo(arena.at(8 - OWNER_BACK, 2, Arena.FACING_PLUS_X));
             }
             if (tick == REJOIN_AT) {
-                now = LEFT.plusSeconds(59);
+                now = LEFT_AGAIN;
                 rejoin();
                 at59FromWhereTheyStood = FollowSteering.horizontalDistance(companion.body().getLocation(), stood);
             }
@@ -1104,25 +1113,42 @@ final class DemoChecks {
                 stoodAgain = companion.body().getLocation();
                 quit();
             }
-            if (tick < REJOIN_AGAIN_AT) {
+            if (tick == REJOIN_AGAIN_AT) {
+                now = LEFT_LAST;
+                rejoin();
+                at59AgainFromWhereTheyStood = FollowSteering.horizontalDistance(companion.body().getLocation(),
+                        stoodAgain);
+            }
+            if (tick == QUIT_LAST_AT) {
+                stoodLast = companion.body().getLocation();
+                quit();
+            }
+            if (tick < REJOIN_LAST_AT) {
                 return null;
             }
-            now = LEFT.plusSeconds(59 + 60);
+            now = LEFT_LAST.plusSeconds(60);
             rejoin();
             Location owner = player.asPlayer().getLocation();
             Location at = companion.body().getLocation();
             double fromBeside = FollowSteering.horizontalDistance(at, besideAnOwnerFacingPlusX(owner));
             double againFromOwner = FollowSteering.horizontalDistance(stoodAgain, owner);
+            double lastFromOwner = FollowSteering.horizontalDistance(stoodLast, owner);
             expect(at59FromWhereTheyStood >= 0.0 && at59FromWhereTheyStood < 0.75, Checks.fmt("59 seconds after"
                     + " leaving they appeared %.2f blocks from where they stood", at59FromWhereTheyStood));
+            expect(at59AgainFromWhereTheyStood >= 0.0 && at59AgainFromWhereTheyStood < 0.75, Checks.fmt("59 seconds"
+                    + " after leaving a second time (118 after the first) they appeared %.2f blocks from where they"
+                    + " stood, not at the kept place", at59AgainFromWhereTheyStood));
             expect(againFromOwner <= 16.0, Checks.fmt("the scene: the second time they stood %.1f blocks from their"
                     + " owner", againFromOwner));
-            expect(fromBeside < 0.01, Checks.fmt("60 seconds after leaving again they appeared %.2f blocks from the"
-                    + " place beside their owner", fromBeside));
+            expect(lastFromOwner <= 16.0, Checks.fmt("the scene: the third time they stood %.1f blocks from their"
+                    + " owner", lastFromOwner));
+            expect(fromBeside < 0.01, Checks.fmt("60 seconds after leaving a third time they appeared %.2f blocks from"
+                    + " the place beside their owner", fromBeside));
             demo.removeAll();
-            return verdict(Checks.fmt("59 seconds: %.2f blocks from where they stood; 60 seconds: %.2f from the place"
-                    + " beside their owner, %.1f from where they stood", at59FromWhereTheyStood, fromBeside,
-                    againFromOwner));
+            return verdict(Checks.fmt("59 seconds: %.2f blocks from where they stood; 59 seconds after leaving again"
+                    + " (118 after the first): %.2f from where they stood; 60 seconds: %.2f from the place beside their"
+                    + " owner, %.1f from where they stood", at59FromWhereTheyStood, at59AgainFromWhereTheyStood,
+                    fromBeside, lastFromOwner));
         }
     }
 
