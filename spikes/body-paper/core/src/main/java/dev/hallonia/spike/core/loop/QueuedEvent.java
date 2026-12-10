@@ -47,6 +47,11 @@ public final class QueuedEvent {
         return version;
     }
 
+    /** The snapshot it was made with, or the fresh one it was delivered with. */
+    Snapshot snapshot() {
+        return snapshot;
+    }
+
     boolean needsRefresh() {
         return needsRefresh;
     }

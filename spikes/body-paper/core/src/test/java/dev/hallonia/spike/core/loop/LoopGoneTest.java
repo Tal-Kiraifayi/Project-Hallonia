@@ -49,7 +49,7 @@ class LoopGoneTest {
 
     private void companionHere() {
         game.candidates.add(KEY);
-        loop.companionMade(KEY);
+        loop.companionMade(KEY, DecisionLines.Made.JOINED);
     }
 
     /** A wait call arrives at the fake's time {@code at}: the first attaches the AI (contract, section 4). */
@@ -110,7 +110,7 @@ class LoopGoneTest {
     void notGoneWhileAWaitCallIsOpenHoweverLong() throws Exception {
         Loop longWait = new Loop(game, 16, Duration.ofSeconds(30), HAND_OFF, FIVE_MINUTES, GONE_AFTER);
         game.candidates.add(KEY);
-        longWait.companionMade(KEY);
+        longWait.companionMade(KEY, DecisionLines.Made.JOINED);
         game.now = T0;
         Future<Map<String, Object>> open = calls.submit(longWait::waitForEvent);
         untilAWaitIsOpen(longWait);
@@ -128,7 +128,7 @@ class LoopGoneTest {
         LoopSettings sixty = LoopSettings.read(Map.of("gone-after-seconds", 60, "wait-seconds", 5), line -> { });
         Loop fromSettings = Loop.of(game, sixty);
         game.candidates.add(KEY);
-        fromSettings.companionMade(KEY);
+        fromSettings.companionMade(KEY, DecisionLines.Made.JOINED);
         fromSettings.raise(KEY, new EventDetail.Request(PersonText.byOwner("so the wait call ends at once")));
         game.now = T0;
         fromSettings.waitForEvent();
@@ -201,7 +201,7 @@ class LoopGoneTest {
         waitCallAt(T0);
         loop.stop();
         game.candidates.remove(KEY);
-        loop.companionEnded(KEY);
+        loop.companionEnded(KEY, DecisionLines.Ended.LEFT);
         assertEquals(1, loop.askWhetherGone(T0.plusSeconds(1)).size());
         assertEquals(List.of(), game.told);
     }
@@ -211,7 +211,7 @@ class LoopGoneTest {
         companionHere();
         waitCallAt(T0);
         game.candidates.remove(KEY);
-        loop.companionEnded(KEY);
+        loop.companionEnded(KEY, DecisionLines.Ended.LEFT);
         loop.askWhetherGone(T0.plus(GONE_AFTER));
         assertFalse(loop.isAttached());
         assertEquals(List.of(), game.told);
@@ -226,7 +226,7 @@ class LoopGoneTest {
         companionHere();
         waitCallAt(T0);
         game.candidates.add("owner-b");
-        loop.companionMade("owner-b");
+        loop.companionMade("owner-b", DecisionLines.Made.JOINED);
         loop.stop();
         loop.askWhetherGone(T0.plusSeconds(1));
         assertEquals(List.of(), game.told);
@@ -238,7 +238,7 @@ class LoopGoneTest {
         companionHere();
         waitCallAt(T0);
         loop.stop();
-        loop.companionMade(KEY);
+        loop.companionMade(KEY, DecisionLines.Made.JOINED);
         loop.askWhetherGone(T0.plusSeconds(1));
         assertEquals(List.of(GONE_LINE), game.told);
     }
@@ -250,7 +250,7 @@ class LoopGoneTest {
         Duration wait = Duration.ofMillis(300);
         Loop timed = new Loop(game, 16, wait, HAND_OFF, FIVE_MINUTES, GONE_AFTER);
         game.candidates.add(KEY);
-        timed.companionMade(KEY);
+        timed.companionMade(KEY, DecisionLines.Made.JOINED);
         game.now = T0;
         long started = System.nanoTime();
         Future<Map<String, Object>> open = calls.submit(timed::waitForEvent);
@@ -328,7 +328,7 @@ class LoopGoneTest {
         waitCallAt(T0);
         queueOneOfEachKind();
         loop.stop();
-        loop.companionMade(KEY);
+        loop.companionMade(KEY, DecisionLines.Made.JOINED);
         loop.askWhetherGone(T0.plusSeconds(1));
         assertEquals(List.of(), game.askedOwner);
     }

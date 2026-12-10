@@ -37,7 +37,7 @@ class LoopTest {
 
     private String companionHere(String key) {
         game.candidates.add(key);
-        return loop.companionMade(key);
+        return loop.companionMade(key, DecisionLines.Made.JOINED);
     }
 
     private void request(String key, String words) {
@@ -93,7 +93,7 @@ class LoopTest {
     @Test
     void anEventRaisedWhileTheCallWaitsIsReturnedAtOnce() throws Exception {
         game.candidates.add(KEY);
-        longWait.companionMade(KEY);
+        longWait.companionMade(KEY, DecisionLines.Made.JOINED);
         Future<Map<String, Object>> call = waitInTheBackground();
         longWait.raise(KEY, new EventDetail.Request(PersonText.byOwner("come along")));
         assertEquals("request", eventIn(call.get(5, TimeUnit.SECONDS)).get("kind"));
@@ -128,7 +128,7 @@ class LoopTest {
 
     @Test
     void aCompanionWhoseOwnerIsNotACandidateIsNotWaitedFor() {
-        loop.companionMade(KEY);
+        loop.companionMade(KEY, DecisionLines.Made.JOINED);
         request(KEY, "not a candidate");
         assertEquals(Map.of("nothing_yet", true, "companion", "none"), loop.waitForEvent());
     }
@@ -138,20 +138,20 @@ class LoopTest {
     @Test
     void aWaitingCallAnswersSessionEndedWhenItsCompanionEnds() throws Exception {
         game.candidates.add(KEY);
-        longWait.companionMade(KEY);
+        longWait.companionMade(KEY, DecisionLines.Made.JOINED);
         Future<Map<String, Object>> call = waitInTheBackground();
         game.candidates.remove(KEY);
-        longWait.companionEnded(KEY);
+        longWait.companionEnded(KEY, DecisionLines.Ended.LEFT);
         assertEquals(Map.of("session_ended", true), call.get(5, TimeUnit.SECONDS));
     }
 
     @Test
     void aWaitingCallAnswersSessionEndedWhenItsCompanionIsMadeFresh() throws Exception {
         game.candidates.add(KEY);
-        longWait.companionMade(KEY);
+        longWait.companionMade(KEY, DecisionLines.Made.JOINED);
         Future<Map<String, Object>> call = waitInTheBackground();
-        longWait.companionEnded(KEY);
-        longWait.companionMade(KEY);
+        longWait.companionEnded(KEY, DecisionLines.Ended.LEFT);
+        longWait.companionMade(KEY, DecisionLines.Made.JOINED);
         assertEquals(Map.of("session_ended", true), call.get(5, TimeUnit.SECONDS));
     }
 
@@ -160,15 +160,15 @@ class LoopTest {
         companionHere(KEY);
         request(KEY, "one");
         loop.raise(KEY, new EventDetail.NoRowMatches("unknown_word", new Escalation.Asked.Nobody()));
-        assertEquals(2, loop.companionEnded(KEY).size());
-        loop.companionMade(KEY);
+        assertEquals(2, loop.companionEnded(KEY, DecisionLines.Ended.LEFT).size());
+        loop.companionMade(KEY, DecisionLines.Made.JOINED);
         assertEquals(List.of(), loop.queued(KEY));
     }
 
     @Test
     void aSecondWaitCallReplacesTheOpenOneAtOnce() throws Exception {
         game.candidates.add(KEY);
-        longWait.companionMade(KEY);
+        longWait.companionMade(KEY, DecisionLines.Made.JOINED);
         Future<Map<String, Object>> first = waitInTheBackground();
         Future<Map<String, Object>> second = calls.submit(longWait::waitForEvent);
         assertEquals(Map.of("replaced", true), first.get(5, TimeUnit.SECONDS));
@@ -182,7 +182,7 @@ class LoopTest {
     void aFreshCompanionOfTheSameOwnerHasANewIdAndItsVersionBackAtZero() {
         String first = companionHere(KEY);
         loop.aiOrderRaisedVersion(KEY);
-        String fresh = loop.companionMade(KEY);
+        String fresh = loop.companionMade(KEY, DecisionLines.Made.JOINED);
         assertNotEquals(first, fresh);
         assertEquals(0L, loop.version(KEY));
         request(KEY, "after fresh");
@@ -215,7 +215,7 @@ class LoopTest {
         companionHere(KEY);
         request(KEY, "superseded by a typed order");
         loop.raise(KEY, new EventDetail.NoRowMatches("unknown_word", new Escalation.Asked.Nobody()));
-        List<QueuedEvent> dropped = loop.typedOrderRaisedVersion(KEY);
+        List<QueuedEvent> dropped = loop.typedOrderRaisedVersion(KEY, TypedOrder.of("hold", Outcome.DONE));
         assertEquals(List.of(EventKind.REQUEST), dropped.stream().map(QueuedEvent::kind).toList());
         Map<String, Object> event = eventIn(loop.waitForEvent());
         assertEquals("no_row_matches", event.get("kind"));
@@ -259,12 +259,12 @@ class LoopTest {
     @Test
     void aWaitCallWhoseRefreshedHeadIsDroppedDeliversTheNewHead() {
         game.candidates.add(KEY);
-        longWait.companionMade(KEY);
+        longWait.companionMade(KEY, DecisionLines.Made.JOINED);
         longWait.raise(KEY, new EventDetail.Request(PersonText.byOwner("dropped while it is refreshed")));
         longWait.aiOrderRaisedVersion(KEY);
         game.unansweredTries.set(1);
         game.whileTheNextHandOffWaits.set(() -> {
-            longWait.typedOrderRaisedVersion(KEY);
+            longWait.typedOrderRaisedVersion(KEY, TypedOrder.of("hold", Outcome.DONE));
             longWait.raise(KEY, new EventDetail.NoRowMatches("unknown_word", new Escalation.Asked.Nobody()));
         });
         Map<String, Object> event = eventIn(longWait.waitForEvent());
@@ -276,12 +276,13 @@ class LoopTest {
     @Test
     void aWaitCallWhoseRefreshedHeadIsDroppedRefreshesTheNewHeadWhenThatIsMarkedToo() {
         game.candidates.add(KEY);
-        longWait.companionMade(KEY);
+        longWait.companionMade(KEY, DecisionLines.Made.JOINED);
         longWait.raise(KEY, new EventDetail.Request(PersonText.byOwner("dropped while it is refreshed")));
         longWait.raise(KEY, new EventDetail.NoRowMatches("unknown_word", new Escalation.Asked.Nobody()));
         longWait.aiOrderRaisedVersion(KEY);
         game.unansweredTries.set(1);
-        game.whileTheNextHandOffWaits.set(() -> longWait.typedOrderRaisedVersion(KEY));
+        game.whileTheNextHandOffWaits.set(
+                () -> longWait.typedOrderRaisedVersion(KEY, TypedOrder.of("hold", Outcome.DONE)));
         Map<String, Object> event = eventIn(longWait.waitForEvent());
         assertEquals("no_row_matches", event.get("kind"));
         assertEquals(2L, event.get("version"));

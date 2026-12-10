@@ -181,6 +181,14 @@ final class FakeGame implements LoopGame {
         return now;
     }
 
+    /** Every line of the decision log handed on, in the order handed on (S0.2.5). */
+    final List<LogLine> logged = new CopyOnWriteArrayList<>();
+
+    @Override
+    public void log(LogLine line) {
+        logged.add(line);
+    }
+
     static Snapshot snapshotNumbered(int number) {
         Snapshot.Companion companion = new Snapshot.Companion("Ranger", Presence.HERE,
                 new Snapshot.Place("world", 10, 64, -3), 20.0, 20.0, number, Snapshot.HungerState.STEADY,

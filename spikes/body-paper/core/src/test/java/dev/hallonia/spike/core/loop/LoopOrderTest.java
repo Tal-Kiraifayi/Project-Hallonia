@@ -44,7 +44,7 @@ class LoopOrderTest {
 
     private String companionHere(String key) {
         game.candidates.add(key);
-        return loop.companionMade(key);
+        return loop.companionMade(key, DecisionLines.Made.JOINED);
     }
 
     /** A request put on the queue directly, then delivered by a wait call; returns its event id. */
@@ -119,8 +119,8 @@ class LoopOrderTest {
     void anEventOfAnEarlierCompanionIsUnknown() {
         companionHere(KEY);
         String old = deliveredRequest();
-        loop.companionEnded(KEY);
-        loop.companionMade(KEY);
+        loop.companionEnded(KEY, DecisionLines.Ended.LEFT);
+        loop.companionMade(KEY, DecisionLines.Made.JOINED);
         assertEquals(answer("refused_unknown_event", 0L), order(old, "hold"));
     }
 
@@ -149,7 +149,7 @@ class LoopOrderTest {
     void anOrderAfterAStaleRefusalIsASecondOrder() {
         companionHere(KEY);
         String id = deliveredRequest();
-        loop.typedOrderRaisedVersion(KEY);
+        loop.typedOrderRaisedVersion(KEY, TypedOrder.of("hold", Outcome.DONE));
         assertEquals(answer("refused_stale", 1L), order(id, "hold"));
         assertEquals(answer("refused_second_order", 1L), order(id, "follow"));
         assertEquals(List.of(), game.applied);
@@ -174,7 +174,7 @@ class LoopOrderTest {
     void anOrderWhoseEventIsOlderThanTheVersionIsStale() {
         companionHere(KEY);
         String id = deliveredRequest();
-        loop.typedOrderRaisedVersion(KEY);
+        loop.typedOrderRaisedVersion(KEY, TypedOrder.of("hold", Outcome.DONE));
         assertEquals(answer("refused_stale", 1L), order(id, "follow"));
         assertEquals(List.of(), game.applied);
     }
@@ -187,7 +187,7 @@ class LoopOrderTest {
         order(first, "hold");
         assertEquals(answer("refused_second_order", 1L), order(first, "come"), "second order before word");
         String second = deliveredRequest();
-        loop.typedOrderRaisedVersion(KEY);
+        loop.typedOrderRaisedVersion(KEY, TypedOrder.of("hold", Outcome.DONE));
         assertEquals(answer("refused_stale", 2L), order(second, "come"), "stale before word");
         String third = deliveredRequest();
         assertEquals(answer("refused_unknown_word", 2L), order(third, "come", "kind", 7L), "word before argument");
@@ -265,7 +265,7 @@ class LoopOrderTest {
         assertEquals(2L, order(deliveredRequest(), "hold").get("version"));
         assertEquals(3L, order(deliveredRequest(), "gather", "kind", "wood").get("version"));
         assertEquals(4L, order(deliveredRequest(), "resume").get("version"));
-        loop.typedOrderRaisedVersion(KEY);
+        loop.typedOrderRaisedVersion(KEY, TypedOrder.of("hold", Outcome.DONE));
         assertEquals(5L, loop.version(KEY), "a typed order raises it too");
     }
 
@@ -361,7 +361,7 @@ class LoopOrderTest {
         order(answered, "hold");
         assertEquals("refused_second_order", order(answered, "NO_CHANGE").get("outcome"));
         String stale = deliveredRequest();
-        loop.typedOrderRaisedVersion(KEY);
+        loop.typedOrderRaisedVersion(KEY, TypedOrder.of("hold", Outcome.DONE));
         assertEquals("refused_stale", order(stale, "NO_CHANGE").get("outcome"));
         game.entryPoint = word -> new OrderResult(Outcome.REFUSED_NOT_ARRIVED, List.of(), List.of());
         assertEquals("refused_not_arrived", order(deliveredRequest(), "NO_CHANGE").get("outcome"));
@@ -478,8 +478,8 @@ class LoopOrderTest {
     void attachedSurvivesTheCompanionEndingAndANewOneBeingMade() {
         companionHere(KEY);
         loop.waitForEvent();
-        loop.companionEnded(KEY);
-        loop.companionMade(KEY);
+        loop.companionEnded(KEY, DecisionLines.Ended.LEFT);
+        loop.companionMade(KEY, DecisionLines.Made.JOINED);
         assertTrue(loop.isAttached());
     }
 
@@ -496,7 +496,7 @@ class LoopOrderTest {
     void aRequestFromTheOneDrivenWithAnAiAttachedIsRaisedWithTheWordsTrimmed(Presence hereOrDead) {
         companionHere(KEY);
         loop.waitForEvent();
-        loop.typedOrderRaisedVersion(KEY);
+        loop.typedOrderRaisedVersion(KEY, TypedOrder.of("hold", Outcome.DONE));
         assertEquals(AskRule.Answer.RAISED, loop.request(KEY, "  stay here while I look around ", hereOrDead));
         Map<String, Object> event = (Map<String, Object>) loop.waitForEvent().get("event");
         assertEquals("request", event.get("kind"));
@@ -542,7 +542,7 @@ class LoopOrderTest {
     @MethodSource("hereOrDead")
     void aRequestFromACompanionThatIsNoCandidateIsNotDrivenAndNotKept(Presence hereOrDead) {
         companionHere("owner-b");
-        loop.companionMade(KEY);
+        loop.companionMade(KEY, DecisionLines.Made.JOINED);
         loop.waitForEvent();
         assertEquals(AskRule.Answer.NOT_DRIVEN, loop.request(KEY, "come here", hereOrDead));
         assertEquals(List.of(), loop.queued(KEY));
@@ -565,7 +565,7 @@ class LoopOrderTest {
     void aRequestForACompanionThatEndsAsItIsRaisedIsNotRaised(Presence hereOrDead) {
         companionHere(KEY);
         loop.waitForEvent();
-        game.beforeEachSnapshot = () -> loop.companionEnded(KEY);
+        game.beforeEachSnapshot = () -> loop.companionEnded(KEY, DecisionLines.Ended.LEFT);
         assertEquals(AskRule.Answer.NOT_RAISED, loop.request(KEY, "come here", hereOrDead));
         assertEquals(List.of(), loop.queued(KEY));
     }

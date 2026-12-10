@@ -1,16 +1,19 @@
 package dev.hallonia.spike.paper;
 
-import dev.hallonia.spike.core.CompanionEvents;
 import dev.hallonia.spike.core.CompanionEvents.Decision;
 import dev.hallonia.spike.core.CompanionEvents.Event;
 import dev.hallonia.spike.core.CompanionEvents.Waiting;
+import dev.hallonia.spike.core.CompanionEvents;
 import dev.hallonia.spike.core.GameTime;
+import dev.hallonia.spike.core.loop.DecisionLines;
+import dev.hallonia.spike.core.loop.DecisionLogFile;
 import dev.hallonia.spike.core.loop.EventKind;
 import dev.hallonia.spike.core.loop.Loop;
 import dev.hallonia.spike.core.loop.LoopSettings;
 import dev.hallonia.spike.core.loop.OrderResult;
 import dev.hallonia.spike.core.loop.OrderWord;
 import dev.hallonia.spike.core.loop.QueuedEvent;
+import dev.hallonia.spike.paper.transport.GsonJson;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -599,13 +602,20 @@ final class GameAsksChecks {
         @Override
         public void start(Arena arena) {
             ending.guardedStart(() -> {
-                game = new PaperLoopGame(JavaPlugin.getPlugin(SpikePlugin.class), LoopSettings.DEFAULTS);
+                SpikePlugin plugin = JavaPlugin.getPlugin(SpikePlugin.class);
+                DecisionLogFile logFile = DecisionLogFile.in(plugin.getDataFolder().toPath(), new GsonJson(),
+                        plugin.getLogger()::warning);
+                game = new PaperLoopGame(plugin, LoopSettings.DEFAULTS, logFile);
                 loop = new Loop(game, LoopSettings.DEFAULTS.queueLength(), WAIT, HAND_OFF, INTERVAL);
                 game.tell(loop);
                 standIn = LoopChecks.StandInCompanion.beside(arena);
                 ending.onEnd(standIn.companion()::remove);
-                ending.onEnd(() -> game.ended(standIn.owner().id()));
-                game.made(standIn.owner().id(), StandInPlayer.NAME, standIn.companion(), standIn.owner());
+                ending.onEnd(() -> game.ended(standIn.owner().id(), DecisionLines.Ended.LEFT));
+                // A loop made by hand has no AiLoop to stop it, so the check closes its log itself, last, after the
+                // companion's end line, as the plugin closes its own.
+                ending.onEnd(logFile::close);
+                game.made(standIn.owner().id(), StandInPlayer.NAME, standIn.companion(), standIn.owner(),
+                        DecisionLines.Made.JOINED);
             });
         }
 

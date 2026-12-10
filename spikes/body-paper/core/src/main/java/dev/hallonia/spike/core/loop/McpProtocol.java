@@ -32,18 +32,29 @@ public final class McpProtocol {
     private final String serverVersion;
     private final JsonWriter json;
     private final Consumer<String> log;
+    private final Consumer<Object> clientConnected;
+
+    /** With no one told when an app connects: for the tests of the protocol alone. */
+    public McpProtocol(List<Tool> tools, List<Map<String, Object>> toolEntries, String serverVersion, JsonWriter json,
+                       Consumer<String> log) {
+        this(tools, toolEntries, serverVersion, json, log, clientInfo -> { });
+    }
 
     /**
      * @param toolEntries the tool list's entries as {@link ToolEntries#served} gives them
      * @param log where a line goes for a call that failed; the core has no logger of its own
+     * @param clientConnected told the {@code clientInfo} of each {@code initialize}, as the app sent it, before it is
+     *     answered: the decision log's {@code client_connected} line (loop contract, section 5; {@link
+     *     Loop#clientConnected})
      */
     public McpProtocol(List<Tool> tools, List<Map<String, Object>> toolEntries, String serverVersion, JsonWriter json,
-                       Consumer<String> log) {
+                       Consumer<String> log, Consumer<Object> clientConnected) {
         tools.forEach(tool -> this.tools.put(tool.name(), tool));
         this.toolEntries = List.copyOf(toolEntries);
         this.serverVersion = serverVersion;
         this.json = json;
         this.log = log;
+        this.clientConnected = clientConnected;
     }
 
     /** The reply to one message, parsed from the request's body. */
@@ -98,7 +109,10 @@ public final class McpProtocol {
 
     private Map<String, Object> answer(Object id, String method, Object params) {
         return switch (method) {
-            case "initialize" -> result(id, initialized());
+            case "initialize" -> {
+                clientConnected.accept(params instanceof Map<?, ?> asked ? asked.get("clientInfo") : null);
+                yield result(id, initialized());
+            }
             case "ping" -> result(id, Map.of());
             case "tools/list" -> result(id, Map.of("tools", toolEntries));
             case "tools/call" -> call(id, params);

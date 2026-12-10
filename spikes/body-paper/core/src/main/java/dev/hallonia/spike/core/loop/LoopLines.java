@@ -54,6 +54,30 @@ public final class LoopLines {
         return PREFIX + "call failed|" + safe(what, LONGEST_FROM_THE_FILE) + ": " + safe(cause, LONGEST_CAUSE);
     }
 
+    /**
+     * A decision-log line that could not be written whole: it is not in the file (loop contract, section 5; the Epic 0
+     * design, S0.2.5: a line is whole in the file or absent), and this says so, once for each such line.
+     */
+    public static String decisionLogLineNotWritten(String kind, String file, String cause) {
+        return PREFIX + "decision log|" + safe(kind, LONGEST_FROM_THE_FILE) + " line not written to " + file + ": "
+                + safe(cause, LONGEST_CAUSE);
+    }
+
+    /**
+     * A day file, or the folder, that the keeping of the decision log could not read or delete: it is left as it is.
+     */
+    public static String decisionLogNotKept(String what, String cause) {
+        return PREFIX + "decision log|" + safe(what, LONGEST_FROM_THE_FILE) + " left as it is: "
+                + safe(cause, LONGEST_CAUSE);
+    }
+
+    /**
+     * Day files of the decision log older than {@code ai-loop.log-days} days, deleted as the loop started (section 5).
+     */
+    public static String decisionLogFilesDeleted(int count, int logDays) {
+        return PREFIX + "decision log|" + count + " day file(s) older than " + logDays + " days deleted";
+    }
+
     /** Control characters become spaces, and the text is cut to {@code longest} characters. */
     static String safe(String text, int longest) {
         return LogText.safe(text, longest);

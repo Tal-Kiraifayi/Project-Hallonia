@@ -33,7 +33,7 @@ class LoopThreadsTest {
     void aRequestMarkedForRefresh() {
         game.mainThread = Executors.newSingleThreadExecutor();
         game.candidates.add(KEY);
-        loop.companionMade(KEY);
+        loop.companionMade(KEY, DecisionLines.Made.JOINED);
         loop.raise(KEY, new EventDetail.Request(PersonText.byOwner("refresh me")));
         loop.aiOrderRaisedVersion(KEY);
     }
@@ -66,7 +66,7 @@ class LoopThreadsTest {
         game.onTheMainThreadFirst.set(() -> {
             game.candidates.remove(KEY);
             game.endedKeys.add(KEY);
-            loop.companionEnded(KEY);
+            loop.companionEnded(KEY, DecisionLines.Ended.LEFT);
         });
         Future<Map<String, Object>> call = calls.submit(loop::waitForEvent);
         assertEquals(Map.of("session_ended", true), call.get(JOIN_SECONDS, TimeUnit.SECONDS));
@@ -106,7 +106,7 @@ class LoopThreadsTest {
     @Test
     void anInterruptedWaitCallStopsTryingAndAnswersAsWhenTheTimerRunsOut() throws Exception {
         Loop longWait = new Loop(game, 16, Duration.ofSeconds(30), HAND_OFF);
-        longWait.companionMade(KEY);
+        longWait.companionMade(KEY, DecisionLines.Made.JOINED);
         longWait.raise(KEY, new EventDetail.Request(PersonText.byOwner("refresh me")));
         longWait.aiOrderRaisedVersion(KEY);
         game.interruptsTheCaller = true;

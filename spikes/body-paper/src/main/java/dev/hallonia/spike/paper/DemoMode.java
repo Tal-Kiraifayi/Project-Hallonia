@@ -4,6 +4,7 @@ import dev.hallonia.spike.core.CompanionSettings;
 import dev.hallonia.spike.core.JoinRule;
 import dev.hallonia.spike.core.KeptIdsFile;
 import dev.hallonia.spike.core.TickGuard;
+import dev.hallonia.spike.core.loop.DecisionLines;
 import dev.hallonia.spike.core.VisitOperatorRights;
 import java.nio.file.Path;
 import java.time.InstantSource;
@@ -243,7 +244,7 @@ final class DemoMode implements Listener, CompanionRoster {
      */
     void removeAll() {
         try {
-            companions.keySet().forEach(loop::ended);
+            companions.keySet().forEach(ownerId -> loop.ended(ownerId, DecisionLines.Ended.SERVER_STOP));
             companions.values().forEach(DemoCompanion::remove);
             companions.clear();
         } finally {
@@ -268,7 +269,7 @@ final class DemoMode implements Listener, CompanionRoster {
         logEvent(name, "joining: " + aim.name().toLowerCase(Locale.ROOT).replace('_', ' '));
         DemoCompanion companion = keep(player, DemoCompanion.joining(name, owner, line -> logEvent(name, line),
                 aim.tries(), kept.map(Kept::stood)));
-        loop.made(player.getUniqueId(), player.getName(), companion, owner);
+        loop.made(player.getUniqueId(), player.getName(), companion, owner, DecisionLines.Made.JOINED);
         player.sendMessage(Component.text(companion.name() + " is your companion. " + CompanionCommand.HELP));
     }
 
@@ -277,13 +278,13 @@ final class DemoMode implements Listener, CompanionRoster {
     public DemoCompanion makeFresh(Player owner) {
         DemoCompanion old = companions.get(owner.getUniqueId());
         if (old != null) {
-            loop.ended(owner.getUniqueId());
+            loop.ended(owner.getUniqueId(), DecisionLines.Ended.FRESH);
             old.remove();
         }
         PlayerOwner freshOwner = new PlayerOwner(owner);
         String name = COMPANION_NAME;
         DemoCompanion fresh = keep(owner, new DemoCompanion(name, freshOwner, line -> logEvent(name, line)));
-        loop.made(owner.getUniqueId(), owner.getName(), fresh, freshOwner);
+        loop.made(owner.getUniqueId(), owner.getName(), fresh, freshOwner, DecisionLines.Made.FRESH);
         logEvent(fresh.name(), "made fresh");
         return fresh;
     }
@@ -302,7 +303,7 @@ final class DemoMode implements Listener, CompanionRoster {
         operators.left(event.getPlayer().getUniqueId());
         playersPresent.remove(event.getPlayer().getUniqueId());
         if (companion != null) {
-            loop.ended(event.getPlayer().getUniqueId());
+            loop.ended(event.getPlayer().getUniqueId(), DecisionLines.Ended.LEFT);
             // Dead, or never put anywhere, they stood nowhere this visit: a place from an earlier one is not kept.
             Location stood = companion.lastPlace();
             // The body leaves the world first: working out the place to keep must not leave it standing there.

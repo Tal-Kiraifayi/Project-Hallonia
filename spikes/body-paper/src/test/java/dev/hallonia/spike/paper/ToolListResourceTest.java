@@ -8,6 +8,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import dev.hallonia.spike.core.loop.Effect;
 import dev.hallonia.spike.core.loop.Escalation;
+import dev.hallonia.spike.core.loop.LogLine;
 import dev.hallonia.spike.core.loop.Loop;
 import dev.hallonia.spike.core.loop.LoopGame;
 import dev.hallonia.spike.core.loop.LoopSettings;
@@ -84,6 +85,11 @@ class ToolListResourceTest {
         @Override
         public Instant now() {
             return Instant.EPOCH;
+        }
+
+        @Override
+        public void log(LogLine line) {
+            throw new IllegalStateException("not asked in this test");
         }
     };
 
