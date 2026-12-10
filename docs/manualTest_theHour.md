@@ -271,7 +271,7 @@ A restart in either record fails the hour. `/companion fresh`, the owner leaving
 Beside them, from the owner's two readings ([evaluation results](epic-0-evaluation-results.md), "The allowance used"):
 
 - **The allowance used:** both per cents before and after, with their reset times. It is the account's change, not the run's, so the record says whether other sessions were running. A row whose limit reset inside the hour has no usable difference, and the record says so.
-- **Tokens per completed goal:** worked out only if the owner's `/usage` Session block showed the loop's sub-agent's tokens (a line for it, or a count that moved by an hour's worth of calls): the Session block's tokens after less before, in its own unit rounded to its smallest step, divided by the completed goals of the cut copy.
+- **Tokens per completed goal:** after the "gone" line, a tester runs `spikes/loop_tokens.py` on the app's session records of that run and the cut copy, on the machine where the records are. It prints totals only, never the session's text. Its four numbers for each completed goal are recorded. The records are not copied, kept or committed. (Owner, 2026-12-10: "Yes, totals only (Recommended)".)
 - Otherwise it is recorded as **not measurable** for this run, with the reasons: the plan's display shows a per cent of a plan limit, not tokens; it is for the whole account; one per cent of a weekly limit is far coarser than one goal; and the Session block did not show that the sub-agent's use is in it. Both readings are still recorded in full. No figure is worked out from a reading that cannot be told apart.
 - With no completed goal in the run, tokens per completed goal is also not measurable.
 
