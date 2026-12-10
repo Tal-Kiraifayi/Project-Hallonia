@@ -61,7 +61,7 @@ If it is not there, the hour is not started.
 claude --plugin-dir "<path to ai/claude-code>" --permission-mode manual
 ```
 
-The last option starts this one session in the mode that asks before any tool your settings do not already allow. It changes nothing in your settings. You may choose a cheaper model.
+The last option starts this one session in the mode that asks before any tool your settings do not already allow. It changes nothing in your settings. You may choose a cheaper model for this session: add `--model <name>` to the line (the rehearsal used `--model haiku`).
 
 If the app asks whether to trust the folder, that is your own choice, as for any folder. If you do not trust it, the hour is not started. Write down that it asked. From here on, if the app asks to approve anything, write the time and what it names (step 7 of "The owner's steps").
 
