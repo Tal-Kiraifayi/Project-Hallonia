@@ -79,6 +79,27 @@ class CountTest(unittest.TestCase):
         self.write('Bad.java', 'final class Bad {\n    void f(Class<?> k, Object f) throws Exception {\n' + body + '    }\n}\n')
         self.assertEqual(self.count(run(self.main, self.core)), len(calls))
 
+    def test_a_method_reference_to_a_reflective_method_counts(self):
+        # Object.class::getDeclaredMethods hands back java.lang.reflect objects as the call does, without naming the
+        # package.
+        self.write('Bad.java', 'final class Bad {\n'
+                               '    java.util.function.Supplier<?> s = Object.class::getDeclaredMethods;\n}\n')
+        self.assertEqual(self.count(run(self.main, self.core)), 1)
+
+    def test_each_reflective_method_reference_counts(self):
+        references = ['Class::forName', 'k::getDeclaredField', 'k::getDeclaredFields', 'k::getDeclaredMethod',
+                      'k::getDeclaredMethods', 'k::getDeclaredConstructor', 'k::getDeclaredConstructors', 'k::getField',
+                      'k::getFields', 'k::getMethod', 'k::getMethods', 'k::getConstructor', 'k::getConstructors',
+                      'f :: setAccessible']
+        body = ''.join(f'        Object o{i} = {reference};\n' for i, reference in enumerate(references))
+        self.write('Bad.java', 'final class Bad {\n    void f(Class<?> k, Object f) {\n' + body + '    }\n}\n')
+        self.assertEqual(self.count(run(self.main, self.core)), len(references))
+
+    def test_a_method_reference_that_only_starts_like_a_reflective_one_does_not_count(self):
+        self.write('Near.java', 'final class Near {\n    Object m = registry::getMethodCount;\n'
+                                '    Object c = Other::forNameOf;\n}\n')
+        self.assertEqual(self.count(run(self.main, self.core)), 0)
+
     def test_names_in_comments_strings_and_text_blocks_do_not_count(self):
         self.write('Quiet.java', '/* import net.minecraft.X; */\n'
                                  '// java.lang.reflect.Method and k.getDeclaredField(x)\n'
