@@ -184,6 +184,15 @@ class BreaksTest(LogTest):
         self.assertEqual(found['restarts'], 1)
         self.assertEqual(found['longest_session'][0], timedelta(minutes=20))
 
+    def test_a_client_reconnecting_while_attached_with_no_companion_yet_is_a_restart(self):
+        # The contract's section 10: a client_connected line while attached. Attached naming no companion at 10:00, so
+        # no stretch of play has begun; the app connects again at 10:01; the companion is made at 10:05; gone at 10:10.
+        found = self.measures(self.day('2026-12-08.jsonl', [
+            attached('10:00:00.000', companion=None),
+            line('client_connected', '10:01:00.000', 0, None, client={'name': 'claude-code', 'version': '2.1.335'}),
+            made('10:05:00.000'), gone('10:10:00.000')]))
+        self.assertEqual(found['restarts'], 1)
+
     def test_a_client_connecting_before_attach_is_no_restart(self):
         found = self.measures(self.day('2026-12-08.jsonl', [
             line('client_connected', '09:59:00.000', 0, client={'name': 'claude-code', 'version': '2.1.335'}),
