@@ -421,6 +421,56 @@ class DecisionLogTest {
         assertEquals(List.of(), linesOf("order_received"), "a busy answer is not an order received");
     }
 
+    /**
+     * A wait call whose one hand-off of a fresh snapshot gets no answer, with what happens meanwhile, while the loop's
+     * lock is let go. The call is then interrupted, as the listener stopping does, and an interrupted call answers as
+     * when its timer runs out: so the busy path at delivery is reached with no thread of the test's and no clock.
+     */
+    private Map<String, Object> waitWhoseHandOffIsNotAnswered(Runnable meanwhile) {
+        game.mainThreadBusy = true;
+        game.whileTheNextHandOffWaits.set(() -> {
+            meanwhile.run();
+            Thread.currentThread().interrupt();
+        });
+        try {
+            return loop.waitForEvent();
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
+    /**
+     * A stop that drops the event while its hand-off is not answered leaves no busy answer for it: the call looks at
+     * the queue again (contract, section 6) and finds it empty. No server_busy line follows the event's event_dropped
+     * line (HAL-DEF-8).
+     */
+    @Test
+    void anEventAStopDropsDuringItsHandOffHasNoServerBusyLine_theQueueIsLookedAtAgain() {
+        companionHere();
+        request("dropped while it is refreshed");
+        loop.aiOrderRaisedVersion(KEY);
+        Object eventId = loop.queued(KEY).getFirst().id();
+        Map<String, Object> answer = waitWhoseHandOffIsNotAnswered(loop::stop);
+        assertEquals(List.of(eventId), linesOf("event_dropped").stream().map(line -> line.get("event_id")).toList());
+        assertEquals(List.of(), linesOf("server_busy"), "lines: " + kinds());
+        assertEquals(Map.of("nothing_yet", true, "companion", "here"), answer);
+    }
+
+    /** The same event still first in the queue: the busy answer and its line, the event staying first (section 6). */
+    @Test
+    void anEventStillFirstAfterItsHandOffIsNotAnsweredHasTheBusyAnswerAndItsLine() {
+        companionHere();
+        request("still first");
+        loop.aiOrderRaisedVersion(KEY);
+        Object eventId = loop.queued(KEY).getFirst().id();
+        Map<String, Object> answer = waitWhoseHandOffIsNotAnswered(() -> { });
+        assertEquals(Map.of("refused", "server_busy"), answer);
+        assertEquals(1, game.handOffs.get(), "the busy answer did not come from the one hand-off");
+        Map<String, Object> busy = onlyLineOf("server_busy");
+        assertEquals(List.of("wait_for_event", eventId), List.of(busy.get("tool"), busy.get("event_id")));
+        assertEquals(eventId, loop.queued(KEY).getFirst().id(), "the event did not stay first in the queue");
+    }
+
     @Test
     void orderTypedHasTheWordItsArgumentsTheOutcomeAndTheVersionAfter_atTierOwner() {
         companionHere();
@@ -517,6 +567,22 @@ class DecisionLogTest {
         order(LONG, LONG);
         Map<String, Object> busy = onlyLineOf("server_busy");
         assertEquals(List.of(CUT, CUT), List.of(busy.get("event_id"), busy.get("word")));
+    }
+
+    /** Contract, section 5, "Text the AI or the app sent": a value that is not text is written as it was sent. */
+    @Test
+    void anEventIdThatIsNotTextIsWrittenAsSent_onTheOrderReceivedLine() {
+        companionHere();
+        order(123L, "hold");
+        assertEquals(123L, onlyLineOf("order_received").get("event_id"));
+    }
+
+    @Test
+    void anEventIdThatIsNotTextIsWrittenAsSent_onTheServerBusyLine() {
+        companionHere();
+        game.mainThreadBusy = true;
+        order(123L, "hold");
+        assertEquals(123L, onlyLineOf("server_busy").get("event_id"));
     }
 
     @Test

@@ -222,15 +222,28 @@ final class DecisionLogGameChecks {
                 } catch (IOException cannot) {
                     throw new UncheckedIOException(cannot);
                 }
-                ending.onEnd(() -> DecisionLogChecks.deleteAll(temporary));
-                String settings = "ai-loop:\n  port: " + LoopChecks.freeLoopbackPort() + "\n  wait-seconds: 5\n";
-                AiLoop.Started started = AiLoop.start(JavaPlugin.getPlugin(SpikePlugin.class),
-                        DecisionLogChecks.settings(settings), temporary);
-                loop = started.running().orElseThrow(() -> new IllegalStateException("the check's loop did not start"));
-                ending.onEnd(loop::stop);
+                try {
+                    startTheLoopAndTheCompanion(arena);
+                } finally {
+                    // Last, after a start done or failed half-way: the companion's end and the loop's stop write the
+                    // log's last lines, and a line written after the folder went would make it again.
+                    ending.onEnd(() -> DecisionLogChecks.deleteAll(temporary));
+                }
+            });
+        }
+
+        /** The clean-ups end the companion first, then stop the loop, which closes the log. */
+        private void startTheLoopAndTheCompanion(Arena arena) {
+            String settings = "ai-loop:\n  port: " + LoopChecks.freeLoopbackPort() + "\n  wait-seconds: 5\n";
+            AiLoop.Started started = AiLoop.start(JavaPlugin.getPlugin(SpikePlugin.class),
+                    DecisionLogChecks.settings(settings), temporary);
+            loop = started.running().orElseThrow(() -> new IllegalStateException("the check's loop did not start"));
+            try {
                 standIn = LoopChecks.StandInCompanion.beside(arena);
                 standIn.registerWith(loop, ending);
-            });
+            } finally {
+                ending.onEnd(loop::stop);
+            }
         }
 
         @Override

@@ -6,8 +6,9 @@ Usage: python spikes/decision_log_measures.py <day file> [<day file> ...]
 The day files are decision-log/<yyyy-mm-dd>.jsonl in the Paper plugin's data folder (contract, section 5). They are read
 in date order, the order of their names, as one log, so a session that runs past midnight is one session. Every line is
 read: one that is not a JSON object, names a line kind the contract's section 5 does not list, has a `line` that is not
-text, a `tier` that is not its kind's, or lacks a field its kind must have stops the script with the file and the line
-number (exit status 2). No line is ever skipped.
+text, a `companion` that is neither text nor null, an `event_made` whose `event_id` is not text, a `tier` that is not
+its kind's, or lacks a field its kind must have stops the script with the file and the line number (exit status 2). No
+line is ever skipped.
 
 A time that goes back is never silent and never in a number: each line whose `t` is earlier than the line before it,
 across files too, and each line whose UTC date is not its file's date, is printed first, with file and line; a span that
@@ -25,7 +26,8 @@ The measures, by the contract's section 10 and its "As built" readings:
   from before it. A request whose `event_id` was seen before is a request of its own, and "a new run of the loop assumed
   at <file>:<line>" is printed.
 - Time from a request to its order: from a request's `event_made` line to the first `order_received` line for its
-  `event_id` in the same run, matched to the newest request with that id. The count, the median, the ninetieth
+  `event_id` in the same run, matched to the newest request with that id; an order whose `event_id` is not text (it is
+  written as the AI sent it) answers no request. The count, the median, the ninetieth
   percentile (nearest rank: the value at place ceil(0.9 n) of the n times in order), the longest, and each one over 120
   seconds.
 - Decision: one `order_received` line, whatever its outcome. Decisions, and decisions per hour of play.
@@ -86,6 +88,12 @@ EVENT_FIELDS = {
     'timer': (),
     'no_row_matches': ('what',),
 }
+# N12: a completed goal is a gather that reached its count. The errands the gather order starts, as a goal_finished
+# event names them (the errand's own name); a craft and a smelt also end with count_reached and are not gathers.
+GATHER_ERRANDS = ('gather wood', 'gather crops')
+# The forms of a craft's and a smelt's errand name ("craft 4 oak_planks", "smelt iron_ore"): they end with count_reached
+# too and are not completed goals. An errand of none of these names is not counted either, and is printed.
+MADE_ERRAND_PREFIXES = ('craft ', 'smelt ')
 # Section 5, server_busy: for give_order the event and the word; for wait_for_event the event.
 BUSY_FIELDS = {'give_order': ('event_id', 'word'), 'wait_for_event': ('event_id',), 'get_status': ()}
 # Which rows of the events table write a table_row line (the Epic 0 design, S0.2.5, criterion 9), so the count of table
@@ -104,8 +112,12 @@ def read_lines(paths):
     first bad line."""
     records = []
     for path in sorted(paths, key=lambda named: pathlib.Path(named).name):
-        with open(path, encoding='utf-8') as file:
-            for number, text in enumerate(file, 1):
+        with open(path, 'rb') as file:
+            for number, raw in enumerate(file, 1):
+                try:
+                    text = raw.decode('utf-8')
+                except UnicodeDecodeError:
+                    raise BadLine(f'{path}:{number}: not UTF-8') from None
                 record = checked(path, number, text)
                 record['_where'] = f'{path}:{number}'
                 record['_file'] = pathlib.Path(path).name
@@ -127,26 +139,37 @@ def checked(path, number, text):
     kind = record['line']
     if not isinstance(kind, str):
         raise BadLine(f'{where}: line is not text: {kind!r}')
+    if record['companion'] is not None and not isinstance(record['companion'], str):
+        # The owner's player ID, or null (the contract's section 5): the companions are kept by it.
+        raise BadLine(f'{where}: companion is neither text nor null: {record["companion"]!r}')
     if kind not in FIELDS:
         raise BadLine(f'{where}: "{kind}" is not a line kind of the contract\'s section 5')
     needed = list(FIELDS[kind])
+    # The event's kind and the busy tool are looked up by their text; anything else (a list or an object cannot be
+    # looked up at all) is unknown.
     if kind == 'event_made':
-        if record.get('kind') not in EVENT_FIELDS:
+        if not isinstance(record.get('kind'), str) or record['kind'] not in EVENT_FIELDS:
             raise BadLine(f'{where}: event_made of an unknown kind {record.get("kind")!r}')
         needed += EVENT_FIELDS[record['kind']]
     if kind == 'server_busy':
-        if record.get('tool') not in BUSY_FIELDS:
+        if not isinstance(record.get('tool'), str) or record['tool'] not in BUSY_FIELDS:
             raise BadLine(f'{where}: server_busy for an unknown tool {record.get("tool")!r}')
         needed += BUSY_FIELDS[record['tool']]
     missing = [name for name in needed if name not in record]
     if missing:
         raise BadLine(f'{where}: a {kind} line with no {", ".join(missing)}')
+    if kind == 'event_made' and not isinstance(record['event_id'], str):
+        # The game makes every event's id as text, and the requests are kept by it.
+        raise BadLine(f'{where}: event_id is not text: {record["event_id"]!r}')
+    if kind == 'event_made' and record['kind'] == 'goal_finished' and not isinstance(record['errand'], str):
+        # The completed goals (N12) are read from the errand's name.
+        raise BadLine(f'{where}: errand is not text: {record["errand"]!r}')
     expected = ('owner' if record['kind'] == 'request' else 1) if kind == 'event_made' else TIERS[kind]
     if type(record['tier']) is not type(expected) or record['tier'] != expected:
         raise BadLine(f'{where}: tier {record["tier"]!r} is not a {kind} line\'s, {expected!r}')
     try:
         record['t'] = datetime.strptime(record['t'], TIME_FORM).astimezone(timezone.utc)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise BadLine(f'{where}: t {record["t"]!r} is not UTC ISO 8601 with milliseconds') from None
     return record
 
@@ -183,10 +206,16 @@ def runs_and_stretches(records):
             found.append(open_stretch)
             open_stretch = None
 
+    stopped = False
     for record in records:
         kind = record['line']
         key = record['companion']
         before = latest
+        if stopped and kind != 'event_dropped':
+            # A server stop's companion_ended line comes before the drops its end made (the contract's order,
+            # section 5): those drops stay with the run that ended, and the next run begins after them.
+            run += 1
+            stopped = False
         if kind == 'attached':
             if attached:
                 close(before, record['_where'])
@@ -205,7 +234,7 @@ def runs_and_stretches(records):
             if open_stretch is not None and (open_stretch[2] is None or open_stretch[2] == key):
                 close(record['t'], record['_where'])
             if record['why'] == 'server_stop':
-                run += 1
+                stopped = True
                 attached = False
         elif kind == 'companion_made':
             if exists.get(key):
@@ -240,7 +269,10 @@ def requests(records):
             found.append(request)
             newest[record['event_id']] = request
             continue
-        request = newest.get(record.get('event_id')) if kind in ('order_received', 'event_dropped') else None
+        # An order's event_id is as the AI sent it (the contract's section 5): one that is not text answers no request.
+        event_id = record.get('event_id')
+        is_answer = kind in ('order_received', 'event_dropped') and isinstance(event_id, str)
+        request = newest.get(event_id) if is_answer else None
         if request is None or request['run'] != record['_run']:
             continue
         if kind == 'order_received' and request['answered'] is None:
@@ -270,21 +302,31 @@ def breaks(records, stretch_list, request_list):
     for record in records:
         if record['line'] == 'gone':
             found.append((record['t'], 'gone', record['why']))
-    found.extend((moment, 'restart', what) for moment, what in restart_moments(records, stretch_list))
+    found.extend((moment, 'restart', what) for moment, what in restart_moments(records))
     return sorted(found, key=lambda one: one[0])
 
 
-def restart_moments(records, stretch_list):
+def restart_moments(records):
+    """Each restart of the loop (the contract's section 10): an `attached` line after a `gone` for the same companion,
+    or a `client_connected` line while attached, whether or not a companion's stretch of play has begun."""
     found = []
     last_gone = None
+    # Whether an AI is attached, followed in the log's order: a time can be shared by two lines (the game's times are
+    # cut to milliseconds), the order cannot.
+    attached_now = False
     for record in records:
         kind = record['line']
         if kind == 'gone':
             last_gone = record
-        elif kind == 'attached' and last_gone is not None and last_gone['companion'] == record['companion']:
-            found.append((record['t'], 'attached after gone'))
-            last_gone = None
-        elif kind == 'client_connected' and any(start <= record['t'] < end for start, end, _, _ in stretch_list):
+            attached_now = False
+        elif kind == 'attached':
+            if last_gone is not None and last_gone['companion'] == record['companion']:
+                found.append((record['t'], 'attached after gone'))
+                last_gone = None
+            attached_now = True
+        elif kind == 'companion_ended' and record['why'] == 'server_stop':
+            attached_now = False
+        elif kind == 'client_connected' and attached_now:
             found.append((record['t'], 'client connected while attached'))
     return found
 
@@ -344,12 +386,14 @@ def measures(records):
         'decisions_per_hour': decisions / hours if hours else None,
         'longest_session': longest_session(stretch_list, break_list),
         'breaks': break_list,
-        'restarts': len(restart_moments(records, stretch_list)),
+        'restarts': len(restart_moments(records)),
         'escalations': escalations,
         'escalations_per_hour': escalations / hours if hours else None,
         'tiers': tier_counts(records),
-        'completed_goals': sum(1 for record in records if record['line'] == 'event_made'
-                               and record['kind'] == 'goal_finished' and record['reason_code'] == 'count_reached'),
+        'completed_goals': sum(1 for record in goals_reached(records) if record['errand'] in GATHER_ERRANDS),
+        'goals_not_counted': [(record['errand'], record['_where']) for record in goals_reached(records)
+                              if record['errand'] not in GATHER_ERRANDS
+                              and not record['errand'].startswith(MADE_ERRAND_PREFIXES)],
     }
 
 
@@ -359,6 +403,12 @@ def per_hour(value):
 
 def seconds(value):
     return '-' if value is None else f'{value:.3f} s'
+
+
+def goals_reached(records):
+    """The goal_finished events of errands that reached their count."""
+    return [record for record in records if record['line'] == 'event_made' and record['kind'] == 'goal_finished'
+            and record['reason_code'] == 'count_reached']
 
 
 def report(found):
@@ -392,6 +442,9 @@ def report(found):
     lines.append(f'  Table decisions are counted from the table_row lines of rows {", ".join(TABLE_ROWS_COUNTED)}; '
                  f'no line is written for rows {TABLE_ROWS_NOT_WRITTEN}.')
     lines.append(f'Completed goals (N12): {found["completed_goals"]}')
+    for errand, where in found['goals_not_counted']:
+        lines.append(f'  not counted as a completed goal: "{errand}" at {where} (an errand neither a gather nor a craft'
+                     ' or a smelt)')
     return '\n'.join(lines)
 
 

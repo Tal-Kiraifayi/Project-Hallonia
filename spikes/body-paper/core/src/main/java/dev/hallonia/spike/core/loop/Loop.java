@@ -658,7 +658,9 @@ public final class Loop {
             return Optional.empty();
         }
         if (answered.isEmpty()) {
-            return whenTheMainThreadIsBusyAtDelivery(deadline, triedAt).map(busy -> busyWith(companion, head));
+            return whenTheMainThreadIsBusyAtDelivery(deadline, triedAt)
+                    .filter(busy -> companion.queue().head().orElse(null) == head)
+                    .map(busy -> busyWith(companion, head));
         }
         Optional<QueuedEvent> fresh = answered.get();
         if (fresh.isEmpty() || companion.queue().head().orElse(null) != head
