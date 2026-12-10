@@ -1,5 +1,7 @@
 package dev.hallonia.spike.paper;
 
+import static dev.hallonia.spike.paper.HeldArea.UNLOAD_WITHIN;
+
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.TimeAway;
 import java.util.ArrayList;
@@ -35,6 +37,7 @@ final class ArrivalChecks {
                 new FacingAWall(true),
                 new ReturnsAtRespawnPointAndWalks(),
                 new UnloadedBodyWaitsWhereItStood(),
+                new BodyTakenOutWithoutBeingKilled(),
                 new InsideAFenceSeenFromAbove(),
                 new WaitingNamesTheBedItTries(),
                 new ComeWhileDeadKeepsTheReturnNotice(),
@@ -750,17 +753,34 @@ final class ArrivalChecks {
     }
 
     /**
-     * Its body taken out of the world without being killed, as a chunk with no player near unloads a body that is not
-     * saved with the world (here by Entity#remove, the chunk staying loaded): it is not dead, its next body stands where
-     * this one stood as soon as that place is loaded, here at once, and its owner is told nothing, watched for 10 seconds
-     * and more: back at once, it is never too far away (the owner, 2026-12-07: told only once it has been gone
-     * 10 seconds; the loop contract, W3; from the owner's parts of that day until then, "Ranger is too far away" came at
-     * once).
+     * Their body gone with their area, a real unload: the demo companion stands on the floor of a {@link HeldArea},
+     * their owner beside them (a stand-in, who holds no chunk loaded), and on tick 10 the check lets the floor's chunk
+     * go, so that it drops below full and their body stops being valid without being killed. The wait for that is
+     * bounded and its ticks are in the detail; the area is read as not full on the tick the body is first seen gone,
+     * before the companion's tick, so that the body is known to have gone because the area unloaded. 40 ticks after the
+     * companion finds their body gone the area is held again. They are not taken for dead; no body is made while their
+     * area is let go; their next body stands where they stood at the next try, within 20 ticks of the area being full
+     * again, as the arrival tries once a second while it has no place ({@link Arrival}), and it is their one body: once
+     * the floor is full again, the only mannequin on it ({@link FloorCount}); and, back before 10 seconds away, their
+     * owner is told nothing, watched for 10 seconds and more after the unload (the owner, 2026-12-07: told only once
+     * they have been gone 10 seconds; the loop contract, W3). A body taken out of the world without being killed, the
+     * chunk staying loaded, is staged in {@link BodyTakenOutWithoutBeingKilled}.
      */
     private static final class UnloadedBodyWaitsWhereItStood extends ScriptedCompanionCheck {
-        private static final int UNLOADED_AT = 10;
-        private static final int VERDICT_AT = UNLOADED_AT + TimeAway.TOO_FAR_AWAY_TICKS + 20;
+        private static final int LET_GO_AT = 10;
+        private static final int HELD_AGAIN_AFTER = 40;
+        /** The arrival tries once a second, 20 ticks, while it has no place to put the body ({@link Arrival}). */
+        private static final int NEXT_TRY_WITHIN = 20;
+        private HeldArea area;
+        private FloorCount floor;
+        private Location lastAt;
         private Location stood;
+        private int goneSeenAt = -1;
+        private boolean fullWhenGone;
+        private int wentAt = -1;
+        private int heldAgainAt = -1;
+        private int backAt = -1;
+        private int madeWhileLetGo;
         private double backFromWhereItStood = -1.0;
 
         @Override
@@ -770,8 +790,127 @@ final class ArrivalChecks {
 
         @Override
         public String claim() {
-            return "Its body unloaded with its chunk, the demo companion is not taken for dead, its next body stands where it stood"
-                    + " once that is loaded, and, back at once, its owner is told nothing";
+            return "Their body gone with their area unloaded, the demo companion is not taken for dead, no body is made"
+                    + " while that area is unloaded, their next body stands where they stood, their one body there, at"
+                    + " the next try, within 20 ticks of their area being loaded again, and, back before 10 seconds"
+                    + " away, their owner is told nothing";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return LET_GO_AT + UNLOAD_WITHIN + TimeAway.TOO_FAR_AWAY_TICKS + 30;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            area = HeldArea.besideArena(arena);
+            floor = new FloorCount(area);
+            startCompanion(area.place());
+        }
+
+        @Override
+        void beforeCompanionTick(int tick) {
+            if (goneSeenAt < 0 && tick > LET_GO_AT && body() != null && !body().isValid()) {
+                goneSeenAt = tick;
+                fullWhenGone = area.isFull();
+            }
+            if (body() != null) {
+                lastAt = body().getLocation();
+            }
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            floor.watch(tick);
+            if (tick == LET_GO_AT) {
+                area.letGo();
+            }
+            if (wentAt < 0 && fresh.stream().anyMatch(line -> line.startsWith("unloaded with its chunk"))) {
+                wentAt = tick;
+                stood = lastAt;
+            }
+            if (wentAt < 0) {
+                return tick > LET_GO_AT + UNLOAD_WITHIN ? finish(Outcome.fail(Checks.fmt("their body never"
+                        + " went with their area, let go at tick %d, %d ticks before; the area still full: %b; log: %s",
+                        LET_GO_AT, tick - LET_GO_AT, area.isFull(), log()))) : null;
+            }
+            if (heldAgainAt < 0 && fresh.contains("body spawned")) {
+                madeWhileLetGo++;
+            }
+            if (tick == wentAt + HELD_AGAIN_AFTER) {
+                floor.holdAgain(tick);
+                heldAgainAt = tick;
+            } else if (heldAgainAt >= 0 && backAt < 0 && fresh.contains("body spawned")) {
+                backAt = tick;
+                backFromWhereItStood = FollowSteering.horizontalDistance(body().getLocation(), stood);
+            }
+            if (tick < wentAt + TimeAway.TOO_FAR_AWAY_TICKS + 20) {
+                return null;
+            }
+            if (!floor.isFull()) {
+                return floor.gaveUp(tick) ? finish(Outcome.fail("its floor " + floor.detail() + "; log: " + log()))
+                        : null;
+            }
+            List<Mannequin> onTheFloor = floor.mannequins();
+            int fullAt = floor.fullAt();
+            String detail = Checks.fmt("let go at tick %d; their body first seen gone at tick %d, the area full then:"
+                            + " %b; went with the area at tick %d, %d ticks after the let-go; bodies made while it was"
+                            + " let go: %d; held again at tick %d, full at tick %d; back at tick %d, %d ticks after it"
+                            + " was full, %.2f blocks from where they stood; on the floor at tick %d: %s; killed: %d;"
+                            + " unloaded: %d; owner told: %s; log: %s", LET_GO_AT, goneSeenAt, fullWhenGone, wentAt,
+                    wentAt - LET_GO_AT, madeWhileLetGo, heldAgainAt, fullAt, backAt, backAt - fullAt,
+                    backFromWhereItStood, tick, bodiesFound(onTheFloor), timesSaid("killed"),
+                    timesSaid("unloaded with its chunk"), owner.told(), log());
+            return finish(verdict(goneSeenAt >= 0 && !fullWhenGone && madeWhileLetGo == 0 && fullAt >= 0
+                    && backAt >= fullAt && backAt - fullAt <= NEXT_TRY_WITHIN && backFromWhereItStood >= 0.0
+                    && backFromWhereItStood < 0.75 && isOnlyItsBody(onTheFloor) && timesSaid("killed") == 0
+                    && timesSaid("unloaded with its chunk") == 1 && timesSaid("body spawned") == 2
+                    && owner.told().isEmpty(), detail));
+        }
+
+        private Outcome finish(Outcome outcome) {
+            companion.remove();
+            area.clear();
+            return outcome;
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return finish(Outcome.fail(Checks.fmt("timed out: let go at tick %d, went at tick %d, held again at tick"
+                    + " %d, back at tick %d; owner told: %s; log: %s", LET_GO_AT, wentAt, heldAgainAt, backAt,
+                    owner.told(), log())));
+        }
+    }
+
+    /**
+     * Their body taken out of the world without being killed, the chunk staying loaded: here by Entity#remove, as
+     * another plugin could take it out. Not a chunk unloading: {@link UnloadedBodyWaitsWhereItStood} stages that with a
+     * real unload. The companion answers a body gone this way as one gone with its area (a body removed with health
+     * above 0 is away, not dead: BodyPresence#presence): they are not dead, their next body stands where this one stood
+     * as soon as that place is loaded, here at once, as the chunk never went, and their owner is told nothing, watched
+     * for 10 seconds and more: back at once, they are never too far away (the owner, 2026-12-07: told only once they
+     * have been gone 10 seconds; the loop contract, W3). Both halves of the scene are read, not assumed: the body's
+     * chunk is loaded on the tick it is taken out, and the next body is made on the companion's next tick, the tick
+     * after.
+     */
+    private static final class BodyTakenOutWithoutBeingKilled extends ScriptedCompanionCheck {
+        private static final int TAKEN_OUT_AT = 10;
+        private static final int VERDICT_AT = TAKEN_OUT_AT + TimeAway.TOO_FAR_AWAY_TICKS + 20;
+        private Location stood;
+        private boolean chunkLoadedWhenTakenOut;
+        private int backAt = -1;
+        private double backFromWhereItStood = -1.0;
+
+        @Override
+        public String id() {
+            return "demo_body_taken_out_of_the_world_without_being_killed_comes_back_where_it_stood";
+        }
+
+        @Override
+        public String claim() {
+            return "Their body taken out of the world without being killed, the chunk staying loaded (a real unload is"
+                    + " demo_unloaded_body_comes_back_where_it_stood), the demo companion is not taken for dead, their"
+                    + " next body stands where they stood at once, and, back at once, their owner is told nothing";
         }
 
         @Override
@@ -786,19 +925,25 @@ final class ArrivalChecks {
 
         @Override
         Outcome observe(Arena arena, int tick, List<String> fresh) {
-            if (tick == UNLOADED_AT) {
+            if (tick == TAKEN_OUT_AT) {
                 stood = body().getLocation();
+                chunkLoadedWhenTakenOut = stood.getWorld().isChunkLoaded(stood.getBlockX() >> 4,
+                        stood.getBlockZ() >> 4);
                 body().remove();
             }
-            if (stood != null && backFromWhereItStood < 0.0 && fresh.contains("body spawned")) {
+            if (stood != null && backAt < 0 && fresh.contains("body spawned")) {
+                backAt = tick;
                 backFromWhereItStood = FollowSteering.horizontalDistance(body().getLocation(), stood);
             }
             if (tick < VERDICT_AT) {
                 return null;
             }
-            String detail = Checks.fmt("back %.2f blocks from where it stood; killed: %d; unloaded: %d; owner told: %s; log: %s",
-                    backFromWhereItStood, timesSaid("killed"), timesSaid("unloaded with its chunk"), owner.told(), log());
-            return verdict(backFromWhereItStood >= 0.0 && backFromWhereItStood < 0.75 && timesSaid("killed") == 0
+            String detail = Checks.fmt("taken out at tick %d, its chunk loaded then: %b; back at tick %d, %.2f blocks"
+                            + " from where they stood; killed: %d; taken for gone with its chunk: %d; owner told: %s;"
+                            + " log: %s", TAKEN_OUT_AT, chunkLoadedWhenTakenOut, backAt, backFromWhereItStood,
+                    timesSaid("killed"), timesSaid("unloaded with its chunk"), owner.told(), log());
+            return verdict(chunkLoadedWhenTakenOut && backAt == TAKEN_OUT_AT + 1 && backFromWhereItStood >= 0.0
+                    && backFromWhereItStood < 0.75 && timesSaid("killed") == 0
                     && timesSaid("unloaded with its chunk") == 1 && timesSaid("body spawned") == 2
                     && owner.told().isEmpty(), detail);
         }
