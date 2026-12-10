@@ -19,6 +19,17 @@ body:
       description: The capability or risk tier this item belongs to, as the project names it.
     validations:
       required: true
+  - type: dropdown
+    id: side
+    attributes:
+      label: Side
+      description: Where the software this item builds runs. Choose None where it builds no game software.
+      options:
+        - Server
+        - Client
+        - None
+    validations:
+      required: true
   - type: textarea
     id: criteria
     attributes:
@@ -41,6 +52,7 @@ body:
         - label: Requirement or spec IDs and acceptance criteria are written
         - label: Every owner decision it needs is made and quoted, with its date
         - label: Owner-set values it touches are listed and locked
+        - label: Its side is named (server, client, or none where it builds no game software)
         - label: It fits one pull request
         - label: A "done when" check exists
         - label: Its dependencies are done or named
