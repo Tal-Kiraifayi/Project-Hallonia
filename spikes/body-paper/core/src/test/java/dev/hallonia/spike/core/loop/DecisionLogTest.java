@@ -519,6 +519,22 @@ class DecisionLogTest {
         assertEquals(List.of(CUT, CUT), List.of(busy.get("event_id"), busy.get("word")));
     }
 
+    /** Contract, section 5, "Text the AI or the app sent": a value that is not text is written as it was sent. */
+    @Test
+    void anEventIdThatIsNotTextIsWrittenAsSent_onTheOrderReceivedLine() {
+        companionHere();
+        order(123L, "hold");
+        assertEquals(123L, onlyLineOf("order_received").get("event_id"));
+    }
+
+    @Test
+    void anEventIdThatIsNotTextIsWrittenAsSent_onTheServerBusyLine() {
+        companionHere();
+        game.mainThreadBusy = true;
+        order(123L, "hold");
+        assertEquals(123L, onlyLineOf("server_busy").get("event_id"));
+    }
+
     @Test
     void theClientsNameAndVersionAreCutAt64() {
         loop.clientConnected(Map.of("name", LONG, "version", LONG));
