@@ -146,9 +146,9 @@ public final class DecisionLogFile {
 
     /**
      * Cuts the file back to its length before a line that was not written whole. An interrupt during the write closes
-     * the channel (java.nio.channels.InterruptibleChannel: the channel is closed, the thread's interrupt status set), so
-     * then the cut is made through a channel opened for it. Its own I/O would be stopped by that same interrupt status,
-     * so the status is held aside meanwhile and set again after.
+     * the channel (java.nio.channels.InterruptibleChannel: the channel is closed, the thread's interrupt status set),
+     * so then the cut is made through a channel opened for it. Its own I/O would be stopped by that same interrupt
+     * status, so the status is held aside meanwhile and set again after.
      */
     private void cutBack(FileChannel channel, Path file, long before) throws IOException {
         try {

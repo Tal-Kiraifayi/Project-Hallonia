@@ -9,7 +9,8 @@ import java.util.Optional;
  * and what the game's entry point checks: the event it answers, the word, the word's own arguments (every other input,
  * each checked by the entry point), and the model the AI says it is.
  *
- * @param eventId the event the order answers; {@code null} if none was given as text. The loop checks the order by this one
+ * @param eventId the event the order answers; {@code null} if none was given as text. The loop checks the order by
+ *     this one
  * @param word the order word, or empty for a word outside the list (open point c)
  * @param arguments every input but {@code event_id}, {@code word} and {@code model}
  * @param model the model the AI says it is, cut at 64 characters; empty if not given as text. It never refuses an
