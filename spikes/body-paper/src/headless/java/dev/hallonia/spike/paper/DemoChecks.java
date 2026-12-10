@@ -928,11 +928,11 @@ final class DemoChecks {
     }
 
     /**
-     * The wider search's own fit test. Their owner joins 30 blocks up over the pit of lava, at x and .99 of a block, so
-     * that a block column 16 columns behind them is counted by the search's columns but its middle is 16.49 blocks
-     * off, and one 16 columns ahead is 15.51 off. A single stone block conjured behind them gives no place, and their
-     * owner is told once that they wait; one conjured ahead, they appear on it within a second (decision 38, as ruled
-     * for its build: a companion appears within 16 blocks of their owner, by the rule's own measure).
+     * How far the wider search reaches. Their owner joins 30 blocks up over the pit of lava, at x and .99 of a block,
+     * so that the middle of a block 16 columns behind them is 16.49 blocks off, and of one 16 columns ahead 15.51. A
+     * single stone block conjured behind them gives no place, and their owner is told once that they wait; one conjured
+     * ahead, they appear on it within a second (decision 38, as ruled for its build: a companion appears within 16
+     * blocks of their owner, by the rule's own measure).
      */
     private static final class SearchTakesNoPlaceBeyond16BlocksOfTheOwner extends JoinsHighOverThePit {
         private static final int AHEAD_AT = 40;
