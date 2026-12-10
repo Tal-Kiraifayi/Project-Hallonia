@@ -39,10 +39,12 @@ ROW_2A = "refused: the newest run recorded on {c} FAILED ({time}); run gradlew h
 ROW_3 = f"deploying {C}: checks AS EXPECTED on this commit, {TIME}, {SUMMARY}"
 ROW_4 = "deploying {c}: checks AS EXPECTED on {r}, which differs only in documents ({n} files)"
 ROW_5 = "deploying {c}: declared verified at {r}, which differs only in documents ({n} files)"
+ROW_4_FORMS = "deploying {c}: checks AS EXPECTED on {r}, which differs only in documents and issue forms ({n} files)"
+ROW_5_FORMS = "deploying {c}: declared verified at {r}, which differs only in documents and issue forms ({n} files)"
 ROW_5_FAILED = ("refused: declared verified at {r}, but the newest run recorded on {r} FAILED ({time}); "
                 "run gradlew headlessChecks on {c}")
-ROW_6 = ("refused: no AS EXPECTED full run recorded for {c} or for a commit that differs from it only in documents; "
-         "run gradlew headlessChecks on {c}")
+ROW_6 = ("refused: no AS EXPECTED full run recorded for {c} or for a commit that differs from it only in documents "
+         "or issue forms; run gradlew headlessChecks on {c}")
 UNEXPECTED = "refused: the deploy rule could not be applied ({kind}); nothing was deployed"
 
 
@@ -266,7 +268,8 @@ class RecordLineTest(RuleCase):
 
 class DocumentsTest(RuleCase):
     """A document is a file under docs/, a file whose name ends .md and that is not under ai/ or under a folder named
-    src, or verified-versions.json at the root. Nothing else."""
+    src, or verified-versions.json at the root. An issue form is a file under .github/ISSUE_TEMPLATE/, exactly so
+    written. Nothing else differs without a run."""
 
     def answer_for(self, names):
         self.write_record(record(commit=R))
@@ -288,6 +291,21 @@ class DocumentsTest(RuleCase):
                      "spikes/body-paper/src/main/resources/lines.md", "spikes/body-paper/core/src/a.md"):
             with self.subTest(name=name):
                 answer = self.answer_for(["docs/a.md", name])
+                self.assertEqual((answer.deploy, answer.line), (False, ROW_6.format(c=C)))
+
+    def test_issue_forms_do_not_ask_for_a_run_and_the_line_names_them(self):
+        form = ".github/ISSUE_TEMPLATE/bug.yml"
+        for names in ([form], [form, ".github/ISSUE_TEMPLATE/config.yml"], ["docs/a.md", form]):
+            with self.subTest(names=names):
+                answer = self.answer_for(names)
+                self.assertEqual((answer.deploy, answer.line), (True, ROW_4_FORMS.format(c=C, r=R, n=len(names))))
+
+    def test_an_issue_form_takes_nothing_else_with_it(self):
+        for name in (".github/workflows/checks.yml", ".github/dependabot.yml", ".github/ISSUE_TEMPLATE.yml",
+                     ".github/issue_template/bug.yml", "spikes/.github/ISSUE_TEMPLATE/bug.yml",
+                     ".github/ISSUE_TEMPLATES/bug.yml", "a-file-no-rule-knows"):
+            with self.subTest(name=name):
+                answer = self.answer_for([".github/ISSUE_TEMPLATE/bug.yml", name])
                 self.assertEqual((answer.deploy, answer.line), (False, ROW_6.format(c=C)))
 
     def test_trees_that_are_the_same_count_as_differing_only_in_documents(self):
@@ -314,6 +332,10 @@ class DeclarationTest(RuleCase):
             with self.subTest(case=name):
                 answer = self.decide(declared=text, diffs={(R, C): ["docs/a.md"]})
                 self.assertEqual(answer.line, ROW_6.format(c=C))
+
+    def test_a_declared_run_that_differs_in_an_issue_form_counts(self):
+        answer = self.decide(declared=declaration(), diffs={(R, C): ["docs/a.md", ".github/ISSUE_TEMPLATE/bug.yml"]})
+        self.assertEqual((answer.deploy, answer.line), (True, ROW_5_FORMS.format(c=C, r=R, n=2)))
 
     def test_a_declared_run_that_differs_in_code_does_not_count(self):
         answer = self.decide(declared=declaration(), diffs={(R, C): ["docs/a.md", "ai/loop-tools.json"]})
@@ -627,6 +649,25 @@ class RuleWithRealGitTest(RealGitCase):
         git(self.repo, "mv", f"{PAPER}/A.java", "docs/A.java")
         head = self.commit("rename")
         self.assertEqual(self.rule().line, ROW_6.format(c=head))
+
+    def test_an_issue_form_after_the_run_deploys(self):
+        tested = self.head()
+        self.judge()
+        self.issue_forms().joinpath("bug.yml").write_text("name: Bug\n", encoding="utf-8")
+        head = self.commit("an issue form")
+        self.assertEqual(self.rule().line, ROW_4_FORMS.format(c=head, r=tested, n=1))
+
+    def test_a_code_file_renamed_into_the_issue_forms_is_not_one(self):
+        self.judge()
+        self.issue_forms()
+        git(self.repo, "mv", f"{PAPER}/A.java", ".github/ISSUE_TEMPLATE/A.java")
+        head = self.commit("rename")
+        self.assertEqual(self.rule().line, ROW_6.format(c=head))
+
+    def issue_forms(self):
+        folder = self.repo / ".github" / "ISSUE_TEMPLATE"
+        folder.mkdir(parents=True)
+        return folder
 
     def test_a_code_change_after_the_run_refuses(self):
         self.judge()
