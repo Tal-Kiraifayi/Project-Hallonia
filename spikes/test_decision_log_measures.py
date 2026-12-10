@@ -341,6 +341,24 @@ class BadLineTest(LogTest):
                 self.assertIn(f'{path}:2: errand is not text: {errand!r}', result.stderr)
                 self.assertEqual(result.stdout, '')
 
+    def test_an_event_kind_or_a_busy_tool_that_is_not_text_stops_with_file_and_line(self):
+        # A list or an object cannot be looked up among the kinds or the tools: the line cannot be read.
+        for value in ([], {}):
+            with self.subTest(field='kind', value=value):
+                bad = request('10:00:10.000', '1-1') | {'kind': value}
+                path = self.day('2026-12-08.jsonl', [attached('10:00:00.000'), bad])
+                result = self.run_script(path)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn(f'{path}:2: event_made of an unknown kind {value!r}', result.stderr)
+                self.assertEqual(result.stdout, '')
+            with self.subTest(field='tool', value=value):
+                bad = line('server_busy', '10:00:10.000', 0, tool=value)
+                path = self.day('2026-12-08.jsonl', [attached('10:00:00.000'), bad])
+                result = self.run_script(path)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn(f'{path}:2: server_busy for an unknown tool {value!r}', result.stderr)
+                self.assertEqual(result.stdout, '')
+
     def test_a_line_kind_the_contract_does_not_list_stops(self):
         result = self.run_script(self.day('2026-12-08.jsonl', [line('made_up', '10:00:00.000', 0)]))
         self.assertEqual(result.returncode, 2)
