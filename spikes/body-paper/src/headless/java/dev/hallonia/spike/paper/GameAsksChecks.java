@@ -603,14 +603,17 @@ final class GameAsksChecks {
         public void start(Arena arena) {
             ending.guardedStart(() -> {
                 SpikePlugin plugin = JavaPlugin.getPlugin(SpikePlugin.class);
-                game = new PaperLoopGame(plugin, LoopSettings.DEFAULTS,
-                        DecisionLogFile.in(plugin.getDataFolder().toPath(), new GsonJson(),
-                                plugin.getLogger()::warning));
+                DecisionLogFile logFile = DecisionLogFile.in(plugin.getDataFolder().toPath(), new GsonJson(),
+                        plugin.getLogger()::warning);
+                game = new PaperLoopGame(plugin, LoopSettings.DEFAULTS, logFile);
                 loop = new Loop(game, LoopSettings.DEFAULTS.queueLength(), WAIT, HAND_OFF, INTERVAL);
                 game.tell(loop);
                 standIn = LoopChecks.StandInCompanion.beside(arena);
                 ending.onEnd(standIn.companion()::remove);
                 ending.onEnd(() -> game.ended(standIn.owner().id(), DecisionLines.Ended.LEFT));
+                // A loop made by hand has no AiLoop to stop it, so the check closes its log itself, last, after the
+                // companion's end line, as the plugin closes its own.
+                ending.onEnd(logFile::close);
                 game.made(standIn.owner().id(), StandInPlayer.NAME, standIn.companion(), standIn.owner(),
                         DecisionLines.Made.JOINED);
             });
