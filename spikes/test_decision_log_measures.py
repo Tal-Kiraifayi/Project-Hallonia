@@ -370,6 +370,32 @@ class BadLineTest(LogTest):
                 self.assertIn(f'{path}:2: companion is neither text nor null: {value!r}', result.stderr)
                 self.assertEqual(result.stdout, '')
 
+    def test_a_request_whose_event_id_is_not_text_stops_with_file_and_line(self):
+        # The game makes every event's id as text, and the script keys the requests by it.
+        for value in ([], {}, 7):
+            with self.subTest(value=value):
+                bad = request('10:00:10.000', '1-1') | {'event_id': value}
+                path = self.day('2026-12-08.jsonl', [attached('10:00:00.000'), bad])
+                result = self.run_script(path)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn(f'{path}:2: event_id is not text: {value!r}', result.stderr)
+                self.assertEqual(result.stdout, '')
+
+    def test_an_order_whose_event_id_is_not_text_answers_no_request(self):
+        # An order_received line writes the event_id as the AI sent it (the contract's section 5); the loop refused
+        # such an order as an unknown event. It is a decision and answers no request: the request made 10:00:10 is
+        # unanswered when its 120 s run out, at 10:02:10.
+        for value in ([], {}, 7):
+            with self.subTest(value=value):
+                path = self.day('2026-12-08.jsonl', [attached('10:00:00.000'), request('10:00:10.000', '1-1'),
+                                                     order('10:00:20.000', value), gone('10:05:00.000')])
+                result = self.run_script(path)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                found = self.measures(path)
+                self.assertEqual(found['decisions'], 1)
+                self.assertEqual(found['answer_times']['count'], 0)
+                self.assertEqual(found['breaks'][0], (moment('10:02:10.000'), 'request_unanswered', '1-1'))
+
     def test_a_line_kind_the_contract_does_not_list_stops(self):
         result = self.run_script(self.day('2026-12-08.jsonl', [line('made_up', '10:00:00.000', 0)]))
         self.assertEqual(result.returncode, 2)
