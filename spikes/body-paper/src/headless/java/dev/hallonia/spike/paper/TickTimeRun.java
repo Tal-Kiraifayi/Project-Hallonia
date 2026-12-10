@@ -1,11 +1,9 @@
 package dev.hallonia.spike.paper;
 
 import com.destroystokyo.paper.event.server.ServerTickEndEvent;
-import com.sun.management.OperatingSystemMXBean;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.io.Writer;
-import java.lang.management.ManagementFactory;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -90,15 +88,14 @@ final class TickTimeRun implements Listener {
     private final Kind kind;
     private final List<Stretch> stretches;
     private final Writer file;
-    private final OperatingSystemMXBean machine =
-            (OperatingSystemMXBean) ManagementFactory.getOperatingSystemMXBean();
+    private ProcessorLoad load;
     private CrowdScene scene;
     private int ticksToSettle = SETTLE_TICKS;
     private int stretchIndex;
     private int ticksOfStretch;
     private boolean crowdIsIn;
     private boolean over;
-    /** What this class itself took since it last wrote a second: in the server's own average, and not in the event's. */
+    /** What this class itself took since it last wrote a second: in the server's own average, not in the event's. */
     private long ownNanos;
 
     private TickTimeRun(Plugin plugin, Kind kind, List<Stretch> stretches, Writer file) {
@@ -222,17 +219,14 @@ final class TickTimeRun implements Listener {
         Runtime java = Runtime.getRuntime();
         write("server", kind, Bukkit.getVersion(), plugin.getPluginMeta().getVersion(), "Java " + Runtime.version(),
                 java.availableProcessors() + " logical processors", java.maxMemory() / (1024 * 1024) + " MB");
-        // The bean answers for the time since it was last asked, so its first answer is thrown away.
-        machine.getCpuLoad();
-        machine.getProcessCpuLoad();
+        load = new ProcessorLoad();
     }
 
     /** The counts of this moment, and the processor loads of the second that ends here, in percent of the machine. */
     private void writeTheSecond(Phase phase, int number) throws IOException {
         write("second", phase, number, scene.living(), scene.afterTheCompanion(), scene.hurt(),
-                decimal("%.1f", 100 * machine.getCpuLoad()), decimal("%.1f", 100 * machine.getProcessCpuLoad()),
-                decimal("%.2f", scene.companionMoved()), decimal("%.4f", Bukkit.getAverageTickTime()),
-                decimal("%.4f", ownNanos / 1e6 / TICKS_A_SECOND));
+                load.ofTheMachine(), load.ofThisProcess(), decimal("%.2f", scene.companionMoved()),
+                decimal("%.4f", Bukkit.getAverageTickTime()), decimal("%.4f", ownNanos / 1e6 / TICKS_A_SECOND));
         ownNanos = 0;
         file.flush();
     }

@@ -5,31 +5,40 @@ nothing about a build. How to call it: USAGE below; what is measured and why: RE
 
 It runs a plan block by block. A block is two or three kinds of scene, each in a fresh server in a world of its own,
 which is cleared before each start. The block's file is written as it goes, partly here and partly by the plugin
-(TickTimeRun), and gets its last line, "finished", only when all of it holds. So the files in the results folder are all
-there is to know: started again, it leaves the finished blocks, gives a cut-off one a name that says so, and goes on.
-It ends only the server it started itself. No file is ever written over.
+(TickTimeRun), and its last line says how it ended: finished, or set aside and why. So the files in the results folder
+are all there is to know: started again, it leaves the finished blocks, gives a cut-off one a name that says so, and
+goes on. It ends only the server it started itself. No file is ever written over.
 
-What a reading is, when one is thrown away, the limit and the table: tick_time_results.py.
+A block set aside is run again, and the whole set has at most REPEATS such repeats, counted from the files, however
+often it is started. An interruption is no repeat. It is told apart by what the file does not say: this script writes
+the last line only after it has judged a reading, so a file without one belongs to a run that ended before anything was
+judged. If the server goes first, as it may when the machine restarts, its reading is not whole: then the script judges
+nothing either, names the block cut off, and stops.
+
+What a reading is, what sets a block aside and the table: tick_time_results.py.
 """
 
 import shutil
+import subprocess
 import sys
 import time
 from pathlib import Path
 
 from demo_start_check import ENABLING_FAILED, DemoServer
-from tick_time_results import (FINISHED, SET_ASIDE, TOOK, Block, BlockFile, Lengths, Limit, Plan, baselines, block_line,
-                               broken_guards, is_finished, line, over_the_limit, phases_of, set_of_blocks,
-                               settings_line, table, turn_of)
+from tick_time_results import (BASELINE_OVER, FINISHED, GUARD_BROKEN, IDLE, LOAD, RESULT, SET_ASIDE, TOOK, WARM_UP,
+                               Attempt, Block, BlockFile, Lengths, Limit, Plan, block_line, ending_of, fault_in,
+                               is_finished, line, phases_of, read_idle, set_of_blocks, settings_line, table, turn_of)
 
 USAGE = """Measures the server's tick time with 200 mobs near one companion.
 
+    python tick_time.py idle    <java> <server jar> <results folder>
     python tick_time.py measure <java> <server jar> <results folder> [--one-block]
     python tick_time.py dry-run <java> <server jar> <results folder> [--one-block]
     python tick_time.py trial   <java> <server jar> <results folder> [--one-block]
     python tick_time.py table   <results folder>
     python tick_time.py stop    <results folder>
 
+idle     ten minutes of the machine's processor load with no server of the measurement, run before the set
 measure  the whole set, or what is left of it; with --one-block the next block only
 dry-run  two kinds at full length, with no limit: their baselines are what the limit is set from
 trial    the whole set with every block cut down to a minute or two, with no limit
@@ -40,12 +49,13 @@ stop     asks the one that is running in this folder to stop: its server ends by
 The plugin has to be in the server folder (./gradlew installPlugin). Each plan needs a results folder of its own.
 """
 
-# The limit a block's two baselines must stay under, set from the dry runs on the machine that measures, before the
-# first measured block. The set is not measured until both are filled in.
-LIMIT = Limit(baseline_ms=None, other_load_percent=None)
+# What a block's two baselines may be at most, in mean tick time and in other load; the other load also in the mean of
+# each kind's measured minutes. Set from the dry runs on the machine that measures, before the first measured block.
+LIMIT = Limit(baseline_ms=0.2, other_load_percent=5.0)
 
-FULL = Lengths(empty_warm_up=2400, baseline=1200, warm_up=2400, measured=6000, empty_settle=200)
+FULL = Lengths(empty_warm_up=2400, baseline=1200, warm_up=3600, measured=6000, empty_settle=200)
 SHORT = Lengths(empty_warm_up=200, baseline=200, warm_up=300, measured=300, empty_settle=100)
+IDLE_SECONDS = 600
 
 PLANS = {plan.name: plan for plan in (
     Plan("measure", set_of_blocks(), FULL, LIMIT),
@@ -54,7 +64,7 @@ PLANS = {plan.name: plan for plan in (
 )}
 ONE_BLOCK = "--one-block"
 
-# How often one block is run again in one go, after a run that was over the limit or thrown away, before it is given up.
+# How many blocks that were set aside are run again in the whole set. A third is not: the measurement is then not done.
 REPEATS = 2
 
 # It begins with "demo", which copy-server.sh leaves behind.
@@ -66,7 +76,12 @@ STOP_LIMIT = 60
 LOOK_EVERY = 1
 SLOWEST_TICK = 0.15
 
-CUT_OFF, OVER_THE_LIMIT, THROWN_AWAY = "cut-off", "over-the-limit", "thrown-away"
+CUT_OFF = "cut off"
+# The plugin's own lines (TickTimeRun), as they stand in the server's output.
+BROKEN_OFF = "SPIKE|measure|broken off"
+PLUGIN_JAR = "plugins/hallonia-body-spike.jar"
+IDLE_CLASS = "dev.hallonia.spike.paper.IdleLoad"
+
 STOP_ASKED = "stop-asked"  # A file of this name in the results folder is the question.
 
 
@@ -74,7 +89,11 @@ class NotRun(Exception):
     """Why nothing more was run."""
 
 
-class Stopped(NotRun):
+class CutOff(NotRun):
+    """The server was gone before its reading was whole, and nothing of the reading was judged."""
+
+
+class Stopped(CutOff):
     """Somebody asked."""
 
 
@@ -109,7 +128,9 @@ def add(path, text):
 
 
 def rename_aside(path, why):
-    aside = free_name(path.with_name(f"{path.stem}.{why}{path.suffix}"))
+    """why: CUT_OFF, or one of the three reasons a block is set aside for."""
+    name = why.replace(":", "").replace(" ", "-")
+    aside = free_name(path.with_name(f"{path.stem}.{name}{path.suffix}"))
     path.rename(aside)
     return aside
 
@@ -123,19 +144,26 @@ def next_turn(folder):
 
 
 def finished_blocks(folder, plan):
-    """The numbers of the finished blocks. A cut-off one is renamed first; one of another plan is refused."""
+    """The numbers of the finished blocks. One not finished is renamed first; one of another plan is refused."""
     finished = set()
     for block in plan.blocks:
         path = file_of(folder, block)
         if not path.exists():
             continue
-        if not is_finished(text_of(path)):
-            say(f"{path.name} was cut off: now {rename_aside(path, CUT_OFF).name}, and its block is run again")
+        ending = ending_of(text_of(path))
+        if ending != FINISHED:
+            why = ending or CUT_OFF
+            say(f"{path.name} was {why}: now {rename_aside(path, why).name}, and its block is run again")
         elif read(path).settings != settings_line(plan):
             raise NotRun(f"{path.name} was run with other settings than this plan's. Give it a folder of its own")
         else:
             finished.add(block.number)
     return finished
+
+
+def set_aside_so_far(folder):
+    """How many blocks were set aside, in this start and all before it. The cut-off ones are not among them."""
+    return sum((ending_of(text_of(path)) or "").startswith(SET_ASIDE) for path in folder.glob("block-*.tsv"))
 
 
 # ---- one server ----
@@ -157,22 +185,47 @@ def clear_the_world(server):
                      " it ends by itself when its reading is over") from error
 
 
-def run_server(command, server, output, ticks, stop_asked):
-    """Starts the server and waits until it ends by itself. One that does not is stopped, and its reading has no end.
-    Raises Stopped, with the server stopped, once there is a file stop_asked."""
+def begun(kind, phase):
+    return f"SPIKE|measure|{kind}|{phase}"
+
+
+class Watch:
+    """What may end a server before its time: somebody asked, or its first baseline is over the limit. That one is read
+    once, when the crowd comes: until then the file is the plugin's alone."""
+
+    def __init__(self, path, kind, planned, limit):
+        self._path, self._kind, self._planned, self._limit = path, kind, planned, limit
+        self._stop_asked = path.parent / STOP_ASKED
+        self._is_judged = False
+
+    def says_stop(self, output):
+        if self._stop_asked.exists():
+            return True
+        if self._is_judged or not any(begun(self._kind, WARM_UP) in each for each in output):
+            return False
+        self._is_judged = True
+        reason, _ = fault_in(read(self._path).readings[-1], self._planned, self._limit) or (None, None)
+        return reason == BASELINE_OVER
+
+
+def run_server(command, server, output, ticks, watch):
+    """Starts the server and waits until it ends by itself, or stops it when the watch says so. What was wrong if the
+    reading was given up, None if not."""
     clear_the_world(server)
     with DemoServer(command, server, output) as running:
-        up = running.wait_until_up(START_LIMIT)
-        if not up or any(ENABLING_FAILED in each for each in running.lines):
+        if not running.wait_until_up(START_LIMIT) or any(ENABLING_FAILED in each for each in running.lines):
             running.stop(STOP_LIMIT)
-            return
+            raise CutOff(f"the server did not start its reading: see {output.name}")
         latest = time.monotonic() + ticks * SLOWEST_TICK + STOP_LIMIT
         while not running.ended_by_itself(LOOK_EVERY):
-            if stop_asked.exists():
+            if watch.says_stop(running.lines):
                 running.stop(STOP_LIMIT)
-                raise Stopped("as asked. The same command goes on from here")
-            if time.monotonic() > latest:
+            elif time.monotonic() > latest:
                 running.stop(STOP_LIMIT)
+                return "the server needed more than three times its ticks' own time"
+    if any(BROKEN_OFF in each for each in running.lines):
+        return "the plugin broke the reading off"
+    return None
 
 
 # ---- a block, and the plan ----
@@ -183,54 +236,60 @@ def run_block(block, plan, java, jar, folder):
     path = file_of(folder, block)
     with path.open("x", encoding="utf-8", newline="\n") as file:
         file.write(block_line(turn, block) + settings_line(plan))
-    logs = folder / "logs"
-    logs.mkdir(exist_ok=True)
-    for kind in block.kinds:
-        say(f"block {block.number} ({block.letter}): {kind} started")
-        started = time.monotonic()
-        try:
-            run_server(server_command(java, jar, block, kind, plan.lengths, path), jar.parent,
-                       free_name(logs / f"turn-{turn}-{kind}.log"),
-                       sum(ticks for _, ticks in phases_of(block, kind, plan.lengths)), folder / STOP_ASKED)
-        except Stopped:
-            rename_aside(path, CUT_OFF)
-            (folder / STOP_ASKED).unlink()
-            raise
-        took = round(time.monotonic() - started)
-        fault = fault_of(path, block, kind, plan)
-        if fault:
-            return set_aside(path, *fault)
-        add(path, line(TOOK, kind, took))
+    try:
+        for kind in block.kinds:
+            say(f"block {block.number} ({block.letter}): {kind} started")
+            fault = run_kind(block, kind, plan, java, jar, path, f"turn-{turn}-{kind}.log")
+            if fault:
+                return set_aside(path, *fault)
+    except CutOff:
+        rename_aside(path, CUT_OFF)
+        (folder / STOP_ASKED).unlink(missing_ok=True)
+        raise
     add(path, line(FINISHED))
     say(f"block {block.number} ({block.letter}): finished")
     return True
 
 
-def fault_of(path, block, kind, plan):
-    """Why the block cannot stand after this kind's server, as the name it is set aside under and the reasons. None
-    when the reading holds and its baselines are within the limit."""
-    readings = read(path).readings
-    if not readings or readings[-1].kind.name != kind:
-        return THROWN_AWAY, [f"{kind}: the server never came to its reading"]
-    broken = broken_guards(readings[-1], phases_of(block, kind, plan.lengths))
-    if broken:
-        return THROWN_AWAY, [f"{kind}: {each}" for each in broken]
-    over = over_the_limit(baselines(readings[-1]), plan.limit)
-    return (OVER_THE_LIMIT, over) if over else None
+def run_kind(block, kind, plan, java, jar, path, log):
+    """One kind in its own server. Why its block cannot stand, as fault_in says it; None when it can."""
+    planned = phases_of(block, kind, plan.lengths)
+    logs = path.parent / "logs"
+    logs.mkdir(exist_ok=True)
+    started = time.monotonic()
+    given_up = run_server(server_command(java, jar, block, kind, plan.lengths, path), jar.parent, free_name(logs / log),
+                          sum(ticks for _, ticks in planned), Watch(path, kind, planned, plan.limit))
+    took = round(time.monotonic() - started)
+    if (path.parent / STOP_ASKED).exists():
+        raise Stopped("as asked. The same command goes on from here")
+    if given_up:
+        return GUARD_BROKEN, [f"{kind}: {given_up}"]
+    reading = next((each for each in read(path).readings if each.kind.name == kind), None)
+    fault = fault_in(reading, planned, plan.limit) if reading else None
+    if fault and fault[0] == BASELINE_OVER:
+        return fault
+    if not reading or not reading.ended:
+        raise CutOff("the server ended before its reading was whole, and nothing here had ended it. The same command"
+                     f" goes on from here. If it happens again, {log} may say why")
+    if not fault:
+        add(path, line(TOOK, kind, took))
+    return fault
 
 
-def set_aside(path, name, why):
-    add(path, line(SET_ASIDE, "; ".join(why)))
-    say(f"set aside as {rename_aside(path, name).name}: {'; '.join(why)}")
+def set_aside(path, reason, why):
+    add(path, line(reason, "; ".join(why)))
+    say(f"{reason}, as {rename_aside(path, reason).name}: {'; '.join(why)}")
     return False
 
 
-def run_with_repeats(block, plan, java, jar, folder):
-    for _ in range(1 + REPEATS):
+def run_until_finished(block, plan, java, jar, folder):
+    while True:
+        if set_aside_so_far(folder) > REPEATS:
+            raise NotRun(f"and the measurement is NOT done. To run block {block.number} ({block.letter}) again would be"
+                         f" repeat number {REPEATS + 1}, and the whole set has at most {REPEATS}. Every file is kept,"
+                         " and those set aside say why")
         if run_block(block, plan, java, jar, folder):
             return
-    raise NotRun(f"block {block.number} ({block.letter}) was set aside {1 + REPEATS} times in a row, and is not tried"
-                 " again. The set-aside files say why. Started again, it begins with this block")
 
 
 def run_plan(plan, java, jar, folder, one_block=False):
@@ -240,7 +299,7 @@ def run_plan(plan, java, jar, folder, one_block=False):
     finished = finished_blocks(folder, plan)
     left = [block for block in plan.blocks if block.number not in finished]
     for block in left[:1] if one_block else left:
-        run_with_repeats(block, plan, java, jar, folder)
+        run_until_finished(block, plan, java, jar, folder)
         finished.add(block.number)
     say(f"{len(finished)} of {len(plan.blocks)} blocks finished")
     if len(finished) == len(plan.blocks):
@@ -248,14 +307,52 @@ def run_plan(plan, java, jar, folder, one_block=False):
 
 
 def write_table(folder):
-    files = list(folder.glob("block-*.tsv"))
-    finished = [read(path) for path in files if not is_aside(path) and is_finished(text_of(path))]
+    files = [(path, text_of(path)) for path in folder.glob("block-*.tsv")]
+    finished = [BlockFile(text) for path, text in files if is_finished(text) and not is_aside(path)]
     if not finished:
         raise NotRun("there is no finished block to make a table from")
-    left_aside = [(turn_of(text_of(path)), path.name) for path in files if is_aside(path)]
+    attempts = [Attempt(turn_of(text), " ".join(path.stem.partition(".")[0].split("-")[1:]), path.name,
+                        what_became_of(path, text)) for path, text in files]
+    idles = [read_idle(text) for text in map(text_of, sorted(folder.glob("idle*.tsv"))) if is_finished(text)]
     path = free_name(folder / "table.md")
-    path.write_text(table(finished, left_aside), encoding="utf-8", newline="\n")
+    path.write_text(table(finished, attempts, idles), encoding="utf-8", newline="\n")
     say(f"the table is in {path.name}")
+
+
+def what_became_of(path, text):
+    if ending_of(text):
+        return text.splitlines()[-1].replace("\t", ": ")
+    return CUT_OFF if is_aside(path) else "not finished"
+
+
+# ---- the idle reading ----
+
+def idle_command(java, jar, seconds):
+    return [java, "-cp", str(jar.parent / PLUGIN_JAR), IDLE_CLASS, str(seconds)]
+
+
+def run_idle(java, jar, folder):
+    """The machine's load with no server of the measurement, read as the blocks read it, every second with its time, so
+    that a short load that comes back can be seen."""
+    folder.mkdir(parents=True, exist_ok=True)
+    path = free_name(folder / "idle.tsv")
+    say(f"idle reading: {IDLE_SECONDS} seconds")
+    with (path.open("x", encoding="utf-8", newline="\n") as file,
+          subprocess.Popen(idle_command(java, jar, IDLE_SECONDS), stdout=subprocess.PIPE, text=True) as reader):
+        file.write(line(IDLE, time.strftime("%Y-%m-%d"), f"{IDLE_SECONDS} seconds"))
+        samples = []
+        for sample in reader.stdout:
+            samples.append(sample.split())
+            file.write(line(LOAD, time.strftime("%H:%M:%S"), *samples[-1]))
+            file.flush()
+    if len(samples) != IDLE_SECONDS or not all(0 <= float(load) <= 100 for sample in samples for load in sample):
+        raise NotRun(f"the idle reading in {path.name} is not whole: it has {len(samples)} of {IDLE_SECONDS} seconds,"
+                     " or one whose load could not be read")
+    found = read_idle(text_of(path))
+    result = (f"mean {found.mean:.1f} %", f"highest {found.highest:.1f} %")
+    add(path, line(RESULT, *result) + line(FINISHED))
+    say(f"idle reading: {', '.join(result)}, in {path.name}. The limit for a block is a mean of"
+        f" {LIMIT.other_load_percent} %")
 
 
 def say(what):
@@ -270,6 +367,8 @@ def main(args):
             write_table(Path(args[1]))
         elif len(args) == 2 and args[0] == "stop":
             (Path(args[1]) / STOP_ASKED).touch()
+        elif len(args) == 4 and args[0] == "idle":
+            run_idle(args[1], Path(args[2]).resolve(), Path(args[3]).resolve())
         elif len(args) == 4 and args[0] in PLANS:
             plan = PLANS[args[0]]
             if plan.name == "measure" and not plan.limit.is_set():

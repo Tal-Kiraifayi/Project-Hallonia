@@ -237,21 +237,30 @@ What 200 mobs that carry the extra target rule cost the server, near one compani
 
 1 minus 3 is the cost of the rule while targets are held, 4 minus 5 that of the rule searching with nothing to find, and 3 minus 2 that of the attack itself. 1 minus 2 is not the rule's cost: it has the attack in it.
 
-**One reading** is 2 minutes of warm-up, thrown away, then 6,000 ticks, each one's own time as Paper gives it (`ServerTickEndEvent.getTickDuration()`). The 95th percentile is number 5,700 of the 6,000 in order. Once a second it counts the living, those after the companion and the hurt, and reads the processor load of the machine and of the server. A reading is thrown away, and its file says why, unless 200 were alive and none hurt throughout, and 200 were after the companion once warmed up (kinds 1 and 3) or none at any time (2, 4 and 5). The script's own counting and writing is done after the tick's time is taken, so it is not in the numbers.
+**One reading** is 3 minutes of warm-up, thrown away, then 6,000 ticks, each one's own time as Paper gives it (`ServerTickEndEvent.getTickDuration()`). The 95th percentile is number 5,700 of the 6,000 in order. Once a second it counts the living, those after the companion and the hurt, and reads the processor load of the machine and of the server. A reading is a broken guard, and stands for nothing, unless 200 were alive and none hurt throughout, and 200 were after the companion once warmed up (kinds 1 and 3) or none at any time (2, 4 and 5). The script's own counting and writing is done after the tick's time is taken, so it is not in the numbers.
 
-**Blocks.** Kinds 1, 3, 2 are block A and 4, 5 are block B; they are run A B A B A B with the order inside turned, so each kind has three readings and each difference is taken inside a block. A block begins and ends with a minute of the arena with no mobs, its baselines. If either is over the limit, in tick time or in the rest of the machine's processor load, the block is set aside and run again, three times at most.
+**Blocks.** Kinds 1, 3, 2 are block A and 4, 5 are block B; they are run A B A B A B with the order inside turned, so each kind has three readings and each difference is taken inside a block. A block begins and ends with a minute of the arena with no mobs, its baselines.
+
+**What sets a block aside** was fixed before anything was measured, and is never what its ticks came to with the rule or without it:
+
+- **Baseline:** one of the two is over 0.2 ms a tick in the mean, or the other load in that minute is over 5% in the mean. Other load is the machine's processor load less the server's own. If it is the first baseline, the block stops there.
+- **Load:** the other load is over 5% in the mean over the five minutes a kind is measured. It is read once a second, so that is the mean of 300 readings. The highest single one is written beside it and not judged.
+- **Guard:** one of the counts above was wrong, a tick's number was missing or doubled, the load could not be read, the plugin broke the reading off, or the server took more than three times its time.
+
+A block set aside is run again, at most twice in the whole set, however often the script is started. If a third would be needed it stops, keeps every file, and says that the measurement is not done.
 
 **How to run it.** It needs the `server/` folder, the plugin in it, Python, and a machine that does nothing else: no build, no other server, no game, and no going to sleep. Anything else that works the processor makes every tick longer, easily by more than the rule does while targets are held.
 
 ```
 ./gradlew installPlugin --console=plain
-python tick_time.py dry-run java server/paper-26.3-273.jar <a new folder>   # 23 minutes
-python tick_time.py measure java server/paper-26.3-273.jar <a new folder>   # 2 hours 15 minutes, if no block is run again
+python tick_time.py dry-run java server/paper-26.3-273.jar <a new folder>   # 25 minutes
+python tick_time.py idle    java server/paper-26.3-273.jar <another one>    # 10 minutes
+python tick_time.py measure java server/paper-26.3-273.jar <the same one>   # 2 hours 28 minutes, if no block is run again
 ```
 
-The dry run's baselines are what the limit is set from: two numbers, `LIMIT` in `tick_time.py`, filled in on the machine that measures before its first block. `measure` refuses to start without them. `trial` runs the same set cut down to a minute or two, 14 minutes in all, to see that all of it works.
+The limit's two numbers, `LIMIT` in `tick_time.py`, were set from a dry run's baselines on the machine that measures. On another machine, set them anew before the first block; a folder takes only blocks run under one limit. `idle` starts no server: it reads the machine's load once a second as the blocks do, and writes every reading down with its time, so that a short load which keeps coming back can be seen before the set is begun. `trial` runs the same set cut down to a minute or two, 14 minutes in all, to see that all of it works.
 
-**After an interruption, the same command again.** Finished blocks stay, the cut-off one gets a name that says so and is run again. `--one-block` at the end runs the next block and stops: 26 minutes for an A, 19 for a B. `python tick_time.py stop <folder>`, from another window, stops the one that runs there cleanly. A server left running by a script that was killed ends by itself when its reading is over; until then the script says the world cannot be cleared. No file is ever written over. `python tick_time.py table <folder>` makes the table again from the finished blocks' files.
+**After an interruption, the same command again.** Finished blocks stay, the cut-off one gets a name that says so and is run again. That is no repeat and is not counted as one. The two are told apart by the file's last line, which the script writes only when it has judged a reading: "finished", or "set aside" with the reason. A file with neither was cut off. If the server goes before the script does, its reading is not whole, so nothing is judged, the block is named cut off, and the script stops. `--one-block` at the end runs the next block and stops: 29 minutes for an A, 21 for a B. `python tick_time.py stop <folder>`, from another window, stops the one that runs there cleanly. A server left running by a script that was killed ends by itself when its reading is over; until then the script says the world cannot be cleared. No file is ever written over. `python tick_time.py table <folder>` makes the table again from the files: the numbers from the finished blocks, each block's own beside the pooled ones, and a line for every block that ran, with what became of it.
 
 **What it is not.** A forecast for a server people play on. Nobody is online, the arena is all there is, and every mob is awake, as the check server's settings have it; Paper lets a mob far from every player rest. Each zombie pushes at most 8 others, Paper's own default, and 200 in 25 blocks by 25 is thicker than play.
 
@@ -1006,7 +1015,7 @@ With the AI loop's endpoint (S0.2.1): 82 topics, 163 notes, none one-sided. With
 | Step | Needs |
 |---|---|
 | The cases not yet run in the [manual test plan](../../docs/manualTest_companionBody.md), and a retest of the three fixes | A person on the visual demo. Smoothness needs eyes or a recording, not a screenshot. |
-| Server cost of the extra goal on 200 mobs | [The measurement](#measuring-the-tick-time) is built and tried. Its real run needs a machine that does nothing else for two and a quarter hours |
+| Server cost of the extra goal on 200 mobs | [The measurement](#measuring-the-tick-time) is built and tried. Its real run needs a machine that does nothing else for about two and a half hours |
 | Phantom, magma cube, ghast, ender dragon | More checks; phantom needs open sky |
 | Magma cube | Uses the same touch code as the slime, which now has a rule and a check (finding 10). Not checked itself. |
 | Sleep seen in a client | Whether the body lies straight on the bed, at the right height, and whether the two arm swings are noticeable (cases SLP-01 and SLP-02) |

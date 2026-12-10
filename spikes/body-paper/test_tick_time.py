@@ -39,7 +39,8 @@ if how == "never ends" or how == "is asked to stop":
     (Path(file).parent / "server-was-told.txt").write_text(told, encoding="utf-8")
     sys.exit()
 living = 199 if how == "loses a zombie" else 200
-other_load = 50.0 if how == "busy machine" else 1.0
+busy_in = {"busy at its first baseline": "BASELINE_BEFORE", "busy at its last baseline": "BASELINE_AFTER",
+           "busy while measured": "MEASURED"}.get(how)
 number = 60
 with open(file, "a", encoding="utf-8", newline="\\n") as block:
     def write(*cells):
@@ -48,6 +49,13 @@ with open(file, "a", encoding="utf-8", newline="\\n") as block:
         write("server", kind, "a server", "a plugin")
         for each in planned.split(","):
             phase, ticks = each.split(":")
+            block.flush()
+            print(f"[00:00:00 INFO]: [HalloniaBodySpike] SPIKE|measure|{kind}|{phase}", flush=True)
+            if how == "busy at its first baseline" and phase == "WARM_UP":
+                told = sys.stdin.readline().strip()
+                (Path(file).parent / "server-was-told.txt").write_text(told, encoding="utf-8")
+                sys.exit()
+            other_load = 50.0 if phase == busy_in else 1.0
             crowd = phase in ("WARM_UP", "MEASURED")
             for tick in range(1, int(ticks) + 1):
                 number += 1
@@ -58,6 +66,8 @@ with open(file, "a", encoding="utf-8", newline="\\n") as block:
                           1.0)
         if how == "dies in its reading":
             block.write("tick\\tMEAS")
+        elif how == "breaks off":
+            print("[00:00:00 ERROR]: [HalloniaBodySpike] SPIKE|measure|broken off", flush=True)
         else:
             write("end", kind)
 '''
@@ -98,6 +108,19 @@ class SameNamesTest(unittest.TestCase):
         planned = [phase for phase, _ in results.phases(SHORT, first=True, last=True)]
         self.assertEqual(self.names("Phase"), planned)
 
+    def test_the_lines_the_script_waits_for_are_the_plugins(self):
+        source = (JAVA / "TickTimeRun.java").read_text(encoding="utf-8")
+        self.assertIn('info("SPIKE|measure|" + kind + "|" + next)', source)
+        self.assertEqual(tick_time.begun("SEEN_WITH", "WARM_UP"), "SPIKE|measure|SEEN_WITH|WARM_UP")
+        self.assertIn(f'"{tick_time.BROKEN_OFF}"', source)
+
+    def test_the_idle_reading_is_a_class_of_the_plugin_and_reads_the_load_as_the_blocks_do(self):
+        package, _, name = tick_time.IDLE_CLASS.rpartition(".")
+        source = (JAVA / f"{name}.java").read_text(encoding="utf-8")
+        self.assertIn(f"package {package};", source)
+        for each in (source, (JAVA / "TickTimeRun.java").read_text(encoding="utf-8")):
+            self.assertIn("new ProcessorLoad()", each)
+
     def test_the_crowd_is_as_large_as_the_plugins(self):
         source = (JAVA / "CrowdScene.java").read_text(encoding="utf-8")
         self.assertIn(f"int CROWD = {results.CROWD};", source)
@@ -130,8 +153,10 @@ class PlanTest(unittest.TestCase):
         alone = results.Block(1, "D", ("SEEN_WITH",))
         self.assertEqual(results.phases_of(alone, "SEEN_WITH", SHORT), before + crowd + after)
 
-    def test_the_lengths_of_the_set(self):
-        self.assertEqual((tick_time.FULL.warm_up, tick_time.FULL.measured, tick_time.FULL.baseline), (2400, 6000, 1200))
+    def test_the_lengths_the_limit_and_the_repeats_of_the_set(self):
+        self.assertEqual((tick_time.FULL.warm_up, tick_time.FULL.measured, tick_time.FULL.baseline), (3600, 6000, 1200))
+        self.assertEqual(tick_time.PLANS["measure"].limit, results.Limit(baseline_ms=0.2, other_load_percent=5.0))
+        self.assertEqual((tick_time.REPEATS, tick_time.IDLE_SECONDS), (2, 600))
 
     def test_the_command_gives_the_server_its_world_its_memory_and_the_plugin_its_three_properties(self):
         block = results.Block(1, "B", ("BOXED_WITH", "BOXED_WITHOUT"))
@@ -236,13 +261,28 @@ class LimitTest(unittest.TestCase):
         self.assertFalse(results.Limit(None, 10).is_set())
         self.assertTrue(self.LIMIT.is_set())
 
+    def test_the_measured_minutes_are_judged_by_the_mean_of_their_other_load_and_not_by_the_highest(self):
+        made = reading("SEEN_WITH")
+        made.seconds["MEASURED"] = [a_second(machine_load=load) for load in (5.0, 5.0, 5.0, 5.0, 40.0)]
+        self.assertEqual(results.highest_other_load(made, "MEASURED"), 38.0)
+        self.assertEqual(results.over_the_load(made, self.LIMIT), [])  # 10 in the mean: at the limit.
+        made.seconds["MEASURED"][0] = a_second(machine_load=5.5)
+        self.assertEqual(results.over_the_load(made, self.LIMIT),
+                         ["SEEN_WITH: other load 10.1 % while measured, over 10 (highest reading 38.0 %)"])
+        self.assertEqual(results.over_the_load(made, NO_LIMIT), [])
+
+    def test_a_baseline_cut_off_before_its_end_is_none(self):
+        made = reading("SEEN_WITH")
+        made.ticks["BASELINE_AFTER"].pop()
+        self.assertEqual([each.phase for each in results.baselines(made, 40)], ["BASELINE_BEFORE"])
+
     def test_a_readings_baselines_are_means_and_the_other_load_is_without_the_servers_own(self):
         made = reading("SEEN_WITH")
-        made.ticks["BASELINE_AFTER"] = [1.0, 2.0]
-        before, after = results.baselines(made)
+        made.ticks["BASELINE_AFTER"] = [1.0, 2.0] * 20
+        before, after = results.baselines(made, 40)
         self.assertEqual((before.tick_ms, before.other_load_percent), (0.5, 3.0))
         self.assertEqual((after.phase, after.tick_ms), ("BASELINE_AFTER", 1.5))
-        self.assertEqual(results.baselines(reading("SEEN_WITH", first=False, last=False)), [])
+        self.assertEqual(results.baselines(reading("SEEN_WITH", first=False, last=False), 40), [])
 
 
 class BlockFileTest(unittest.TestCase):
@@ -257,6 +297,12 @@ class BlockFileTest(unittest.TestCase):
                                ("block\nfinished\ntook", False)):
             with self.subTest(text=text):
                 self.assertEqual(results.is_finished(text), finished)
+
+    def test_the_ending_is_the_last_line_and_a_file_without_one_was_cut_off(self):
+        for text, ending in (("block\nfinished\n", "finished"), ("block\nset aside: load\twhy\n", "set aside: load"),
+                             ("block\ntick\tMEASURED\t7\t0.5\n", None), ("block\nset aside: lo", None), ("", None)):
+            with self.subTest(text=text):
+                self.assertEqual(results.ending_of(text), ending)
 
     def test_a_file_cut_off_before_its_first_line_was_whole_has_turn_0(self):
         for text in ("", "block\t7"):
@@ -273,7 +319,7 @@ class TableTest(unittest.TestCase):
 
     def finished(self, turn, number, times):
         text = results.block_line(turn, results.Block(number, "A", tuple(times)))
-        text += results.settings_line(results.Plan("trial", (), SHORT, NO_LIMIT))
+        text += results.settings_line(results.Plan("trial", results.set_of_blocks()[:2], SHORT, NO_LIMIT))
         found = results.BlockFile(text + "finished\n")
         for kind, milliseconds in times.items():
             made = reading(kind, first=False, last=False)
@@ -281,10 +327,10 @@ class TableTest(unittest.TestCase):
             found.readings.append(made)
         return found
 
-    def table(self, *left_aside):
+    def table(self, *attempts, idles=()):
         one = self.finished(1, 1, {"SEEN_WITH": 4.0, "SEEN_BY_HAND": 3.0, "SEEN_WITHOUT": 1.0})
         other = self.finished(3, 3, {"SEEN_BY_HAND": 5.0, "SEEN_WITHOUT": 2.0, "SEEN_WITH": 5.2})
-        return results.table([other, one], list(left_aside))
+        return results.table([other, one], attempts, idles)
 
     def test_a_row_for_each_kind_with_the_average_and_the_span_of_its_readings(self):
         for start, numbers in (
@@ -301,11 +347,29 @@ class TableTest(unittest.TestCase):
         self.assertNotIn("4 minus 5", self.table())
 
     def test_the_servers_own_average_is_shown_without_this_measurements_work(self):
-        self.assertIn("| 1 A | 1 in sight, with the rule | 4.050 | 4.000 | 4.000 | 9.00 | 2.500 | 3.0 |", self.table())
+        self.assertIn("| 1 A | 1 in sight, with the rule | 4.050 | 4.000 | 4.000 | 9.00 | 2.500 | 3.0 (3.0) |",
+                      self.table())
 
     def test_it_says_where_the_order_was_broken(self):
         self.assertIn("- between block 1 and block 3 lay block-3-A.cut-off.tsv",
-                      self.table((2, "block-3-A.cut-off.tsv")))
+                      self.table(results.Attempt(2, "3 A", "block-3-A.cut-off.tsv", "cut off")))
+
+    def test_each_blocks_own_differences_stand_beside_the_pooled_ones(self):
+        for row in ("| 1 minus 3 | 1 A | 0.990 | 1.000 |", "| 1 minus 3 | 3 A | 0.198 | 0.200 |",
+                    "| 3 minus 2 | 1 A | 1.980 | 2.000 |", "| 3 minus 2 | 3 A | 2.970 | 3.000 |"):
+            self.assertIn(row, self.table())
+
+    def test_a_set_with_a_block_missing_says_first_that_it_is_not_done(self):
+        one = self.finished(1, 1, {"SEEN_WITH": 4.0})
+        self.assertTrue(results.table([one], (), ())
+                        .startswith("**The measurement is NOT done:** 1 of 2 blocks finished: 1 (A)."))
+        self.assertTrue(self.table().startswith("All 2 blocks finished: 1 (A), 3 (A)."))
+
+    def test_an_idle_reading_has_a_line_of_its_own(self):
+        idle = results.IdleReading("2026-01-02", 600, 1.26, 8.0)
+        self.assertIn("Idle reading, with no server of the measurement: 2026-01-02, 600 seconds, other load 1.3 % in"
+                      " the mean, 8.0 % at the highest.", self.table(idles=[idle]))
+        self.assertIn("Idle reading: none.", self.table())
 
 
 class OrderTest(unittest.TestCase):
@@ -397,36 +461,105 @@ class WholePlanTest(unittest.TestCase):
             (self.folder / "block-1-A.tsv").unlink()
         self.assertEqual(self.names(), ["block-1-A.cut-off-2.tsv", "block-1-A.cut-off.tsv"])
 
-    def test_a_reading_that_breaks_a_guard_is_thrown_away_with_its_block_and_the_file_says_why(self):
+    def last_line(self, name):
+        return tick_time.text_of(self.folder / name).splitlines()[-1]
+
+    def test_a_reading_that_breaks_a_guard_sets_its_block_aside_and_the_file_says_why(self):
         said = self.run_plan("as it should", "loses a zombie", one_block=True)
         self.assertEqual(self.started, self.ALL[:2] * 2)
-        self.assertEqual(self.names(), ["block-1-A.thrown-away.tsv", "block-1-A.tsv"])
+        self.assertEqual(self.names(), ["block-1-A.set-aside-guard.tsv", "block-1-A.tsv"])
         why = "SEEN_WITHOUT: 199 zombies living at the fewest, not 200"
         self.assertIn(why, said)
-        self.assertTrue(tick_time.text_of(self.folder / "block-1-A.thrown-away.tsv").endswith(f"set aside\t{why}\n"))
+        self.assertEqual(self.last_line("block-1-A.set-aside-guard.tsv"), f"set aside: guard\t{why}")
 
-    def test_a_server_that_dies_is_no_reading(self):
-        for way in ("dies in its reading", "dies before its reading"):
-            with self.subTest(way=way):
-                self.run_plan(way, one_block=True)
-                self.assertEqual(self.started, [self.ALL[0], *self.ALL[:2]])
-                (self.folder / "block-1-A.tsv").unlink()
-        self.assertEqual(self.names(), ["block-1-A.thrown-away-2.tsv", "block-1-A.thrown-away.tsv"])
-        for name in self.names():
-            self.assertIn("\nset aside\tSEEN_WITH: the server", tick_time.text_of(self.folder / name))
-
-    def test_a_block_over_the_limit_is_set_aside_at_once_and_run_again(self):
-        self.run_plan("busy machine", limit=results.Limit(0.5, 10), one_block=True)
+    def test_a_reading_the_plugin_broke_off_is_a_guard_broken(self):
+        self.run_plan("breaks off", one_block=True)
         self.assertEqual(self.started, [self.ALL[0], *self.ALL[:2]])
-        self.assertEqual(self.names(), ["block-1-A.over-the-limit.tsv", "block-1-A.tsv"])
-        self.assertTrue(tick_time.text_of(self.folder / "block-1-A.over-the-limit.tsv")
-                        .endswith("set aside\tBASELINE_BEFORE other load 50.0 %, over 10\n"))
+        self.assertEqual(self.names(), ["block-1-A.set-aside-guard.tsv", "block-1-A.tsv"])
 
-    def test_a_block_set_aside_every_time_is_given_up_after_the_stated_repeats_and_nothing_else_is_run(self):
-        with self.assertRaisesRegex(tick_time.NotRun, r"block 1 \(A\) was set aside 3 times in a row"):
-            self.run_plan(*["busy machine"] * 9, limit=results.Limit(0.5, 10))
-        self.assertEqual(self.started, [self.ALL[0]] * (1 + tick_time.REPEATS))
-        self.assertEqual(len(self.names()), 3)
+    def test_a_server_that_dies_was_cut_off_and_the_script_stops_there_and_it_is_no_repeat(self):
+        """As when the machine restarts and the server is ended a moment before the script is."""
+        for way in ("dies in its reading", "dies before its reading") * 2:
+            with self.subTest(way=way), self.assertRaisesRegex(tick_time.NotRun, "ended before its reading was whole"):
+                self.run_plan(way)
+            self.assertEqual(self.started, self.ALL[:1])
+        self.assertEqual(self.names(), [f"block-1-A.cut-off{number}.tsv" for number in ("-2", "-3", "-4", "")])
+        self.run_plan()
+        self.assertEqual(self.started, self.ALL)
+
+    LIMIT = results.Limit(0.5, 10)
+
+    def test_a_first_baseline_over_the_limit_stops_the_block_there_with_its_server_stopped_by_the_stop_command(self):
+        self.run_plan("busy at its first baseline", limit=self.LIMIT, one_block=True)
+        self.assertEqual(self.started, [self.ALL[0], *self.ALL[:2]])
+        self.assertEqual((self.folder / "server-was-told.txt").read_text(encoding="utf-8"), "stop")
+        self.assertEqual(self.names(), ["block-1-A.set-aside-baseline.tsv", "block-1-A.tsv", "server-was-told.txt"])
+        self.assertEqual(self.last_line("block-1-A.set-aside-baseline.tsv"),
+                         "set aside: baseline\tBASELINE_BEFORE other load 50.0 %, over 10")
+        self.assertNotIn("\tMEASURED\t", tick_time.text_of(self.folder / "block-1-A.set-aside-baseline.tsv"))
+
+    def test_a_last_baseline_over_the_limit_sets_the_block_aside(self):
+        self.run_plan("as it should", "busy at its last baseline", limit=self.LIMIT, one_block=True)
+        self.assertEqual(self.started, self.ALL[:2] * 2)
+        self.assertEqual(self.last_line("block-1-A.set-aside-baseline.tsv"),
+                         "set aside: baseline\tBASELINE_AFTER other load 50.0 %, over 10")
+
+    def test_other_load_over_the_limit_while_a_kind_is_measured_sets_the_block_aside(self):
+        self.run_plan("busy while measured", limit=self.LIMIT, one_block=True)
+        self.assertEqual(self.started, [self.ALL[0], *self.ALL[:2]])
+        self.assertEqual(self.last_line("block-1-A.set-aside-load.tsv"), "set aside: load\tSEEN_WITH: other load"
+                         " 50.0 % while measured, over 10 (highest reading 50.0 %)")
+
+    def test_two_repeats_in_the_whole_set_are_made_and_the_set_is_done(self):
+        self.run_plan("busy while measured", "as it should", "as it should", "loses a zombie", limit=self.LIMIT)
+        self.assertEqual(self.started, [self.ALL[0], *self.ALL, self.ALL[2]])
+        self.assertIn("table.md", self.names())
+
+    def test_a_third_repeat_is_not_made_and_everything_is_kept_and_it_says_the_measurement_is_not_done(self):
+        ways = ("busy while measured", "as it should", "as it should", "busy while measured", "loses a zombie")
+        with self.assertRaisesRegex(tick_time.NotRun, "the measurement is NOT done"):
+            self.run_plan(*ways, limit=self.LIMIT)
+        self.assertEqual(self.started, [self.ALL[0], *self.ALL[:2], self.ALL[2], self.ALL[2]])
+        kept = ["block-1-A.set-aside-load.tsv", "block-1-A.tsv", "block-2-B.set-aside-guard.tsv",
+                "block-2-B.set-aside-load.tsv"]
+        self.assertEqual(self.names(), kept)
+        with self.assertRaisesRegex(tick_time.NotRun, "the measurement is NOT done"):  # Started again: no fresh count.
+            self.run_plan(limit=self.LIMIT)
+        self.assertEqual((self.started, self.names()), ([], kept))
+
+    def test_interruptions_are_not_counted_as_repeats(self):
+        self.folder.mkdir()
+        for number in range(2, 9):
+            (self.folder / f"block-1-A.cut-off-{number}.tsv").write_text("block\t1\t1\tA\tX\ntick", encoding="utf-8")
+        self.run_plan("loses a zombie", "as it should", "as it should", "loses a zombie")
+        self.assertEqual(len(self.started), 5)
+
+    def test_a_block_set_aside_and_not_yet_renamed_when_the_machine_went_is_a_repeat_and_no_cut_off(self):
+        self.folder.mkdir()
+        (self.folder / "block-1-A.tsv").write_text("block\t1\t1\tA\tX\nset aside: load\twhy\n", encoding="utf-8")
+        self.run_plan(one_block=True)
+        self.assertEqual(self.names(), ["block-1-A.set-aside-load.tsv", "block-1-A.tsv"])
+
+    def test_no_with_and_without_number_sets_a_block_aside(self):
+        """With ticks as cheap as they come, or a hundred times over the baseline's limit, the reading stands."""
+        planned = results.phases(SHORT, first=True, last=True)
+        for tick_ms in (0.001, 100.0):
+            with self.subTest(tick_ms=tick_ms):
+                made = reading("SEEN_WITH")
+                made.ticks["MEASURED"] = [tick_ms] * 100
+                self.assertIsNone(tick_time.fault_in(made, planned, results.Limit(1.0, 10)))
+
+    def test_the_table_lists_every_block_that_ran_with_what_became_of_it(self):
+        self.run_plan("as it should", "busy at its last baseline", limit=self.LIMIT, one_block=True)
+        with self.assertRaises(tick_time.NotRun):
+            self.run_plan("dies in its reading", limit=self.LIMIT)
+        self.run_plan(limit=self.LIMIT)
+        written = tick_time.text_of(self.folder / "table.md")
+        self.assertIn("""\
+| 1 | 1 A | block-1-A.set-aside-baseline.tsv | set aside: baseline: BASELINE_AFTER other load 50.0 %, over 10 |
+| 2 | 1 A | block-1-A.tsv | finished |
+| 3 | 2 B | block-2-B.cut-off.tsv | cut off |
+| 4 | 2 B | block-2-B.tsv | finished |""", written)
 
     def test_asked_to_stop_it_stops_its_server_by_the_stop_command_and_sets_the_block_aside_as_cut_off(self):
         with self.assertRaisesRegex(tick_time.NotRun, "^as asked"):
@@ -443,11 +576,12 @@ class WholePlanTest(unittest.TestCase):
         self.run_plan()
         self.assertEqual(self.names(), ["block-1-A.tsv", "block-2-B.tsv", "table.md"])
 
-    def test_a_server_that_does_not_end_is_stopped_when_its_time_is_over(self):
+    def test_a_server_that_does_not_end_is_stopped_when_its_time_is_over_and_that_is_a_guard(self):
         with mock.patch.multiple(tick_time, SLOWEST_TICK=0, STOP_LIMIT=2):
             self.run_plan("never ends", one_block=True)
         self.assertEqual(self.started, [self.ALL[0], *self.ALL[:2]])
         self.assertEqual((self.folder / "server-was-told.txt").read_text(encoding="utf-8"), "stop")
+        self.assertIn("block-1-A.set-aside-guard.tsv", self.names())
 
     def test_blocks_of_another_plan_are_refused_and_left_as_they_are(self):
         self.run_plan(one_block=True)
@@ -467,6 +601,50 @@ class WholePlanTest(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "no finished block"):
             tick_time.main(["table", str(self.folder)])
         self.assertEqual(self.names(), ["block-1-A.cut-off.tsv"])
+
+
+class IdleTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name) / "results"
+
+    def idle(self, *readings, seconds=3):
+        """An idle reading of so many seconds, with a program that gives these loads. What the script said."""
+        program = "".join(f"print({each!r}, flush=True);" for each in readings)
+        said = io.StringIO()
+        with mock.patch.object(tick_time, "idle_command", lambda *_: [sys.executable, "-c", program]), \
+                mock.patch.object(tick_time, "IDLE_SECONDS", seconds), contextlib.redirect_stdout(said):
+            tick_time.run_idle("java", Path("server/paper.jar"), self.folder)
+        return said.getvalue()
+
+    def test_it_writes_every_sample_with_its_time_and_the_mean_and_the_highest_without_its_own_load(self):
+        said = self.idle("2.0\t0.5", "4.5\t0.0", "3.0\t0.0")
+        text = tick_time.text_of(self.folder / "idle.tsv")
+        sample = r"load\t\d\d:\d\d:\d\d\t{}\n"
+        self.assertRegex(text, r"^idle\t\d{4}-\d\d-\d\d\t3 seconds\n"
+                         + "".join(sample.format(each) for each in (r"2\.0\t0\.5", r"4\.5\t0\.0", r"3\.0\t0\.0"))
+                         + r"result\tmean 3\.0 %\thighest 4\.5 %\nfinished\n$")
+        self.assertIn("mean 3.0 %", said)
+        found = results.read_idle(text)
+        self.assertEqual((found.seconds, found.mean, found.highest), (3, 3.0, 4.5))
+
+    def test_one_that_ends_early_or_cannot_read_the_load_is_not_finished(self):
+        for loads in (["2.0\t0.5"], ["2.0\t0.5", "-100.0\t0.0", "3.0\t0.0"]):
+            with self.subTest(loads=loads), self.assertRaisesRegex(tick_time.NotRun, "idle reading"):
+                self.idle(*loads)
+        for path in self.folder.iterdir():
+            self.assertFalse(results.is_finished(tick_time.text_of(path)))
+
+    def test_a_second_one_gets_a_name_of_its_own(self):
+        for _ in range(2):
+            self.idle("1.0\t0.0", seconds=1)
+        self.assertEqual(sorted(path.name for path in self.folder.iterdir()), ["idle-2.tsv", "idle.tsv"])
+
+    def test_it_is_read_by_the_plugins_own_class_from_its_jar(self):
+        command = tick_time.idle_command("java", Path("server/paper-1.jar"), 600)
+        self.assertEqual(command, ["java", "-cp", str(Path("server/plugins/hallonia-body-spike.jar")),
+                                   tick_time.IDLE_CLASS, "600"])
 
 
 class MainTest(unittest.TestCase):

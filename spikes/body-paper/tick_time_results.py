@@ -1,11 +1,14 @@
-"""What a tick time reading is, when one is thrown away, when a block is over the limit, and the table of them all.
+"""What a tick time reading is, what sets a block aside, and the table of every block that ran.
 
 No server and no file is touched here: text in, values and text out. tick_time.py runs the servers and keeps the files.
+
+A block is set aside for one of three reasons, all fixed before anything was measured: a baseline over the limit, other
+load over the limit while a kind was measured, or a guard broken. Never for what a kind's ticks came to.
 
 A block's file is tab-separated lines, the first cell saying what the line is:
 
     block     turn, the block's number and letter, its kinds in order
-    settings  what it was run with: lengths in ticks, the limit
+    settings  what it was run with: the plan's name, its blocks, lengths in ticks, the limit
     server    kind, server version, plugin version, Java, processors, memory     (the plugin writes from here ...)
     tick      phase, the tick's number, its time in ms
     second    phase, tick number, living, after the companion, hurt, the machine's processor load in percent, the server
@@ -13,8 +16,14 @@ A block's file is tab-separated lines, the first cell saying what the line is:
               measurement's own work in ms a tick, which that average has in it
     end       kind                                                                  (... to here, for each server)
     took      kind, seconds from the server's start to its end
-    set aside why
+
+and its last line is one of these. A file with neither was cut off.
+
+    set aside: baseline, load or guard     why
     finished
+
+An idle reading's file: "idle" with its date and length, "load" for each second with its time, the machine's load and
+the reading program's own, "result" with the mean and the highest, "finished".
 """
 
 import math
@@ -28,8 +37,11 @@ EMPTY_WARM_UP, BASELINE_BEFORE, WARM_UP, MEASURED, EMPTY_SETTLE, BASELINE_AFTER 
 BASELINES = (BASELINE_BEFORE, BASELINE_AFTER)
 WITH_THE_CROWD = (WARM_UP, MEASURED)
 
-BLOCK, SETTINGS, SERVER, TICK, SECOND, END, TOOK, SET_ASIDE, FINISHED = (
-    "block", "settings", "server", "tick", "second", "end", "took", "set aside", "finished")
+BLOCK, SETTINGS, SERVER, TICK, SECOND, END, TOOK, FINISHED = (
+    "block", "settings", "server", "tick", "second", "end", "took", "finished")
+SET_ASIDE = "set aside: "
+BASELINE_OVER, LOAD_OVER, GUARD_BROKEN = (SET_ASIDE + why for why in ("baseline", "load", "guard"))
+IDLE, LOAD, RESULT = "idle", "load", "result"
 
 
 @dataclass(frozen=True)
@@ -84,7 +96,7 @@ class Lengths:
 
 @dataclass(frozen=True)
 class Limit:
-    """What a block's two baselines must stay under. None: no limit is set."""
+    """What a block's two baselines may be at most; the other load also while each kind is measured. None: no limit."""
     baseline_ms: float | None
     other_load_percent: float | None
 
@@ -121,7 +133,8 @@ def block_line(turn, block):
 
 def settings_line(plan):
     lengths, limit = plan.lengths, plan.limit
-    return line(SETTINGS, plan.name, f"empty warm-up {lengths.empty_warm_up}", f"baseline {lengths.baseline}",
+    return line(SETTINGS, plan.name, f"{len(plan.blocks)} blocks",
+                f"empty warm-up {lengths.empty_warm_up}", f"baseline {lengths.baseline}",
                 f"warm-up {lengths.warm_up}", f"measured {lengths.measured}", f"empty settle {lengths.empty_settle}",
                 f"limit {limit.baseline_ms} ms, {limit.other_load_percent} %" if limit.is_set() else "no limit")
 
@@ -167,9 +180,17 @@ class Reading:
         self.seconds.setdefault(phase, []).append(Second(int(living), int(after), int(hurt), *map(float, others)))
 
 
+def ending_of(text):
+    """How a file ended, by its last line: FINISHED, or one of the three reasons it was set aside for. None for one that
+    has no such line: whatever wrote it was gone before it could say."""
+    if not text.endswith("\n"):
+        return None
+    last = text.splitlines()[-1].partition("\t")[0]
+    return last if last == FINISHED or last.startswith(SET_ASIDE) else None
+
+
 def is_finished(text):
-    """Whether this is a finished block's file: its last line says so."""
-    return text.endswith(f"\n{FINISHED}\n")
+    return ending_of(text) == FINISHED
 
 
 def turn_of(text):
@@ -182,7 +203,7 @@ class BlockFile:
     """The file of a block that is finished or still being run, read. A last line cut off before its end is left out."""
 
     def __init__(self, text):
-        self.turn = self.block = self.settings = None
+        self.turn = self.block = self.settings = self.planned_blocks = None
         self.readings = []
         for each in text.splitlines(keepends=True):
             if each.endswith("\n"):
@@ -194,6 +215,7 @@ class BlockFile:
             self.block = Block(int(cells[1]), cells[2], tuple(cells[3].split(",")))
         elif what == SETTINGS:
             self.settings = line(what, *cells)
+            self.planned_blocks = int(cells[1].split()[0])
         elif what == SERVER:
             self.readings.append(Reading(cells[0], cells[1:]))
         elif what == TICK:
@@ -206,7 +228,18 @@ class BlockFile:
             raise ValueError(f"not a line of a block's file: {what}")
 
 
-# ---- when a reading is thrown away ----
+# ---- what sets a block aside ----
+
+def fault_in(reading, planned, limit):
+    """Why this reading's block cannot stand, as one of the three reasons and its phrases; None when it can."""
+    baseline_ticks = max((ticks for phase, ticks in planned if phase in BASELINES), default=0)
+    for reason, why in ((BASELINE_OVER, over_the_limit(baselines(reading, baseline_ticks), limit)),
+                        (GUARD_BROKEN, [f"{reading.kind.name}: {each}" for each in broken_guards(reading, planned)])):
+        if why:
+            return reason, why
+    why = over_the_load(reading, limit)
+    return (LOAD_OVER, why) if why else None
+
 
 def broken_guards(reading, planned):
     """Everything that spoils a reading, one phrase each; planned is its phases. Empty for a reading that holds."""
@@ -260,14 +293,28 @@ class Baseline:
     other_load_percent: float
 
 
-def baselines(reading):
-    """The reading's baselines: the mean tick time and the mean other load of each."""
+def baselines(reading, ticks):
+    """The reading's baselines of this many ticks: the mean tick time and the mean other load of each. One cut off
+    before its end is none."""
     return [Baseline(phase, fmean(reading.ticks[phase]), other_load(reading, phase))
-            for phase in BASELINES if reading.ticks.get(phase) and reading.seconds.get(phase)]
+            for phase in BASELINES if ticks and len(reading.ticks.get(phase, ())) == ticks]
 
 
 def other_load(reading, phase):
     return fmean(second.other_load for second in reading.seconds[phase])
+
+
+def highest_other_load(reading, phase):
+    return max(second.other_load for second in reading.seconds[phase])
+
+
+def over_the_load(reading, limit):
+    """The same limit for the minutes measured, judged by their mean; the highest reading is said and not judged."""
+    mean = other_load(reading, MEASURED)
+    if not limit.is_set() or mean <= limit.other_load_percent:
+        return []
+    return [f"{reading.kind.name}: other load {mean:.1f} % while measured, over {limit.other_load_percent} (highest"
+            f" reading {highest_other_load(reading, MEASURED):.1f} %)"]
 
 
 def over_the_limit(found, limit):
@@ -303,6 +350,7 @@ class Summary:
     slowest: float
     server_average: float
     other_load: float
+    highest_other_load: float
     living: int
     with_a_target: tuple
     companion_moved: float
@@ -312,25 +360,45 @@ def summary(block, reading):
     ticks, seconds = reading.ticks[MEASURED], reading.seconds[MEASURED]
     return Summary(block, reading.kind, fmean(ticks), percentile(ticks, 95), median(ticks), max(ticks),
                    fmean(second.server_average_ms - second.own_work_ms for second in seconds),
-                   other_load(reading, MEASURED), fewest_living(reading), with_a_target(reading),
+                   other_load(reading, MEASURED), highest_other_load(reading, MEASURED), fewest_living(reading),
+                   with_a_target(reading),
                    max(second.companion_moved for second in seconds))
 
 
-def table(finished, left_aside):
-    """The result as markdown, from finished blocks' files alone. left_aside: the other files' turns and names."""
+@dataclass(frozen=True)
+class Attempt:
+    """One start of a block, whatever became of it."""
+    turn: int
+    block: str
+    file: str
+    became: str
+
+
+def table(finished, attempts, idles):
+    """The result as markdown, from the files alone: the numbers from finished blocks, and a line for every attempt."""
     finished = sorted(finished, key=lambda each: each.block.number)
     summaries = [summary(each.block, reading) for each in finished for reading in each.readings]
     return "\n\n".join(("\n".join(part) for part in (
-        _made_from(finished), _kinds_table(summaries), _differences_table(summaries), _readings_table(summaries),
-        _baselines_table(finished), _order_list(finished, left_aside)))) + "\n"
+        _made_from(finished), _idle_lines(idles), _kinds_table(summaries), _differences_table(summaries),
+        _block_differences_table(summaries), _readings_table(summaries), _baselines_table(finished),
+        _attempts_table(attempts), _order_list(finished, attempts)))) + "\n"
 
 
 def _made_from(finished):
     blocks = ", ".join(f"{each.block.number} ({each.block.letter})" for each in finished)
     servers = {" / ".join(reading.about) for each in finished for reading in each.readings}
     settings = {each.settings.strip().replace("\t", " / ") for each in finished}
-    return [f"Made from {len(finished)} finished blocks: {blocks}.", "",
+    planned = finished[0].planned_blocks
+    done = (f"All {planned} blocks finished" if len(finished) == planned
+            else f"**The measurement is NOT done:** {len(finished)} of {planned} blocks finished")
+    return [f"{done}: {blocks}.", "",
             *[f"- {each}" for each in (*sorted(servers), *sorted(settings))]]
+
+
+def _idle_lines(idles):
+    return [f"Idle reading, with no server of the measurement: {idle.date}, {idle.seconds} seconds, other load"
+            f" {idle.mean:.1f} % in the mean, {idle.highest:.1f} % at the highest." for idle in idles] or [
+                "Idle reading: none."]
 
 
 def _kinds_table(summaries):
@@ -356,28 +424,42 @@ def _span(counts):
     return str(min(counts)) if min(counts) == max(counts) else f"{min(counts)} to {max(counts)}"
 
 
-def _differences_table(summaries):
-    rows = ["Each difference is taken inside a block, then averaged over the blocks.", "",
-            "| Difference | Is the cost of | Blocks | Mean | 95th percentile |", "|---|---|---|---|---|"]
+def _pairs(summaries):
+    """For each difference: its name, what it is the cost of, and its two readings in every block that has both."""
     for more, less, meaning in DIFFERENCES:
         pairs = [(one, other) for one in summaries for other in summaries
                  if one.block == other.block and (one.kind.name, other.kind.name) == (more, less)]
         if pairs:
-            rows.append(f"| {KINDS[more].number} minus {KINDS[less].number} | {meaning} | {len(pairs)}"
-                        f" | {_average([one.mean - other.mean for one, other in pairs])}"
-                        f" | {_average([one.p95 - other.p95 for one, other in pairs])} |")
-    return rows
+            yield f"{KINDS[more].number} minus {KINDS[less].number}", meaning, pairs
+
+
+def _differences_table(summaries):
+    return ["Each difference is taken inside a block, then averaged over the blocks. In brackets the lowest and the"
+            " highest of the blocks' differences: how far apart they lie is the size of the noise.", "",
+            "| Difference | Is the cost of | Blocks | Mean | 95th percentile |", "|---|---|---|---|---|",
+            *[f"| {name} | {meaning} | {len(pairs)} | {_average([one.mean - other.mean for one, other in pairs])}"
+              f" | {_average([one.p95 - other.p95 for one, other in pairs])} |"
+              for name, meaning, pairs in _pairs(summaries)]]
+
+
+def _block_differences_table(summaries):
+    return ["The differences of each block by itself.", "",
+            "| Difference | Block | Mean | 95th percentile |", "|---|---|---|---|",
+            *[f"| {name} | {one.block.number} {one.block.letter} | {one.mean - other.mean:.3f}"
+              f" | {one.p95 - other.p95:.3f} |" for name, _, pairs in _pairs(summaries) for one, other in pairs]]
 
 
 def _readings_table(summaries):
     rows = ["Every reading. The server's own average, less what this measurement itself took, is a cross-check of the"
-            " mean. Other load: the machine's processor load less the server's own, in percent of the machine.", "",
+            " mean. Other load: the machine's processor load less the server's own, in percent of the machine, read"
+            " once a second: the mean, and in brackets the highest reading, which is not judged.", "",
             "| Block | Kind | Mean | 95th percentile | Median | Slowest tick | Server's own average | Other load"
             " | Fewest living | With a target | Companion moved, blocks |",
             "|---|---|---|---|---|---|---|---|---|---|---|"]
     rows += [f"| {each.block.number} {each.block.letter} | {each.kind.number} {each.kind.title} | {each.mean:.3f}"
              f" | {each.p95:.3f} | {each.median:.3f} | {each.slowest:.2f} | {each.server_average:.3f}"
-             f" | {each.other_load:.1f} | {each.living} | {_span(each.with_a_target)} | {each.companion_moved:.2f} |"
+             f" | {each.other_load:.1f} ({each.highest_other_load:.1f}) | {each.living}"
+             f" | {_span(each.with_a_target)} | {each.companion_moved:.2f} |"
              for each in summaries]
     return rows
 
@@ -387,13 +469,22 @@ def _baselines_table(finished):
             "| Block | When | Mean tick time | Other load |", "|---|---|---|---|"]
     for each in finished:
         for reading in each.readings:
-            for baseline in baselines(reading):
+            ticks = max((len(reading.ticks.get(phase, ())) for phase in BASELINES))
+            for baseline in baselines(reading, ticks):
                 rows.append(f"| {each.block.number} {each.block.letter} | {baseline.phase.lower().replace('_', ' ')}"
                             f" | {baseline.tick_ms:.3f} | {baseline.other_load_percent:.1f} |")
     return rows
 
 
-def _order_list(finished, left_aside):
+def _attempts_table(attempts):
+    return ["Every block that ran, in the order they were started. The numbers above are from the finished ones.", "",
+            "| Start | Block | File | What became of it |", "|---|---|---|---|",
+            *[f"| {each.turn} | {each.block} | {each.file} | {each.became} |"
+              for each in sorted(attempts, key=lambda each: (each.turn, each.file))]]
+
+
+def _order_list(finished, attempts):
+    left_aside = [(each.turn, each.file) for each in attempts if each.became != FINISHED]
     broken = order_notes([(each.turn, each.block.number) for each in finished], left_aside)
     if not broken:
         return ["The order: as planned, with nothing between the blocks."]
@@ -417,3 +508,20 @@ def order_notes(finished, left_aside):
         if before:
             notes.insert(0, f"before block {by_number[0][1]} lay {', '.join(before)}")
     return notes
+
+
+# ---- the idle reading ----
+
+@dataclass(frozen=True)
+class IdleReading:
+    date: str
+    seconds: int
+    mean: float
+    highest: float
+
+
+def read_idle(text):
+    """From every second in the file, which is the machine's load without the reading program's own."""
+    cells = [each.split("\t") for each in text.splitlines()]
+    loads = [float(machine) - float(own) for what, *rest in cells if what == LOAD for _, machine, own in [rest]]
+    return IdleReading(cells[0][1], len(loads), fmean(loads), max(loads))
