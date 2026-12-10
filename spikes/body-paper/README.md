@@ -34,7 +34,7 @@ It changes the plugin's settings file, the operator list and the record, and put
 
 **Only ever on a check server.** `headlessChecks` writes in the server folder it is given: the plugin, its settings file, and now for a moment the operator list and the record. Never give `-PserverDir` the folder of a server people play on or test with.
 
-**The plugin does nothing until it is told which mode.** `-Dhallonia.spike.mode=checks` runs the checks, and the Gradle task passes it. `-Dhallonia.spike.mode=demo` starts the [visual demo](#visual-demo). With anything else, or nothing, it logs `SPIKE|not started` with the reason and touches no world: the checks build their arenas in the first world and stop the server, so they never run unasked.
+**The plugin does nothing until it is told which mode.** `-Dhallonia.spike.mode=checks` runs the checks, and the Gradle task passes it. `-Dhallonia.spike.mode=demo` starts the [visual demo](#visual-demo). `-Dhallonia.spike.mode=measure` takes one reading for the [tick time measurement](#measuring-the-tick-time), whose script passes it. With anything else, or nothing, it logs `SPIKE|not started` with the reason and touches no world: the checks build their arenas in the first world and stop the server, so they never run unasked.
 
 `./gradlew headlessChecks -Plong` adds the one check that takes seven and a half minutes (45 spruce logs to charcoal).
 
@@ -42,7 +42,7 @@ It changes the plugin's settings file, the operator list and the record, and put
 
 **The test server runs a played world.** `bash make-town-server.sh <an existing server folder> <a saved world folder> <port>` makes `<server folder>-town` beside the server folder, with a copy of the saved world in `town/`. The save is only read: the server runs the copy, and the copy can be thrown away and made again from the save. Close the game or server that owns the save while it is copied; a link to a world folder is refused, so that the copy is never the save itself. The copy starts with the plugin its source server had: a new build goes in with `bash redeploy.sh server-town`, with the town server stopped, as [Deploying a build for testing](#deploying-a-build-for-testing) says. Start it as the [visual demo](#visual-demo) is started, in that folder and with `--world town`. Since 2026-12-05 this is the test server on `localhost:25598`: a companion is tried where people have built, by playing ([player heuristics](../../docs/player-heuristics.md)). The folder is not in git, and a played world never goes into this repository. Demo mode sets it to peaceful at every start, and Claude's test runs leave it there: the owner's rule is peaceful until a companion can be expected to survive. A person playing may raise it.
 
-**Other tests, no server needed:** `python ../test_check_results.py`, `python ../test_deploy_gate.py`, `python ../test_platform_notes.py`, `python test_demo_start_check.py`, and in `test-world/`, `python test_town_report.py` and `python test_town_datapack.py`.
+**Other tests, no server needed:** `python ../test_check_results.py`, `python ../test_deploy_gate.py`, `python ../test_platform_notes.py`, `python test_demo_start_check.py`, `python test_tick_time.py`, and in `test-world/`, `python test_town_report.py` and `python test_town_datapack.py`.
 
 The server binds to `127.0.0.1:25598`, runs every check at once, writes `server/spike-results.tsv`, logs `SPIKE|...` lines and stops itself. One run takes about a minute and a half, and the two starts as the demo add about 17 seconds (2026-12-10).
 
@@ -220,6 +220,40 @@ The cases a person plays with a client are in the [manual test plan for orders](
 **Known limits in Epic 0.** A body sent in chunks, with no `Content-Length`, is read up to the 64 KiB limit before it is refused. There is no read timeout, so a process on this machine can hold the listener's 8 threads. Both are left as they are because in Epic 0 the local machine is trusted: the endpoint has no token (Epic 0 design, decision 6), so such a process could already give orders. Revisit when authentication is designed (Epics 2 and 3).
 
 The two start-up cases, the endpoint turned off and its port taken, were played in a client on 2026-12-07 ([manual test plan](../../docs/manualTest_aiLoopEndpoint.md), EP-01 and EP-02, both passed). Use by an AI app is still to come: its first is S0.2.7's hour.
+
+## Measuring the tick time
+
+What 200 mobs that carry the extra target rule cost the server, near one companion. **A measurement, not a check:** no full run calls it, it adds no row to the results, and it has no pass line. [tick_time.py](tick_time.py) runs it, the plugin's `measure` mode takes each reading (`TickTimeRun`, `CrowdScene`), and [tick_time_results.py](tick_time_results.py) says what holds and makes the table. No result is recorded yet.
+
+**The scene.** A flat stone arena, 25 blocks by 25 inside, walled and roofed, in a world of its own that is cleared before every start: 200 grown zombies with no gear, and one companion held in the middle. A zombie there is always within its follow range of 35 blocks, with three blocks of floor each. Difficulty normal, no natural spawning, clear weather. The game's crowding damage is off, because 200 in one place would kill each other, and the companion is set back to full health every tick, so the blows are dealt and nobody dies. Five kinds, each in a fresh server with 2 GB:
+
+| Kind | Scene | The rule (`MobHunting`) |
+|---|---|---|
+| 1 | The companion in sight | Yes, as in the demo |
+| 2 | The same | No: the zombies wander |
+| 3 | The same, each zombie given the companion as its target by hand | No |
+| 4 | The companion in a closed stone box, so the rule searches and never finds | Yes |
+| 5 | The same box | No |
+
+1 minus 3 is the cost of the rule while targets are held, 4 minus 5 that of the rule searching with nothing to find, and 3 minus 2 that of the attack itself. 1 minus 2 is not the rule's cost: it has the attack in it.
+
+**One reading** is 2 minutes of warm-up, thrown away, then 6,000 ticks, each one's own time as Paper gives it (`ServerTickEndEvent.getTickDuration()`). The 95th percentile is number 5,700 of the 6,000 in order. Once a second it counts the living, those after the companion and the hurt, and reads the processor load of the machine and of the server. A reading is thrown away, and its file says why, unless 200 were alive and none hurt throughout, and 200 were after the companion once warmed up (kinds 1 and 3) or none at any time (2, 4 and 5). The script's own counting and writing is done after the tick's time is taken, so it is not in the numbers.
+
+**Blocks.** Kinds 1, 3, 2 are block A and 4, 5 are block B; they are run A B A B A B with the order inside turned, so each kind has three readings and each difference is taken inside a block. A block begins and ends with a minute of the arena with no mobs, its baselines. If either is over the limit, in tick time or in the rest of the machine's processor load, the block is set aside and run again, three times at most.
+
+**How to run it.** It needs the `server/` folder, the plugin in it, Python, and a machine that does nothing else: no build, no other server, no game, and no going to sleep. Anything else that works the processor makes every tick longer, by more than the rule does.
+
+```
+./gradlew installPlugin --console=plain
+python tick_time.py dry-run java server/paper-26.3-273.jar <a new folder>   # 23 minutes
+python tick_time.py measure java server/paper-26.3-273.jar <a new folder>   # 2 hours 15 minutes, if no block is run again
+```
+
+The dry run's baselines are what the limit is set from: two numbers, `LIMIT` in `tick_time.py`, filled in on the machine that measures before its first block. `measure` refuses to start without them. `trial` runs the same set cut down to a minute or two, 14 minutes in all, to see that all of it works.
+
+**After an interruption, the same command again.** Finished blocks stay, the cut-off one gets a name that says so and is run again. `--one-block` at the end runs the next block and stops: 26 minutes for an A, 19 for a B. `python tick_time.py stop <folder>`, from another window, stops the one that runs there cleanly. A server left running by a script that was killed ends by itself when its reading is over; until then the script says the world cannot be cleared. No file is ever written over. `python tick_time.py table <folder>` makes the table again from the finished blocks' files.
+
+**What it is not.** A forecast for a server people play on. Nobody is online, the arena is all there is, and every mob is awake, as the check server's settings have it; Paper lets a mob far from every player rest. Each zombie pushes at most 8 others, Paper's own default, and 200 in 25 blocks by 25 is thicker than play.
 
 ## Results
 
@@ -972,7 +1006,7 @@ With the AI loop's endpoint (S0.2.1): 82 topics, 163 notes, none one-sided. With
 | Step | Needs |
 |---|---|
 | The cases not yet run in the [manual test plan](../../docs/manualTest_companionBody.md), and a retest of the three fixes | A person on the visual demo. Smoothness needs eyes or a recording, not a screenshot. |
-| Server cost of the extra goal on a few hundred mobs | A load check |
+| Server cost of the extra goal on 200 mobs | [The measurement](#measuring-the-tick-time) is built and tried. Its real run needs a machine that does nothing else for two and a quarter hours |
 | Phantom, magma cube, ghast, ender dragon | More checks; phantom needs open sky |
 | Magma cube | Uses the same touch code as the slime, which now has a rule and a check (finding 10). Not checked itself. |
 | Sleep seen in a client | Whether the body lies straight on the bed, at the right height, and whether the two arm swings are noticeable (cases SLP-01 and SLP-02) |
