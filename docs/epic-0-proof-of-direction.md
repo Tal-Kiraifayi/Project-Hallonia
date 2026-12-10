@@ -21,6 +21,8 @@ Scope is the proposal's proof-of-concept stage (section 4): one companion, on th
 
 ## 2. Where it stands (read on `main` at `e89f198`)
 
+This table is the state the design was written from, read at that commit. It is not kept current. For where things stand now, read the [body test plan](manualTest_companionBody.md), the two spikes' READMEs ([Paper](../spikes/body-paper/README.md), [NeoForge](../spikes/body-neoforge/README.md)) and the [known issues](known-issues.md).
+
 | Proof | Part | State | Evidence |
 |---|---|---|---|
 | 2. Body | Paper | Built well past the proof, and seen in a client. Of the 15 proof cases in F0.4: 5 Pass, 2 Partial, 1 fixed and needing a retest, 6 Not run, 1 not written. Two of the 5 are weak: MOV-01 passed before the steering code changed and is to be rerun; MOV-02 was judged from screenshots | [Body test plan](manualTest_companionBody.md) |
@@ -393,12 +395,12 @@ Side: server, for every story of this feature (decisions 39 and 45; section 5, r
 
 The proof's behaviours only: it is there, it walks and follows, it fights, its pack opens. No sleep, no V2 behaviours.
 
-**The proof cases.** The same 15 cases judge the body on both platforms. Fourteen are in the [body test plan](manualTest_companionBody.md) today; one is to be written (S0.5.6). On NeoForge each is run under the same ID, with the platform named in the result. The expected result is the plan's, word for word, on both platforms, as the plan stands at the commit the results name. A case whose expected result was rewritten after 2026-12-06 is flagged in the results.
+**The proof cases.** The same 15 cases judge the body on both platforms. All fifteen are in the [body test plan](manualTest_companionBody.md); the ice case, written under S0.5.6, is MOV-19. On NeoForge each is run under the same ID, with the platform named in the result. The expected result is the plan's, word for word, on both platforms, as the plan stands at the commit the results name. A case whose expected result was rewritten after 2026-12-06 is flagged in the results.
 
 | Group | Cases | From | Must pass? (decisions 12 and 15) |
 |---|---|---|---|
 | It is there | SES-01 joining gives a companion; APP-01 default skin; APP-03 name plate | `B-02`, `B-06`, `B-08`; spike 7 | No: recorded |
-| It walks and follows | MOV-01 follows and stops; MOV-02 legs and arms; MOV-03 smoothness; MOV-05 step up; MOV-06 sprint to catch up; MOV-09 water; a new case for ice | `B-05`; proposal decision 9; spikes 1, 2 and 3 (spike 1: "walks at a normal pace, slows in water, slides on ice and is knocked back when hit, as seen on an unmodded 26.3 client") | **Yes** |
+| It walks and follows | MOV-01 follows and stops; MOV-02 legs and arms; MOV-03 smoothness; MOV-05 step up; MOV-06 sprint to catch up; MOV-09 water; MOV-19 ice | `B-05`; proposal decision 9; spikes 1, 2 and 3 (spike 1: "walks at a normal pace, slows in water, slides on ice and is knocked back when hit, as seen on an unmodded 26.3 client") | **Yes** |
 | It fights | CMB-02 mobs go for it; CMB-03 faces and closes in; CMB-04 strikes; CMB-05 being hit | `B-05`; proposal decision 4; spike 6 | **Yes** |
 | Its pack | PCK-02 opening the pack | Spike 11 | No: recorded |
 
@@ -450,7 +452,7 @@ No new behaviour. The proposal (section 9) still lists as open on Paper: "smooth
 
 | Story | Acceptance criterion | Proof |
 |---|---|---|
-| S0.5.1 The proof cases on Paper | Each of the 15 proof cases has a result on Paper, and the results meet the pass rule of F0.4. MOV-01 and MOV-02 are run again on the build under test. Today: 5 Pass (APP-01, APP-03, MOV-01, MOV-02, PCK-02); 2 Partial (SES-01, CMB-02); 1 fixed and needing a retest (CMB-03); 6 Not run (MOV-03, MOV-05, MOV-06, MOV-09, CMB-04, CMB-05); 1 to write (ice) | Manual |
+| S0.5.1 The proof cases on Paper | Each of the 15 proof cases has a result on Paper, and the results meet the pass rule of F0.4. MOV-01 and MOV-02 are run again on the build under test. On 2026-12-10: 6 Pass (SES-01, APP-01, APP-03, MOV-01, MOV-02, PCK-02); 1 Partial (CMB-02); 1 fixed and needing a retest (CMB-03); 7 Not run (MOV-03, MOV-05, MOV-06, MOV-09, MOV-19, CMB-04, CMB-05) | Manual |
 | S0.5.2 Smoothness | MOV-03 is among them and is judged by eyes or a recording. Its own note: "The case that decides the Paper walking route" | Manual: confirm via human in the loop |
 | S0.5.3 A second player | A second player on an unmodded client sees the companion, its gear and its movement (`B-06`) | Manual |
 | S0.5.4 Server cost | Tick time is recorded on each platform with 200 mobs of one goal-based type that carries the extra target rule (spike 4), near one companion, for 5 minutes: the mean and the 95th percentile, with the rule and without it. The mob type and the place are written in the result. No pass line in Epic 0; a threshold is proposed at the gate (S0.7.2) | Measurement |
