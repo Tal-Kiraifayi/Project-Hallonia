@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.JoinRule;
 import java.util.ArrayList;
 import java.util.List;
 import net.kyori.adventure.text.Component;
@@ -682,7 +683,7 @@ final class BodyCountChecks {
      * chunk and the companion keeps that health. 20 ticks after it went, either {@code /companion fresh} makes a new
      * companion beside its owner, or its owner leaves and joins again where they left, 80 blocks off, so by the Epic 0
      * design's decision 38 the companion appears beside them at once, more than 16 blocks from where the last body
-     * stood. Either way that first body has 20, full health: what one
+     * stood and within 16 blocks of their owner. Either way that first body has 20, full health: what one
      * companion kept is not given to another (the owner, 2026-12-08: a hurt companion stays hurt when its area unloads
      * and loads again; a new companion is as a join makes it).
      */
@@ -702,6 +703,8 @@ final class BodyCountChecks {
         private int madeAt = -1;
         private double madeWith = -1.0;
         private double madeFromWhereItStood = -1.0;
+        private double madeFromTheOwner = -1.0;
+        private boolean madeWithinTheOwnersChunk;
         private Location wentFrom;
 
         NewCompanionAtFullHealth(boolean byJoining) {
@@ -779,6 +782,10 @@ final class BodyCountChecks {
                 madeAt = tick;
                 madeWith = companion.body().getHealth();
                 madeFromWhereItStood = FollowSteering.horizontalDistance(companion.body().getLocation(), wentFrom);
+                Location owner = player.asPlayer().getLocation();
+                madeFromTheOwner = FollowSteering.horizontalDistance(companion.body().getLocation(), owner);
+                madeWithinTheOwnersChunk = JoinRule.withinAChunk(StandingPlace.joinSpot(companion.body().getLocation()),
+                        StandingPlace.joinSpot(owner));
                 arena.track(companion.body());
             }
             if (floor.gaveUp(tick)) {
@@ -788,15 +795,19 @@ final class BodyCountChecks {
                 return null;
             }
             String done = Checks.fmt("its body went with the chunk at tick %d, health %.1f; %s at tick %d; the new companion's"
-                            + " first body made at tick %d with health %.1f, %.1f blocks from where the last body stood%s", wentAt, wentHealth, byJoining ? "left and joined again"
+                            + " first body made at tick %d with health %.1f, %.1f blocks from where the last body"
+                            + " stood, %.1f from their owner%s", wentAt, wentHealth, byJoining ? "left and joined again"
                             : "made fresh", wentAt + AFTER_GONE, madeAt, madeWith,
-                    madeFromWhereItStood, floor.wasHeldAgain() ? "; its floor " + floor.detail() : "");
+                    madeFromWhereItStood, madeFromTheOwner,
+                    floor.wasHeldAgain() ? "; its floor " + floor.detail() : "");
             expect(companion != before, "the companion was not replaced");
             expect(wentHealth > 0.0 && wentHealth < FULL_HEALTH, Checks.fmt("its body went with health %.1f, not hurt", wentHealth));
             expect(madeWith == FULL_HEALTH, Checks.fmt("the new companion's first body has %.1f", madeWith));
             expect(!byJoining || madeFromWhereItStood > 16.0, Checks.fmt("joining again, their first body was made %.1f"
                     + " blocks from where the last body stood, not more than 16 (beside their owner)",
                     madeFromWhereItStood));
+            expect(!byJoining || madeWithinTheOwnersChunk, Checks.fmt("joining again, their first body was made %.1f"
+                    + " blocks from their owner, not within 16 of them", madeFromTheOwner));
             return finish(wrong.isEmpty() ? Outcome.pass(done) : Outcome.fail(done + "; wrong: " + String.join("; ", wrong)));
         }
 
