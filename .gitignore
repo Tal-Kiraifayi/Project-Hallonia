@@ -1,1 +1,5 @@
 test-sessions/
+
+# Compiled Python files hold the path of the folder they were made in.
+__pycache__/
+*.pyc
