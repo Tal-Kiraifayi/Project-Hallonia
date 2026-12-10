@@ -47,6 +47,14 @@ public final class NearbyCells {
     }
 
     /**
+     * The cells round where one stands, at {@code x} and {@code z} as they are with their feet in the block at
+     * {@code y}. For now the answer of {@link #around(Cell, int, int)} for their block.
+     */
+    public static List<Cell> withinReachOf(double x, int y, double z, int reach, int upOrDown) {
+        return around(new Cell((int) Math.floor(x), y, (int) Math.floor(z)), reach, upOrDown);
+    }
+
+    /**
      * The offsets of a reach from its centre, sorted nearest first: worked out once for each reach, then the same list.
      */
     static List<Cell> offsets(int across, int upOrDown) {
