@@ -1174,7 +1174,7 @@ Code: [CompanionCommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/p
 
 ### 2.10 The headless check harness
 
-The harness lives in `src/headless`. It is compiled after main and holds the plugin entry point. `SpikePlugin` reads the system property `hallonia.spike.mode`. In `demo` mode it registers `ShieldRule` and starts `DemoMode`. In `checks` mode it registers `ShieldRule`, builds a `SpikeRun` over `Checks.all()` and runs it every tick. `SpikeRun` gives each `Check` its own `Arena`, runs all of them at once, writes `spike-results.tsv` and stops the server. A Gradle task (`headlessChecks`) then compares the results with `expected-results.tsv`.
+The harness lives in `src/headless`. It is compiled after main and holds the plugin entry point. `SpikePlugin` reads the system property `hallonia.spike.mode`. In `demo` mode it first takes back the operator rights a stop left (`DemoMode.takeBackRightsLeftFromAStop`, which needs no settings and no demo), then starts the AI loop and `DemoMode` and registers `ShieldRule`. In `checks` mode it registers `ShieldRule`, builds a `SpikeRun` over `Checks.all()` and runs it every tick. `SpikeRun` gives each `Check` its own `Arena`, runs all of them at once, writes `spike-results.tsv` and stops the server. When that server has ended, `demo_start_check.py` starts it twice in `demo` mode, because no check inside a server can call the demo's own start, and adds a row for each start to the results. A Gradle task (`headlessChecks`) then compares the results with `expected-results.tsv`.
 
 ```mermaid
 classDiagram
