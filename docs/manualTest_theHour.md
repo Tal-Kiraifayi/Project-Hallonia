@@ -34,18 +34,18 @@ During the hour, do none of these:
 |---|---|
 | Log out of the game | The owner leaving ends the companion for the loop (contract, section 6: when a companion ends, an open wait call answers `session_ended`). The sub-agent stops on `session_ended`, and you have to start the loop again. That is a restart, and the hour fails (contract, section 10). |
 | Type `/companion fresh` | It ends the companion and makes a new one, with the same effect. |
-| Stop the server | The loop ends with it. Nothing is written to the log when the server starts, so a server stopped and started shows only by signs. If it happens, write the time in the hand record. |
+| Stop the server | The loop ends with it, and the hour fails ("What fails the hour"). A clean stop writes a `companion_ended` line with `why` `server_stop`; nothing is written when the server starts again. The next `client_connected` is then the new run's first connection, so the script counts no restart from it. A crash writes no end line: its only sign in the log is the reconnect, which the script counts as a restart (contract, section 10, "As built", "A new run of the loop" and "A restart"). If either happens, write the time in the hand record. |
 | Let a second player join | With the `owner` setting empty, every call answers `more_than_one_companion` while two players are on (contract, N2). Nobody else joins. |
 | Close the app, or the terminal it runs in | Closing the app stops the loop. |
 | Start the skill a second time while the AI is attached | Starting the loop again is a restart. |
 
 The companion dying is not an end. They come back and the loop goes on.
 
-Log out, and stop the server, only after the end of the hour, as "The owner's steps" says.
+Log out only after the end of the hour, as step 14 says. The owner never stops the server; after the files are kept it is the tester's to leave running.
 
 ## The owner's hour on one screen
 
-Before:
+Before: you are in the game, in the world, with Ranger within 16 blocks.
 
 1. **First, the allow rule.** Your own Claude Code settings hold this rule, put there by you (the package's README):
 
@@ -55,10 +55,10 @@ Before:
 
 If it is not there, the hour is not started.
 
-2. Start the app:
+2. Start the app, from the repository's root folder, with the path in quotes:
 
 ```
-claude --plugin-dir <path to ai/claude-code> --permission-mode manual
+claude --plugin-dir "<path to ai/claude-code>" --permission-mode manual
 ```
 
 The last option starts this one session in the mode that asks before any tool your settings do not already allow. It changes nothing in your settings.
@@ -111,14 +111,14 @@ The tester's steps, on the day, before the owner starts the app. Tick each line 
 
 **Check 1 comes first: the allow rule must be in the owner's own settings. Without it, the hour is not started.**
 
-- The owner stays logged in from the check to the hour. A rejoin makes a new companion (known issues, LIM-5); that is harmless, but the checks below are about the companion the hour will use.
-- The repository is checked out at the commit the server runs, since the scripts are run from its root.
+- The owner stays logged in from check 4 to the hour. A rejoin makes a new companion (known issues, LIM-5); that is harmless, but the checks below are about the companion the hour will use.
+- The repository is checked out at the commit the server runs, since the scripts are that commit's.
 
 | # | Check | How, and what should be seen | Seen |
 |---|---|---|---|
-| 1 | **The allow rule is in the owner's own settings** | The owner's own Claude Code settings, `~/.claude/settings.json`, under `permissions.allow`, hold this rule exactly as the package's README gives it: `"mcp__plugin_hallonia_hallonia__*"`. The owner put it there. The check only reads the file and changes nothing; nobody but the owner writes the rule. If it is missing, the hour is not started | |
+| 1 | **The allow rule is in the owner's own settings** | The owner's own Claude Code settings, `~/.claude/settings.json`, under `permissions.allow`, hold this rule exactly as the package's README gives it: `"mcp__plugin_hallonia_hallonia__*"`. The owner put it there; nobody but the owner writes the rule. The check is ticked on the owner's own word that the rule is there, or by a read that prints only whether the rule is among `permissions.allow`: a yes or no, and how many entries there are. The file can hold other settings of the owner's: nothing else of it is printed, copied or written down, and nothing in it is changed. If the rule is missing, the hour is not started | |
 | 2 | The test server runs `main` at the commit named for the hour, on a copy of a played world made that day | The server's log has the line `SPIKE\|build\|0.0.1+<commit>` at its start, and the commit is the one named. A version ending in `-dirty` is not that commit: the hour is not started. Write the commit | |
-| 3 | The loop is on | The server's log has `SPIKE\|ai-loop\|listening\|127.0.0.1:<port>`. The port is read from this line, never from the settings file. It must be the package's port, 25580 unless the package's `port` setting was changed. Two other forms mean the loop is not running: `SPIKE\|ai-loop\|off\|...` and `SPIKE\|ai-loop\|not started\|...`; on either, the hour is not started. The game's `ai-loop.port` and the package's `port` setting must be the same number (the package's README): if they differ, the game's `ai-loop.port` is set to the package's port in the plugin's `config.yml` and the server started again, and the checks are made again from check 2 | |
+| 3 | The loop is on | The server's log has `SPIKE\|ai-loop\|listening\|127.0.0.1:<port>`. The port is read from this line, never from the settings file. It must be the package's port, 25580 unless the package's `port` setting was changed. Two other forms mean the loop is not running: `SPIKE\|ai-loop\|off\|...` and `SPIKE\|ai-loop\|not started\|...`; on either, the hour is not started. The game's `ai-loop.port` and the package's `port` setting must be the same number (the package's README): if they differ, the game's `ai-loop.port` is set to the package's port in the plugin's `config.yml` and the server started again, and the checks are made again from check 2. Two more settings are read in the same file, section `ai-loop`: `owner` is empty or absent, and `gone-after-seconds` is 120 or absent. A server start during the checks means the owner joins again and gets a new companion: checks 2 to 6 are then made again | |
 | 4 | One player online at the start: the owner. One companion | The server's player list shows one name. Nobody else is to join. The owner joins, and the companion stands within 16 blocks of them (the design, section 8, decision 38) | |
 | 5 | The decision log is being written | In the server folder, `plugins/HalloniaBodySpike/decision-log/<yyyy-mm-dd>.jsonl` holds a `companion_made` line with `why` `joined` for the owner's join. Write the UTC date. An hour that crosses 00:00 UTC makes two files; both are kept | |
 | 6 | No loop is attached from an earlier try | The last `attached` line in the day's file has a `gone` line after it, or there is no `attached` line. If one is open, the owner stops that loop and the tester waits for the game's "gone" line, so the hour's log begins with a clean `attached` | |
@@ -132,9 +132,9 @@ The tester's steps, on the day, before the owner starts the app. Tick each line 
 
 Each step says what to do and what should be seen.
 
-1. **First, the allow rule, by the owner's own hand.** In the owner's own Claude Code settings (`~/.claude/settings.json`, under `permissions.allow`) this rule is present, exactly as the package's README gives it: `"mcp__plugin_hallonia_hallonia__*"` (contract, section 7, "The allow rule"; the package's README, "Before you start"). The owner puts it there. The package does not write it, the check before the hour only reads it (check 1), and nothing else writes it for the owner. If it is missing, the hour is not started. *Seen:* the rule is in the file.
+1. **First, the allow rule, by the owner's own hand.** In the owner's own Claude Code settings (`~/.claude/settings.json`, under `permissions.allow`) this rule is present, exactly as the package's README gives it: `"mcp__plugin_hallonia_hallonia__*"` (contract, section 7, "The allow rule"; the package's README, "Before you start"). The owner puts it there. The package does not write it, the check before the hour asks the owner or reads only whether it is there (check 1), and nothing else writes it for the owner. If it is missing, the hour is not started. *Seen:* the owner says the rule is there, or that read says yes.
 2. **The other sessions (the owner's choice).** Other sessions on the owner's account use the same allowance as the hour. The owner may stop them for the hour; nobody asks the owner to. Write which was chosen: other sessions stopped, or running.
-3. **Start the app,** a new run, not a resumed one: `claude --plugin-dir <path to ai/claude-code> --permission-mode manual`. Write down the app's version, the permission mode the session runs in, and the model of the main conversation (the owner's choice; the sub-agent's model is the package's pin, `claude-haiku-5-5`). Write what the app shows that the headless trial could not: the workspace trust dialog, if one appears.
+3. **Start the app,** a new run, not a resumed one, from the repository's root folder, with the path in quotes: `claude --plugin-dir "<path to ai/claude-code>" --permission-mode manual`. Write down the app's version, the permission mode the session runs in, and the model of the main conversation (the owner's choice; the sub-agent's model is the package's pin, `claude-haiku-5-5`). Write what the app shows that the headless trial could not: the workspace trust dialog, if one appears.
 
    *The mode.* `manual` asks before any tool the owner's settings do not already allow. It is used because in a mode that approves on the owner's behalf no prompt can appear, so "no prompt appeared" would show nothing about the package (the design, S0.2.8 criterion 6: no prompt appears). It is for this one session and changes nothing in the owner's settings. The owner's decision, Confirmed: Owner, 2026-12-09: "Yes, prompting for that session (Recommended)". The app's help text named `manual` at version 2.1.341. If a later version lists another name for the asking mode, that name is used in the start line and written down.
 4. **Read the allowance, before the loop starts** ([evaluation results](epic-0-evaluation-results.md), "The allowance used"). Two readings, each written down with the time:
@@ -195,13 +195,21 @@ A count of 1 to 256 is accepted (contract, section 3); a count above it is refus
 
 Done after the hour, from the kept files, by one reader with the measures' script and, independently, by a second reader by the same rules. Never from the live server.
 
-**The cut copy.** The script reads whole files. The day's file holds earlier runs, so the hour's own `attached` would follow an earlier `gone` for the same companion and be counted as a restart, and every total would include the earlier runs. So a tester makes a second copy of the day's file (or files), cut to begin at the line that begins the hour's loop: its `client_connected` line, or its `attached` line if that comes first. The cut is made by deleting whole lines from the top of the file, and nothing else. The copy is in a folder of its own, and keeps the day file's own name. If the hour crossed 00:00 UTC, only the first day's file is cut; the second is kept whole.
-
-**Run the script** from the repository's root at the commit the server runs:
+**The cut copy.** The script reads whole files. The day's file holds earlier runs, so the hour's own `attached` would follow an earlier `gone` for the same companion and be counted as a restart, and every total would include the earlier runs. So a tester makes a second copy of the day's file (or files), cut to begin at the line that begins the hour's loop: its `client_connected` line, or its `attached` line if that comes first. The cut takes whole lines off the top of the file, and nothing else. The copy is in a folder of its own, and keeps the day file's own name. If the hour crossed 00:00 UTC, only the first day's file is cut; the second is kept whole. In Git Bash, with N the number of the line that begins the hour's loop:
 
 ```
-python spikes/decision_log_measures.py <day file> [<day file> ...]
+tail -n +<N> "<whole copy>" > "<cut copy>"
 ```
+
+No editor, and no PowerShell redirection: either can change the file's encoding, and the script reads UTF-8 and stops on anything else (status 2). The script's line numbers for the cut copy are N minus 1 lower than the whole copy's, so a place is always given with which copy it is from.
+
+**Run the script,** the one of the commit the server runs, once from the whole copy's folder and once from the cut copy's folder, giving the day files by their bare names:
+
+```
+python "<the repository>/spikes/decision_log_measures.py" <yyyy-mm-dd>.jsonl [<yyyy-mm-dd>.jsonl ...]
+```
+
+The script prints each file as it was given, in its `file:line` places and its `stopped:` line, so a bare name keeps every folder out of its output. When a place is copied into the results, it is the file's name and line, not a path.
 
 - on the cut copy: for the pass line and the measures;
 - on the whole copy: for the check, and to show what came before.
@@ -225,14 +233,14 @@ Both outputs are kept. The script reads the files in the order of their names, a
 
 **What fails the hour.** Any break: an unanswered request, a `gone` line, or a restart of the loop. A restart is read from both records together (contract, section 10):
 
-- the log: an `attached` after a `gone` for the same companion; a `client_connected` while attached;
+- the log: an `attached` after a `gone` for the same companion; a `client_connected` while attached; a `companion_ended` line with a `t` from the first request's `t` to 62 minutes after it, whatever its `why` (`left`, `fresh` or `server_stop`);
 - the owner's hand record: the skill started again, the app opened again, a sub-agent that ended by itself. A restart inside the app that reconnects nothing leaves no line in the log.
 
-A restart in either record fails the hour. `/companion fresh` or the owner leaving ends the companion for the loop and is a restart for the pass line; for the measures, play counts again from the next companion made while the AI is still attached.
+A restart in either record fails the hour. `/companion fresh`, the owner leaving and a server stop each end the companion for the loop, so the loop has to be started again: a restart for the pass line. The script's list of breaks and its count of restarts do not hold a `companion_ended` line, so it is found by hand ("Counted by hand from the cut copy"). For the measures, after `/companion fresh` or the owner leaving, play counts again from the next companion made while the AI is still attached. If the loop went on by itself after such a line, with nothing started again, what was seen is recorded; whether the hour then stands is the owner's ruling.
 
 **An order the AI sends after it went.** An order the AI sends for a request it was given before it went is still applied (see `known-issues.md`, the row on `give_order` and an attached AI). In the results such an order is named apart, and the request it answers is judged by its 120 seconds as any other.
 
-**The pace.** The results give the count of requests and the longest gap between two. Fewer than 20 requests in the 60 minutes (open point h2: "60 minutes is 20 to 30 requests") is stated in the results. Whether the hour then stands is the owner's ruling.
+**The pace.** The results give the count of requests and the longest gap between two. Fewer than 20 requests in the 60 minutes (open point h2: "60 minutes is 20 to 30 requests") is stated in the results. Whether the hour then stands is the owner's ruling. A request that got "No AI is attached to Ranger." is not kept and writes no line (design, open point a2; contract, W1), so neither number holds it: the results give the hand record's count of such requests beside the log's.
 
 **Counted by hand from the cut copy,** because the script does not print them:
 
@@ -242,6 +250,7 @@ A restart in either record fails the hour. `/companion fresh` or the owner leavi
 | The longest gap between two requests | The largest difference between the `t` of one such line and the next |
 | Requests dropped by an order the owner typed | `event_dropped` lines whose `why` is `typed_order` |
 | Each break's time into the hour | The break's time, as the script prints it, minus the first request's `t` |
+| `companion_ended` lines, each with its `why` | Lines whose `line` is `companion_ended`, with a `t` from the first request's `t` to 62 minutes after it. Each is a restart for the pass line ("What fails the hour") |
 | `server_busy` lines | Lines whose `line` is `server_busy`, with a `t` from the first request's `t` to 62 minutes after it, each with its `tool` and, where it has one, its `event_id`. Each such answer writes one, so a slow server shows in them (contract, section 6, "Threads"). Counted by hand until the script counts them ([`known-issues.md`](known-issues.md), TD-19) |
 
 **The measures the script prints** (contract, section 10; design, S0.2.5 criterion 2). Each is recorded for the run, from the cut copy:
@@ -257,6 +266,7 @@ A restart in either record fails the hour. `/companion fresh` or the owner leavi
 | Lines by tier | The share of lines at each tier the log can count. Tier 0 cannot be counted; tiers 2 and 3 are counted as `ai` (contract, section 5, "Tiers") |
 | Completed goals | `gather` errands that reached their count (contract, N12) |
 | Paper internals used | Not from the script: see below |
+| Hours to move to the next Minecraft release | Not from the script, and not measured by the hour (design, S0.2.5 criterion 6: recorded if a release lands during the epic) |
 
 Beside them, from the owner's two readings ([evaluation results](epic-0-evaluation-results.md), "The allowance used"):
 
@@ -288,7 +298,7 @@ The owner fills it in, or says it aloud afterwards. Times are by the owner's own
 | Plan limits before: where read (popover or Usage page); the 5-hour and the weekly per cent, each with its reset time; the time | |
 | `/usage` Session block before: every figure; a line for the sub-agent, yes or no; the time | |
 | Time the loop was started | |
-| A request that got "No AI is attached to Ranger." before the hour: the time | |
+| Each request that got "No AI is attached to Ranger.": the time, and whether before the hour or in it | |
 | Each time anything was started again: the time, what, and why | |
 | Approval prompts seen | None / how many, for which tool |
 | Anything the app said (the trust dialog, how the sub-agent shows, what it said when it ended) | |
@@ -332,7 +342,7 @@ The decision log holds the owner's player ID, positions and the words of every r
 
 Hours of play run from `attached` to `gone`, so they will be over 1 for the hour (the minutes before the first request and after the stop count). Say so beside decisions per hour.
 
-Of the owner's allowance it holds only the hour's own two readings, as the owner chooses to record them: no other per cent or reset time, and not the name of the owner's subscription. It holds no player's name or ID, no world's name, no coordinates and no request's words: a request is named by its number in the hour and the order word it got. If the owner wants a request quoted, the owner says so.
+Of the owner's allowance it holds only the hour's own two readings, as the owner chooses to record them: no other per cent or reset time, and not the name of the owner's subscription. It holds no player's name or ID, no world's name, no coordinates, no file path and no request's words: a request is named by its number in the hour and the order word it got. If the owner wants a request quoted, the owner says so.
 
 The results are **Tested** when the log has been read by two readers with the same counts. The pass line's verdict is a fact from the log. Recorded results are not rewritten: a second hour is a second record beside the first.
 
@@ -342,9 +352,9 @@ Each case is recorded in the results from the log. Whoever reads fills in the Re
 
 | ID | Set-up | Steps | Expected | Result |
 |---|---|---|---|---|
-| HR-01 | The check before the hour ticked in full. The owner joined the test server (a copy of a played world made that day), and the companion stands within 16 blocks of them: made by playing, the join made the companion. The allow rule is in the owner's own settings, put there by the owner | 1. The owner starts the app with the package, in `manual` mode (step 3). 2. The owner reads the allowance (the plan's two per cents and `/usage`) and runs `/hallonia:companion`. 3. The owner makes the first request that does not get "No AI is attached to Ranger.", within 10 minutes. 4. The owner plays 60 minutes, a request every 2 to 3 minutes. 5. The owner plays to minute 62, asking nothing, and stops the loop. 6. The owner waits for the game's "gone" line. 7. A tester keeps the files and makes the cut copy. 8. The script is run on the cut copy and the whole copy, and the counts of "Reading the log" are made | On the cut copy: the owner did not restart the loop, and every request was answered within 120 seconds of its time: the script's list of breaks is empty inside the hour, the restarts are 0, and the owner's hand record names no restart. If not, the hour fails, and each break is recorded with its time into the hour, kind and cause (design, S0.2.7 criterion 1) | |
-| HR-02 | The kept log and the hand record of the hour | For each break found, find its cause from the log's lines around it (the `gone` and its `why`; the `event_sent` with no `order_received`; an `event_dropped` and its `why`; a `server_busy` line) and from the hand record (an approval prompt; a server stop; the allowance ran out; the app was closed) | Every break has its time into the hour, its kind and its cause, each named Verified from the log or Hypothesis. With no break, "no breaks" is the record (design, S0.2.7 criterion 2) | |
-| HR-03 | The kept log, the script's whole output for the hour's files, and the allowance readings | Record each measure of "Reading the log" for the run, by the contract's definition, with the Paper internals count at the commit | Each of the measures is recorded, with "not measurable" and its reason where that is the truth (design, S0.2.7 criterion 3; S0.2.5 criteria 2, 3 and 5) | |
+| HR-01 | The check before the hour ticked in full. The owner joined the test server (a copy of a played world made that day), and the companion stands within 16 blocks of them: made by playing, the join made the companion. The allow rule is in the owner's own settings, put there by the owner | 1. The owner starts the app with the package, in `manual` mode (step 3). 2. The owner reads the allowance (the plan's two per cents and `/usage`) and runs `/hallonia:companion`. 3. The owner makes the first request that does not get "No AI is attached to Ranger.", within 10 minutes. 4. The owner plays 60 minutes, a request every 2 to 3 minutes. 5. The owner plays to minute 62, asking nothing, and stops the loop. 6. The owner waits for the game's "gone" line. 7. A tester keeps the files and makes the cut copy. 8. The script is run on the cut copy and the whole copy, and the counts of "Reading the log" are made | On the cut copy: the owner did not restart the loop, and every request was answered within 120 seconds of its time: the script's list of breaks is empty inside the hour, the restarts are 0, the owner's hand record names no restart, and no `companion_ended` line is in the log from the first request to minute 62. If not, the hour fails, and each break is recorded with its time into the hour, kind and cause (design, S0.2.7 criterion 1) | |
+| HR-02 | The kept log and the hand record of the hour | For each break found, find its cause from the log's lines around it (the `gone` and its `why`; the `event_sent` with no `order_received`; an `event_dropped` and its `why`; a `companion_ended` and its `why`; a `server_busy` line) and from the hand record (an approval prompt; a server stop; the allowance ran out; the app was closed) | Every break has its time into the hour, its kind and its cause, each named Verified from the log or Hypothesis. With no break, "no breaks" is the record (design, S0.2.7 criterion 2) | |
+| HR-03 | The kept log, the script's whole output for the hour's files, and the allowance readings | Record each measure of "Reading the log" for the run, by the contract's definition, with the Paper internals count at the commit | Each of the measures is recorded, with "not measurable" and its reason where that is the truth (design, S0.2.7 criterion 3; S0.2.5 criteria 2, 3 and 5). Hours to move to the next Minecraft release: not measured by the hour (S0.2.5 criterion 6) | |
 | HR-04 | The hour played | The owner says, in their own words, whether the companion felt responsive | The words are recorded, quoted with their date, for the gate. It is not a pass line (design, S0.2.7 criterion 4) | |
 
 ## Record of the hour
@@ -359,11 +369,11 @@ Filled in by whoever reads the log, after the hour.
 | The app and its version | |
 | Model of the main conversation; model the orders reported | |
 | Permission mode of the session | |
-| Requests in the 60 minutes; the longest gap between two | |
+| Requests in the 60 minutes; the longest gap between two; beside them, the hand record's count of requests that got "No AI is attached to Ranger." | |
 | Requests answered; dropped by an order the owner typed (named apart); each break | |
 | The pass line's verdict | |
 | Restarts: in the log; in the hand record | |
 | Approval prompts seen | |
-| Server stop in the hour | |
+| `companion_ended` lines from the first request's `t` to 62 minutes after it, each with its `why`; a server stop in the hour | |
 | Time went back in the log (what was left out, named) | |
 | Read by (the two readers) and whether their counts agree | |
