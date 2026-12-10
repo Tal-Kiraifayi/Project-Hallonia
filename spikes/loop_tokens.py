@@ -4,10 +4,11 @@ session records and divides them by the run's completed goals. Totals only (owne
 
 Usage: python spikes/loop_tokens.py <records file or folder> [...] --log <decision log, cut copy> [...]
 
-Both must be given; there is no default place. The records are read where they are and nothing is written. Of a folder,
-every .jsonl file in it and under it is read, in the order of their names, and no other file. Read them after the run's
-`gone` line and at least a minute later, so that no reply is still being written. The log is the decision log's day
-file (contract, section 5), or two for a run past midnight, cut to the one run.
+Python 3.11 or later. Both must be given; there is no default place. The records are read where they are and nothing is
+written. Of a folder, every .jsonl file in it and under it is read, in the order of their names, and no other file. Give
+the one session's file and its folder, never the whole folder of records: another session's half-written line stops the
+script. Read them after the run's `gone` line and at least a minute later, so that no reply is still being written. The
+log is the decision log's day file (contract, section 5), or two for a run past midnight, cut to the one run.
 
 What comes out is numbers and labels, never anything else a record holds: not its text, an account, a path, a name, or
 an id. The few fields needed are taken by name as each line is parsed (`reply_line`) and the rest is dropped there. A
@@ -15,8 +16,11 @@ line that cannot be read is named by number only, "file 2, line 7": a file's nam
 name, the app's and a tool's are printed only in a known form or from a known list. No error is shown raw, because its
 message can quote a record and its traceback names paths.
 
-Which replies are the loop's. A reply is the run's when it carries the app's own mark of the package's agent and began
-in the run's window: from the log's `attached` line less 120 seconds, for the loop's first reply, to its `gone`.
+Which replies are the loop's. Each loop is a sub-agent with a record file of its own, so the run is the one record file
+that has replies with the app's own mark of the package's agent between the log's `attached` line and its `gone`. Its
+marked replies that began in the run's window count: from `attached` less 120 seconds, for the loop's first reply, to
+`gone`. A reply of another record file never does, not even in those 120 seconds, where the last replies of a loop
+stopped just before can be. Files that hold a same reply (one file given twice, or a copy) are one record.
 - The mark alone would add other runs; the window alone, every other session at work at that time; the tools' names
   would miss a reply that calls none. With no mark there is no figure, never a guess.
 - Each reply's id counts once. One reply stands on several lines, one for each part of it, each repeating the same token
@@ -24,14 +28,15 @@ in the run's window: from the log's `attached` line less 120 seconds, for the lo
   counts only grow while a reply is written; how many replies that was is printed.
 - A reply is in the window whole or not at all, by the time of its first line.
 - Starting the loop, the main session's own replies in the window with the mark of the package's skill, is printed
-  beside the loop's and never added to it.
+  beside the loop's and never added to it. The same 120 seconds can hold the start of a loop stopped just before, in the
+  same main session: the records do not tell the two starts apart, so it is in that row too.
 - Four numbers, never one sum: a token read from the cache and a token put out are not the same thing.
 
 No figure is given, and "not measurable" is printed with the reason, when the run cannot be told apart for certain: the
-log has no `attached` line, more than one, or no `gone` after it, or its times go back; no reply in the window has the
-mark; the replies are of more than one main session; or the records hold fewer give_order calls than the log has
-order_received lines. Two loops at once in one main session cannot be told apart, and are not noticed. The marks are the
-app's own and are not documented, so the app's version, from the log, is named in the results.
+log has no `attached` line, more than one, or no `gone` after it, or its times go back; no marked reply is between the
+two, or they are in two record files; the replies are of more than one main session; or the records hold no give_order
+call, or fewer than the log has order_received lines. The marks are the app's own and are not documented, so the app's
+version, from the log, is named in the results.
 
 Completed goals are counted by `decision_log_measures.py`, between the same `attached` and `gone`. With none, the run's
 sums are printed and the measure is not measurable.
@@ -99,7 +104,8 @@ class NotAsExpected(Exception):
 
 
 class ReplyLine(NamedTuple):
-    """All that is kept of one line of a reply. The two ids are compared and never printed."""
+    """All that is kept of one line of a reply, with its file's number. The two ids are compared and never printed."""
+    file: int
     part: str
     reply_id: str
     session: str
@@ -111,6 +117,7 @@ class ReplyLine(NamedTuple):
 
 class Reply(NamedTuple):
     """One reply, from all its lines."""
+    files: frozenset
     part: str
     sessions: frozenset
     time: datetime
@@ -133,7 +140,8 @@ class Run(NamedTuple):
     """The run, as the records have it."""
     loop: list
     starting: list
-    left_out: int
+    loop_left_out: int
+    starting_left_out: int
 
 
 def main(argv):
@@ -211,8 +219,9 @@ def report(records, logs):
     run = tell_apart(replies_of(reply_lines(records)), window)
     yield f'Model: {models_row(run.loop)}'
     yield f'Replies: {len(run.loop)}'
-    if run.left_out:
-        yield f"  the loop's replies outside the window, left out: {run.left_out}"
+    if run.loop_left_out:
+        yield ("  replies with the loop's mark outside the window or of another record file, left out: "
+               f'{run.loop_left_out}')
     differing = sum(reply.lines_differ for reply in run.loop)
     if differing:
         yield f'  replies whose lines gave different numbers, the largest of each kind taken: {differing}'
@@ -221,6 +230,8 @@ def report(records, logs):
     sums = token_sums(run.loop)
     yield f"The loop's tokens: {tokens_row(sums)}"
     yield f'Starting the loop, not added in: {replies_word(len(run.starting))}; {tokens_row(token_sums(run.starting))}'
+    if run.starting_left_out:
+        yield f'  replies that start the loop outside the window, left out: {run.starting_left_out}'
     yield f'Completed goals: {window.goals}'
     if not window.goals:
         raise NotMeasurable('no completed goal')
@@ -247,7 +258,9 @@ def replies_word(count):
 def window_of(logs):
     """The run's window and its counts, from the decision log. Reading it and counting its completed goals are the
     measures script's own."""
-    # Imported here, so that a fault in it ends in `main` like every other.
+    # Imported here, so that a fault in it ends in `main` like every other; `python -I` leaves this folder out.
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+    sys.dont_write_bytecode = True  # a compiled file would be written beside the script, with its path in it
     import decision_log_measures
     try:
         lines = decision_log_measures.read_lines(logs)
@@ -305,7 +318,7 @@ def reply_lines(files):
             with open(path, 'rb') as file:
                 for line_number, raw in enumerate(file, 1):
                     try:
-                        line = reply_line(raw)
+                        line = reply_line(raw, file_number)
                     except (NotAsExpected, ValueError, OverflowError, RecursionError):
                         raise Unreadable(f'file {file_number}, line {line_number}') from None
                     if line is not None:
@@ -314,9 +327,9 @@ def reply_lines(files):
             raise Unreadable(f'file {file_number}') from None
 
 
-def reply_line(raw):
-    """What is needed of one line, taken by name; None for a line that is no reply of the loop's or of its start. The
-    parsed line goes no further than this function and those it calls."""
+def reply_line(raw, file):
+    """What is needed of one line of file number `file`, taken by name; None for a line that is no reply of the loop's
+    or of its start. The parsed line goes no further than this function and those it calls."""
     line = json.loads(raw.decode('utf-8'))
     need(isinstance(line, dict))
     if text_or_none(line, 'type') != 'assistant':
@@ -326,7 +339,7 @@ def reply_line(raw):
         return None
     message = line.get('message')
     need(isinstance(message, dict))
-    return ReplyLine(part=part, reply_id=text(message, 'id'), session=text(line, 'sessionId'),
+    return ReplyLine(file=file, part=part, reply_id=text(message, 'id'), session=text(line, 'sessionId'),
                      time=moment(text(line, 'timestamp')), model=model_name(text(message, 'model')),
                      tokens=token_counts(message.get('usage')), tools=tool_calls(message.get('content')))
 
@@ -393,7 +406,8 @@ def replies_of(lines):
 
 
 def one_reply(lines):
-    return Reply(part=LOOP if any(line.part == LOOP for line in lines) else STARTING,
+    return Reply(files=frozenset(line.file for line in lines),
+                 part=LOOP if any(line.part == LOOP for line in lines) else STARTING,
                  sessions=frozenset(line.session for line in lines),
                  time=min(line.time for line in lines),
                  model=lines[0].model,
@@ -407,20 +421,36 @@ def tell_apart(replies, window):
     marked = [reply for reply in replies if reply.part == LOOP]
     if not marked:
         raise NotMeasurable("no reply in the records carries the loop's mark")
-    loop = [reply for reply in marked if is_inside(reply, window)]
-    if not loop:
-        raise NotMeasurable(f"the loop's mark is on {replies_word(len(marked))}, none of them inside the run's window")
+    driving = [reply for reply in marked if window.start <= reply.time <= window.end]
+    if not driving:
+        raise NotMeasurable(f"the loop's mark is on {replies_word(len(marked))}, none of them between attached and gone")
+    records = [record for record in record_files_of(marked) if any(reply.files <= record for reply in driving)]
+    if len(records) > 1:
+        raise NotMeasurable(f"the loop's replies between attached and gone are in {len(records)} record files")
+    loop = [reply for reply in marked if reply.files <= records[0] and is_inside(reply, window)]
     sessions = frozenset().union(*(reply.sessions for reply in loop))
     if len(sessions) > 1:
         raise NotMeasurable(f"the loop's replies inside the window are of {len(sessions)} main sessions")
     orders = tool_counts(loop)['give_order']
+    if not orders:
+        raise NotMeasurable("the loop's replies hold no give_order call")
     if orders < window.orders:
         raise NotMeasurable(f'give_order calls in the records: {orders}, fewer than the order_received lines of the '
                             f'decision log: {window.orders}')
-    return Run(loop=loop,
-               starting=[reply for reply in replies if reply.part == STARTING and reply.sessions == sessions
-                         and is_inside(reply, window)],
-               left_out=sum(reply.sessions == sessions and not is_inside(reply, window) for reply in marked))
+    starts = [reply for reply in replies if reply.part == STARTING and reply.sessions == sessions]
+    starting = [reply for reply in starts if is_inside(reply, window)]
+    return Run(loop=loop, starting=starting, loop_left_out=len(marked) - len(loop),
+               starting_left_out=len(starts) - len(starting))
+
+
+def record_files_of(replies):
+    """The record files the replies are in, each as the numbers of the files given that hold it: files with a same
+    reply are one record."""
+    records = []
+    for reply in replies:
+        same = [record for record in records if record & reply.files]
+        records = [record for record in records if not record & reply.files] + [reply.files.union(*same)]
+    return records
 
 
 def is_inside(reply, window):

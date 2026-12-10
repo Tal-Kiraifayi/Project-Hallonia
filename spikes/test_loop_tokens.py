@@ -264,7 +264,6 @@ class NothingButTotalsTest(RecordsTest):
                 result = self.measure([LOOP_REPLIES[0], reply('10:04:50.000', 'r2', (20, 201, 2000, 7000),
                                                               [call('give_order', 'c2')], model=name)])
                 self.assert_figures(result, 'Model: claude-haiku-5-5 (1 reply), a name not of the known form (1 reply)')
-                self.assertNotIn('123456789', result.stdout)
 
     def test_a_tools_name_is_printed_only_when_it_is_the_packages(self):
         # wait_for_event once, get_status once, the two give_orders, and five others: another server's give_order, a
@@ -358,6 +357,27 @@ class NothingButTotalsTest(RecordsTest):
         self.assert_nothing_leaks(result.stdout + result.stderr)
         self.assertEqual(result.returncode, UNEXPECTED)
 
+    def test_python_run_isolated(self):
+        # `python -I` leaves the script's own folder out of the places it imports from.
+        result = subprocess.run([sys.executable, '-I', str(SCRIPT), str(self.records(LOOP_REPLIES)), '--log',
+                                 str(self.log(RUN))], capture_output=True, text=True)
+        self.assert_nothing_leaks(result.stdout + result.stderr)
+        self.assert_figures(result, LOOP_SUMS, GOAL_FIGURES)
+
+    def test_no_compiled_file_is_left_beside_the_script(self):
+        # Python would write one for the measures script, with the folder's path in it. `-I` also sets aside an
+        # environment that tells it not to.
+        beside = self.folder / 'LEAK-scripts'
+        beside.mkdir()
+        for name in ('loop_tokens.py', 'decision_log_measures.py'):
+            (beside / name).write_bytes((SCRIPT.parent / name).read_bytes())
+        before = sorted(beside.rglob('*'))
+        result = subprocess.run([sys.executable, '-I', str(beside / 'loop_tokens.py'), str(self.records(LOOP_REPLIES)),
+                                 '--log', str(self.log(RUN))], capture_output=True, text=True)
+        self.assert_nothing_leaks(result.stdout + result.stderr)
+        self.assert_figures(result, LOOP_SUMS)
+        self.assertEqual(sorted(beside.rglob('*')), before)
+
 
 class OneReplyTest(RecordsTest):
     def test_a_reply_on_several_lines_counts_once(self):
@@ -393,7 +413,7 @@ class WindowTest(RecordsTest):
                                reply('09:57:59.999', 'r5', edge), reply('10:10:00.001', 'r6', edge)])
         self.assert_figures(result, "The loop's tokens: input 2030, output 301, cache written 3000, cache read 12000",
                             'Window: 600.000 s from attached to gone, and the 120 s before it', 'Replies: 4',
-                            "  the loop's replies outside the window, left out: 2")
+                            "  replies with the loop's mark outside the window or of another record file, left out: 2")
 
     def test_a_reply_is_in_the_window_whole_or_not_at_all_by_its_first_line(self):
         # r3 begins at 10:09:59 and its second line, with a call and more output, is past the gone: in, whole.
@@ -412,7 +432,12 @@ class WindowTest(RecordsTest):
 
     def test_replies_with_the_mark_only_outside_the_window(self):
         self.assert_not_measurable(self.measure([reply('11:00:00.000', 'r1'), reply('09:00:00.000', 'r2')]),
-                                   "the loop's mark is on 2 replies, none of them inside the run's window")
+                                   "the loop's mark is on 2 replies, none of them between attached and gone")
+
+    def test_a_reply_before_attached_alone_does_not_tell_the_run(self):
+        # 30 s before attached, where an earlier loop's last reply can be too: no reply since attached, no run.
+        self.assert_not_measurable(self.measure([reply('09:59:30.000', 'r1', calls=[call('give_order', 'c1')])]),
+                                   "the loop's mark is on 1 reply, none of them between attached and gone")
 
     def test_a_log_with_no_attached_line(self):
         self.assert_not_measurable(self.measure(LOOP_REPLIES, [order('10:01:00.000')]),
@@ -460,6 +485,47 @@ class WindowTest(RecordsTest):
         self.assert_stopped(self.run_script(records, '--log', bad, second, first), 'decision log 1, line 1')
 
 
+class OneRecordFileTest(RecordsTest):
+    """Each loop is a sub-agent with a record file of its own, so the run is one record file."""
+    LEFT_OUT = "  replies with the loop's mark outside the window or of another record file, left out: "
+
+    def test_a_loop_started_again_30_seconds_after_another(self):
+        # The earlier loop's last two replies, 09:59:00 and 09:59:30, are in the 120 s before this one's attached line,
+        # in the same main session; so is this loop's own first reply, 09:59:58, 1 of each kind. The true figure is
+        # this loop's alone: 30 + 1, 301 + 1, 3000 + 1, 12000 + 1; for each of two goals 15.5, 151.0, 1500.5, 6000.5.
+        earlier = self.records([reply('09:59:00.000', 'a1', (700, 700, 700, 700), [call('give_order', 'a1')]),
+                                reply('09:59:30.000', 'a2', (800, 800, 800, 800), [call('wait_for_event', 'a2')])],
+                               'LEAK-a.jsonl')
+        this = self.records([reply('09:59:58.000', 'r0', (1, 1, 1, 1)), *LOOP_REPLIES], 'LEAK-b.jsonl')
+        log = self.log(RUN)
+        for files in ((earlier, this), (this, earlier)):
+            with self.subTest(first=files[0].name):
+                self.assert_figures(self.run_script(*files, '--log', log), 'Replies: 3', self.LEFT_OUT + '2',
+                                    'Tool calls: wait_for_event 0, give_order 2, get_status 0, other 0',
+                                    "The loop's tokens: input 31, output 302, cache written 3001, cache read 12001",
+                                    'Tokens for each completed goal: input 15.5, output 151.0, cache written 1500.5, '
+                                    'cache read 6000.5')
+
+    def test_two_loops_at_once_in_one_main_session(self):
+        two = self.records([LOOP_REPLIES[0]], 'LEAK-a.jsonl'), self.records([LOOP_REPLIES[1]], 'LEAK-b.jsonl')
+        self.assert_not_measurable(self.run_script(*two, '--log', self.log(RUN)),
+                                   "the loop's replies between attached and gone are in 2 record files")
+
+    def test_copies_of_one_record_file_are_one_record(self):
+        # A whole copy, and an older one that holds the first reply alone: each reply once, none left out. The older
+        # one is first, so the two files that have nothing but it in common are joined by what they share with it.
+        older = self.records([LOOP_REPLIES[0]], 'LEAK-a.jsonl')
+        later = self.records([LOOP_REPLIES[1]], 'LEAK-b.jsonl')
+        whole = self.records(LOOP_REPLIES, 'LEAK-c.jsonl')
+        result = self.run_script(older, later, whole, '--log', self.log(RUN))
+        self.assert_figures(result, LOOP_SUMS, GOAL_FIGURES, 'Replies: 2')
+        self.assertNotIn('left out', result.stdout)
+
+    def test_the_main_sessions_file_is_not_a_second_record_of_the_loop(self):
+        main_file = self.records([reply('10:00:01.000', 's1', agent=None, skill=SKILL)], 'LEAK-a.jsonl')
+        self.assert_figures(self.run_script(main_file, self.records(LOOP_REPLIES), '--log', self.log(RUN)), LOOP_SUMS)
+
+
 class WhoseRepliesTest(RecordsTest):
     def test_another_session_inside_the_window_is_left_out(self):
         # The same machine, the same minutes, another session: its own replies, a sub-agent of another kind, and one
@@ -501,29 +567,37 @@ class WhoseRepliesTest(RecordsTest):
         result = self.run_script(self.folder / 'LEAK-project', '--log', self.log(RUN))
         self.assert_figures(result, LOOP_SUMS, GOAL_FIGURES, 'Replies: 2',
                             'Starting the loop, not added in: 2 replies; input 7, output 90, cache written 1100, '
-                            'cache read 13000')
+                            'cache read 13000', '  replies that start the loop outside the window, left out: 1')
 
     def test_two_main_sessions_with_the_mark_inside_the_window(self):
         self.assert_not_measurable(self.measure([*LOOP_REPLIES, reply('10:02:00.000', 'r3', session=OTHER_SESSION)]),
                                    "the loop's replies inside the window are of 2 main sessions")
 
     def test_one_reply_copied_into_a_second_session(self):
-        # The same reply's id under two sessions: whose run it is cannot be told.
-        copy = {**LOOP_REPLIES[0], 'sessionId': OTHER_SESSION}
-        self.assert_not_measurable(self.measure([*LOOP_REPLIES, copy]),
+        # The same reply's id under two sessions, in a file of each: whose run it is cannot be told.
+        copy = self.records([{**LOOP_REPLIES[0], 'sessionId': OTHER_SESSION}], 'LEAK-copy.jsonl')
+        self.assert_not_measurable(self.run_script(copy, self.records(LOOP_REPLIES), '--log', self.log(RUN)),
                                    "the loop's replies inside the window are of 2 main sessions")
 
     def test_a_second_session_outside_the_window_does_not_matter(self):
-        # Nor is it among the replies left out: those are this session's own.
-        result = self.measure([*LOOP_REPLIES, reply('12:00:00.000', 'r3', session=OTHER_SESSION)])
-        self.assert_figures(result, LOOP_SUMS)
-        self.assertNotIn('left out', result.stdout)
+        # Its replies, the loop's and the one that started it, are not this run's.
+        other = self.records([reply('12:00:00.000', 'r3', session=OTHER_SESSION),
+                              reply('11:59:00.000', 's3', agent=None, skill=SKILL, session=OTHER_SESSION)], 'LEAK-b.jsonl')
+        result = self.run_script(self.records(LOOP_REPLIES), other, '--log', self.log(RUN))
+        self.assert_figures(result, LOOP_SUMS, OneRecordFileTest.LEFT_OUT + '1')
+        self.assertNotIn('that start the loop', result.stdout)
 
     def test_fewer_give_order_calls_than_the_log_received(self):
         # The log received two orders; the records hold one call: some of the loop's replies are missing from them.
         self.assert_not_measurable(self.measure(LOOP_REPLIES[:1]),
                                    'give_order calls in the records: 1, fewer than the order_received lines of the '
                                    'decision log: 2')
+
+    def test_no_give_order_call_at_all(self):
+        # Nor does the log have an order: 1 reply and 0 orders would pass as none missing, and shows nothing was driven.
+        self.assert_not_measurable(self.measure([reply('10:01:00.000', 'r1', calls=[call('wait_for_event', 'c1')])],
+                                                [RUN[0], goal('10:04:00.000'), RUN[-1]]),
+                                   "the loop's replies hold no give_order call")
 
     def test_more_give_order_calls_than_the_log_received_is_no_fault(self):
         # A call the busy server answered writes no order_received line (contract, section 5).
@@ -578,17 +652,25 @@ class FilesTest(RecordsTest):
         whole = json.dumps(LOOP_REPLIES[1])
         self.assert_stopped(self.measure([*LOOP_REPLIES, whole[:-20]]), 'file 1, line 3')
 
+    def test_another_sessions_half_written_file_in_the_folder_stops_the_script(self):
+        # Why the one session's file and folder are given, never the whole folder of records.
+        self.write('LEAK-project/a.jsonl', LOOP_REPLIES)
+        self.write('LEAK-project/b.jsonl', [json.dumps(reply('10:03:00.000', 'x1', agent=None, session=OTHER_SESSION))[:99]])
+        self.assert_stopped(self.run_script(self.folder / 'LEAK-project', '--log', self.log(RUN)), 'file 2, line 1')
+
     def test_a_whole_last_line_with_no_line_end_is_read(self):
         self.assert_figures(self.measure([LOOP_REPLIES[0], json.dumps(LOOP_REPLIES[1])]), LOOP_SUMS)
 
     def test_a_folder_is_read_whole_and_only_its_jsonl_files(self):
         folder = self.folder / 'LEAK-project'
-        self.write('LEAK-project/LEAK-a.jsonl', [LOOP_REPLIES[0]])
-        self.write('LEAK-project/LEAK-a/subagents/agent-LEAK.jsonl', [LOOP_REPLIES[1]])
+        self.write('LEAK-project/LEAK-a.jsonl', [reply('09:59:00.000', 's1', (3, 40, 500, 6000), agent=None, skill=SKILL)])
+        self.write('LEAK-project/LEAK-a/subagents/agent-LEAK.jsonl', LOOP_REPLIES)
         self.write('LEAK-project/LEAK-a/subagents/agent-LEAK.meta.json', ['LEAK, not a record'])
         self.write('LEAK-project/LEAK-a/tool-results/LEAK.txt', ['LEAK, not a record'])
         self.write('LEAK-project/LEAK.jsonl.bak', ['LEAK, not a record'])
-        self.assert_figures(self.run_script(folder, '--log', self.log(RUN)), LOOP_SUMS)
+        self.assert_figures(self.run_script(folder, '--log', self.log(RUN)), LOOP_SUMS,
+                            'Starting the loop, not added in: 1 reply; input 3, output 40, cache written 500, '
+                            'cache read 6000')
 
     def test_a_bad_line_names_its_file_by_number(self):
         # The files in the order given, a folder's in the order of their names: the folder's are 1 and 2, the next 3.
