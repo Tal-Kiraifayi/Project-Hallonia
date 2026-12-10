@@ -298,11 +298,13 @@ def breaks(records, stretch_list, request_list):
     for record in records:
         if record['line'] == 'gone':
             found.append((record['t'], 'gone', record['why']))
-    found.extend((moment, 'restart', what) for moment, what in restart_moments(records, stretch_list))
+    found.extend((moment, 'restart', what) for moment, what in restart_moments(records))
     return sorted(found, key=lambda one: one[0])
 
 
-def restart_moments(records, stretch_list):
+def restart_moments(records):
+    """Each restart of the loop (the contract's section 10): an `attached` line after a `gone` for the same companion,
+    or a `client_connected` line while attached, whether or not a companion's stretch of play has begun."""
     found = []
     last_gone = None
     # Whether an AI is attached, followed in the log's order: a time can be shared by two lines (the game's times are
@@ -320,8 +322,7 @@ def restart_moments(records, stretch_list):
             attached_now = True
         elif kind == 'companion_ended' and record['why'] == 'server_stop':
             attached_now = False
-        elif kind == 'client_connected' and attached_now and any(
-                start <= record['t'] < end for start, end, _, _ in stretch_list):
+        elif kind == 'client_connected' and attached_now:
             found.append((record['t'], 'client connected while attached'))
     return found
 
@@ -381,7 +382,7 @@ def measures(records):
         'decisions_per_hour': decisions / hours if hours else None,
         'longest_session': longest_session(stretch_list, break_list),
         'breaks': break_list,
-        'restarts': len(restart_moments(records, stretch_list)),
+        'restarts': len(restart_moments(records)),
         'escalations': escalations,
         'escalations_per_hour': escalations / hours if hours else None,
         'tiers': tier_counts(records),
