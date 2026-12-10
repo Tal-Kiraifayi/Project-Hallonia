@@ -1,13 +1,19 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.CompanionSettings;
+import dev.hallonia.spike.core.JoinRule;
 import dev.hallonia.spike.core.KeptIdsFile;
 import dev.hallonia.spike.core.TickGuard;
 import dev.hallonia.spike.core.VisitOperatorRights;
 import java.nio.file.Path;
+import java.time.InstantSource;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.regex.Pattern;
 import net.kyori.adventure.text.Component;
@@ -15,6 +21,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Difficulty;
 import org.bukkit.Location;
 import org.bukkit.command.TabExecutor;
+import org.bukkit.configuration.Configuration;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -43,10 +50,11 @@ final class DemoMode implements Listener, CompanionRoster {
 
     private final Map<UUID, DemoCompanion> companions = new HashMap<>();
     /**
-     * Where each owner's companion stood when they left, so that it appears there when they join again. In memory
-     * only: a restart forgets it, and the first join after one is at the owner's respawn point or the world's spawn.
+     * Where each owner's companion stood when they left, and when they left, for the join rule to weigh when they join
+     * again (the Epic 0 design, decision 38). In memory only: a restart forgets it, and the first join after one is
+     * near the owner.
      */
-    private final Map<UUID, Location> lastPlaces = new HashMap<>();
+    private final Map<UUID, Kept> keptPlaces = new HashMap<>();
     /**
      * The players on the server now, by id, from their join to their quit. It only finds the player for an id, so that
      * a right is given and taken back through the player object the join gave. Who holds a right the demo gave is not
@@ -60,6 +68,16 @@ final class DemoMode implements Listener, CompanionRoster {
     private final CompanionCommand command;
     private final boolean testersAreOperators;
     private final LoopCompanions loop;
+    private final CompanionSettings settings;
+    /** The one rule of where a joining companion is aimed (decision 38), with the expiry setting and the clock. */
+    private final JoinRule joinRule;
+
+    /**
+     * What is kept when an owner leaves: where their companion stood, and that place with the time, as the rule reads
+     * it.
+     */
+    private record Kept(Location stood, JoinRule.KeptPlace forTheRule) {
+    }
 
     /** A demo the AI loop is not told of: the checks' own demos, which must not become the loop's candidates. */
     DemoMode(Plugin plugin, Path recordFolder) {
@@ -67,11 +85,21 @@ final class DemoMode implements Listener, CompanionRoster {
     }
 
     /**
-     * A demo that tells the AI loop of every companion it makes and ends. {@code recordFolder} is where it keeps the
-     * record of the operator rights it gives: the plugin's data folder in play, a folder of the check's own in a check.
-     * One record serves one demo on one server: two sharing a folder would take back each other's rights.
+     * A demo that tells the AI loop of every companion it makes and ends, with the default settings and the system
+     * clock. {@code recordFolder} is where it keeps the record of the operator rights it gives: the plugin's data folder
+     * in play, a folder of the check's own in a check. One record serves one demo on one server: two sharing a folder
+     * would take back each other's rights.
      */
     DemoMode(Plugin plugin, LoopCompanions loop, Path recordFolder) {
+        this(plugin, loop, CompanionSettings.DEFAULTS, InstantSource.system(), recordFolder);
+    }
+
+    /**
+     * As above, with the companion's settings and a clock for the time away between a quit and a join (decision 38).
+     */
+    DemoMode(Plugin plugin, LoopCompanions loop, CompanionSettings settings, InstantSource clock, Path recordFolder) {
+        this.settings = settings;
+        this.joinRule = new JoinRule(settings, clock);
         this.plugin = plugin;
         this.loop = loop;
         this.requests = new RequestScreens(plugin, loop);
@@ -80,6 +108,34 @@ final class DemoMode implements Listener, CompanionRoster {
         this.operators = new VisitOperatorRights(testersAreOperators, new KeptIdsFile(recordFolder.resolve(RIGHTS_RECORD)),
                 new OperatorRightsById(playersPresent::get), line -> logOperators(Level.INFO, line),
                 line -> logOperators(Level.WARNING, line));
+    }
+
+    /**
+     * The demo the plugin's start makes: the companion's settings read from the plugin's settings file
+     * ({@link CompanionSettingsFile}), each line about a refused value or an unknown key to {@code log}; its record of
+     * the operator rights it gives in {@code recordFolder}.
+     */
+    static DemoMode withSettingsFile(Plugin plugin, LoopCompanions loop, Configuration settingsFile,
+                                     Consumer<String> log, InstantSource clock, Path recordFolder) {
+        return new DemoMode(plugin, loop, CompanionSettingsFile.read(settingsFile, log), clock, recordFolder);
+    }
+
+    /** The companion's settings this demo was made with. */
+    CompanionSettings settings() {
+        return settings;
+    }
+
+    /**
+     * The line the plugin logs when the demo is ready, saying where a companion appears on joining; with the setting at
+     * 0, that the place they stood is never used.
+     */
+    static String readyLine(CompanionSettings settings) {
+        String start = "SPIKE|demo|ready: join and a companion appears beside you";
+        if (settings.keptPlaceMinutes() == 0) {
+            return start + ", never where they stood when you left (companion.kept-place-minutes is 0)";
+        }
+        return start + ", or where they stood when you left if that is within 16 blocks and you left less than "
+                + settings.keptPlaceMinutes() + " minutes ago";
     }
 
     /**
@@ -118,6 +174,11 @@ final class DemoMode implements Listener, CompanionRoster {
     /** The request screens' listener, which {@link #start()} registers; a check hands it a screen's events itself. */
     RequestScreens requests() {
         return requests;
+    }
+
+    /** For the checks: where this owner's companion stood when the owner last left, if that is kept. */
+    Optional<Location> keptPlaceOf(UUID ownerId) {
+        return Optional.ofNullable(keptPlaces.get(ownerId)).map(kept -> kept.stood().clone());
     }
 
     @Override
@@ -202,8 +263,11 @@ final class DemoMode implements Listener, CompanionRoster {
         operators.joined(player.getUniqueId(), player.isOp());
         PlayerOwner owner = new PlayerOwner(player);
         String name = COMPANION_NAME;
+        Optional<Kept> kept = Optional.ofNullable(keptPlaces.get(player.getUniqueId()));
+        JoinRule.Aim aim = joinRule.aim(kept.map(Kept::forTheRule), StandingPlace.joinSpot(player.getLocation()));
+        logEvent(name, "joining: " + aim.name().toLowerCase(Locale.ROOT).replace('_', ' '));
         DemoCompanion companion = keep(player, DemoCompanion.joining(name, owner, line -> logEvent(name, line),
-                lastPlaces.get(player.getUniqueId())));
+                aim.tries(), kept.map(Kept::stood)));
         loop.made(player.getUniqueId(), player.getName(), companion, owner);
         player.sendMessage(Component.text(companion.name() + " is your companion. " + CompanionCommand.HELP));
     }
@@ -239,14 +303,16 @@ final class DemoMode implements Listener, CompanionRoster {
         playersPresent.remove(event.getPlayer().getUniqueId());
         if (companion != null) {
             loop.ended(event.getPlayer().getUniqueId());
-            // Dead, or never put anywhere, it stood nowhere this visit: a place from an earlier one is not kept.
+            // Dead, or never put anywhere, they stood nowhere this visit: a place from an earlier one is not kept.
             Location stood = companion.lastPlace();
-            if (stood != null) {
-                lastPlaces.put(event.getPlayer().getUniqueId(), stood);
-            } else {
-                lastPlaces.remove(event.getPlayer().getUniqueId());
-            }
+            // The body leaves the world first: working out the place to keep must not leave it standing there.
             companion.remove();
+            if (stood != null) {
+                keptPlaces.put(event.getPlayer().getUniqueId(),
+                        new Kept(stood, joinRule.keep(StandingPlace.joinSpot(stood))));
+            } else {
+                keptPlaces.remove(event.getPlayer().getUniqueId());
+            }
         }
     }
 }

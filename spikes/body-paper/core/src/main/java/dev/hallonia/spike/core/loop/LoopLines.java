@@ -1,16 +1,19 @@
 package dev.hallonia.spike.core.loop;
 
+import dev.hallonia.spike.core.LogText;
+
 /**
  * Every server-log line of the AI loop, each built in one place from its values (NeoForge postponed features, rule 4,
  * applied to the log as well as to the owner's lines). Tools and checks read these lines, so their form is fixed here.
  *
- * <p>Text that comes from outside (a settings file, an exception's message) is made safe here: control characters,
- * a new line among them, become spaces, and it is cut to a limit, so that no line can be forged or flooded.
+ * <p>Text that comes from outside (a settings file, an exception's message) is made safe here, by the core's one
+ * cleaning ({@link LogText}): control characters, a new line among them, become spaces, and it is cut to a limit, so
+ * that no line can be forged or flooded.
  */
 public final class LoopLines {
     private static final String PREFIX = "SPIKE|ai-loop|";
     /** Hallonia's own limits: a key or value from the settings file, and a failure's cause. */
-    static final int LONGEST_FROM_THE_FILE = 64;
+    static final int LONGEST_FROM_THE_FILE = LogText.LONGEST_FROM_A_FILE;
     static final int LONGEST_CAUSE = 200;
 
     private LoopLines() {
@@ -53,9 +56,6 @@ public final class LoopLines {
 
     /** Control characters become spaces, and the text is cut to {@code longest} characters. */
     static String safe(String text, int longest) {
-        StringBuilder kept = new StringBuilder(Math.min(text.length(), longest));
-        text.codePoints().limit(longest).forEach(point ->
-                kept.appendCodePoint(Character.isISOControl(point) ? ' ' : point));
-        return kept.toString();
+        return LogText.safe(text, longest);
     }
 }

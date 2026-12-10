@@ -637,6 +637,15 @@ final class ArrivalChecks {
             return arena.at(PIT_FROM_DX, PIT_DZ, Arena.FACING_PLUS_X);
         }
 
+        /**
+         * Where an owner stands 30 blocks up over the pit, facing along it: no standing place beside them or under
+         * them, and none within 16 blocks across and 2 up or down, the arena's roof being 25 blocks below. A companion
+         * who joins them waits for ground (the Epic 0 design, decision 38).
+         */
+        static Location highOverThePit(Arena arena) {
+            return overThePit(arena).add(0.0, 30.0, 0.0);
+        }
+
         @Override
         Outcome observe(Arena arena, int tick, List<String> fresh) {
             if (tick < GROUND_AT) {
