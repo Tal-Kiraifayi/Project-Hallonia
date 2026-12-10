@@ -147,6 +147,9 @@ def checked(path, number, text):
     missing = [name for name in needed if name not in record]
     if missing:
         raise BadLine(f'{where}: a {kind} line with no {", ".join(missing)}')
+    if kind == 'event_made' and record['kind'] == 'goal_finished' and not isinstance(record['errand'], str):
+        # The completed goals (N12) are read from the errand's name.
+        raise BadLine(f'{where}: errand is not text: {record["errand"]!r}')
     expected = ('owner' if record['kind'] == 'request' else 1) if kind == 'event_made' else TIERS[kind]
     if type(record['tier']) is not type(expected) or record['tier'] != expected:
         raise BadLine(f'{where}: tier {record["tier"]!r} is not a {kind} line\'s, {expected!r}')
