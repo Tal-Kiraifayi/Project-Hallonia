@@ -29,8 +29,15 @@ A_SECOND = results.Second(living=200, after_the_companion=0, hurt=0, machine_loa
 # argument says how it behaves.
 STAND_IN = '''
 import sys
+from pathlib import Path
 kind, planned, file, how = sys.argv[1:]
 print("[00:00:00 INFO]: Done (1.234s)! For help, type \\"help\\"", flush=True)
+if how == "never ends" or how == "is asked to stop":
+    if how == "is asked to stop":
+        (Path(file).parent / "stop-asked").touch()
+    told = sys.stdin.readline().strip()
+    (Path(file).parent / "server-was-told.txt").write_text(told, encoding="utf-8")
+    sys.exit()
 living = 199 if how == "loses a zombie" else 200
 other_load = 50.0 if how == "busy machine" else 1.0
 number = 60
@@ -420,6 +427,27 @@ class WholePlanTest(unittest.TestCase):
             self.run_plan(*["busy machine"] * 9, limit=results.Limit(0.5, 10))
         self.assertEqual(self.started, [self.ALL[0]] * (1 + tick_time.REPEATS))
         self.assertEqual(len(self.names()), 3)
+
+    def test_asked_to_stop_it_stops_its_server_by_the_stop_command_and_sets_the_block_aside_as_cut_off(self):
+        with self.assertRaisesRegex(tick_time.NotRun, "^as asked"):
+            self.run_plan("as it should", "is asked to stop")
+        self.assertEqual(self.started, self.ALL[:2])
+        self.assertEqual((self.folder / "server-was-told.txt").read_text(encoding="utf-8"), "stop")
+        self.assertEqual(self.names(), ["block-1-A.cut-off.tsv", "server-was-told.txt"])
+
+    def test_stop_asked_of_a_folder_nothing_runs_in_does_not_stop_the_next_start(self):
+        self.folder.mkdir()
+        with contextlib.redirect_stdout(io.StringIO()):
+            tick_time.main(["stop", str(self.folder)])
+        self.assertEqual(self.names(), [tick_time.STOP_ASKED])
+        self.run_plan()
+        self.assertEqual(self.names(), ["block-1-A.tsv", "block-2-B.tsv", "table.md"])
+
+    def test_a_server_that_does_not_end_is_stopped_when_its_time_is_over(self):
+        with mock.patch.multiple(tick_time, SLOWEST_TICK=0, STOP_LIMIT=2):
+            self.run_plan("never ends", one_block=True)
+        self.assertEqual(self.started, [self.ALL[0], *self.ALL[:2]])
+        self.assertEqual((self.folder / "server-was-told.txt").read_text(encoding="utf-8"), "stop")
 
     def test_blocks_of_another_plan_are_refused_and_left_as_they_are(self):
         self.run_plan(one_block=True)

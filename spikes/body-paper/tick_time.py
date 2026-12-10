@@ -28,11 +28,14 @@ USAGE = """Measures the server's tick time with 200 mobs near one companion.
     python tick_time.py dry-run <java> <server jar> <results folder> [--one-block]
     python tick_time.py trial   <java> <server jar> <results folder> [--one-block]
     python tick_time.py table   <results folder>
+    python tick_time.py stop    <results folder>
 
 measure  the whole set, or what is left of it; with --one-block the next block only
 dry-run  two kinds at full length, with no limit: their baselines are what the limit is set from
 trial    the whole set with every block cut down to a minute or two, with no limit
 table    the table once more, from the finished blocks' files alone
+stop     asks the one that is running in this folder to stop: its server ends by its stop command, and the block it was
+         in is set aside as cut off. The same command as before goes on from there
 
 The plugin has to be in the server folder (./gradlew installPlugin). Each plan needs a results folder of its own.
 """
@@ -60,13 +63,19 @@ WORLD = "demo-tick-time"
 # In seconds. A start takes about 10, a stop about 5. A server that needs three times a tick's own 50 ms is given up.
 START_LIMIT = 180
 STOP_LIMIT = 60
+LOOK_EVERY = 1
 SLOWEST_TICK = 0.15
 
 CUT_OFF, OVER_THE_LIMIT, THROWN_AWAY = "cut-off", "over-the-limit", "thrown-away"
+STOP_ASKED = "stop-asked"  # A file of this name in the results folder is the question.
 
 
 class NotRun(Exception):
     """Why nothing more was run."""
+
+
+class Stopped(NotRun):
+    """Somebody asked."""
 
 
 # ---- the results folder ----
@@ -148,15 +157,22 @@ def clear_the_world(server):
                      " it ends by itself when its reading is over") from error
 
 
-def run_server(command, server, output, ticks):
-    """Starts the server and waits until it ends by itself. One that does not is stopped, and its reading has no end."""
+def run_server(command, server, output, ticks, stop_asked):
+    """Starts the server and waits until it ends by itself. One that does not is stopped, and its reading has no end.
+    Raises Stopped, with the server stopped, once there is a file stop_asked."""
     clear_the_world(server)
     with DemoServer(command, server, output) as running:
         up = running.wait_until_up(START_LIMIT)
         if not up or any(ENABLING_FAILED in each for each in running.lines):
             running.stop(STOP_LIMIT)
-        elif not running.ended_by_itself(ticks * SLOWEST_TICK + STOP_LIMIT):
-            running.stop(STOP_LIMIT)
+            return
+        latest = time.monotonic() + ticks * SLOWEST_TICK + STOP_LIMIT
+        while not running.ended_by_itself(LOOK_EVERY):
+            if stop_asked.exists():
+                running.stop(STOP_LIMIT)
+                raise Stopped("as asked. The same command goes on from here")
+            if time.monotonic() > latest:
+                running.stop(STOP_LIMIT)
 
 
 # ---- a block, and the plan ----
@@ -172,9 +188,14 @@ def run_block(block, plan, java, jar, folder):
     for kind in block.kinds:
         say(f"block {block.number} ({block.letter}): {kind} started")
         started = time.monotonic()
-        run_server(server_command(java, jar, block, kind, plan.lengths, path), jar.parent,
-                   free_name(logs / f"turn-{turn}-{kind}.log"),
-                   sum(ticks for _, ticks in phases_of(block, kind, plan.lengths)))
+        try:
+            run_server(server_command(java, jar, block, kind, plan.lengths, path), jar.parent,
+                       free_name(logs / f"turn-{turn}-{kind}.log"),
+                       sum(ticks for _, ticks in phases_of(block, kind, plan.lengths)), folder / STOP_ASKED)
+        except Stopped:
+            rename_aside(path, CUT_OFF)
+            (folder / STOP_ASKED).unlink()
+            raise
         took = round(time.monotonic() - started)
         fault = fault_of(path, block, kind, plan)
         if fault:
@@ -215,6 +236,7 @@ def run_with_repeats(block, plan, java, jar, folder):
 def run_plan(plan, java, jar, folder, one_block=False):
     """Runs what is left of the plan, or its next block only. Writes the table when every block is finished."""
     folder.mkdir(parents=True, exist_ok=True)
+    (folder / STOP_ASKED).unlink(missing_ok=True)  # Asked when nothing ran here.
     finished = finished_blocks(folder, plan)
     left = [block for block in plan.blocks if block.number not in finished]
     for block in left[:1] if one_block else left:
@@ -246,6 +268,8 @@ def main(args):
     try:
         if len(args) == 2 and args[0] == "table":
             write_table(Path(args[1]))
+        elif len(args) == 2 and args[0] == "stop":
+            (Path(args[1]) / STOP_ASKED).touch()
         elif len(args) == 4 and args[0] in PLANS:
             plan = PLANS[args[0]]
             if plan.name == "measure" and not plan.limit.is_set():
