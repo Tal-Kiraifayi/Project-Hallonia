@@ -1,9 +1,11 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.GameTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import org.bukkit.Bukkit;
 
 /**
  * Story S0.2.4 of the Epic 0 design, "The AI goes away", as the owner and an AI app would meet it: criterion 2, both
@@ -30,8 +32,16 @@ final class AiGoneChecks {
      * server thread, so a slow server's scheduling has 5 seconds.
      */
     private static final long LINE_LATE_LIMIT_SECONDS = 5;
-    /** Clock time a check listens for a line that must not come: more than two of the once-a-second questions. */
-    private static final long QUIET_MILLIS = 2_500L;
+    /**
+     * The server's own ticks a check listens for a line that must not come: 41. The question that tells the line is asked
+     * every 20 ticks ({@link AiLoop}'s clock), so they hold two of its runs at any tick rate.
+     */
+    private static final int QUIET_TICKS = 2 * GameTime.TICKS_PER_SECOND + 1;
+    /**
+     * Clock time those ticks may take, 2 seconds at the game's normal rate. It never ends the listening early: past it
+     * the check fails, as a server this slow has not shown that no line comes.
+     */
+    private static final long QUIET_LIMIT_SECONDS = 60;
 
     private AiGoneChecks() {
     }
@@ -78,11 +88,21 @@ final class AiGoneChecks {
         }
 
         /**
-         * Clock time, listening for a line that must not come: the lines come from a task the scheduler runs once a
-         * second.
+         * Listens for a line that must not come, for {@link #QUIET_TICKS} of the server's own ticks, read on the main
+         * server thread; fails the check if they have not come within {@link #QUIET_LIMIT_SECONDS} seconds.
          */
-        void quietly() throws InterruptedException {
-            Thread.sleep(QUIET_MILLIS);
+        void quietly() throws Exception {
+            int from = onMain(Bukkit::getCurrentTick);
+            until(() -> ticksSince(from) >= QUIET_TICKS, QUIET_LIMIT_SECONDS, "the server's ticks did not come: fewer than "
+                    + QUIET_TICKS + " in " + QUIET_LIMIT_SECONDS + " seconds, so this does not show that no line came");
+        }
+
+        private int ticksSince(int from) {
+            try {
+                return onMain(Bukkit::getCurrentTick) - from;
+            } catch (Exception noTickYet) {
+                return 0;
+            }
         }
 
         /**
