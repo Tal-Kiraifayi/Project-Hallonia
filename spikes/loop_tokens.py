@@ -41,6 +41,10 @@ version, from the log, is named in the results.
 Completed goals are counted by `decision_log_measures.py`, between the same `attached` and `gone`. With none, the run's
 sums are printed and the measure is not measurable.
 
+Known limits. A goal finished in this run on an order given in the run before it is counted, though that order's tokens
+are not in the sums. A loop marked gone that attaches again by itself keeps its record file: in a log cut to the second
+period, its replies from the 120 seconds before are counted in.
+
 Exit status: 0, figures given; 1, not measurable; 2, a line or a file it cannot read; 3, a wrong argument; 4, an error
 in the script itself, of which only the kind is printed.
 """
