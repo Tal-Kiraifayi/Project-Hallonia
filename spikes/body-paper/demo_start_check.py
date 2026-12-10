@@ -1,0 +1,400 @@
+"""Starts a real server in demo mode, twice, and says whether an operator right left from a stop is taken back first.
+
+How to call it: USAGE below. The Gradle task demoStartCheck calls it in every full run, between the checks' server and
+the judge (../check_results.py).
+
+A check inside the server cannot call the demo's start: that registers its listeners and makes every world peaceful
+under the other checks. So this starts the demo as a person would, in a world of its own beside the checks' world.
+Before each start it leaves what a hard stop leaves, created directly: one player id, made up for that start, in the
+demo's record of rights given and on the server's operator list. Then it reads both again while the server is still up,
+because the plugin's own stop takes rights back too. CASES below are the two starts and what each must show.
+
+Each start adds one row to the checks' results file, in the runner's own form, and the judge counts it. Nothing is
+decided here: a start that fails adds a FAIL row, and a script that breaks adds none, so the total is short and the
+judge says FAILED. A results file that is missing, or is not one, is left as it is for the judge to refuse.
+
+The three files it changes (KEPT) are copied to a backup in the server folder first, and put back whatever happens. A
+run killed half way leaves the backup, and whoever comes first puts it back and says so: the Gradle task
+putBackAfterStartCheck, which runs before the checks' server starts, or the next start check.
+
+It prints yes or no, and counts: never what a file holds, an id, a name or a path.
+"""
+
+import json
+import shutil
+import subprocess
+import sys
+import threading
+import uuid
+from contextlib import contextmanager, suppress
+from dataclasses import dataclass
+from pathlib import Path
+
+USAGE = """Starts a server in demo mode, twice, and adds a row for each start to a headless run's results.
+
+    python demo_start_check.py <java> <server jar> <spike-results.tsv> <folder for the servers' output>
+    python demo_start_check.py --put-back <server folder>
+
+The first form needs the plugin in the server folder and a results file the checks' server wrote. The second only puts
+back the files a start check that was killed half way left changed, and does nothing when there are none.
+"""
+PUT_BACK_OPTION = "--put-back"
+
+# The judge's header (../check_results.py, HEADER_STARTS). test_demo_start_check.py holds the two together.
+HEADER_STARTS = "id\tresult"
+
+# Both names begin with "demo", which copy-server.sh leaves behind.
+WORLD = "demo-start-check"
+BACKUP = "demo-start-check-backup"
+
+PLUGIN_NAME = "HalloniaBodySpike"
+PLUGIN_FOLDER = f"plugins/{PLUGIN_NAME}"
+SETTINGS = f"{PLUGIN_FOLDER}/config.yml"
+RECORD = f"{PLUGIN_FOLDER}/operator-rights-given.txt"  # DemoMode.RIGHTS_RECORD
+OPERATORS = "ops.json"
+KEPT = (SETTINGS, RECORD, OPERATORS)
+
+# What the server and the plugin write to the log. The first is the game's own, when it is ready for players.
+SERVER_IS_UP = "Done ("
+ENABLING_FAILED = f"Error occurred while enabling {PLUGIN_NAME}"
+OVERFLOWED = "StackOverflowError"
+DEMO_IS_READY = "SPIKE|demo|ready"
+
+# The loop is off in both, so neither start opens the AI loop's port.
+ORDINARY_SETTINGS = "ai-loop:\n  enabled: false\n"
+# An anchor inside its own value. Bukkit's YamlConfiguration follows it without end, so getConfig() throws.
+SELF_REFERRING_SETTINGS = ORDINARY_SETTINGS + "refers-to-itself: &itself\n  again: *itself\n"
+
+
+@dataclass(frozen=True)
+class Case:
+    """One start: the settings file it is given, and whether that file breaks the plugin's start."""
+    id: str
+    claim: str
+    settings: str
+    breaks_the_start: bool
+
+
+CASES = (
+    Case("demo_start_takes_rights_back_before_its_settings_are_read",
+         "An operator right left from a stop is taken back by the plugin's start in demo mode even when the rest of"
+         " that start fails: with a settings file that refers to itself, the right is off the record and the operator"
+         " list",
+         SELF_REFERRING_SETTINGS, True),
+    Case("demo_start_takes_back_rights_left_from_a_stop",
+         "An operator right left from a stop is taken back by the plugin's ordinary start in demo mode: the right is"
+         " off the record and the operator list, and the demo is ready",
+         ORDINARY_SETTINGS, False),
+)
+
+
+@dataclass(frozen=True)
+class Limits:
+    """How long to wait, in seconds. The project's own numbers: a start takes about 10 and a stop about 5."""
+    start: float = 180
+    stop: float = 60
+
+
+@dataclass(frozen=True)
+class Facts:
+    """What one start showed. The last three are None when the server was never up, because nothing was read then."""
+    up: bool
+    failed_on_settings: bool
+    failed: bool
+    ready: bool
+    ended_by_stop: bool
+    in_record: bool | None = None
+    on_list: bool | None = None
+    operators: int | None = None
+
+
+class NotPutBack(Exception):
+    """A file this check changed could not be put back. Its backup is still there, and the next run tries again."""
+
+
+class NoResults(Exception):
+    """There is no results file a row can be added to."""
+
+
+# ---- judging ----
+
+def problems(case, facts):
+    """Everything about a start that is not as it must be, one phrase each. Empty when the start is a pass."""
+    found = []
+    if not facts.up:
+        found.append("the server was not up in time, so nothing was read")
+    if facts.in_record:
+        found.append("the right left is still in the record")
+    if facts.on_list:
+        found.append("the right left is still on the operator list")
+    if case.breaks_the_start and (not facts.failed_on_settings or facts.ready):
+        found.append("the settings file did not break the plugin's start, so this start proves nothing")
+    if not case.breaks_the_start and facts.failed:
+        found.append("the plugin's start failed")
+    if not case.breaks_the_start and not facts.ready:
+        found.append("the demo was not ready")
+    if not facts.ended_by_stop:
+        found.append("the server did not end by its stop command")
+    return found
+
+
+def yes_or_no(fact):
+    return "not read" if fact is None else "yes" if fact else "no"
+
+
+def row(case, facts):
+    """The results row for one start."""
+    found = problems(case, facts)
+    ending = "by its stop command" if facts.ended_by_stop else "not by its stop command"
+    seen = (f"server up: {yes_or_no(facts.up)}; the plugin's start failed: {yes_or_no(facts.failed)}, on its settings"
+            f" file: {yes_or_no(facts.failed_on_settings)}; the demo ready: {yes_or_no(facts.ready)}; the right left,"
+            f" in the record: {yes_or_no(facts.in_record)}, on the operator list: {yes_or_no(facts.on_list)} (operators on"
+            f" it: {'not read' if facts.operators is None else facts.operators}); the server started here is gone,"
+            f" {ending}; the files changed are put back")
+    detail = "; ".join(found) + ". Seen: " + seen if found else seen
+    return results_row(case, not found, detail)
+
+
+def broken_row(case, error):
+    """The row for a start this script could not carry out or clean up after. The kind only: a message can hold a
+    path."""
+    return results_row(case, False, f"the start check itself broke ({type(error).__name__})")
+
+
+def results_row(case, passed, detail):
+    return "\t".join((case.id, "PASS" if passed else "FAIL", case.claim, detail))
+
+
+# ---- the results file ----
+
+def require_results(path):
+    """Raises unless the checks' server wrote a results file. Asked before a server is started for nothing."""
+    if not path.is_file():
+        raise NoResults("the checks' server wrote no results")
+    if not path.read_text(encoding="utf-8", errors="replace").startswith(HEADER_STARTS):
+        raise NoResults("the results file does not start with its header line")
+
+
+def add_rows(path, rows):
+    """Adds the rows in one write, with the line end the file has, and never makes the file."""
+    require_results(path)
+    written = path.read_bytes()
+    line_end = "\r\n" if b"\r\n" in written else "\n"
+    text = "".join(f"{each}{line_end}" for each in rows)
+    if not written.endswith(b"\n"):
+        text = line_end + text
+    with path.open("ab") as results:
+        results.write(text.encode("utf-8"))
+
+
+# ---- the files changed, kept and put back ----
+
+def backup_folder(server):
+    return server / BACKUP
+
+
+def unfinished_backup(server):
+    """The name a backup has while it is made or thrown away. One found under it is never read: see keep and discard."""
+    return server / (BACKUP + ".partial")
+
+
+def keep(server):
+    """Copies the files to the backup. It gets its name in one step, when it is whole: a file that is not in it was
+    not there. Nothing is changed before that."""
+    unfinished = unfinished_backup(server)
+    shutil.rmtree(unfinished, ignore_errors=True)
+    unfinished.mkdir()
+    for name in KEPT:
+        if (server / name).exists():
+            shutil.copyfile(server / name, unfinished / Path(name).name)
+    unfinished.rename(backup_folder(server))
+
+
+def put_back(server):
+    """Every file as the backup has it, and gone if it was not there. The backup goes last, and loses its name in one
+    step, so that half of one is never taken for a whole one."""
+    backup = backup_folder(server)
+    try:
+        for name in KEPT:
+            kept = backup / Path(name).name
+            if kept.exists():
+                shutil.copyfile(kept, server / name)
+            else:
+                (server / name).unlink(missing_ok=True)
+        shutil.rmtree(unfinished_backup(server), ignore_errors=True)
+        backup.rename(unfinished_backup(server))
+    except OSError as error:
+        raise NotPutBack() from error
+    shutil.rmtree(unfinished_backup(server), ignore_errors=True)
+
+
+def put_back_left_over(server):
+    """Puts back what a start check that was killed left changed, and says so. Nothing to do when there is no backup."""
+    if not backup_folder(server).exists():
+        return
+    put_back(server)
+    print("start check: an earlier one was stopped half way and had left its own settings file, which the plugin may"
+          " not be able to start with, and its own entries in the operator list and the record of rights; the files as they"
+          " were before it are put back now")
+
+
+@contextmanager
+def files_kept(server):
+    """The files as they were found, after whatever happens inside."""
+    put_back_left_over(server)
+    keep(server)
+    try:
+        yield
+    finally:
+        put_back(server)
+
+
+# ---- what a stop left, and what the start left of it ----
+
+def leave_a_right(server, player):
+    """As after a hard stop in a visit: the id in the demo's record, and on the list beside the operators there."""
+    (server / RECORD).write_text(f"{player}\n", encoding="utf-8", newline="\n")
+    listed = read_operators(server)
+    listed.append({"uuid": str(player), "name": "start-check", "level": 4, "bypassesPlayerLimit": False})
+    (server / OPERATORS).write_text(json.dumps(listed), encoding="utf-8")
+
+
+def read_operators(server):
+    path = server / OPERATORS
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+
+
+def is_in_record(server, player):
+    path = server / RECORD
+    return path.exists() and str(player) in path.read_text(encoding="utf-8")
+
+
+# ---- the server ----
+
+def demo_command(java, jar):
+    """The server in demo mode. Its world is named here and nowhere else, as the checks' own is."""
+    return [java, "-Xmx2G", "-Dhallonia.spike.mode=demo", "-jar", jar.name, "--nogui", "--world", WORLD]
+
+
+class DemoServer:
+    """The one server process this check started: its output, kept in a file and read for the line that says it is up,
+    and its end. Used in a with statement, after which that process is gone."""
+
+    def __init__(self, command, folder, output):
+        self.lines = []
+        self._up = False
+        self._news = threading.Event()  # It is up, or its output has ended.
+        self._output = output
+        self._process = subprocess.Popen(command, cwd=folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                         stderr=subprocess.STDOUT)
+        self._reader = threading.Thread(target=self._read, daemon=True)
+        self._reader.start()
+
+    def _read(self):
+        try:
+            with self._process.stdout, self._output.open("wb") as kept:
+                for raw in self._process.stdout:
+                    kept.write(raw)
+                    line = raw.decode("utf-8", errors="replace")
+                    self.lines.append(line)
+                    if SERVER_IS_UP in line:
+                        self._up = True
+                        self._news.set()
+        finally:
+            self._news.set()
+
+    def wait_until_up(self, limit):
+        """True once the server's own line says it is up; False if it ended first or the limit passed."""
+        self._news.wait(limit)
+        return self._up
+
+    def stop(self, limit):
+        """True if the server was running and ended in time by its own stop command. If not, its process is ended."""
+        if self.gone():
+            return False
+        try:
+            self._process.stdin.write(b"stop\n")
+            self._process.stdin.flush()
+            self._process.wait(limit)
+            return True
+        except (OSError, subprocess.TimeoutExpired):
+            self._end(limit)
+            return False
+
+    def gone(self):
+        return self._process.poll() is not None
+
+    def _end(self, limit):
+        self._process.kill()
+        self._process.wait(limit)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        if not self.gone():
+            self._end(Limits().stop)
+        self._reader.join(Limits().stop)
+        with suppress(OSError):  # What was still on its way to a process that is gone.
+            self._process.stdin.close()
+
+
+def observe(case, command, server, output, limits):
+    """Leaves a right, starts the server, reads what is left of the right while it is up, and stops the server."""
+    player = uuid.uuid4()
+    (server / SETTINGS).write_text(case.settings, encoding="utf-8", newline="\n")
+    leave_a_right(server, player)
+    in_record = on_list = operators = None
+    with DemoServer(command, server, output) as running:
+        up = running.wait_until_up(limits.start)
+        if up:
+            listed = read_operators(server)
+            operators = len(listed)
+            on_list = any(entry.get("uuid") == str(player) for entry in listed)
+            in_record = is_in_record(server, player)
+        ended_by_stop = running.stop(limits.stop)
+    failed = any(ENABLING_FAILED in line for line in running.lines)
+    return Facts(up=up, failed=failed, failed_on_settings=failed and any(OVERFLOWED in line for line in running.lines),
+                 ready=any(DEMO_IS_READY in line for line in running.lines), ended_by_stop=ended_by_stop,
+                 in_record=in_record, on_list=on_list, operators=operators)
+
+
+def check(case, command, server, output, limits=Limits()):
+    """The results row for one start, whatever happens: a row that fails is heard, an exception here could hide one."""
+    try:
+        with files_kept(server):
+            facts = observe(case, command, server, output, limits)
+    except Exception as error:
+        return broken_row(case, error)
+    return row(case, facts)
+
+
+def start_twice(java, jar, results, logs):
+    """Both starts and their rows, added to the results in one go when both are over."""
+    put_back_left_over(jar.parent)
+    require_results(results)
+    logs.mkdir(parents=True, exist_ok=True)
+    rows = [check(case, demo_command(java, jar), jar.parent, logs / f"{case.id}.log") for case in CASES]
+    add_rows(results, rows)
+    for each in rows:
+        name, result, _, detail = each.split("\t")
+        print(f"{name}: {result}: {detail}")
+
+
+def main(args):
+    try:
+        if len(args) == 2 and args[0] == PUT_BACK_OPTION:
+            put_back_left_over(Path(args[1]))
+        elif len(args) == 4:
+            start_twice(args[0], Path(args[1]).resolve(), Path(args[2]).resolve(), Path(args[3]).resolve())
+        else:
+            sys.exit(USAGE)
+    except NoResults as why:
+        sys.exit(f"start check: not run, {why}")
+    except NotPutBack as why:
+        sys.exit(f"start check: the files an earlier one changed could not be put back ({type(why.__cause__).__name__})"
+                 ". Stop the server that uses this folder and run again: the backup is kept until it is put back")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

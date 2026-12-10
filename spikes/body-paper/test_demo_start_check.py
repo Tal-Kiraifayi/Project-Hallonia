@@ -1,0 +1,327 @@
+"""Tests for the start check: what each combination of facts is judged to, the rows' form, what is put back, and a whole
+start against a stand-in for the server. No Minecraft server, no Gradle.
+
+    python test_demo_start_check.py
+"""
+
+import contextlib
+import io
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from dataclasses import replace
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent))
+import check_results  # noqa: E402  (the path lines above have to come first)
+import demo_start_check as start_check  # noqa: E402
+
+BROKEN, ORDINARY = start_check.CASES
+PASSING = {
+    BROKEN: start_check.Facts(up=True, failed=True, failed_on_settings=True, ready=False, ended_by_stop=True,
+                              in_record=False, on_list=False, operators=0),
+    ORDINARY: start_check.Facts(up=True, failed=False, failed_on_settings=False, ready=True, ended_by_stop=True,
+                                in_record=False, on_list=False, operators=0),
+}
+HEADER = "id\tresult\tclaim\tdetail\n"
+
+# Plays the server: writes the lines the real one writes, and as it starts takes back every right in the record, unless
+# it is told to do as a plugin whose settings are read first. Its last argument says how it behaves.
+STAND_IN = '''
+import json, sys
+from pathlib import Path
+how = sys.argv[1]
+settings = Path("plugins/HalloniaBodySpike/config.yml").read_text(encoding="utf-8")
+record, listed = Path("plugins/HalloniaBodySpike/operator-rights-given.txt"), Path("ops.json")
+def say(line):
+    print("[00:00:00 INFO]: " + line, flush=True)
+def take_back():
+    owed = record.read_text(encoding="utf-8").split()
+    kept = [entry for entry in json.loads(listed.read_text(encoding="utf-8")) if entry["uuid"] not in owed]
+    listed.write_text(json.dumps(kept), encoding="utf-8")
+    record.write_text("", encoding="utf-8")
+if how == "dies":
+    sys.exit(1)
+if how != "never takes back" and how != "settings first":
+    take_back()
+if "*itself" in settings:
+    say("Error occurred while enabling HalloniaBodySpike v0.0.1 (Is it up to date?)")
+    say("java.lang.StackOverflowError: null")
+else:
+    if how == "settings first":
+        take_back()
+    say("[HalloniaBodySpike] SPIKE|demo|ready: join and a companion appears beside you")
+if how != "never up":
+    say('Done (1.234s)! For help, type "help"')
+for line in sys.stdin:
+    if line.strip() == "stop" and how != "does not stop":
+        take_back()
+        break
+'''
+
+
+def cells(row):
+    return row.split("\t")
+
+
+class JudgingTest(unittest.TestCase):
+    def test_the_facts_each_start_must_show_are_a_pass(self):
+        for case, facts in PASSING.items():
+            with self.subTest(case=case.id):
+                self.assertEqual(start_check.problems(case, facts), [])
+
+    def test_each_fact_that_is_wrong_fails_the_start_by_itself(self):
+        wrong_for_both = {
+            "the server was not up": dict(up=False, in_record=None, on_list=None, operators=None),
+            "still in the record": dict(in_record=True),
+            "still on the operator list": dict(on_list=True, operators=1),
+            "did not end by its stop command": dict(ended_by_stop=False),
+        }
+        for case, facts in PASSING.items():
+            for said, wrong in wrong_for_both.items():
+                with self.subTest(case=case.id, wrong=said):
+                    [problem] = start_check.problems(case, replace(facts, **wrong))
+                    self.assertIn(said, problem)
+
+    def test_a_settings_file_that_broke_nothing_proves_nothing(self):
+        for wrong in (dict(failed=False, failed_on_settings=False, ready=True),
+                      dict(failed=True, failed_on_settings=False), dict(ready=True)):
+            with self.subTest(wrong=wrong):
+                [problem] = start_check.problems(BROKEN, replace(PASSING[BROKEN], **wrong))
+                self.assertIn("proves nothing", problem)
+
+    def test_an_ordinary_start_that_fails_or_is_not_ready_is_no_pass(self):
+        for wrong, said in ((dict(failed=True), "start failed"), (dict(ready=False), "not ready")):
+            with self.subTest(wrong=wrong):
+                [problem] = start_check.problems(ORDINARY, replace(PASSING[ORDINARY], **wrong))
+                self.assertIn(said, problem)
+
+
+class RowsTest(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.results = Path(self._tmp.name) / "spike-results.tsv"
+
+    def test_a_row_is_the_id_the_result_the_claim_and_the_detail(self):
+        for case, facts in PASSING.items():
+            for seen, result in ((facts, "PASS"), (replace(facts, in_record=True), "FAIL")):
+                with self.subTest(case=case.id, result=result):
+                    row = cells(start_check.row(case, seen))
+                    self.assertEqual(row[:3], [case.id, result, case.claim])
+                    self.assertEqual(len(row), 4)
+                    self.assertNotIn("\n", row[3])
+
+    def test_the_detail_says_what_was_not_read_and_how_the_server_ended(self):
+        never_up = replace(PASSING[ORDINARY], up=False, in_record=None, on_list=None, operators=None,
+                           ended_by_stop=False)
+        detail = cells(start_check.row(ORDINARY, never_up))[3]
+        self.assertIn("on the operator list: not read (operators on it: not read)", detail)
+        self.assertIn("is gone, not by its stop command", detail)
+        self.assertIn("is gone, by its stop command", cells(start_check.row(ORDINARY, PASSING[ORDINARY]))[3])
+
+    def test_the_judge_reads_the_rows_beside_the_runners_own(self):
+        for line_end in ("\n", "\r\n"):
+            with self.subTest(line_end=line_end):
+                self.results.write_bytes((HEADER + "a_check\tPASS\tc\td\n").replace("\n", line_end).encode())
+                start_check.add_rows(self.results, [start_check.row(case, facts) for case, facts in PASSING.items()])
+                written = self.results.read_bytes().decode()
+                self.assertEqual(written.count(line_end), 4)
+                self.assertEqual(written.count("\n"), 4)
+                self.assertEqual(check_results.result_rows(written),
+                                 [("a_check", "PASS"), (BROKEN.id, "PASS"), (ORDINARY.id, "PASS")])
+
+    def test_a_results_file_cut_off_in_a_row_keeps_that_row_apart(self):
+        self.results.write_text(HEADER + "a_check\tPA", encoding="utf-8", newline="\n")
+        start_check.add_rows(self.results, [start_check.row(ORDINARY, PASSING[ORDINARY])])
+        self.assertEqual(check_results.result_rows(self.results.read_text(encoding="utf-8")),
+                         [("a_check", "PA"), (ORDINARY.id, "PASS")])
+
+    def test_a_missing_results_file_is_never_made(self):
+        with self.assertRaises(start_check.NoResults):
+            start_check.add_rows(self.results, ["a\tPASS\tc\td"])
+        self.assertFalse(self.results.exists())
+
+    def test_a_file_that_is_not_the_runners_is_left_as_it_is(self):
+        self.results.write_text("something else\n", encoding="utf-8", newline="\n")
+        with self.assertRaises(start_check.NoResults):
+            start_check.add_rows(self.results, ["a\tPASS\tc\td"])
+        self.assertEqual(self.results.read_bytes(), b"something else\n")
+
+    def test_the_header_asked_for_is_the_judges(self):
+        self.assertEqual(start_check.HEADER_STARTS, check_results.HEADER_STARTS)
+
+    def test_without_its_rows_a_run_is_not_as_expected(self):
+        total, expected = check_results.read_expected((HERE / "expected-results.tsv").read_text(encoding="utf-8"))
+        results = {check: kind for check, kind in expected.items() if kind == "FAIL"}
+        results.update({f"check_{number}": "PASS" for number in range(total - len(results) - len(start_check.CASES))})
+        found = check_results.problems(results, total, expected)
+        self.assertEqual(found, [f"{total - 2} checks ran, {total} expected"])
+        results.update({case.id: "PASS" for case in start_check.CASES})
+        self.assertEqual(check_results.problems(results, total, expected), [])
+
+
+class ServerFolderCase(unittest.TestCase):
+    """A server folder with the three files as a check server has them: no record yet, and an operator of its own."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.server = Path(self._tmp.name) / "server"
+        (self.server / start_check.PLUGIN_FOLDER).mkdir(parents=True)
+        (self.server / start_check.SETTINGS).write_bytes(b"ai-loop:\r\n  port: 1234\r\n")
+        (self.server / start_check.OPERATORS).write_bytes(b'[ {"uuid": "made-up", "name": "someone"} ]')
+        self.found = self.everything()
+
+    def everything(self):
+        return {path.relative_to(self.server).as_posix(): path.read_bytes()
+                for path in self.server.rglob("*") if path.is_file()}
+
+    def change_all_three(self):
+        (self.server / start_check.SETTINGS).write_text(start_check.SELF_REFERRING_SETTINGS, encoding="utf-8")
+        start_check.leave_a_right(self.server, "an id")
+        self.assertNotEqual(self.everything(), self.found)
+
+    def assert_as_found(self):
+        self.assertEqual(self.everything(), self.found)
+        self.assertFalse(start_check.backup_folder(self.server).exists())
+
+    def put_back_left_over(self):
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            start_check.put_back_left_over(self.server)
+        return said.getvalue()
+
+
+class PutBackTest(ServerFolderCase):
+    def test_after_a_clean_run_every_file_is_as_found_and_one_that_was_not_there_is_gone(self):
+        with start_check.files_kept(self.server):
+            self.change_all_three()
+        self.assert_as_found()
+
+    def test_after_a_run_that_fails_in_the_middle_too(self):
+        with self.assertRaises(ZeroDivisionError):
+            with start_check.files_kept(self.server):
+                self.change_all_three()
+                raise ZeroDivisionError
+        self.assert_as_found()
+
+    def test_a_left_over_backup_is_put_back_once_and_said_in_one_line(self):
+        start_check.keep(self.server)
+        self.change_all_three()
+        said = self.put_back_left_over()
+        self.assertEqual(len(said.splitlines()), 1)
+        self.assertIn("stopped half way", said)
+        self.assertNotIn("an id", said)
+        self.assert_as_found()
+        self.assertEqual(self.put_back_left_over(), "")
+
+    def test_the_next_start_check_puts_a_left_over_back_before_it_takes_its_own(self):
+        start_check.keep(self.server)
+        self.change_all_three()
+        with contextlib.redirect_stdout(io.StringIO()):
+            with start_check.files_kept(self.server):
+                self.change_all_three()
+        self.assert_as_found()
+
+    def test_a_backup_that_was_never_finished_is_not_put_back(self):
+        unfinished = start_check.unfinished_backup(self.server)
+        unfinished.mkdir()
+        self.assertEqual(self.put_back_left_over(), "")
+        with start_check.files_kept(self.server):
+            self.change_all_three()
+        self.assert_as_found()
+
+    def test_the_option_puts_back_without_starting_anything(self):
+        start_check.keep(self.server)
+        self.change_all_three()
+        script = [sys.executable, "-B", str(HERE / "demo_start_check.py")]
+        done = subprocess.run([*script, start_check.PUT_BACK_OPTION, str(self.server)], capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0)
+        self.assertIn("stopped half way", done.stdout)
+        self.assert_as_found()
+
+    def test_a_missing_results_file_starts_nothing_and_is_not_made(self):
+        results = self.server / "spike-results.tsv"
+        done = subprocess.run([sys.executable, "-B", str(HERE / "demo_start_check.py"), "no-java",
+                               str(self.server / "no.jar"), str(results), str(self.server / "logs")],
+                              capture_output=True, text=True)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("not run, the checks' server wrote no results", done.stderr)
+        self.assert_as_found()
+
+
+class WholeStartTest(ServerFolderCase):
+    """check() against the stand-in: its process, its log lines, the files, the row."""
+
+    def start(self, case, how, limits=start_check.Limits(start=60, stop=60)):
+        stand_in = Path(self._tmp.name) / "stand_in.py"
+        stand_in.write_text(STAND_IN, encoding="utf-8")
+        output = Path(self._tmp.name) / "server.log"
+        row = cells(start_check.check(case, [sys.executable, "-B", str(stand_in), how], self.server, output, limits))
+        self.assert_as_found()
+        return row[1], row[3]
+
+    def test_rights_taken_back_first_pass_both_starts(self):
+        for case in start_check.CASES:
+            with self.subTest(case=case.id):
+                result, detail = self.start(case, "takes back first")
+                self.assertEqual(result, "PASS", detail)
+                self.assertIn("in the record: no, on the operator list: no (operators on it: 1)", detail)
+
+    def test_settings_read_first_fail_the_broken_start_alone(self):
+        result, detail = self.start(BROKEN, "settings first")
+        self.assertEqual(result, "FAIL")
+        self.assertIn("still in the record; the right left is still on the operator list. Seen", detail)
+        self.assertEqual(self.start(ORDINARY, "settings first")[0], "PASS")
+
+    def test_rights_taken_back_only_by_the_stop_fail_both_starts(self):
+        for case in start_check.CASES:
+            with self.subTest(case=case.id):
+                self.assertEqual(self.start(case, "never takes back")[0], "FAIL")
+
+    def test_a_server_never_up_fails_when_the_limit_passes_and_is_stopped(self):
+        result, detail = self.start(ORDINARY, "never up", start_check.Limits(start=1, stop=60))
+        self.assertEqual(result, "FAIL")
+        self.assertIn("the server was not up in time", detail)
+        self.assertIn("is gone, by its stop command", detail)
+
+    def test_a_server_that_dies_fails_without_waiting_for_the_limit(self):
+        result, detail = self.start(ORDINARY, "dies", start_check.Limits(start=600, stop=600))
+        self.assertEqual(result, "FAIL")
+        self.assertIn("is gone, not by its stop command", detail)
+
+    def test_a_server_that_does_not_stop_is_ended_and_the_start_fails(self):
+        result, detail = self.start(ORDINARY, "does not stop", start_check.Limits(start=60, stop=2))
+        self.assertEqual(result, "FAIL")
+        self.assertIn("did not end by its stop command. Seen", detail)
+
+    def test_the_process_is_gone_after_the_with_statement_even_when_it_is_left_by_an_error(self):
+        waits = [sys.executable, "-B", "-c", "import time; time.sleep(600)"]
+        with self.assertRaises(ZeroDivisionError):
+            with start_check.DemoServer(waits, self.server, Path(self._tmp.name) / "server.log") as running:
+                raise ZeroDivisionError
+        self.assertTrue(running.gone())
+
+    def test_a_start_that_cannot_be_made_is_a_failed_row_with_the_kind_alone(self):
+        row = cells(start_check.check(ORDINARY, [str(self.server / "no-such-program")], self.server,
+                                      Path(self._tmp.name) / "server.log"))
+        self.assertEqual(row[1], "FAIL")
+        self.assertRegex(row[3], r"^the start check itself broke \(\w+\)$")
+        self.assert_as_found()
+
+
+class CommandTest(unittest.TestCase):
+    def test_the_world_is_the_checks_own_and_is_given_on_the_command_line(self):
+        command = start_check.demo_command("java", Path("server/paper-1.jar"))
+        self.assertEqual(command[command.index("--world") + 1], start_check.WORLD)
+        # copy-server.sh leaves everything that begins "demo" behind.
+        for name in (start_check.WORLD, start_check.BACKUP):
+            self.assertTrue(name.startswith("demo"))
+
+
+if __name__ == "__main__":
+    unittest.main()
