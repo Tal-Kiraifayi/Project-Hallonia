@@ -181,7 +181,7 @@ final class DeathAndReturnChecks {
         @Override
         public String claim() {
             return "Asked with /companion hunger while dead in their countdown, the demo companion answers"
-                    + " \"Ranger: is away until they return.\"";
+                    + " \"Ranger is away until they return.\"";
         }
 
         @Override
@@ -198,7 +198,7 @@ final class DeathAndReturnChecks {
             if (tick <= ASKED_AT) {
                 return null;
             }
-            return verdict(deadWhenAsked && "Ranger: is away until they return.".equals(answer),
+            return verdict(deadWhenAsked && "Ranger is away until they return.".equals(answer),
                     Checks.fmt("dead when asked: %b; answered: %s; log: %s", deadWhenAsked, answer, log()));
         }
     }
