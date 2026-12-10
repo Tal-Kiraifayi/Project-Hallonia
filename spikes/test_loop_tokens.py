@@ -506,6 +506,38 @@ class OneRecordFileTest(RecordsTest):
                                     'Tokens for each completed goal: input 15.5, output 151.0, cache written 1500.5, '
                                     'cache read 6000.5')
 
+    MAY_INCLUDE = "  this figure may include replies from the period before: "
+
+    def test_a_loop_that_attached_again_by_itself_says_what_its_figure_may_include(self):
+        # One record file, two periods: the first one's replies at 09:50:00, outside the window, and 09:59:30, in the
+        # 120 s before this period's attached line. The records cannot tell that one from this period's own first
+        # reply, so it is counted, 30 + 5, 301 + 5, 3000 + 5, 12000 + 5, and the figure says so right below itself.
+        lines = [reply('09:50:00.000', 'p1', (700, 700, 700, 700), [call('give_order', 'p1')]),
+                 reply('09:59:30.000', 'p2', (5, 5, 5, 5), [call('wait_for_event', 'p2')]), *LOOP_REPLIES]
+        result = self.measure(lines)
+        self.assert_figures(result, self.LEFT_OUT + '1')
+        rows = result.stdout.splitlines()
+        tokens = rows.index("The loop's tokens: input 35, output 306, cache written 3005, cache read 12005")
+        self.assertEqual(rows[tokens + 1], self.MAY_INCLUDE + '1 reply from the 120 s before attached, and the same '
+                                           'record file holds earlier ones')
+
+    def test_no_such_line_when_nothing_of_a_period_before_can_be_counted(self):
+        first = reply('09:59:58.000', 'r0')
+        before = reply('09:50:00.000', 'p1')
+        for case, lines in {'a first reply before attached, as every run has': [first, *LOOP_REPLIES],
+                            'earlier replies, none in the 120 s before attached': [before, *LOOP_REPLIES]}.items():
+            with self.subTest(case):
+                result = self.measure(lines)
+                self.assert_figures(result)
+                self.assertNotIn('may include', result.stdout)
+
+    def test_earlier_replies_of_another_record_file_are_no_period_before(self):
+        other = self.records([reply('09:50:00.000', 'a1')], 'LEAK-a.jsonl')
+        this = self.records([reply('09:59:58.000', 'r0'), *LOOP_REPLIES], 'LEAK-b.jsonl')
+        result = self.run_script(other, this, '--log', self.log(RUN))
+        self.assert_figures(result)
+        self.assertNotIn('may include', result.stdout)
+
     def test_two_loops_at_once_in_one_main_session(self):
         two = self.records([LOOP_REPLIES[0]], 'LEAK-a.jsonl'), self.records([LOOP_REPLIES[1]], 'LEAK-b.jsonl')
         self.assert_not_measurable(self.run_script(*two, '--log', self.log(RUN)),

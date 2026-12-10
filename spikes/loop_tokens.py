@@ -43,7 +43,7 @@ sums are printed and the measure is not measurable.
 
 Known limits. A goal finished in this run on an order given in the run before it is counted, though that order's tokens
 are not in the sums. A loop marked gone that attaches again by itself keeps its record file: in a log cut to the second
-period, its replies from the 120 seconds before are counted in.
+period, its replies from the 120 seconds before are counted in, and a line under the figure says so.
 
 Exit status: 0, figures given; 1, not measurable; 2, a line or a file it cannot read; 3, a wrong argument; 4, an error
 in the script itself, of which only the kind is printed.
@@ -88,7 +88,8 @@ OTHER_MODEL = 'a name not of the known form'
 APP = 'claude-code'
 APP_VERSION_FORM = re.compile(r'[0-9]{1,4}(?:\.[0-9]{1,4}){1,3}')
 
-TIME_FORM = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})')
+TIME_FORM = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?'
+                       r'(?:Z|[+-][0-9]{2}:[0-9]{2})')
 
 
 class WrongArgument(Exception):
@@ -146,6 +147,7 @@ class Run(NamedTuple):
     starting: list
     loop_left_out: int
     starting_left_out: int
+    perhaps_of_the_period_before: int
 
 
 def main(argv):
@@ -233,6 +235,10 @@ def report(records, logs):
     yield 'Tool calls: ' + ', '.join(f'{tool} {calls[tool]}' for tool in (*TOOLS.values(), OTHER_TOOL))
     sums = token_sums(run.loop)
     yield f"The loop's tokens: {tokens_row(sums)}"
+    if run.perhaps_of_the_period_before:
+        yield ('  this figure may include replies from the period before: '
+               f'{replies_word(run.perhaps_of_the_period_before)} from the {BEFORE_ATTACHED.total_seconds():.0f} s '
+               'before attached, and the same record file holds earlier ones')
     yield f'Starting the loop, not added in: {replies_word(len(run.starting))}; {tokens_row(token_sums(run.starting))}'
     if run.starting_left_out:
         yield f'  replies that start the loop outside the window, left out: {run.starting_left_out}'
@@ -427,11 +433,13 @@ def tell_apart(replies, window):
         raise NotMeasurable("no reply in the records carries the loop's mark")
     driving = [reply for reply in marked if window.start <= reply.time <= window.end]
     if not driving:
-        raise NotMeasurable(f"the loop's mark is on {replies_word(len(marked))}, none of them between attached and gone")
+        raise NotMeasurable(f"the loop's mark is on {replies_word(len(marked))}, none of them between attached and "
+                            'gone')
     records = [record for record in record_files_of(marked) if any(reply.files <= record for reply in driving)]
     if len(records) > 1:
         raise NotMeasurable(f"the loop's replies between attached and gone are in {len(records)} record files")
-    loop = [reply for reply in marked if reply.files <= records[0] and is_inside(reply, window)]
+    own = [reply for reply in marked if reply.files <= records[0]]
+    loop = [reply for reply in own if is_inside(reply, window)]
     sessions = frozenset().union(*(reply.sessions for reply in loop))
     if len(sessions) > 1:
         raise NotMeasurable(f"the loop's replies inside the window are of {len(sessions)} main sessions")
@@ -444,7 +452,16 @@ def tell_apart(replies, window):
     starts = [reply for reply in replies if reply.part == STARTING and reply.sessions == sessions]
     starting = [reply for reply in starts if is_inside(reply, window)]
     return Run(loop=loop, starting=starting, loop_left_out=len(marked) - len(loop),
-               starting_left_out=len(starts) - len(starting))
+               starting_left_out=len(starts) - len(starting),
+               perhaps_of_the_period_before=perhaps_of_the_period_before(own, window))
+
+
+def perhaps_of_the_period_before(own, window):
+    """How many of the replies counted can be of an earlier period of the same loop: those before attached, when its
+    record file also holds replies from before the window. 0 when it holds none: then they are this period's own."""
+    before_attached = [reply for reply in own if reply.time < window.start]
+    counted = [reply for reply in before_attached if is_inside(reply, window)]
+    return len(counted) if len(counted) < len(before_attached) else 0
 
 
 def record_files_of(replies):
