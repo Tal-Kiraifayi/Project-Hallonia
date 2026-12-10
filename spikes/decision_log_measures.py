@@ -112,8 +112,12 @@ def read_lines(paths):
     first bad line."""
     records = []
     for path in sorted(paths, key=lambda named: pathlib.Path(named).name):
-        with open(path, encoding='utf-8') as file:
-            for number, text in enumerate(file, 1):
+        with open(path, 'rb') as file:
+            for number, raw in enumerate(file, 1):
+                try:
+                    text = raw.decode('utf-8')
+                except UnicodeDecodeError:
+                    raise BadLine(f'{path}:{number}: not UTF-8') from None
                 record = checked(path, number, text)
                 record['_where'] = f'{path}:{number}'
                 record['_file'] = pathlib.Path(path).name
@@ -165,7 +169,7 @@ def checked(path, number, text):
         raise BadLine(f'{where}: tier {record["tier"]!r} is not a {kind} line\'s, {expected!r}')
     try:
         record['t'] = datetime.strptime(record['t'], TIME_FORM).astimezone(timezone.utc)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise BadLine(f'{where}: t {record["t"]!r} is not UTC ISO 8601 with milliseconds') from None
     return record
 
