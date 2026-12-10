@@ -136,12 +136,14 @@ def checked(path, number, text):
     if kind not in FIELDS:
         raise BadLine(f'{where}: "{kind}" is not a line kind of the contract\'s section 5')
     needed = list(FIELDS[kind])
+    # The event's kind and the busy tool are looked up by their text; anything else (a list or an object cannot be
+    # looked up at all) is unknown.
     if kind == 'event_made':
-        if record.get('kind') not in EVENT_FIELDS:
+        if not isinstance(record.get('kind'), str) or record['kind'] not in EVENT_FIELDS:
             raise BadLine(f'{where}: event_made of an unknown kind {record.get("kind")!r}')
         needed += EVENT_FIELDS[record['kind']]
     if kind == 'server_busy':
-        if record.get('tool') not in BUSY_FIELDS:
+        if not isinstance(record.get('tool'), str) or record['tool'] not in BUSY_FIELDS:
             raise BadLine(f'{where}: server_busy for an unknown tool {record.get("tool")!r}')
         needed += BUSY_FIELDS[record['tool']]
     missing = [name for name in needed if name not in record]
