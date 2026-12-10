@@ -245,6 +245,35 @@ class CountsTest(LogTest):
             finished('10:03:00.000', '1-3', 'gather wood'), finished('10:04:00.000', '1-4', 'gather crops'),
             gone('10:30:00.000')]))
         self.assertEqual(found['completed_goals'], 2)
+        self.assertEqual(found['goals_not_counted'], [])
+
+    def test_a_goal_of_an_errand_not_known_is_not_counted_and_is_printed(self):
+        # An errand reached its count whose name is neither a gather's nor a craft's or a smelt's form (a renamed or a
+        # new errand): not a completed goal, and the report names it and where it is, so no goal goes silently.
+        path = self.day('2026-12-08.jsonl', [
+            attached('10:00:00.000'),
+            line('event_made', '10:01:00.000', 1, event_id='1-1', kind='goal_finished', version=0, snapshot=SNAPSHOT,
+                 errand='gather stone', reason_code='count_reached', reason='done', tally='4'),
+            gone('10:30:00.000')])
+        found = self.measures(path)
+        self.assertEqual(found['completed_goals'], 0)
+        self.assertEqual(found['goals_not_counted'], [('gather stone', f'{path}:2')])
+        result = self.run_script(path)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f'not counted as a completed goal: "gather stone" at {path}:2', result.stdout)
+
+    def test_a_finished_craft_or_smelt_prints_nothing_about_goals(self):
+        path = self.day('2026-12-08.jsonl', [
+            attached('10:00:00.000'),
+            line('event_made', '10:01:00.000', 1, event_id='1-1', kind='goal_finished', version=0, snapshot=SNAPSHOT,
+                 errand='craft 4 oak_planks', reason_code='count_reached', reason='done', tally='4'),
+            line('event_made', '10:02:00.000', 1, event_id='1-2', kind='goal_finished', version=0, snapshot=SNAPSHOT,
+                 errand='smelt iron_ore', reason_code='count_reached', reason='done', tally='8'),
+            gone('10:30:00.000')])
+        result = self.run_script(path)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn('not counted as a completed goal', result.stdout)
+        self.assertIn('Completed goals (N12): 0', result.stdout)
 
     def test_the_report_names_what_cannot_be_counted(self):
         path = self.day('2026-12-08.jsonl', [attached('10:00:00.000'), gone('10:30:00.000')])
