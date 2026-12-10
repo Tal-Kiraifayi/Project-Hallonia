@@ -184,11 +184,45 @@ class BreaksTest(LogTest):
         self.assertEqual(found['restarts'], 1)
         self.assertEqual(found['longest_session'][0], timedelta(minutes=20))
 
+    def test_a_client_reconnecting_while_attached_with_no_companion_yet_is_a_restart(self):
+        # The contract's section 10: a client_connected line while attached. Attached naming no companion at 10:00, so
+        # no stretch of play has begun; the app connects again at 10:01; the companion is made at 10:05; gone at 10:10.
+        found = self.measures(self.day('2026-12-08.jsonl', [
+            attached('10:00:00.000', companion=None),
+            line('client_connected', '10:01:00.000', 0, None, client={'name': 'claude-code', 'version': '2.1.335'}),
+            made('10:05:00.000'), gone('10:10:00.000')]))
+        self.assertEqual(found['restarts'], 1)
+
     def test_a_client_connecting_before_attach_is_no_restart(self):
         found = self.measures(self.day('2026-12-08.jsonl', [
             line('client_connected', '09:59:00.000', 0, client={'name': 'claude-code', 'version': '2.1.335'}),
             attached('10:00:00.000'), gone('10:30:00.000')]))
         self.assertEqual(found['restarts'], 0)
+
+    def test_a_client_connecting_in_the_same_millisecond_as_its_attach_is_no_restart(self):
+        # The game's times are cut to milliseconds: the app's first connect and its first attach can carry the same
+        # time. The connect comes first in the log, before any AI is attached: no restart, one session of 10 minutes.
+        found = self.measures(self.day('2026-12-08.jsonl', [
+            line('client_connected', '10:00:01.000', 0, client={'name': 'claude-code', 'version': '2.1.335'}),
+            attached('10:00:01.000'), gone('10:10:01.000')]))
+        self.assertEqual(found['restarts'], 0)
+        self.assertEqual(found['longest_session'][0], timedelta(minutes=10))
+
+    def test_the_first_connect_after_a_server_stop_is_no_restart(self):
+        # The stop is recorded by its companion_ended line; the app's next connect is the new run's first: 0 restarts.
+        found = self.measures(self.day('2026-12-08.jsonl', [
+            made('10:00:00.000'), attached('10:00:01.000'), ended('10:05:00.000', why='server_stop'),
+            line('client_connected', '10:06:00.000', 0, client={'name': 'claude-code', 'version': '2.1.335'}),
+            made('10:06:00.000'), attached('10:06:01.000'), gone('10:10:00.000')]))
+        self.assertEqual(found['restarts'], 0)
+
+    def test_a_reconnect_with_no_end_line_after_a_crash_is_a_restart(self):
+        # A crash leaves no gone and no end line; the app's reconnect is the only sign of it in the log: 1 restart.
+        found = self.measures(self.day('2026-12-08.jsonl', [
+            made('10:00:00.000'), attached('10:00:01.000'),
+            line('client_connected', '10:06:00.000', 0, client={'name': 'claude-code', 'version': '2.1.335'}),
+            gone('10:10:00.000')]))
+        self.assertEqual(found['restarts'], 1)
 
     def test_a_session_across_midnight_in_two_files(self):
         # 2026-12-08 23:50:00 to 2026-12-09 00:10:00: 20 minutes, one session; the request made 23:59:30 is answered
@@ -222,6 +256,49 @@ class CountsTest(LogTest):
         self.assertEqual(found['escalations'], 3)
         self.assertAlmostEqual(found['escalations_per_hour'], 6.0)
         self.assertEqual(found['completed_goals'], 1)
+
+    def test_completed_goals_are_gathers_that_reached_their_count(self):
+        # N12: a completed goal is a gather that reached its count. A finished craft and a finished smelt carry
+        # count_reached too and are not; a finished gather of wood and one of crops (both started by the gather order)
+        # are: 2.
+        def finished(clock, event_id, errand):
+            return line('event_made', clock, 1, event_id=event_id, kind='goal_finished', version=0, snapshot=SNAPSHOT,
+                        errand=errand, reason_code='count_reached', reason='done', tally='4')
+        found = self.measures(self.day('2026-12-08.jsonl', [
+            attached('10:00:00.000'),
+            finished('10:01:00.000', '1-1', 'craft 4 oak_planks'), finished('10:02:00.000', '1-2', 'smelt 8 iron_ore'),
+            finished('10:03:00.000', '1-3', 'gather wood'), finished('10:04:00.000', '1-4', 'gather crops'),
+            gone('10:30:00.000')]))
+        self.assertEqual(found['completed_goals'], 2)
+        self.assertEqual(found['goals_not_counted'], [])
+
+    def test_a_goal_of_an_errand_not_known_is_not_counted_and_is_printed(self):
+        # An errand reached its count whose name is neither a gather's nor a craft's or a smelt's form (a renamed or a
+        # new errand): not a completed goal, and the report names it and where it is, so no goal goes silently.
+        path = self.day('2026-12-08.jsonl', [
+            attached('10:00:00.000'),
+            line('event_made', '10:01:00.000', 1, event_id='1-1', kind='goal_finished', version=0, snapshot=SNAPSHOT,
+                 errand='gather stone', reason_code='count_reached', reason='done', tally='4'),
+            gone('10:30:00.000')])
+        found = self.measures(path)
+        self.assertEqual(found['completed_goals'], 0)
+        self.assertEqual(found['goals_not_counted'], [('gather stone', f'{path}:2')])
+        result = self.run_script(path)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f'not counted as a completed goal: "gather stone" at {path}:2', result.stdout)
+
+    def test_a_finished_craft_or_smelt_prints_nothing_about_goals(self):
+        path = self.day('2026-12-08.jsonl', [
+            attached('10:00:00.000'),
+            line('event_made', '10:01:00.000', 1, event_id='1-1', kind='goal_finished', version=0, snapshot=SNAPSHOT,
+                 errand='craft 4 oak_planks', reason_code='count_reached', reason='done', tally='4'),
+            line('event_made', '10:02:00.000', 1, event_id='1-2', kind='goal_finished', version=0, snapshot=SNAPSHOT,
+                 errand='smelt iron_ore', reason_code='count_reached', reason='done', tally='8'),
+            gone('10:30:00.000')])
+        result = self.run_script(path)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn('not counted as a completed goal', result.stdout)
+        self.assertIn('Completed goals (N12): 0', result.stdout)
 
     def test_the_report_names_what_cannot_be_counted(self):
         path = self.day('2026-12-08.jsonl', [attached('10:00:00.000'), gone('10:30:00.000')])
@@ -269,6 +346,81 @@ class BadLineTest(LogTest):
         self.assertEqual(result.returncode, 2)
         self.assertIn(':1: a event_made line with no words', result.stderr)
 
+    def test_a_goal_finished_with_no_errand_stops_with_file_and_line(self):
+        bad = line('event_made', '10:01:00.000', 1, event_id='1-1', kind='goal_finished', version=0, snapshot=SNAPSHOT,
+                   reason_code='count_reached', reason='done', tally='4')
+        path = self.day('2026-12-08.jsonl', [attached('10:00:00.000'), bad])
+        result = self.run_script(path)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn(f'{path}:2: a event_made line with no errand', result.stderr)
+        self.assertEqual(result.stdout, '')
+
+    def test_a_goal_finished_whose_errand_is_not_text_stops_with_file_and_line(self):
+        for errand in (None, 7):
+            with self.subTest(errand=errand):
+                bad = line('event_made', '10:01:00.000', 1, event_id='1-1', kind='goal_finished', version=0,
+                           snapshot=SNAPSHOT, errand=errand, reason_code='count_reached', reason='done', tally='4')
+                path = self.day('2026-12-08.jsonl', [attached('10:00:00.000'), bad])
+                result = self.run_script(path)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn(f'{path}:2: errand is not text: {errand!r}', result.stderr)
+                self.assertEqual(result.stdout, '')
+
+    def test_an_event_kind_or_a_busy_tool_that_is_not_text_stops_with_file_and_line(self):
+        # A list or an object cannot be looked up among the kinds or the tools: the line cannot be read.
+        for value in ([], {}):
+            with self.subTest(field='kind', value=value):
+                bad = request('10:00:10.000', '1-1') | {'kind': value}
+                path = self.day('2026-12-08.jsonl', [attached('10:00:00.000'), bad])
+                result = self.run_script(path)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn(f'{path}:2: event_made of an unknown kind {value!r}', result.stderr)
+                self.assertEqual(result.stdout, '')
+            with self.subTest(field='tool', value=value):
+                bad = line('server_busy', '10:00:10.000', 0, tool=value)
+                path = self.day('2026-12-08.jsonl', [attached('10:00:00.000'), bad])
+                result = self.run_script(path)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn(f'{path}:2: server_busy for an unknown tool {value!r}', result.stderr)
+                self.assertEqual(result.stdout, '')
+
+    def test_a_companion_that_is_neither_text_nor_null_stops_with_file_and_line(self):
+        # The contract's section 5: companion is the owner's player ID, or null on a line about no single companion.
+        # The script keys its companions by it.
+        for value in ([], {}, 7):
+            with self.subTest(value=value):
+                path = self.day('2026-12-08.jsonl', [attached('10:00:00.000'), made('10:00:01.000', companion=value)])
+                result = self.run_script(path)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn(f'{path}:2: companion is neither text nor null: {value!r}', result.stderr)
+                self.assertEqual(result.stdout, '')
+
+    def test_a_request_whose_event_id_is_not_text_stops_with_file_and_line(self):
+        # The game makes every event's id as text, and the script keys the requests by it.
+        for value in ([], {}, 7):
+            with self.subTest(value=value):
+                bad = request('10:00:10.000', '1-1') | {'event_id': value}
+                path = self.day('2026-12-08.jsonl', [attached('10:00:00.000'), bad])
+                result = self.run_script(path)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn(f'{path}:2: event_id is not text: {value!r}', result.stderr)
+                self.assertEqual(result.stdout, '')
+
+    def test_an_order_whose_event_id_is_not_text_answers_no_request(self):
+        # An order_received line writes the event_id as the AI sent it (the contract's section 5); the loop refused
+        # such an order as an unknown event. It is a decision and answers no request: the request made 10:00:10 is
+        # unanswered when its 120 s run out, at 10:02:10.
+        for value in ([], {}, 7):
+            with self.subTest(value=value):
+                path = self.day('2026-12-08.jsonl', [attached('10:00:00.000'), request('10:00:10.000', '1-1'),
+                                                     order('10:00:20.000', value), gone('10:05:00.000')])
+                result = self.run_script(path)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                found = self.measures(path)
+                self.assertEqual(found['decisions'], 1)
+                self.assertEqual(found['answer_times']['count'], 0)
+                self.assertEqual(found['breaks'][0], (moment('10:02:10.000'), 'request_unanswered', '1-1'))
+
     def test_a_line_kind_the_contract_does_not_list_stops(self):
         result = self.run_script(self.day('2026-12-08.jsonl', [line('made_up', '10:00:00.000', 0)]))
         self.assertEqual(result.returncode, 2)
@@ -280,6 +432,23 @@ class BadLineTest(LogTest):
         result = self.run_script(self.day('2026-12-08.jsonl', [bad]))
         self.assertEqual(result.returncode, 2)
         self.assertIn(':1: t ', result.stderr)
+
+    def test_a_time_that_cannot_be_turned_to_utc_stops(self):
+        # It parses, but a minute past the last moment the calendar holds in UTC: an unreadable line, not a traceback.
+        bad = attached('10:00:00.000')
+        bad['t'] = '9999-12-31T23:59:59.999-05:00'
+        result = self.run_script(self.day('2026-12-08.jsonl', [bad]))
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn(':1: t ', result.stderr)
+        self.assertNotIn('Traceback', result.stderr)
+
+    def test_a_line_that_is_not_utf_8_stops_with_file_and_line(self):
+        path = self.folder / '2026-12-08.jsonl'
+        path.write_bytes(json.dumps(attached('10:00:00.000')).encode('utf-8') + b'\n' + b'{"t": "\xff"}\n')
+        result = self.run_script(path)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn(f'{path}:2: not UTF-8', result.stderr)
+        self.assertEqual(result.stdout, '')
 
 
 
@@ -393,6 +562,16 @@ class DroppedRequestsTest(LogTest):
             attached('10:00:00.000'), request('10:01:00.000', '1-1'),
             dropped('10:03:30.000', '1-1', 'typed_order'), gone('10:10:00.000')]))
         self.assertEqual(found['breaks'][0], (moment('10:03:00.000'), 'request_unanswered', '1-1'))
+
+    def test_a_request_dropped_at_a_server_stop_stays_with_its_run(self):
+        # Request 10:00:10; the server stops at 10:00:30, and its end drops the request: the companion_ended line, then
+        # its drop (the contract's order). The loop attaches again at 10:01:05, within the request's 120 s. The drop
+        # belongs to the run that ended, so no request_unanswered at 10:02:10: the only break is the gone at 10:05:00.
+        found = self.measures(self.day('2026-12-08.jsonl', [
+            made('10:00:00.000'), attached('10:00:01.000'), request('10:00:10.000', '1-1'),
+            ended('10:00:30.000', why='server_stop'), dropped('10:00:30.000', '1-1', 'companion_ended'),
+            made('10:01:00.000'), attached('10:01:05.000'), gone('10:05:00.000')]))
+        self.assertEqual([kind for _, kind, _ in found['breaks']], ['gone'])
 
     def test_a_typed_drop_within_the_120_seconds_is_no_break(self):
         found = self.measures(self.day('2026-12-08.jsonl', [

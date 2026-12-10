@@ -2,6 +2,7 @@ package dev.hallonia.spike.core.loop;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.channels.ClosedChannelException;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -84,7 +85,7 @@ public final class DecisionLogFile {
                     channel.write(buffer);
                 }
             } catch (IOException | RuntimeException partly) {
-                channel.truncate(before);
+                cutBack(channel, folder.resolve(name), before);
                 throw partly;
             }
             warnedSinceLastWrite = false;
@@ -141,6 +142,27 @@ public final class DecisionLogFile {
     /** True while a day's file is held open. For the tests. */
     synchronized boolean holdsAFileOpen() {
         return open != null;
+    }
+
+    /**
+     * Cuts the file back to its length before a line that was not written whole. An interrupt during the write closes
+     * the channel (java.nio.channels.InterruptibleChannel: the channel is closed, the thread's interrupt status set),
+     * so then the cut is made through a channel opened for it. Its own I/O would be stopped by that same interrupt
+     * status, so the status is held aside meanwhile and set again after.
+     */
+    private void cutBack(FileChannel channel, Path file, long before) throws IOException {
+        try {
+            channel.truncate(before);
+        } catch (ClosedChannelException closed) {
+            boolean interrupted = Thread.interrupted();
+            try (FileChannel usable = opener.open(file)) {
+                usable.truncate(before);
+            } finally {
+                if (interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        }
     }
 
     private void letGo() {

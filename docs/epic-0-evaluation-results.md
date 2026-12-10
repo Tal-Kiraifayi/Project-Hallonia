@@ -130,7 +130,7 @@ The method:
 
 ### Paper internals used (criterion 5)
 
-**0**, on the build of story S0.2.5 (Tested). Counted by [`spikes/paper_internals.py`](../spikes/paper_internals.py) over the two production source sets the loop contract names (section 10), `spikes/body-paper/src/main/java` and `spikes/body-paper/core/src/main/java`: imports, or names written out, under `net.minecraft`, `org.bukkit.craftbukkit` or `com.mojang`, and any use of `java.lang.reflect` (its names, and the `Class` calls that hand back its objects). Comments and string literals are not counted; the headless check sources are not, as the contract says. CI runs it on every change and fails above 0.
+**0**, on the build of story S0.2.5 (Tested). Counted by [`spikes/paper_internals.py`](../spikes/paper_internals.py) over the two production source sets the loop contract names (section 10), `spikes/body-paper/src/main/java` and `spikes/body-paper/core/src/main/java`: imports, or names written out, under `net.minecraft`, `org.bukkit.craftbukkit` or `com.mojang`, and any use of `java.lang.reflect` (its names, and the `Class` calls that hand back its objects, called or named as a method reference with `::`). Comments and string literals are not counted; the headless check sources are not, as the contract says. CI runs it on every change and fails above 0.
 
 ### Hours to move to the next Minecraft release (criterion 6)
 
