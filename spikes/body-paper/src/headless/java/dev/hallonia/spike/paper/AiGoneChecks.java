@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.bukkit.Bukkit;
 
 /**
@@ -92,16 +93,24 @@ final class AiGoneChecks {
          * server thread; fails the check if they have not come within {@link #QUIET_LIMIT_SECONDS} seconds.
          */
         void quietly() throws Exception {
+            long giveUp = System.nanoTime() + TimeUnit.SECONDS.toNanos(QUIET_LIMIT_SECONDS);
             int from = onMain(Bukkit::getCurrentTick);
-            until(() -> ticksSince(from) >= QUIET_TICKS, QUIET_LIMIT_SECONDS, "the server's ticks did not come: fewer than "
-                    + QUIET_TICKS + " in " + QUIET_LIMIT_SECONDS + " seconds, so this does not show that no line came");
+            int now = from;
+            while (now - from < QUIET_TICKS) {
+                expectTicksBefore(giveUp);
+                Thread.sleep(10);
+                try {
+                    now = onMain(Bukkit::getCurrentTick);
+                } catch (TimeoutException noTickYet) {
+                    // The one thing waited out: the limit above decides. An interrupt or a disabled plugin ends the check.
+                }
+            }
         }
 
-        private int ticksSince(int from) {
-            try {
-                return onMain(Bukkit::getCurrentTick) - from;
-            } catch (Exception noTickYet) {
-                return 0;
+        private static void expectTicksBefore(long giveUp) {
+            if (System.nanoTime() > giveUp) {
+                throw new IllegalStateException("the server's ticks did not come: fewer than " + QUIET_TICKS + " in "
+                        + QUIET_LIMIT_SECONDS + " seconds, so this does not show that no line came");
             }
         }
 
@@ -175,8 +184,8 @@ final class AiGoneChecks {
 
         @Override
         public String claim() {
-            return "With gone-after-seconds 60 and no AI ever attached, the owner is told nothing in 65 seconds,"
-                    + " nothing is attached, and the companion keeps the order hold";
+            return "With gone-after-seconds 60 and no AI ever attached, the owner is told nothing in 65 seconds and the"
+                    + " server's next 41 ticks, nothing is attached, and the companion keeps the order hold";
         }
 
         @Override
@@ -188,13 +197,16 @@ final class AiGoneChecks {
         void play() throws Exception {
             holdTyped();
             int heard = heardCount(owner);
-            // Clock time: the gone-after time and the once-a-second question that would tell the line.
+            // Clock time: the gone-after time, and 5 seconds more as for an AI that was attached. Then the server's own
+            // ticks, as on a slow server those seconds may hold no run of the question that would tell the line.
             Thread.sleep(TimeUnit.SECONDS.toMillis(GONE_AFTER_SECONDS + LINE_LATE_LIMIT_SECONDS));
+            quietly();
             List<String> lines = heardSince(owner, heard);
             expectEqual(List.of(), lines, "the lines with no AI ever attached");
             expect(!attached(), "attached with no wait call");
             expectTheOrderKept();
-            seen.add("no AI attached for " + (GONE_AFTER_SECONDS + LINE_LATE_LIMIT_SECONDS) + " seconds: told " + lines
+            seen.add("no AI attached for " + (GONE_AFTER_SECONDS + LINE_LATE_LIMIT_SECONDS) + " seconds and "
+                    + QUIET_TICKS + " ticks: told " + lines
                     + "; the order still hold");
         }
     }
