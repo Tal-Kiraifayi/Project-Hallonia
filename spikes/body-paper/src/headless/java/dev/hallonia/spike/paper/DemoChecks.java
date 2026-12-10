@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import static dev.hallonia.spike.paper.HeldArea.UNLOAD_WITHIN;
 
+import dev.hallonia.spike.core.Cell;
 import dev.hallonia.spike.core.CompanionSettings;
 import dev.hallonia.spike.core.HungerRules;
 import dev.hallonia.spike.core.Presence;
@@ -82,6 +83,7 @@ final class DemoChecks {
                 new KeptPlaceMinutesFromTheFile(),
                 new JoinsBesideTheOwnerWhenTheKeptGroundIsFar(),
                 new SearchTakesNoPlaceBeyond16BlocksOfTheOwner(),
+                new SearchFindsTheOnlyPlace16ColumnsAheadAnd1Across(),
                 new KeptPlaceMinutesZeroFromTheFileReachesTheJoin(),
                 new KeptPlaceMinutesOneAt59And60Seconds(),
                 new SearchReadsNoUnloadedChunkAndLoadsNone(),
@@ -877,17 +879,64 @@ final class DemoChecks {
     }
 
     /**
-     * The wider search's own fit test. Their owner joins 30 blocks up over the pit of lava, at x and .99 of a block, so
-     * that a block column 16 columns behind them is counted by the search's columns but its middle is 16.49 blocks
-     * off, and one 16 columns ahead is 15.51 off. A single stone block conjured behind them gives no place, and their
-     * owner is told once that they wait; one conjured ahead, they appear on it within a second (decision 38, as ruled
-     * for its build: a companion appears within 16 blocks of their owner, by the rule's own measure).
+     * Their owner joins 30 blocks up over the pit of lava, off the middle of their block, where the only ground the
+     * search can reach is what the check conjures: single stone blocks under the level of their feet, taken away at the
+     * end with the pit.
      */
-    private static final class SearchTakesNoPlaceBeyond16BlocksOfTheOwner extends DemoWithStandInPlayer {
-        private static final int AHEAD_AT = 40;
-        private static final int ONE_SECOND = 20;
+    private abstract static class JoinsHighOverThePit extends DemoWithStandInPlayer {
         private static final String WAITING = "Ranger is waiting: there is no ground under you they can stand on.";
         private final List<Block> built = new ArrayList<>();
+
+        /**
+         * Builds the pit and gives the place over it where their owner is to join: so far off the middle of their
+         * block, ahead and across.
+         */
+        final Location highOverThePit(Arena arena, double ahead, double across) {
+            this.arena = arena;
+            built.addAll(ArrivalChecks.WaitsForGround.lavaPit(arena));
+            return ArrivalChecks.WaitsForGround.highOverThePit(arena).add(ahead, 0.0, across);
+        }
+
+        final void joinAt(Location owner) {
+            demo = newDemo();
+            player = new StandInPlayer(owner);
+            rejoin();
+        }
+
+        /** A stone block so many columns ahead of their owner and across, its top at the level of their feet. */
+        final Block conjureStone(Location owner, int ahead, int across) {
+            Block stone = owner.getBlock().getRelative(ahead, -1, across);
+            stone.setType(Material.STONE);
+            built.add(stone);
+            return stone;
+        }
+
+        /** Where a body stands on the stone: the middle of its top. */
+        static Location onTopOf(Block stone) {
+            return stone.getLocation().add(0.5, 1.0, 0.5);
+        }
+
+        final long timesToldWaiting() {
+            return player.heard().stream().filter(WAITING::equals).count();
+        }
+
+        final Outcome finish(Outcome outcome) {
+            demo.removeAll();
+            built.forEach(block -> block.setType(Material.AIR));
+            return outcome;
+        }
+    }
+
+    /**
+     * How far the wider search reaches. Their owner joins 30 blocks up over the pit of lava, at x and .99 of a block,
+     * so that the middle of a block 16 columns behind them is 16.49 blocks off, and of one 16 columns ahead 15.51. A
+     * single stone block conjured behind them gives no place, and their owner is told once that they wait; one conjured
+     * ahead, they appear on it within a second (decision 38, as ruled for its build: a companion appears within 16
+     * blocks of their owner, by the rule's own measure).
+     */
+    private static final class SearchTakesNoPlaceBeyond16BlocksOfTheOwner extends JoinsHighOverThePit {
+        private static final int AHEAD_AT = 40;
+        private static final int ONE_SECOND = 20;
         private Block behind;
         private Block ahead;
         private boolean placedBeforeAhead;
@@ -910,15 +959,9 @@ final class DemoChecks {
 
         @Override
         public void start(Arena arena) {
-            this.arena = arena;
-            built.addAll(ArrivalChecks.WaitsForGround.lavaPit(arena));
-            Location owner = ArrivalChecks.WaitsForGround.highOverThePit(arena).add(0.49, 0.0, 0.0);
-            behind = owner.getBlock().getRelative(-16, -1, 0);
-            behind.setType(Material.STONE);
-            built.add(behind);
-            demo = newDemo();
-            player = new StandInPlayer(owner);
-            rejoin();
+            Location owner = highOverThePit(arena, 0.49, 0.0);
+            behind = conjureStone(owner, -16, 0);
+            joinAt(owner);
         }
 
         @Override
@@ -929,19 +972,17 @@ final class DemoChecks {
                 return null;
             }
             if (tick == AHEAD_AT) {
-                ahead = player.asPlayer().getLocation().getBlock().getRelative(16, -1, 0);
-                ahead.setType(Material.STONE);
-                built.add(ahead);
+                ahead = conjureStone(player.asPlayer().getLocation(), 16, 0);
             }
             if (companion.presence() == Presence.NOT_ARRIVED || companion.body() == null) {
                 return null;
             }
             Location owner = player.asPlayer().getLocation();
             Location at = companion.body().getLocation();
-            double behindFromOwner = FollowSteering.horizontalDistance(behind.getLocation().add(0.5, 0.0, 0.5), owner);
-            double aheadFromOwner = FollowSteering.horizontalDistance(ahead.getLocation().add(0.5, 0.0, 0.5), owner);
-            double fromAhead = FollowSteering.horizontalDistance(at, ahead.getLocation().add(0.5, 1.0, 0.5));
-            long toldWaiting = player.heard().stream().filter(WAITING::equals).count();
+            double behindFromOwner = FollowSteering.horizontalDistance(onTopOf(behind), owner);
+            double aheadFromOwner = FollowSteering.horizontalDistance(onTopOf(ahead), owner);
+            double fromAhead = FollowSteering.horizontalDistance(at, onTopOf(ahead));
+            long toldWaiting = timesToldWaiting();
             expect(behindFromOwner > 16.0 && aheadFromOwner <= 16.0, Checks.fmt("the scene: the stone behind is %.2f"
                     + " blocks from their owner, the one ahead %.2f", behindFromOwner, aheadFromOwner));
             expect(!placedBeforeAhead, "they were put somewhere while the only ground was 16 columns behind");
@@ -954,16 +995,97 @@ final class DemoChecks {
                     behindFromOwner, AHEAD_AT, aheadFromOwner, tick - AHEAD_AT, toldWaiting)));
         }
 
-        private Outcome finish(Outcome outcome) {
-            demo.removeAll();
-            built.forEach(block -> block.setType(Material.AIR));
-            return outcome;
-        }
-
         @Override
         public Outcome onTimeout(Arena arena) {
             return finish(Outcome.fail("timed out: placed before the stone ahead: " + placedBeforeAhead + "; heard: "
                     + player.heard() + "; wrong so far: " + wrong));
+        }
+    }
+
+    /**
+     * The search measures from where their owner stands, not from their block. Their owner joins at .99 and .99 of a
+     * block, where a column 16 ahead and 1 across is 16.03 columns from their own and its middle 15.52 blocks from
+     * them: one stone block conjured there before they join is the only ground the search can reach, which the check
+     * counts for itself over 17 columns each way. The companion appears on it, and their owner is not told that there
+     * is no ground (decision 38: within 16 blocks of their owner, by the rule's own measure).
+     */
+    private static final class SearchFindsTheOnlyPlace16ColumnsAheadAnd1Across extends JoinsHighOverThePit {
+        private static final int COLUMNS_COUNTED = 17;
+        private static final int UP_OR_DOWN = 2;
+        private static final int TWO_SECONDS = 40;
+        private Block stone;
+        private int standingPlaces;
+
+        @Override
+        public String id() {
+            return "demo_join_search_finds_the_only_place_16_columns_ahead_and_1_across";
+        }
+
+        @Override
+        public String claim() {
+            return "With their owner joining at x.99, z.99 and the only ground one stone 16 columns ahead of them and 1"
+                    + " across, 15.52 blocks off, the demo companion appears on it";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return TWO_SECONDS;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            Location owner = highOverThePit(arena, 0.49, 0.49);
+            stone = conjureStone(owner, 16, 1);
+            standingPlaces = standingPlacesRound(owner.getBlock());
+            joinAt(owner);
+        }
+
+        /** Counted block by block, not by the search: more columns than can be within 16 blocks of their owner. */
+        private static int standingPlacesRound(Block feet) {
+            BlockTerrain terrain = new BlockTerrain(feet.getWorld());
+            int count = 0;
+            for (int dx = -COLUMNS_COUNTED; dx <= COLUMNS_COUNTED; dx++) {
+                for (int dz = -COLUMNS_COUNTED; dz <= COLUMNS_COUNTED; dz++) {
+                    for (int dy = -UP_OR_DOWN; dy <= UP_OR_DOWN; dy++) {
+                        Cell cell = new Cell(feet.getX() + dx, feet.getY() + dy, feet.getZ() + dz);
+                        if (terrain.standingHeight(cell).isPresent()) {
+                            count++;
+                        }
+                    }
+                }
+            }
+            return count;
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            demo.tick();
+            if (companion.body() == null) {
+                return null;
+            }
+            Location at = companion.body().getLocation();
+            Location onTheStone = onTopOf(stone);
+            double fromTheStone = FollowSteering.horizontalDistance(at, onTheStone);
+            double aboveTheStone = at.getY() - onTheStone.getY();
+            expect(standingPlaces == 1, "the scene: " + theScene());
+            expect(fromTheStone < 0.01 && aboveTheStone == 0.0, Checks.fmt("they appeared %.2f blocks across from the"
+                    + " middle of the stone's top and %.2f above it", fromTheStone, aboveTheStone));
+            expect(timesToldWaiting() == 0, "their owner was told that there is no ground: " + player.heard());
+            return finish(verdict(Checks.fmt("%s; they were on it on tick %d, %.2f blocks from the middle of its top;"
+                    + " their owner was told %d time(s) that there is no ground", theScene(), tick, fromTheStone,
+                    timesToldWaiting())));
+        }
+
+        private String theScene() {
+            return Checks.fmt("the stone %.2f blocks from their owner, %d standing place(s) within %d columns",
+                    FollowSteering.horizontalDistance(onTopOf(stone), player.asPlayer().getLocation()),
+                    standingPlaces, COLUMNS_COUNTED);
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return finish(Outcome.fail(Checks.fmt("no companion in %d ticks: %s; their owner heard %s", TWO_SECONDS,
+                    theScene(), player.heard())));
         }
     }
 

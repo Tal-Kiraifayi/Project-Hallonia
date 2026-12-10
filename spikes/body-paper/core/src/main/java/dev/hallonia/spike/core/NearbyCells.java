@@ -3,14 +3,13 @@ package dev.hallonia.spike.core;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * The cells round one, nearest first, for finding the nearest place a body can stand near a spot that is not one
- * itself: a bed, a spawn point, the place a body last stood, now built over. Across counts before height, so a
- * place on the same level is taken before one a block up or down at the same distance; ties go the same way every
- * time.
+ * The cells near a place, nearest first, for finding the nearest one a body can stand in: round a spot that is not one
+ * itself ({@link #around}: a bed, a spawn point, the place a body last stood, now built over), or within a reach of
+ * where one stands ({@link #withinReachOf}: an owner who joins with no ground beside them). A cell's distance is the
+ * one straight across to its middle ({@link HorizontalDistance}), so across counts before height: a place on the same
+ * level is taken before one a block up or down at the same distance; ties go the same way every time.
  */
 public final class NearbyCells {
     /** Hallonia's own: how far across from the spot a place may be, in blocks. */
@@ -18,54 +17,53 @@ public final class NearbyCells {
     /** Hallonia's own: how far above or below the spot a place may be, in blocks. */
     public static final int UP_OR_DOWN = 2;
 
-    private static final Comparator<Cell> NEAREST_FIRST = Comparator.<Cell>comparingInt(cell -> cell.x() * cell.x() + cell.z() * cell.z())
-            .thenComparingInt(cell -> Math.abs(cell.y()))
-            .thenComparingInt(cell -> -cell.y())
-            .thenComparingInt(Cell::x)
-            .thenComparingInt(Cell::z);
+    /** A cell, how far its middle is straight across from where one stands, and how many blocks above their feet. */
+    private record Near(Cell cell, double across, int up) {
+    }
+
+    /** At the same distance across: the smaller height difference, up before down, the lower x, the lower z. */
+    private static final Comparator<Near> NEAREST_FIRST = Comparator.comparingDouble(Near::across)
+            .thenComparingInt(near -> Math.abs(near.up()))
+            .thenComparingInt(near -> -near.up())
+            .thenComparingInt(near -> near.cell().x())
+            .thenComparingInt(near -> near.cell().z());
     /**
-     * The sorted offsets of each reach asked for, worked out the first time it is asked and kept: two reaches so far.
+     * {@link #around}'s cells by their offset from its centre, worked out once: from the middle of a block, a column is
+     * as far off as its offset.
      */
-    private static final Map<List<Integer>, List<Cell>> OFFSETS = new ConcurrentHashMap<>();
+    private static final List<Cell> OFFSETS = withinReachOf(0.5, 0, 0.5, ACROSS, UP_OR_DOWN);
 
     private NearbyCells() {
     }
 
     /** The cell itself first, then every cell within {@link #ACROSS} across and {@link #UP_OR_DOWN} up or down. */
     public static List<Cell> around(Cell centre) {
-        return around(centre, ACROSS, UP_OR_DOWN);
+        return OFFSETS.stream().map(offset -> centre.offset(offset.x(), offset.y(), offset.z())).toList();
     }
 
     /**
-     * As {@link #around(Cell)}, with a reach of the caller's own: every cell whose column is within {@code across}
-     * blocks straight across of the centre's, as the work area's search counts its 16 blocks (a column's offset within
-     * the range), and within {@code upOrDown} up or down.
+     * Every cell whose middle is within {@code reach} blocks, straight across, of where one stands at {@code x} and
+     * {@code z}, and no more than {@code upOrDown} above or below the block at {@code y} their feet are in. Worked out
+     * afresh each time, as the order changes with where in their block they stand. A column within the reach is never
+     * more columns than the reach from their own, along x or along z, so the square of that many each way holds them
+     * all.
      */
-    public static List<Cell> around(Cell centre, int across, int upOrDown) {
-        return offsets(across, upOrDown).stream().map(offset -> centre.offset(offset.x(), offset.y(), offset.z()))
-                .toList();
-    }
-
-    /**
-     * The offsets of a reach from its centre, sorted nearest first: worked out once for each reach, then the same list.
-     */
-    static List<Cell> offsets(int across, int upOrDown) {
-        return OFFSETS.computeIfAbsent(List.of(across, upOrDown), reach -> sortedOffsets(across, upOrDown));
-    }
-
-    private static List<Cell> sortedOffsets(int across, int upOrDown) {
-        List<Cell> offsets = new ArrayList<>();
-        for (int dx = -across; dx <= across; dx++) {
-            for (int dz = -across; dz <= across; dz++) {
-                if (dx * dx + dz * dz > across * across) {
+    public static List<Cell> withinReachOf(double x, int y, double z, int reach, int upOrDown) {
+        Cell feet = new Cell((int) Math.floor(x), y, (int) Math.floor(z));
+        List<Near> within = new ArrayList<>();
+        for (int dx = -reach; dx <= reach; dx++) {
+            for (int dz = -reach; dz <= reach; dz++) {
+                Cell column = feet.offset(dx, 0, dz);
+                double across = HorizontalDistance.between(column.middleX(), column.middleZ(), x, z);
+                if (across > reach) {
                     continue;
                 }
-                for (int dy = -upOrDown; dy <= upOrDown; dy++) {
-                    offsets.add(new Cell(dx, dy, dz));
+                for (int up = -upOrDown; up <= upOrDown; up++) {
+                    within.add(new Near(column.offset(0, up, 0), across, up));
                 }
             }
         }
-        offsets.sort(NEAREST_FIRST);
-        return List.copyOf(offsets);
+        within.sort(NEAREST_FIRST);
+        return within.stream().map(Near::cell).toList();
     }
 }
