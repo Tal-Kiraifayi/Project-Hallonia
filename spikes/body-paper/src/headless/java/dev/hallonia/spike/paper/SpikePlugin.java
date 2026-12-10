@@ -9,12 +9,13 @@ import org.bukkit.plugin.java.JavaPlugin;
 /**
  * Throwaway spike, through the public Paper API only. Started with {@code -Dhallonia.spike.mode=demo} it
  * stays up and gives each player a companion to look at. Started with {@code -Dhallonia.spike.mode=checks}
- * it runs the headless checks and stops the server. With anything else, or nothing, it does nothing: the
- * checks build their arenas in the first world and shut the server down, which must never happen to a
- * world by a slip of the keyboard.
+ * it runs the headless checks and stops the server. Started with {@code -Dhallonia.spike.mode=measure} it
+ * takes one reading of the server's tick time and stops the server ({@link TickTimeRun}). With anything else,
+ * or nothing, it does nothing: the checks build their arenas in the first world and shut the server down,
+ * which must never happen to a world by a slip of the keyboard.
  *
- * <p>In both modes the AI loop's endpoint opens here, with the settings read once from the plugin's settings file, and
- * closes when the plugin stops ({@link AiLoop}).
+ * <p>In the demo and the checks the AI loop's endpoint opens here, with the settings read once from the plugin's
+ * settings file, and closes when the plugin stops ({@link AiLoop}).
  *
  * @platform.paper per-tick: A scheduler task that runs every tick drives the companions.
  */
@@ -22,6 +23,7 @@ public final class SpikePlugin extends JavaPlugin {
     private static final String MODE_PROPERTY = "hallonia.spike.mode";
     private static final String DEMO = "demo";
     private static final String CHECKS = "checks";
+    private static final String MEASURE = "measure";
     private DemoMode demo;
     /** What starting the AI loop left: the running loop, or none. */
     private AiLoop.Started aiLoop = new AiLoop.Started(Optional.empty());
@@ -34,9 +36,10 @@ public final class SpikePlugin extends JavaPlugin {
         switch (mode) {
             case DEMO -> startDemo();
             case CHECKS -> startChecks();
+            case MEASURE -> TickTimeRun.start(this);
             default -> {
-                getLogger().severe("SPIKE|not started: -D" + MODE_PROPERTY + " must be \"" + DEMO + "\" or \"" + CHECKS
-                        + "\" and was \"" + mode + "\". Nothing in any world was touched.");
+                getLogger().severe("SPIKE|not started: -D" + MODE_PROPERTY + " must be \"" + DEMO + "\", \"" + CHECKS
+                        + "\" or \"" + MEASURE + "\" and was \"" + mode + "\". Nothing in any world was touched.");
                 Bukkit.getPluginManager().disablePlugin(this);
             }
         }

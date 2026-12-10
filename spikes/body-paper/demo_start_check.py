@@ -283,8 +283,8 @@ def demo_command(java, jar):
 
 
 class DemoServer:
-    """The one server process this check started: its output, kept in a file and read for the line that says it is up,
-    and its end. Used in a with statement, after which that process is gone."""
+    """The one server process a script started, this one or tick_time.py: its output, kept in a file and read for the
+    line that says it is up, and its end. Used in a with statement, after which that process is gone."""
 
     def __init__(self, command, folder, output):
         self.lines = []
@@ -325,6 +325,14 @@ class DemoServer:
             return True
         except (OSError, subprocess.TimeoutExpired):
             self._end(limit)
+            return False
+
+    def ended_by_itself(self, limit):
+        """True once the server has ended with nobody telling it to; False if the limit passed first."""
+        try:
+            self._process.wait(limit)
+            return True
+        except subprocess.TimeoutExpired:
             return False
 
     def gone(self):

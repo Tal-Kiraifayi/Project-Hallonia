@@ -45,7 +45,7 @@ final class SpikeRun {
      *     World#setThundering. Done in every run; no check looks at the weather.
      * @platform.neoforge check-weather: The NeoForge runner leaves the weather to the game. Not built.
      */
-    private static void keepTheWeatherClear(World world) {
+    static void keepTheWeatherClear(World world) {
         world.setGameRule(GameRules.ADVANCE_WEATHER, false);
         world.setStorm(false);
         world.setThundering(false);
