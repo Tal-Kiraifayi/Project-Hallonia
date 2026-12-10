@@ -130,7 +130,7 @@ public final class DecisionLines {
     public static LogLine orderReceived(Instant t, String companion, GiveOrderCall call, Outcome outcome,
                                         List<Effect> effects, Long version) {
         Map<String, Object> fields = new LinkedHashMap<>();
-        fields.put("event_id", sent(call.eventId()));
+        fields.put("event_id", sent(call.givenEventId()));
         fields.put("word", sent(call.givenWord()));
         fields.put("kind", sent(call.arguments().get(Order.KIND)));
         fields.put("count", sent(call.arguments().get(Order.COUNT)));
@@ -147,7 +147,7 @@ public final class DecisionLines {
     public static LogLine giveOrderBusy(Instant t, String companion, GiveOrderCall call) {
         Map<String, Object> fields = new LinkedHashMap<>();
         fields.put("tool", Tool.GIVE_ORDER);
-        fields.put("event_id", sent(call.eventId()));
+        fields.put("event_id", sent(call.givenEventId()));
         fields.put("word", sent(call.givenWord()));
         return new LogLine(t, LogLine.Kind.SERVER_BUSY, companion, LogLine.Tier.GAME, fields);
     }
