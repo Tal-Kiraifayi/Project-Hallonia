@@ -465,6 +465,7 @@ class DecisionLogTest {
         Object eventId = loop.queued(KEY).getFirst().id();
         Map<String, Object> answer = waitWhoseHandOffIsNotAnswered(() -> { });
         assertEquals(Map.of("refused", "server_busy"), answer);
+        assertEquals(1, game.handOffs.get(), "the busy answer did not come from the one hand-off");
         Map<String, Object> busy = onlyLineOf("server_busy");
         assertEquals(List.of("wait_for_event", eventId), List.of(busy.get("tool"), busy.get("event_id")));
         assertEquals(eventId, loop.queued(KEY).getFirst().id(), "the event did not stay first in the queue");
