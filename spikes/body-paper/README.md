@@ -241,7 +241,7 @@ What 200 mobs that carry the extra target rule cost the server, near one compani
 
 **Blocks.** Kinds 1, 3, 2 are block A and 4, 5 are block B; they are run A B A B A B with the order inside turned, so each kind has three readings and each difference is taken inside a block. A block begins and ends with a minute of the arena with no mobs, its baselines. If either is over the limit, in tick time or in the rest of the machine's processor load, the block is set aside and run again, three times at most.
 
-**How to run it.** It needs the `server/` folder, the plugin in it, Python, and a machine that does nothing else: no build, no other server, no game, and no going to sleep. Anything else that works the processor makes every tick longer, by more than the rule does.
+**How to run it.** It needs the `server/` folder, the plugin in it, Python, and a machine that does nothing else: no build, no other server, no game, and no going to sleep. Anything else that works the processor makes every tick longer, easily by more than the rule does while targets are held.
 
 ```
 ./gradlew installPlugin --console=plain
