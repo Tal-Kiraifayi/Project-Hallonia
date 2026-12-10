@@ -1342,7 +1342,8 @@ Classes that sit in no diagram of their own, or are used by many:
 
 | Class | Where | What it does |
 |---|---|---|
-| [Plural](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/Plural.java) | core | "1 log", "2 logs" for chat lines (used by `GatherWood`, `HarvestCrops`, `TreeChoice`, `TriageLines`) |
+| [Plural](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/Plural.java) | core | "1 log", "2 logs" for chat lines (used by `GatherWood`, `HarvestCrops`, `TreeChoice`, `TriageLines`, `CompanionOrders`, `DemoMode`) |
+| [FoodWords](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/FoodWords.java) | core | a food's id in words after a count: "golden apple", "golden apples" (used by `HungerCommand`, for its give line) |
 | [Article](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/Article.java) | core | puts "a" or "an" in front of a noun for chat lines (used by `GatherWood`, `TreeChoice`) |
 | [Compass](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/Compass.java) | core | the way from one place to another as one of eight compass words (used by `GatherWood`, `TriageLines`) |
 | [Cell](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/Cell.java) | core | the block a body's feet are in, by whole-block coordinates; the unit the way-finding works in (used by `WayFinder`, `Steps`, `Terrain`, `Destination`, `Route`, `Step`, `LastStanding`, `NearbyCells`, `WayRound`, `StandingPlace`) |

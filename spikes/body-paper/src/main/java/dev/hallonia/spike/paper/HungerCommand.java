@@ -69,7 +69,7 @@ final class HungerCommand implements Subcommand {
 
     /** "Ranger is away until they return.": the answer while they are dead, in place of a reading. */
     static String awayLine(String name) {
-        return name + ": is away until they return.";
+        return name + " is away until they return.";
     }
 
     private static void set(Hunger hunger, List<String> words) {

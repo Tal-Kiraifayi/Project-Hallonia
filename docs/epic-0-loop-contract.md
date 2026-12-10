@@ -130,7 +130,7 @@ Then the word's own outcomes, which are the typed command's. The lines are today
 | Word | Outcome | When | Owner told today |
 |---|---|---|---|
 | `follow`, `hold` | `done` | Always, once the checks pass: the order is set | Nothing, unless an effect below says something |
-| `gather` | `started` | Started at once | "Ranger will gather <N> logs from trees within 16 blocks of you. ..." or "Ranger will harvest <N> ripe plants within 16 blocks of you. ..." |
+| `gather` | `started` | Started at once | "Ranger will gather <N> logs from trees within 16 blocks of you. ..." or "Ranger will harvest <N> ripe plants within 16 blocks of you. ..."; for a count of one, "1 log" and "1 ripe plant" |
 | | `starts_after_unit` | Starts when the unit in hand is done | "Ranger will finish <what> first, then <name>.", then the started line |
 | | `refused_backlog_full` | No room on the backlog for the job in hand and the errand waiting, whichever there are | "Ranger already has 8 jobs waiting, so it will not take on another. ..." |
 | `resume` | `resumed` | The oldest waiting job within 16 blocks of the owner is taken up | "Ranger is back to <doing>." |
