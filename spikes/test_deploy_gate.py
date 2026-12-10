@@ -303,7 +303,7 @@ class DocumentsTest(RuleCase):
     def test_an_issue_form_takes_nothing_else_with_it(self):
         for name in (".github/workflows/checks.yml", ".github/dependabot.yml", ".github/ISSUE_TEMPLATE.yml",
                      ".github/issue_template/bug.yml", "spikes/.github/ISSUE_TEMPLATE/bug.yml",
-                     ".github/ISSUE_TEMPLATES/bug.yml", "a-file-no-rule-knows"):
+                     ".github/ISSUE_TEMPLATES/bug.yml", ".github/ISSUE_TEMPLATE", "a-file-no-rule-knows"):
             with self.subTest(name=name):
                 answer = self.answer_for([".github/ISSUE_TEMPLATE/bug.yml", name])
                 self.assertEqual((answer.deploy, answer.line), (False, ROW_6.format(c=C)))
@@ -336,6 +336,11 @@ class DeclarationTest(RuleCase):
     def test_a_declared_run_that_differs_in_an_issue_form_counts(self):
         answer = self.decide(declared=declaration(), diffs={(R, C): ["docs/a.md", ".github/ISSUE_TEMPLATE/bug.yml"]})
         self.assertEqual((answer.deploy, answer.line), (True, ROW_5_FORMS.format(c=C, r=R, n=2)))
+
+    def test_a_declared_run_that_differs_in_an_issue_form_and_a_workflow_does_not_count(self):
+        answer = self.decide(declared=declaration(), diffs={(R, C): [".github/ISSUE_TEMPLATE/bug.yml",
+                                                                     ".github/workflows/checks.yml"]})
+        self.assertEqual(answer.line, ROW_6.format(c=C))
 
     def test_a_declared_run_that_differs_in_code_does_not_count(self):
         answer = self.decide(declared=declaration(), diffs={(R, C): ["docs/a.md", "ai/loop-tools.json"]})
