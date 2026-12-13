@@ -122,7 +122,10 @@ final class TargetingChecks {
     private static final class HuntGoal implements Check, Listener {
         /** The mobs whose attack is a projectile, launched at their target. */
         private static final Set<Class<? extends Mob>> SHOOTERS = Set.of(Skeleton.class, Pillager.class, Blaze.class, Witch.class);
-        /** The limit for every mob but the vex, and the tick before which a run that has seen an attack is not ended. */
+        /**
+         * The limit for every mob but the vex and the phantom, and the tick before which a run that has seen an
+         * attack is not ended.
+         */
         private static final int LIMIT = 400;
         /**
          * The vex's limit for its first attack. A vex starts a charge only on a roll of 1 in 4, made every other tick
@@ -132,12 +135,19 @@ final class TargetingChecks {
          */
         private static final int VEX_LIMIT = 2000;
         /**
+         * The phantom's limit for its first hit. In 400 scenes like the check's its first hit came by tick 117,
+         * and in 800 scenes the second hit came 224 to 388 ticks after the first. So a first swoop that missed
+         * would be made good by about tick 117 + 388 = 505, inside this limit, and a false failure needs two
+         * misses in a row: about 1.3 in 10^6 runs at the bound the trials allow (none missed in 2,600 swoops, so
+         * under about 1 in 870 each), if misses are independent. A swoop that never closes in was not seen, and
+         * is not shown to be rarer than that.
+         */
+        private static final int PHANTOM_LIMIT = 600;
+        /**
          * How far above the floor the phantom starts: above where an arena's roof would be, so the scene stands only
          * under open sky, and inside the hunt goal's reach (a phantom's follow range is 16, from
-         * {@code Monster.createMonsterAttributes} in {@code DefaultAttributes}). Hallonia's own choice of scene.
-         * The phantom keeps the shared limit of 400: its first hit came by tick 117 in 400 scenes and a second at least
-         * 224 ticks later, so one missed swoop still passes. Two misses in a row are put at about 1.3 in 10^6 runs, if
-         * misses are independent; a swoop that never closes in was not seen in 2,600, and is not shown to be rarer.
+         * {@code Monster.createMonsterAttributes} in {@code DefaultAttributes}). Hallonia's own choice of scene. Its
+         * limit, and what it rests on: {@link #PHANTOM_LIMIT}.
          */
         private static final int PHANTOM_START_UP = 13;
         /** Ticks to keep watching for damage after the first attack, when that runs past tick 400. */
@@ -173,7 +183,10 @@ final class TargetingChecks {
 
         @Override
         public int timeoutTicks() {
-            return type == Vex.class ? VEX_LIMIT : LIMIT;
+            if (type == Vex.class) {
+                return VEX_LIMIT;
+            }
+            return type == Phantom.class ? PHANTOM_LIMIT : LIMIT;
         }
 
         @Override
