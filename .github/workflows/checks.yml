@@ -59,7 +59,7 @@ jobs:
         run: python3 spikes/transport_imports.py spikes/body-paper/src/main/java/dev/hallonia/spike/paper/transport
 
       - name: Paper internals used, by the loop contract's definition (section 10); fails above 0
-        run: python3 spikes/paper_internals.py spikes/body-paper/src/main/java spikes/body-paper/core/src/main/java
+        run: python3 spikes/paper_internals.py spikes/body-paper/src/main/java core/src/main/java
 
       - name: Companion's name, read only from the companion; defined once, in the demo that makes companions
         run: python3 spikes/companion_name_reads.py spikes/body-paper/src/main/java/dev/hallonia/spike/paper
@@ -68,7 +68,7 @@ jobs:
         run: cmp CLAUDE.md AGENTS.md || { echo "CLAUDE.md and AGENTS.md differ; change both in the same commit."; exit 1; }
 
       - name: Platform notes, every tag well formed and every topic on both platforms
-        run: python3 spikes/platform_notes.py spikes/body-paper/src spikes/body-paper/core/src spikes/body-neoforge/src > /dev/null
+        run: python3 spikes/platform_notes.py spikes/body-paper/src core/src spikes/body-neoforge/src > /dev/null
 
   # A separate job, so a NeoForge failure shows as its own check. It builds the mod only:
   # its checks need a server (decision 3). The first run downloads and sets up Minecraft.

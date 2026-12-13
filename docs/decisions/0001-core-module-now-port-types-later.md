@@ -13,6 +13,7 @@ Measured on 2026-12-04: of the 18 files with no platform import, 16 compile with
 ## Decision
 
 1. **Core module, enforced by the build.** The 16 classes moved to a Gradle project of their own, `spikes/body-paper/core`, package `dev.hallonia.spike.core`. It is compiled with no dependency at all, so a game class in it fails the build. Its tests are plain unit tests.
+   Where it is now: since story S0.4.4 the core's folder is `core/` at the repository's top level ([the shared core story](../shared-core-story.md), section 7).
 2. **Three layers, each compiled against the ones before it:** core, then the Paper adapter and demo (`src/main`, against `paper-api` only), then the check harness and the plugin entry point (`src/headless`). Production code cannot reach the checks.
 3. **The port types stay Paper types for now.** `Owner`, `Worker` and `Errand` stay in the adapter layer and keep `Location`, `Mob` and `Mannequin`.
 

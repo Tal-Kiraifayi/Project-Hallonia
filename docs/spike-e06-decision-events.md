@@ -26,7 +26,7 @@ Each event was placed with this rule, applied in order, first match wins:
 
 ## 3. Finding: the first tier 1 table already exists
 
-`core/Triage` ([Triage.java](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/Triage.java)) is a tier 1 decision table in all but name. Verified 2026-12-06:
+`core/Triage` ([Triage.java](../core/src/main/java/dev/hallonia/spike/core/Triage.java)) is a tier 1 decision table in all but name. Verified 2026-12-06:
 
 - **Inputs:** an order word, mapped to an Eisenhower quadrant (follow and hold are Do; gather, craft and smelt are Schedule), and the job in hand (none, tidy, mid-unit).
 - **Hit policy:** first match wins (DMN hit policy *First*).

@@ -137,8 +137,8 @@ class ThisRepositoryTest(unittest.TestCase):
     """The contract, section 10: "On main today the count over the two production sets is 0"."""
 
     def test_the_two_production_source_sets_count_0(self):
-        root = pathlib.Path(__file__).parent / 'body-paper'
-        result = run(root / 'src' / 'main' / 'java', root / 'core' / 'src' / 'main' / 'java')
+        spikes = pathlib.Path(__file__).parent
+        result = run(spikes / 'body-paper' / 'src' / 'main' / 'java', spikes.parent / 'core' / 'src' / 'main' / 'java')
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertEqual(result.stdout, 'Paper internals used: 0\n')
 
