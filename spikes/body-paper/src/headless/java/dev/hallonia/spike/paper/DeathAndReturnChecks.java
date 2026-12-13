@@ -166,23 +166,36 @@ final class DeathAndReturnChecks {
     }
 
     /**
-     * {@code /companion hunger} typed on tick 25, while Ranger is dead and their countdown runs: the answer says they are
-     * away until they return, in place of their food and health. Their food is set to 16 before the kill, below full but
-     * too high for them to eat bread, so the reading asked again once they are back, at their owner's bed, shows them fed
-     * as a respawned player: food 20 of 20, saturation 5.0 ({@link Respawn}).
+     * {@code /companion hunger} typed by a stand-in player on tick 25, while Ranger is dead and their countdown runs: the
+     * line that player is sent says they are away until they return, in place of their food and health. Typed again once
+     * they are back at their owner's bed, the line sent begins with them fed as a respawned player: food 20 of 20,
+     * saturation 5.0 ({@link Respawn}). Both are read from the lines that player was sent (SES-13, lines 4 and 5, by
+     * decision 9). The stand-in joins a demo of the check's own, having slept in a bed beside where they stand, so Ranger
+     * is made by that join, as a player finds them, and comes back there; the kill sets their body's health to 0, on tick
+     * 5 as in the other checks here. Their food is set directly to 16 before the kill: below full, but too high for them
+     * to eat bread, which they eat at 15 or below. The check asserts it still reads 16 on the last tick before the return,
+     * so the 20 after it is the return's feeding, not a meal.
      */
-    private static final class HungerWhileDead extends KilledBesideItsOwner {
+    private static final class HungerWhileDead extends DemoChecks.DemoWithStandInPlayer {
         private static final int ASKED_AT = 25;
         private static final int FOOD_BEFORE = 16;
+        /**
+         * Ticks allowed past the countdown's end. Nothing here holds the return (no monster near the bed, its ground clear),
+         * so it comes on that tick; one second more is room for the tick it is seen on, not for a return held.
+         */
+        private static final int RETURN_MARGIN = 20;
+        private static final String AWAY = "Ranger is away until they return.";
         private static final String FED = "Ranger: food 20 of 20, saturation 5.0, ";
-        private String answer;
+        private List<String> sentWhileDead = List.of();
         private boolean deadWhenAsked;
-        private String afterReturn;
+        private int foodOnTheLastDeadTick = -1;
 
         @Override
         public void start(Arena arena) {
-            super.start(arena);
-            companion.hunger().set(FOOD_BEFORE, 0.0F);
+            join(arena);
+            if (companion != null && companion.body() != null) {
+                companion.hunger().set(FOOD_BEFORE, 0.0F);
+            }
         }
 
         @Override
@@ -192,34 +205,62 @@ final class DeathAndReturnChecks {
 
         @Override
         public String claim() {
-            return "Asked with /companion hunger while dead in their countdown, the demo companion answers"
-                    + " \"Ranger is away until they return.\", and asked again once they are back, reads food 20 of 20";
+            return "/companion hunger typed by a player while the demo companion is dead in their countdown sends that player"
+                    + " \"" + AWAY + "\" and nothing else; their food still reads 16 on the last tick before the return; typed"
+                    + " again once they are back, it sends one line, beginning \"" + FED + "\"";
         }
 
         @Override
         public int timeoutTicks() {
-            return 200;
+            return COUNTDOWN_ENDS_AT + RETURN_MARGIN;
         }
 
         @Override
-        Outcome afterKill(Arena arena, int tick) {
-            if (tick == ASKED_AT) {
-                deadWhenAsked = body().isDead();
-                answer = new HungerCommand().answer(companion, List.of());
+        public Outcome tick(Arena arena, int tick) {
+            if (companion == null || companion.body() == null) {
+                demo.removeAll();
+                return Outcome.fail("the join gave no companion with a body");
             }
-            if (tick <= ASKED_AT || companion.presence() != Presence.HERE) {
+            demo.tick();
+            if (tick == KILLED_AT) {
+                companion.body().setHealth(0.0);
+            }
+            Presence presence = companion.presence();
+            if (presence == Presence.DEAD) {
+                foodOnTheLastDeadTick = companion.hunger().foodLevel();
+            }
+            if (tick == ASKED_AT) {
+                deadWhenAsked = presence == Presence.DEAD;
+                sentWhileDead = typedHunger();
+            }
+            if (tick <= ASKED_AT || presence != Presence.HERE) {
                 return null;
             }
-            afterReturn = new HungerCommand().answer(companion, List.of());
-            return verdict(deadWhenAsked && "Ranger is away until they return.".equals(answer) && afterReturn.startsWith(FED),
-                    Checks.fmt("dead when asked: %b; answered: %s; back by tick %d, answered: %s; log: %s", deadWhenAsked, answer,
-                            tick, afterReturn, log()));
+            List<String> sentOnceBack = typedHunger();
+            demo.removeAll();
+            expect(deadWhenAsked, "not dead when asked on tick " + ASKED_AT);
+            expect(sentWhileDead.equals(List.of(AWAY)), "while dead the stand-in was sent " + sentWhileDead);
+            expect(foodOnTheLastDeadTick == FOOD_BEFORE, "food on the last tick before the return: " + foodOnTheLastDeadTick);
+            expect(sentOnceBack.size() == 1 && sentOnceBack.getFirst().startsWith(FED), "once back the stand-in was sent "
+                    + sentOnceBack);
+            String detail = Checks.fmt("dead when asked: %b; typed hunger on tick %d, the stand-in was sent: %s; food on the last"
+                    + " tick before the return: %d; back by tick %d, typed hunger, the stand-in was sent: %s", deadWhenAsked, ASKED_AT,
+                    sentWhileDead, foodOnTheLastDeadTick, tick, sentOnceBack);
+            return wrong.isEmpty() ? Outcome.pass(detail) : Outcome.fail("wrong: " + String.join("; ", wrong) + " / " + detail);
+        }
+
+        /** {@code /companion hunger}, through the command a player types; the lines that player was sent for it. */
+        private List<String> typedHunger() {
+            int from = player.heard().size();
+            demo.command().onCommand(player.asPlayer(), null, "companion", new String[] {"hunger"});
+            return List.copyOf(player.heard().subList(from, player.heard().size()));
         }
 
         @Override
         public Outcome onTimeout(Arena arena) {
-            return Outcome.fail(Checks.fmt("not back after %d ticks; answered while dead: %s; log: %s", timeoutTicks(), answer,
-                    log()));
+            demo.removeAll();
+            return Outcome.fail(Checks.fmt("not back by tick %d; while dead the stand-in was sent: %s; wrong so far: %s",
+                    timeoutTicks(), sentWhileDead, wrong));
         }
     }
     /**

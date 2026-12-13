@@ -19,6 +19,7 @@ import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Zombie;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 
@@ -1258,9 +1259,20 @@ final class HungerChecks {
         }
     }
 
-    /** The /companion hunger command, without a player: what each form does and answers. */
+    /**
+     * The /companion hunger command: what each form does and answers, read through its answer without a player, and its give
+     * typed by a stand-in player through the command's own entry, read from the lines that player was sent (SES-13, line 3,
+     * by decision 9). The stand-in joins a demo of the check's own beside the first scene, so the companion it types to is
+     * made by that demo's join, as a player finds them; the golden apples are conjured by the command, as a player's are.
+     */
     private static final class Command extends Scenario {
+        /** The stand-in stands this far to the side of the first scene's owner, so the two scenes keep apart. */
+        private static final int TYPED_DZ = 4;
+        private static final String GAVE_2 = "Ranger has 2 more golden apples in their pack.";
+        private static final String GAVE_1 = "Ranger has 1 more golden apple in their pack.";
         private final HungerCommand command = new HungerCommand();
+        private DemoMode demo;
+        private AiOrderChecks.TypedScene typed;
 
         @Override
         public String id() {
@@ -1270,7 +1282,8 @@ final class HungerChecks {
         @Override
         public String claim() {
             return "The hunger command reads the demo companion's hunger, sets its food level and saturation, puts food in its pack, "
-                    + "and answers with its forms when it is given something else";
+                    + "and answers with its forms when it is given something else; typed by a player, give golden_apple 2 and then "
+                    + "give golden_apple 1 send them \"" + GAVE_2 + "\" and then \"" + GAVE_1 + "\", and nothing else";
         }
 
         @Override
@@ -1282,6 +1295,13 @@ final class HungerChecks {
         public void start(Arena arena) {
             startCompanion(arena, OWNER_DX, 0);
             packNoFood();
+            demo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), CheckRecordFolders.fresh());
+            typed = AiOrderChecks.TypedScene.joined(arena, demo, StandInPlayer.NAME, TYPED_DZ);
+        }
+
+        @Override
+        void beforeCompanionTick(int tick) {
+            demo.tick();
         }
 
         @Override
@@ -1294,19 +1314,35 @@ final class HungerChecks {
             boolean wasSet = hunger().foodLevel() == 6 && hunger().saturation() == 2.5F;
             String foodOnly = command.answer(companion, List.of("17"));
             boolean saturationCleared = hunger().foodLevel() == 17 && hunger().saturation() == 0.0F;
-            String gave = command.answer(companion, List.of("give", "golden_apple", "2"));
-            String gaveOne = command.answer(companion, List.of("give", "golden_apple", "1"));
             String notFood = command.answer(companion, List.of("give", "stone"));
             String tooMuch = command.answer(companion, List.of("21"));
-            String detail = Checks.fmt("read: %s | set 6 2.5: %s | set 17: %s | give golden_apple 2: %s | give golden_apple 1: %s (in the pack: %d)"
-                    + " | give stone: %s | set 21: %s", read, set, foodOnly, gave, gaveOne, packed(Material.GOLDEN_APPLE), notFood, tooMuch);
+            int applesBefore = applesIn(typed.companion());
+            int heard = typed.player.heard().size();
+            typed.type("hunger", "give", "golden_apple", "2");
+            typed.type("hunger", "give", "golden_apple", "1");
+            List<String> sent = typed.heardSince(heard);
+            int applesGiven = applesIn(typed.companion()) - applesBefore;
+            demo.removeAll();
+            String detail = Checks.fmt("read: %s | set 6 2.5: %s | set 17: %s | give stone: %s | set 21: %s | typed give golden_apple 2,"
+                    + " then give golden_apple 1, the stand-in was sent: %s (golden apples put in the pack: %d)", read, set, foodOnly,
+                    notFood, tooMuch, sent, applesGiven);
             return verdict(read.startsWith("Ranger: food 20 of 20, saturation 5.0, exhaustion 0.00 of 4; health 20.0 of 20.0, not healing or starving")
                     && wasSet && set.contains("food 6 of 20, saturation 2.5") && set.contains("too hungry to sprint")
-                    && saturationCleared && packed(Material.GOLDEN_APPLE) == 3 && gave.equals("Ranger has 2 more golden apples in their pack.")
-                    && gaveOne.equals("Ranger has 1 more golden apple in their pack.")
+                    && saturationCleared
                     && notFood.startsWith("That is not a food item") && notFood.contains("/companion hunger")
                     && tooMuch.startsWith("Food is 0 to 20") && tooMuch.contains("/companion hunger")
-                    && hunger().foodLevel() == 17, detail);
+                    && hunger().foodLevel() == 17
+                    && sent.equals(List.of(GAVE_2, GAVE_1)) && applesGiven == 3, detail);
+        }
+
+        private static int applesIn(DemoCompanion other) {
+            return other.pack().getInventory().all(Material.GOLDEN_APPLE).values().stream().mapToInt(ItemStack::getAmount).sum();
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            demo.removeAll();
+            return Outcome.fail("timed out");
         }
     }
 

@@ -53,6 +53,13 @@ final class GameAsksChecks {
     /** {@code /companion gather crops 1}: the started line (contract, section 3), for one plant. */
     private static final String WILL_HARVEST_1 = "Ranger will harvest 1 ripe plant within 16 blocks of you. They plant each"
             + " one again. /companion follow brings them back to you and sets the job aside until /companion resume.";
+    /** {@code /companion gather wood 1}: the started line (contract, section 3), for one log. */
+    private static final String WILL_GATHER_1 = "Ranger will gather 1 log from trees within 16 blocks of you. They take only a"
+            + " tree they can take whole, and replant it. /companion follow brings them back to you and sets the job aside"
+            + " until /companion resume.";
+    /** No tree in range: the wood errand's stop line, as the gathering checks read it. */
+    private static final String NO_TREE = "Ranger has stopped gathering wood: there is no tree they can cut within 16 blocks"
+            + " of you. They picked up 0 logs.";
     /** {@code /companion gather crops 2}: the started line (contract, section 3). */
     private static final String WILL_HARVEST_2 = "Ranger will harvest 2 ripe plants within 16 blocks of you. They plant each"
             + " one again. /companion follow brings them back to you and sets the job aside until /companion resume.";
@@ -246,7 +253,8 @@ final class GameAsksChecks {
         @Override
         public String claim() {
             return "A gather that stops early, no ripe crop within 16 blocks, gives the waiting AI goal_finished with "
-                    + "nothing_in_reach and the stop line's reason and tally";
+                    + "nothing_in_reach and the stop line's reason and tally; typed for one plant, the owner is sent its started "
+                    + "line, \"Ranger will harvest 1 ripe plant within 16 blocks of you. ...\", and the stop line";
         }
 
         @Override
@@ -271,6 +279,10 @@ final class GameAsksChecks {
 
     // ---- criterion 4: no AI attached ----
 
+    /**
+     * No ripe crop and no tree within 16 blocks, for the arena's reasons in {@link GoalFinishedForAnEarlyStop}: each gather
+     * typed here stops at once with nothing in reach.
+     */
     private static final class NoAiAttachedNothingRaised extends GameAsksCheck {
         @Override
         public String id() {
@@ -280,7 +292,9 @@ final class GameAsksChecks {
         @Override
         public String claim() {
             return "With no AI ever attached, a gather that ends with nothing waiting queues nothing and tells the owner nothing "
-                    + "beyond its started and stop lines, and the first wait call gets nothing yet";
+                    + "beyond its started and stop lines, and the first wait call gets nothing yet; a typed gather wood 1 after it, "
+                    + "with no tree in reach, the same, the started line sent to the owner being \"Ranger will gather 1 log from "
+                    + "trees within 16 blocks of you. ...\"";
         }
 
         @Override
@@ -294,13 +308,19 @@ final class GameAsksChecks {
             int heard = heardCount(owner);
             onMain(() -> owner.type("gather", "crops", "2"));
             untilTheErrandHasEnded(onMain(owner::companion));
+            // Wood for one log, with no tree in reach: the started line a player is sent for a count of one (SES-13, line 1).
+            onMain(() -> owner.type("gather", "wood", "1"));
+            untilTheErrandHasEnded(onMain(owner::companion));
             expectEqual(List.of(), queuedKinds(owner.key()), "events queued");
-            expectEqual(List.of(WILL_HARVEST_2, NO_CROP), heardSince(owner, heard), "lines the owner heard");
+            List<String> lines = heardSince(owner, heard);
+            expectEqual(List.of(WILL_HARVEST_2, NO_CROP, WILL_GATHER_1, NO_TREE), lines, "lines the owner heard");
             Map<String, Object> first = call("wait_for_event", Map.of());
             expectEqual(NOTHING_YET, first, "the first wait call");
-            expectEqual(List.of(WILL_HARVEST_2, NO_CROP), heardSince(owner, heard), "lines the owner heard after the wait");
+            expectEqual(List.of(WILL_HARVEST_2, NO_CROP, WILL_GATHER_1, NO_TREE), heardSince(owner, heard),
+                    "lines the owner heard after the wait");
             expectEqual(Stance.Order.FOLLOW, onMain(() -> owner.companion().order()), "order");
-            seen.add("nothing queued; the owner heard the started and stop lines only; the first wait answered " + first);
+            seen.add("nothing queued; the owner heard the started and stop lines only, " + lines + "; the first wait answered "
+                    + first);
         }
     }
 
