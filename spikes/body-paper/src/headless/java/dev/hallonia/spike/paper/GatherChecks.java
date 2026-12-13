@@ -379,11 +379,6 @@ final class GatherChecks {
             return foot.getWorld().getNearbyEntitiesByType(Item.class, foot.getLocation(), 6.0).size();
         }
 
-        static boolean onlyOakLogsLieNear(Block foot) {
-            return foot.getWorld().getNearbyEntitiesByType(Item.class, foot.getLocation(), 6.0).stream()
-                    .allMatch(item -> item.getItemStack().getType() == Material.OAK_LOG);
-        }
-
         static int oakLogsLyingNear(Block foot) {
             return foot.getWorld().getNearbyEntitiesByType(Item.class, foot.getLocation(), 6.0).stream()
                     .map(Item::getItemStack)
@@ -698,18 +693,14 @@ final class GatherChecks {
     }
 
     /**
-     * With room for one more log it takes one, picks it up, and stops. In about one run in eight it gives a log's drop up
-     * as one it cannot get to (HAL-DEF-10): it says so, cuts one more, and reports what it left. So the verdict takes the
-     * number of logs lost from its own stop line, and all else must agree with that number: the logs still standing, the
-     * oak logs lying, counted by amount as the game merges drops lying close together ({@code ItemEntity}), and whether
-     * it said it gave one up. At least one log must still stand, so at most {@link #MOST_LOST} may be lost: a companion
-     * that gives up drops it could reach must not cut the whole tree and pass.
+     * With room for one more log it takes one, picks it up, and stops, the rest of the tree unbroken and nothing left
+     * lying. Where the log's drop lands is the game's chance; one that lands behind the trunk, which it cannot walk
+     * through, it walks round to (known issue HAL-DEF-10; {@link FetchesADropBesideTheTrunk} puts the drop there). So
+     * nothing of any kind may lie by the tree, and no oak log anywhere in the arena.
      */
     private static final class StopsWhenPackFull extends GatherCheck {
         private static final int LOGS = 4;
         private static final int ALMOST_A_STACK = 63;
-        /** With these lost and the one that fits cut, one log still stands: "the rest of the tree unbroken". */
-        private static final int MOST_LOST = LOGS - 2;
         private Block foot;
 
         @Override
@@ -721,7 +712,7 @@ final class GatherChecks {
         public String claim() {
             return "With room in its pack for exactly one more log, the demo companion fills that room and no more, stops "
                     + "with the rest of the tree unbroken and tells its owner its pack is full, and then the owner's long line"
-                    + " with its name in front; a log it could not get to is reported as left lying";
+                    + " with its name in front, leaving nothing lying";
         }
 
         @Override
@@ -743,19 +734,14 @@ final class GatherChecks {
         @Override
         Outcome judge(Arena arena) {
             int standing = logsStanding(foot, LOGS);
-            int lost = leftLyingAsToldAtTheStop();
-            boolean saidItGaveOneUp = said.stream()
-                    .anyMatch(line -> line.startsWith("left ") && line.endsWith(" oak_log it could not get to"));
-            String detail = Checks.fmt("%d of 4 logs still there; %d logs in the pack (63 before); lost by its stop line: %d (at"
-                            + " most %d); oak logs lying by the tree: %d, in the arena: %d; said it gave one up: %b; owner told:"
-                            + " %s; log: %s",
-                    standing, inPack(Material.OAK_LOG), lost, MOST_LOST, oakLogsLyingNear(foot),
-                    lyingInArena(arena, Material.OAK_LOG), saidItGaveOneUp, owner.told(), log());
-            // One log cut for each lost, and the one that fits.
-            return verdict(lost <= MOST_LOST && inPack(Material.OAK_LOG) == ALMOST_A_STACK + 1 && standing == LOGS - 1 - lost
-                    && onlyOakLogsLieNear(foot) && oakLogsLyingNear(foot) == lost
-                    && lyingInArena(arena, Material.OAK_LOG) == lost && saidItGaveOneUp == lost > 0
-                    && stoppedFor(GatherWood.Stop.PACK_FULL, 1, lost, List.of(), List.of(HEARD_LONG)), detail);
+            String detail = Checks.fmt("%d of 4 logs still there; %d logs in the pack (63 before); left lying by its stop line:"
+                            + " %d; items lying by the tree: %d, oak logs in the arena: %d; said it left one: %d time(s); owner"
+                            + " told: %s; log: %s",
+                    standing, inPack(Material.OAK_LOG), leftLyingAsToldAtTheStop(), itemsLyingNear(foot),
+                    lyingInArena(arena, Material.OAK_LOG), timesSaid("left "), owner.told(), log());
+            return verdict(inPack(Material.OAK_LOG) == ALMOST_A_STACK + 1 && standing == LOGS - 1 && itemsLyingNear(foot) == 0
+                    && lyingInArena(arena, Material.OAK_LOG) == 0 && timesSaid("left ") == 0
+                    && stoppedFor(GatherWood.Stop.PACK_FULL, 1, 0, List.of(), List.of(HEARD_LONG)), detail);
         }
     }
 

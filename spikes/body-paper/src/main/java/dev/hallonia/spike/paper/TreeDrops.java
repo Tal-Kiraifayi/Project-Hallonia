@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.Cell;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
@@ -7,19 +8,33 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.bukkit.Location;
+import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Item;
 import org.bukkit.inventory.ItemStack;
 
 /**
  * Fetching what fell at a tree: the logs before anything else, then the nearest. The companion walks over a
- * drop to pick it up. A drop that came to rest on a leaf is brought down the way a leaf in its path is: it
- * breaks the leaf under it. It keeps at one drop until it has it or gives it up: a drop it has made no headway
- * towards for 4 seconds is left, that one drop only. It waits for what is still falling, up to 2 seconds at a
- * time; a drop still in the air above walking height after that is left as one it could not get to.
+ * drop to pick it up: straight at it, or, when something solid closes the straight way to it, round
+ * ({@link StraightWay}, {@link FollowSteering#walkRoundTo}). A drop that came to rest on a leaf is brought down the
+ * way a leaf in its path is: it breaks the leaf under it. It keeps at one drop until it has it or gives it up: a drop
+ * it has not got after 4 seconds on it is left, that one drop only. It waits for what is still falling, up to 2
+ * seconds at a time; a drop still in the air above walking height after that is left as one it could not get to.
  */
 final class TreeDrops {
     private static final double PICKUP_DISTANCE = 0.5;
+    /**
+     * Where a walk round to a drop stops: 1.225 blocks from it, across. The pickup takes an item whose box meets the
+     * body's box widened by 1.0 each way across ({@link Pickup}, from {@code Player.aiStep}, the game's 26.1.2 source),
+     * so a drop is taken from any side while its middle is less than 0.3 (half the body's width of 0.6,
+     * {@code Avatar}) + 1.0 (the reach) + 0.125 (half the item's width of 0.25, {@code EntityType.ITEM}) = 1.425 from
+     * the body's middle. Less Hallonia's own margin of 0.2, for the body still moving on the tick it stops and a drop
+     * still settling: 1.425 - 0.2 = 1.225. The margin is as much as the way round allows, in tenths: it looks for a
+     * cell whose middle is within this less 0.5 of the drop ({@link WayRound}), 0.725, which must not be less than
+     * the 0.707 from any point of a column to its middle, so that a drop lying where a body can stand always has a
+     * cell to walk to; 1.425 - 0.5 - 0.707 = 0.218 at most.
+     */
+    private static final double ROUND_STOP_DISTANCE = 1.225;
     /** How far from the trunk it looks. Kept as it was; the crop errand looks 2.5 blocks from its plot. */
     private static final double COLLECT_RADIUS = 4.0;
     /** For each drop on its own, not for all that fell together as in {@link HarvestCrops}. */
@@ -33,6 +48,8 @@ final class TreeDrops {
     private final TreeHands hands;
     private final ThroughLeaves walk;
     private UUID collecting;
+    /** True from the tick the straight way to the drop it is collecting is seen closed by something solid. */
+    private boolean goingRound;
     private int dropTicks;
     private int waitedForDrops;
 
@@ -149,6 +166,7 @@ final class TreeDrops {
         if (!drop.getUniqueId().equals(collecting)) {
             collecting = drop.getUniqueId();
             dropTicks = 0;
+            goingRound = false;
         }
         Block perch = perchOf(drop);
         if (dropTicks > COLLECT_BUDGET || (perch != null && !hands.canBreak(worker, perch))) {
@@ -156,9 +174,49 @@ final class TreeDrops {
         } else if (perch != null) {
             hands.start(worker, perch, false);
         } else {
-            walk.towards(worker, drop.getLocation(), PICKUP_DISTANCE);
+            walkTo(worker, drop);
         }
         return true;
+    }
+
+    /**
+     * Straight at the drop, as before, while its straight way is open or closed only by grown leaves, which are broken
+     * on the way ({@link ThroughLeaves}). From the tick that something solid is seen to close it, round, until the drop
+     * is picked up or given up: the way round starts afresh then, not from an earlier walk.
+     */
+    private void walkTo(Worker worker, Item drop) {
+        if (!goingRound && isClosedBySomethingSolid(worker, drop.getLocation())) {
+            goingRound = true;
+            worker.steering().forgetTheWayRound();
+        }
+        if (goingRound) {
+            worker.steering().walkRoundTo(drop.getLocation(), ROUND_STOP_DISTANCE);
+        } else {
+            walk.towards(worker, drop.getLocation(), PICKUP_DISTANCE);
+        }
+    }
+
+    /**
+     * The straight way from where the body stands to the drop, judged by {@link StraightWay}; not judged, so open, while
+     * the body is where it cannot stand, half way up a jump.
+     */
+    private static boolean isClosedBySomethingSolid(Worker worker, Location drop) {
+        Location at = worker.body().getLocation();
+        BlockTerrain terrain = new BlockTerrain(at.getWorld());
+        Cell start = new Cell(at.getBlockX(), at.getBlockY(), at.getBlockZ());
+        return terrain.standingHeight(start).isPresent() && StraightWay.isClosedBySomethingSolid(terrain, start,
+                at.getX(), at.getZ(), drop.getX(), drop.getZ(), cell -> isSolidButForLeaves(terrain, at.getWorld(), cell));
+    }
+
+    /** True if something the body collides with, not a grown leaf, is in this cell or the one above it. */
+    private static boolean isSolidButForLeaves(BlockTerrain terrain, World world, Cell cell) {
+        for (int up = 0; up <= 1; up++) {
+            int y = cell.y() + up;
+            if (terrain.isInTheWay(cell.x(), y, cell.z()) && !Tree.isGrownLeaf(world.getBlockAt(cell.x(), y, cell.z()))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** With nothing left at walking height: a drop resting on a leaf higher up comes down, or it waits for what falls. */
