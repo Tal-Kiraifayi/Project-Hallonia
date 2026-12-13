@@ -78,7 +78,7 @@ The design of F0.4's core story has to fix each of these, so nobody chooses them
 | 10 | The ignore entries for the new module's build output | The plugin's version stamp reads untracked files as "dirty" |
 | 11 | The story itself: its acceptance criteria and the requirement it traces to (G-02) | The project builds only what has a story |
 
-That design is written when F0.4 is taken up, and reviewed before it reaches the owner.
+That design is written when F0.4 is taken up, and reviewed before it reaches the owner. It is [the shared core story](shared-core-story.md) (Proposed, 2026-12-12).
 
 ## 5. The owner's rulings
 
