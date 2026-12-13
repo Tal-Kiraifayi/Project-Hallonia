@@ -6,6 +6,7 @@ Throwaway code. It answers one question: can a vanilla mannequin do what a Hallo
 - **Run again on 2026-12-08** at `5d8cbce`, one full run, AS EXPECTED: "35 checks: 32 passed, 3 failed; 2 known gaps, 2 accepted either way". `vex_hunt_goal` failed and `blaze_hunt_goal` passed, both accepted either way.
 - **Thirty runs on 2026-12-08** at `3a531ba`, after the hunt checks were taken off chance (see [Mob targeting](#mob-targeting)): every one AS EXPECTED, "35 checks: 33 passed, 2 failed; 2 known gaps, 0 accepted either way". Every check gave the same result in all 30. The vex's first charge came between tick 1 and tick 280. In 4 runs (7, 11, 16 and 18) the blaze passed on its launch with no fireball landing by tick 400.
 - **Thirty more runs on 2026-12-08** at `cc906e2`, after each hunt scene was given to its check and every join from the first check tick was passed on: every one AS EXPECTED, "35 checks: 33 passed, 2 failed; 2 known gaps, 0 accepted either way". Every check gave the same result in all 30. The vex's first charge came between tick 1 and tick 238; in run 19 it charged at tick 14 and no blow landed by tick 400. In 2 runs (2 and 22) the blaze passed on its launch with no fireball landing.
+- **Five runs on 2026-12-12** at `f8ac186`, after `piglin_brute_angry_at_memory` came (it failed first on a broken copy, with no anger memory set): every one AS EXPECTED, "36 checks: 34 passed, 2 failed; 2 known gaps, 0 accepted either way". Every check gave the same result in all five. These are the NeoForge verdicts in the special-mob [results](../../docs/epic-0-server-cost-and-mobs-results.md).
 - **First run on 26.1.2** (NeoForge 26.1.2.126, 2026-12-02), because that build was already in the local Gradle cache. The move to 26.3 changed no result: the same 33 of 35 checks pass, and every number in the details of the walking, jumping, knockback, damage and armour checks is the same. What the code needed for 26.3 is listed under [Moving to 26.3](#moving-to-263).
 - **Not covered:** anything a person has to see (leg animation, arm swing, skin, inventory screen). The "velocity" checks emulate Paper's only public movement route on NeoForge; the [Paper spike](../body-paper/README.md) repeats them through the real Paper API.
 
@@ -16,7 +17,7 @@ Throwaway code. It answers one question: can a vanilla mannequin do what a Hallo
 3. Create `build/moddev/minecraft_assets.properties` with two lines, `assets_root=<path to .minecraft/assets>` and `asset_index=34`, the asset index Minecraft 26.3 names (`assetIndex.id` in the game's version file, `versions/26.3/26.3.json`). A server never reads it, but the run task wants the file. The task that normally writes it needs Java 21.
 4. Run `./gradlew headlessChecks -x downloadAssets`.
 
-That starts the server, which runs the checks, and then judges the run. It ends with `AS EXPECTED` and exit status 0 only if the results match [expected-results.tsv](expected-results.tsv): every check passes except the known gaps listed there, the known gaps still fail, and 35 checks ran. `./gradlew runServer -x downloadAssets` runs the server without the verdict.
+That starts the server, which runs the checks, and then judges the run. It ends with `AS EXPECTED` and exit status 0 only if the results match [expected-results.tsv](expected-results.tsv): every check passes except the known gaps listed there, the known gaps still fail, and 36 checks ran. `./gradlew runServer -x downloadAssets` runs the server without the verdict.
 
 The server binds to `127.0.0.1:25599`, runs every check at once in its own roofed arena, writes `run/spike-results.tsv`, logs `SPIKE|...` lines and stops itself. One run takes about 30 seconds.
 
@@ -46,7 +47,7 @@ A check has the same id in both spikes where it proves the same claim by the sam
 
 | This spike | Paper spike | Same claim? |
 |---|---|---|
-| `baseline_zombie_ignores`, the 14 `*_hunt_goal` checks, `zombie_set_target_only`, `enderman_set_target_only`, `piglin_angry_at_memory`, `step_up_slab`, `jump_full_block`, `damage_and_retaliation`, `attack_damage_attribute`, `armour_reduces_damage` | The same ids | Yes: 23 ids |
+| `baseline_zombie_ignores`, the 14 `*_hunt_goal` checks, `zombie_set_target_only`, `enderman_set_target_only`, `piglin_angry_at_memory`, `piglin_brute_angry_at_memory`, `step_up_slab`, `jump_full_block`, `damage_and_retaliation`, `attack_damage_attribute`, `armour_reduces_damage` | The same ids | Yes: 24 ids |
 | `walk_by_velocity` | `walk_stone` | The same route (velocity), the same 16.64 blocks. The names differ because this spike compares two routes and Paper walks three surfaces. |
 | `walk_by_input` | none | The input route is not in Paper's public API |
 | `walk_parity_ice`, `walk_parity_water` | `walk_ice`, `walk_water` | Here: the two routes cover the same distance. There: the distance by velocity (the same 14.68 and 7.35). |
@@ -56,11 +57,11 @@ A check has the same id in both spikes where it proves the same claim by the sam
 | `vanilla_brain_on_mannequin` | none | Needs game classes |
 | `swing_and_sleep_pose` | `swing_pose_and_screens` | Partly: the Paper check also opens the pack and trade screens |
 
-The V2 behaviours (hunger, crafting and smelting, gathering) and the demo companion are on Paper only: 78 further checks there have no counterpart here yet.
+The V2 behaviours (hunger, crafting and smelting, gathering) and the demo companion are on Paper only: 78 further checks there have no counterpart here yet, and nor has the Paper spike's `phantom_hunt_goal`, which needs a scene open to the sky that this spike does not have.
 
 ## Results
 
-35 checks. 33 passed in every one of the thirty runs of 2026-12-08. The other two are mob types that cannot be made to attack.
+36 checks. 34 passed in every one of the five runs of 2026-12-12; the 33 of them that were there then passed in every one of the thirty runs of 2026-12-08. The other two are mob types that cannot be made to attack. The eight special mobs of story S0.5.5, per platform: [results](../../docs/epic-0-server-cost-and-mobs-results.md).
 
 ### Mob targeting
 
@@ -93,6 +94,7 @@ Hunting mobs were given vanilla's own `NearestAttackableTargetGoal` for the mann
 | `zombie_set_target_only` | PASS | Setting the target once, with no added goal, is enough. Target still set at first damage, tick 53. |
 | `enderman_set_target_only` | PASS | Same, first damage at tick 31 |
 | `piglin_angry_at_memory` | PASS | Anger memory naming the mannequin, first damage at tick 19 |
+| `piglin_brute_angry_at_memory` | PASS | The piglin's route, first damage at tick 19 (run 5 of 2026-12-12) |
 | `hoglin_attack_target_memory` | PASS | Attack-target memory set, first damage at tick 22 |
 | `warden_attack_target` | PASS | Anger raised and target set with the warden's own public methods, first damage at tick 18 |
 | `breeze_attack_target_memory` | FAIL | The memory is erased at once |
@@ -125,7 +127,7 @@ Hunting mobs were given vanilla's own `NearestAttackableTargetGoal` for the mann
 
 1. **The mannequin body works for movement.** The game's own physics move it at player speed, and the Paper-style velocity route matches the NeoForge input route to two decimal places on stone, ice and in water, including knockback. The velocity route has to copy vanilla's acceleration rule: 0.02 in water or in the air, otherwise speed times 0.216 divided by the cube of the block's friction.
 2. **Mobs can be made to hunt it.** One extra vanilla target goal was enough for 12 goal-based mob types. Setting a target once also works, which is the route Paper's public API offers.
-3. **Two mob types cannot be made to attack it without changing game classes.** The breeze only accepts a player or an iron golem (`Breeze.canAttack`). The creaking only accepts a player (`CreakingAi.isAttackTargetStillReachable`). Not tested: phantom (needs open sky), slime and magma cube, ghast, ender dragon.
+3. **Two mob types cannot be made to attack it without changing game classes.** The breeze only accepts a player or an iron golem (`Breeze.canAttack`). The creaking only accepts a player (`CreakingAi.isAttackTargetStillReachable`). Not tested here: phantom (needs open sky; the [Paper spike](../body-paper/README.md#mob-targeting) has a check), slime and magma cube, ghast, ender dragon.
 4. **Mobs keep their own rules.** A drowned only attacks a target on land at night; in daylight the target must be in water. That is the same rule a player gets.
 5. **A warden needs anger as well as a target.** `increaseAngerAt` then `setAttackTarget`, both public.
 6. **The vanilla attack call is useless on a mannequin; a damage source works.** Weapon damage needs the attack-damage attribute added. Neither that attribute nor follow range is marked syncable, so neither is sent to clients.

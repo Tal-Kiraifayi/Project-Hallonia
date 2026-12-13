@@ -31,6 +31,13 @@ final class Arena {
      * ({@code gather_game_grown_tree}).
      */
     private static final int CLEAR_TO_DY = 16;
+    /**
+     * How far up an arena open to the sky is cleared. A phantom with a target circles round a point 20 to 39 blocks
+     * above it (26.3 source: {@code Phantom.PhantomAttackStrategyGoal#setAnchorAboveTarget},
+     * {@code above(20 + random.nextInt(20))}), and its circle goes up to 1 block higher still
+     * ({@code PhantomCircleAroundAnchorGoal}: {@code -4 + height}, height up to 5). 48 clears all of that.
+     */
+    private static final int OPEN_SKY_DY = 48;
 
     final World world;
     private final int centerX;
@@ -60,6 +67,20 @@ final class Arena {
                 }
                 block(dx, ROOF_DY, dz, Material.STONE);
                 for (int dy = ROOF_DY + 1; dy <= CLEAR_TO_DY; dy++) {
+                    block(dx, dy, dz, Material.AIR);
+                }
+            }
+        }
+    }
+
+    /**
+     * Takes the roof away and clears the air above the floor up to {@link #OPEN_SKY_DY}, so the arena is under open
+     * sky. Only this arena's own columns change; nothing else in the world does.
+     */
+    void openToTheSky() {
+        for (int dx = -HALF_LENGTH; dx <= HALF_LENGTH; dx++) {
+            for (int dz = -HALF_WIDTH; dz <= HALF_WIDTH; dz++) {
+                for (int dy = ROOF_DY; dy <= OPEN_SKY_DY; dy++) {
                     block(dx, dy, dz, Material.AIR);
                 }
             }
