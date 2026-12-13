@@ -18,6 +18,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent))
 import check_results  # noqa: E402  (the path lines above have to come first)
+import check_server  # noqa: E402
 import demo_start_check as start_check  # noqa: E402
 
 BROKEN, ORDINARY = start_check.CASES
@@ -181,6 +182,8 @@ class ServerFolderCase(unittest.TestCase):
         (self.server / start_check.PLUGIN_FOLDER).mkdir(parents=True)
         (self.server / start_check.SETTINGS).write_bytes(b"ai-loop:\r\n  port: 1234\r\n")
         (self.server / start_check.OPERATORS).write_bytes(b'[ {"uuid": "made-up", "name": "someone"} ]')
+        # Created directly, as copy-server.sh marks the check servers it makes (check_server.py).
+        (self.server / check_server.MARKER).touch()
         self.found = self.everything()
 
     def everything(self):
@@ -258,6 +261,61 @@ class PutBackTest(ServerFolderCase):
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("not run, the checks' server wrote no results", done.stderr)
         self.assert_as_found()
+
+
+class NotACheckServerTest(ServerFolderCase):
+    """Both forms of the script in a folder that is not a check server's: refused, with nothing changed in it."""
+
+    def script(self, *args):
+        return subprocess.run([sys.executable, "-B", str(HERE / "demo_start_check.py"), *map(str, args)],
+                              capture_output=True, text=True)
+
+    def start_form(self):
+        results = self.server / "spike-results.tsv"
+        results.write_text(HEADER, encoding="utf-8")
+        self.found = self.everything()
+        return self.script("no-java", self.server / "paper-1.jar", results, self.server / "logs")
+
+    def unmark(self):
+        (self.server / check_server.MARKER).unlink()
+        self.found = self.everything()
+
+    def hold_a_played_world(self):
+        (self.server / check_server.PLAYED_WORLD).mkdir()
+        self.found = self.everything()
+
+    def assert_refused(self, done, reason):
+        self.assertEqual(done.returncode, 1, done.stderr)
+        self.assertIn(reason, done.stderr)
+        self.assertNotIn("1234", done.stdout + done.stderr, "a value from the plugin's settings file was printed")
+        self.assertEqual(self.everything(), self.found)
+
+    def test_the_start_form_refuses_an_unmarked_folder(self):
+        self.unmark()
+        self.assert_refused(self.start_form(), "is not marked as a check server")
+
+    def test_the_start_form_refuses_a_played_copy_even_with_a_marker(self):
+        self.hold_a_played_world()
+        self.assert_refused(self.start_form(), f"holds {check_server.PLAYED_WORLD}/")
+
+    def test_put_back_refuses_an_unmarked_folder_that_has_nothing_to_put_back(self):
+        self.unmark()
+        self.assert_refused(self.script(start_check.PUT_BACK_OPTION, self.server), "is not marked as a check server")
+
+    def test_put_back_undoes_a_left_over_in_an_unmarked_folder_and_says_why_it_may(self):
+        self.unmark()
+        start_check.keep(self.server)
+        self.change_all_three()
+        done = self.script(start_check.PUT_BACK_OPTION, self.server)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("is not marked as a check server; its start check backup is there", done.stdout)
+        self.assertIn("stopped half way", done.stdout)
+        self.assert_as_found()
+
+    def test_put_back_refuses_a_played_copy_even_with_a_left_over_backup(self):
+        start_check.keep(self.server)
+        self.hold_a_played_world()
+        self.assert_refused(self.script(start_check.PUT_BACK_OPTION, self.server), f"holds {check_server.PLAYED_WORLD}/")
 
 
 class WholeStartTest(ServerFolderCase):

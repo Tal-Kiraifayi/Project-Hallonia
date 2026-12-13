@@ -125,8 +125,24 @@ val serverLog = layout.buildDirectory.file("headless-server.log")
 // -Plong adds the one check that takes seven and a half minutes (45 logs to charcoal).
 val withLongCheck = providers.gradleProperty("long").isPresent
 
+// Not guarded: this is how a build gets into the test server (redeploy.sh), which is not a check server.
 val installPlugin = tasks.register<Copy>("installPlugin") {
     description = "Puts the plugin jar in the server folder."
+    from(tasks.jar)
+    into(serverDir.dir("plugins"))
+}
+
+// Hallonia's own rule (TD-24): a full run writes only in a check server's folder, one marked as such and holding no
+// played world's copy. Decided by names alone (check_server.py), before any task of the run writes in the folder.
+val requireCheckServer = tasks.register<Exec>("requireCheckServer") {
+    description = "Fails, saying why, unless the server folder is a check server's."
+    commandLine("python", file("check_server.py"), serverDir.asFile)
+}
+
+// The run's own install, which waits for the guard, so that a refused folder gets nothing, also under --continue.
+val installPluginForChecks = tasks.register<Copy>("installPluginForChecks") {
+    description = "Puts the plugin jar in a check server's folder, for a run."
+    dependsOn(requireCheckServer)
     from(tasks.jar)
     into(serverDir.dir("plugins"))
 }
@@ -158,13 +174,14 @@ val startCheck = file("demo_start_check.py")
 // server starts with. It does nothing when there is nothing to put back, and if it fails that server does not start.
 val putBackAfterStartCheck = tasks.register<Exec>("putBackAfterStartCheck") {
     description = "Puts back the server's files a start check that was killed half way left changed."
+    dependsOn(requireCheckServer)
     commandLine("python", startCheck, "--put-back", serverDir.asFile)
 }
 
 val headlessRun = tasks.register<Exec>("headlessRun") {
     group = "verification"
     description = "Starts the server, which runs every check at once, writes spike-results.tsv and stops."
-    dependsOn(putBackAfterStartCheck, installPlugin)
+    dependsOn(requireCheckServer, putBackAfterStartCheck, installPluginForChecks)
     workingDir = serverDir.asFile
     doFirst {
         val paper = paperJar()

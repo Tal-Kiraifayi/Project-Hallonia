@@ -17,7 +17,12 @@ The three files it changes (KEPT) are copied to a backup in the server folder fi
 run killed half way leaves the backup, and whoever comes first puts it back and says so: the Gradle task
 putBackAfterStartCheck, which runs before the checks' server starts, or the next start check.
 
-It prints yes or no, and counts: never what a file holds, an id, a name or a path.
+It writes only in a check server's folder (check_server.py): a folder that is not marked as one, or that holds a played
+world's copy, is refused before anything is written, with one line that says why. The put-back form is let into an
+unmarked folder when its own backup is there, because it then only undoes what an earlier start check changed.
+
+It prints yes or no, and counts: never what a file holds, an id or a name, and no path but that of a folder it refuses,
+as it was given.
 """
 
 import json
@@ -29,6 +34,8 @@ import uuid
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
+
+import check_server
 
 USAGE = """Starts a server in demo mode, twice, and adds a row for each start to a headless run's results.
 
@@ -117,6 +124,30 @@ class NotPutBack(Exception):
 
 class NoResults(Exception):
     """There is no results file a row can be added to."""
+
+
+class NotACheckServer(Exception):
+    """The folder is not a check server's, so nothing is written in it. The message is check_server.py's line."""
+
+
+# ---- the folder ----
+
+def require_check_server(server):
+    """Raises unless a start may write in the folder."""
+    why = check_server.refusal(server)
+    if why:
+        raise NotACheckServer(why)
+
+
+def require_folder_to_put_back_in(server):
+    """Raises unless putting back may write in the folder: a check server's, or an unmarked one that holds this
+    script's own backup, and then it says so. A played copy is refused either way."""
+    why = check_server.refusal(server, undoing=backup_folder(server).exists())
+    if why:
+        raise NotACheckServer(why)
+    if not check_server.is_marked(server):
+        print(f"start check: {server} is not marked as a check server; its start check backup is there, so only what"
+              " an earlier start check changed is put back")
 
 
 # ---- judging ----
@@ -378,6 +409,7 @@ def check(case, command, server, output, limits=Limits()):
 
 def start_twice(java, jar, results, logs):
     """Both starts and their rows, added to the results in one go when both are over."""
+    require_check_server(jar.parent)
     put_back_left_over(jar.parent)
     require_results(results)
     logs.mkdir(parents=True, exist_ok=True)
@@ -391,11 +423,14 @@ def start_twice(java, jar, results, logs):
 def main(args):
     try:
         if len(args) == 2 and args[0] == PUT_BACK_OPTION:
+            require_folder_to_put_back_in(Path(args[1]))
             put_back_left_over(Path(args[1]))
         elif len(args) == 4:
             start_twice(args[0], Path(args[1]).resolve(), Path(args[2]).resolve(), Path(args[3]).resolve())
         else:
             sys.exit(USAGE)
+    except NotACheckServer as why:
+        sys.exit(f"start check: {why}")
     except NoResults as why:
         sys.exit(f"start check: not run, {why}")
     except NotPutBack as why:

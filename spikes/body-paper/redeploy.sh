@@ -9,6 +9,8 @@
 #   2. build the jar;
 #   3. ask the rule again;
 #   4. install into the folder given only if the second answer is a deploy for the same commit as the first.
+# The folder needs no check server's mark: installPlugin is not guarded, and the test server is never marked
+# (check_server.py, which guards only the run of the checks).
 # Each answer's line names the commit and the run it relied on. It never stops or starts a server: those steps stay
 # the operator's (README, "Deploying a build for testing").
 set -euo pipefail
