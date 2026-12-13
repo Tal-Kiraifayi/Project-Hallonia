@@ -135,6 +135,9 @@ final class TargetingChecks {
          * How far above the floor the phantom starts: above where an arena's roof would be, so the scene stands only
          * under open sky, and inside the hunt goal's reach (a phantom's follow range is 16, from
          * {@code Monster.createMonsterAttributes} in {@code DefaultAttributes}). Hallonia's own choice of scene.
+         * The phantom keeps the shared limit of 400: its first hit came by tick 117 in 400 scenes and a second at least
+         * 224 ticks later, so one missed swoop still passes. Two misses in a row are put at about 1.3 in 10^6 runs, if
+         * misses are independent; a swoop that never closes in was not seen in 2,600, and is not shown to be rarer.
          */
         private static final int PHANTOM_START_UP = 13;
         /** Ticks to keep watching for damage after the first attack, when that runs past tick 400. */
@@ -179,12 +182,10 @@ final class TargetingChecks {
                 // Vanilla rule: by day a drowned only attacks targets that are in water, players included.
                 arena.flood();
             }
-            if (type == Phantom.class) {
-                arena.openToTheSky();
-            }
             mannequin = arena.mannequin(0, 0);
             mob = arena.mob(type, distance, 0);
             if (mob instanceof Phantom phantom) {
+                arena.openToTheSky();
                 startInTheSky(phantom);
             }
             if (weapon != null) {
@@ -338,6 +339,11 @@ final class TargetingChecks {
      * A piglin or a piglin brute attacks the mannequin when its anger memory names it. Both take the mob they are angry
      * at as their target before any other (26.3 source: {@code PiglinAi#findNearestValidAttackTarget} and
      * {@code PiglinBruteAi#findNearestValidAttackTarget} both read {@code MemoryModuleType.ANGRY_AT} first).
+     *
+     * @platform.paper piglin-anger: The public anger memory, LivingEntity#setMemory with MemoryKey.ANGRY_AT. Piglin and
+     *     piglin brute Tested on 26.3.
+     * @platform.neoforge piglin-anger: The anger memory set directly on the brain. Piglin and piglin brute Tested on
+     *     26.3 in the NeoForge spike's PiglinAngryAt.
      */
     private static final class PiglinAngryAt implements Check {
         private final String id;

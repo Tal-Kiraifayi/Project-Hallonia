@@ -936,6 +936,11 @@ final class Checks {
      * A piglin or a piglin brute attacks the mannequin when its anger memory names it. Both take the mob they are angry
      * at as their target before any other (26.3 source: {@code PiglinAi#findNearestValidAttackTarget} and
      * {@code PiglinBruteAi#findNearestValidAttackTarget} both read {@code MemoryModuleType.ANGRY_AT} first).
+     *
+     * @platform.neoforge piglin-anger: The anger memory set directly, Brain#setMemoryWithExpiry with
+     *     MemoryModuleType.ANGRY_AT. Piglin and piglin brute Tested on 26.3.
+     * @platform.paper piglin-anger: The public anger memory, LivingEntity#setMemory with MemoryKey.ANGRY_AT. Tested in
+     *     the Paper spike's PiglinAngryAt.
      */
     private static final class PiglinAngryAt implements Check {
         private final String id;
@@ -980,8 +985,7 @@ final class Checks {
 
     /**
      * @platform.neoforge brain-mobs: Set the mob's ATTACK_TARGET or ANGRY_AT memory directly; the warden through
-     *     increaseAngerAt and setAttackTarget. Piglin, hoglin and warden Tested on 26.1.2, the piglin brute on
-     *     26.3.
+     *     increaseAngerAt and setAttackTarget. Piglin, hoglin and warden Tested on 26.1.2.
      */
     private static final class BrainTarget implements Check {
         private final String id;

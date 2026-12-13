@@ -254,7 +254,7 @@ Hunting mobs were given one goal through the public `MobGoals` API ([HuntCompani
 | `hoglin_set_target_only` | FAIL | `setTarget` is cleared; no damage |
 | `breeze_set_target_only` | FAIL | Cleared; no damage |
 | `creaking_set_target_only` | FAIL | Cleared; no damage |
-| `phantom_hunt_goal` | PASS | The hunt goal in an arena open to the sky; the phantom starts 13 blocks up, wearing a carved pumpkin, the game's own shield from the sun, so the time of day is left alone. First hit at tick 110 (run of 2026-12-12). Its limit and the chance of missing it were worked out from 1,000 throwaway scenes: see the [results](../../docs/epic-0-server-cost-and-mobs-results.md#the-phantom) |
+| `phantom_hunt_goal` | PASS | The hunt goal in an arena open to the sky; the phantom starts 13 blocks up, wearing a carved pumpkin, the game's own shield from the sun, so the time of day is left alone. First hit at tick 110 (run of 2026-12-12). Its limit of 400 leaves room for a second swoop, so one missed swoop still passes; a swoop that circles the mannequin and never closes in was not seen in 2,600 swoops, but is not shown to be below one run in a million. The limit and the chance were worked out from 1,000 throwaway scenes: see the [results](../../docs/epic-0-server-cost-and-mobs-results.md#the-phantom) |
 | `slime_touch_damage` | PASS | A size-2 slime with the hunt goal: no damage in 200 ticks, 57 of them touching the mannequin. With the plugin's touch rule, first damage 14 ticks later (finding 10). |
 
 ### Movement
