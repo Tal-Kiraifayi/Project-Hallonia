@@ -7,7 +7,8 @@ refuses before it writes anything while installPlugin still puts the plugin into
 
     python test_check_server.py
 
-The Gradle tests build the plugin, as CI's job does before it runs these tests. The settings files here are made up.
+The Gradle tests build the plugin, as CI's job does before it runs these tests, and give the build this interpreter
+(-Ppython). The settings files here are made up.
 """
 
 import builtins
@@ -176,30 +177,53 @@ class GradleCase(unittest.TestCase):
         self.folder.mkdir()
         (self.folder / PROPERTIES).write_text(f"server-port=1\nrcon.password={MADE_UP}\n", encoding="utf-8")
 
-    def gradle(self, *tasks):
+    def gradle(self, *tasks, python=sys.executable):
+        """The build's own tasks, with this test's interpreter as the one they run Python with: a runner may have
+        python3 and no python. Each call is held well inside CI's 15 minutes for the whole job."""
         wrapper = HERE / ("gradlew.bat" if os.name == "nt" else "gradlew")
-        return subprocess.run([str(wrapper), "--console=plain", *tasks, f"-PserverDir={self.folder}"], cwd=HERE,
-                              capture_output=True, text=True, timeout=600)
+        return subprocess.run([str(wrapper), "--console=plain", *tasks, f"-PserverDir={self.folder}",
+                               f"-Ppython={python}"], cwd=HERE, capture_output=True, text=True, timeout=240)
 
     def everything(self):
         return sorted(path.relative_to(self.folder).as_posix() for path in self.folder.rglob("*"))
 
-
-class GradleTest(GradleCase):
-    def test_the_run_path_refuses_an_unmarked_folder_before_it_writes_anything(self):
+    def assert_refused_and_untouched(self, *tasks):
         before = self.everything()
-        done = self.gradle("headlessChecks")
+        done = self.gradle(*tasks)
         said = done.stdout + done.stderr
         self.assertNotEqual(done.returncode, 0, said)
         self.assertIn("is not marked as a check server", said)
         self.assertNotIn(MADE_UP, said)
         self.assertEqual(self.everything(), before, "the run wrote in a folder it refused")
+        self.assertFalse((self.folder / "plugins").exists())
+
+
+class GradleTest(GradleCase):
+    def test_the_run_path_refuses_an_unmarked_folder_before_it_writes_anything(self):
+        self.assert_refused_and_untouched("headlessChecks")
+
+    def test_with_continue_too_no_task_of_the_run_writes_in_a_refused_folder(self):
+        # --continue runs every task that does not depend on the one that failed, so only a dependency holds here.
+        self.assert_refused_and_untouched("--continue", "headlessChecks")
+
+    def test_the_guard_runs_with_the_interpreter_it_is_given(self):
+        (self.folder / check_server.MARKER).touch()
+        self.assertEqual(self.gradle("requireCheckServer").returncode, 0)
+        done = self.gradle("requireCheckServer", python=str(self.folder / "no-such-python"))
+        self.assertNotEqual(done.returncode, 0, "the build did not use the interpreter it was given")
 
     def test_install_plugin_still_puts_the_plugin_into_any_folder(self):
         done = self.gradle("installPlugin")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertIn("plugins/hallonia-body-spike.jar", self.everything())
         self.assertNotIn("requireCheckServer", done.stdout)
+
+    def test_install_plugin_still_puts_the_plugin_into_a_folder_holding_a_played_world(self):
+        # The test server's case: redeploy.sh installs into the folder make-town-server.sh made, which holds town/.
+        (self.folder / check_server.PLAYED_WORLD).mkdir()
+        done = self.gradle("installPlugin")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("plugins/hallonia-body-spike.jar", self.everything())
 
 
 if __name__ == "__main__":

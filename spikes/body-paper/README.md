@@ -15,7 +15,7 @@ Throwaway code. It repeats the [NeoForge body spike](../body-neoforge/README.md)
 2. In `server/`, run `java -Dpaperclip.patchonly=true -jar paper-26.3-273.jar` once. Paper downloads Mojang's 26.3 server jar and unpacks its libraries.
 3. Accept the Minecraft EULA: `eula=true` in `server/eula.txt`.
 4. Add the settings files listed below to `server/`.
-5. Mark it as a check server: an empty file named `.hallonia-check-server` in `server/`. A full run refuses a folder without it (below). `copy-server.sh` marks the copies it makes.
+5. Mark it as a check server: an empty file named `.hallonia-check-server` in `server/`. A full run refuses a folder without it (below). `copy-server.sh` marks the copies it makes. A check server made before the marker existed gets the same empty file.
 6. From Git Bash in this folder: `./gradlew check headlessChecks`.
 
 That one command builds the three layers, runs the core's unit tests, puts the plugin in `server/plugins`, starts the server, starts it twice more as the demo (below), and judges the run. It ends with `AS EXPECTED` and exit status 0 only if the results match [expected-results.tsv](expected-results.tsv): every check passes except the known gaps listed there, the known gaps still fail, and the number of checks is as listed. Anything else is listed under `FAILED:` and the command fails.
@@ -27,7 +27,7 @@ That one command builds the three layers, runs the core's unit tests, puts the p
 | `./gradlew headlessChecks -PserverDir=<folder>` | The same against another server folder | A second check server's folder, marked, see below |
 | `./gradlew jar installPlugin` | Builds the plugin and puts it in `server/plugins` without running anything | The server must not be running: Windows locks the jar |
 
-The server's own output of a headless run is in `build/headless-server.log`, and that of the two starts as the demo in `build/demo_start_*.log`.
+The run starts its Python scripts with `python`; where the interpreter has another name, add `-Ppython=<interpreter>` (for example `-Ppython=python3`). The server's own output of a headless run is in `build/headless-server.log`, and that of the two starts as the demo in `build/demo_start_*.log`.
 
 **The demo's own start.** No check inside the server can call it: it registers the demo's listeners and makes every world peaceful under the other checks. So when the checks' server has ended, [demo_start_check.py](demo_start_check.py) (the Gradle task `demoStartCheck`) starts the server twice in demo mode, in a world of its own, `demo-start-check`, and adds a row for each start to `spike-results.tsv`. Before each start it puts one made-up player id in the demo's record of rights given and on the server's operator list, as a hard stop leaves them, and while the server is up it reads whether the id is still in either. The plugin's own line that its start took one right back must be in the log too, so a right that never reached the plugin is not taken for one taken back. The first start has a settings file that refers to itself, which stops the plugin's start; the second an ordinary one. Both have the AI loop off, so no port of the loop's is opened. It waits for the server's own "Done" line, stops the server with `stop`, and ends the process it started only if that does not; then the row fails and says so. The judge counts both rows, so a run without them, or with this script broken, is `FAILED`.
 

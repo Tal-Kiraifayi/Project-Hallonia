@@ -21,8 +21,8 @@ It writes only in a check server's folder (check_server.py): a folder that is no
 world's copy, is refused before anything is written, with one line that says why. The put-back form is let into an
 unmarked folder when its own backup is there, because it then only undoes what an earlier start check changed.
 
-It prints yes or no, and counts: never what a file holds, an id or a name, and no path but that of a folder it refuses,
-as it was given.
+It prints yes or no, and counts: never what a file holds, an id or a name, and no path but the folder's path when it
+refuses that folder.
 """
 
 import json

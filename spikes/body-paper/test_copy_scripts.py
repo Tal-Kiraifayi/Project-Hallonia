@@ -263,6 +263,14 @@ class PaperOnlyTest(CopyCase):
         self.assertTrue(marker.is_file(), "the copy is not marked")
         self.assertEqual(marker.stat().st_size, 0)
 
+    def test_a_test_servers_played_world_is_not_copied(self):
+        self.settings("server-port=1\n")
+        (self.source / "town").mkdir()
+        (self.source / "town" / "level.dat").write_bytes(b"made up")
+        result, work = self.run_script(PAPER, "25626")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((work / "server" / "town").exists(), "the played world was copied into a check server")
+
     def test_a_copy_that_is_refused_leaves_no_marker_anywhere(self):
         self.settings("server-port=1\nenable-rcon=\\\ntrue\n")
         result, work = self.run_script(PAPER, "25624")

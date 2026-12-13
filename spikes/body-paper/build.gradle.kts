@@ -122,6 +122,9 @@ tasks.check {
 val serverDir = layout.projectDirectory.dir(providers.gradleProperty("serverDir").getOrElse("server"))
 val results = serverDir.file("spike-results.tsv").asFile
 val serverLog = layout.buildDirectory.file("headless-server.log")
+// The interpreter the run's Python scripts are started with: python, or -Ppython=<interpreter> where there is none by
+// that name (a CI runner may have only python3; test_check_server.py passes its own).
+val python = providers.gradleProperty("python").getOrElse("python")
 // -Plong adds the one check that takes seven and a half minutes (45 logs to charcoal).
 val withLongCheck = providers.gradleProperty("long").isPresent
 
@@ -136,7 +139,7 @@ val installPlugin = tasks.register<Copy>("installPlugin") {
 // played world's copy. Decided by names alone (check_server.py), before any task of the run writes in the folder.
 val requireCheckServer = tasks.register<Exec>("requireCheckServer") {
     description = "Fails, saying why, unless the server folder is a check server's."
-    commandLine("python", file("check_server.py"), serverDir.asFile)
+    commandLine(python, file("check_server.py"), serverDir.asFile)
 }
 
 // The run's own install, which waits for the guard, so that a refused folder gets nothing, also under --continue.
@@ -175,7 +178,7 @@ val startCheck = file("demo_start_check.py")
 val putBackAfterStartCheck = tasks.register<Exec>("putBackAfterStartCheck") {
     description = "Puts back the server's files a start check that was killed half way left changed."
     dependsOn(requireCheckServer)
-    commandLine("python", startCheck, "--put-back", serverDir.asFile)
+    commandLine(python, startCheck, "--put-back", serverDir.asFile)
 }
 
 val headlessRun = tasks.register<Exec>("headlessRun") {
@@ -211,7 +214,7 @@ val demoStartCheck = tasks.register<Exec>("demoStartCheck") {
     dependsOn(headlessRun)
     isIgnoreExitValue = true
     doFirst {
-        commandLine("python", startCheck, serverJava.get(), paperJar(), results, layout.buildDirectory.get().asFile)
+        commandLine(python, startCheck, serverJava.get(), paperJar(), results, layout.buildDirectory.get().asFile)
     }
 }
 
@@ -221,7 +224,7 @@ tasks.register<Exec>("headlessChecks") {
     dependsOn(demoStartCheck)
     // The build's stamp, so the judge records the run against the commit the plugin was built from (decision record 3
     // and its amendment; ../run_record.py).
-    val judge = mutableListOf<Any>("python", file("../check_results.py"), results, file("expected-results.tsv"),
+    val judge = mutableListOf<Any>(python, file("../check_results.py"), results, file("expected-results.tsv"),
         "--stamp=$buildStamp")
     if (withLongCheck) {
         // Asked for by name, so that a long run in which it did not run is not taken for a pass.
