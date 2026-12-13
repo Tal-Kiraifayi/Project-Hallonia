@@ -32,3 +32,4 @@ Such a difference between the output and a client's screen is ever seen. Then th
 
 - A case of this class says in its note that its result was read from the server's output, and points here.
 - The counts of the test plan count such a result as any other.
+- The rules for keeping the test plan carry this exception.
