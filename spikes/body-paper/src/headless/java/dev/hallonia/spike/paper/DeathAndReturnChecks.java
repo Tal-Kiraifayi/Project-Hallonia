@@ -445,10 +445,12 @@ final class DeathAndReturnChecks {
         @Override
         public String claim() {
             return unloads == 1
-                    ? "Its area unloaded behind its owner, the demo companion's owner is told that it cannot keep up and where it"
-                            + " waits, then once, 10 seconds after it went, that it is too far away, and nothing when it reappears"
-                    : "Its area unloaded behind its owner twice, the demo companion's owner is told twice, once each time, that it"
-                            + " cannot keep up and where it waits, then, 10 seconds after it went, that it is too far away";
+                    ? "Its area unloaded and its owner gone 200 blocks off on the tick its body went, the demo companion's owner"
+                            + " is told that it cannot keep up and where it waits, then once, 10 seconds after it went, that it is too"
+                            + " far away, and nothing when it reappears"
+                    : "Its area unloaded twice and its owner gone 200 blocks off on the tick its body went each time, the demo"
+                            + " companion's owner is told twice, once each time, that it cannot keep up and where it waits, then, 10"
+                            + " seconds after it went, that it is too far away";
         }
 
         @Override
@@ -467,7 +469,7 @@ final class DeathAndReturnChecks {
 
         @Override
         void beforeCompanionTick(int tick) {
-            if (watchingForGone && tick > goneAt && body() != null && !body().isValid()) {
+            if (watchingForGone && body() != null && !body().isValid()) {
                 fullWhenGone.add(area.isFull());
                 owner.moveTo(away);
                 ownerWentAt.add(tick);
@@ -488,6 +490,10 @@ final class DeathAndReturnChecks {
                 unloadedAt.add(tick);
                 backAt = tick + BACK_AFTER;
                 unloadDueBy = -1;
+                if (ownerWentAt.size() < unloadedAt.size()) {
+                    return finish(Outcome.fail(Checks.fmt("its body went with the area at tick %d, but the check never saw it"
+                            + " gone before the companion's tick, so its owner was not moved; log: %s", tick, log())));
+                }
             }
             if (unloadDueBy >= 0 && tick > unloadDueBy) {
                 return finish(Outcome.fail(Checks.fmt("not unloaded %d ticks after the chunk was let go on tick %d; owner told: %s;"
@@ -689,10 +695,11 @@ final class DeathAndReturnChecks {
         @Override
         public String claim() {
             return heldAgain
-                    ? "Its area unloaded behind its owner and loaded again 7 seconds later, the demo companion reappears and its"
-                            + " owner is never told it is too far away"
-                    : "Its area unloaded behind its owner and left so, the demo companion's owner is told that it cannot keep up on"
-                            + " the tick it goes, and that it is too far away exactly 10 seconds later, once";
+                    ? "Its area unloaded, its owner gone 200 blocks off on the tick its body went, and loaded again 7 seconds"
+                            + " later, the demo companion reappears and its owner is never told it is too far away"
+                    : "Its area unloaded, its owner gone 200 blocks off on the tick its body went, and left so, the demo"
+                            + " companion's owner is told that it cannot keep up on the tick it goes, and that it is too far away"
+                            + " exactly 10 seconds later, once";
         }
 
         @Override
@@ -715,6 +722,7 @@ final class DeathAndReturnChecks {
 
         @Override
         void beforeCompanionTick(int tick) {
+            // No flag here says the area has been let go, so the tick does: a body found gone before then did not go with it.
             if (ownerWentAt < 0 && tick > GONE_AT && body() != null && !body().isValid()) {
                 fullWhenGone = area.isFull();
                 owner.moveTo(away);
@@ -735,6 +743,10 @@ final class DeathAndReturnChecks {
             if (unloadedAt < 0) {
                 return tick > GONE_AT + UNLOAD_WITHIN ? finish(Outcome.fail("its body never went with its chunk; log: " + log()))
                         : null;
+            }
+            if (ownerWentAt < 0) {
+                return finish(Outcome.fail(Checks.fmt("its body went with the area at tick %d, but the check never saw it gone"
+                        + " before the companion's tick, so its owner was not moved; log: %s", unloadedAt, log())));
             }
             if (heldAgain && tick == unloadedAt + HELD_AGAIN_AFTER) {
                 owner.moveTo(place);
