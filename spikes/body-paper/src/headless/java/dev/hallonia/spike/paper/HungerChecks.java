@@ -1295,13 +1295,15 @@ final class HungerChecks {
             String foodOnly = command.answer(companion, List.of("17"));
             boolean saturationCleared = hunger().foodLevel() == 17 && hunger().saturation() == 0.0F;
             String gave = command.answer(companion, List.of("give", "golden_apple", "2"));
+            String gaveOne = command.answer(companion, List.of("give", "golden_apple", "1"));
             String notFood = command.answer(companion, List.of("give", "stone"));
             String tooMuch = command.answer(companion, List.of("21"));
-            String detail = Checks.fmt("read: %s | set 6 2.5: %s | set 17: %s | give golden_apple 2: %s (in the pack: %d) | give stone: %s | set 21: %s",
-                    read, set, foodOnly, gave, packed(Material.GOLDEN_APPLE), notFood, tooMuch);
+            String detail = Checks.fmt("read: %s | set 6 2.5: %s | set 17: %s | give golden_apple 2: %s | give golden_apple 1: %s (in the pack: %d)"
+                    + " | give stone: %s | set 21: %s", read, set, foodOnly, gave, gaveOne, packed(Material.GOLDEN_APPLE), notFood, tooMuch);
             return verdict(read.startsWith("Ranger: food 20 of 20, saturation 5.0, exhaustion 0.00 of 4; health 20.0 of 20.0, not healing or starving")
                     && wasSet && set.contains("food 6 of 20, saturation 2.5") && set.contains("too hungry to sprint")
-                    && saturationCleared && packed(Material.GOLDEN_APPLE) == 2 && gave.equals("Ranger has 2 more golden apples in their pack.")
+                    && saturationCleared && packed(Material.GOLDEN_APPLE) == 3 && gave.equals("Ranger has 2 more golden apples in their pack.")
+                    && gaveOne.equals("Ranger has 1 more golden apple in their pack.")
                     && notFood.startsWith("That is not a food item") && notFood.contains("/companion hunger")
                     && tooMuch.startsWith("Food is 0 to 20") && tooMuch.contains("/companion hunger")
                     && hunger().foodLevel() == 17, detail);

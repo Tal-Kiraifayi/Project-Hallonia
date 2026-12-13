@@ -50,6 +50,9 @@ import org.bukkit.plugin.java.JavaPlugin;
 final class GameAsksChecks {
     /** The wait timer ran out with nothing for the one companion (contract, section 1). */
     private static final Map<String, Object> NOTHING_YET = Map.of("nothing_yet", true, "companion", "here");
+    /** {@code /companion gather crops 1}: the started line (contract, section 3), for one plant. */
+    private static final String WILL_HARVEST_1 = "Ranger will harvest 1 ripe plant within 16 blocks of you. They plant each"
+            + " one again. /companion follow brings them back to you and sets the job aside until /companion resume.";
     /** {@code /companion gather crops 2}: the started line (contract, section 3). */
     private static final String WILL_HARVEST_2 = "Ranger will harvest 2 ripe plants within 16 blocks of you. They plant each"
             + " one again. /companion follow brings them back to you and sets the job aside until /companion resume.";
@@ -256,11 +259,13 @@ final class GameAsksChecks {
             CompletableFuture<Map<String, Object>> waiting = callInTheBackground("wait_for_event");
             untilAWaitIsOpen();
             int heard = heardCount(owner);
-            onMain(() -> owner.type("gather", "crops", "2"));
+            onMain(() -> owner.type("gather", "crops", "1"));
             Map<String, Object> event = eventOnceEnded(waiting, onMain(owner::companion));
             expectGoalFinished(event, "nothing_in_reach", "there is no ripe crop within 16 blocks of you",
                     "They harvested 0 plants.");
-            expectEqual(List.of(WILL_HARVEST_2, NO_CROP), heardSince(owner, heard), "lines the owner heard");
+            List<String> lines = heardSince(owner, heard);
+            expectEqual(List.of(WILL_HARVEST_1, NO_CROP), lines, "lines the owner heard");
+            seen.add("the owner heard " + lines);
         }
     }
 

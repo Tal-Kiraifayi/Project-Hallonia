@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import static dev.hallonia.spike.paper.HeldArea.UNLOAD_WITHIN;
 
+import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.TimeAway;
 import java.util.ArrayList;
 import java.util.List;
@@ -166,12 +167,23 @@ final class DeathAndReturnChecks {
 
     /**
      * {@code /companion hunger} typed on tick 25, while Ranger is dead and their countdown runs: the answer says they are
-     * away until they return, in place of their food and health.
+     * away until they return, in place of their food and health. Their food is set to 16 before the kill, below full but
+     * too high for them to eat bread, so the reading asked again once they are back, at their owner's bed, shows them fed
+     * as a respawned player: food 20 of 20, saturation 5.0 ({@link Respawn}).
      */
     private static final class HungerWhileDead extends KilledBesideItsOwner {
         private static final int ASKED_AT = 25;
+        private static final int FOOD_BEFORE = 16;
+        private static final String FED = "Ranger: food 20 of 20, saturation 5.0, ";
         private String answer;
         private boolean deadWhenAsked;
+        private String afterReturn;
+
+        @Override
+        public void start(Arena arena) {
+            super.start(arena);
+            companion.hunger().set(FOOD_BEFORE, 0.0F);
+        }
 
         @Override
         public String id() {
@@ -181,12 +193,12 @@ final class DeathAndReturnChecks {
         @Override
         public String claim() {
             return "Asked with /companion hunger while dead in their countdown, the demo companion answers"
-                    + " \"Ranger is away until they return.\"";
+                    + " \"Ranger is away until they return.\", and asked again once they are back, reads food 20 of 20";
         }
 
         @Override
         public int timeoutTicks() {
-            return ASKED_AT + 10;
+            return 200;
         }
 
         @Override
@@ -195,11 +207,19 @@ final class DeathAndReturnChecks {
                 deadWhenAsked = body().isDead();
                 answer = new HungerCommand().answer(companion, List.of());
             }
-            if (tick <= ASKED_AT) {
+            if (tick <= ASKED_AT || companion.presence() != Presence.HERE) {
                 return null;
             }
-            return verdict(deadWhenAsked && "Ranger is away until they return.".equals(answer),
-                    Checks.fmt("dead when asked: %b; answered: %s; log: %s", deadWhenAsked, answer, log()));
+            afterReturn = new HungerCommand().answer(companion, List.of());
+            return verdict(deadWhenAsked && "Ranger is away until they return.".equals(answer) && afterReturn.startsWith(FED),
+                    Checks.fmt("dead when asked: %b; answered: %s; back by tick %d, answered: %s; log: %s", deadWhenAsked, answer,
+                            tick, afterReturn, log()));
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return Outcome.fail(Checks.fmt("not back after %d ticks; answered while dead: %s; log: %s", timeoutTicks(), answer,
+                    log()));
         }
     }
     /**
