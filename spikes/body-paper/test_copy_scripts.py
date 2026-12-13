@@ -11,6 +11,7 @@ The values here are made up. The tests report only whether a line is present, ne
 
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -19,6 +20,9 @@ HERE = Path(__file__).resolve().parent
 PROPERTIES = "server" + ".properties"
 SECRET_KEY = "management-server-secret="
 MADE_UP = "MadeUpTestValueNotASecret0123456789abcd"
+# The guard's own name for the marker, so the scripts and the guard cannot drift apart.
+sys.path.insert(0, str(HERE))
+from check_server import MARKER  # noqa: E402  (the path line above has to come first)
 
 PAPER = ("copy-server.sh", HERE / "copy-server.sh", "server")
 NEOFORGE = ("copy-run.sh", HERE.parent / "body-neoforge" / "copy-run.sh", "run")
@@ -272,7 +276,29 @@ class PaperOnlyTest(CopyCase):
         result, work = self.run_script(PAPER, "25621")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(sorted(p.name for p in (work / "server").iterdir()),
-                         sorted(["eula.txt", "libraries", "paper-global.yml", "plugins", PROPERTIES]))
+                         sorted([MARKER, "eula.txt", "libraries", "paper-global.yml", "plugins", PROPERTIES]))
+
+    def test_the_copy_is_marked_as_a_check_server_with_an_empty_file(self):
+        self.settings("server-port=1\n")
+        result, work = self.run_script(PAPER, "25623")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        marker = work / "server" / MARKER
+        self.assertTrue(marker.is_file(), "the copy is not marked")
+        self.assertEqual(marker.stat().st_size, 0)
+
+    def test_a_test_servers_played_world_is_not_copied(self):
+        self.settings("server-port=1\n")
+        (self.source / "town").mkdir()
+        (self.source / "town" / "level.dat").write_bytes(b"made up")
+        result, work = self.run_script(PAPER, "25626")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((work / "server" / "town").exists(), "the played world was copied into a check server")
+
+    def test_a_copy_that_is_refused_leaves_no_marker_anywhere(self):
+        self.settings("server-port=1\nenable-rcon=\\\ntrue\n")
+        result, work = self.run_script(PAPER, "25624")
+        self.assertNotEqual(result.returncode, 0)
+        self.assert_nothing_left(PAPER, work)
 
     def test_a_switched_on_service_is_copied_with_a_warning_by_key_never_by_value(self):
         self.settings(f"server-port=1\nenable-rcon=TRUE\nrcon.password={MADE_UP}\n")
@@ -288,6 +314,23 @@ class MakeTownServerTest(unittest.TestCase):
         text = Path(HERE, "make-town-server.sh").read_text(encoding="utf-8")
         self.assertIn('-e "/^management-server-secret=/d"', text)
         self.assertNotIn("s/^management-server-secret=", text, "the line must be deleted, never blanked")
+
+    def test_the_test_server_is_never_marked_as_a_check_server_even_from_a_marked_source(self):
+        self.assertIsNotNone(bash(), "no bash on this machine: this test cannot run")
+        with tempfile.TemporaryDirectory() as name:
+            tmp = Path(name)
+            source, world = tmp / "server", tmp / "saved-world"
+            source.mkdir()
+            world.mkdir()
+            (source / PROPERTIES).write_text("server-port=1\nlevel-name=world\n", encoding="utf-8")
+            (source / MARKER).touch()  # Created directly, as copy-server.sh writes it.
+            (world / "level.dat").write_bytes(b"made up")
+            shutil.copy(HERE / "make-town-server.sh", tmp)
+            result = subprocess.run([bash(), str(tmp / "make-town-server.sh"), str(source), str(world), "25625"],
+                                    capture_output=True, text=True, timeout=60, cwd=tmp)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue((tmp / "server-town" / "town" / "level.dat").is_file())
+            self.assertFalse((tmp / "server-town" / MARKER).exists(), "the test server was marked")
 
 
 if __name__ == "__main__":
