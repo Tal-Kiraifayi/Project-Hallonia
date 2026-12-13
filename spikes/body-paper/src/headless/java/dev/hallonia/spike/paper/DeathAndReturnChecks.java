@@ -391,15 +391,20 @@ final class DeathAndReturnChecks {
 
     /**
      * Its area unloaded by the scene, not by chance: the companion follows its owner on the floor of a {@link HeldArea}.
-     * On tick 20 its owner goes 200 blocks off and the check takes its ticket away, so nothing holds the chunk. Its body
-     * goes with the chunk, within a tick when this was written: its owner is told what the game says today at that
-     * moment, that it cannot keep up and where it waits, and, once it has been gone 200 of its ticks, that it is too far
-     * away (the owner, 2026-12-07: told only once it has been gone 10 seconds; the loop contract, W3; until then that
-     * line came on the tick its body went). Then, 220
+     * On tick 20 the check takes its ticket away, so nothing holds the chunk, with its owner still beside it (a stand-in,
+     * who holds no chunk loaded). The check looks each tick, before the companion's tick, for its body no longer valid,
+     * and on that tick reads that the area is not full, so that the body is known to have gone because the area
+     * unloaded, and moves its owner 200 blocks off, as {@code follow_unloaded_as_its_owner_went_says_it_cannot_keep_up}
+     * does: how many ticks the server takes to drop the chunk does not matter. The companion's tick that follows is the
+     * first to find the body gone, and its owner is told what the game says today at that moment, that it cannot keep up
+     * and where it waits, and, once it has been gone 200 of its ticks, that it is too far away (the owner, 2026-12-07:
+     * told only once it has been gone 10 seconds; the loop contract, W3; until then that line came on the tick its body
+     * went). Then, 220
      * ticks after its body went, its owner walks back and the chunk is held again: it reappears where it stood, and
-     * nothing is said. With two unloads, 20 ticks after it reappears its owner goes and the chunk is let go again, and
-     * the same two lines come again, once: once each time. Each line is judged with the tick it came on. At the end the
-     * mannequins on its floor are counted: exactly one, its own.
+     * nothing is said. With two unloads, 20 ticks after it reappears the chunk is let go again, its owner going as its
+     * body goes, and the same two lines come again, once: once each time. Each line is judged with the tick it came on,
+     * and its owner must have gone on the tick each body went. At the end the mannequins on its floor are counted:
+     * exactly one, its own.
      */
     private static final class AreaUnloadedTellsTooFarAway extends ScriptedCompanionCheck {
         private static final int GONE_AT = 20;
@@ -410,11 +415,18 @@ final class DeathAndReturnChecks {
         private static final String UNLOADED = "unloaded with its chunk: waits at ";
         private final int unloads;
         private final List<Integer> unloadedAt = new ArrayList<>();
+        /** The tick its owner went 200 blocks off, each time: the first tick its body was seen gone. */
+        private final List<Integer> ownerWentAt = new ArrayList<>();
+        /** Whether the area was full on each of those ticks: it must not be, the body gone because the area unloaded. */
+        private final List<Boolean> fullWhenGone = new ArrayList<>();
         private final HeardByTick heard = new HeardByTick();
         private HeldArea area;
         private FloorCount floor;
         private Location place;
+        private Location away;
         private int goneAt = GONE_AT;
+        /** Whether the chunk has been let go and its owner not yet moved for that departure. */
+        private boolean watchingForGone;
         /** The tick by which the unload owed for the last departure must have come; -1 while none is owed. */
         private int unloadDueBy = -1;
         private int backAt = -1;
@@ -449,15 +461,26 @@ final class DeathAndReturnChecks {
             area = HeldArea.besideArena(arena);
             floor = new FloorCount(area);
             place = area.place();
+            away = arena.at(200, 0, 90.0F);
             startCompanion(place);
+        }
+
+        @Override
+        void beforeCompanionTick(int tick) {
+            if (watchingForGone && tick > goneAt && body() != null && !body().isValid()) {
+                fullWhenGone.add(area.isFull());
+                owner.moveTo(away);
+                ownerWentAt.add(tick);
+                watchingForGone = false;
+            }
         }
 
         @Override
         Outcome observe(Arena arena, int tick, List<String> fresh) {
             floor.watch(tick);
             if (tick == goneAt) {
-                owner.moveTo(arena.at(200, 0, 90.0F));
                 area.letGo();
+                watchingForGone = true;
                 unloadDueBy = tick + UNLOAD_WITHIN;
             }
             heard.note(tick, owner.told());
@@ -494,10 +517,13 @@ final class DeathAndReturnChecks {
                 expected.add(Checks.fmt("tick %d: Ranger is too far away", went + TimeAway.TOO_FAR_AWAY_TICKS));
             }
             List<Mannequin> onTheFloor = floor.mannequins();
-            String detail = Checks.fmt("bodies gone with the chunk at ticks %s; owner told: %s; its floor %s, at the end: %s; log: %s",
-                    unloadedAt, heard.lines(), floor.detail(), bodiesFound(onTheFloor), log());
+            String detail = Checks.fmt("bodies gone with the chunk at ticks %s; its owner went 200 blocks off at ticks %s, the"
+                    + " area full then: %s; owner told: %s; its floor %s, at the end: %s; log: %s", unloadedAt, ownerWentAt,
+                    fullWhenGone, heard.lines(), floor.detail(), bodiesFound(onTheFloor), log());
             boolean counted = timesSaid("unloaded with its chunk") == unloads && timesSaid("body spawned") == unloads + 1;
-            return finish(verdict(counted && heard.lines().equals(expected) && isOnlyItsBody(onTheFloor), detail));
+            boolean ownerWentAsItWent = ownerWentAt.equals(unloadedAt) && !fullWhenGone.contains(true);
+            return finish(verdict(counted && ownerWentAsItWent && heard.lines().equals(expected) && isOnlyItsBody(onTheFloor),
+                    detail));
         }
 
         /** Where the log says it waited each time its body went with the chunk, as whole blocks: "x y z". */
@@ -619,8 +645,11 @@ final class DeathAndReturnChecks {
     /**
      * When "Ranger is too far away" is told: only when the companion has been gone with its area for 10 seconds, 200 of
      * its own ticks from the tick it finds its body gone (the owner, 2026-12-07; the loop contract, W3). It follows its owner
-     * on the floor of a {@link HeldArea}; on tick 20 its owner goes 200 blocks off and the check lets the chunk go. What is
-     * said on the tick its body goes is as before: that it cannot keep up, and where it waits.
+     * on the floor of a {@link HeldArea}; on tick 20 the check lets the chunk go, with its owner still beside it, and on the
+     * first tick its body is seen gone, before the companion's tick, with the area not full, moves its owner 200 blocks
+     * off, as {@code follow_unloaded_as_its_owner_went_says_it_cannot_keep_up} does: how many ticks the server takes to
+     * drop the chunk does not matter. What is said on the tick its body goes is as before: that it cannot keep up, and
+     * where it waits.
      * <ul>
      *   <li>Left unloaded: "Ranger is too far away" exactly 200 ticks after that, and nothing more by 240.</li>
      *   <li>Held again after 140 ticks, as the area unloaded for about 7 seconds while a tester respawned in play: its
@@ -628,7 +657,7 @@ final class DeathAndReturnChecks {
      *       away" is never told, watched to 260 ticks after its body went. At the end the mannequins on its floor are
      *       counted: exactly one, its own.</li>
      * </ul>
-     * Each line is judged with the tick it came on.
+     * Each line is judged with the tick it came on, and its owner must have gone on the tick its body went.
      */
     private static final class TooFarAwayAfterTenSeconds extends ScriptedCompanionCheck {
         private static final int GONE_AT = 20;
@@ -639,6 +668,11 @@ final class DeathAndReturnChecks {
         private HeldArea area;
         private FloorCount floor;
         private Location place;
+        private Location away;
+        /** Whether the area was full on the tick its body was first seen gone: it must not be. */
+        private boolean fullWhenGone;
+        /** The tick its owner went 200 blocks off: the first tick its body was seen gone. */
+        private int ownerWentAt = -1;
         private int unloadedAt = -1;
         private int reappearedAt = -1;
 
@@ -675,7 +709,17 @@ final class DeathAndReturnChecks {
             area = HeldArea.besideArena(arena);
             floor = new FloorCount(area);
             place = area.place();
+            away = arena.at(200, 0, 90.0F);
             startCompanion(place);
+        }
+
+        @Override
+        void beforeCompanionTick(int tick) {
+            if (ownerWentAt < 0 && tick > GONE_AT && body() != null && !body().isValid()) {
+                fullWhenGone = area.isFull();
+                owner.moveTo(away);
+                ownerWentAt = tick;
+            }
         }
 
         @Override
@@ -683,7 +727,6 @@ final class DeathAndReturnChecks {
             heard.note(tick, owner.told());
             floor.watch(tick);
             if (tick == GONE_AT) {
-                owner.moveTo(arena.at(200, 0, 90.0F));
                 area.letGo();
             }
             if (unloadedAt < 0 && fresh.stream().anyMatch(line -> line.startsWith(UNLOADED))) {
@@ -715,11 +758,13 @@ final class DeathAndReturnChecks {
                     : reappearedAt < 0;
             // Left unloaded, its floor is below full at the end, where a body is not counted: only the floor held again is.
             List<Mannequin> onTheFloor = heldAgain ? floor.mannequins() : List.of();
-            String detail = Checks.fmt("body gone with the chunk at tick %d; reappeared at tick %d; owner told: %s;%s log: %s",
-                    unloadedAt, reappearedAt, heard.lines(), heldAgain ? " its floor " + floor.detail() + ", at the end: "
+            String detail = Checks.fmt("body gone with the chunk at tick %d; its owner went 200 blocks off at tick %d, the area"
+                    + " full then: %b; reappeared at tick %d; owner told: %s;%s log: %s", unloadedAt, ownerWentAt, fullWhenGone,
+                    reappearedAt, heard.lines(), heldAgain ? " its floor " + floor.detail() + ", at the end: "
                             + bodiesFound(onTheFloor) + ";" : "", log());
             boolean oneBody = !heldAgain || isOnlyItsBody(onTheFloor);
-            return finish(verdict(backAsExpected && heard.lines().equals(expected) && oneBody, detail));
+            boolean ownerWentAsItWent = ownerWentAt == unloadedAt && !fullWhenGone;
+            return finish(verdict(backAsExpected && ownerWentAsItWent && heard.lines().equals(expected) && oneBody, detail));
         }
 
         private String waitedAt() {
