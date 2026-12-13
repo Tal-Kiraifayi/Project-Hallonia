@@ -1,6 +1,6 @@
 # The shared core: design
 
-Status: the four rulings in section 5 are **Confirmed** by the owner; the rest is Proposed, 2026-12-07. It answers the owner's ruling of 2026-12-06 on the [conventions research](research/mc-java-mod-conventions.md), gap 1: "1, fix this and abstract correctly in alignment with the clean code std."
+Status: the six rulings in section 5 are **Confirmed** by the owner (SC1 to SC4 by 2026-12-07, SC5 and SC6 on 2026-12-13); the rest is Proposed, 2026-12-07. It answers the owner's ruling of 2026-12-06 on the [conventions research](research/mc-java-mod-conventions.md), gap 1: "1, fix this and abstract correctly in alignment with the clean code std."
 
 This file sets the direction and the order. It is not a builder's instruction: the step-by-step criteria are written, and reviewed, when the work is taken up (section 4). Nothing here changes what a companion does.
 
@@ -53,7 +53,7 @@ The work that gives NeoForge that code is Epic 0, feature F0.4, the body on NeoF
 |---|---|---|
 | 1 | The core becomes a module both builds compile against, and the NeoForge build uses a core class in code that runs. The first candidate is way-finding over `Terrain`, which following needs | The first moment a NeoForge use exists to prove it |
 | 2 | The eleven classes that read the companion's name from the demo are given it as a value | A class that names the demo cannot move into the core. This is about the text of a line, not about the ports |
-| 3 | Before a behaviour of F0.4 is built on NeoForge, the port it needs is lifted into the core in plain types, and both adapters implement it. For walking, following and fighting that is the owner, and the parts of the worker that are the body, its steering and its pack. No companion rule is written a second time | Two adapters shape the port (decision record 1) |
+| 3 | Before a behaviour of F0.4 is built on NeoForge, the port it needs is lifted into the core in plain types, and both adapters implement it. For walking, following and fighting that is the owner, and the parts of the worker that are the body, its steering and its pack (since SC6: steering is a rule shared in the core, and the pack has no port yet). No companion rule is written a second time | Two adapters shape the port (decision record 1) |
 | 4 | Each rule class that needed only those ports moves into the core, with unit tests, in the same change | The rule becomes provable without a server |
 
 What F0.4 does not reach: the `Errand` port, and the rules that work through it (the backlog, triage, gathering, crafting, smelting). F0.4 builds no errand on NeoForge. Those wait for the first such behaviour there, which is decision record 1's own revisit, unchanged. So the record's dispensation is narrowed by F0.4, not closed. It is listed in [NeoForge: postponed features and their seams](neoforge-postponed-features.md).
@@ -70,7 +70,7 @@ The design of F0.4's core story has to fix each of these, so nobody chooses them
 | 2 | How the core's classes reach the NeoForge mod when it runs (the mod's source-set registration, or a jar inside the jar) | A class on the compile path only fails when the server starts |
 | 3 | Where the core's tests run in CI, exactly once, and what the NeoForge build job must now build | An included build's tests do not run with the including build's `check` (Hypothesis, to be tried) |
 | 4 | The proof that NeoForge uses the core: the named core class, the code that calls it, and the check that fails without it. That check is a server check and stays out of CI (decision record 3) | A dependency nothing calls proves nothing |
-| 5 | The first port, and the plain types for a position, a body, its steering and its pack | The core of the design; shaped by both platforms. Steering differs already: by input on NeoForge, by velocity on Paper |
+| 5 | The first port, and the plain types for a position, a body, its steering and its pack | The core of the design; shaped by both platforms. Steering differs already: by input on NeoForge, by velocity on Paper. Settled by SC6: steering is a rule shared in the core, and the pack has no port yet |
 | 6 | Where the companion's name comes from, and which files count as "the demo" | Eleven classes are waiting for it |
 | 7 | The full list of what stays unchanged outside the code: plugin name, main class and version stamp, the plugin jar's name and class list, the mod id, the key namespace, the package names, the command, the log lines starting `SPIKE|`, the system properties, the check ids, the results file, the server folders, task names, CI job names | A renamed CI job can orphan a required check |
 | 8 | How the checks are run for proof: how many full runs, how the two checks marked as either-result are treated, whether the long check is included, the baseline on `main` first; and which of the Paper proof cases seen in a client are run again after Paper classes move | The project's rule asks five runs of five where an outcome can vary; a case passed before a change is stale after it |
@@ -78,16 +78,18 @@ The design of F0.4's core story has to fix each of these, so nobody chooses them
 | 10 | The ignore entries for the new module's build output | The plugin's version stamp reads untracked files as "dirty" |
 | 11 | The story itself: its acceptance criteria and the requirement it traces to (G-02) | The project builds only what has a story |
 
-That design is written when F0.4 is taken up, and reviewed before it reaches the owner. It is [the shared core story](shared-core-story.md) (Proposed, 2026-12-12).
+That design is written when F0.4 is taken up, and reviewed before it reaches the owner. It is [the shared core story](shared-core-story.md) (Confirmed by the owner, 2026-12-13).
 
 ## 5. The owner's rulings
 
 | # | Point | Ruling |
 |---|---|---|
-| SC1 | Is the core kept as the product's core, or thrown away with the spikes? | **Confirmed**, owner, 2026-12-06: "8# yes", to the recommendation "in place": the core is fixed where the product will keep it. Proposed, not part of that answer: that its folder moves to the top level of the repository (section 4, item 1) |
+| SC1 | Is the core kept as the product's core, or thrown away with the spikes? | **Confirmed**, owner, 2026-12-06: "8# yes", to the recommendation "in place": the core is fixed where the product will keep it. Proposed, not part of that answer: that its folder moves to the top level of the repository (section 4, item 1) Settled by SC6 |
 | SC2 | The ports in plain types: now, from the Paper side alone, or with the NeoForge body? | **Confirmed**, owner, 2026-12-06: "8# yes", to the recommendation "with the NeoForge body" |
 | SC3 | Which comes first for the one builder: the AI loop's game-side stories (F0.2), or the NeoForge body with the shared core (F0.4)? | **Confirmed**, owner, 2026-12-06: "loop first". The owner had first answered "8# yes" to a restructure of the core ahead of the loop's stories; that restructure was then withdrawn as unprovable, the owner was told so, and chose the order again |
 | SC4 | The Epic 0 design is edited to match: the core is built in Epic 0 and carries forward, and F0.4 gains a story for section 3's steps | **Confirmed**, owner, 2026-12-06 by the owner's date (2026-12-07 UTC): "yes, merging". It moves a piece of Epic 1 into Epic 0, which that design had ruled out; the owner was told so. Done in the Epic 0 design: its decision 23 and story S0.4.4 |
+| SC5 | How the two builds are joined to the core: its own small build that both include, or one build for everything ([the shared core story](shared-core-story.md), section 9, choice A) | **Confirmed**, owner, 2026-12-13: "Own small build (Recommended)" |
+| SC6 | The core's folder moves to the repository's top level now; steering becomes a rule shared in the core; the pack gets no port yet, since its one case so far opens a screen (the same design, section 9, choice B, and section 4). This settles what SC1 left Proposed | **Confirmed**, owner, 2026-12-13: "Yes to all, merge it (Recommended)" |
 
 What keeps the space open for NeoForge meanwhile, feature by feature, is in the postponed-features file, written at the owner's word.
 
