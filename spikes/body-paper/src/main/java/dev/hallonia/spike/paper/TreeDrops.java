@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Cell;
+import dev.hallonia.spike.core.StraightWay;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
@@ -224,7 +225,10 @@ final class TreeDrops {
                 at.getX(), at.getZ(), drop.getX(), drop.getZ(), cell -> isSolidButForLeaves(terrain, at.getWorld(), cell));
     }
 
-    /** True if something the body collides with, not a grown leaf, is in this cell or the one above it. */
+    /**
+     * The game side's answer to {@link StraightWay}: true if something the body collides with is in this cell or the one
+     * above it, a grown leaf aside. A grown leaf counts as open, as it is broken on the straight way ({@link ThroughLeaves}).
+     */
     private static boolean isSolidButForLeaves(BlockTerrain terrain, World world, Cell cell) {
         for (int up = 0; up <= 1; up++) {
             int y = cell.y() + up;

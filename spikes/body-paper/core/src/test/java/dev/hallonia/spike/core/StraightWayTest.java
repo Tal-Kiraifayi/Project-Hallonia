@@ -1,10 +1,8 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.core;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.hallonia.spike.core.Cell;
-import dev.hallonia.spike.core.Terrain;
 import java.util.HashSet;
 import java.util.OptionalDouble;
 import java.util.Set;
@@ -12,7 +10,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The straight way to a drop over a made-up flat floor at height 0: a column is open, or filled from the floor up by
- * a pillar (solid) or by leaves (a grown leaf, broken on the straight way). The body stands in the column at (0, 0).
+ * a pillar or by leaves. Both stop a body; the answer for what is solid, given here as the game side gives it, calls a
+ * pillar solid and leaves not, as a grown leaf is broken on the straight way. The body stands in the column at (0, 0).
  */
 class StraightWayTest {
     private final Set<Long> pillars = new HashSet<>();

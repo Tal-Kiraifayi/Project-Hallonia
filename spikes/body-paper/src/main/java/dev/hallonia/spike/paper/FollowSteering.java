@@ -149,7 +149,7 @@ final class FollowSteering {
      * works out, as it knows what reaches the spot from where. The way is kept from tick to tick and looked for again only as following looks
      * again; {@link #forgetTheWayRound} starts it afresh. The walks to a spot go straight ({@link #closeIn} says why);
      * this one caller may go round: fetching a drop whose straight way is closed by something solid
-     * ({@link StraightWay}), which walking straight at would never reach (known issue HAL-DEF-10). With no way it
+     * ({@link dev.hallonia.spike.core.StraightWay}), which walking straight at would never reach (known issue HAL-DEF-10). With no way it
      * stands, as following does; the caller's own time on the drop decides when it gives up.
      *
      * @platform.paper walk-round-to-a-drop: The way is Hallonia's own search over the blocks, as for following
