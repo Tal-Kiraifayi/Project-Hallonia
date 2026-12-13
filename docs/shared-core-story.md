@@ -57,7 +57,7 @@ flowchart LR
 | Item | Settled as | Why | In the trial |
 |---|---|---|---|
 | The core's build | Its own settings and build file; `java-library`; toolchain Java 25; group `dev.hallonia`, name `core`, version `0.0.1` | An included build needs its own settings. Without a group and a version the jar's metadata says "unspecified" | Tested as an included build with its own settings; these coordinates were not the trial's: Hypothesis |
-| A wrapper for the core | None. It is built by the build that includes it, with that build's Gradle; alone, its tasks are run through the Paper build | One less copy to keep in step. `verified_versions.py` already compares what the two builds declare | Tested: Gradle 9.8.2 from the including build |
+| A wrapper for the core | None. It is built by the build that includes it, with that build's Gradle; alone, its tasks are run through the Paper build | One less copy to keep in step. The two platform wrappers must name one Gradle version and all three builds one Java version; nothing checks that today, so the first change adds the check (section 5) | Tested: Gradle 9.8.2 from the including build |
 | The core's folder | `core/` at the top level, named by each platform build as `includeBuild("../../core")` | Section 9, choice B | Hypothesis: the trial left the folder where it is |
 | How each platform build depends on it | On the coordinates `dev.hallonia:core`, which Gradle replaces with the included build | [Gradle's manual on composite builds](https://docs.gradle.org/9.8.2/userguide/composite_builds.html): a project path cannot cross into another build | Tested |
 | The Paper plugin jar | The core's classes are unpacked from its jar into the plugin jar, as they are copied today. The jar must stay file for file as it is on `main`, the version stamp apart | [Paper's `libraries` entry](https://docs.papermc.io/paper/dev/plugin-yml/) loads from Maven Central only, so the core travels inside the plugin jar | Tested: 642 files, the same bytes |
@@ -136,6 +136,7 @@ What else is asked today and stays on the Paper side until its own behaviour is 
 | The core is inside the mod jar | The guard of section 3 | CI, in `neoforge-build` |
 | The mod loads the core from the jar | One server start, on the development launcher, from the built mod jar placed in the server's `mods` folder, with neither the mod's nor the core's classes on the class path; it must log the check's line. A Gradle task of the NeoForge build makes that start | A workstation, once for each change to the NeoForge build's wiring |
 | The core's tests run once with the Paper `check` | The task list and the test result files of one run; and a core test made to fail, which must fail `check`, then put back | A workstation, in the first change |
+| The builds cannot drift apart in Gradle or Java | A script, with its own test, that reads the two wrappers' Gradle version and the three builds' Java version and fails on a difference | CI, in `build-and-unit-tests` |
 | The Paper plugin is unchanged by the rewiring | The jar's file list and each file's bytes against `main`'s, the version stamp apart | A workstation, in the first change |
 | Nothing a companion does has changed | Five full runs of the server checks, AS EXPECTED, at the head of every change that moves a class or rewires a build: Paper's 283 and NeoForge's (35 today, 36 with the new check). The long check is included once, in the change that moves steering | A workstation |
 | A moved behaviour still looks right | One played case for each group moved, on a copy of a played world: SES-01 after the arrival rules move, MOV-01 after steering moves, CMB-03 after the fight's rule moves. A result recorded before the move is stale for that case. The pack's screen does not move, so PCK-02 is not played again for this story | A tester |
@@ -146,7 +147,7 @@ The baseline is `main`: a change is compared with a recorded full run of the com
 
 None of these changes in this story. A change that needs one of them to change stops and asks.
 
-- The plugin's name, its main class, its version stamp, the plugin jar's name and its list of files.
+- The plugin's name, its main class, its version stamp and the plugin jar's name. The jar's list of files is unchanged by the first change (criterion 2); a later change adds to it only the classes it names, and a class it moves keeps its name.
 - The mod id, the mod jar's name, the key namespace.
 - The package names, on both sides and in the core.
 - The `/companion` command and every line of text a player or a log reader sees, the lines starting `SPIKE|` among them.
@@ -178,9 +179,10 @@ S0.4.4, the shared core. As a builder of the NeoForge body, I build it on the co
 | 7 | Before a behaviour of F0.4 is built on NeoForge, the ports it needs are in the core in plain types, with the lists ruled at that change's reading (section 4); both adapters implement them; and the rule classes that needed only those ports and `Position` are in the core with their unit tests, moved in the same change | Review against the ruled lists; unit tests; criterion 1's proof still holds |
 | 8 | No companion rule exists on both sides. A difference between the platforms is in an adapter and is tagged | Review at each change; `platform_notes.py` reports no topic with one side missing |
 | 9 | Five full runs of the server checks on each platform are AS EXPECTED at the head of each change, and the played case of section 5 is recorded for each group moved | Recorded runs; the body test plan |
-| 10 | Nothing on the list of section 6 has changed | Review; the jar comparison of criterion 2; `verified_versions.py` |
+| 10 | Nothing on the list of section 6 has changed | Review; the jar comparison of criterion 2 in the first change, and in each later change the jar's file list against `main`'s with every difference named |
+| 11 | The two platform wrappers name the same Gradle version and the three builds the same Java version, and CI fails when they differ | A script with its own test, run in CI; seen failing once on a made-up difference |
 
-Criteria 1 to 6 are met by the story's first change, before any behaviour is built. Criteria 7 to 9 are met again in each change of S0.4.1 and S0.4.2 that builds a behaviour, and in S0.4.3's. The story closes with the last of them.
+Criteria 1 to 6 and 11 are met by the story's first change, before any behaviour is built. Criteria 7 to 9 are met again in each change of S0.4.1 and S0.4.2 that builds a behaviour, and in S0.4.3's. The story closes with the last of them.
 
 ## 9. Two choices for the owner
 
@@ -193,7 +195,7 @@ Criteria 1 to 6 are met by the story's first change, before any behaviour is bui
 
 | Change | Holds | Criteria |
 |---|---|---|
-| 1, this story's first | Two commits. The folder move with its paths (section 7). Then: the core as its own build; both builds include it; the Paper jar's recipe; `check` wired to the core's tests; the mod's `Terrain`, the call, the server check, the guard, the start from the jar | 1 to 6, 9, 10 |
+| 1, this story's first | Two commits. The folder move with its paths (section 7). Then: the core as its own build; both builds include it; the Paper jar's recipe; `check` wired to the core's tests; the mod's `Terrain`, the call, the server check, the guard, the start from the jar; the comparison of Gradle and Java versions | 1 to 6, 9 to 11 |
 | 2, with S0.4.1 | `Position`, `Facing`, `Owner`, `Ground`, `BodyLife`, `BodyPose`; the arrival and standing-place rules into the core | 7 to 10 |
 | 3, with S0.4.2 | `BodyState`, `BodyDrive`; steering and the way round into the core; the check for "blocked" on NeoForge | 7 to 10 |
 | 4, with S0.4.2 | `Opponents`, `BodyArms`; the fight's rule into the core | 7 to 10 |
@@ -207,7 +209,7 @@ Each change is small enough to be read whole, and each ends with `main` working 
 - The included build works on Linux, as CI runs it; the guard, the top-level folder and the core's coordinates work as written. Seen in change 1, whose proofs are section 5's.
 - Every use of the owner, the body and the terrain in the behaviour's classes fits its port. Settled by each change's reading (section 4).
 - The core's rule for "blocked" holds under NeoForge's movement. Settled by the check in change 3.
-- A second Gradle or Java version between the builds was not tested, and is not allowed to arise: `verified_versions.py` compares the two builds' declared versions today.
+- A second Gradle or Java version between the builds was not tested, and is not allowed to arise. Nothing compares them today (`verified_versions.py` compares the Minecraft, Paper and NeoForge versions only), so the first change adds that comparison to CI (criterion 11).
 
 **What will need rework, and why that is acceptable:** the adapters stay spike code; the hunt checks' verdict rule stays written once in each harness (known issue TD-6), because the shared core is a home for the product's rules and not for the check harness; the names still carry "spike"; the check harness stays copied (decision record 2); the guard on the mod jar goes when the NeoForge server checks can run from the jar; `companion_name_reads.py` reads one side until it is pointed at both.
 
