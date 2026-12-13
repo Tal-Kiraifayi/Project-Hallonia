@@ -11,7 +11,7 @@ Status: **Proposed**. The rules of the pass line are the design's (S0.2.7 criter
 - **Does not cover:** the evaluation of the AI's choices (S0.2.6); the cases of [`manualTest_aiLoopOrders.md`](manualTest_aiLoopOrders.md) are not staged here (see "The cases of the orders plan"); whether Epic 0's direction is proven, which is the gate's question (S0.7.5), not this plan's.
 - **No game code changes** in this story. A defect the hour finds gets its own row in [`known-issues.md`](known-issues.md); it is not mended here.
 - **Naming:** `docs/manualTest_<testname>.md`; this one is `theHour`. The results go in `docs/epic-0-hour-results.md`.
-- **Rehearsal:** a short rehearsal of this plan may be run first. It proves the set-up and never counts as the hour.
+- **Rehearsal:** a short rehearsal of this plan may be run first. It proves the set-up and never counts as the hour. One was run by a tester on 2026-12-10, a few minutes long, in the `manual` mode with the allow rule in place. It showed: no approval prompt and no trust question; three requests, each answered within about a second and a half; the game's "gone" line within the expected time after the loop was stopped; the measures' script clean on the whole log and on the cut copy. It did not show: the skill's own stop (the loop was stopped with the interrupt key), the app's `/usage`, the plan's two per cents, or an hour's length.
 
 ## Words used here
 
@@ -61,7 +61,9 @@ If it is not there, the hour is not started.
 claude --plugin-dir "<path to ai/claude-code>" --permission-mode manual
 ```
 
-The last option starts this one session in the mode that asks before any tool your settings do not already allow. It changes nothing in your settings.
+The last option starts this one session in the mode that asks before any tool your settings do not already allow. It changes nothing in your settings. You may choose a cheaper model for this session: add `--model <name>` to the line (the rehearsal used `--model haiku`).
+
+If the app asks whether to trust the folder, that is your own choice, as for any folder. If you do not trust it, the hour is not started. Write down that it asked. From here on, if the app asks to approve anything, write the time and what it names (step 7 of "The owner's steps").
 
 3. Read the plan's two per cents with their reset times (the desktop app's "Plan usage limits"), and `/usage` in this app; write the time. Start the loop:
 
@@ -75,7 +77,7 @@ The last option starts this one session in the mode that asks before any tool yo
 /companion ask <words>
 ```
 
-During: a request every 2 to 3 minutes until minute 60. Never log out, never `/companion fresh`, never start the skill again unless the AI has gone. Keep the app's window where a prompt would be seen. If the game says "Ranger's AI has gone. They keep their last order.", or the app says the sub-agent ended, or a request made after the hour began gets "No AI is attached to Ranger.": run `/hallonia:companion` again, write the time, play on.
+During: a request every 2 to 3 minutes until minute 60. Never log out, never `/companion fresh`, never start the skill again unless the AI has gone. From the app's start, keep its window where a prompt would be seen. If the game says "Ranger's AI has gone. They keep their last order.", or the app says the sub-agent ended, or a request made after the hour began gets "No AI is attached to Ranger.": run `/hallonia:companion` again, write the time, play on.
 
 After: play to minute 62 and ask nothing more. Stop the loop:
 
@@ -83,7 +85,9 @@ After: play to minute 62 and ask nothing more. Stop the loop:
 /hallonia:companion stop
 ```
 
-Wait for "Ranger's AI has gone. They keep their last order." (about two minutes). Read the two per cents and `/usage` again. Say how it felt. Then log out.
+The app stays open. Do not press Ctrl-C in it: that can close it before you have read `/usage`.
+
+Wait for "Ranger's AI has gone. They keep their last order." (about two minutes). Read the two per cents and `/usage` again. Only then close the app: type `/exit`, or close its window. Say how it felt. Then log out.
 
 ## Expected values
 
@@ -108,6 +112,8 @@ From the design and the loop contract:
 ## What a tester prepares
 
 The tester's steps, on the day, before the owner starts the app. Tick each line with what was seen. If any line cannot be ticked, the hour is not started: the reason is written down and reported.
+
+Allow about 15 minutes, before the owner sits down, for the fresh copy of the played world and the redeploy of the test server onto it (an estimate from preparing the rehearsal). The checks below come on top of that.
 
 **Check 1 comes first: the allow rule must be in the owner's own settings. Without it, the hour is not started.**
 
@@ -134,7 +140,9 @@ Each step says what to do and what should be seen.
 
 1. **First, the allow rule, by the owner's own hand.** In the owner's own Claude Code settings (`~/.claude/settings.json`, under `permissions.allow`) this rule is present, exactly as the package's README gives it: `"mcp__plugin_hallonia_hallonia__*"` (contract, section 7, "The allow rule"; the package's README, "Before you start"). The owner puts it there. The package does not write it, the check before the hour asks the owner or reads only whether it is there (check 1), and nothing else writes it for the owner. If it is missing, the hour is not started. *Seen:* the owner says the rule is there, or that read says yes.
 2. **The other sessions (the owner's choice).** Other sessions on the owner's account use the same allowance as the hour. The owner may stop them for the hour; nobody asks the owner to. Write which was chosen: other sessions stopped, or running.
-3. **Start the app,** a new run, not a resumed one, from the repository's root folder, with the path in quotes: `claude --plugin-dir "<path to ai/claude-code>" --permission-mode manual`. Write down the app's version, the permission mode the session runs in, and the model of the main conversation (the owner's choice; the sub-agent's model is the package's pin, `claude-haiku-5-5`). Write what the app shows that the headless trial could not: the workspace trust dialog, if one appears.
+3. **Start the app,** a new run, not a resumed one, from the repository's root folder, with the path in quotes: `claude --plugin-dir "<path to ai/claude-code>" --permission-mode manual`. Write down the app's version, the permission mode the session runs in, and the model of the main conversation (the owner's choice; the sub-agent's model is the package's pin, `claude-haiku-5-5`). In the rehearsal the app's own conversation was already large at its first replies, before any request was made, so the owner may choose a cheaper model for that conversation; the loop keeps the package's pinned model either way. Write what the app shows that the headless trial could not: the workspace trust dialog, if one appears.
+
+   *If the app asks whether to trust the folder.* The vendor's page says the app asks this when it is started in a folder not trusted before. The folder is the repository's root. The answer is the owner's own choice, as for any folder they work in; if the owner does not trust it, the hour is not started. Write down that the question came. In the rehearsal it did not come; whether it comes on the day is not known.
 
    *The mode.* `manual` asks before any tool the owner's settings do not already allow. It is used because in a mode that approves on the owner's behalf no prompt can appear, so "no prompt appeared" would show nothing about the package (the design, S0.2.8 criterion 6: no prompt appears). It is for this one session and changes nothing in the owner's settings. The owner's decision, Confirmed: Owner, 2026-12-09: "Yes, prompting for that session (Recommended)". The app's help text named `manual` at version 2.1.341. If a later version lists another name for the asking mode, that name is used in the start line and written down.
 4. **Read the allowance, before the loop starts** ([evaluation results](epic-0-evaluation-results.md), "The allowance used"). Two readings, each written down with the time:
@@ -142,12 +150,14 @@ Each step says what to do and what should be seen.
    - *The command-line `/usage` Session block,* in this app run. This is the owner's own look during the hour, and only that: no session opens the app or types into an interactive session to read it. Type `/usage` and write down every figure of its Session block. Look for a line for the loop's sub-agent, or only the main conversation. The Session block is described from the vendor's page and has not been seen in the app; by that page its steps are 100 tokens for a count shown as `1.2k` and one cent for a cost, and the page does not say whether it holds a sub-agent's tokens.
 5. **Start the loop,** no more than 10 minutes before the first request. Run `/hallonia:companion`. *Seen:* the app says in one line that the companion's AI is running and that you talk to your companion with `/companion ask <words>`. Write the time as "loop started". Write how the background sub-agent shows in the app.
 6. **The first request.** The AI is attached at the sub-agent's first wait call, and nothing shows in chat when it is. The first request of the hour is the first one that does not get "No AI is attached to Ranger." If that line comes, wait ten seconds and ask again. Do not start the loop again: the skill does not start a second loop while one runs, and trying is a restart in the hand record. Such a line before the hour's first request is no break. A tester watching the day's file may tell the owner when the `attached` line is in, but the owner does not depend on it.
-7. **If the app asks to approve any tool,** write the time and the tool it names, and keep the app's window where a prompt would be seen. Allowing the one call once lets the loop go on and writes nothing. "Always allow" writes a rule to the owner's settings, which is the owner's to choose. The prompt is recorded either way as a finding against the package (the design, S0.2.8 criterion 6: no prompt appears). It does not fail the hour by itself; a call that waits on a prompt past 120 seconds is a late answer, and fails it. The session runs in `manual` mode (step 3), so an hour with no prompt is a result for criterion 6. If the hand record names any other mode, criterion 6 is recorded as not shown by this hour, and the hour's pass line is judged as before.
+7. **If the app asks to approve any tool, at any time from its start** (step 3), not only during the hour, write the time and the tool it names, and keep the app's window where a prompt would be seen. Allowing the one call once lets the loop go on and writes nothing. "Always allow" writes a rule to the owner's settings, which is the owner's to choose. The prompt is recorded either way as a finding against the package (the design, S0.2.8 criterion 6: no prompt appears). It does not fail the hour by itself; a call that waits on a prompt past 120 seconds is a late answer, and fails it. The session runs in `manual` mode (step 3), so an hour with no prompt is a result for criterion 6. If the hand record names any other mode, criterion 6 is recorded as not shown by this hour, and the hour's pass line is judged as before.
 8. **The hour.** Make requests with `/companion ask <words>`, one every 2 to 3 minutes, until minute 60 (the next section has a sheet). The hour begins at the first request after the loop's `attached` line and ends 60 minutes later. Ask in your own words, at your own pace. Play ordinarily: walk, work, go away from the companion and back. Where you are when you ask is your choice. Make no request after minute 60.
 9. **If the AI goes,** the cues are only these: the game says "Ranger's AI has gone. They keep their last order." during the hour; the app says the sub-agent ended; or a request made after the hour has begun gets "No AI is attached to Ranger." Then write the time and what you saw, run `/hallonia:companion` again, write the time you started it, and play on. A failed pass line does not end the hour. It is played to its 60 minutes whatever happens, because the breaks, the measures and your words are wanted either way.
-10. **The end.** From minute 60 keep playing and ask nothing more, until minute 62: the log is read to 62 minutes so the last request has its 120 seconds. Then stop the loop (say stop, or run `/hallonia:companion stop`). Write the time you stopped, and what the app said.
+10. **The end.** From minute 60 keep playing and ask nothing more, until minute 62: the log is read to 62 minutes so the last request has its 120 seconds. Then stop the loop (say stop, or run `/hallonia:companion stop`). Write the time you stopped, and what the app said. The app itself stays open: step 12 needs it. Do not press the interrupt key (Ctrl-C) before the readings of step 12:
+    - By the vendor's page on the interactive mode, it interrupts what is running, and when nothing is running a second press closes the app.
+    - In the rehearsal of 2026-12-10, it stopped the loop and left the app open, also when pressed three more times in the next half minute. So a stopped loop is not a closed app.
 11. **Wait for the game's "gone" line.** The skill's stop ends the sub-agent; neither the skill nor the sub-agent's file says the stop calls the `stop` tool (`ai/claude-code/skills/companion/SKILL.md`, "To stop"; `ai/claude-code/agents/companion-minion.md`, "The loop"). So the loop only stops calling, and the game says "Ranger's AI has gone. They keep their last order." after the 120 seconds of the contract (section 4), counted from the last wait call's arrival: about 75 to 121 seconds after the stop. That line is expected. It means do nothing. It is the end of the hour, not a break. Wait for it, so the log ends with a clean `gone`.
-12. **Read the allowance again,** before anything else is asked of the app run, with the time: the plan's two per cents with their reset times, where they were read, and whether a limit reset inside the hour; and `/usage`'s Session block in the same app run. Look whether the Session block shows a line for the loop's sub-agent, or a count that moved by an hour's worth of calls (about 140 to 160 tool calls: the package's README, "How long one start lasts"). A count that hardly moved does not hold the sub-agent.
+12. **Read the allowance again,** before anything else is asked of the app run, with the time: the plan's two per cents with their reset times, where they were read, and whether a limit reset inside the hour; and `/usage`'s Session block in the same app run. Look whether the Session block shows a line for the loop's sub-agent, or a count that moved by an hour's worth of calls (about 140 to 160 tool calls: the package's README, "How long one start lasts"). A count that hardly moved does not hold the sub-agent. Only when both readings are written down, close the app: type `/exit` (the vendor's page of commands names it, `claude --help` does not, and the rehearsal did not try it), or close its window.
 13. **Say, in your own words, whether the companion felt responsive.** This is recorded for the gate. It is not a pass line.
 14. Only now may you log out. A tester then keeps the files ("What is kept").
 
