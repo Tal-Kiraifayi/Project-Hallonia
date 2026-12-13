@@ -50,6 +50,7 @@ jobs:
           python3 spikes/test_verified_versions.py
           python3 spikes/test_paper_internals.py
           python3 spikes/test_decision_log_measures.py
+          python3 spikes/test_loop_tokens.py
 
       - name: Verified versions, the build files and the README match verified-versions.json
         run: python3 spikes/verified_versions.py .
