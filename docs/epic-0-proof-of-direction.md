@@ -433,13 +433,13 @@ One rule of the owner's holds on both platforms and shapes SES-01: a companion i
 | 3 | If `shield_alone_blocks` fails on NeoForge too, a rule on the mod's side does the blocking and `shield_rule_blocks` passes there under the same ID. If it passes, no rule is built and `shield_rule_blocks` is recorded as not applicable on NeoForge. Either way the existing pair of `@platform.*` tags on the shield rule is brought in line with what was seen, on both sides | Server check; review |
 | 4 | In the unmodded client of S0.4.1, worn armour shows on the companion and the client stays connected with the attack-damage attribute set | Manual |
 
-**S0.4.4 The shared core.** As a builder of the NeoForge body, I build it on the core the Paper side uses, so no rule is written twice (requirement `G-02`). S0.4.1 to S0.4.3 are not ready before this story's design exists: a behaviour is built on NeoForge only after the port it needs is in the core. Not ready: its acceptance criteria are set by a design of its own, written and reviewed when F0.4 is taken up (shared-core design, section 4). What that design must deliver:
+**S0.4.4 The shared core.** As a builder of the NeoForge body, I build it on the core the Paper side uses, so no rule is written twice (requirement `G-02`). S0.4.1 to S0.4.3 are not ready before this story's design exists: a behaviour is built on NeoForge only after the port it needs is in the core. Not ready until the owner has confirmed its design: its acceptance criteria are set by a design of its own, [the shared core story](shared-core-story.md), section 8 (Proposed, 2026-12-12; shared-core design, section 4). What that design must deliver:
 
 | # | Outcome | Proof |
 |---|---|---|
-| 1 | The core is one module both platform builds compile against, and the NeoForge build uses a core class in code that runs. Way-finding over the terrain port is the first candidate | Set by the story's design |
-| 2 | The classes that read the companion's name from the demo are given it as a value | Set by the story's design |
-| 3 | Before a behaviour of F0.4 is built on NeoForge, the port it needs is in the core in plain types and both adapters implement it: the owner, and the body, steering and pack. No companion rule is written a second time | Set by the story's design |
+| 1 | The core is one module both platform builds compile against, and the NeoForge build uses a core class in code that runs. Way-finding over the terrain port is the first candidate | The story's design, criteria 1 to 6 |
+| 2 | The classes that read the companion's name from the demo are given it as a value | Met: a script in CI finds no such read (the story's design, section 4) |
+| 3 | Before a behaviour of F0.4 is built on NeoForge, the port it needs is in the core in plain types and both adapters implement it: the owner, and the body, steering and pack. No companion rule is written a second time | The story's design, criteria 7 to 9 |
 | 4 | Each rule class that needed only those ports moves into the core, with unit tests, in the same change | Unit |
 
 The errand port and the rules behind it are not part of this story; they wait for the first errand built on NeoForge (decision record 1).
