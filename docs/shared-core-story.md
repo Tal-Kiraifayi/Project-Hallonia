@@ -1,8 +1,8 @@
 # The shared core story (S0.4.4): design
 
-Status: **Proposed**, 2026-12-12. It is the design that the [shared-core design](shared-core-design.md), section 4, asks for before a builder starts, and it sets the acceptance criteria of story S0.4.4 in the [Epic 0 design](epic-0-proof-of-direction.md). Two choices in it are the owner's (section 9). Nothing here changes what a companion does.
+Status: **Confirmed** by the owner, 2026-12-13, with both choices of section 9 as recommended (the owner's words are there). It is the design that the [shared-core design](shared-core-design.md), section 4, asks for before a builder starts, and it sets the acceptance criteria of story S0.4.4 in the [Epic 0 design](epic-0-proof-of-direction.md). Its evidence labels stand as written: a Hypothesis is still a Hypothesis until its own proof is made. Nothing here changes what a companion does.
 
-Sources: requirement `G-02`; the shared-core design and its four rulings; [decision record 1](decisions/0001-core-module-now-port-types-later.md), [2](decisions/0002-check-harness-copied-in-both-spikes.md) and [3](decisions/0003-server-checks-stay-out-of-ci.md); the repository on `main` at `80eb59e`; the vendors' pages linked where they are used; and a build trial of 2026-12-10 (section 1).
+Sources: requirement `G-02`; the shared-core design and its rulings; [decision record 1](decisions/0001-core-module-now-port-types-later.md), [2](decisions/0002-check-harness-copied-in-both-spikes.md) and [3](decisions/0003-server-checks-stay-out-of-ci.md); the repository on `main` at `80eb59e`; the vendors' pages linked where they are used; and a build trial of 2026-12-10 (section 1).
 
 Evidence is marked with the project's labels: **Tested** (run and seen in the trial), **Verified** (read from the repository), **Hypothesis** (no evidence yet; the text says how it is found out).
 
@@ -35,7 +35,7 @@ The shared-core design's section 4 lists what must be fixed "so nobody chooses t
 | 2 | How the core reaches the mod when it runs | A dependency, and the same dependency as a jar inside the mod jar (`jarJar`). The core gets a group and a version | 3 |
 | 3 | Where the core's tests run in CI, once | In the Paper job, whose `check` depends on the core's `check`. The NeoForge job compiles the core, does not test it, and fails if the core is not inside the mod jar | 3 |
 | 4 | The proof that NeoForge uses the core | `WayFinder.find` over a `Terrain` the mod implements; one server check, `core_way_finder_finds_a_route`, that fails without it; one server start from the built jar | 5 |
-| 5 | The first port, and the plain types for a position, a body, its steering and its pack | A position type first. Then the ports each behaviour of F0.4 needs, in the change that builds that behaviour. Section 4 gives each port's purpose and a first list of what it asks; the list is closed by a reading at the start of that change, ruled on before anything is built. Steering is a rule and moves into the core. The pack gets no port in F0.4 | 4 |
+| 5 | The first port, and the plain types for a position, a body, its steering and its pack | A position type first. Then the ports each behaviour of F0.4 needs, in the change that builds that behaviour. Section 4 gives each port's purpose and a first list of what it asks; the list is closed by a reading at the start of that change, ruled on before anything is built. Steering is a rule and moves into the core. The pack gets no port yet: its one case in S0.4.2 opens a screen, and what eating asks of it is read with S0.4.3 | 4 |
 | 6 | Where the companion's name comes from | Done since this point was written: no production class of the Paper side reads the name from anywhere but the companion, and a script in CI says so | 4 |
 | 7 | What stays unchanged outside the code | Everything on the list, the mod jar's name included | 6 |
 | 8 | How the checks are run for proof | Five full runs on each platform at the head of every change that moves a class or rewires a build; one start from the built jar where the NeoForge build's wiring changes; one played case for each group of behaviour moved | 5 |
@@ -184,12 +184,17 @@ S0.4.4, the shared core. As a builder of the NeoForge body, I build it on the co
 
 Criteria 1 to 6 and 11 are met by the story's first change, before any behaviour is built. Criteria 7 to 9 are met again in each change of S0.4.1 and S0.4.2 that builds a behaviour, and in S0.4.3's. The story closes with the last of them.
 
-## 9. Two choices for the owner
+## 9. The owner's two choices
+
+Both were put to the owner and answered on 2026-12-13.
 
 | Choice | Recommended | The other way | What turns on it |
 |---|---|---|---|
 | A. How the builds are joined | The core as an included build (section 3) | One root build | The other way gives one command for everything and the usual shape; it also makes a Paper command load the NeoForge build, and renames the mod jar |
 | B. Where the core lives | `core/` at the top level, moved now, once | Leave it in `spikes/body-paper/core` | The owner's ruling SC1 fixed that the core is kept as the product's; the folder was left open. Moving now costs the path corrections of section 7 and rides on runs that are made anyway. Moving later costs the same corrections and five runs of its own. The move was not part of the trial |
+
+- **A, Confirmed.** The owner, asked whether the code that Paper and NeoForge share should become its own small build that both include, answered: "Own small build (Recommended)".
+- **B, Confirmed, and with it two changes to the Epic 0 design's outcome 3 that section 4 makes** (steering as a rule shared in the core; no pack port yet, since the pack's one case so far opens a screen). The owner, asked whether to move the shared code to its own top-level folder now and to accept those two changes, after which the design merges, answered: "Yes to all, merge it (Recommended)".
 
 ## 10. Order of the work, and what is not known
 
