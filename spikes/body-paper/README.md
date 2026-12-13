@@ -22,6 +22,7 @@ That one command builds the three layers, runs the core's unit tests, puts the p
 | Command | What it does | Needs |
 |---|---|---|
 | `./gradlew check` | Builds the three layers and runs the core's unit tests | Java 25. No server. This is what CI runs. |
+| `./gradlew test` | The adapter's own unit tests only; the core is a build of its own (`core/`), whose tests run with `check` or `./gradlew :core:test` | Java 25. No server. |
 | `./gradlew headlessChecks` | The above, then every check in a real server and two starts as the demo, judged | The `server/` folder from steps 1 to 4, and Python |
 | `./gradlew headlessChecks -PserverDir=<folder>` | The same against another server folder | A second server folder, see below |
 | `./gradlew jar installPlugin` | Builds the plugin and puts it in `server/plugins` without running anything | The server must not be running: Windows locks the jar |

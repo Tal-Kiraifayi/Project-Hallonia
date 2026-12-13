@@ -38,17 +38,18 @@ flowchart LR
     headless["paper headless: checks and plugin entry point"]
     neo["NeoForge spike: mod and checks"]
     paperapi --> paper
-    core -->|"implementation project core"| paper
+    core -->|"included build, dev.hallonia:core"| paper
     paper -->|"compiled against main output"| headless
     core -.->|"seen through main compile classpath"| headless
     neoapi --> neo
+    core -->|"included build, dev.hallonia:core, and jar-in-jar"| neo
 ```
 
-The NeoForge spike has no arrow to core: it does not use it. The Paper jar holds all three Paper layers (`jar` takes `headless` and `core` output).
+The core is a build of its own in `core/` that both platform builds include ([the shared core story](shared-core-story.md), section 3). The NeoForge spike uses it in one place so far: `CoreRoute` asks the core's way-finding over `LevelTerrain`, the mod's `Terrain` on the server's blocks, for the server check `core_way_finder_finds_a_route`; the core travels inside the mod jar as an embedded jar, and the mod's `build` fails without it. The Paper jar holds all three Paper layers (`jar` takes `headless` output and the core jar's classes).
 
 | Module | Gradle project | Source folder | Package | Classes on main |
 |---|---|---|---|---|
-| core | `:core` of `spikes/body-paper`, in the folder `core/` at the top level | [core/src/main](../core/src/main/java/dev/hallonia/spike/core) | `dev.hallonia.spike.core` | 33 |
+| core | its own build in `core/`, `dev.hallonia:core`, included by both platform builds | [core/src/main](../core/src/main/java/dev/hallonia/spike/core) | `dev.hallonia.spike.core` | 33 |
 | paper main | `spikes/body-paper` | [src/main](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper) | `dev.hallonia.spike.paper` | 76 |
 | paper headless | same project, source set `headless` | [src/headless](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper) | `dev.hallonia.spike.paper` | 23 |
 | NeoForge spike | `spikes/body-neoforge` | [src/main](../spikes/body-neoforge/src/main/java/dev/hallonia/spike) | `dev.hallonia.spike` | 5 |

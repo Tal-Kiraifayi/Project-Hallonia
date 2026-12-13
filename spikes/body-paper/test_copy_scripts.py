@@ -48,15 +48,15 @@ class CopyCase(unittest.TestCase):
     def settings(self, text):
         (self.source / PROPERTIES).write_text(text, encoding="utf-8")
 
-    def run_script(self, script, port, source=None, cwd=None, work=None):
+    def run_script(self, script, port, source=None, cwd=None, work=None, target=None):
         name, path, _ = script
         if work is None:
             self.runs += 1
             work = self.tmp / f"work-{self.runs}"
             work.mkdir()
             shutil.copy(path, work)
-        result = subprocess.run([bash(), str(work / name), str(source or self.source), port],
-                                capture_output=True, text=True, timeout=60, cwd=cwd)
+        asked = [bash(), str(work / name), str(source or self.source), port] + ([target] if target else [])
+        result = subprocess.run(asked, capture_output=True, text=True, timeout=60, cwd=cwd)
         return result, work
 
     def assert_nothing_left(self, script, work):
@@ -235,6 +235,29 @@ class NeoForgeOnlyTest(CopyCase):
         result, work = self.run_script(NEOFORGE, "25614")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("server-port=25614", self.copied_settings(NEOFORGE, work))
+
+
+    def test_a_folder_named_third_is_made_beside_the_run_folder_it_is_copied_from(self):
+        # The start from the built jar (the NeoForge build's runServerWithBuiltJar) makes its own folder this way.
+        self.settings("server-port=1\nlevel-type=minecraft\\:flat\n")
+        result, work = self.run_script(NEOFORGE, "25616")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        result, _ = self.run_script(NEOFORGE, "25617", source=work / "run", work=work, target="run-from-jar")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(sorted(p.name for p in (work / "run-from-jar").iterdir()), sorted(["eula.txt", PROPERTIES]))
+        copied = (work / "run-from-jar" / PROPERTIES).read_text(encoding="utf-8").splitlines()
+        self.assertIn("server-port=25617", copied)
+        self.assertIn("level-type=minecraft\\:flat", copied)
+        self.assertIn("server-port=25616", self.copied_settings(NEOFORGE, work))
+
+    def test_a_folder_name_that_is_not_a_plain_name_is_refused_and_nothing_is_made(self):
+        self.settings("server-port=1\n")
+        for target in ("../elsewhere", "a/b", "..", ".", "-x", "a b"):
+            with self.subTest(target=target):
+                result, work = self.run_script(NEOFORGE, "25618", target=target)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("folder name", result.stderr)
+                self.assert_nothing_left(NEOFORGE, work)
 
 
 class PaperOnlyTest(CopyCase):
