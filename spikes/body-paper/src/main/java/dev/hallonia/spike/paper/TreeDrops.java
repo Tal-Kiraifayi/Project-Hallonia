@@ -38,10 +38,19 @@ final class TreeDrops {
      * a drop lying where a body can stand always has a cell to walk to; 1.425 - 0.5 - 0.707 = 0.218 at most.
      */
     static final double ROUND_STOP_DISTANCE = PICKUP_CERTAIN_REACH - 0.2;
-    /** Hallonia's own margin under the pickup's certain reach, at which a standing body starts a walk round. */
+    /**
+     * Hallonia's own margin under the pickup's certain reach at which a standing body starts a walk round: half the
+     * stop's, as a standing body is not carried on, and only a drop still settling can move.
+     */
     static final double ROUND_START_MARGIN = 0.1;
-    /** Where a standing body starts a walk round to a drop: half a block past where it stops, as {@code closeIn} does. */
-    static final double ROUND_START_DISTANCE = ROUND_STOP_DISTANCE + 0.5;
+    /**
+     * Where a standing body starts a walk round to a drop: the pickup's certain reach less its margin, 1.425 - 0.1 =
+     * 1.325, beyond the stop's 1.225, so it never starts and stops on the same distance. A drop nearer than this is in
+     * its reach; one further off it walks to. {@code closeIn}'s slack of half a block past the stop was the wrong thing
+     * to reuse: from this stop it starts a walk only beyond 1.725, and a drop between 1.425 and 1.725 was neither
+     * walked to nor taken (known issue HAL-DEF-10).
+     */
+    static final double ROUND_START_DISTANCE = PICKUP_CERTAIN_REACH - ROUND_START_MARGIN;
     /** How far from the trunk it looks. Kept as it was; the crop errand looks 2.5 blocks from its plot. */
     private static final double COLLECT_RADIUS = 4.0;
     /** For each drop on its own, not for all that fell together as in {@link HarvestCrops}. */
