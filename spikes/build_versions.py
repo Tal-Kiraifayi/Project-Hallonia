@@ -12,6 +12,8 @@ The shared core story (docs/shared-core-story.md, section 3 and criterion 11) as
 Gradle version and the builds one Java version. This compares the builds with each other; verified_versions.py
 compares them with the declaration of Minecraft, Paper and NeoForge versions, a different question.
 
+Not compared: the wrappers' distributionSha256Sum, and any Java version file (none is used here).
+
 Comment lines are not read, so an old value quoted or commented out does not count.
 
 Exit status: 0 all agree; 1 a difference, each kind printed as one line naming every file and its value; 2 a file is

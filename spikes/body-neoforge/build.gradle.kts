@@ -59,7 +59,7 @@ neoForge {
 // The shared core, by the coordinates Gradle replaces with the included build in core/. On the class path for
 // development and compiling, and as a jar inside the mod jar, which is how a built mod reaches a library: NeoForge's
 // jar-in-jar (https://docs.neoforged.net/toolchain/docs/dependencies/nonmclibs/). Without it a server started from the
-// built jar stops with NoClassDefFoundError for the core's first class (seen in the build trial).
+// built jar stops with NoClassDefFoundError for the core's first class.
 dependencies {
     implementation("dev.hallonia:core")
     jarJar("dev.hallonia:core")
@@ -137,6 +137,8 @@ val jarStartLog = layout.buildDirectory.file("jar-start/latest.log")
 
 val makeJarRunFolder = tasks.register<Exec>("makeJarRunFolder") {
     description = "Copies a run folder into run-from-jar/ with copy-run.sh, on the port given as -PjarStartPort."
+    // The guard first, so a jar without the core stops the start before any folder is made.
+    dependsOn(coreInModJar)
     doFirst {
         val port = jarStartPort.orNull ?: throw GradleException("Give the start from the jar a port: -PjarStartPort=<port>.")
         if (jarRunFolder.asFile.exists()) {

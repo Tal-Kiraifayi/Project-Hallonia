@@ -45,14 +45,14 @@ flowchart LR
     core -->|"included build, dev.hallonia:core, and jar-in-jar"| neo
 ```
 
-The core is a build of its own in `core/` that both platform builds include ([the shared core story](shared-core-story.md), section 3). The NeoForge spike uses it in one place so far: `CoreRoute` asks the core's way-finding over `LevelTerrain`, the mod's `Terrain` on the server's blocks, for the server check `core_way_finder_finds_a_route`; the core travels inside the mod jar as an embedded jar, and the mod's `build` fails without it. The Paper jar holds all three Paper layers (`jar` takes `headless` output and the core jar's classes).
+The core is a build of its own in `core/` that both platform builds include ([the shared core story](shared-core-story.md), section 3). The NeoForge spike uses it in one place so far: `CoreRoute` asks the core's way-finding over `LevelTerrain`, the mod's `Terrain` on the server's blocks, for the server check `core_way_finder_finds_a_route`, and `terrain_refuses_an_unloaded_chunk` asks `LevelTerrain` about a chunk that is not loaded, as the Paper spike's check of the same id asks `BlockTerrain`; the core travels inside the mod jar as an embedded jar, and the mod's `build` fails without it. The Paper jar holds all three Paper layers (`jar` takes `headless` output and the core jar's classes).
 
 | Module | Gradle project | Source folder | Package | Classes on main |
 |---|---|---|---|---|
-| core | its own build in `core/`, `dev.hallonia:core`, included by both platform builds | [core/src/main](../core/src/main/java/dev/hallonia/spike/core) | `dev.hallonia.spike.core` | 33 |
+| core | its own build in `core/`, `dev.hallonia:core`, included by both platform builds | [core/src/main](../core/src/main/java/dev/hallonia/spike/core) | `dev.hallonia.spike.core` | 94 |
 | paper main | `spikes/body-paper` | [src/main](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper) | `dev.hallonia.spike.paper` | 76 |
 | paper headless | same project, source set `headless` | [src/headless](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper) | `dev.hallonia.spike.paper` | 23 |
-| NeoForge spike | `spikes/body-neoforge` | [src/main](../spikes/body-neoforge/src/main/java/dev/hallonia/spike) | `dev.hallonia.spike` | 5 |
+| NeoForge spike | `spikes/body-neoforge` | [src/main](../spikes/body-neoforge/src/main/java/dev/hallonia/spike) | `dev.hallonia.spike` | 9 |
 
 Build files: [paper](../spikes/body-paper/build.gradle.kts), [core](../core/build.gradle.kts), [NeoForge](../spikes/body-neoforge/build.gradle.kts).
 
@@ -1461,7 +1461,8 @@ Where the tags are on main (each cell is the number of lines in the file that ca
 | `CompanionBody`, `Companions` | 3, 2 | `attack-attribute`, `not-saved`, `companion-tag` |
 | `StandingPlace`, `PlayerFixtures` | 6, 2 | `standing-place`, `standing-near`, `standing-reach`, `tree-fixtures` (NeoForge: Not built for all four) |
 | `FollowSteering`, `Walker`, `Posture`, `Sleep` | 10, 1, 2, 3 | `jump-when-blocked`, `way-round`, `keep-up-reach`, `put-body`, `turn`, `sprint`, `walk`, `pose`, `sleep` (NeoForge: `way-round`, `keep-up-reach` and `put-body` Not built) |
-| `WayRound`, `BlockTerrain`, `Home` | 6, 2, 2 | `stuck-clock`, `stuck-world`, `in-the-air`, `way-terrain`, `world-spawn` (NeoForge: Not built for all five) |
+| `WayRound`, `BlockTerrain`, `Home` | 6, 2, 2 | `stuck-clock`, `stuck-world`, `in-the-air`, `way-terrain`, `way-terrain-chunk`, `world-spawn` (NeoForge: `way-terrain` partly built, in `LevelTerrain`, for full and empty blocks; `way-terrain-chunk` built; the other four Not built) |
+| `LevelTerrain` (NeoForge) | 2 | `way-terrain`, `way-terrain-chunk` |
 | `ShieldArm`, `ShieldRule` | 3, 2 | `shield-raise`, `shield-wear`, `shield-block` |
 | `HuntCompanionGoal`, `MobHunting`, `CubeMobTouch` | 1, 4, 3 | `mob-targeting`, `mob-enters-world`, `brain-mobs`, `slime-touch` |
 | `BodyPresence`, `Appearance` | 6, 2 | `unloaded-body`, `body-removal`, `body-health`, `arm-swing` (NeoForge: Not built for the first three) |

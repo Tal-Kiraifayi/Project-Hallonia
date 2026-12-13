@@ -18,12 +18,4 @@ final class CoreRoute {
     static Route find(ServerLevel level, Cell start, Destination destination) {
         return WayFinder.find(new LevelTerrain(level), start, destination);
     }
-
-    /** Where the core's classes were loaded from, by the last part of its location only, and by which loader. */
-    static String coreSource() {
-        var source = WayFinder.class.getProtectionDomain().getCodeSource();
-        String location = source == null ? "unknown" : source.getLocation().getPath().replaceAll("/+$", "");
-        return location.substring(location.lastIndexOf('/') + 1) + " by "
-                + WayFinder.class.getClassLoader().getClass().getSimpleName();
-    }
 }

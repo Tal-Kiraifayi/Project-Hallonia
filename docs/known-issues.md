@@ -83,7 +83,7 @@ From the clean-code and maintainability review of main at 03cedec (2026-12-08). 
 
 | ID | Debt | Severity | Status |
 |---|---|---|---|
-| TD-1 | CI doesn't run the NeoForge spike's 36 checks, so a NeoForge change isn't followed by a run of them. | High | Open: issue [#131](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/131) |
+| TD-1 | CI doesn't run the NeoForge spike's 38 checks, so a NeoForge change isn't followed by a run of them. | High | Open: issue [#131](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/131) |
 | TD-2 | The secret-file guard names `scripts/read_server_property.py` as the way to read a port, but the agents' permission check refuses running it. Ports are read from the server log meanwhile. | Medium | Closed 2026-12-08: the owner chose "B". The guard has no reader exception; agents read ports from the copy scripts' output and the server log; the reader stays for people. |
 | TD-3 | The copy scripts refuse more than the game would join (an escaped backslash at a line's end), drop only the management secret's commented lines, repeat duplicate port lines, and don't read escaped keys. No hard-kill test. | Low | Open (#94 review nits); issue [#132](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/132) |
 | TD-4 | The verified-versions rule line for CLAUDE.md and AGENTS.md isn't in yet. | Low | Open, needs the owner's own word; issue [#133](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/133) |

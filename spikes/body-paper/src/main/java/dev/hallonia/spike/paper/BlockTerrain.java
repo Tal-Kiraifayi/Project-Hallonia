@@ -55,16 +55,16 @@ import org.bukkit.util.BoundingBox;
  *
  * <p>Left out of the game's rules: the extra cost of water and of cells beside fire or harm, rails, honey, lily
  * pads as their own kinds, and big mobs. A shape the API gives as several boxes, each thinner than half the body,
- * is not taken as a floor even where together they would hold it.
+ * is not taken as a floor even where together they would hold it. The mod's terrain, {@code LevelTerrain} in the
+ * NeoForge spike, answers the same three questions for full and empty blocks only; what it leaves out of this
+ * class's rules is listed beside it, with its half of the tags below.
  *
  * @platform.paper way-terrain: Block#getCollisionShape with VoxelShape#getBoundingBoxes for the floor and
  *     VoxelShape#overlaps for the body's room, and the boxes for its sweep across an edge or from where it stands,
  *     Tag.DOORS with Openable for a closed door. The API has no pathfinding type for a block. Tested headless.
- * @platform.neoforge way-terrain: LevelTerrain, from BlockState.getCollisionShape(level, pos) for full and empty
- *     blocks only (room, a floor under, the room crossed into); no sweep, doors or harm. Shapes.joinIsNotEmpty and
- *     the game's own WalkNodeEvaluator.getPathTypeStatic, which would follow its rules more closely, not built.
  * @platform.paper way-terrain-chunk: World#isChunkLoaded before a block is read (isLoaded), which loads nothing; a
- *     cell in a chunk that is not loaded is neither stood in nor passed. Tested headless.
+ *     cell in a chunk that is not loaded is neither stood in nor passed. Tested headless
+ *     (terrain_refuses_an_unloaded_chunk).
  */
 final class BlockTerrain implements Terrain {
     private static final double HALF_WIDTH = 0.3;
