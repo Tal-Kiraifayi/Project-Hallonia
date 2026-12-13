@@ -14,7 +14,10 @@ import org.bukkit.entity.Evoker;
 import org.bukkit.entity.Hoglin;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Mob;
+import org.bukkit.entity.Phantom;
 import org.bukkit.entity.Piglin;
+import org.bukkit.entity.PiglinAbstract;
+import org.bukkit.entity.PiglinBrute;
 import org.bukkit.entity.Pillager;
 import org.bukkit.entity.Ravager;
 import org.bukkit.entity.Silverfish;
@@ -54,12 +57,14 @@ final class TargetingChecks {
                 new HuntGoal("vex_hunt_goal", Vex.class, 5, null),
                 new HuntGoal("endermite_hunt_goal", Endermite.class, 4, null),
                 new HuntGoal("silverfish_hunt_goal", Silverfish.class, 4, null),
+                new HuntGoal("phantom_hunt_goal", Phantom.class, 5, null),
                 new SetTargetOnly("zombie_set_target_only", Zombie.class),
                 new SetTargetOnly("enderman_set_target_only", Enderman.class),
                 new SetTargetOnly("hoglin_set_target_only", Hoglin.class),
                 new SetTargetOnly("breeze_set_target_only", Breeze.class),
                 new SetTargetOnly("creaking_set_target_only", Creaking.class),
-                new PiglinAngryAt(),
+                new PiglinAngryAt("piglin_angry_at_memory", Piglin.class, "piglin"),
+                new PiglinAngryAt("piglin_brute_angry_at_memory", PiglinBrute.class, "piglin brute"),
                 new WardenAnger());
     }
 
@@ -126,6 +131,12 @@ final class TargetingChecks {
          * those, an estimate and no more: no charge in 2,000 ticks about once in 3 x 10^11 runs.
          */
         private static final int VEX_LIMIT = 2000;
+        /**
+         * How far above the floor the phantom starts: above where an arena's roof would be, so the scene stands only
+         * under open sky, and inside the hunt goal's reach (a phantom's follow range is 16, from
+         * {@code Monster.createMonsterAttributes} in {@code DefaultAttributes}). Hallonia's own choice of scene.
+         */
+        private static final int PHANTOM_START_UP = 13;
         /** Ticks to keep watching for damage after the first attack, when that runs past tick 400. */
         private static final int WATCH_AFTER_ATTACK = 100;
         private final String id;
@@ -168,8 +179,14 @@ final class TargetingChecks {
                 // Vanilla rule: by day a drowned only attacks targets that are in water, players included.
                 arena.flood();
             }
+            if (type == Phantom.class) {
+                arena.openToTheSky();
+            }
             mannequin = arena.mannequin(0, 0);
             mob = arena.mob(type, distance, 0);
+            if (mob instanceof Phantom phantom) {
+                startInTheSky(phantom);
+            }
             if (weapon != null) {
                 mob.getEquipment().setItemInMainHand(new ItemStack(weapon));
             }
@@ -178,6 +195,22 @@ final class TargetingChecks {
                 Checks.listen(this);
                 listening = true;
             }
+        }
+
+        /**
+         * The phantom starts {@link #PHANTOM_START_UP} blocks up, wearing something on its head. By day a phantom
+         * burns, and being hurt ends its swoop; vanilla's own rule is that anything worn in the head slot shields a
+         * mob that burns in daylight (26.3 source: {@code Mob#burnUndead}, {@code sunProtectionSlot} is HEAD). So the
+         * world's time of day is left alone and the scene is the same by day and by night. Its first hit came between
+         * tick 81 and 117 in 400 scenes like this one, by day and by night, and no phantom went further than 5.3 blocks
+         * across from the mannequin before it (see the README).
+         *
+         * @platform.paper phantom-scene: Entity#teleport and EntityEquipment#setHelmet. Tested.
+         * @platform.neoforge phantom-scene: No check; the NeoForge spike has no phantom scene.
+         */
+        private static void startInTheSky(Phantom phantom) {
+            phantom.teleport(phantom.getLocation().add(0, PHANTOM_START_UP, 0));
+            phantom.getEquipment().setHelmet(new ItemStack(Material.CARVED_PUMPKIN));
         }
 
         /** The game fires this as the projectile enters the world, in the middle of a server tick. */
@@ -301,17 +334,31 @@ final class TargetingChecks {
         }
     }
 
+    /**
+     * A piglin or a piglin brute attacks the mannequin when its anger memory names it. Both take the mob they are angry
+     * at as their target before any other (26.3 source: {@code PiglinAi#findNearestValidAttackTarget} and
+     * {@code PiglinBruteAi#findNearestValidAttackTarget} both read {@code MemoryModuleType.ANGRY_AT} first).
+     */
     private static final class PiglinAngryAt implements Check {
+        private final String id;
+        private final Class<? extends PiglinAbstract> type;
+        private final String name;
         private Mannequin mannequin;
+
+        PiglinAngryAt(String id, Class<? extends PiglinAbstract> type, String name) {
+            this.id = id;
+            this.type = type;
+            this.name = name;
+        }
 
         @Override
         public String id() {
-            return "piglin_angry_at_memory";
+            return id;
         }
 
         @Override
         public String claim() {
-            return "A piglin attacks the mannequin when its public anger memory names it";
+            return "A " + name + " attacks the mannequin when its public anger memory names it";
         }
 
         @Override
@@ -322,7 +369,7 @@ final class TargetingChecks {
         @Override
         public void start(Arena arena) {
             mannequin = arena.mannequin(0, 0);
-            Piglin piglin = arena.mob(Piglin.class, 5, 0);
+            PiglinAbstract piglin = arena.mob(type, 5, 0);
             piglin.setImmuneToZombification(true);
             piglin.setMemory(MemoryKey.ANGRY_AT, mannequin.getUniqueId());
         }
