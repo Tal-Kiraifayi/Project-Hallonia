@@ -145,7 +145,8 @@ final class FollowSteering {
 
     /**
      * Walks round to a spot that does not move, with the way round that following uses ({@link WayRound}), and stops at
-     * the given distance, facing it. The way is kept from tick to tick and looked for again only as following looks
+     * {@code stopDistance}, facing it; standing, it starts again only beyond {@code startDistance}, which the caller
+     * works out, as it knows what reaches the spot from where. The way is kept from tick to tick and looked for again only as following looks
      * again; {@link #forgetTheWayRound} starts it afresh. The walks to a spot go straight ({@link #closeIn} says why);
      * this one caller may go round: fetching a drop whose straight way is closed by something solid
      * ({@link StraightWay}), which walking straight at would never reach (known issue HAL-DEF-10). With no way it
@@ -156,10 +157,10 @@ final class FollowSteering {
      * @platform.neoforge walk-round-to-a-drop: Gathering is not built on NeoForge, so nothing calls a walk round to a
      *     drop there. Not built.
      */
-    boolean walkRoundTo(Location spot, double stopDistance) {
+    boolean walkRoundTo(Location spot, double stopDistance, double startDistance) {
         afterItsLeader = false;
         wayRound.noteWhereItStands();
-        return steer(spot, stopDistance, stopDistance + CLOSE_IN_SLACK, OUT_OF_REACH_DISTANCE, wayRound::stride);
+        return steer(spot, stopDistance, startDistance, OUT_OF_REACH_DISTANCE, wayRound::stride);
     }
 
     /** Any way round it has is from an earlier walk: the next {@link #walkRoundTo} looks afresh from where it is. */

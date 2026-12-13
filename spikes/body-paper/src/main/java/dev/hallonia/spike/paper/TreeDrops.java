@@ -24,17 +24,24 @@ import org.bukkit.inventory.ItemStack;
 final class TreeDrops {
     private static final double PICKUP_DISTANCE = 0.5;
     /**
-     * Where a walk round to a drop stops: 1.225 blocks from it, across. The pickup takes an item whose box meets the
-     * body's box widened by 1.0 each way across ({@link Pickup}, from {@code Player.aiStep}, the game's 26.1.2 source),
-     * so a drop is taken from any side while its middle is less than 0.3 (half the body's width of 0.6,
-     * {@code Avatar}) + 1.0 (the reach) + 0.125 (half the item's width of 0.25, {@code EntityType.ITEM}) = 1.425 from
-     * the body's middle. Less Hallonia's own margin of 0.2, for the body still moving on the tick it stops and a drop
-     * still settling: 1.425 - 0.2 = 1.225. The margin is as much as the way round allows, in tenths: it looks for a
-     * cell whose middle is within this less 0.5 of the drop ({@link WayRound}), 0.725, which must not be less than
-     * the 0.707 from any point of a column to its middle, so that a drop lying where a body can stand always has a
-     * cell to walk to; 1.425 - 0.5 - 0.707 = 0.218 at most.
+     * How far across the pickup certainly reaches. It takes an item whose box meets the body's box widened by 1.0 each
+     * way across ({@link Pickup}, from {@code Player.aiStep}, the game's 26.1.2 source), so a drop is taken from any
+     * side while its middle is less than 0.3 (half the body's width of 0.6, {@code Avatar}) + 1.0 (the reach) + 0.125
+     * (half the item's width of 0.25, {@code EntityType.ITEM}) = 1.425 from the body's middle.
      */
-    private static final double ROUND_STOP_DISTANCE = 1.225;
+    static final double PICKUP_CERTAIN_REACH = 0.3 + 1.0 + 0.125;
+    /**
+     * Where a walk round to a drop stops: the pickup's certain reach less Hallonia's own margin of 0.2, for the body
+     * still moving on the tick it stops and a drop still settling: 1.425 - 0.2 = 1.225. The margin is as much as the
+     * way round allows, in tenths: it looks for a cell whose middle is within this less 0.5 of the drop
+     * ({@link WayRound}), 0.725, which must not be less than the 0.707 from any point of a column to its middle, so that
+     * a drop lying where a body can stand always has a cell to walk to; 1.425 - 0.5 - 0.707 = 0.218 at most.
+     */
+    static final double ROUND_STOP_DISTANCE = PICKUP_CERTAIN_REACH - 0.2;
+    /** Hallonia's own margin under the pickup's certain reach, at which a standing body starts a walk round. */
+    static final double ROUND_START_MARGIN = 0.1;
+    /** Where a standing body starts a walk round to a drop: half a block past where it stops, as {@code closeIn} does. */
+    static final double ROUND_START_DISTANCE = ROUND_STOP_DISTANCE + 0.5;
     /** How far from the trunk it looks. Kept as it was; the crop errand looks 2.5 blocks from its plot. */
     private static final double COLLECT_RADIUS = 4.0;
     /** For each drop on its own, not for all that fell together as in {@link HarvestCrops}. */
@@ -190,7 +197,7 @@ final class TreeDrops {
             worker.steering().forgetTheWayRound();
         }
         if (goingRound) {
-            worker.steering().walkRoundTo(drop.getLocation(), ROUND_STOP_DISTANCE);
+            worker.steering().walkRoundTo(drop.getLocation(), ROUND_STOP_DISTANCE, ROUND_START_DISTANCE);
         } else {
             walk.towards(worker, drop.getLocation(), PICKUP_DISTANCE);
         }
