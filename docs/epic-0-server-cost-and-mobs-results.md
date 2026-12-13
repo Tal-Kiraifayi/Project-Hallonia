@@ -22,8 +22,8 @@ Every check named here judges a blow landing on the companion's body (a vanilla 
 | Phantom | Working: `phantom_hunt_goal`, under open sky (below) | No check |
 
 Where the verdicts come from:
-- **Paper:** the spike's [expected results](../spikes/body-paper/expected-results.tsv) list the three special-mob gaps and one other, and every other check must pass. The verdicts rest on five full runs at `73456dd` on 2026-12-12, each AS EXPECTED (and before them one at `f8ac186` and five at `9ea93ee`, the same): "285 checks: 281 passed, 4 failed; 4 known gaps, 0 accepted either way". Tested.
-- **NeoForge:** five full runs at `73456dd` on 2026-12-12, each AS EXPECTED (and five at `f8ac186` before them, the same): "36 checks: 34 passed, 2 failed; 2 known gaps, 0 accepted either way". Every one of the seven checks above gave the same result in all ten. Tested.
+- **Paper:** the spike's [expected results](../spikes/body-paper/expected-results.tsv) list the three special-mob gaps and one other, and every other check must pass. The verdicts rest on five full runs at `5a403ef` on 2026-12-12, the head that gave the phantom its own limit, each AS EXPECTED (and before them one at `f8ac186`, five at `9ea93ee` and five at `73456dd`, the same): "285 checks: 281 passed, 4 failed; 4 known gaps, 0 accepted either way". Tested.
+- **NeoForge:** five full runs at `73456dd` on 2026-12-12 (no NeoForge file changed after it), each AS EXPECTED (and five at `f8ac186` before them, the same): "36 checks: 34 passed, 2 failed; 2 known gaps, 0 accepted either way". Every one of the seven checks above gave the same result in all ten. Tested.
 - **The two new checks** were each first run against a broken copy of the code, where they failed: the piglin brute with no anger memory set (on both platforms: "timed out"), the phantom with no hunt goal ("never targeted"). With the code as it is, both pass.
 - **The reasons for the gaps** were read in the game's 26.3 code (class and member names above). Verified.
 
