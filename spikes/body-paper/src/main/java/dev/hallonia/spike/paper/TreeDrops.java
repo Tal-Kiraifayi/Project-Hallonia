@@ -36,7 +36,9 @@ final class TreeDrops {
      * still moving on the tick it stops and a drop still settling: 1.425 - 0.2 = 1.225. The margin is as much as the
      * way round allows, in tenths: it looks for a cell whose middle is within this less 0.5 of the drop
      * ({@link WayRound}), 0.725, which must not be less than the 0.707 from any point of a column to its middle, so that
-     * a drop lying where a body can stand always has a cell to walk to; 1.425 - 0.5 - 0.707 = 0.218 at most.
+     * a drop lying where a body can stand always has a cell to walk to; 1.425 - 0.5 - 0.707 = 0.218 at most. A distance
+     * across only: a drop lying lower than the pickup reaches down (0.5 below the body's feet) is not taken from here
+     * (known issue HAL-DEF-12).
      */
     static final double ROUND_STOP_DISTANCE = PICKUP_CERTAIN_REACH - 0.2;
     /**
@@ -67,12 +69,29 @@ final class TreeDrops {
     private UUID collecting;
     /** True from the tick the straight way to the drop it is collecting is seen closed by something solid. */
     private boolean goingRound;
+    /** How many drops it has walked round to in this errand, for the checks. */
+    private int walksRound;
     private int dropTicks;
     private int waitedForDrops;
 
     TreeDrops(TreeHands hands, ThroughLeaves walk) {
         this.hands = hands;
         this.walk = walk;
+    }
+
+    /**
+     * Paused or set aside, perhaps in the middle of a walk round: the way round to the drop, or its "no way", is
+     * forgotten, so that whatever the body does next, following among it, starts afresh and does not walk the drop's
+     * route or take its "no way" for its own. Taken up again, the drop's straight way is asked anew.
+     */
+    void pause(Worker worker) {
+        goingRound = false;
+        worker.steering().forgetTheWayRound();
+    }
+
+    /** How many drops it has walked round to in this errand, for the checks. */
+    int walksRound() {
+        return walksRound;
     }
 
     /** On a change of step: the time on a drop and the wait for falling drops start again. */
@@ -199,11 +218,13 @@ final class TreeDrops {
     /**
      * Straight at the drop, as before, while its straight way is open or closed only by grown leaves, which are broken
      * on the way ({@link ThroughLeaves}). From the tick that something solid is seen to close it, round, until the drop
-     * is picked up or given up: the way round starts afresh then, not from an earlier walk.
+     * is picked up or given up, even if the straight line opens again on the way: the way round starts afresh then, not
+     * from an earlier walk. Asked for every kind of drop it fetches, not only logs.
      */
     private void walkTo(Worker worker, Item drop) {
         if (!goingRound && isClosedBySomethingSolid(worker, drop.getLocation())) {
             goingRound = true;
+            walksRound++;
             worker.steering().forgetTheWayRound();
         }
         if (goingRound) {

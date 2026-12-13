@@ -18,6 +18,11 @@ class TreeDropsTest {
     }
 
     @Test
+    void theStartsMarginIsMoreThanNothing() {
+        assertTrue(TreeDrops.ROUND_START_MARGIN > 0.0, "the start's margin is " + TreeDrops.ROUND_START_MARGIN);
+    }
+
+    @Test
     void aWalkRoundStartsFurtherOffThanItStops() {
         assertTrue(TreeDrops.ROUND_START_DISTANCE > TreeDrops.ROUND_STOP_DISTANCE,
                 "starts at " + TreeDrops.ROUND_START_DISTANCE + ", stops at " + TreeDrops.ROUND_STOP_DISTANCE);

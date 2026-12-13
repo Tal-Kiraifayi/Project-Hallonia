@@ -16,23 +16,29 @@ import org.junit.jupiter.api.Test;
 class StraightWayTest {
     private final Set<Long> pillars = new HashSet<>();
     private final Set<Long> leaves = new HashSet<>();
+    /** Columns whose floor is one block up, at height 1: a step a body jumps onto, or drops off. */
+    private final Set<Long> raised = new HashSet<>();
 
     private final Terrain floor = new Terrain() {
         @Override
         public OptionalDouble standingHeight(int x, int y, int z) {
-            return y == 0 && isOpen(x, z) ? OptionalDouble.of(0.0) : OptionalDouble.empty();
+            return isOpen(x, z) && y == floorOf(x, z) ? OptionalDouble.of(floorOf(x, z)) : OptionalDouble.empty();
         }
 
         @Override
         public boolean hasRoom(int x, int y, int z) {
-            return isOpen(x, z);
+            return isOpen(x, z) && y >= floorOf(x, z);
         }
 
         @Override
         public boolean hasRoomAcross(int x, int z, int dx, int dz, double feet) {
-            return isOpen(x, z) && isOpen(x + dx, z + dz);
+            return isOpen(x, z) && isOpen(x + dx, z + dz) && feet >= floorOf(x, z) && feet >= floorOf(x + dx, z + dz);
         }
     };
+
+    private int floorOf(int x, int z) {
+        return raised.contains(key(x, z)) ? 1 : 0;
+    }
 
     private boolean isOpen(int x, int z) {
         return !pillars.contains(key(x, z)) && !leaves.contains(key(x, z));
@@ -43,7 +49,9 @@ class StraightWayTest {
     }
 
     private boolean closed(double fromX, double fromZ, double toX, double toZ) {
-        Cell start = new Cell((int) Math.floor(fromX), 0, (int) Math.floor(fromZ));
+        int startX = (int) Math.floor(fromX);
+        int startZ = (int) Math.floor(fromZ);
+        Cell start = new Cell(startX, floorOf(startX, startZ), startZ);
         return StraightWay.isClosedBySomethingSolid(floor, start, fromX, fromZ, toX, toZ,
                 cell -> pillars.contains(key(cell.x(), cell.z())));
     }
@@ -100,5 +108,66 @@ class StraightWayTest {
     void aSpotInTheColumnItStandsInIsOpen() {
         pillars.add(key(1, 0));
         assertFalse(closed(0.2, 0.5, 0.8, 0.5));
+    }
+
+    @Test
+    void aDiagonalThroughTwoBordersAtOnceIsOneStepAcrossTheCorner() {
+        pillars.add(key(1, 1));
+        assertTrue(closed(0.5, 0.5, 2.5, 2.5));
+    }
+
+    @Test
+    void aDiagonalThroughTwoBordersAtOnceOverOpenFloorIsOpen() {
+        assertFalse(closed(0.5, 0.5, 3.5, 3.5));
+    }
+
+    /** Known issue HAL-DEF-12: what it answers today at the corner where two solid columns meet, not what it should. */
+    @Test
+    void theCornerWhereTwoPillarsMeetAnswersOpen() {
+        pillars.add(key(1, 0));
+        pillars.add(key(0, 1));
+        assertFalse(closed(0.5, 0.5, 2.5, 2.5));
+    }
+
+    @Test
+    void aSpotOnTheBorderBeyondAPillarIsInTheColumnPastIt() {
+        pillars.add(key(2, 0));
+        assertTrue(closed(0.5, 0.5, 3.0, 0.5));
+    }
+
+    @Test
+    void aSpotOnThePillarsNearBorderIsInThePillarsColumn() {
+        pillars.add(key(2, 0));
+        assertFalse(closed(0.5, 0.5, 2.0, 0.5));
+    }
+
+    @Test
+    void aStartOnABorderWalkingBackStepsIntoTheColumnBehindAtOnce() {
+        pillars.add(key(0, 0));
+        assertTrue(closed(1.0, 0.5, -2.5, 0.5));
+    }
+
+    @Test
+    void aSpotOneStepUpIsOpen() {
+        for (int x = 1; x <= 4; x++) {
+            raised.add(key(x, 0));
+        }
+        assertFalse(closed(0.5, 0.5, 4.5, 0.5));
+    }
+
+    @Test
+    void aPillarPastAStepUpClosesIt() {
+        for (int x = 1; x <= 4; x++) {
+            raised.add(key(x, 0));
+        }
+        pillars.add(key(3, 0));
+        assertTrue(closed(0.5, 0.5, 4.5, 0.5));
+    }
+
+    @Test
+    void aPillarPastAStepDownClosesIt() {
+        raised.add(key(0, 0));
+        pillars.add(key(3, 0));
+        assertTrue(closed(0.5, 0.5, 4.5, 0.5));
     }
 }

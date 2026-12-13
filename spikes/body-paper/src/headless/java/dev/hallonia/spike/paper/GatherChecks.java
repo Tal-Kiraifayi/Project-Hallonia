@@ -95,7 +95,8 @@ final class GatherChecks {
                 new LongLineAgainWithANewCompanion(false),
                 new LongLineAgainWithANewCompanion(true),
                 new FetchesADropBesideTheTrunk(true),
-                new FetchesADropBesideTheTrunk(false));
+                new FetchesADropBesideTheTrunk(false),
+                new FollowsFromAWalkRound());
     }
 
     /**
@@ -324,6 +325,32 @@ final class GatherChecks {
          */
         private static void keepTopLeaf(Arena arena, int dx, int dz, int logs) {
             arena.block(dx + 1, logs + 1, dz, Material.SPRUCE_LOG);
+        }
+
+        /** The logs of the tree in the scene with room in the pack for one more log. */
+        static final int ROOM_FOR_ONE_TREE = 4;
+        /** The oak logs in the pack in that scene: a stack less one. */
+        static final int ONE_SHORT_OF_A_STACK = 63;
+
+        /**
+         * The scene with room in the pack for exactly one more log: a 4-log oak conjured by command in the headless arena,
+         * and the companion beside its owner with an iron axe, 63 oak logs and every other storage slot full of
+         * cobblestone. Returns the foot of the trunk.
+         */
+        static Block treeWithRoomForOneMoreLog(Arena arena, ScriptedCompanionCheck check) {
+            Block foot = plantTree(arena, TREE_DX, 0, ROOM_FOR_ONE_TREE);
+            check.startCompanion(arena, OWNER_DX, 0);
+            Inventory pack = check.companion.pack().getInventory();
+            pack.addItem(new ItemStack(Material.IRON_AXE), new ItemStack(Material.OAK_LOG, ONE_SHORT_OF_A_STACK));
+            while (pack.firstEmpty() >= 0) {
+                pack.setItem(pack.firstEmpty(), new ItemStack(Material.COBBLESTONE, 64));
+            }
+            return foot;
+        }
+
+        /** How many drops the wood errand walked round to ({@link TreeDrops}); 0 for another errand. */
+        int walksRound() {
+            return started() instanceof GatherWood wood ? wood.walksRound() : 0;
         }
 
         /** The top leaf of a tree from {@link #plantTree}, found from the foot of its trunk. */
@@ -699,8 +726,6 @@ final class GatherChecks {
      * nothing of any kind may lie by the tree, and no oak log anywhere in the arena.
      */
     private static final class StopsWhenPackFull extends GatherCheck {
-        private static final int LOGS = 4;
-        private static final int ALMOST_A_STACK = 63;
         private Block foot;
 
         @Override
@@ -717,60 +742,104 @@ final class GatherChecks {
 
         @Override
         int wanted() {
-            return LOGS;
+            return ROOM_FOR_ONE_TREE;
         }
 
         @Override
         void scene(Arena arena) {
-            foot = plantTree(arena, TREE_DX, 0, LOGS);
-            startCompanion(arena, OWNER_DX, 0);
-            give(Material.IRON_AXE, 1);
-            give(Material.OAK_LOG, ALMOST_A_STACK);
-            while (pack().firstEmpty() >= 0) {
-                pack().setItem(pack().firstEmpty(), new ItemStack(Material.COBBLESTONE, 64));
-            }
+            foot = treeWithRoomForOneMoreLog(arena, this);
         }
 
         @Override
         Outcome judge(Arena arena) {
-            int standing = logsStanding(foot, LOGS);
+            int standing = logsStanding(foot, ROOM_FOR_ONE_TREE);
             String detail = Checks.fmt("%d of 4 logs still there; %d logs in the pack (63 before); left lying by its stop line:"
-                            + " %d; items lying by the tree: %d, oak logs in the arena: %d; said it left one: %d time(s); owner"
-                            + " told: %s; log: %s",
+                            + " %d; items lying by the tree: %d, oak logs in the arena: %d; said it left one: %d time(s); walks"
+                            + " round: %d; owner told: %s; log: %s",
                     standing, inPack(Material.OAK_LOG), leftLyingAsToldAtTheStop(), itemsLyingNear(foot),
-                    lyingInArena(arena, Material.OAK_LOG), timesSaid("left "), owner.told(), log());
-            return verdict(inPack(Material.OAK_LOG) == ALMOST_A_STACK + 1 && standing == LOGS - 1 && itemsLyingNear(foot) == 0
-                    && lyingInArena(arena, Material.OAK_LOG) == 0 && timesSaid("left ") == 0
+                    lyingInArena(arena, Material.OAK_LOG), timesSaid("left "), walksRound(), owner.told(), log());
+            return verdict(inPack(Material.OAK_LOG) == ONE_SHORT_OF_A_STACK + 1 && standing == ROOM_FOR_ONE_TREE - 1
+                    && itemsLyingNear(foot) == 0 && lyingInArena(arena, Material.OAK_LOG) == 0 && timesSaid("left ") == 0
                     && stoppedFor(GatherWood.Stop.PACK_FULL, 1, 0, List.of(), List.of(HEARD_LONG)), detail);
         }
     }
 
     /**
-     * The scene of {@link StopsWhenPackFull}, room in the pack for one more log, with the first log's drop moved, on the
-     * tick it appears, to one block from the trunk's middle: behind the trunk, on the side away from where the companion
-     * stands, or in front of it, on its own side. The game's drop is the same item, moved and at rest, so where it lies
-     * is not the game's chance and no other drop is left to land. With the foot log cut, the logs above it begin a block
-     * over the floor, so a body has no room in the trunk's column ({@link BlockTerrain}): a drop behind the trunk is
-     * walked round to (HAL-DEF-10), and one in front is walked to straight. Either way it is picked up, nothing is left
-     * lying, and the rest of the tree stands.
+     * Puts the first oak log's drop of a tree down, at rest, on the tick it appears, on the line from the companion
+     * through the trunk's middle, a given distance from that middle: past the trunk if positive, on the companion's side
+     * if negative. The game's drop is the same item, moved, so where it lies is not the game's chance and no other drop is
+     * left to land. It reads where it put the drop along that line, and how far across that is from the companion.
      */
-    private static final class FetchesADropBesideTheTrunk extends GatherCheck {
-        private static final int LOGS = 4;
-        private static final int ALMOST_A_STACK = 63;
-        /** Where the drop is put: one block from the trunk's middle along the line from the companion, a column's middle. */
-        private static final double FROM_THE_TRUNK = 1.0;
+    static final class DropOnTheLine {
         /** Half a block: the trunk's column ends this far from its middle, so a drop further along is past it. */
-        private static final double PAST_THE_TRUNK = 0.5;
+        static final double PAST_THE_TRUNK = 0.5;
         private static final double NEAR_THE_TRUNK = 2.5;
-        private final boolean behind;
-        private Block foot;
+        private final double fromTheTrunk;
         private boolean broken;
         private Item drop;
         private double companionAlong = Double.NaN;
         private double dropAlong = Double.NaN;
+        private double fromTheCompanion = Double.NaN;
+
+        DropOnTheLine(double fromTheTrunk) {
+            this.fromTheTrunk = fromTheTrunk;
+        }
+
+        /** Called every tick with the tick's new lines; once the first log has broken, it puts its drop down. */
+        void watch(Arena arena, Block foot, Location companionAt, List<String> fresh) {
+            broken |= !GatherCheck.breakTicks(fresh, "oak_log").isEmpty();
+            if (!broken || drop != null) {
+                return;
+            }
+            Location trunk = foot.getLocation().add(0.5, 0.0, 0.5);
+            drop = arena.world.getNearbyEntitiesByType(Item.class, trunk.clone().add(0.0, 0.5, 0.0), NEAR_THE_TRUNK,
+                    item -> item.getItemStack().getType() == Material.OAK_LOG).stream().findFirst().orElse(null);
+            if (drop != null) {
+                Vector along = trunk.clone().subtract(companionAt).toVector().setY(0).normalize();
+                companionAlong = companionAt.clone().subtract(trunk).toVector().dot(along);
+                drop.teleport(trunk.clone().add(along.clone().multiply(fromTheTrunk)));
+                drop.setVelocity(new Vector());
+                dropAlong = drop.getLocation().subtract(trunk).toVector().dot(along);
+                fromTheCompanion = FollowSteering.horizontalDistance(companionAt, drop.getLocation());
+            }
+        }
+
+        /** Where the companion stood along the line through the trunk's middle when the drop was put: NaN before. */
+        double companionAlong() {
+            return companionAlong;
+        }
+
+        /** Where the drop was put along that line: NaN before. */
+        double dropAlong() {
+            return dropAlong;
+        }
+
+        /** How far across the drop was put from the companion: NaN before. */
+        double fromTheCompanion() {
+            return fromTheCompanion;
+        }
+    }
+
+    /**
+     * The scene of {@link StopsWhenPackFull}, room in the pack for one more log, with the first log's drop put down by
+     * {@link DropOnTheLine}: one block behind the trunk's middle, on the side away from where the companion stands, or
+     * three blocks in front of it, on its own side and beyond its pickup's reach. With the foot log cut, the logs above it
+     * begin a block over the floor, so a body has no room in the trunk's column ({@link BlockTerrain}): a drop behind the
+     * trunk is walked round to (HAL-DEF-10), and one in front is walked to straight, which the errand's count of walks
+     * round tells apart. Either way it is picked up, nothing is left lying, and the rest of the tree stands.
+     */
+    private static final class FetchesADropBesideTheTrunk extends GatherCheck {
+        /** Behind: the middle of the column past the trunk's. */
+        private static final double BEHIND_THE_TRUNK = 1.0;
+        /** In front: far enough from where the companion stands, about a block short of the trunk, to need a walk. */
+        private static final double IN_FRONT_OF_THE_TRUNK = -3.0;
+        private final boolean behind;
+        private final DropOnTheLine drop;
+        private Block foot;
 
         FetchesADropBesideTheTrunk(boolean behind) {
             this.behind = behind;
+            this.drop = new DropOnTheLine(behind ? BEHIND_THE_TRUNK : IN_FRONT_OF_THE_TRUNK);
         }
 
         @Override
@@ -782,67 +851,127 @@ final class GatherChecks {
         public String claim() {
             return "With room in its pack for exactly one more log and that log's drop lying " + (behind
                     ? "behind the trunk, which it cannot walk through, the demo companion walks round the trunk to it"
-                    : "in front of the trunk, on its own side, the demo companion walks to it")
+                    : "in front of the trunk, on its own side and beyond its reach, the demo companion walks straight to it")
                     + ", picks it up, leaves nothing lying and stops with the rest of the tree unbroken, telling its owner"
                     + " its pack is full and then the owner's long line with its name in front";
         }
 
         @Override
         int wanted() {
-            return LOGS;
+            return ROOM_FOR_ONE_TREE;
         }
 
         @Override
         void scene(Arena arena) {
-            foot = plantTree(arena, TREE_DX, 0, LOGS);
-            startCompanion(arena, OWNER_DX, 0);
-            give(Material.IRON_AXE, 1);
-            give(Material.OAK_LOG, ALMOST_A_STACK);
-            while (pack().firstEmpty() >= 0) {
-                pack().setItem(pack().firstEmpty(), new ItemStack(Material.COBBLESTONE, 64));
-            }
+            foot = treeWithRoomForOneMoreLog(arena, this);
         }
 
-        private Location trunk() {
-            return foot.getLocation().add(0.5, 0.0, 0.5);
-        }
-
-        /**
-         * Once the first log breaks, its drop is put down one block from the trunk's middle, at rest, on the line from
-         * the companion through the trunk; then where it lies is read every tick until it is picked up.
-         */
         @Override
         void watch(Arena arena, int tick, List<String> fresh) {
-            broken |= !breakTicks(fresh, "oak_log").isEmpty();
-            if (broken && drop == null) {
-                drop = arena.world.getNearbyEntitiesByType(Item.class, trunk().add(0.0, 0.5, 0.0), NEAR_THE_TRUNK,
-                        item -> item.getItemStack().getType() == Material.OAK_LOG).stream().findFirst().orElse(null);
-                if (drop != null) {
-                    Vector along = trunk().subtract(body().getLocation()).toVector().setY(0).normalize();
-                    companionAlong = body().getLocation().subtract(trunk()).toVector().dot(along);
-                    drop.teleport(trunk().add(along.clone().multiply(behind ? FROM_THE_TRUNK : -FROM_THE_TRUNK)));
-                    drop.setVelocity(new Vector());
-                    dropAlong = drop.getLocation().subtract(trunk()).toVector().dot(along);
+            drop.watch(arena, foot, body().getLocation(), fresh);
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            boolean placed = drop.companionAlong() < -DropOnTheLine.PAST_THE_TRUNK && (behind
+                    ? drop.dropAlong() > DropOnTheLine.PAST_THE_TRUNK
+                    : drop.dropAlong() < -DropOnTheLine.PAST_THE_TRUNK && drop.fromTheCompanion() > TreeDrops.PICKUP_CERTAIN_REACH);
+            int standing = logsStanding(foot, ROOM_FOR_ONE_TREE);
+            String detail = Checks.fmt("the companion stood %.2f along the line through the trunk's middle when the drop was"
+                            + " put %.2f along it, %.2f from the companion; walks round: %d; %d of 4 logs still there; %d logs in"
+                            + " the pack (63 before); picked up: %d; oak logs lying by the tree: %d, in the arena: %d; said it left"
+                            + " one: %d time(s); owner told: %s; log: %s",
+                    drop.companionAlong(), drop.dropAlong(), drop.fromTheCompanion(), walksRound(), standing,
+                    inPack(Material.OAK_LOG), pickedUp("oak_log"), oakLogsLyingNear(foot), lyingInArena(arena, Material.OAK_LOG),
+                    timesSaid("left 1 oak_log it could not get to"), owner.told(), log());
+            return verdict(placed && walksRound() == (behind ? 1 : 0) && pickedUp("oak_log") == 1
+                    && inPack(Material.OAK_LOG) == ONE_SHORT_OF_A_STACK + 1 && standing == ROOM_FOR_ONE_TREE - 1
+                    && oakLogsLyingNear(foot) == 0 && lyingInArena(arena, Material.OAK_LOG) == 0 && timesSaid("left ") == 0
+                    && stoppedFor(GatherWood.Stop.PACK_FULL, 1, 0, List.of(), List.of(HEARD_LONG)), detail);
+        }
+    }
+
+    /**
+     * The owner's follow order while it walks round to a drop it has found no way to. The scene of
+     * {@link StopsWhenPackFull} with the first log's drop put one block behind the trunk ({@link DropOnTheLine}), in a
+     * pocket walled two blocks high on its other sides, so the walk round to it finds no way and stands; the order comes on
+     * the first tick it stands so, walking round with no way, before the drop's 80 ticks run out. Following then
+     * starts afresh from where it stands: the errand is set aside, it comes to its owner, and it does not tell them it
+     * cannot find a way to them, which was the walk round's "no way" to the drop (known issue HAL-DEF-10).
+     */
+    private static final class FollowsFromAWalkRound extends ScriptedCompanionCheck {
+        private static final int START_AT = 5;
+        private static final int WALL_HEIGHT = 2;
+        private static final double BEHIND_THE_TRUNK = 1.0;
+        /** Ticks after the order to judge: time enough to walk 7 blocks, and one search's wait of 40 ticks. */
+        private static final int VERDICT_AFTER = 120;
+        private final DropOnTheLine drop = new DropOnTheLine(BEHIND_THE_TRUNK);
+        private Block foot;
+        private GatherWood errand;
+        private int orderAt = -1;
+        private boolean noWayAtOrder;
+
+        @Override
+        public String id() {
+            return "gather_follow_in_a_walk_round_comes_to_the_owner";
+        }
+
+        @Override
+        public String claim() {
+            return "Sent to follow while it walks round to a drop behind a trunk that it has found no way to, the demo"
+                    + " companion sets the errand aside and comes to its owner, and does not tell them it cannot find a way"
+                    + " to them";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 500;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            GatherCheck.removeItems(arena);
+            foot = GatherCheck.treeWithRoomForOneMoreLog(arena, this);
+            int pocketDx = GatherCheck.TREE_DX + 1;
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    boolean trunkOrPocket = dz == 0 && dx <= 0;
+                    for (int dy = 1; dy <= WALL_HEIGHT && !trunkOrPocket; dy++) {
+                        arena.block(pocketDx + dx, dy, dz, Material.STONE);
+                    }
                 }
             }
         }
 
         @Override
-        Outcome judge(Arena arena) {
-            boolean placed = companionAlong < -PAST_THE_TRUNK
-                    && (behind ? dropAlong > PAST_THE_TRUNK : dropAlong < -PAST_THE_TRUNK);
-            int standing = logsStanding(foot, LOGS);
-            String detail = Checks.fmt("the companion stood %.2f along the line through the trunk's middle when the drop was"
-                            + " put %.2f along it; %d of 4 logs still there; %d logs in the pack (63 before); picked up: %d;"
-                            + " oak logs lying by the tree: %d, in the arena: %d; said it left one: %d time(s); owner told: %s;"
-                            + " log: %s",
-                    companionAlong, dropAlong, standing, inPack(Material.OAK_LOG), pickedUp("oak_log"),
-                    oakLogsLyingNear(foot), lyingInArena(arena, Material.OAK_LOG),
-                    timesSaid("left 1 oak_log it could not get to"), owner.told(), log());
-            return verdict(placed && pickedUp("oak_log") == 1 && inPack(Material.OAK_LOG) == ALMOST_A_STACK + 1
-                    && standing == LOGS - 1 && oakLogsLyingNear(foot) == 0 && lyingInArena(arena, Material.OAK_LOG) == 0
-                    && timesSaid("left ") == 0
-                    && stoppedFor(GatherWood.Stop.PACK_FULL, 1, 0, List.of(), List.of(HEARD_LONG)), detail);
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == START_AT) {
+                errand = new GatherWood(GatherCheck.ROOM_FOR_ONE_TREE);
+                companion.start(errand);
+            }
+            if (errand == null) {
+                return null;
+            }
+            drop.watch(arena, foot, body().getLocation(), fresh);
+            if (orderAt < 0 && errand.walksRound() > 0 && companion.steering().hasNoWay()) {
+                orderAt = tick;
+                noWayAtOrder = true;
+                companion.order(Stance.Order.FOLLOW);
+            }
+            if (orderAt < 0 || tick < orderAt + VERDICT_AFTER) {
+                return null;
+            }
+            double fromOwner = FollowSteering.horizontalDistance(body().getLocation(), owner.location());
+            boolean toldNoWay = owner.told().stream().anyMatch(line -> line.contains("cannot find a way"));
+            String detail = Checks.fmt("the drop put %.2f along the line through the trunk's middle; the order at tick %d, the"
+                            + " walk round then with no way: %b; %.2f blocks from its owner %d ticks later; said no way to its"
+                            + " owner: %d time(s); told the owner no way: %b; owner told: %s; log: %s",
+                    drop.dropAlong(), orderAt, noWayAtOrder, fromOwner, VERDICT_AFTER, timesSaid("no way to its owner"),
+                    toldNoWay, owner.told(), log());
+            GatherCheck.removeItems(arena);
+            return verdict(drop.dropAlong() > DropOnTheLine.PAST_THE_TRUNK && noWayAtOrder
+                    && timesSaid("errand shelved: gather wood") == 1 && fromOwner <= FollowSteering.STOP_DISTANCE + 1.0
+                    && timesSaid("no way to its owner") == 0 && !toldNoWay, detail);
         }
     }
 
@@ -934,9 +1063,10 @@ final class GatherChecks {
             String toOwner = "Ranger has stopped gathering wood: their pack is full. They picked up 2 logs. They cut 1"
                     + " more that they had to leave lying. They left 1 log standing in a tree they cut.";
             String detail = Checks.fmt("drops the check put out of reach: %d; %d of 4 logs still standing; %d logs in the pack (62"
-                            + " before); %d oak logs lying in the arena; said it left one: %d time(s); owner told: %s; log: %s",
+                            + " before); %d oak logs lying in the arena; said it left one: %d time(s); walks round: %d; owner told:"
+                            + " %s; log: %s",
                     moved.size(), standing, inPack(Material.OAK_LOG), lyingInArena(arena, Material.OAK_LOG),
-                    timesSaid("left 1 oak_log it could not get to"), owner.told(), log());
+                    timesSaid("left 1 oak_log it could not get to"), walksRound(), owner.told(), log());
             return verdict(moved.size() == 1 && standing == 1 && inPack(Material.OAK_LOG) == TWO_SHORT_OF_A_STACK + 2
                     && lyingInArena(arena, Material.OAK_LOG) == 1 && timesSaid("left 1 oak_log it could not get to") == 1
                     && stoppedFor(GatherWood.Stop.PACK_FULL, 2, 1, List.of(), List.of(HEARD_LONG))
@@ -1727,9 +1857,9 @@ final class GatherChecks {
                     : stoppedFor(GatherWood.Stop.NO_TREE, inPack, trunkLogs - inPack);
             String detail = Checks.fmt("the game grew a tree: %b, trunk %d logs high, %d leaves; logs still standing: %d; "
                             + "%d logs in the pack, %d left lying; foot of the trunk is now %s; leaves broken by the companion: %d; "
-                            + "drops it gave up on: %d; owner told: %s; log: %s",
+                            + "drops it gave up on: %d; walks round: %d; owner told: %s; log: %s",
                     grew, trunkLogs, leavesGrown, logsStanding(foot, TALLEST), inPack, lying, foot.getType(),
-                    timesSaid("broke oak_leaves"), timesSaid("left "), owner.told(), log());
+                    timesSaid("broke oak_leaves"), timesSaid("left "), walksRound(), owner.told(), log());
             return verdict(grew && trunkLogs >= 4 && leavesGrown > 0 && logsStanding(foot, TALLEST) == 0
                     && inPack + lying == trunkLogs && foot.getType() == Material.OAK_SAPLING && saidTheTruth, detail);
         }
@@ -1816,9 +1946,9 @@ final class GatherChecks {
         @Override
         Outcome judge(Arena arena) {
             String detail = Checks.fmt("%d logs in the pack, %d left lying; sticks in the pack: %d, still lying: %d; "
-                            + "said it left the stick: %d time(s); top leaf now %s; log: %s",
+                            + "said it left the stick: %d time(s); walks round: %d; top leaf now %s; log: %s",
                     inPack(Material.OAK_LOG), lyingInArena(arena, Material.OAK_LOG), inPack(Material.STICK),
-                    lyingInArena(arena, Material.STICK), timesSaid("left 1 stick it could not get to"),
+                    lyingInArena(arena, Material.STICK), timesSaid("left 1 stick it could not get to"), walksRound(),
                     topLeaf(foot, LOGS).getType(), log());
             return verdict(inPack(Material.OAK_LOG) == LOGS && lyingInArena(arena, Material.OAK_LOG) == 0
                     && inPack(Material.STICK) == 0 && lyingInArena(arena, Material.STICK) == 1

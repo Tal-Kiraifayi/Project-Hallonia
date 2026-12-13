@@ -14,6 +14,10 @@ import java.util.function.Predicate;
  * <p>The spot's own column is not asked, so a drop lying where a body cannot stand, such as on a cut trunk's stump
  * under the logs above, is walked at straight and taken from beside it, within the pickup's reach.
  *
+ * <p>Known limit (known issue HAL-DEF-12): a line through the very corner where two solid columns meet is asked as one
+ * step across the corner; the step is refused, but the cell it steps into is open, so the answer is "open", and the drop
+ * is walked at straight as before this rule.
+ *
  * <p>Hallonia's own rule (known issue HAL-DEF-10): a drop whose straight way this calls closed is walked round to. It
  * finds no way and plans nothing; it answers yes or no, for the one drop being fetched.
  */
