@@ -153,7 +153,11 @@ final class FollowProofChecks {
         }
 
         boolean cameToRest() {
-            return movesAfterStop.size() >= WATCH_AFTER_STOP && restTick() <= WATCH_AFTER_STOP - STILL_AT_THE_END;
+            // 120 moves, on the ticks stop + 1 to stop + 120; restTick is the first still tick: still from tick 101 on is
+            // 20 still ticks of 120, so 101 is the latest asked. A lane watched on past its 120 (the one that stops first
+            // of two in one check) has more still ticks for the same rest tick, never fewer.
+            int restBy = WATCH_AFTER_STOP - STILL_AT_THE_END + 1;
+            return movesAfterStop.size() >= WATCH_AFTER_STOP && restTick() <= restBy;
         }
 
         String floorUnderTheCompanion() {
