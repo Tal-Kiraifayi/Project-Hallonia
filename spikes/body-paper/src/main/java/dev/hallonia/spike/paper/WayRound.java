@@ -31,7 +31,7 @@ import org.bukkit.entity.Mannequin;
  * <p>A search starts where a body can stand. It remembers the last cell its middle stood in ({@link LastStanding}).
  * When its middle is in a cell where it cannot stand, pressed into a fence's cell, say, it first walks back to the
  * middle of that cell, one leg and no search, and searches from there; with none remembered (it was just put
- * there), to the nearest standing place it can get to ({@link StandingPlace#nearestItCanGetTo}). It says it has no
+ * there), to the nearest standing place it can get to ({@link ReachablePlace#nearestItCanGetTo}). It says it has no
  * way only after that, and the log says where its search started and whether a body can stand there.
  *
  * <p>Hallonia's own rules: on a route it searches again when its leader has moved more than {@link #LEADER_MOVED}
@@ -342,7 +342,7 @@ final class WayRound {
     private Stride walkBack(BlockTerrain terrain) {
         Location at = body.getLocation();
         Optional<Cell> back = lastStanding.cell().filter(cell -> terrain.standingHeight(cell).isPresent())
-                .or(() -> StandingPlace.nearestItCanGetTo(at));
+                .or(() -> ReachablePlace.nearestItCanGetTo(at));
         if (back.isEmpty()) {
             return noWay("nowhere it can stand within reach", middleCell(), false);
         }

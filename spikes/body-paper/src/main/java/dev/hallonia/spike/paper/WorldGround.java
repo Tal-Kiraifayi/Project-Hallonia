@@ -13,7 +13,8 @@ import org.bukkit.World;
  * {@link BlockTerrain} made fresh at each ask, as the blocks change between asks.
  *
  * @platform.paper home-world-loaded: Bukkit#getWorld(String) is null for a name with no loaded world, so such a world
- *     gives no terrain; nothing is loaded to look. Not called yet.
+ *     gives no terrain; nothing is loaded to look. Asked at every arrival; a world not loaded is turned away before it
+ *     by its caller's Location#isWorldLoaded, which demo_return_held_with_its_home_world_not_loaded tests.
  * @platform.paper ground-chunk-loaded: World#isChunkLoaded for the chunk at a position, which loads nothing; false in
  *     a world that is not loaded. Not called yet.
  * @platform.neoforge ground-chunk-loaded: Level.hasChunk(x, z) on the level of that dimension. Not built.
@@ -35,8 +36,8 @@ final class WorldGround implements Ground {
      * Loads the chunk at a position in a loaded world. The core asks for a world's terrain first, so a world that is not
      * loaded is never asked to load a chunk; asked anyway, it is refused, never loaded.
      *
-     * @platform.paper standing-near: World#getChunkAt loads the chunk before BlockTerrain reads it. Not called
-     *     yet.
+     * @platform.paper standing-near: World#getChunkAt loads the chunk before BlockTerrain reads it. Tested headless.
+     * @platform.neoforge standing-near: ServerLevel.getChunk(x, z) loads it. Not built.
      */
     @Override
     public void loadChunkAt(Position at) {

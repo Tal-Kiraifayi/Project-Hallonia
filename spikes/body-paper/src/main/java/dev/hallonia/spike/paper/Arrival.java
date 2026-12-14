@@ -1,6 +1,8 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.Ground;
 import dev.hallonia.spike.core.JoinRule;
+import dev.hallonia.spike.core.StandingPlace;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -36,6 +38,8 @@ import org.bukkit.Location;
  */
 final class Arrival {
     private static final int RETRY_TICKS = 20;
+    /** The server's loaded worlds, where every place is looked for. */
+    private static final Ground GROUND = new WorldGround();
     private static final String WAITING = " is waiting: there is no ground under you they can stand on.";
     /** Filled with where: "your bed", "your respawn anchor", "your respawn point", "the world's spawn". */
     static final String WAITING_AT = " is waiting: there is no ground they can stand on at %s.";
@@ -81,14 +85,15 @@ final class Arrival {
      * ({@link JoinRule#withinAChunk}), asked at each try; or null.
      */
     private Location firstOf(List<JoinRule.Place> tries, Optional<Location> keptPlace) {
-        JoinRule.Spot ownerAt = StandingPlace.joinSpot(owner.location());
+        JoinRule.Spot ownerAt = JoinRule.Spot.of(owner.position());
         for (JoinRule.Place place : tries) {
             Location found = switch (place) {
-                case KEPT_PLACE -> keptPlace.map(StandingPlace::nearest).orElse(null);
-                case BESIDE_THE_OWNER -> StandingPlace.besideOwner(owner);
-                case WITHIN_A_CHUNK_OF_THE_OWNER -> StandingPlace.withinAChunkOf(owner.location());
+                case KEPT_PLACE -> keptPlace.map(Arrival::nearest).orElse(null);
+                case BESIDE_THE_OWNER -> besideTheOwner();
+                case WITHIN_A_CHUNK_OF_THE_OWNER -> StandingPlace.withinAChunkOf(GROUND,
+                        Locations.standing(owner.location())).map(Locations::location).orElse(null);
             };
-            if (found != null && JoinRule.withinAChunk(StandingPlace.joinSpot(found), ownerAt)) {
+            if (found != null && JoinRule.withinAChunk(JoinRule.Spot.of(Locations.position(found)), ownerAt)) {
                 return found;
             }
         }
@@ -99,14 +104,33 @@ final class Arrival {
     void aimHome() {
         aim(() -> {
             Home home = Home.of(owner);
-            return new Attempt(StandingPlace.nearest(home.at()), waitingAt(name, home.called()), "waiting: no ground at " + home.called());
+            return new Attempt(nearest(home.at()), waitingAt(name, home.called()), "waiting: no ground at " + home.called());
         });
     }
 
     /** The next body goes where this one stood when its chunk was unloaded, once the chunk is loaded again. Said nothing. */
     void aimWhereItStood(Location stood) {
         aim(() -> new Attempt(stood.getWorld().isChunkLoaded(stood.getBlockX() >> 4, stood.getBlockZ() >> 4)
-                ? StandingPlace.nearest(stood) : null, null, null));
+                ? nearest(stood) : null, null, null));
+    }
+
+    /**
+     * The nearest standing place to a spot not at the owner's side ({@link StandingPlace#nearest}); null if there is
+     * none, or if the spot's world is not loaded, which is not looked up by name: a place whose world has gone has no
+     * ground.
+     *
+     * @platform.paper home-world-loaded: Location#isWorldLoaded first; the world is not loaded to look. Tested headless.
+     */
+    private static Location nearest(Location spot) {
+        if (!spot.isWorldLoaded()) {
+            return null;
+        }
+        return StandingPlace.nearest(GROUND, Locations.standing(spot)).map(Locations::location).orElse(null);
+    }
+
+    /** Where to put the body beside its owner ({@link StandingPlace#besideOwner}); null if there is no standing place. */
+    private Location besideTheOwner() {
+        return StandingPlace.besideOwner(GROUND, owner).map(Locations::location).orElse(null);
     }
 
     private void aim(Supplier<Attempt> next) {
@@ -159,7 +183,7 @@ final class Arrival {
     }
 
     private Attempt besideOwner() {
-        return new Attempt(StandingPlace.besideOwner(owner), waitingLine(name), "waiting: no ground beside its owner to stand on");
+        return new Attempt(besideTheOwner(), waitingLine(name), "waiting: no ground beside its owner to stand on");
     }
 
     private void tell(Attempt tried) {

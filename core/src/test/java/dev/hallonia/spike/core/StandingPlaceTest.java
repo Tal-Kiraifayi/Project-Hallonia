@@ -1,0 +1,193 @@
+package dev.hallonia.spike.core;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
+class StandingPlaceTest {
+    private static final String WORLD = "world";
+    private static final Facing NORTH_LOOKING_DOWN = new Facing(0.0F, 30.0F);
+
+    private static Position at(double x, double y, double z) {
+        return new Position(WORLD, x, y, z);
+    }
+
+    private static Standing standing(double x, double y, double z, Facing facing) {
+        return new Standing(at(x, y, z), facing);
+    }
+
+    private static FakeGround groundOf(BlockWorld blocks) {
+        return new FakeGround().with(WORLD, blocks);
+    }
+
+    @Test
+    void theUsualSpotIsTwoBlocksInFrontOfTheOwnerFacingThem() {
+        Standing spot = StandingPlace.usualSpot(at(0.5, 1.0, 0.5), NORTH_LOOKING_DOWN);
+        assertEquals(at(0.5, 1.0, 2.5), spot.at());
+        assertEquals(new Facing(180.0F, 0.0F), spot.facing());
+        assertEquals(2.0, StandingPlace.IN_FRONT);
+    }
+
+    @Test
+    void theUsualSpotTurnsWithTheOwnerToTheLastBit() {
+        Standing spot = StandingPlace.usualSpot(at(0.5, 64.0, 0.5), new Facing(90.0F, -15.0F));
+        assertEquals(-1.5, spot.at().x());
+        assertEquals(64.0, spot.at().y());
+        assertEquals(0.5000000000000001, spot.at().z());
+        assertEquals(new Facing(270.0F, 0.0F), spot.facing());
+    }
+
+    @Test
+    void besideTheOwnerIsTheGroundUnderTheUsualSpotInTheMiddleOfItsBlock() {
+        FakeOwner owner = new FakeOwner(at(0.3, 1.0, 0.3), NORTH_LOOKING_DOWN);
+        Optional<Standing> place = StandingPlace.besideOwner(groundOf(new BlockWorld().floor(-5, -5, 5, 5)), owner);
+        assertEquals(Optional.of(standing(0.5, 1.0, 2.5, new Facing(180.0F, 0.0F))), place);
+    }
+
+    @Test
+    void withAWallInTheUsualSpotItIsTheGroundUnderTheOwnerFacingAsTheUsualSpot() {
+        FakeOwner owner = new FakeOwner(at(0.3, 1.0, 0.3), NORTH_LOOKING_DOWN);
+        BlockWorld blocks = new BlockWorld().floor(-5, -5, 5, 5).wall(0, 2, 0, 2);
+        assertEquals(Optional.of(standing(0.5, 1.0, 0.5, new Facing(180.0F, 0.0F))),
+                StandingPlace.besideOwner(groundOf(blocks), owner));
+    }
+
+    @Test
+    void ofTheTwoPlacesTheOneNearerTheUsualSpotIsTaken() {
+        FakeOwner owner = new FakeOwner(at(0.5, 1.0, 0.5), NORTH_LOOKING_DOWN);
+        Facing facingThem = new Facing(180.0F, 0.0F);
+        BlockWorld level = new BlockWorld().floor(-5, -5, 5, 5);
+        assertEquals(Optional.of(standing(0.5, 1.0, 2.5, facingThem)),
+                StandingPlace.besideOwner(groundOf(level), owner), "both on the floor: the usual column");
+        BlockWorld ledge = new BlockWorld().solid(0, 0, 0).solid(0, -10, 2);
+        assertEquals(Optional.of(standing(0.5, 1.0, 0.5, facingThem)),
+                StandingPlace.besideOwner(groundOf(ledge), owner), "the usual column's ground 10 down: the owner's");
+    }
+
+    @Test
+    void anOwnerInTheAirIsPutOnTheGroundBelow() {
+        FakeOwner owner = new FakeOwner(at(0.5, 21.0, 0.5), NORTH_LOOKING_DOWN);
+        assertEquals(Optional.of(standing(0.5, 1.0, 2.5, new Facing(180.0F, 0.0F))),
+                StandingPlace.besideOwner(groundOf(new BlockWorld().floor(-5, -5, 5, 5)), owner));
+    }
+
+    @Test
+    void anOwnerInAWorldWithNoTerrainHasNoPlaceBesideThem() {
+        FakeOwner owner = new FakeOwner(new Position("elsewhere", 0.5, 1.0, 0.5), NORTH_LOOKING_DOWN);
+        assertEquals(Optional.empty(),
+                StandingPlace.besideOwner(groundOf(new BlockWorld().floor(-5, -5, 5, 5)), owner));
+    }
+
+    @Test
+    void besideAnOwnerWhoseUsualSpotIsInAChunkNotLoadedItStandsUnderThemAndLoadsNothing() {
+        FakeOwner owner = new FakeOwner(at(0.5, 1.0, 14.5), NORTH_LOOKING_DOWN);
+        FakeGround ground = groundOf(new BlockWorld().floor(-5, 10, 5, 20)).notLoaded(WORLD, 0, 1).refusingLoads();
+        assertEquals(Optional.of(standing(0.5, 1.0, 14.5, new Facing(180.0F, 0.0F))),
+                StandingPlace.besideOwner(ground, owner));
+        assertEquals(List.of(), ground.loads());
+        assertFalse(ground.isLoaded(WORLD, 0, 1));
+    }
+
+    @Test
+    void aSpotInsideABlockHasNoGroundBelow() {
+        BlockWorld blocks = new BlockWorld().floor(-5, -5, 5, 5).solid(0, 5, 0);
+        assertEquals(Optional.empty(), StandingPlace.groundBelow(blocks, standing(0.5, 5.2, 0.5, NORTH_LOOKING_DOWN)));
+    }
+
+    @Test
+    void lookingDownStopsAtSomethingHarmful() {
+        BlockWorld blocks = new BlockWorld().floor(-5, -5, 5, 5).harmful(0, 3, 0);
+        assertEquals(Optional.empty(), StandingPlace.groundBelow(blocks, standing(0.5, 5.0, 0.5, NORTH_LOOKING_DOWN)));
+    }
+
+    @Test
+    void waterUnderItsSurfaceIsFloatedInHalfABlockUp() {
+        BlockWorld blocks = new BlockWorld().floor(-5, -5, 5, 5).water(0, 1, 0).water(0, 2, 0).water(0, 3, 0);
+        assertEquals(Optional.of(standing(0.5, 2.5, 0.5, NORTH_LOOKING_DOWN)),
+                StandingPlace.groundBelow(blocks, standing(0.5, 2.0, 0.5, NORTH_LOOKING_DOWN)),
+                "a block under the surface, as an owner swimming there");
+    }
+
+    @Test
+    void waterUnderARoofLowerThanTheBodyIsNotStoodIn() {
+        BlockWorld open = new BlockWorld().harmful(0, 0, 0).water(0, 1, 0).water(0, 2, 0);
+        Standing underTheSurface = standing(0.5, 1.0, 0.5, NORTH_LOOKING_DOWN);
+        assertEquals(Optional.of(standing(0.5, 1.5, 0.5, NORTH_LOOKING_DOWN)),
+                StandingPlace.groundBelow(open, underTheSurface), "with no roof it floats");
+        assertEquals(Optional.empty(), StandingPlace.groundBelow(open.solid(0, 3, 0), underTheSurface));
+    }
+
+    @Test
+    void nothingIsLookedForBelowTheLowestHeight() {
+        BlockWorld blocks = new BlockWorld().lowest(-3);
+        assertEquals(Optional.empty(), StandingPlace.groundBelow(blocks, standing(0.5, 5.0, 0.5, NORTH_LOOKING_DOWN)));
+        assertEquals(List.of(), blocks.askedAtOrBelow(-4));
+        assertFalse(blocks.askedAtOrBelow(-3).isEmpty(), "it looked as far as the lowest height");
+    }
+
+    @Test
+    void theNearestIsTheSpotsOwnBlockThenTheBlocksRoundIt() {
+        BlockWorld blocks = new BlockWorld().floor(-5, -5, 5, 5);
+        Standing spot = standing(0.5, 1.0, 0.5, NORTH_LOOKING_DOWN);
+        assertEquals(Optional.of(spot), StandingPlace.nearest(groundOf(blocks), spot), "its own block");
+        blocks.fill(0, 1, 0, 0, 4, 0);
+        assertEquals(Optional.of(standing(-0.5, 1.0, 0.5, NORTH_LOOKING_DOWN)),
+                StandingPlace.nearest(groundOf(blocks), spot), "built over, its column too: the first round it, level, the lower x");
+    }
+
+    @Test
+    void theNearestLoadsTheChunkBeforeItLooks() {
+        FakeGround ground = groundOf(new BlockWorld().floor(-5, -5, 5, 5)).notLoaded(WORLD, 0, 0);
+        Standing spot = standing(0.5, 1.0, 0.5, NORTH_LOOKING_DOWN);
+        assertEquals(Optional.of(spot), StandingPlace.nearest(ground, spot));
+        assertEquals(List.of("load world 0 0"), ground.loads());
+        assertEquals("load world 0 0", ground.asked().get(0), "loaded before the first question");
+    }
+
+    @Test
+    void aSpotInAWorldNotLoadedHasNoNearestAndLoadsNothing() {
+        FakeGround ground = groundOf(new BlockWorld().floor(-5, -5, 5, 5));
+        Standing spot = new Standing(new Position("gone", 0.5, 1.0, 0.5), NORTH_LOOKING_DOWN);
+        assertEquals(Optional.empty(), StandingPlace.nearest(ground, spot));
+        assertEquals(List.of(), ground.asked());
+    }
+
+    @Test
+    void aPlaceFoundFacesAsTheSpotDoes() {
+        Facing stoodLooking = new Facing(37.0F, 20.0F);
+        Optional<Standing> place = StandingPlace.nearest(groundOf(new BlockWorld().floor(-5, -5, 5, 5)),
+                standing(2.7, 1.0, -3.2, stoodLooking));
+        assertEquals(Optional.of(standing(2.5, 1.0, -3.5, stoodLooking)), place);
+    }
+
+    @Test
+    void withinAChunkOfLoadsNothing() {
+        FakeGround ground = groundOf(new BlockWorld().floor(16, 0, 20, 2)).notLoaded(WORLD, 1, 0).refusingLoads();
+        assertEquals(Optional.empty(), StandingPlace.withinAChunkOf(ground, standing(10.5, 1.0, 0.5,
+                NORTH_LOOKING_DOWN)), "the only ground is in a chunk not loaded");
+        assertEquals(List.of(), ground.loads());
+        assertTrue(ground.asked().size() > 1, "it looked");
+    }
+
+    @Test
+    void withinAChunkOfFacesAsTheOwnerDoes() {
+        Facing ownerLooks = new Facing(-60.0F, 30.0F);
+        Optional<Standing> place = StandingPlace.withinAChunkOf(groundOf(new BlockWorld().floor(5, 0, 6, 0)),
+                standing(0.5, 1.0, 0.5, ownerLooks));
+        assertEquals(Optional.of(standing(5.5, 1.0, 0.5, ownerLooks)), place);
+    }
+
+    @Test
+    void theFirstAmongIsTheFirstStandingPlaceThatFits() {
+        BlockWorld blocks = new BlockWorld().floor(-5, -5, 5, 5);
+        List<Cell> cells = List.of(new Cell(0, 5, 0), new Cell(1, 1, 0), new Cell(2, 1, 0));
+        assertEquals(Optional.of(new Cell(1, 1, 0)), StandingPlace.firstAmong(blocks, cells, (cell, floor) -> true));
+        assertEquals(Optional.of(new Cell(2, 1, 0)),
+                StandingPlace.firstAmong(blocks, cells, (cell, floor) -> cell.x() > 1));
+        assertEquals(Optional.empty(), StandingPlace.firstAmong(blocks, cells, (cell, floor) -> floor > 1.0));
+    }
+}

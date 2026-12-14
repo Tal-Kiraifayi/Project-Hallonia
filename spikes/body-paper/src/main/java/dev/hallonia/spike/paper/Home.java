@@ -9,7 +9,7 @@ import org.bukkit.Location;
  * beside its owner "Only on /companion come"). Not where a companion appears when their owner joins: that is within 1
  * chunk of the owner, by the Epic 0 design's decision 38 ({@link dev.hallonia.spike.core.JoinRule}).
  *
- * @param at the spot; the body is put on the nearest standing place to it ({@link StandingPlace#nearest})
+ * @param at the spot; the body is put on the nearest standing place to it ({@link dev.hallonia.spike.core.StandingPlace#nearest})
  * @param called how the owner is told of it: "your bed", "your respawn anchor", "the world's spawn"
  */
 record Home(Location at, String called) {

@@ -6,6 +6,7 @@ import dev.hallonia.spike.core.Cell;
 import dev.hallonia.spike.core.CompanionSettings;
 import dev.hallonia.spike.core.HungerRules;
 import dev.hallonia.spike.core.Presence;
+import dev.hallonia.spike.core.StandingPlace;
 import dev.hallonia.spike.core.TickGuard;
 import dev.hallonia.spike.core.loop.EventDetail;
 import java.io.IOException;
@@ -960,7 +961,8 @@ final class DemoChecks {
                 }
                 player.moveTo(new Location(stood.getWorld(), stood.getX() - 15.5, stood.getY(), stood.getZ(),
                         Arena.FACING_PLUS_X, 0.0F));
-                groundNearIt = StandingPlace.nearest(stood);
+                groundNearIt = StandingPlace.nearest(new WorldGround(), Locations.standing(stood))
+                        .map(Locations::location).orElse(null);
             }
             if (tick < REJOIN_AT) {
                 return null;
@@ -1448,7 +1450,8 @@ final class DemoChecks {
                 if (anyLoaded()) {
                     return tick > UNLOAD_WITHIN ? finish(Outcome.fail("the floor's chunk never unloaded")) : null;
                 }
-                Location found = StandingPlace.withinAChunkOf(owner);
+                Location found = StandingPlace.withinAChunkOf(new WorldGround(), Locations.standing(owner))
+                    .map(Locations::location).orElse(null);
                 boolean loadedAfter = anyLoaded();
                 firstSearch = Checks.fmt("unloaded %d ticks after it was let go; found %s; a chunk loaded after: %b",
                         tick - letGoAt, found, loadedAfter);
@@ -1464,7 +1467,8 @@ final class DemoChecks {
                 return tick > heldAgainAt + FloorCount.FULL_WITHIN
                         ? finish(Outcome.fail("the floor never loaded again")) : null;
             }
-            Location found = StandingPlace.withinAChunkOf(owner);
+            Location found = StandingPlace.withinAChunkOf(new WorldGround(), Locations.standing(owner))
+                    .map(Locations::location).orElse(null);
             Block nearestColumn = area.place().getBlock().getRelative(-4, 0, 0);
             boolean onIt = found != null && found.getBlockX() == nearestColumn.getX()
                     && found.getBlockZ() == nearestColumn.getZ() && found.getY() == area.place().getY();
