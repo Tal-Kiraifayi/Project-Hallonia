@@ -27,16 +27,18 @@ import net.minecraft.world.phys.AABB;
  *     headless (way_terrain_thin_shapes, way_terrain_under_a_low_floor, way_terrain_room_above_a_floor,
  *     way_terrain_closed_door_is_a_wall, way_terrain_closed_gate_stops, way_terrain_in_the_way_of_a_fall,
  *     way_terrain_no_floor_under_the_worlds_bottom, core_way_finder_finds_a_route).
- * @platform.neoforge way-terrain-chunk: Level.hasChunk(x >> 4, z >> 4) before a block is read (isLoaded), which loads
- *     nothing: ServerChunkCache.hasChunk looks the chunk's holder up and asks its ticket level (26.3 source). So it says
- *     yes as soon as the chunk holds a ticket for full load, while that chunk may still be loading, and a block read
- *     then waits on the server thread for the load already under way, though it starts none; Paper's
- *     World#isChunkLoaded says yes only once the full chunk is there. Not mended here: issue #241. A block
- *     outside the build height is read as void air before any chunk is asked (Level.getBlockState, isInValidBounds), so
- *     it loads nothing either. A cell in a chunk that is not loaded is neither stood in nor passed, and a sweep across
- *     an edge or a corner asks it of every column it covers, the two beside a corner step too. Tested headless
+ * @platform.neoforge way-terrain-chunk: FullChunks.isFull for the column's chunk before a block is read (isLoaded):
+ *     ServerChunkCache#getChunkNow, true only once the full chunk is there, as Paper's World#isChunkLoaded; it never
+ *     loads and never waits, and a chunk ticketed for full load and still loading is refused (26.3 source). A chunk the
+ *     server thread's own task is making full right now counts as there (NeoForge's currentlyLoading marker): a block
+ *     read from it comes back at once, so nothing loads and nothing waits; only code called from inside that chunk's
+ *     own load can meet it, and no check stages it. A block outside the build height is read as void air before any
+ *     chunk is asked (Level.getBlockState, isInValidBounds), so it loads nothing either. A cell in a chunk that is not
+ *     loaded is neither stood in nor passed, and a sweep across an edge or a corner asks it of every column it covers,
+ *     the two beside a corner step too. Tested headless
  *     (terrain_refuses_an_unloaded_chunk: every question of the port of one cell in a chunk not loaded, and a step
- *     across a corner beside one).
+ *     across a corner beside one; terrain_refuses_a_chunk_still_loading, a mod-only id: every question of one cell in a
+ *     chunk ticketed for full load and not yet full, and none waits for it).
  */
 final class LevelTerrain implements Terrain {
     /** Blocks that hurt a body standing on them or in them. Hallonia's own list, held on each platform's side. */
@@ -116,7 +118,7 @@ final class LevelTerrain implements Terrain {
     /**
      * True if this block is the water block itself, not a block holding water.
      *
-     * @platform.neoforge water-cell: BlockState.is(Blocks.WATER), the block and not its FluidState, after Level.hasChunk;
+     * @platform.neoforge water-cell: BlockState.is(Blocks.WATER), the block and not its FluidState, after the loaded test;
      *     the twin of Paper's Material.WATER. Tested headless (way_terrain_floats_at_a_water_surface).
      */
     @Override
@@ -307,9 +309,9 @@ final class LevelTerrain implements Terrain {
     }
 
     /**
-     * True if this column's chunk is loaded, so its blocks may be read; asking loads nothing. A chunk ticketed for full
-     * load and still loading counts as loaded here (the class's way-terrain-chunk note, issue #241).
-     * Every question here asks it before a block is read.
+     * True if this column's chunk is full, so its blocks may be read without loading it or waiting for it
+     * ({@link FullChunks#isFull}); a chunk ticketed for full load and still loading is not. Every question here asks it
+     * before a block is read.
      */
     private boolean isLoaded(int x, int z) {
         return FullChunks.isFull(level, x >> 4, z >> 4);

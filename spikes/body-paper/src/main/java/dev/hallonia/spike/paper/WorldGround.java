@@ -23,7 +23,9 @@ import org.bukkit.World;
  * @platform.paper ground-chunk-loaded: World#isChunkLoaded for the chunk at a position, which loads nothing; false in
  *     a world that is not loaded. Asked while a body gone with its chunk waits where it stood. Tested headless
  *     (demo_unloaded_body_comes_back_where_it_stood).
- * @platform.neoforge ground-chunk-loaded: Level.hasChunk(x, z) on the level of that dimension. Not built.
+ * @platform.neoforge ground-chunk-loaded: The mod's FullChunks.isFull (ServerChunkCache#getChunkNow) on the level of
+ *     that dimension, true only once the full chunk is there, as World#isChunkLoaded; the mod's terrain already asks
+ *     it (way-terrain-chunk). Not built.
  */
 final class WorldGround implements Ground {
     @Override
