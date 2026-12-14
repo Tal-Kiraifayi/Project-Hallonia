@@ -289,6 +289,7 @@ final class TreeDrops {
     /** The grown leaf block a drop has come to rest on, or null if it rests on anything else. */
     private static Block perchOf(Item drop) {
         Block under = drop.getLocation().subtract(0.0, RESTING_ON, 0.0).getBlock();
+        // The drop's own column: an item entity is found only in a loaded chunk, and Tree.isGrownLeaf tests it too.
         return drop.isOnGround() && Tree.isGrownLeaf(under) ? under : null;
     }
 

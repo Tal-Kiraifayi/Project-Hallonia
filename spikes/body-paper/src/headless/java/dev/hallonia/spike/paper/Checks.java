@@ -54,6 +54,7 @@ final class Checks {
         // Last, so that no other check's arena moves.
         checks.addAll(FollowProofChecks.all());
         checks.addAll(FightProofChecks.all());
+        checks.addAll(RimReadChecks.all());
         return checks;
     }
 

@@ -371,6 +371,8 @@ final class DemoCompanion implements CompanionVoice {
      */
     private void restOrFollow(Mannequin body, FollowSteering steering) {
         Block ownerBed = owner.location().getBlock();
+        // The block is read last, and only of an owner asleep within the leash: the block they lie in, and a real
+        // player's own chunk is kept loaded by the game's ticket for that player (general knowledge, not tested here).
         if (stance.isFollowing() && owner.isSleeping() && stance.ownerWithinLeash(body)
                 && Tag.BEDS.isTagged(ownerBed.getType())) {
             work.pause();

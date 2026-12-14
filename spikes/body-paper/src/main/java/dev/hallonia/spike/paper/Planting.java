@@ -30,12 +30,17 @@ final class Planting {
     private Planting() {
     }
 
-    /** Plants {@code young} at {@code spot}, taking one {@code from} out of the pack. */
+    /**
+     * Plants {@code young} at {@code spot}, taking one {@code from} out of the pack. The spot is a tree's foot or a crop's
+     * plot, found loaded by its search some ticks before; a spot whose column is no longer loaded cannot be grown on, and
+     * is not read ({@link LoadedColumn}).
+     */
     static Result plant(Worker worker, Block spot, Material from, BlockData young) {
         if (!worker.pack().getInventory().contains(from)) {
             return Result.NOTHING_TO_PLANT;
         }
-        if (!spot.getType().isAir() || !spot.canPlace(young) || !BlockChanges.allowed(worker.body(), spot, young)) {
+        if (!LoadedColumn.isLoaded(spot) || !spot.getType().isAir() || !spot.canPlace(young)
+                || !BlockChanges.allowed(worker.body(), spot, young)) {
             return Result.CANNOT_GROW_THERE;
         }
         worker.pack().getInventory().removeItem(new ItemStack(from));

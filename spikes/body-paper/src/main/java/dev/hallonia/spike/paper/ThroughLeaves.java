@@ -60,6 +60,7 @@ final class ThroughLeaves implements WalkToSpot.Stride {
         for (double[] step : new double[][] {{stepX, stepZ}, {stepX, 0.0}, {0.0, stepZ}}) {
             Block ahead = here.clone().add(step[0], 0.0, step[1]).getBlock();
             for (Block inTheWay : List.of(ahead.getRelative(0, 1, 0), ahead)) {
+                // Tree.isGrownLeaf reads nothing in a column that is not loaded.
                 if (Tree.isGrownLeaf(inTheWay)) {
                     return inTheWay;
                 }

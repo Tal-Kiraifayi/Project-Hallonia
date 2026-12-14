@@ -322,6 +322,14 @@ final class GatherWood implements Errand {
         return drops.walksRound();
     }
 
+    /**
+     * True while its hand holds a block it is breaking, or rests after breaking one ({@link BlockBreaker#isBusy}).
+     * Package-private for its check; no behaviour.
+     */
+    boolean isHandBusy() {
+        return hands.isBusy();
+    }
+
     private int gathered() {
         return pickup.taken(Tree::isTrunk);
     }

@@ -148,7 +148,7 @@ final class HarvestCrops implements Errand {
         if (plot == null) {
             return stop(worker, Stop.NO_CROP);
         }
-        crop = plot.getType();
+        crop = plot.getType(); // Found this tick by Crops.nearestRipe, which reads only a column that is loaded.
         walk = new WalkToSpot(middleOf(plot), STAND_DISTANCE, WalkToSpot.STEERING);
         go(Step.APPROACH);
         return true;
