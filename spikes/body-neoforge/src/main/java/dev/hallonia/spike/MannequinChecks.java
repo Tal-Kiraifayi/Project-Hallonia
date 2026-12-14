@@ -369,8 +369,8 @@ final class MannequinChecks {
      * ends after 33); no player's ticket type is used. Afterwards the chunk is held full again so that the copy the
      * game saved comes back and is discarded, then both are let go. On every way out, a stage that fails and a timeout
      * included, the body is taken out before the chunks are let go. The stage waits, up to a bound, until the chunk is
-     * full and the body is found by its level and held, because a body made in the tick its chunk is forced can be
-     * missing from its level's lookup for some ticks.
+     * full and the body is found by its level and held, because a body made in the tick its chunk is forced was
+     * missing from its level's lookup on the first tick after, in a run that judged the stage then.
      *
      * @platform.neoforge chunk-unload-by-scene: ServerLevel#setChunkForced(x, z, true) holds a chunk at level 31 and
      *     loads it (26.3 source); setChunkForced(x, z, false) lets it go, and its level falls on the chunk system's
@@ -379,7 +379,9 @@ final class MannequinChecks {
      *     Level#getEntity only once the chunk's entities are accessible: the entity manager tracks an entity added to
      *     a chunk whose status is not yet accessible only when that status changes
      *     (PersistentEntitySectionManager#addEntity and #updateChunkStatus), which reaches it apart from the return of
-     *     setChunkForced's own getChunk. Read (26.3 source), not yet run.
+     *     setChunkForced's own getChunk. The cause read in the 26.3 source; the effect Tested headless
+     *     (mannequin_below_full_is_not_in_the_world, its stage judged on the first tick after the body was made: the
+     *     chunk full and the id held, the body not found by its level).
      */
     private static final class BelowFull implements Check {
         /** The body's chunk and the one that holds it below full, far from every arena and every other far chunk. */
