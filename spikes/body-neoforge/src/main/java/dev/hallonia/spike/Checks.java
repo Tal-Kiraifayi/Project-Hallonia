@@ -80,6 +80,8 @@ final class Checks {
         // Last, so that no arena before them moves: the terrain checks carried from Paper, then its terrain rule checks.
         checks.addAll(WayTerrainChecks.all());
         checks.addAll(WayTerrainRuleChecks.all());
+        // Last of all, for the same reason: the mod-only check of a chunk still loading (issue #241).
+        checks.add(new StillLoadingChunkCheck());
         return List.copyOf(checks);
     }
 
