@@ -1510,24 +1510,27 @@ final class DemoChecks {
     }
 
     /**
-     * A whole fight: it stands up, closes in facing the mob, keeps its shield up except to swing, and kills it. Two
-     * clauses of the body test plan are asserted in its own words. CMB-04, "the log shows "struck ZOMBIE for 7.0"": every
+     * A whole fight: it stands up, closes in facing the mob, keeps its shield up except to swing, and kills it. Asserted,
+     * besides the fight's own terms: two clauses of the body test plan, each in the plan's words, and two terms that keep
+     * the scene as staged (the hold and the target, below). CMB-04, "the log shows "struck ZOMBIE for 7.0"": every
      * strike line names ZOMBIE and 7.0, both written here. CMB-03, "Ranger walks to the mob": from where it stood when
      * the zombie was put to where it made its first strike, it walked at least the start distance (from it to the zombie,
      * measured then) less the fight rule's reach, less one and a half blocks. Its zombie is given the hunt by this check,
      * not by the demo's own listener, which a checks run never registers: that the demo wires the listener is not proven
      * here.
      *
-     * <p>The zombie takes the body as its target itself, but is held where it was put until the first strike: its movement
-     * speed is made 0 as it is spawned, and given back on the tick of the first strike. Why: that walk bound assumes a mob
-     * that holds still, and a mob that walks in shortens the walk by its own share. Measured: 2.98 blocks when the zombie
-     * walked from the start, against 3.50 asked; without the hold it stood still only because of the game's own timing (its
-     * attack goal waits 20 ticks once it has no path on its spawn tick), except when a random stroll moved it first (3.62 in
-     * one run of ten; the one failure seen before, 3.41, is thought to be the same, not shown). The hold is asserted: if
-     * the zombie moved more than 0.01 blocks before the first strike, the check fails as "cannot stage". That a zombie
-     * comes for a companion's body and hits it is proven by
-     * {@code fight_spawned_zombie_goes_for_it_and_hits}. Not proven here: how far the companion walks to a mob that walks
-     * in. Only the "at least 1.0 block walked over the fight" term would catch a companion that does not walk at all.
+     * <p>The zombie takes the companion's body as its target through the hunt goal the check gives it, but is held
+     * where it was put until the first strike: its movement speed is made 0 as it is spawned, and given back on the
+     * tick of the first strike. Asserted: that target, read before any strike, and the hold. Why: that walk bound
+     * assumes a mob that holds still, and a mob that walks in shortens the walk by its own share. Measured: 2.98 blocks
+     * when the zombie walked from the start, against 3.50 asked; without the hold it stood still only because of the
+     * game's own timing (its attack goal waits 20 ticks once it has no path on its spawn tick), except when a random
+     * stroll moved it first (3.62 in one run of ten; the one failure seen before, 3.41, is thought to be the same, not
+     * shown). If the zombie moved more than 0.01 blocks before the first strike, the check fails as "cannot stage".
+     * That a zombie comes for a companion's body and hits it is proven by
+     * {@code fight_spawned_zombie_goes_for_it_and_hits}. Not proven here: how far the companion walks to a mob that
+     * walks in. Only the "at least 1.0 block walked over the fight" term would catch a companion that does not walk at
+     * all.
      */
     private static final class Fight extends ScriptedCompanionCheck implements Listener {
         private static final int MOB_ARRIVES_AT = 10;
@@ -1576,8 +1579,9 @@ final class DemoChecks {
 
         @Override
         public String claim() {
-            return "The demo companion, crouched beside its owner, stands up when a zombie takes it as its target, the zombie held "
-                    + "where it was put until the first strike, walks to it facing it, "
+            return "The demo companion, crouched beside its owner, stands up when a zombie takes the companion as its target "
+                    + "through the hunt goal the check gives it, the zombie held where it was put until the first strike, "
+                    + "walks to it facing it, "
                     + "at least the start distance less its reach of 3.0 less 1.5 blocks before its first strike, keeps its "
                     + "shield up except on the ticks it strikes, each strike logged as \"struck ZOMBIE for 7.0\", kills it, "
                     + "then lowers the shield";
@@ -1602,6 +1606,18 @@ final class DemoChecks {
             }
         }
 
+        /**
+         * The zombie's target is read only before the companion's tick and while no strike has been made, so a target it
+         * took in reply to a strike cannot count.
+         */
+        @Override
+        void beforeCompanionTick(int tick) {
+            if (zombie != null && firstStrikeAt < 0 && targetedAtAge < 0 && body() != null
+                    && body().equals(zombie.getTarget())) {
+                targetedAtAge = zombie.getTicksLived();
+            }
+        }
+
         @Override
         Outcome observe(Arena arena, int tick, List<String> fresh) {
             if (tick < MOB_ARRIVES_AT) {
@@ -1618,9 +1634,6 @@ final class DemoChecks {
                 startDistance = FollowSteering.horizontalDistance(startedAt, zombiePutAt);
                 return null;
             }
-            if (targetedAtAge < 0 && Double.isNaN(walkedToFirstStrike) && body().equals(zombie.getTarget())) {
-                targetedAtAge = zombie.getTicksLived();
-            }
             boolean struck = false;
             for (String line : fresh) {
                 inFight = line.startsWith("opponent") || (inFight && !line.startsWith("no opponent"));
@@ -1631,7 +1644,7 @@ final class DemoChecks {
             }
             if (struck && Double.isNaN(walkedToFirstStrike)) {
                 walkedToFirstStrike = FollowSteering.horizontalDistance(startedAt, body().getLocation());
-                noteFirstStrike(tick);
+                releaseHoldAtFirstStrike(tick);
             }
             if (inFight && !zombie.isDead()) {
                 noteFightTick(struck);
@@ -1644,7 +1657,7 @@ final class DemoChecks {
         }
 
         /** Where the held zombie is on the tick of the first strike; then it is let go. */
-        private void noteFirstStrike(int tick) {
+        private void releaseHoldAtFirstStrike(int tick) {
             firstStrikeAt = tick;
             zombieCovered = FollowSteering.horizontalDistance(zombiePutAt, zombie.getLocation());
             gapAtFirstStrike = FollowSteering.horizontalDistance(body().getLocation(), zombie.getLocation());
@@ -1669,7 +1682,7 @@ final class DemoChecks {
             double walkAsked = startDistance - STRIKE_REACH - WALK_SLACK;
             boolean walkedToReach = walkedToFirstStrike >= walkAsked;
             boolean strikeLinesRight = otherStrikeLines.isEmpty();
-            boolean held = zombieCovered <= HELD_WITHIN;
+            boolean heldFailed = zombieCovered > HELD_WITHIN;
             boolean targetedBefore = targetedAtAge >= 0;
             String detail = Checks.fmt("crouched before: %b; stood through the fight: %b; fight lasted %d ticks, shield up for %d of them; "
                             + "%d strikes, shield up on a strike tick: %b; every strike line starts \"%s\": %b, lines not so: %s;"
@@ -1683,7 +1696,7 @@ final class DemoChecks {
                     strikeLinesRight, otherStrikeLines, blockedHits, body().getHealth(), startDistance, walkedToFirstStrike,
                     walkAsked, STRIKE_REACH, WALK_SLACK, walkedToReach, walked, worstAim, shieldDownAfter, inFight,
                     targetedBefore, targetedAtAge, firstStrikeAt, zombieCovered, HELD_WITHIN, gapAtFirstStrike);
-            if (!held) {
+            if (heldFailed) {
                 return Outcome.fail(Checks.fmt("cannot stage: the zombie moved %.2f blocks from where it was put before the"
                         + " first strike, more than %.2f; ", zombieCovered, HELD_WITHIN) + detail);
             }
