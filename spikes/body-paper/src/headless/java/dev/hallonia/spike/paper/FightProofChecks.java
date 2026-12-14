@@ -152,6 +152,9 @@ final class FightProofChecks {
             double moveZ = rest.getZ() - standingAt.getZ();
             double lineX = standingAt.getX() - zombieAt.getX();
             double lineZ = standingAt.getZ() - zombieAt.getZ();
+            // The cosine bound rests on the push following the line from the zombie through where it stood. That holds here
+            // because the zombie is placed at +1 X, facing 90 degrees (Arena.mob). That the game pushes along that line is a
+            // hypothesis: the game source was not read for it.
             double cosine = (moveX * lineX + moveZ * lineZ) / (Math.hypot(moveX, moveZ) * Math.hypot(lineX, lineZ));
             boolean away = cosine >= LEAST_COSINE;
             List<String> took = tookLines();
@@ -269,9 +272,9 @@ final class FightProofChecks {
 
         @Override
         public String claim() {
-            return "A zombie spawned as the world spawns one, with nothing attached by the check (the plugin's hunting listener,"
-                    + " registered by the check for the spawn call, gives the hunt), takes a companion's body as its target, walks"
-                    + " at least 2.0 blocks nearer it and hits it";
+            return "A zombie spawned as the world spawns one, with nothing attached by the check (the plugin's hunting listener"
+                    + " is registered by the check, only the plugin's listener; the goal itself is printed), takes a companion's"
+                    + " body as its target, walks at least 2.0 blocks nearer it and hits it";
         }
 
         @Override

@@ -1526,9 +1526,9 @@ final class DemoChecks {
          */
         private static final double STRIKE_REACH = 3.0;
         /**
-         * Slack under the walk the scene's geometry asks for (CMB-03): one block, and half a block more because striking
-         * starts about 0.6 beyond the reach (the reach grows the body's box, and the two boxes are 0.3 each way from
-         * their centres). Written here.
+         * Slack under the walk the scene's geometry asks for (CMB-03): one block, and half a block more for the about 0.6
+         * by which striking starts beyond the reach (the reach grows the body's box, and the two boxes are 0.3 each way
+         * from their centres). So the 1.5 leaves 0.5 of that measured 0.6; the bound stays as it is. Written here.
          */
         private static final double WALK_SLACK = 1.5;
         private final List<String> otherStrikeLines = new ArrayList<>();
