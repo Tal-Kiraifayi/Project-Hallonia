@@ -30,7 +30,10 @@ final class Planting {
     private Planting() {
     }
 
-    /** Plants {@code young} at {@code spot}, taking one {@code from} out of the pack. */
+    /**
+     * Plants {@code young} at {@code spot}, taking one {@code from} out of the pack. The spot is a tree's foot or a crop's
+     * plot, each found by a search that takes only a block whose column is loaded ({@link LoadedColumn}).
+     */
     static Result plant(Worker worker, Block spot, Material from, BlockData young) {
         if (!worker.pack().getInventory().contains(from)) {
             return Result.NOTHING_TO_PLANT;

@@ -34,6 +34,7 @@ final class Approach {
     private final Material type;
     private int walkingTicks;
 
+    /** The block is handed by {@link Workplaces#nearest}, which takes only a block whose column is loaded. */
     Approach(Block block) {
         this.block = block;
         this.type = block.getType();

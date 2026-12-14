@@ -66,7 +66,11 @@ final class BlockBreaker {
         return block != null || rest > 0;
     }
 
-    /** The tick the hand first touches a block. Only an instant block breaks on it. */
+    /**
+     * The tick the hand first touches a block. Only an instant block breaks on it. The block is handed by a search that
+     * takes only a block whose column is loaded ({@link LoadedColumn}): a log or a leaf of a {@link Tree}, a plot from
+     * {@link Crops}, a leaf in the way or under a drop ({@link Tree#isGrownLeaf}).
+     */
     Result start(Worker worker, Block target) {
         block = target;
         kind = target.getType();
