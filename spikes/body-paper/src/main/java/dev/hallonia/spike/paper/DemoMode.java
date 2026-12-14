@@ -274,12 +274,18 @@ final class DemoMode implements Listener, CompanionRoster {
         PlayerOwner owner = new PlayerOwner(player);
         String name = COMPANION_NAME;
         Optional<Kept> kept = Optional.ofNullable(keptPlaces.get(player.getUniqueId()));
-        JoinRule.Aim aim = joinRule.aim(kept.map(Kept::forTheRule), StandingPlace.joinSpot(player.getLocation()));
-        logEvent(name, "joining: " + aim.name().toLowerCase(Locale.ROOT).replace('_', ' '));
+        JoinRule.Aim aim = joinRule.aim(kept.map(Kept::forTheRule),
+                JoinRule.Spot.of(Locations.position(player.getLocation())));
+        logEvent(name, joiningLine(aim));
         DemoCompanion companion = keep(player, DemoCompanion.joining(name, owner, line -> logEvent(name, line),
                 aim.tries(), kept.map(Kept::stood)));
         loop.made(player.getUniqueId(), player.getName(), companion, owner, DecisionLines.Made.JOINED);
         player.sendMessage(Component.text(companion.name() + " is your companion. " + CompanionCommand.HELP));
+    }
+
+    /** The log line that names the join rule's answer in words: "joining: ", then the answer, lower case, '_' as ' '. */
+    static String joiningLine(JoinRule.Aim aim) {
+        return "joining: " + aim.name().toLowerCase(Locale.ROOT).replace('_', ' ');
     }
 
     /** The old companion's errand ends early and its backlog is forgotten; the new one is made beside its owner. */
@@ -319,7 +325,7 @@ final class DemoMode implements Listener, CompanionRoster {
             companion.remove();
             if (stood != null) {
                 keptPlaces.put(event.getPlayer().getUniqueId(),
-                        new Kept(stood, joinRule.keep(StandingPlace.joinSpot(stood))));
+                        new Kept(stood, joinRule.keep(JoinRule.Spot.of(Locations.position(stood)))));
             } else {
                 keptPlaces.remove(event.getPlayer().getUniqueId());
             }

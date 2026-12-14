@@ -784,8 +784,9 @@ final class BodyCountChecks {
                 madeFromWhereItStood = FollowSteering.horizontalDistance(companion.body().getLocation(), wentFrom);
                 Location owner = player.asPlayer().getLocation();
                 madeFromTheOwner = FollowSteering.horizontalDistance(companion.body().getLocation(), owner);
-                madeWithinTheOwnersChunk = JoinRule.withinAChunk(StandingPlace.joinSpot(companion.body().getLocation()),
-                        StandingPlace.joinSpot(owner));
+                madeWithinTheOwnersChunk = JoinRule.withinAChunk(
+                        JoinRule.Spot.of(Locations.position(companion.body().getLocation())),
+                        JoinRule.Spot.of(Locations.position(owner)));
                 arena.track(companion.body());
             }
             if (floor.gaveUp(tick)) {

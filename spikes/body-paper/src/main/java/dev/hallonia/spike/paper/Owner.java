@@ -1,5 +1,7 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.Facing;
+import dev.hallonia.spike.core.Position;
 import java.util.Optional;
 import java.util.UUID;
 import org.bukkit.Location;
@@ -8,11 +10,22 @@ import org.bukkit.entity.Mob;
 /**
  * What a companion needs to know about the player it belongs to, and nothing else. The demo wraps a real
  * player in {@link PlayerOwner}. The headless checks use a stand-in they can script, so the follow, fight,
- * sleep and return rules run with nobody online.
+ * sleep and return rules run with nobody online. What the core's rules ask of an owner is the core's own port; this
+ * adds what only the Paper side asks, and answers the port's place and facing from {@link #location()}.
  */
-interface Owner {
+interface Owner extends dev.hallonia.spike.core.Owner {
     /** Where the owner is and which way they look. A sleeping owner is in the head block of their bed. */
     Location location();
+
+    @Override
+    default Position position() {
+        return Locations.position(location());
+    }
+
+    @Override
+    default Facing facing() {
+        return Locations.facing(location());
+    }
 
     boolean isSleeping();
 

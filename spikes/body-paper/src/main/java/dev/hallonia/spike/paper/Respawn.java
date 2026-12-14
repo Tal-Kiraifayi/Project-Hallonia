@@ -5,6 +5,7 @@ import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.HungerRules;
 import dev.hallonia.spike.core.Plural;
 import dev.hallonia.spike.core.Resurrection;
+import dev.hallonia.spike.core.StandingPlace;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.BooleanSupplier;

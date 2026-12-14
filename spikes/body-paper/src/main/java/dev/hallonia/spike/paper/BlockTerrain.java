@@ -1,8 +1,10 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Cell;
+import dev.hallonia.spike.core.StandingPlace;
 import dev.hallonia.spike.core.Terrain;
 import java.util.OptionalDouble;
+import java.util.Set;
 import org.bukkit.Material;
 import org.bukkit.Tag;
 import org.bukkit.World;
@@ -15,7 +17,7 @@ import org.bukkit.util.BoundingBox;
  * The world as the way-finding sees it ({@link Terrain}), for a body 0.6 wide and 1.8 tall standing at the middle
  * of a cell: the game's own walk-node rules for a mob, restated over the collision shapes the Paper API can read.
  * Made fresh for each search, since blocks change between searches. {@link StandingPlace} asks it too, so that
- * where a body is put and where it walks follow one rule.
+ * where a body is put and where it walks follow one rule: every block it reads, it reads here.
  *
  * <p><b>Where a body stands</b> (one rule, stated once). A body stands on a surface only if that surface holds
  * it: the top of a collision box that lies under its footprint, the 0.6 by 0.6 square about the cell's middle,
@@ -47,7 +49,7 @@ import org.bukkit.util.BoundingBox;
  *       carpet laid on a fence not at all, since the fence post is in its footprint.</li>
  *   <li>Floating in water whose surface is in this cell, at half a block up ({@code getFloorLevel} for a mob that
  *       can float). Not under water.</li>
- *   <li>Not in or on anything harmful, by {@link StandingPlace}'s list.</li>
+ *   <li>Not in or on anything harmful, by this class's list ({@link #HARMFUL}).</li>
  *   <li>A door is thin, so its shape alone would let a body through a closed one: a closed door is a wall here,
  *       as the game marks {@code DOOR_WOOD_CLOSED} and {@code DOOR_IRON_CLOSED} unpassable for a mob that does not
  *       open doors. An open door is passed ({@code DOOR_OPEN}).</li>
@@ -65,8 +67,29 @@ import org.bukkit.util.BoundingBox;
  * @platform.paper way-terrain-chunk: World#isChunkLoaded before a block is read (isLoaded), which loads nothing; a
  *     cell in a chunk that is not loaded is neither stood in nor passed. Tested headless
  *     (terrain_refuses_an_unloaded_chunk).
+ * @platform.paper standing-place: This class's standing height and its footprint test, Block#getCollisionShape
+ *     underneath; World#getMinHeight for the bottom of the world, which the core's look down a column stops at. Tested
+ *     over flat stone, a lava pit, with the owner in the air and with the owner facing a wall.
+ * @platform.neoforge standing-place: BlockState.getCollisionShape(level, pos) under the same footprint rule;
+ *     Level.getMinY. Not built.
+ * @platform.paper standing-within-a-chunk: This class's standing height over Block#getCollisionShape, which reads no
+ *     block of a chunk World#isChunkLoaded says is not loaded. Tested headless
+ *     (demo_join_search_reads_no_unloaded_chunk_and_loads_none).
+ * @platform.neoforge standing-within-a-chunk: The same over BlockState.getCollisionShape(level, pos), with
+ *     Level.hasChunk(x, z) for a loaded chunk. Not built.
+ * @platform.paper harmful-blocks: Material by name, in the list {@link #HARMFUL}: lava, fire, soul fire, magma block,
+ *     campfire, soul campfire, cactus, sweet berry bush, wither rose, powder snow, pointed dripstone. Tested headless
+ *     for lava (demo_waits_for_ground).
+ * @platform.paper water-cell: Material.WATER by Block#getType, after World#isChunkLoaded; the scan floats a body in
+ *     water under its surface. Tested headless (demo_come_into_deep_water_floats_half_a_block_up,
+ *     demo_come_not_under_a_flooded_roof).
  */
 final class BlockTerrain implements Terrain {
+    /** Blocks that hurt a body standing on them or in them. Hallonia's own list, held on each platform's side. */
+    private static final Set<Material> HARMFUL = Set.of(
+            Material.LAVA, Material.FIRE, Material.SOUL_FIRE, Material.MAGMA_BLOCK, Material.CAMPFIRE,
+            Material.SOUL_CAMPFIRE, Material.CACTUS, Material.SWEET_BERRY_BUSH, Material.WITHER_ROSE,
+            Material.POWDER_SNOW, Material.POINTED_DRIPSTONE);
     private static final double HALF_WIDTH = 0.3;
     private static final double BODY_HEIGHT = 1.8;
     /** A floor this close under the body is under it, not in it. */
@@ -109,10 +132,11 @@ final class BlockTerrain implements Terrain {
 
     /**
      * True if a body with its feet at this height, in the middle of this column, has nothing it collides with and
-     * nothing harmful over its whole height: the room a standing place has over its floor. {@link StandingPlace} asks
-     * it too, for a body floated under a water surface.
+     * nothing harmful over its whole height: the room a standing place has over its floor. {@link StandingPlace}
+     * asks it too, for a body floated under a water surface.
      */
-    boolean hasRoomAt(int x, int z, double feet) {
+    @Override
+    public boolean hasRoomAt(int x, int z, double feet) {
         return isLoaded(x, z) && isFree(x, z, feet + TOUCHING, feet + BODY_HEIGHT);
     }
 
@@ -125,8 +149,30 @@ final class BlockTerrain implements Terrain {
      * True if a body at the middle of this block, anywhere in its height, would collide with something in it: a body
      * falling down this column lands on it or in it. For {@link StandingPlace}, which looks down a column.
      */
-    boolean isInTheWay(int x, int y, int z) {
+    @Override
+    public boolean isInTheWay(int x, int y, int z) {
         return !isLoaded(x, z) || collides(world.getBlockAt(x, y, z), y, y + 1.0);
+    }
+
+    /** The bottom of the world: World#getMinHeight. */
+    @Override
+    public int lowestHeight() {
+        return world.getMinHeight();
+    }
+
+    @Override
+    public boolean isWater(int x, int y, int z) {
+        return isLoaded(x, z) && world.getBlockAt(x, y, z).getType() == Material.WATER;
+    }
+
+    @Override
+    public boolean isHarmful(int x, int y, int z) {
+        return isLoaded(x, z) && isHarmful(world.getBlockAt(x, y, z));
+    }
+
+    /** True if this block hurts a body standing on it or in it. */
+    private static boolean isHarmful(Block block) {
+        return HARMFUL.contains(block.getType());
     }
 
     /**
@@ -148,7 +194,7 @@ final class BlockTerrain implements Terrain {
      * True if a body standing where it is, its middle at (x, z) and its feet at {@code feet}, can move straight across
      * to the middle of the cell's column touching nothing it would collide with: the sweep of {@link #hasRoomAcross},
      * from the body's own place rather than a cell's middle. Its sides are taken in by {@link #TOUCHING}, so that a
-     * rail the body is pressed against, and moves away from, does not count. For {@link StandingPlace}.
+     * rail the body is pressed against, and moves away from, does not count. For {@link ReachablePlace}.
      */
     boolean hasRoomFrom(double x, double z, Cell to, double feet) {
         if (!isLoaded((int) Math.floor(x), (int) Math.floor(z)) || !isLoaded(to.x(), to.z())) {
@@ -219,7 +265,7 @@ final class BlockTerrain implements Terrain {
      * block below, which reaches up into this block when it is a wall (1.5 tall) and holds a carpet on top of it.
      */
     private static OptionalDouble floorFor(Block here) {
-        if (StandingPlace.isHarmful(here) || isClosedDoor(here)) {
+        if (isHarmful(here) || isClosedDoor(here)) {
             return OptionalDouble.empty();
         }
         double inHere = holdingTop(here);
@@ -228,7 +274,7 @@ final class BlockTerrain implements Terrain {
         }
         Block below = here.getRelative(0, -1, 0);
         double belowTop = holdingTop(below);
-        OptionalDouble fromBelow = belowTop < 1.0 || StandingPlace.isHarmful(below)
+        OptionalDouble fromBelow = belowTop < 1.0 || isHarmful(below)
                 ? OptionalDouble.empty() : OptionalDouble.of(below.getY() + belowTop);
         if (inHere == 0.0) {
             return fromBelow;
@@ -271,7 +317,7 @@ final class BlockTerrain implements Terrain {
         }
         for (int y = lowest; y < top; y++) {
             Block block = world.getBlockAt(x, y, z);
-            if (StandingPlace.isHarmful(block) || isClosedDoor(block) || collides(block, bottom, top)) {
+            if (isHarmful(block) || isClosedDoor(block) || collides(block, bottom, top)) {
                 return false;
             }
         }

@@ -1,0 +1,45 @@
+package dev.hallonia.spike.paper;
+
+import dev.hallonia.spike.core.Cell;
+import dev.hallonia.spike.core.Ground;
+import dev.hallonia.spike.core.Position;
+import dev.hallonia.spike.core.Terrain;
+import java.util.Optional;
+import org.bukkit.Bukkit;
+import org.bukkit.World;
+
+/**
+ * The core's {@link Ground}, over the server's loaded worlds: each world found by its name, its terrain a
+ * {@link BlockTerrain} made fresh at each ask, as the blocks change between asks.
+ *
+ * @platform.paper home-world-loaded: Bukkit#getWorld(String) is null for a name with no loaded world, so such a world
+ *     gives no terrain; nothing is loaded to look. That empty answer is not reached on a server: the caller's
+ *     Location#isWorldLoaded turns a world that is not loaded away first. The core's unit test
+ *     StandingPlaceTest.aSpotInAWorldNotLoadedHasNoNearestAndLoadsNothing holds the rule that asks it.
+ */
+final class WorldGround implements Ground {
+    @Override
+    public Optional<Terrain> terrainOf(String world) {
+        return Optional.ofNullable(Bukkit.getWorld(world)).map(BlockTerrain::new);
+    }
+
+    /**
+     * Loads the chunk at a position in a loaded world. The core asks for a world's terrain first, so a world that is not
+     * loaded is never asked to load a chunk; asked anyway, it is refused, never loaded.
+     *
+     * @platform.paper standing-near: World#getChunkAt loads the chunk before BlockTerrain reads it. Tested headless.
+     *     The refusal in a world that is not loaded is not reached on a server: the core asks for a world's terrain
+     *     first. The core's unit test StandingPlaceTest.aSpotInAWorldNotLoadedHasNoNearestAndLoadsNothing holds that
+     *     order.
+     * @platform.neoforge standing-near: ServerLevel.getChunk(x, z) loads it. Not built.
+     */
+    @Override
+    public void loadChunkAt(Position at) {
+        World world = Bukkit.getWorld(at.world());
+        if (world == null) {
+            throw new IllegalArgumentException("No world named " + at.world() + " is loaded to load a chunk in");
+        }
+        Cell cell = at.cell();
+        world.getChunkAt(cell.x() >> 4, cell.z() >> 4);
+    }
+}

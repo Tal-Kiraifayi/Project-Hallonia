@@ -34,6 +34,32 @@ class StraightWayTest {
         public boolean hasRoomAcross(int x, int z, int dx, int dz, double feet) {
             return isOpen(x, z) && isOpen(x + dx, z + dz) && feet >= floorOf(x, z) && feet >= floorOf(x + dx, z + dz);
         }
+
+        // The look down a column's five questions: the straight way never asks them.
+        @Override
+        public int lowestHeight() {
+            throw new UnsupportedOperationException("the straight way does not ask the lowest height");
+        }
+
+        @Override
+        public boolean isWater(int x, int y, int z) {
+            throw new UnsupportedOperationException("the straight way does not ask for water");
+        }
+
+        @Override
+        public boolean isHarmful(int x, int y, int z) {
+            throw new UnsupportedOperationException("the straight way does not ask for harm");
+        }
+
+        @Override
+        public boolean isInTheWay(int x, int y, int z) {
+            throw new UnsupportedOperationException("the straight way does not ask what is in a falling body's way");
+        }
+
+        @Override
+        public boolean hasRoomAt(int x, int z, double feet) {
+            throw new UnsupportedOperationException("the straight way does not ask for room at a height");
+        }
     };
 
     private int floorOf(int x, int z) {

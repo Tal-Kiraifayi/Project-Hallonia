@@ -11,8 +11,6 @@ import org.bukkit.entity.Mannequin;
  * it to the companion's other parts is the companion's job, since that changes with the companion.
  */
 final class CompanionBody {
-    private static final double SPAWN_DISTANCE = 2.0;
-
     private CompanionBody() {
     }
 
@@ -34,18 +32,5 @@ final class CompanionBody {
             fresh.setProfile(skin);
             fresh.registerAttribute(Attribute.ATTACK_DAMAGE);
         });
-    }
-
-    /**
-     * The usual spot just in front of the owner, facing them, at the owner's height. Where a body is put is
-     * {@link StandingPlace}'s call: this spot if there is ground under it.
-     */
-    static Location besideOwner(Owner owner) {
-        Location at = owner.location();
-        double radians = Math.toRadians(at.getYaw());
-        at.add(-Math.sin(radians) * SPAWN_DISTANCE, 0.0, Math.cos(radians) * SPAWN_DISTANCE);
-        at.setYaw(at.getYaw() + 180.0F);
-        at.setPitch(0.0F);
-        return at;
     }
 }

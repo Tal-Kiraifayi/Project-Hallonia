@@ -56,6 +56,54 @@ final class LevelTerrain implements Terrain {
         return isLoaded(x, (int) Math.floor(feet), z) && hasRoom(x + dx, (int) Math.floor(feet), z + dz);
     }
 
+    /** The bottom of the level: Level.getMinY. */
+    @Override
+    public int lowestHeight() {
+        return level.getMinY();
+    }
+
+    /**
+     * Not answered yet: nothing on the mod asks it before its terrain reads what Paper's does.
+     *
+     * @platform.neoforge water-cell: Not built. FluidState of the block, after Level.isLoaded.
+     */
+    @Override
+    public boolean isWater(int x, int y, int z) {
+        throw new UnsupportedOperationException("LevelTerrain does not answer isWater yet");
+    }
+
+    /**
+     * Not answered yet: nothing on the mod asks it before its terrain reads what Paper's does.
+     *
+     * @platform.neoforge harmful-blocks: Not built. The same list as Paper's, by the blocks' registry names.
+     */
+    @Override
+    public boolean isHarmful(int x, int y, int z) {
+        throw new UnsupportedOperationException("LevelTerrain does not answer isHarmful yet");
+    }
+
+    /**
+     * Not answered yet: nothing on the mod asks it before its terrain reads what Paper's does.
+     *
+     * @platform.neoforge way-terrain: Not built for isInTheWay: BlockState.getCollisionShape(level, pos) against the
+     *     body's box in the cell.
+     */
+    @Override
+    public boolean isInTheWay(int x, int y, int z) {
+        throw new UnsupportedOperationException("LevelTerrain does not answer isInTheWay yet");
+    }
+
+    /**
+     * Not answered yet: nothing on the mod asks it before its terrain reads what Paper's does.
+     *
+     * @platform.neoforge way-terrain: Not built for hasRoomAt: the body's box from its feet up 1.8 against the collision
+     *     shapes and the harmful blocks of the column.
+     */
+    @Override
+    public boolean hasRoomAt(int x, int z, double feet) {
+        throw new UnsupportedOperationException("LevelTerrain does not answer hasRoomAt yet");
+    }
+
     /**
      * True if a body may be in this block: it is in a loaded chunk and has no collision shape. A block in a chunk that
      * is not loaded is never free, and is never read.
