@@ -9,15 +9,16 @@ import org.bukkit.World;
  * a cell far from every arena, in a chunk the check first finds not loaded, it refuses standing, room and room
  * across, and the chunk is still not loaded afterwards. The same id and the same cell on NeoForge.
  *
- * <p>Paper only, so far: the four questions of the look down a column for a standing place, asked of the same cell
- * after those three. It is not water, not harmful and in the way, and a body has no room at a height there; the chunk
+ * <p>Then the four questions of the look down a column for a standing place, asked of the same cell after those three,
+ * as on NeoForge. It is not water, not harmful and in the way, and a body has no room at a height there; the chunk
  * is looked at after each, so a question that loads it is the one named.
  *
- * <p>Paper only, so far: two steps across a corner where four chunks meet, the chunk of the step's start and of its end
+ * <p>Then two steps across a corner where four chunks meet, the chunk of the step's start and of its end
  * loaded by the check itself ({@code World#getChunkAt}, which brings that chunk alone to full load), and the two chunks
  * beside the step found not loaded. The sweep across a corner covers a column of each of those two. Room across from a
  * cell's middle ({@link BlockTerrain#hasRoomAcross}) and from where a body stands ({@link BlockTerrain#hasRoomFrom}) are
- * both refused, and neither side chunk is loaded afterwards.
+ * both refused, and neither side chunk is loaded afterwards. NeoForge asks the first step only: the mod's terrain has no
+ * room from where a body stands, which only steering asks.
  *
  * <p>If a chunk the check needs not loaded is loaded before it asks, or one it loads is not, nothing can be shown, and
  * the check fails as "cannot stage".

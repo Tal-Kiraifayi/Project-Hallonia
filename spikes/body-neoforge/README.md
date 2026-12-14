@@ -17,7 +17,7 @@ Throwaway code. It answers one question: can a vanilla mannequin do what a Hallo
 3. Create `build/moddev/minecraft_assets.properties` with two lines, `assets_root=<path to .minecraft/assets>` and `asset_index=34`, the asset index Minecraft 26.3 names (`assetIndex.id` in the game's version file, `versions/26.3/26.3.json`). A server never reads it, but the run task wants the file. The task that normally writes it needs Java 21.
 4. Run `./gradlew headlessChecks -x downloadAssets`.
 
-That starts the server, which runs the checks, and then judges the run. It ends with `AS EXPECTED` and exit status 0 only if the results match [expected-results.tsv](expected-results.tsv): every check passes except the known gaps listed there, the known gaps still fail, and 38 checks ran. `./gradlew runServer -x downloadAssets` runs the server without the verdict.
+That starts the server, which runs the checks, and then judges the run. It ends with `AS EXPECTED` and exit status 0 only if the results match [expected-results.tsv](expected-results.tsv): every check passes except the known gaps listed there, the known gaps still fail, and 47 checks ran. `./gradlew runServer -x downloadAssets` runs the server without the verdict.
 
 The server binds to `127.0.0.1:25599`, runs every check at once in its own roofed arena, writes `run/spike-results.tsv`, logs `SPIKE|...` lines and stops itself. One run takes about 30 seconds.
 
@@ -56,12 +56,14 @@ A check has the same id in both spikes where it proves the same claim by the sam
 | `warden_attack_target` | `warden_anger` | No: different calls |
 | `vanilla_brain_on_mannequin` | none | Needs game classes |
 | `swing_and_sleep_pose` | `swing_pose_and_screens` | Partly: the Paper check also opens the pack and trade screens |
+| `way_terrain_thin_shapes`, `way_terrain_under_a_low_floor` and the seven rule checks of `WayTerrainRuleChecks` (see [The way-finding's terrain](#the-way-findings-terrain)) | The same ids | Yes: 9 ids, the same scenes and the same expected values written in each check |
+| `terrain_refuses_an_unloaded_chunk` | The same id | Yes, but for one step: Paper's check asks two steps across a corner beside a chunk not loaded, this one asks the first. The second asks room from where a body stands (`hasRoomFrom`), which only steering asks and this spike's terrain does not have |
 
 The V2 behaviours (hunger, crafting and smelting, gathering) and the demo companion are on Paper only: 78 further checks there have no counterpart here yet, and nor has the Paper spike's `phantom_hunt_goal`, which needs a scene open to the sky that this spike does not have.
 
 ## Results
 
-38 checks since `core_way_finder_finds_a_route` and `terrain_refuses_an_unloaded_chunk` came with the shared core's first change (S0.4.4); the 36 before it: 34 passed in every one of the five runs of 2026-12-12; the 33 of them that were there then passed in every one of the thirty runs of 2026-12-08. The other two are mob types that cannot be made to attack. The eight special mobs of story S0.5.5, per platform: [results](../../docs/epic-0-server-cost-and-mobs-results.md).
+47 checks since the mod's terrain was grown to the Paper spike's and the nine terrain checks came with it (issue #233); 38 since `core_way_finder_finds_a_route` and `terrain_refuses_an_unloaded_chunk` came with the shared core's first change (S0.4.4); the 36 before it: 34 passed in every one of the five runs of 2026-12-12; the 33 of them that were there then passed in every one of the thirty runs of 2026-12-08. The other two are mob types that cannot be made to attack. The eight special mobs of story S0.5.5, per platform: [results](../../docs/epic-0-server-cost-and-mobs-results.md).
 
 ### Mob targeting
 
@@ -100,6 +102,23 @@ Hunting mobs were given vanilla's own `NearestAttackableTargetGoal` for the mann
 | `breeze_attack_target_memory` | FAIL | The memory is erased at once |
 | `creaking_attack_target_memory` | FAIL | The memory is erased at once |
 
+### The way-finding's terrain
+
+The core's way-finding asks the mod's terrain, [LevelTerrain.java](src/main/java/dev/hallonia/spike/LevelTerrain.java), about the blocks, as Paper's asks `BlockTerrain`. These checks ask it directly: the same ids, claims, scenes and expected values as the [Paper spike's](../body-paper/README.md), each value written in the check. Each scene is made by command, block by block, most of it without block updates ([Arena.java](src/main/java/dev/hallonia/spike/Arena.java), `blockWithoutUpdates`, with the flags Paper passes for the same thing). **Seen failing:** every check below was committed first and run on the terrain as it was before (full and empty blocks only; four questions refused with an exception), with what each would do written beforehand; each failed or threw as written, and none passed.
+
+| Check | Result | What it asserts | On the terrain before |
+|---|---|---|---|
+| `way_terrain_thin_shapes` | PASS | 30 answers about thin and low shapes: a body stands on a slab (+0.5), a carpet (+0.0625), a trapdoor laid flat (+0.1875), two snow layers (+0.125), a stair's top and beside an upright trapdoor's board; never on or in a pane, bars, a fence or a lantern, in a stair's own block or in the block over a slab; room to pass through a slab's block; no room across a board; room across a corner past a lone fence post | Failed: 18 of 30 not as expected, every shape with a collision box read as a full block |
+| `way_terrain_under_a_low_floor` | PASS | A carpet on a fence is not stood on (the post is in the footprint); a carpet on a wall is stood on at the wall's top, 0.5 above the carpet's block | Failed: the carpet on the wall not stood on |
+| `way_terrain_floats_at_a_water_surface` | PASS | A pool two deep: the top water block is stood in at +0.5, the one under it is not; both are water, the air over them is not, and a bottom slab holding water is not | Threw: the floated answer wrong, then `isWater` refused |
+| `way_terrain_room_above_a_floor` | PASS | Stone one block over the floor (1.0 of room): not stood in, no room at the floor's top; stone two over (2.0): stood in at the floor's top, room there | Threw: `hasRoomAt` refused |
+| `way_terrain_closed_door_is_a_wall` | PASS | An oak door facing east, hinge on the left. Closed: not stood in, no room, no room across into or out of it either way. Open: stood in, room, room across both ways along its way through, and none across the north edge, where its open leaf lies | Failed: 7 clauses, room across out of a closed door, and the open door read as a full block |
+| `way_terrain_closed_gate_stops` | PASS | An oak fence gate between two lengths of fence, its bar across the passage. Closed: no room across through it either way, not stood in. Open: stood in and crossed both ways | Failed: room across out of the closed gate, both ways |
+| `way_terrain_keeps_out_of_harm` | PASS | Each of the eleven harmful blocks, the list written in the check, placed, asked and taken away in one tick, is harmful; stone and air are not. The cell over a magma floor is not stood in; a sweet berry bush's is not stood in and has no room | Threw: `isHarmful` refused |
+| `way_terrain_no_floor_under_the_worlds_bottom` | PASS | The two lowest blocks of one column set to air and put back in the same tick: the lowest cell is not stood in; the lowest height is -64; both blocks are back. The cell is picked by the game's own lowest height; the terrain's answer is judged against the literal -64, the lowest height of a flat world in this Minecraft version, to be checked again when the version changes | Failed: the lowest cell stood in, the block under the world's bottom read as a floor |
+| `way_terrain_in_the_way_of_a_fall` | PASS | A lone oak fence post is in the way of a fall; the empty block beside it is not | Threw: `isInTheWay` refused |
+| `terrain_refuses_an_unloaded_chunk` | PASS | Every question of the terrain, asked of a cell in a chunk not loaded, refuses it (not stood in, no room, no room across or at a height, not water, not harmful, in the way), the chunk looked at after each; then a step across a corner whose two side chunks are not loaded is refused, and neither is loaded afterwards | Threw: `isWater` refused, after the first three were refused |
+
 ### Movement
 
 | Check | Result | Detail |
@@ -136,7 +155,7 @@ Hunting mobs were given vanilla's own `NearestAttackableTargetGoal` for the mann
 
 ## The shared core in the mod
 
-The mod builds on the shared core in `core/` at the repository's top level, a build of its own that this build and the Paper spike's include ([the shared core story](../../docs/shared-core-story.md)). So far it uses it in one place: [CoreRoute.java](src/main/java/dev/hallonia/spike/CoreRoute.java) asks the core's way-finding over [LevelTerrain.java](src/main/java/dev/hallonia/spike/LevelTerrain.java), the core's `Terrain` answered from the server's own blocks (full and empty blocks only so far). The check `core_way_finder_finds_a_route` asks it for the way round a stone wall three wide and two high, closed at one end by the arena's edge, and passes only on a found route of 8 steps: the count the core's own unit test gives for the same layout over a fake terrain (`WayFinderTest.roundTheOpenEndOfAWallInTheNeoForgeCheckArena`). With the call taken out it fails. The check `terrain_refuses_an_unloaded_chunk`, under the same id as on Paper, asks `LevelTerrain` about a cell in a chunk far from every arena, first found not loaded: standing, room and room across must each be refused and the chunk still not loaded afterwards. It failed first on a copy whose terrain read the block without asking.
+The mod builds on the shared core in `core/` at the repository's top level, a build of its own that this build and the Paper spike's include ([the shared core story](../../docs/shared-core-story.md)). So far it uses it in one place: [CoreRoute.java](src/main/java/dev/hallonia/spike/CoreRoute.java) asks the core's way-finding over [LevelTerrain.java](src/main/java/dev/hallonia/spike/LevelTerrain.java), the core's `Terrain` answered from the server's own blocks, by the rules of the Paper spike's `BlockTerrain` (see [The way-finding's terrain](#the-way-findings-terrain)). The check `core_way_finder_finds_a_route` asks it for the way round a stone wall three wide and two high, closed at one end by the arena's edge, and passes only on a found route of 8 steps: the count the core's own unit test gives for the same layout over a fake terrain (`WayFinderTest.roundTheOpenEndOfAWallInTheNeoForgeCheckArena`). With the call taken out it fails. The check `terrain_refuses_an_unloaded_chunk`, under the same id as on Paper, asks `LevelTerrain` about a cell in a chunk far from every arena, first found not loaded: every question must refuse it and the chunk must still not be loaded afterwards, and so must a step across a corner beside such a chunk. It failed first on a copy whose terrain read the block without asking.
 
 | Command | What it does | Needs |
 |---|---|---|

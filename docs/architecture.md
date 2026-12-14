@@ -45,7 +45,7 @@ flowchart LR
     core -->|"included build, dev.hallonia:core, and jar-in-jar"| neo
 ```
 
-The core is a build of its own in `core/` that both platform builds include ([the shared core story](shared-core-story.md), section 3). The NeoForge spike uses it in one place so far: `CoreRoute` asks the core's way-finding over `LevelTerrain`, the mod's `Terrain` on the server's blocks, for the server check `core_way_finder_finds_a_route`, and `terrain_refuses_an_unloaded_chunk` asks `LevelTerrain` about a chunk that is not loaded, as the Paper spike's check of the same id asks `BlockTerrain`; the core travels inside the mod jar as an embedded jar, and the mod's `build` fails without it. The Paper jar holds all three Paper layers (`jar` takes `headless` output and the core jar's classes).
+The core is a build of its own in `core/` that both platform builds include ([the shared core story](shared-core-story.md), section 3). The NeoForge spike uses it in one place so far: `CoreRoute` asks the core's way-finding over `LevelTerrain`, the mod's `Terrain` on the server's blocks, for the server check `core_way_finder_finds_a_route`; `LevelTerrain` reads every block shape by the rules of the Paper spike's `BlockTerrain` and is held to the same terrain checks under the same ids (`way_terrain_*`); and `terrain_refuses_an_unloaded_chunk` asks `LevelTerrain` about a chunk that is not loaded, as the Paper spike's check of the same id asks `BlockTerrain`; the core travels inside the mod jar as an embedded jar, and the mod's `build` fails without it. The Paper jar holds all three Paper layers (`jar` takes `headless` output and the core jar's classes).
 
 | Module | Gradle project | Source folder | Package | Classes on main |
 |---|---|---|---|---|
@@ -1537,8 +1537,8 @@ Where the tags are on main (each cell is the number of lines in the file that ca
 | `CompanionBody`, `Companions` | 3, 2 | `attack-attribute`, `not-saved`, `companion-tag` |
 | `WorldGround`, `HomeArrival`, `Locations`, `ReachablePlace`, `PlayerFixtures` | 5, 1, 2, 2, 2 | `home-world-loaded`, `ground-chunk-loaded`, `standing-near`, `join-world`, `standing-reach`, `tree-fixtures` (NeoForge: Not built for all six) |
 | `FollowSteering`, `Walker`, `Sleep` | 10, 1, 3 | `jump-when-blocked`, `way-round`, `keep-up-reach`, `put-body`, `turn`, `sprint`, `walk`, `sleep` (NeoForge: `way-round`, `keep-up-reach` and `put-body` Not built) |
-| `WayRound`, `BlockTerrain`, `Home` | 6, 8, 2 | `stuck-clock`, `stuck-world`, `in-the-air`, `way-terrain`, `way-terrain-chunk`, `standing-place`, `standing-within-a-chunk`, `harmful-blocks`, `water-cell`, `world-spawn` (NeoForge: `way-terrain` partly built, in `LevelTerrain`, for full and empty blocks; `way-terrain-chunk` built; the others Not built) |
-| `LevelTerrain` (NeoForge) | 6 | `way-terrain`, `way-terrain-chunk`, `harmful-blocks`, `water-cell` (the last two, and the way-terrain lines for the look down a column, Not built) |
+| `WayRound`, `BlockTerrain`, `Home` | 6, 8, 2 | `stuck-clock`, `stuck-world`, `in-the-air`, `way-terrain`, `way-terrain-chunk`, `standing-place`, `standing-within-a-chunk`, `harmful-blocks`, `water-cell`, `world-spawn` (NeoForge: `way-terrain`, `way-terrain-chunk`, `harmful-blocks` and `water-cell` built, in `LevelTerrain`; `standing-place` and `standing-within-a-chunk` Not built) |
+| `LevelTerrain` (NeoForge) | 4 | `way-terrain`, `way-terrain-chunk`, `harmful-blocks`, `water-cell`, all built |
 | `ShieldArm`, `ShieldRule` | 3, 2 | `shield-raise`, `shield-wear`, `shield-block` |
 | `HuntCompanionGoal`, `MobHunting`, `CubeMobTouch` | 1, 4, 3 | `mob-targeting`, `mob-enters-world`, `brain-mobs`, `slime-touch` |
 | `MannequinBody`, `MannequinMaker`, `Appearance` | 12, 4, 2 | `unloaded-body`, `body-removal`, `body-health`, `body-place`, `pose-asked`, `pose`, `body-made-at`, `name-plate`, `arm-swing` (NeoForge: Not built for all but `pose` and `arm-swing`) |
