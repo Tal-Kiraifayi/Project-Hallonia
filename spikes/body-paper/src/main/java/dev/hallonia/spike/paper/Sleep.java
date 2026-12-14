@@ -138,8 +138,10 @@ final class Sleep {
         return nearest;
     }
 
+    /** True for the head of a bed no one is in. A block whose column is not loaded is no bed, and is not read. */
     private static boolean isEmptyBedHead(Block block) {
-        return Tag.BEDS.isTagged(block.getType())
+        return LoadedColumn.isLoaded(block)
+                && Tag.BEDS.isTagged(block.getType())
                 && block.getBlockData() instanceof Bed bed && bed.getPart() == Bed.Part.HEAD && !bed.isOccupied();
     }
 

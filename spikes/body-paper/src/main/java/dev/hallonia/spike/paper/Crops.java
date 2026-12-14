@@ -48,8 +48,13 @@ final class Crops {
         return nearest;
     }
 
+    /**
+     * True for a ripe crop a villager would harvest. A block whose column is not loaded is not ripe, and nothing in it is
+     * read ({@link LoadedColumn}): asked of every block the search covers, and of the chosen plot each harvest tick.
+     */
     static boolean isRipe(Block block) {
-        return Tag.CROPS.isTagged(block.getType())
+        return LoadedColumn.isLoaded(block)
+                && Tag.CROPS.isTagged(block.getType())
                 && block.getRelative(0, -1, 0).getType() == Material.FARMLAND
                 && block.getBlockData() instanceof Ageable plant
                 && plant.getAge() == plant.getMaximumAge()

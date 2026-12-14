@@ -69,8 +69,12 @@ final class PlayerFixtures {
         return hasItemFrame(tree) ? ITEM_FRAME : null;
     }
 
+    /** The word for what is on this face of the log; null for nothing, and for a face whose column is not loaded. */
     private static String fixtureOn(Block log, BlockFace face) {
         Block next = log.getRelative(face);
+        if (!LoadedColumn.isLoaded(next)) {
+            return null;
+        }
         boolean sideways = face != BlockFace.UP && face != BlockFace.DOWN;
         if (sideways && !(next.getBlockData() instanceof Directional)) {
             return null;

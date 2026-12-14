@@ -19,7 +19,10 @@ final class Workplaces {
     private Workplaces() {
     }
 
-    /** The nearest block of this type within reach of a place, or null if there is none. */
+    /**
+     * The nearest block of this type within reach of a place, or null if there is none. A block whose column is not
+     * loaded is none, and is not read ({@link LoadedColumn}).
+     */
     static Block nearest(Location from, Material type) {
         Block centre = from.getBlock();
         Block nearest = null;
@@ -29,7 +32,7 @@ final class Workplaces {
                 for (int dz = -SEARCH_RADIUS; dz <= SEARCH_RADIUS; dz++) {
                     Block block = centre.getRelative(dx, dy, dz);
                     double distance = middleOf(block).distanceSquared(from);
-                    if (distance < nearestDistance && block.getType() == type) {
+                    if (distance < nearestDistance && LoadedColumn.isLoaded(block) && block.getType() == type) {
                         nearest = block;
                         nearestDistance = distance;
                     }
