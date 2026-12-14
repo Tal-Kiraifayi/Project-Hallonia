@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Cell;
+import dev.hallonia.spike.core.StandingPlace;
 import dev.hallonia.spike.core.Terrain;
 import java.util.OptionalDouble;
 import java.util.Set;
@@ -15,7 +16,7 @@ import org.bukkit.util.BoundingBox;
 /**
  * The world as the way-finding sees it ({@link Terrain}), for a body 0.6 wide and 1.8 tall standing at the middle
  * of a cell: the game's own walk-node rules for a mob, restated over the collision shapes the Paper API can read.
- * Made fresh for each search, since blocks change between searches. {@link dev.hallonia.spike.core.StandingPlace} asks it too, so that
+ * Made fresh for each search, since blocks change between searches. {@link StandingPlace} asks it too, so that
  * where a body is put and where it walks follow one rule: every block it reads, it reads here.
  *
  * <p><b>Where a body stands</b> (one rule, stated once). A body stands on a surface only if that surface holds
@@ -131,8 +132,8 @@ final class BlockTerrain implements Terrain {
 
     /**
      * True if a body with its feet at this height, in the middle of this column, has nothing it collides with and
-     * nothing harmful over its whole height: the room a standing place has over its floor. {@link dev.hallonia.spike.core.StandingPlace} asks
-     * it too, for a body floated under a water surface.
+     * nothing harmful over its whole height: the room a standing place has over its floor. {@link StandingPlace}
+     * asks it too, for a body floated under a water surface.
      */
     @Override
     public boolean hasRoomAt(int x, int z, double feet) {
@@ -146,7 +147,7 @@ final class BlockTerrain implements Terrain {
 
     /**
      * True if a body at the middle of this block, anywhere in its height, would collide with something in it: a body
-     * falling down this column lands on it or in it. For {@link dev.hallonia.spike.core.StandingPlace}, which looks down a column.
+     * falling down this column lands on it or in it. For {@link StandingPlace}, which looks down a column.
      */
     @Override
     public boolean isInTheWay(int x, int y, int z) {
@@ -193,7 +194,7 @@ final class BlockTerrain implements Terrain {
      * True if a body standing where it is, its middle at (x, z) and its feet at {@code feet}, can move straight across
      * to the middle of the cell's column touching nothing it would collide with: the sweep of {@link #hasRoomAcross},
      * from the body's own place rather than a cell's middle. Its sides are taken in by {@link #TOUCHING}, so that a
-     * rail the body is pressed against, and moves away from, does not count. For {@link dev.hallonia.spike.core.StandingPlace}.
+     * rail the body is pressed against, and moves away from, does not count. For {@link ReachablePlace}.
      */
     boolean hasRoomFrom(double x, double z, Cell to, double feet) {
         if (!isLoaded((int) Math.floor(x), (int) Math.floor(z)) || !isLoaded(to.x(), to.z())) {
