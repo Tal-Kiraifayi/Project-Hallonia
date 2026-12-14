@@ -260,7 +260,7 @@ final class DemoCompanion implements CompanionVoice {
         appearance.skin(newSkin, presence.body());
     }
 
-    /** A pose asked for by command lasts only while the companion stands idle; see {@link Posture}. */
+    /** A pose asked for by command lasts only while the companion stands idle; see {@link dev.hallonia.spike.core.Posture}. */
     void pose(Pose pose) {
         appearance.pose(pose);
     }
