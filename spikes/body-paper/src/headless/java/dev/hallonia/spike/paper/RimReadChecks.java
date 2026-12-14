@@ -348,9 +348,15 @@ final class RimReadChecks {
      * again each tick). The companion is sent for 1 log with no axe, so a log takes 61 ticks. The scene: an oak of four
      * logs whose foot is in chunk z 4, at z 64, and the companion and its stand-in owner in chunk z 3, beside it. Both
      * chunks are held by tickets of the check's own ({@link HeldArea}, as the arrival checks unload an area), conjured by
-     * command with their floors. Once it stands at the trunk, 15 ticks into the break, both tickets are let go: chunk z 3
-     * stays at full load (33) through the arena's forced chunks, with the body in it, and chunk z 4 drops below full (34),
-     * where {@code World#isChunkLoaded} is false.
+     * command with their floors. 15 ticks after it stood at the trunk, both tickets are let go: chunk z 3 stays at full
+     * load (33) through the arena's forced chunks, with the body in it, and chunk z 4 drops below full (34), where
+     * {@code World#isChunkLoaded} is false.
+     *
+     * <p>The scene is staged only if, at the let-go, a break is running: the hand is empty, as the breaking hand shows a
+     * break by hand (it holds its sword otherwise), and no log is broken yet; and if, from the let-go to the end of the
+     * watch, the body is valid after every companion tick with its chunk loaded, so at full load. If either is missing, the
+     * check fails as "cannot stage", the harness's only outcomes being a pass and a fail, and shows nothing about the
+     * breaking hand.
      *
      * <p>Asserted, over the 100 ticks after chunk z 4 is first seen not loaded (seen before the companion's tick): it is
      * not loaded after any of the companion's ticks; no log was broken ("broke oak_log") and the break was not refused
@@ -373,6 +379,7 @@ final class RimReadChecks {
         private int loadedAfterTicks;
         private int saidBefore;
         private int heldAgainAt = -1;
+        private Material handAtLetGo;
 
         @Override
         public String id() {
@@ -420,11 +427,22 @@ final class RimReadChecks {
             }
             if (letGoAt < 0) {
                 if (besideAt >= 0 && tick == besideAt + LET_GO_AFTER) {
+                    handAtLetGo = body().getEquipment().getItemInMainHand().getType();
+                    int brokenBefore = timesSaid("broke oak_log");
+                    if (handAtLetGo != Material.AIR || brokenBefore > 0) {
+                        return finish(Checks.fmt("cannot stage: no break running at the let-go, at tick %d (beside the"
+                                + " trunk at tick %d): the hand holds %s, logs broken %d", tick, besideAt, handAtLetGo,
+                                brokenBefore));
+                    }
                     ownersArea.letGo();
                     treesArea.letGo();
                     letGoAt = tick;
                 }
                 return null;
+            }
+            if (heldAgainAt < 0 && !bodyAtFullLoad()) {
+                return finish(Checks.fmt("cannot stage: at tick %d, after the let-go at tick %d, the body was not valid"
+                        + " with its chunk at full load (valid %b)", tick, letGoAt, body() != null && body().isValid()));
             }
             if (unloadedAt < 0) {
                 return tick > letGoAt + UNLOAD_WITHIN ? finish("cannot stage: chunk z 4 was never seen not loaded") : null;
@@ -447,10 +465,11 @@ final class RimReadChecks {
             boolean broke = since.stream().anyMatch(line -> line.startsWith("broke oak_log"));
             boolean refused = since.stream().anyMatch(line -> line.startsWith("not allowed to cut"));
             int standing = GatherChecks.GatherCheck.logsStanding(foot, LOGS);
-            String detail = Checks.fmt("beside the trunk at tick %d, let go at tick %d, chunk z 4 first seen not loaded"
-                            + " at tick %d; loaded after the companion's tick on %d of the %d ticks watched; broke a log: %b;"
+            String detail = Checks.fmt("beside the trunk at tick %d, let go at tick %d with the hand holding %s and no"
+                            + " log broken, the body valid at full load throughout; chunk z 4 first seen not loaded at"
+                            + " tick %d; loaded after the companion's tick on %d of the %d ticks watched; broke a log: %b;"
                             + " refused: %b; held again, %d of %d logs standing; said since: %s; owner told: %s",
-                    besideAt, letGoAt, unloadedAt, loadedAfterTicks, WATCH_FOR, broke, refused, standing, LOGS, since,
+                    besideAt, letGoAt, handAtLetGo, unloadedAt, loadedAfterTicks, WATCH_FOR, broke, refused, standing, LOGS, since,
                     owner.told());
             boolean pass = loadedAfterTicks == 0 && !broke && !refused && standing == LOGS;
             return finish(pass ? null : detail, detail);
@@ -459,6 +478,12 @@ final class RimReadChecks {
         @Override
         public Outcome onTimeout(Arena arena) {
             return finish("timed out; log: " + log());
+        }
+
+        /** True if the body is valid and its chunk loaded, which {@code World#isChunkLoaded} says only at full load. */
+        private boolean bodyAtFullLoad() {
+            Location at = body() == null ? null : body().getLocation();
+            return at != null && body().isValid() && world.isChunkLoaded(at.getBlockX() >> 4, at.getBlockZ() >> 4);
         }
 
         private boolean treesChunkLoaded() {
