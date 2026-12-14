@@ -63,11 +63,14 @@ import org.bukkit.util.BoundingBox;
  *
  * @platform.paper way-terrain: Block#getCollisionShape with VoxelShape#getBoundingBoxes for the floor and
  *     VoxelShape#overlaps for the body's room, and the boxes for its sweep across an edge or from where it stands,
- *     Tag.DOORS with Openable for a closed door. The API has no pathfinding type for a block. Tested headless.
+ *     Tag.DOORS with Openable for a closed door. The API has no pathfinding type for a block. Tested headless
+ *     (way_terrain_thin_shapes, way_terrain_under_a_low_floor, way_terrain_room_above_a_floor,
+ *     way_terrain_closed_door_is_a_wall, way_terrain_closed_gate_stops, way_terrain_in_the_way_of_a_fall,
+ *     way_terrain_no_floor_under_the_worlds_bottom).
  * @platform.paper way-terrain-chunk: World#isChunkLoaded before a block is read (isLoaded), which loads nothing; a
  *     cell in a chunk that is not loaded is neither stood in nor passed, and a sweep across an edge or a corner asks it
- *     of every column it covers, the two beside a corner step too. Tested headless (terrain_refuses_an_unloaded_chunk,
- *     with two steps across a corner beside a chunk not loaded).
+ *     of every column it covers, the two beside a corner step too. Tested headless (terrain_refuses_an_unloaded_chunk:
+ *     every question of the port of one cell in a chunk not loaded, and two steps across a corner beside one).
  * @platform.paper standing-place: This class's standing height and its footprint test, Block#getCollisionShape
  *     underneath; World#getMinHeight for the bottom of the world, which the core's look down a column stops at. Tested
  *     over flat stone, a lava pit, with the owner in the air and with the owner facing a wall.
@@ -80,10 +83,10 @@ import org.bukkit.util.BoundingBox;
  *     Level.hasChunk(x, z) for a loaded chunk. Not built.
  * @platform.paper harmful-blocks: Material by name, in the list {@link #HARMFUL}: lava, fire, soul fire, magma block,
  *     campfire, soul campfire, cactus, sweet berry bush, wither rose, powder snow, pointed dripstone. Tested headless
- *     for lava (demo_waits_for_ground).
+ *     (way_terrain_keeps_out_of_harm, each of the eleven; demo_waits_for_ground, lava).
  * @platform.paper water-cell: Material.WATER by Block#getType, after World#isChunkLoaded; the scan floats a body in
- *     water under its surface. Tested headless (demo_come_into_deep_water_floats_half_a_block_up,
- *     demo_come_not_under_a_flooded_roof).
+ *     water under its surface. Tested headless (way_terrain_floats_at_a_water_surface,
+ *     demo_come_into_deep_water_floats_half_a_block_up, demo_come_not_under_a_flooded_roof).
  */
 final class BlockTerrain implements Terrain {
     /** Blocks that hurt a body standing on them or in them. Hallonia's own list, held on each platform's side. */

@@ -9,6 +9,10 @@ import org.bukkit.World;
  * a cell far from every arena, in a chunk the check first finds not loaded, it refuses standing, room and room
  * across, and the chunk is still not loaded afterwards. The same id and the same cell on NeoForge.
  *
+ * <p>Paper only, so far: the four questions of the look down a column for a standing place, asked of the same cell
+ * after those three. It is not water, not harmful and in the way, and a body has no room at a height there; the chunk
+ * is looked at after each, so a question that loads it is the one named.
+ *
  * <p>Paper only, so far: two steps across a corner where four chunks meet, the chunk of the step's start and of its end
  * loaded by the check itself ({@code World#getChunkAt}, which brings that chunk alone to full load), and the two chunks
  * beside the step found not loaded. The sweep across a corner covers a column of each of those two. Room across from a
@@ -40,8 +44,9 @@ final class UnloadedChunkCheck implements Check {
 
     @Override
     public String claim() {
-        return "The way-finding's terrain refuses standing, room and room across in a chunk that is not loaded, and"
-                + " room across a corner beside one, and asking does not load it";
+        return "The way-finding's terrain refuses standing, room, room across and room at a height in a chunk that is not"
+                + " loaded, answers it not water, not harmful and in the way, refuses room across a corner beside one, and"
+                + " asking does not load it";
     }
 
     @Override
@@ -66,6 +71,20 @@ final class UnloadedChunkCheck implements Check {
         String detail = Checks.fmt("standing: %s, room: %s, room across: %s; the chunk loaded afterwards: %s",
                 standing ? "given" : "refused", room ? "given" : "refused", across ? "given" : "refused",
                 loadedAfter ? "yes" : "no");
+        boolean water = terrain.isWater(FAR, FEET, FAR);
+        boolean loadedAfterWater = isLoaded(arena);
+        boolean harmful = terrain.isHarmful(FAR, FEET, FAR);
+        boolean loadedAfterHarmful = isLoaded(arena);
+        boolean inTheWay = terrain.isInTheWay(FAR, FEET, FAR);
+        boolean loadedAfterInTheWay = isLoaded(arena);
+        boolean roomAt = terrain.hasRoomAt(FAR, FAR, FEET);
+        boolean loadedAfterRoomAt = isLoaded(arena);
+        detail += Checks.fmt("; water: %s, loaded after: %s; harmful: %s, loaded after: %s; in the way: %s, loaded after: %s;"
+                        + " room at a height: %s, loaded after: %s", yesNo(water), yesNo(loadedAfterWater), yesNo(harmful),
+                yesNo(loadedAfterHarmful), yesNo(inTheWay), yesNo(loadedAfterInTheWay), roomAt ? "given" : "refused",
+                yesNo(loadedAfterRoomAt));
+        boolean columnAsExpected = !water && !harmful && inTheWay && !roomAt
+                && !loadedAfterWater && !loadedAfterHarmful && !loadedAfterInTheWay && !loadedAfterRoomAt;
         if (sidesLoaded(arena.world, CORNER_ACROSS) || sidesLoaded(arena.world, CORNER_FROM)) {
             return Outcome.fail(detail + "; cannot stage: a chunk beside a corner step is loaded before anything asked");
         }
@@ -85,9 +104,13 @@ final class UnloadedChunkCheck implements Check {
                         + " %s; across the corner from where a body stands: %s, a chunk beside it loaded afterwards: %s",
                 cornerAcross ? "given" : "refused", sidesAfterAcross ? "yes" : "no", cornerFrom ? "given" : "refused",
                 sidesAfterFrom ? "yes" : "no");
-        boolean pass = !standing && !room && !across && !loadedAfter
+        boolean pass = !standing && !room && !across && !loadedAfter && columnAsExpected
                 && !cornerAcross && !sidesAfterAcross && !cornerFrom && !sidesAfterFrom;
         return pass ? Outcome.pass(detail + corners) : Outcome.fail(detail + corners);
+    }
+
+    private static String yesNo(boolean answer) {
+        return answer ? "yes" : "no";
     }
 
     private static boolean isLoaded(Arena arena) {

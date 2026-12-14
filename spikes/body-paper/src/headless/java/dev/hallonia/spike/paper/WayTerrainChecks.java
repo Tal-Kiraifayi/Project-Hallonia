@@ -11,6 +11,7 @@ import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.data.Bisected;
 import org.bukkit.block.data.type.Slab;
+import org.bukkit.block.data.type.Snow;
 import org.bukkit.block.data.type.TrapDoor;
 
 /**
@@ -106,8 +107,9 @@ final class WayTerrainChecks {
 
         @Override
         public String claim() {
-            return "The way-finding stands a body on a slab, a carpet, a trapdoor laid flat and a stair, and on the ground beside an"
-                    + " upright trapdoor's board; never on or in a pane, bars, a fence or a lantern; and never across a board";
+            return "The way-finding stands a body on a slab, a carpet, a trapdoor laid flat, two snow layers and a stair, and on the"
+                    + " ground beside an upright trapdoor's board; never on or in a pane, bars, a fence or a lantern, in a stair's own"
+                    + " block or over a slab; passes over a slab; never across a board, and across a corner past a fence post";
         }
 
         @Override
@@ -135,6 +137,9 @@ final class WayTerrainChecks {
             arena.block(4, 1, 0, Material.LANTERN);
             arena.block(6, 1, 0, Material.OAK_STAIRS);
             arena.block(8, 1, 0, Material.OAK_FENCE);
+            Snow snow = (Snow) Material.SNOW.createBlockData();
+            snow.setLayers(2);
+            cell(10, 0).setBlockData(snow, false);
             terrain = new BlockTerrain(arena.world);
         }
 
@@ -165,14 +170,19 @@ final class WayTerrainChecks {
             standsNot("on a line of panes", -2, 0, 1);
             steps("into or onto a line of panes", -3, 0, 1, 0, false);
             stands("on a slab", 0, 0, ground + 0.5);
+            standsNot("in the block over a slab: the slab is its floor, not this block's", 0, 0, 1);
+            room("to pass through a slab's block, lower than a step", 0, 0, true);
             steps("onto a slab, with no jump", -1, 0, 1, 0, true);
             stands("on a carpet", 2, 0, ground + 0.0625);
             steps("onto a carpet", 1, 0, 1, 0, true);
             standsNot("in a lantern's block: its body holds a body but its top knob, narrower than half a body, is in the way", 4, 0, 0);
             steps("into, through or onto a lantern", 3, 0, 1, 0, false);
             stands("on a stair's top", 6, 0, 1, ground + 1.0);
+            standsNot("in a stair's own block: its top step holds a body to the block's top", 6, 0, 0);
             standsNot("on a fence", 8, 0, 1);
             steps("into or onto a fence", 7, 0, 1, 0, false);
+            crosses("across a corner past a fence post in the block beside it, which the corner's sweep does not meet", 7, 0, 1, 1, true);
+            stands("on two snow layers", 10, 0, ground + 0.125);
             String detail = Checks.fmt("%d answers asked, %d not as expected%s", asked, wrong.size(),
                     wrong.isEmpty() ? "" : ": " + String.join("; ", wrong));
             return wrong.isEmpty() ? Outcome.pass(detail) : Outcome.fail(detail);
@@ -195,6 +205,10 @@ final class WayTerrainChecks {
 
         private void crosses(String what, int dx, int dz, int stepX, int stepZ, boolean expected) {
             check((expected ? "" : "not ") + what, terrain.hasRoomAcross(x(dx), z(dz), stepX, stepZ, y(0)) == expected);
+        }
+
+        private void room(String what, int dx, int dz, boolean expected) {
+            check((expected ? "room " : "no room ") + what, terrain.hasRoom(x(dx), y(0), z(dz)) == expected);
         }
 
         private void steps(String what, int dx, int dz, int stepX, int stepZ, boolean expected) {
