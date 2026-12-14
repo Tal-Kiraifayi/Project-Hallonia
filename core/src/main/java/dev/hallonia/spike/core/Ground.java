@@ -13,6 +13,10 @@ public interface Ground {
     /** True if the chunk at this position is loaded; false in a world that is not loaded. Loads nothing. */
     boolean isChunkLoadedAt(Position at);
 
-    /** Loads the chunk at this position, as a player's arrival there would. */
+    /**
+     * Loads the chunk at this position, as a player's arrival there would. Asked only of a world whose terrain
+     * {@link #terrainOf} has just given: the world is tested first, then the chunk loaded. An adapter refuses a load in
+     * a world that is not loaded.
+     */
     void loadChunkAt(Position at);
 }
