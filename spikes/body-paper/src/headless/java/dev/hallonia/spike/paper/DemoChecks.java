@@ -20,7 +20,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.logging.Handler;
 import java.util.logging.LogRecord;
-import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
@@ -1958,8 +1957,12 @@ final class DemoChecks {
         private static final int COME_AT = 112;
         private static final int QUIT_AT = 113;
         private static final double OWNER_WALKS_TO_DX = 6.0;
-        /** The skin a join's body wears, in the body test plan's words (APP-01): the built-in "sunny" skin. */
-        private static final String EXPECTED_SKIN = "sunny";
+        /**
+         * The texture key of the skin a join's body wears: the built-in "sunny" skin, in the body test plan's words
+         * (APP-01), whose texture the game ships as {@code assets/minecraft/textures/entity/player/wide/sunny.png} (26.3).
+         * Written out here, not made by the product's own {@code Skins.builtIn}, so a wrong mapping there fails.
+         */
+        private static final String EXPECTED_SKIN_TEXTURE = "minecraft:entity/player/wide/sunny";
         private Location heldAt;
         /** What the body's name plate read on joining, and the texture key of the skin it wore. */
         private String plate;
@@ -2001,18 +2004,16 @@ final class DemoChecks {
          * it empty while the line is hidden ({@code Mannequin#updateDescription}, 26.3), so {@code getDescription()} is null
          * exactly when no line goes out; a mannequin not told otherwise sends the game's default line, the one an English
          * client draws as "NPC" ({@code Mannequin.DEFAULT_DESCRIPTION}, key {@code entity.minecraft.mannequin.label}). The
-         * skin expected is the built-in skin the body test plan names, {@link #EXPECTED_SKIN}, compared by its texture key;
-         * named here, not read from the demo's default, so a changed default fails.
+         * skin's texture key is compared with {@link #EXPECTED_SKIN_TEXTURE}, written out in the check: neither the demo's
+         * default nor the product's mapping from a skin's name to its texture is read, so a change to either fails.
          */
         private void plateAndSkin(Mannequin body) {
             plate = plain(body.customName());
             expect(plate.equals(companion.name()), "the name plate reads " + plate + ", not " + companion.name());
             expect(body.isCustomNameVisible(), "the name plate is not shown");
             expect(body.getDescription() == null, "a description line goes under the name plate: " + plain(body.getDescription()));
-            Key chosen = Skins.builtIn(EXPECTED_SKIN).skinPatch().body();
-            Key worn = body.getProfile().skinPatch().body();
-            skin = String.valueOf(worn);
-            expect(chosen.equals(worn), "the body wears the skin " + skin + ", not the built-in " + chosen);
+            skin = String.valueOf(body.getProfile().skinPatch().body());
+            expect(skin.equals(EXPECTED_SKIN_TEXTURE), "the body wears the skin " + skin + ", not " + EXPECTED_SKIN_TEXTURE);
         }
 
         private static String plain(Component text) {
