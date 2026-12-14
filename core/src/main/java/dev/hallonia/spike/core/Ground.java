@@ -16,7 +16,7 @@ public interface Ground {
     /**
      * Loads the chunk at this position, as a player's arrival there would. Asked only of a world whose terrain
      * {@link #terrainOf} has just given: the world is tested first, then the chunk loaded. An adapter refuses a load in
-     * a world that is not loaded.
+     * a world that is not loaded with an {@link IllegalArgumentException}.
      */
     void loadChunkAt(Position at);
 }

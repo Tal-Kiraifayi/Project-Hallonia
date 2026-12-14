@@ -4,6 +4,7 @@ import dev.hallonia.spike.core.CompanionSettings;
 import dev.hallonia.spike.core.JoinLines;
 import dev.hallonia.spike.core.JoinRule;
 import dev.hallonia.spike.core.KeptIdsFile;
+import dev.hallonia.spike.core.Plural;
 import dev.hallonia.spike.core.Standing;
 import dev.hallonia.spike.core.TickGuard;
 import dev.hallonia.spike.core.loop.DecisionLines;
@@ -130,8 +131,7 @@ final class DemoMode implements Listener, CompanionRoster {
             return start + ", never where they stood when you left (companion.kept-place-minutes is 0)";
         }
         return start + ", or where they stood when you left if that is within " + JoinRule.WITHIN_BLOCKS
-                + " blocks and you left less than "
-                + settings.keptPlaceMinutes() + " minutes ago";
+                + " blocks and you left less than " + Plural.of(settings.keptPlaceMinutes(), "minute") + " ago";
     }
 
     /**

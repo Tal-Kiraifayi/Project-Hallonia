@@ -5,6 +5,7 @@ import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.HungerRules;
 import dev.hallonia.spike.core.Plural;
 import dev.hallonia.spike.core.Resurrection;
+import dev.hallonia.spike.core.StandingPlace;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.BooleanSupplier;
@@ -108,7 +109,7 @@ final class Respawn {
 
     /**
      * A home whose world is not loaded has no monster to ask about; its return is then held as for lack of ground, by
-     * {@link dev.hallonia.spike.core.StandingPlace#nearest}.
+     * {@link StandingPlace#nearest}.
      *
      * @platform.paper home-world-loaded: Location#isWorldLoaded, false for a place with no world or one unloaded since.
      *     Tested headless with a place with no world.

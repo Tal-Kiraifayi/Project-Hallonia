@@ -13,8 +13,9 @@ import org.bukkit.World;
  * {@link BlockTerrain} made fresh at each ask, as the blocks change between asks.
  *
  * @platform.paper home-world-loaded: Bukkit#getWorld(String) is null for a name with no loaded world, so such a world
- *     gives no terrain; nothing is loaded to look. Asked at every arrival; a world not loaded is turned away before it
- *     by its caller's Location#isWorldLoaded, which demo_return_held_with_its_home_world_not_loaded tests.
+ *     gives no terrain; nothing is loaded to look. That empty answer is not reached on a server: the caller's
+ *     Location#isWorldLoaded turns a world that is not loaded away first. The core's unit test
+ *     StandingPlaceTest.aSpotInAWorldNotLoadedHasNoNearestAndLoadsNothing holds the rule that asks it.
  * @platform.paper ground-chunk-loaded: World#isChunkLoaded for the chunk at a position, which loads nothing; false in
  *     a world that is not loaded. Asked while a body gone with its chunk waits where it stood. Tested headless
  *     (demo_unloaded_body_comes_back_where_it_stood).
@@ -38,6 +39,9 @@ final class WorldGround implements Ground {
      * loaded is never asked to load a chunk; asked anyway, it is refused, never loaded.
      *
      * @platform.paper standing-near: World#getChunkAt loads the chunk before BlockTerrain reads it. Tested headless.
+     *     The refusal in a world that is not loaded is not reached on a server: the core asks for a world's terrain
+     *     first. The core's unit test StandingPlaceTest.aSpotInAWorldNotLoadedHasNoNearestAndLoadsNothing holds that
+     *     order.
      * @platform.neoforge standing-near: ServerLevel.getChunk(x, z) loads it. Not built.
      */
     @Override
