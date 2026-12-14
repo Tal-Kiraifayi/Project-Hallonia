@@ -144,6 +144,7 @@ final class GatherWood implements Errand {
     @Override
     public void pause(Worker worker) {
         hands.pause(worker);
+        drops.pause(worker);
         if (step == Step.WORK) {
             walkBack();
         } else if (step == Step.APPROACH) {
@@ -314,6 +315,11 @@ final class GatherWood implements Errand {
     /** The logs still standing in the tree it is at, if it has cut any of that tree; 0 otherwise. */
     private int logsLeftInTreeInHand() {
         return tree != null && hands.cutFromTree() > 0 ? tree.logsStanding() : 0;
+    }
+
+    /** How many drops it has walked round to in this errand ({@link TreeDrops}), for the checks. */
+    int walksRound() {
+        return drops.walksRound();
     }
 
     private int gathered() {
