@@ -119,7 +119,8 @@ final class Sleep {
         return new Spot(onFloorBeside(body.getLocation(), ownerBed), null);
     }
 
-    private static Block nearestEmptyBed(Location from, Block ownerBed) {
+    /** The head of the empty bed nearest {@code from}, within reach of the owner's bed; null if none. Package-private for its check. */
+    static Block nearestEmptyBed(Location from, Block ownerBed) {
         Block nearest = null;
         double nearestDistance = Double.MAX_VALUE;
         for (int dx = -BED_SEARCH_RADIUS; dx <= BED_SEARCH_RADIUS; dx++) {
