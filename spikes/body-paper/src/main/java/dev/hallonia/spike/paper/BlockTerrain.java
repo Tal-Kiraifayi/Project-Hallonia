@@ -65,8 +65,9 @@ import org.bukkit.util.BoundingBox;
  *     VoxelShape#overlaps for the body's room, and the boxes for its sweep across an edge or from where it stands,
  *     Tag.DOORS with Openable for a closed door. The API has no pathfinding type for a block. Tested headless.
  * @platform.paper way-terrain-chunk: World#isChunkLoaded before a block is read (isLoaded), which loads nothing; a
- *     cell in a chunk that is not loaded is neither stood in nor passed. Tested headless
- *     (terrain_refuses_an_unloaded_chunk).
+ *     cell in a chunk that is not loaded is neither stood in nor passed, and a sweep across an edge or a corner asks it
+ *     of every column it covers, the two beside a corner step too. Tested headless (terrain_refuses_an_unloaded_chunk,
+ *     with two steps across a corner beside a chunk not loaded).
  * @platform.paper standing-place: This class's standing height and its footprint test, Block#getCollisionShape
  *     underneath; World#getMinHeight for the bottom of the world, which the core's look down a column stops at. Tested
  *     over flat stone, a lava pit, with the owner in the air and with the owner facing a wall.
@@ -184,9 +185,6 @@ final class BlockTerrain implements Terrain {
      */
     @Override
     public boolean hasRoomAcross(int x, int z, int dx, int dz, double feet) {
-        if (!isLoaded(x, z) || !isLoaded(x + dx, z + dz)) {
-            return false;
-        }
         return isClearBetween(x + 0.5, z + 0.5, x + dx + 0.5, z + dz + 0.5, feet, HALF_WIDTH);
     }
 
@@ -197,21 +195,26 @@ final class BlockTerrain implements Terrain {
      * rail the body is pressed against, and moves away from, does not count. For {@link ReachablePlace}.
      */
     boolean hasRoomFrom(double x, double z, Cell to, double feet) {
-        if (!isLoaded((int) Math.floor(x), (int) Math.floor(z)) || !isLoaded(to.x(), to.z())) {
-            return false;
-        }
         return isClearBetween(x, z, to.middleX(), to.middleZ(), feet, HALF_WIDTH - TOUCHING);
     }
 
-    /** The body's box, {@code halfWidth} each side of its middle and 1.8 tall from its feet, swept from one point to another. */
+    /**
+     * The body's box, {@code halfWidth} each side of its middle and 1.8 tall from its feet, swept from one point to another.
+     * Every column the sweep covers is asked whether it is loaded before any of its blocks is read, and one that is not
+     * means no room: the start's and the end's columns, and across a corner the two beside them too, which can lie in a
+     * chunk that is neither the start's nor the end's where four chunks meet.
+     */
     private boolean isClearBetween(double fromX, double fromZ, double toX, double toZ, double feet, double halfWidth) {
         BoundingBox footprint = new BoundingBox(fromX - halfWidth, feet + TOUCHING, fromZ - halfWidth,
                 fromX + halfWidth, feet + BODY_HEIGHT, fromZ + halfWidth);
         BoundingBox hull = footprint.clone().union(new BoundingBox(toX - halfWidth, feet + TOUCHING, toZ - halfWidth,
                 toX + halfWidth, feet + BODY_HEIGHT, toZ + halfWidth));
         for (int bx = (int) Math.floor(hull.getMinX()); bx < hull.getMaxX(); bx++) {
-            for (int by = (int) Math.floor(hull.getMinY()); by < hull.getMaxY(); by++) {
-                for (int bz = (int) Math.floor(hull.getMinZ()); bz < hull.getMaxZ(); bz++) {
+            for (int bz = (int) Math.floor(hull.getMinZ()); bz < hull.getMaxZ(); bz++) {
+                if (!isLoaded(bx, bz)) {
+                    return false;
+                }
+                for (int by = (int) Math.floor(hull.getMinY()); by < hull.getMaxY(); by++) {
                     Block block = world.getBlockAt(bx, by, bz);
                     if (isClosedDoor(block)) {
                         return false;
