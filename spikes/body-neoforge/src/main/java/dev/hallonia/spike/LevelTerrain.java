@@ -312,6 +312,6 @@ final class LevelTerrain implements Terrain {
      * Every question here asks it before a block is read.
      */
     private boolean isLoaded(int x, int z) {
-        return level.hasChunk(x >> 4, z >> 4);
+        return FullChunks.isFull(level, x >> 4, z >> 4);
     }
 }
