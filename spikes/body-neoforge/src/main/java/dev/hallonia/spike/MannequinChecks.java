@@ -139,22 +139,23 @@ final class MannequinChecks {
             answers.record(fmt("skin %s, texture %s, model %s, name %s (static, minecraft:entity/player/wide/sunny,"
                     + " wide, none)", profile.getClass().getSimpleName(),
                     texture.map(Identifier::toString).orElse("none"),
-                    profile.skinPatch().model().map(Enum::name).orElse("none"), profile.name().orElse("none")), expected);
+                    profile.skinPatch().model().map(Enum::name).orElse("none"), profile.name().orElse("none")),
+                    expected);
         }
 
         /**
          * The hidden description line, which has no public read, by the two routes there are: the saved form, which
-         * proves the entity's state; and the synced values a client is sent when it starts tracking the body, which
-         * hold an empty optional text beside the name while the line is hidden. That value is found by its shape, never
-         * by its number, which is only the order the game defines its values in.
+         * proves the entity's state (it holds hide_description while the line is hidden and a description only while it
+         * is shown: Mannequin#addAdditionalSaveData, 26.3 source); and the synced values a client is sent when it
+         * starts tracking the body, which hold an empty optional text beside the name while the line is hidden. That
+         * value is found by its shape, never by its number, which is only the order the game defines its values in.
          */
         private static void hiddenLine(CheckAnswers answers, Mannequin mannequin, ServerLevel level) {
             TagValueOutput out = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, level.registryAccess());
             mannequin.saveWithoutId(out);
             CompoundTag saved = out.buildResult();
             boolean hidden = saved.getBooleanOr("hide_description", false);
-            answers.record(fmt("saved form: hide_description %s, a description %s (true, none)", hidden,
-                    saved.contains("description") ? "saved" : "none"), hidden && !saved.contains("description"));
+            answers.record(fmt("saved form: hide_description %s (true)", hidden), hidden);
             List<String> texts = syncedTexts(mannequin);
             answers.record(fmt("synced optional texts %s (\"Ranger\" and one empty)", texts),
                     texts.size() == 2 && texts.contains("\"Ranger\"") && texts.contains("empty"));

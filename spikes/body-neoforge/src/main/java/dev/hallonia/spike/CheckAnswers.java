@@ -36,9 +36,14 @@ final class CheckAnswers {
     }
 
     Check.Outcome outcome() {
-        String detail = String.join("; ", answers)
-                + (notes.isEmpty() ? "" : "; noted, not judged: " + String.join("; ", notes))
-                + (notStaged.isEmpty() ? "" : "; cannot stage: " + String.join("; ", notStaged));
+        List<String> parts = new ArrayList<>(answers);
+        if (!notes.isEmpty()) {
+            parts.add("noted, not judged: " + String.join("; ", notes));
+        }
+        if (!notStaged.isEmpty()) {
+            parts.add("cannot stage: " + String.join("; ", notStaged));
+        }
+        String detail = String.join("; ", parts);
         return asExpected && notStaged.isEmpty() ? Check.Outcome.pass(detail) : Check.Outcome.fail(detail);
     }
 
