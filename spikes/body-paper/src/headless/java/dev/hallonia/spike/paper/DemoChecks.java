@@ -1958,6 +1958,8 @@ final class DemoChecks {
         private static final int COME_AT = 112;
         private static final int QUIT_AT = 113;
         private static final double OWNER_WALKS_TO_DX = 6.0;
+        /** The skin a join's body wears, in the body test plan's words (APP-01): the built-in "sunny" skin. */
+        private static final String EXPECTED_SKIN = "sunny";
         private Location heldAt;
         /** What the body's name plate read on joining, and the texture key of the skin it wore. */
         private String plate;
@@ -1999,18 +2001,18 @@ final class DemoChecks {
          * it empty while the line is hidden ({@code Mannequin#updateDescription}, 26.3), so {@code getDescription()} is null
          * exactly when no line goes out; a mannequin not told otherwise sends the game's default line, the one an English
          * client draws as "NPC" ({@code Mannequin.DEFAULT_DESCRIPTION}, key {@code entity.minecraft.mannequin.label}). The
-         * skin expected is the one the demo chooses for every new body, {@code Skins.DEFAULT_BUILT_IN}, compared by its
-         * texture key.
+         * skin expected is the built-in skin the body test plan names, {@link #EXPECTED_SKIN}, compared by its texture key;
+         * named here, not read from the demo's default, so a changed default fails.
          */
         private void plateAndSkin(Mannequin body) {
             plate = plain(body.customName());
             expect(plate.equals(companion.name()), "the name plate reads " + plate + ", not " + companion.name());
             expect(body.isCustomNameVisible(), "the name plate is not shown");
             expect(body.getDescription() == null, "a description line goes under the name plate: " + plain(body.getDescription()));
-            Key chosen = Skins.builtIn(Skins.DEFAULT_BUILT_IN).skinPatch().body();
+            Key chosen = Skins.builtIn(EXPECTED_SKIN).skinPatch().body();
             Key worn = body.getProfile().skinPatch().body();
             skin = String.valueOf(worn);
-            expect(chosen.equals(worn), "the body wears the skin " + skin + ", not the demo's built-in " + chosen);
+            expect(chosen.equals(worn), "the body wears the skin " + skin + ", not the built-in " + chosen);
         }
 
         private static String plain(Component text) {
