@@ -5,6 +5,8 @@ import java.util.List;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
+import org.bukkit.block.Block;
+import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Mob;
@@ -108,6 +110,29 @@ final class Arena {
     /** dy 0 is the floor, dy 1 is the block an entity stands in. */
     void block(int dx, int dy, int dz, Material material) {
         world.getBlockAt(centerX + dx, FLOOR_Y + dy, CENTER_Z + dz).setType(material);
+    }
+
+    /**
+     * Sets one block, by command, without the block updates a placement sends: nothing round it reacts, and the block
+     * itself is not asked whether it can stay (a bush or a door half with nothing under it, fire on stone, water that
+     * would flow). Offsets as for {@link #block}. Returns the block set.
+     *
+     * @platform.paper arena-without-updates: Block#setBlockData(data, false), no physics for the block or round it.
+     *     Tested headless (the way_terrain_ checks of WayTerrainRuleChecks).
+     * @platform.neoforge arena-without-updates: Level.setBlock(pos, state, flags) with the client update only and no
+     *     neighbour update. Not built.
+     */
+    Block blockWithoutUpdates(int dx, int dy, int dz, BlockData data) {
+        return blockWithoutUpdates(world.getBlockAt(centerX + dx, FLOOR_Y + dy, CENTER_Z + dz), data);
+    }
+
+    /**
+     * The same, for a block given by the world's own coordinates, such as one under the arena that its offsets do not
+     * reach (the arena-without-updates note above).
+     */
+    Block blockWithoutUpdates(Block block, BlockData data) {
+        block.setBlockData(data, false);
+        return block;
     }
 
     double x(double dx) {
