@@ -13,9 +13,9 @@ import java.util.UUID;
  *
  * @platform.neoforge not-saved: No per-entity "not saved" member in 26.3: Entity#shouldBeSaved turns only on the
  *     removal reason, a passenger and a single-player vehicle, and EntityType#canSerialize is per type (26.3 source); a
- *     body is saved with its chunk like any mannequin and comes back from the save (trial T2). The mod keeps the ids it
- *     holds instead (this set). The refusal at entry of a tagged body whose id it does not hold, which keeps a saved
- *     copy out, is not built yet: until then a body saved with its chunk comes back. Tested headless for the set
+ *     body is saved with its chunk like any mannequin and comes back from the save (Tested on 26.3). The mod keeps the
+ *     ids it holds instead (this set). The refusal at entry of a tagged body whose id it does not hold, which keeps a
+ *     saved copy out, is not built yet: until then a body saved with its chunk comes back. Tested headless for the set
  *     (mannequin_taken_out_is_gone_and_not_held, mannequin_below_full_is_not_in_the_world).
  */
 final class HeldBodies {

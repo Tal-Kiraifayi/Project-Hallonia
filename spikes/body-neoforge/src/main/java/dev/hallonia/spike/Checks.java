@@ -82,7 +82,7 @@ final class Checks {
         checks.addAll(WayTerrainRuleChecks.all());
         // Last of all, for the same reason: the mod-only check of a chunk still loading (issue #241).
         checks.add(new StillLoadingChunkCheck());
-        // Then the mod's adapters, asked directly (N2c, pull request 1), also last for the same reason.
+        // Then the mod's adapters, asked directly (#209), also last for the same reason.
         checks.addAll(GroundChecks.all());
         checks.add(new PlayerOwnerCheck());
         checks.addAll(MannequinChecks.all(held));

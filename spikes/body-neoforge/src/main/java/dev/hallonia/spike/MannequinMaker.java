@@ -33,7 +33,7 @@ record MannequinMaker(MinecraftServer server, String name, String skin, HeldBodi
      *
      * @platform.neoforge body-made-at: EntityTypes.MANNEQUIN.create(level, EntitySpawnReason.COMMAND), then snapTo at
      *     the place with its yaw and pitch, setYHeadRot and setYBodyRot to the same yaw (snapTo sets yaw and pitch
-     *     only: trial T1), then ServerLevel#addFreshEntity. Tested headless (mannequin_made_where_and_as_asked).
+     *     only, Tested on 26.3), then ServerLevel#addFreshEntity. Tested headless (mannequin_made_where_and_as_asked).
      * @platform.neoforge name-plate: setCustomName(Component.literal(name)) and setCustomNameVisible(true), after the
      *     load. Tested headless (mannequin_made_where_and_as_asked).
      * @platform.neoforge hidden-description: The saved form's "hide_description" key, true, loaded with the skin: the

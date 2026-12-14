@@ -73,7 +73,7 @@ The V2 behaviours (hunger, crafting and smelting, gathering) and the demo compan
 
 ## Results
 
-56 checks since the mod's adapters came with eight checks of their own (#209, work order N2c, pull request 1); 48 since `terrain_refuses_a_chunk_still_loading` came with the mod's loaded test made true only for a full chunk (issue #241); 47 since the mod's terrain was grown to the Paper spike's and the nine terrain checks came with it (issue #233); 38 since `core_way_finder_finds_a_route` and `terrain_refuses_an_unloaded_chunk` came with the shared core's first change (S0.4.4); the 36 before it: 34 passed in every one of the five runs of 2026-12-12; the 33 of them that were there then passed in every one of the thirty runs of 2026-12-08. The other two are mob types that cannot be made to attack. The eight special mobs of story S0.5.5, per platform: [results](../../docs/epic-0-server-cost-and-mobs-results.md).
+56 checks since the mod's adapters came with eight checks of their own (#209); 48 since `terrain_refuses_a_chunk_still_loading` came with the mod's loaded test made true only for a full chunk (issue #241); 47 since the mod's terrain was grown to the Paper spike's and the nine terrain checks came with it (issue #233); 38 since `core_way_finder_finds_a_route` and `terrain_refuses_an_unloaded_chunk` came with the shared core's first change (S0.4.4); the 36 before it: 34 passed in every one of the five runs of 2026-12-12; the 33 of them that were there then passed in every one of the thirty runs of 2026-12-08. The other two are mob types that cannot be made to attack. The eight special mobs of story S0.5.5, per platform: [results](../../docs/epic-0-server-cost-and-mobs-results.md).
 
 ### Mob targeting
 

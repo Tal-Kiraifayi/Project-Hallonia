@@ -48,7 +48,7 @@ final class MannequinBody implements BodyLife, BodyState, BodyPose {
      *     (PersistentEntitySectionManager#processChunkUnload). So Entity#isRemoved is true and Level#getEntity(UUID)
      *     null from that tick, its health above 0; discard() then changes nothing, as a removed entity keeps its first
      *     reason; and the saved copy comes back, a new object with the same id, when the chunk is full again. Tested
-     *     headless (mannequin_below_full_is_not_in_the_world) and in trial T4.
+     *     headless on 26.3 (mannequin_below_full_is_not_in_the_world).
      */
     @Override
     public boolean isInTheWorld() {

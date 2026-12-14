@@ -223,10 +223,10 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
      * ({@link BodyChanges#leavingWithItsArea}). That it is too far away is told later, if at all
      * ({@link #tellIfTooFarAway}). Nothing is said when it reappears. The body is taken out of the world before it is
      * let go: on Paper, left in a chunk kept below full, it would be valid again when that chunk is full, beside the
-     * next body; on NeoForge the game has already removed it, so taking it out changes nothing there, and keeping its
-     * saved copy out when the chunk is full again is the platform adapter's work ({@link #wasUnloaded}). Nobody sees it
-     * go: a chunk below full is not sent to a player. Its health on this tick is kept for its next body
-     * ({@link #makeBody}).
+     * next body; on NeoForge the game has already removed it, so taking it out changes nothing in the game, and keeping
+     * its saved copy out when the chunk is full again is the platform adapter's work, not built yet
+     * ({@link #wasUnloaded}). Nobody sees it go: a chunk below full is not sent to a player. Its health on this tick is
+     * kept for its next body ({@link #makeBody}).
      */
     private void lostWithItsChunk() {
         stoodWhenUnloaded = body.standing();
