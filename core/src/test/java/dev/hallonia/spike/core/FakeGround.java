@@ -63,11 +63,6 @@ final class FakeGround implements Ground {
     }
 
     @Override
-    public boolean isChunkLoadedAt(Position at) {
-        return worlds.containsKey(at.world()) && isLoaded(at.world(), at.cell().x() >> 4, at.cell().z() >> 4);
-    }
-
-    @Override
     public void loadChunkAt(Position at) {
         if (!worlds.containsKey(at.world())) {
             fail("a chunk was asked to load in " + at.world() + ", a world that is not loaded");

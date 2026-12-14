@@ -10,9 +10,6 @@ public interface Ground {
     /** The terrain of the world with this name; empty if that world is not loaded. */
     Optional<Terrain> terrainOf(String world);
 
-    /** True if the chunk at this position is loaded; false in a world that is not loaded. Loads nothing. */
-    boolean isChunkLoadedAt(Position at);
-
     /**
      * Loads the chunk at this position, as a player's arrival there would. Asked only of a world whose terrain
      * {@link #terrainOf} has just given: the world is tested first, then the chunk loaded. An adapter refuses a load in
