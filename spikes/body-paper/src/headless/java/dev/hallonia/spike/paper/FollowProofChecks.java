@@ -11,7 +11,7 @@ import org.bukkit.entity.Mannequin;
  * Checks that prove four proof cases of the body test plan in the plan's own words: MOV-01 (it follows a walking owner
  * and stops about 3 blocks from them), MOV-05 (it hops up a step without stopping for long), MOV-09 (across water two
  * blocks deep it stays afloat and keeps following) and MOV-19 (on ice it comes to rest plainly later, and nearer, than
- * on stone). Each bound was ruled from five trial runs of the same scene, in which every figure was the same each run.
+ * on stone). Each bound was chosen from five measured runs of the same scene, in which every figure was the same each run.
  *
  * <p>Every step, pool and strip of ice is conjured by command on the arena's flat stone floor, which the harness lays.
  * The stand-in owner is moved by the check: walked a walking player's step each tick in MOV-01 and MOV-19, moved in one
@@ -226,7 +226,8 @@ final class FollowProofChecks {
      * MOV-05, "It hops up without stopping for long". The scene of {@code follow_jumps_a_step}: a one-block step across
      * the whole arena from dx -2, its owner moved in one step from dx -7 onto the step at dx 4. From its first progress
      * across (along +X) after its owner moved until it stands on top of the step, its longest run of ticks with less
-     * than {@link #NO_PROGRESS} across is at most 10: half a second (ruled from five trial runs, each a pause of 3).
+     * than {@link #NO_PROGRESS} across is at most 10: half a second (chosen from five measured runs, each a pause of 3).
+     * Pauses are counted from its first progress; the wait before that is bounded by the 150 ticks it has to get on top.
      */
     private static final class HopsUpWithoutALongPause extends WayRoundChecks.Following {
         private static final int STEP_DX = -2;
@@ -318,13 +319,14 @@ final class FollowProofChecks {
     /**
      * MOV-09, "Lead it across water two blocks deep: it stays afloat and keeps following". The arena's floor is raised
      * two blocks of stone everywhere but a pool from dx -2 to dx 6, two blocks of water deep across the whole width,
-     * walled at its sides; under open sky. Its owner is moved in one step, as {@code hunger_swim_cost} moves its owner,
+     * walled at its sides two blocks higher than the banks, so there is no dry way round it; under open sky. Its owner is moved in one step, as {@code hunger_swim_cost} moves its owner,
      * from the near bank to dx 12 on the far one; it is not walked. The water's surface is the top water block's own
      * height, 8/9 of a block (a source with no water over it, {@code FlowingFluid.getOwnHeight}); the pool's floor is
-     * 1.889 under it. Afloat: its feet are never more than 1.0 block under the surface for more than 10 ticks in a row,
-     * its air never leaves its maximum, its health never falls and its log has no "took" line (ruled from five trial
-     * runs: at most 0.746 under, air 300 of 300, health 20.0 throughout). Keeps following: it gets to the far bank within
-     * the stop distance of its owner.
+     * 1.889 under it. It crosses in the water: in it for at least 30 ticks while over the pool. Afloat: its feet are
+     * never more than 1.0 block under the surface for more than 10 ticks in a row, its air never leaves its maximum, its
+     * health never falls and its log has no "took" line (chosen from five measured runs: in the water 58 ticks, at most
+     * 0.746 under, air 300 of 300, health 20.0 throughout). Keeps following: it gets to the far bank within the stop
+     * distance of its owner.
      *
      * @platform.paper afloat-air: LivingEntity#getRemainingAir and #getMaximumAir. Tested headless.
      * @platform.neoforge afloat-air: Entity.getAirSupply and getMaxAirSupply. Not built.
@@ -336,6 +338,8 @@ final class FollowProofChecks {
         private static final double SURFACE_IN_TOP_BLOCK = 8.0 / 9.0;
         private static final double DEEPEST_FOR_LONG = 1.0;
         private static final int LONGEST_UNDER = 10;
+        private static final int LEAST_IN_WATER = 30;
+        private static final int WALL_ABOVE_BANK = 2;
         private static final int OWNER_MOVES_AT = 20;
         private static final int OWNER_TO_DX = 12;
         private static final int ARRIVE_WITHIN = 500;
@@ -360,8 +364,9 @@ final class FollowProofChecks {
 
         @Override
         public String claim() {
-            return "Led across water two blocks deep, the demo companion gets to its owner on the far bank, its feet never more than"
-                    + " 1.0 block under the surface for more than 10 ticks, its air and health never down, and no took line";
+            return "Led across water two blocks deep with no dry way round, the demo companion crosses in the water and gets to its"
+                    + " owner on the far bank, its feet never more than 1.0 block under the surface for more than 10 ticks, its air"
+                    + " and health never down, and no took line";
         }
 
         @Override
@@ -378,6 +383,12 @@ final class FollowProofChecks {
                     for (int dy = 1; dy <= LAND_DY; dy++) {
                         arena.block(dx, dy, dz, pool ? Material.WATER : Material.STONE);
                     }
+                }
+            }
+            for (int dx = POOL_FROM_DX; dx <= POOL_TO_DX; dx++) {
+                for (int dy = LAND_DY + 1; dy <= LAND_DY + WALL_ABOVE_BANK; dy++) {
+                    arena.block(dx, dy, -6, Material.STONE);
+                    arena.block(dx, dy, 6, Material.STONE);
                 }
             }
             surfaceY = Arena.FLOOR_Y + LAND_DY + SURFACE_IN_TOP_BLOCK;
@@ -401,7 +412,7 @@ final class FollowProofChecks {
             deepest = overThePool ? Math.max(deepest, depth) : deepest;
             runUnder = overThePool && depth > DEEPEST_FOR_LONG ? runUnder + 1 : 0;
             longestUnder = Math.max(longestUnder, runUnder);
-            inWaterTicks += body().isInWater() ? 1 : 0;
+            inWaterTicks += overThePool && body().isInWater() ? 1 : 0;
             leastAir = Math.min(leastAir, body().getRemainingAir());
             maxAir = body().getMaximumAir();
             healthFalls += body().getHealth() < lastHealth ? 1 : 0;
@@ -414,7 +425,8 @@ final class FollowProofChecks {
                 return null;
             }
             int took = took().size();
-            return verdict(longestUnder <= LONGEST_UNDER && leastAir == maxAir && healthFalls == 0 && took == 0,
+            return verdict(inWaterTicks >= LEAST_IN_WATER && longestUnder <= LONGEST_UNDER && leastAir == maxAir && healthFalls == 0
+                    && took == 0,
                     Checks.fmt("arrived on the far bank at tick %d; %s", arrivedAt, figures()));
         }
 
@@ -431,8 +443,8 @@ final class FollowProofChecks {
         private String figures() {
             return Checks.fmt("lowest feet %.3f blocks under the surface; longest run more than %.1f under: %d ticks, at most %d allowed;"
                             + " air least %d of %d; health before %.1f, now %.1f, ticks it fell %d; took lines %s; in the water %d"
-                            + " ticks", deepest, DEEPEST_FOR_LONG, longestUnder, LONGEST_UNDER, leastAir, maxAir, healthBefore,
-                    body().getHealth(), healthFalls, took(), inWaterTicks);
+                            + " ticks over the pool, at least %d asked", deepest, DEEPEST_FOR_LONG, longestUnder, LONGEST_UNDER, leastAir, maxAir, healthBefore,
+                    body().getHealth(), healthFalls, took(), inWaterTicks, LEAST_IN_WATER);
         }
 
         @Override
@@ -449,7 +461,7 @@ final class FollowProofChecks {
      * them: the lane at dz -3 on ice from dx -15 to dx 8, so a strip of 23 blocks ends at solid ground and its owner
      * stops half a block past its end, so that they do not slide; the lane at dz 3 on stone throughout. On ice the
      * companion comes to rest at least 20 ticks later and at least 1.0 block nearer its owner than on stone: a second and
-     * a block (ruled from five trial runs, each 37 ticks later and 1.378 blocks nearer).
+     * a block (chosen from five measured runs, each 37 ticks later and 1.378 blocks nearer).
      */
     private static final class SlidesOnIce implements Check {
         private static final int START_DX = -10;
