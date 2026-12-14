@@ -157,6 +157,11 @@ final class SmeltErrand implements Errand {
 
     /** One tick at the furnace: take out what is done, feed the fire if it is about to go out, put more in. */
     private boolean tend(Worker worker) {
+        // Reached only when the walk said it is there, and that walk already treats a furnace whose column is no longer
+        // loaded as gone; asked again here so this read never loads a chunk on its own.
+        if (!LoadedColumn.isLoaded(furnace.block())) {
+            return refuse(worker, Ending.FURNACE_GONE, "the furnace is gone");
+        }
         Furnace state = (Furnace) furnace.block().getState(false);
         FurnaceInventory slots = state.getInventory();
         PackStore store = PackStore.of(worker.pack());

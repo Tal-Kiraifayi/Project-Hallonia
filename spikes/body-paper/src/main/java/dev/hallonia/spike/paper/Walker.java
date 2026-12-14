@@ -37,7 +37,7 @@ final class Walker {
         if (mannequin.isInWater() || !mannequin.isOnGround()) {
             return AIR_OR_WATER_ACCELERATION;
         }
-        // The body's own column, and a body is valid only while its chunk is at full load (MannequinBody): read loaded.
+        // The body's own column: a valid body has its chunk at full load (MannequinBody), so this read loads nothing.
         Block below = mannequin.getLocation().subtract(0.0, 0.500001, 0.0).getBlock();
         float friction = below.getType().getSlipperiness();
         return speed * (GROUND_FACTOR / (friction * friction * friction));

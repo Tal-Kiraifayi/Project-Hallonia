@@ -5,15 +5,17 @@ import org.bukkit.block.Block;
 /**
  * Whether a block's column lies in a chunk that is loaded, so that the block may be read. Reading a block in a chunk
  * that is not loaded loads that chunk on the server thread, and generates it if it was never made; asking this loads
- * nothing. The searches round a companion or its owner ask it before each block they read ({@link Crops},
- * {@link PlayerFixtures}, {@link Tree}, {@link Workplaces}, {@link Sleep}), and read a column that is not loaded as
- * nothing there: no crop, no log, no leaf, no workplace, no bed. The way-finding asks its own ({@link BlockTerrain}).
+ * nothing. The searches round a companion or its owner ask it before each block they read, and read a column that is not
+ * loaded as nothing there: no crop, no log, no leaf, no workplace, no bed, no clear floor. A block found earlier and
+ * looked at again on a later tick (by the walk to it, the breaking hand, the planting) is gone once its column is not
+ * loaded, by the path each already has for a block someone broke. The way-finding asks its own ({@link BlockTerrain}),
+ * by column numbers.
  *
  * @platform.paper way-terrain-chunk: World#isChunkLoaded(chunkX, chunkZ) on a block's column (LoadedColumn) before the
- *     searches round a companion read the block; asking loads nothing. Tested headless
- *     (harvest_crop_search_reads_no_unloaded_chunk_and_loads_none and the four rim checks beside it).
- * @platform.neoforge way-terrain-chunk: Level.isLoaded(pos), as LevelTerrain asks it, before the same searches read a
- *     block. Not built.
+ *     searches round a companion read the block, and before a block found earlier is read again; asking loads nothing.
+ *     Tested headless (the six rim checks, RimReadChecks).
+ * @platform.neoforge way-terrain-chunk: LevelReader.hasChunk(chunkX, chunkZ) on a block's column before the same reads.
+ *     Not built.
  */
 final class LoadedColumn {
     private LoadedColumn() {

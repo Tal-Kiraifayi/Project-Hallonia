@@ -84,13 +84,16 @@ final class BlockBreaker {
         return BreakTime.isInstant(perTick) ? finish(worker, 0) : Result.WORKING;
     }
 
-    /** One tick of hitting or of resting. Call only while {@link #isBusy}. */
+    /**
+     * One tick of hitting or of resting. Call only while {@link #isBusy}. A block whose column is no longer loaded is gone,
+     * as a block someone broke is, and is not read ({@link LoadedColumn}).
+     */
     Result tick(Worker worker) {
         if (rest > 0) {
             rest--;
             return Result.RESTING;
         }
-        if (block.getType() != kind) {
+        if (!LoadedColumn.isLoaded(block) || block.getType() != kind) {
             letGo(worker);
             return Result.GONE;
         }

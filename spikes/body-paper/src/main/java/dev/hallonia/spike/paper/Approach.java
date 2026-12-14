@@ -44,8 +44,12 @@ final class Approach {
         return block;
     }
 
+    /**
+     * A block whose column is no longer loaded is gone, as a block someone broke is, and is not read
+     * ({@link LoadedColumn}).
+     */
     State tick(Worker worker) {
-        if (block.getType() != type) {
+        if (!LoadedColumn.isLoaded(block) || block.getType() != type) {
             worker.steering().stop();
             return State.GONE;
         }
