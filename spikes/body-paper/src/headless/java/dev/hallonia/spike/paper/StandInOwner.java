@@ -8,7 +8,10 @@ import org.bukkit.Location;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Mob;
 
-/** An owner with no player behind it. A check changes its fields to script what a player would do. */
+/**
+ * An owner with no player behind it. A check changes its fields to script what a player would do. It is no entity and
+ * holds no chunk ticket, so it keeps no area loaded.
+ */
 final class StandInOwner implements Owner {
     private final List<String> told = new ArrayList<>();
     private final UUID id = UUID.randomUUID();
