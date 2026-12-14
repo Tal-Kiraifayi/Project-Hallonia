@@ -109,7 +109,8 @@ final class WayTerrainChecks {
         public String claim() {
             return "The way-finding stands a body on a slab, a carpet, a trapdoor laid flat, two snow layers and a stair, and on the"
                     + " ground beside an upright trapdoor's board; never on or in a pane, bars, a fence or a lantern, in a stair's own"
-                    + " block or over a slab; passes over a slab; never across a board, and across a corner past a fence post";
+                    + " block or in the block over a slab; gives room to pass through a slab's block; gives no room across a board;"
+                    + " and gives room across a corner past a lone fence post";
         }
 
         @Override

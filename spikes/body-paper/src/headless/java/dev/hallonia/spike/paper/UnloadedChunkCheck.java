@@ -44,9 +44,9 @@ final class UnloadedChunkCheck implements Check {
 
     @Override
     public String claim() {
-        return "The way-finding's terrain refuses standing, room, room across and room at a height in a chunk that is not"
-                + " loaded, answers it not water, not harmful and in the way, refuses room across a corner beside one, and"
-                + " asking does not load it";
+        return "Every question of the way-finding's terrain refuses a cell in a chunk that is not loaded (not stood in, no"
+                + " room, no room across or at a height, not water, not harmful, in the way) and room across a corner beside"
+                + " one, and none loads it";
     }
 
     @Override

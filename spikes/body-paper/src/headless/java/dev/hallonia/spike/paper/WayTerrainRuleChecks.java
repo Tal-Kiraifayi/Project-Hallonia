@@ -45,6 +45,7 @@ final class WayTerrainRuleChecks {
     private abstract static class TerrainAnswers implements Check {
         private final List<String> answers = new ArrayList<>();
         private final List<String> notStaged = new ArrayList<>();
+        private final List<String> notes = new ArrayList<>();
         private boolean asExpected = true;
         Arena arena;
         BlockTerrain terrain;
@@ -77,6 +78,7 @@ final class WayTerrainRuleChecks {
             terrain = new BlockTerrain(arena.world);
             ask();
             String detail = String.join("; ", answers)
+                    + (notes.isEmpty() ? "" : "; noted, not judged: " + String.join("; ", notes))
                     + (notStaged.isEmpty() ? "" : "; cannot stage: " + String.join("; ", notStaged));
             return asExpected && notStaged.isEmpty() ? Outcome.pass(detail) : Outcome.fail(detail);
         }
@@ -98,6 +100,11 @@ final class WayTerrainRuleChecks {
             if (!(block.getBlockData() instanceof Openable openable) || openable.isOpen() != open) {
                 cannotStage(Checks.fmt("%s is not %s", what, open ? "open" : "closed"));
             }
+        }
+
+        /** Writes what was seen into the detail, outside the verdict: printed only, it proves nothing. */
+        void note(String what) {
+            notes.add(what);
         }
 
         void record(String what, boolean expected) {
@@ -307,7 +314,7 @@ final class WayTerrainRuleChecks {
             across("open, out of it to the west", 0, 0, -1, 0, feet, true);
             across("open, out of it across the north edge, where its leaf lies", 0, 0, 0, -1, feet, false);
             across("open, into it across the north edge, where its leaf lies", 0, -1, 0, 1, feet, false);
-            record("the open door's collision boxes in its block: " + boxes(arena.world.getBlockAt(x(0), y(1), z(0))), true);
+            note("the open door's collision boxes in its block: " + boxes(arena.world.getBlockAt(x(0), y(1), z(0))));
         }
 
         private static String boxes(Block block) {
@@ -320,8 +327,10 @@ final class WayTerrainRuleChecks {
     }
 
     /**
-     * A line of oak fence along x, two posts each side of an oak fence gate in it, the gate turned so that its way
-     * through runs across the line, along z; the posts' rails set toward their neighbours and the gate. Asked closed
+     * An oak fence gate with oak fence each side of it along x, two posts a side, their rails set toward their neighbours
+     * and the gate; the gate faces south, so its bar lies along x, across the passage, which runs along z. The gate's
+     * facing and the fence each side are read back before anything is asked, and the check fails as "cannot stage" if
+     * either is not as set. Asked closed
      * and then, in the same tick, open. A closed gate has no code of its own in the port: its collision box, 1.5 tall
      * across the cell's middle, stops a body. An open gate has no collision ({@code FenceGateBlock.getCollisionShape},
      * 26.3 game jar).
@@ -334,8 +343,9 @@ final class WayTerrainRuleChecks {
 
         @Override
         public String claim() {
-            return "The way-finding's terrain gives no room across through a closed oak fence gate in a fence line, either way, and"
-                    + " does not stand a body in it; open, the gate is stood in and crossed both ways";
+            return "With an oak fence gate between two lengths of fence, its bar across the passage, the way-finding's terrain"
+                    + " gives no room across through it closed, either way, and stands no body in it; open, it is stood in and"
+                    + " crossed both ways";
         }
 
         @Override
@@ -346,7 +356,17 @@ final class WayTerrainRuleChecks {
                 fence.setFace(BlockFace.EAST, dx < 2);
                 expectBlock(arena.blockWithoutUpdates(dx, 1, 0, fence), Material.OAK_FENCE, "the fence at dx " + dx);
             }
+            expectRailToTheGate(-1, BlockFace.EAST);
+            expectRailToTheGate(1, BlockFace.WEST);
             setGate(false);
+        }
+
+        /** Notes that the scene is not as made unless the block beside the gate is a fence with its rail toward the gate. */
+        private void expectRailToTheGate(int dx, BlockFace towardTheGate) {
+            if (!(arena.world.getBlockAt(x(dx), y(1), z(0)).getBlockData() instanceof Fence fence)
+                    || !fence.hasFace(towardTheGate)) {
+                cannotStage(Checks.fmt("the fence at dx %d has no rail toward the gate", dx));
+            }
         }
 
         private void setGate(boolean open) {
@@ -357,6 +377,9 @@ final class WayTerrainRuleChecks {
             Block block = arena.blockWithoutUpdates(0, 1, 0, gate);
             expectBlock(block, Material.OAK_FENCE_GATE, "the gate");
             expectOpen(block, open, "the gate");
+            if (!(block.getBlockData() instanceof Gate set) || set.getFacing() != BlockFace.SOUTH) {
+                cannotStage("the gate does not face south");
+            }
         }
 
         @Override
@@ -407,31 +430,40 @@ final class WayTerrainRuleChecks {
         @Override
         void ask() {
             for (Material material : HARMFUL) {
-                Block block = arena.blockWithoutUpdates(0, 1, 0, material.createBlockData());
-                if (block.getType() == material) {
-                    harmful(material.name().toLowerCase(Locale.ROOT), 0, 1, 0, true);
-                } else {
-                    record(Checks.fmt("%s could not be held in place: the block is %s", material, block.getType()), false);
+                try {
+                    Block block = arena.blockWithoutUpdates(0, 1, 0, material.createBlockData());
+                    if (block.getType() == material) {
+                        harmful(material.name().toLowerCase(Locale.ROOT), 0, 1, 0, true);
+                    } else {
+                        record(Checks.fmt("%s could not be held in place: the block is %s", material, block.getType()), false);
+                    }
+                } finally {
+                    clear(0, 1, 0);
                 }
-                clear(0, 1, 0);
             }
             harmful("stone, the floor", 0, 0, 0, false);
             harmful("air", 0, 1, 0, false);
-            Block floor = arena.blockWithoutUpdates(2, 0, 0, Material.MAGMA_BLOCK.createBlockData());
-            if (floor.getType() == Material.MAGMA_BLOCK) {
-                standsNot("over a floor of magma", 2, 1, 0);
-            } else {
-                record("the magma floor could not be held in place: the block is " + floor.getType(), false);
+            try {
+                Block floor = arena.blockWithoutUpdates(2, 0, 0, Material.MAGMA_BLOCK.createBlockData());
+                if (floor.getType() == Material.MAGMA_BLOCK) {
+                    standsNot("over a floor of magma", 2, 1, 0);
+                } else {
+                    record("the magma floor could not be held in place: the block is " + floor.getType(), false);
+                }
+            } finally {
+                arena.blockWithoutUpdates(2, 0, 0, Material.STONE.createBlockData());
             }
-            arena.blockWithoutUpdates(2, 0, 0, Material.STONE.createBlockData());
-            Block bush = arena.blockWithoutUpdates(-2, 1, 0, Material.SWEET_BERRY_BUSH.createBlockData());
-            if (bush.getType() == Material.SWEET_BERRY_BUSH) {
-                standsNot("in a sweet berry bush's block", -2, 1, 0);
-                room("in a sweet berry bush's block", -2, 1, 0, false);
-            } else {
-                record("the sweet berry bush could not be held in place: the block is " + bush.getType(), false);
+            try {
+                Block bush = arena.blockWithoutUpdates(-2, 1, 0, Material.SWEET_BERRY_BUSH.createBlockData());
+                if (bush.getType() == Material.SWEET_BERRY_BUSH) {
+                    standsNot("in a sweet berry bush's block", -2, 1, 0);
+                    room("in a sweet berry bush's block", -2, 1, 0, false);
+                } else {
+                    record("the sweet berry bush could not be held in place: the block is " + bush.getType(), false);
+                }
+            } finally {
+                clear(-2, 1, 0);
             }
-            clear(-2, 1, 0);
         }
 
         private void clear(int dx, int dy, int dz) {
@@ -440,8 +472,8 @@ final class WayTerrainRuleChecks {
     }
 
     /**
-     * The two lowest blocks of one column under the arena, set to air by command and put back as they were in the same
-     * tick, whatever happens between. Under the lowest there is nothing: the game gives an empty block below the world's
+     * The two lowest blocks of one column under the arena, set to air by command without block updates and put back as
+     * they were in the same tick, whatever happens between. Under the lowest there is nothing: the game gives an empty block below the world's
      * bottom, so its lowest cell is not stood in. The port's lowest height is the check world's, a flat world whose
      * lowest block is at -64.
      */
@@ -473,14 +505,14 @@ final class WayTerrainRuleChecks {
             BlockData keptLowest = lowest.getBlockData();
             BlockData keptNext = next.getBlockData();
             try {
-                lowest.setBlockData(Material.AIR.createBlockData(), false);
-                next.setBlockData(Material.AIR.createBlockData(), false);
+                arena.blockWithoutUpdates(lowest, Material.AIR.createBlockData());
+                arena.blockWithoutUpdates(next, Material.AIR.createBlockData());
                 standsNotAt(Checks.fmt("in the lowest cell, at %d, cleared to air with the one over it", bottom), x(0), bottom, z(0));
                 int answered = terrain.lowestHeight();
                 record(Checks.fmt("lowest height: %d (%d expected)", answered, LOWEST_HEIGHT), answered == LOWEST_HEIGHT);
             } finally {
-                lowest.setBlockData(keptLowest, false);
-                next.setBlockData(keptNext, false);
+                arena.blockWithoutUpdates(lowest, keptLowest);
+                arena.blockWithoutUpdates(next, keptNext);
             }
             record(Checks.fmt("put back: %s and %s", lowest.getType(), next.getType()),
                     lowest.getBlockData().equals(keptLowest) && next.getBlockData().equals(keptNext));

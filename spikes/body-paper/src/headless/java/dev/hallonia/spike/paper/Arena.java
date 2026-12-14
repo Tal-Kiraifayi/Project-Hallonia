@@ -123,7 +123,14 @@ final class Arena {
      *     neighbour update. Not built.
      */
     Block blockWithoutUpdates(int dx, int dy, int dz, BlockData data) {
-        Block block = world.getBlockAt(centerX + dx, FLOOR_Y + dy, CENTER_Z + dz);
+        return blockWithoutUpdates(world.getBlockAt(centerX + dx, FLOOR_Y + dy, CENTER_Z + dz), data);
+    }
+
+    /**
+     * The same, for a block given by the world's own coordinates, such as one under the arena that its offsets do not
+     * reach (the arena-without-updates note above).
+     */
+    Block blockWithoutUpdates(Block block, BlockData data) {
         block.setBlockData(data, false);
         return block;
     }
