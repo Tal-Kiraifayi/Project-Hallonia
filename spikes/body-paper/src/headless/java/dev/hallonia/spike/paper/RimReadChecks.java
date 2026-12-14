@@ -13,6 +13,7 @@ import org.bukkit.block.BlockFace;
 import org.bukkit.block.data.Ageable;
 import org.bukkit.block.data.Directional;
 import org.bukkit.block.data.type.Bed;
+import org.bukkit.inventory.ItemStack;
 
 /**
  * The searches round a companion or its owner read no chunk that is not loaded and load none (known issue TD-27): crops,
@@ -25,12 +26,18 @@ import org.bukkit.block.data.type.Bed;
  * beside z 64 may load chunk z 4 for a moment, so a check first waits until it has seen every chunk z 4 its search
  * reaches not loaded. Then the search is asked once, and asserted: its answer, written in the check, and that no chunk
  * z 4 it reaches is loaded afterwards. The blocks are taken away without physics, so the clearing loads nothing.
+ *
+ * <p>One more, {@link BreakAcrossTheRim}, is no search: a block in hand looked at again on a later tick, after its chunk
+ * was let go.
  */
 final class RimReadChecks {
     /** The last row of chunk z 3, the edge of full load: z 64 is chunk z 4, below full. */
     private static final int RIM_Z = 63;
     private static final int BEYOND_CHUNK_Z = 4;
-    /** Every search here reaches at most this far from the scene's column, across. */
+    /**
+     * Every search here reaches at most this far from the scene's column, across: the product holds it as
+     * {@code WorkArea.SEARCH_RANGE}, the crop and tree searches' range; the workplace and bed searches reach 8.
+     */
     private static final int SEARCH_REACH = 16;
     private static final int GROUND_Y = Arena.FLOOR_Y;
 
@@ -38,7 +45,8 @@ final class RimReadChecks {
     }
 
     static List<Check> all() {
-        return List.of(new CropSearch(), new TreeSearch(), new FixtureSearch(), new WorkplaceSearch(), new BedSearch());
+        return List.of(new CropSearch(), new TreeSearch(), new FixtureSearch(), new WorkplaceSearch(), new BedSearch(),
+                new BreakAcrossTheRim());
     }
 
     /** One search at the rim: what is built for it, the search asked, and its answer in words. */
@@ -332,6 +340,145 @@ final class RimReadChecks {
         @Override
         String expected() {
             return "the nearest empty bed (-3, 1, -2)";
+        }
+    }
+
+    /**
+     * A log being broken in a chunk that is let go mid-break ({@code BlockBreaker.tick}, which looks at the block in hand
+     * again each tick). The companion is sent for 1 log with no axe, so a log takes 61 ticks. The scene: an oak of four
+     * logs whose foot is in chunk z 4, at z 64, and the companion and its stand-in owner in chunk z 3, beside it. Both
+     * chunks are held by tickets of the check's own ({@link HeldArea}, as the arrival checks unload an area), conjured by
+     * command with their floors. Once it stands at the trunk, 15 ticks into the break, both tickets are let go: chunk z 3
+     * stays at full load (33) through the arena's forced chunks, with the body in it, and chunk z 4 drops below full (34),
+     * where {@code World#isChunkLoaded} is false.
+     *
+     * <p>Asserted, over the 100 ticks after chunk z 4 is first seen not loaded (seen before the companion's tick): it is
+     * not loaded after any of the companion's ticks; no log was broken ("broke oak_log") and the break was not refused
+     * ("not allowed to cut"), so the hand let go of a block that is gone; and, chunk z 4 held again and full, all 4 logs
+     * still stand. Printed only: the lines it said and its owner was told in that time.
+     */
+    private static final class BreakAcrossTheRim extends ScriptedCompanionCheck {
+        private static final int TREE_DZ = 56;
+        private static final int LOGS = 4;
+        private static final int START_AT = 5;
+        private static final int LET_GO_AFTER = 15;
+        private static final int WATCH_FOR = 100;
+        private HeldArea ownersArea;
+        private HeldArea treesArea;
+        private Block foot;
+        private World world;
+        private int besideAt = -1;
+        private int letGoAt = -1;
+        private int unloadedAt = -1;
+        private int loadedAfterTicks;
+        private int saidBefore;
+        private int heldAgainAt = -1;
+
+        @Override
+        public String id() {
+            return "gather_break_in_a_chunk_let_go_mid_break_loads_nothing";
+        }
+
+        @Override
+        public String claim() {
+            return "Breaking a log whose chunk is let go mid-break, the companion lets go of it, breaks nothing and loads no"
+                    + " chunk";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 300 + UNLOAD_WITHIN + WATCH_FOR + FloorCount.FULL_WITHIN;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            world = arena.world;
+            ownersArea = HeldArea.at(arena, TREE_DZ - 6);
+            treesArea = HeldArea.at(arena, TREE_DZ);
+            foot = GatherChecks.GatherCheck.plantTree(arena, 0, TREE_DZ, LOGS);
+            startCompanion(arena, -3, TREE_DZ - 3);
+            companion.pack().getInventory().addItem(new ItemStack(Material.OAK_SAPLING, 1));
+        }
+
+        @Override
+        void beforeCompanionTick(int tick) {
+            if (letGoAt >= 0 && unloadedAt < 0 && !treesChunkLoaded()) {
+                unloadedAt = tick;
+                saidBefore = said.size();
+            }
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == START_AT) {
+                companion.start(new GatherWood(1));
+            }
+            if (besideAt < 0 && body() != null && timesSaid("going to the oak tree") > 0
+                    && FollowSteering.horizontalDistance(body().getLocation(), foot.getLocation().add(0.5, 0.0, 0.5))
+                    <= Tree.STAND_DISTANCE + 0.25) {
+                besideAt = tick;
+            }
+            if (letGoAt < 0) {
+                if (besideAt >= 0 && tick == besideAt + LET_GO_AFTER) {
+                    ownersArea.letGo();
+                    treesArea.letGo();
+                    letGoAt = tick;
+                }
+                return null;
+            }
+            if (unloadedAt < 0) {
+                return tick > letGoAt + UNLOAD_WITHIN ? finish("cannot stage: chunk z 4 was never seen not loaded") : null;
+            }
+            if (heldAgainAt < 0) {
+                if (treesChunkLoaded()) {
+                    loadedAfterTicks++;
+                }
+                if (tick < unloadedAt + WATCH_FOR) {
+                    return null;
+                }
+                treesArea.hold();
+                heldAgainAt = tick;
+                return null;
+            }
+            if (!treesChunkLoaded()) {
+                return tick > heldAgainAt + FloorCount.FULL_WITHIN ? finish("chunk z 4 never loaded again") : null;
+            }
+            List<String> since = said.subList(saidBefore, said.size());
+            boolean broke = since.stream().anyMatch(line -> line.startsWith("broke oak_log"));
+            boolean refused = since.stream().anyMatch(line -> line.startsWith("not allowed to cut"));
+            int standing = GatherChecks.GatherCheck.logsStanding(foot, LOGS);
+            String detail = Checks.fmt("beside the trunk at tick %d, let go at tick %d, chunk z 4 first seen not loaded"
+                            + " at tick %d; loaded after the companion's tick on %d of the %d ticks watched; broke a log: %b;"
+                            + " refused: %b; held again, %d of %d logs standing; said since: %s; owner told: %s",
+                    besideAt, letGoAt, unloadedAt, loadedAfterTicks, WATCH_FOR, broke, refused, standing, LOGS, since,
+                    owner.told());
+            boolean pass = loadedAfterTicks == 0 && !broke && !refused && standing == LOGS;
+            return finish(pass ? null : detail, detail);
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return finish("timed out; log: " + log());
+        }
+
+        private boolean treesChunkLoaded() {
+            return world.isChunkLoaded(foot.getX() >> 4, foot.getZ() >> 4);
+        }
+
+        private Outcome finish(String failure) {
+            return finish(failure, failure);
+        }
+
+        /** Clears the tree and both floors, with the tree's chunk held, and gives the verdict: a pass if no failure. */
+        private Outcome finish(String failure, String detail) {
+            treesArea.hold();
+            for (int dy = 0; dy <= LOGS; dy++) {
+                foot.getRelative(0, dy, 0).setType(Material.AIR, false);
+            }
+            foot.getRelative(1, LOGS, 0).setType(Material.AIR, false);
+            treesArea.clear();
+            ownersArea.clear();
+            return failure == null ? Outcome.pass(detail) : Outcome.fail(detail);
         }
     }
 }
