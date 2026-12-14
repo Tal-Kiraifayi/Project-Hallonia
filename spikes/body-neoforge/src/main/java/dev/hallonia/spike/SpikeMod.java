@@ -51,13 +51,6 @@ import org.slf4j.Logger;
  *     /companion command and no order entry point; once it has both, the AI's order would reach the one entry point the
  *     typed order reaches, on the server thread the server's executor hands work to.
  *
- * <p>The death and return checks (Paper's DeathAndReturnChecks) unload a companion's area by the scene. Its note for this
- * side:
- *
- * @platform.neoforge chunk-unload-by-scene: Not built. ServerLevel.setChunkForced(x, z, true) holds the chunk (read in
- *     the 26.3 game jar), or a ticket of the mod's own through NeoForge's TicketController; setChunkForced(x, z, false)
- *     lets it go, and it unloads on the chunk system's schedule.
- *
  * <p>The companion's return on Paper holds a home whose world is not loaded as lack of ground. Its note for this side:
  *
  * @platform.neoforge home-world-loaded: Not built. A home would carry its dimension's key, and
