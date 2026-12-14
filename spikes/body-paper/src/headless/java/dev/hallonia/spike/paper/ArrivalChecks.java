@@ -228,7 +228,8 @@ final class ArrivalChecks {
     /**
      * Called with {@code /companion come} when the usual spot in front of its owner is in a chunk that is not loaded
      * while the owner's own chunk is, the demo companion is put at once under its owner, in the owner's own column, facing
-     * as the usual spot does, and its owner is told nothing more. In play the case does not arise (the chunks round a
+     * as the usual spot does, and its owner is told nothing more; the look for ground there loads nothing, so that chunk
+     * is still not loaded after the call. In play the case does not arise (the chunks round a
      * player are loaded); a stand-in owner, who holds no chunk, reaches it.
      *
      * <p>The scene, 54 blocks along +Z from the arena's middle: a stone floor, conjured by command, 5 blocks across at
@@ -240,8 +241,8 @@ final class ArrivalChecks {
      *
      * <p>The companion has no body when it is called: it was made fresh with its owner over the lava pit, where there is
      * no ground, and waits there, trying again every 20 ticks. It is called on a tick its own try has just failed, so
-     * its next own try comes 20 ticks after the call. Also printed: whether chunk z 4 is loaded after the call and 21
-     * ticks later, and where the body is then.
+     * its next own try comes 20 ticks after the call. Also printed: whether chunk z 4 is loaded 21 ticks later, and
+     * where the body is then.
      *
      * @platform.paper chunk-unload-by-scene: The arenas' forced chunks (World#setChunkForceLoaded, ticket level 31) keep
      *     a chunk two away full (33) and one three away below full (34), so World#isChunkLoaded is true in the first and
@@ -263,6 +264,7 @@ final class ArrivalChecks {
         private int toldBeforeTheCall;
         private boolean foundAtTheFirstTry;
         private boolean underTheOwnerFacingAsPut;
+        private boolean usualChunkLoadedAfterTheCall;
         private String afterTheCall = "";
 
         @Override
@@ -273,8 +275,8 @@ final class ArrivalChecks {
         @Override
         public String claim() {
             return "Called with /companion come by an owner whose usual spot in front of them is in a chunk that is not loaded,"
-                    + " the demo companion is put at once under its owner, facing as the usual spot does, and its owner is told"
-                    + " nothing more";
+                    + " the demo companion is put at once under its owner, facing as the usual spot does, its owner is told"
+                    + " nothing more, and that chunk is not loaded by it";
         }
 
         @Override
@@ -322,8 +324,9 @@ final class ArrivalChecks {
                 foundAtTheFirstTry = companion.comeToOwner();
                 calledAt = tick;
                 underTheOwnerFacingAsPut = isUnderTheOwnerFacingAsPut();
+                usualChunkLoadedAfterTheCall = usualChunkLoaded();
                 afterTheCall = Checks.fmt("a place found at the first try: %b; chunk z 4 loaded after it: %b; the body after"
-                        + " it: %s", foundAtTheFirstTry, usualChunkLoaded(), where());
+                        + " it: %s", foundAtTheFirstTry, usualChunkLoadedAfterTheCall, where());
                 return null;
             }
             if (tick < calledAt + WATCH_FOR) {
@@ -334,7 +337,8 @@ final class ArrivalChecks {
                             + " in all: %s; log: %s", seenNotLoadedAt, calledAt, afterTheCall, WATCH_FOR, where(),
                     usualChunkLoaded(), owner.told().subList(toldBeforeTheCall, owner.told().size()), owner.told(), log());
             boolean toldNothingMore = owner.told().size() == toldBeforeTheCall;
-            return finish(verdict(foundAtTheFirstTry && underTheOwnerFacingAsPut && toldNothingMore, detail));
+            return finish(verdict(foundAtTheFirstTry && underTheOwnerFacingAsPut && toldNothingMore
+                    && !usualChunkLoadedAfterTheCall, detail));
         }
 
         /**

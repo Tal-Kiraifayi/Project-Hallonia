@@ -9,13 +9,10 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalDouble;
-import java.util.Set;
 import java.util.function.BiPredicate;
 import java.util.stream.Stream;
 import org.bukkit.Location;
-import org.bukkit.Material;
 import org.bukkit.World;
-import org.bukkit.block.Block;
 
 /**
  * Where a companion's body may be put: on ground it can stand on, never in the air and never inside a block.
@@ -41,18 +38,7 @@ import org.bukkit.block.Block;
  *     Level.getMinY. Not built.
  */
 final class StandingPlace {
-    /** Blocks that hurt a body standing on them or in them. */
-    private static final Set<Material> HARMFUL = Set.of(
-            Material.LAVA, Material.FIRE, Material.SOUL_FIRE, Material.MAGMA_BLOCK, Material.CAMPFIRE,
-            Material.SOUL_CAMPFIRE, Material.CACTUS, Material.SWEET_BERRY_BUSH, Material.WITHER_ROSE,
-            Material.POWDER_SNOW, Material.POINTED_DRIPSTONE);
-
     private StandingPlace() {
-    }
-
-    /** True if this block hurts a body standing on it or in it. The way-finding keeps out of it too ({@link BlockTerrain}). */
-    static boolean isHarmful(Block block) {
-        return HARMFUL.contains(block.getType());
     }
 
     /** Where to put the body beside its owner, facing them; null if there is no standing place. */
@@ -73,22 +59,23 @@ final class StandingPlace {
      * the way-finding's rule ({@link BlockTerrain#standingHeight}), so a body is never put where it could not walk.
      * Water under its surface is floated in, half a block up, as the game floats a mob, where the body has room there
      * as a standing place has ({@link BlockTerrain#hasRoomAt}); under a roof lower than that, it is not put there.
+     * Every block is read through the terrain, which loads nothing: a column in a chunk that is not loaded is in the
+     * way at its first cell, so no place is found there.
      */
     static Location groundBelow(Location spot) {
         World world = spot.getWorld();
         BlockTerrain terrain = new BlockTerrain(world);
         int x = spot.getBlockX();
         int z = spot.getBlockZ();
-        for (int y = spot.getBlockY(); y >= world.getMinHeight(); y--) {
+        for (int y = spot.getBlockY(); y >= terrain.lowestHeight(); y--) {
             OptionalDouble floor = terrain.standingHeight(x, y, z);
             if (floor.isPresent()) {
                 return atMiddle(spot, x, floor.getAsDouble(), z);
             }
-            Block block = world.getBlockAt(x, y, z);
-            if (block.getType() == Material.WATER && terrain.hasRoomAt(x, z, y + 0.5)) {
+            if (terrain.isWater(x, y, z) && terrain.hasRoomAt(x, z, y + 0.5)) {
                 return atMiddle(spot, x, y + 0.5, z);
             }
-            if (isHarmful(block) || terrain.isInTheWay(x, y, z)) {
+            if (terrain.isHarmful(x, y, z) || terrain.isInTheWay(x, y, z)) {
                 return null;
             }
         }

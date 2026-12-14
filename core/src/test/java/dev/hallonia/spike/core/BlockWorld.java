@@ -1,5 +1,6 @@
 package dev.hallonia.spike.core;
 
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -14,6 +15,10 @@ import java.util.Set;
  * this cell), with nothing in the cells its 1.8 blocks of height take up; it has room where this cell and the one
  * over it are empty. A board is in no cell's middle: it only stops a body crossing its edge, at the heights it
  * stands at. A diagonal step passes the corner where four edges meet, so a board on any of them stops it.
+ *
+ * <p>For the look down a column for a standing place: water cells, floated in at half a block up as the Paper adapter
+ * floats a body; harmful cells, neither stood in nor on, nor passed; and the lowest height of the world, below which it
+ * answers nothing, so a test can see that nothing below it was asked.
  */
 final class BlockWorld implements Terrain {
     static final double FULL = 1.0;
@@ -22,6 +27,11 @@ final class BlockWorld implements Terrain {
     private final Map<Cell, Double> blocks = new HashMap<>();
     /** Boards, by the cell at the lower x or z of the edge and the edge's direction from it (+x or +z). */
     private final Set<List<Integer>> boards = new HashSet<>();
+    private final Set<Cell> water = new HashSet<>();
+    private final Set<Cell> harmful = new HashSet<>();
+    /** Every cell the look down a column asked about, by any of its questions. */
+    private final Set<Cell> asked = new HashSet<>();
+    private int lowest = -64;
 
     /**
      * A board one block tall, set upright in the block (x, y, z) on its edge towards (dx, dz), one of the four
@@ -96,6 +106,29 @@ final class BlockWorld implements Terrain {
         return fill(x1, 1, z1, x2, 2, z2);
     }
 
+    /** Water in this cell: a source, with nothing it collides with. */
+    BlockWorld water(int x, int y, int z) {
+        water.add(new Cell(x, y, z));
+        return this;
+    }
+
+    /** Something harmful in this cell (lava, fire and the like), with nothing it collides with. */
+    BlockWorld harmful(int x, int y, int z) {
+        harmful.add(new Cell(x, y, z));
+        return this;
+    }
+
+    /** The lowest height a block can be at in this world. */
+    BlockWorld lowest(int height) {
+        lowest = height;
+        return this;
+    }
+
+    /** The cells asked about by the look down a column, below or at {@code height}, lowest first. */
+    List<Cell> askedAtOrBelow(int height) {
+        return asked.stream().filter(cell -> cell.y() <= height).sorted(Comparator.comparingInt(Cell::y)).toList();
+    }
+
     BlockWorld remove(int x, int y, int z) {
         blocks.remove(new Cell(x, y, z));
         return this;
@@ -103,7 +136,13 @@ final class BlockWorld implements Terrain {
 
     @Override
     public OptionalDouble standingHeight(int x, int y, int z) {
-        if (blocks.containsKey(new Cell(x, y, z))) {
+        Cell here = new Cell(x, y, z);
+        asked.add(here);
+        if (water.contains(here)) {
+            return water.contains(here.above()) || !hasRoomAt(x, z, y + 0.5) ? OptionalDouble.empty()
+                    : OptionalDouble.of(y + 0.5);
+        }
+        if (blocks.containsKey(here) || harmful.contains(here) || harmful.contains(here.below())) {
             return OptionalDouble.empty();
         }
         Double below = blocks.get(new Cell(x, y - 1, z));
@@ -112,11 +151,56 @@ final class BlockWorld implements Terrain {
         }
         double floor = y - 1 + below;
         for (int up = y + 1; up < floor + BODY_HEIGHT; up++) {
-            if (blocks.containsKey(new Cell(x, up, z))) {
+            if (blocks.containsKey(new Cell(x, up, z)) || harmful.contains(new Cell(x, up, z))) {
                 return OptionalDouble.empty();
             }
         }
         return OptionalDouble.of(floor);
+    }
+
+    @Override
+    public int lowestHeight() {
+        return lowest;
+    }
+
+    @Override
+    public boolean isWater(int x, int y, int z) {
+        asked.add(new Cell(x, y, z));
+        return water.contains(new Cell(x, y, z));
+    }
+
+    @Override
+    public boolean isHarmful(int x, int y, int z) {
+        asked.add(new Cell(x, y, z));
+        return harmful.contains(new Cell(x, y, z));
+    }
+
+    /** A block of any height in the cell is in the way of a body falling down its column. */
+    @Override
+    public boolean isInTheWay(int x, int y, int z) {
+        asked.add(new Cell(x, y, z));
+        return blocks.containsKey(new Cell(x, y, z));
+    }
+
+    /**
+     * Nothing it collides with and nothing harmful over the body's height from its feet: no block, and no harmful cell,
+     * in a cell the body's 1.8 reaches into, and no block below reaching above its feet.
+     */
+    @Override
+    public boolean hasRoomAt(int x, int z, double feet) {
+        int lowestCell = (int) Math.floor(feet);
+        Double below = blocks.get(new Cell(x, lowestCell - 1, z));
+        if (below != null && lowestCell - 1 + below > feet) {
+            return false;
+        }
+        for (int y = lowestCell; y < feet + BODY_HEIGHT; y++) {
+            Cell cell = new Cell(x, y, z);
+            boolean filledBelowTheFeet = blocks.containsKey(cell) && y + blocks.get(cell) <= feet;
+            if (harmful.contains(cell) || blocks.containsKey(cell) && !filledBelowTheFeet) {
+                return false;
+            }
+        }
+        return true;
     }
 
     @Override
