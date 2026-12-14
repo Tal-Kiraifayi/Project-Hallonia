@@ -111,7 +111,7 @@ final class LevelTerrain implements Terrain {
     }
 
     /**
-     * True if this block is the water block itself: not a block holding water, nor a bubble column.
+     * True if this block is the water block itself, not a block holding water.
      *
      * @platform.neoforge water-cell: BlockState.is(Blocks.WATER), the block and not its FluidState, after Level.hasChunk;
      *     the twin of Paper's Material.WATER. Tested headless (way_terrain_floats_at_a_water_surface).
@@ -124,7 +124,8 @@ final class LevelTerrain implements Terrain {
     /**
      * True if this block hurts a body standing on it or in it.
      *
-     * @platform.neoforge harmful-blocks: Blocks by their registry names, in the list {@link #HARMFUL}: lava, fire, soul
+     * @platform.neoforge harmful-blocks: The Blocks constants named for the blocks' registry names, in the list
+     *     {@link #HARMFUL}: lava, fire, soul
      *     fire, magma block, campfire, soul campfire, cactus, sweet berry bush, wither rose, powder snow, pointed
      *     dripstone. Tested headless (way_terrain_keeps_out_of_harm, each of the eleven).
      */
@@ -133,11 +134,12 @@ final class LevelTerrain implements Terrain {
         return isLoaded(x, z) && isHarmful(new BlockPos(x, y, z));
     }
 
+    /** No loaded test here: every caller has asked {@link #isLoaded} for this column first. */
     private boolean isWater(BlockPos pos) {
         return level.getBlockState(pos).is(Blocks.WATER);
     }
 
-    /** True if this block hurts a body standing on it or in it. */
+    /** True if this block hurts a body standing on it or in it. No loaded test here, as for {@link #isWater(BlockPos)}. */
     private boolean isHarmful(BlockPos pos) {
         return HARMFUL.contains(level.getBlockState(pos).getBlock());
     }
@@ -156,8 +158,8 @@ final class LevelTerrain implements Terrain {
 
     /**
      * The body's box, {@code halfWidth} each side of its middle and 1.8 tall from its feet, swept from one point to another.
-     * Every column the sweep covers is asked whether it is loaded before any of its blocks is read, and one that is not
-     * means no room: the start's and the end's columns, and across a corner the two beside them too, which can lie in a
+     * Each column the sweep covers is asked whether it is loaded before any block of that column is read, and one that
+     * is not means no room: the start's and the end's columns, and across a corner the two beside them too, which can lie in a
      * chunk that is neither the start's nor the end's where four chunks meet. The loaded test is per column of the box
      * that holds the sweep (the hull), not of the swept shape, as on Paper.
      */
