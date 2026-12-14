@@ -1507,11 +1507,35 @@ final class DemoChecks {
         }
     }
 
-    /** A whole fight: it stands up, closes in facing the mob, keeps its shield up except to swing, and kills it. */
+    /**
+     * A whole fight: it stands up, closes in facing the mob, keeps its shield up except to swing, and kills it. Two
+     * clauses of the body test plan are asserted in its own words. CMB-04, "the log shows "struck ZOMBIE for 7.0"": every
+     * strike line names ZOMBIE and 7.0, both written here. CMB-03, "Ranger walks to the mob": from where it stood when
+     * the zombie came to where it made its first strike, it walked at least the start distance (from it to the zombie,
+     * measured then) less the fight rule's reach, less one and a half blocks. Its zombie is given the hunt by this check,
+     * not by the demo's own listener, which a checks run never registers: that the demo wires the listener is not proven
+     * here.
+     */
     private static final class Fight extends ScriptedCompanionCheck implements Listener {
         private static final int MOB_ARRIVES_AT = 10;
+        /** "the log shows "struck ZOMBIE for 7.0"" (CMB-04); the comma ends the amount. */
+        private static final String STRIKE_LINE = "struck ZOMBIE for 7.0,";
+        /**
+         * The reach the fight rule strikes from, read once from {@code Fight.STRIKE_REACH} in the plugin's source (3.0, by
+         * which the body's box is grown to meet the mob's) and written here, so that a retuned reach fails this check.
+         */
+        private static final double STRIKE_REACH = 3.0;
+        /**
+         * Slack under the walk the scene's geometry asks for (CMB-03): one block, and half a block more for the about 0.6
+         * by which striking starts beyond the reach (the reach grows the body's box, and the two boxes are 0.3 each way
+         * from their centres). So the 1.5 leaves 0.5 of that measured 0.6; the bound stays as it is. Written here.
+         */
+        private static final double WALK_SLACK = 1.5;
+        private final List<String> otherStrikeLines = new ArrayList<>();
         private Zombie zombie;
         private Location startedAt;
+        private double startDistance = Double.NaN;
+        private double walkedToFirstStrike = Double.NaN;
         private boolean crouchedBefore;
         private boolean inFight;
         private boolean stoodThroughout = true;
@@ -1531,7 +1555,9 @@ final class DemoChecks {
         @Override
         public String claim() {
             return "The demo companion, crouched beside its owner, stands up when a zombie comes for it, walks to it facing it, "
-                    + "keeps its shield up except on the ticks it strikes, kills it, then lowers the shield";
+                    + "at least the start distance less its reach of 3.0 less 1.5 blocks before its first strike, keeps its "
+                    + "shield up except on the ticks it strikes, each strike logged as \"struck ZOMBIE for 7.0\", kills it, "
+                    + "then lowers the shield";
         }
 
         @Override
@@ -1563,12 +1589,19 @@ final class DemoChecks {
                 startedAt = body().getLocation();
                 zombie = arena.mob(Zombie.class, OWNER_DX + 10, 0);
                 HuntCompanionGoal.attachTo(zombie);
+                startDistance = FollowSteering.horizontalDistance(startedAt, zombie.getLocation());
                 return null;
             }
             boolean struck = false;
             for (String line : fresh) {
                 inFight = line.startsWith("opponent") || (inFight && !line.startsWith("no opponent"));
                 struck |= line.startsWith("struck");
+                if (line.startsWith("struck") && !line.startsWith(STRIKE_LINE)) {
+                    otherStrikeLines.add(line);
+                }
+            }
+            if (struck && Double.isNaN(walkedToFirstStrike)) {
+                walkedToFirstStrike = FollowSteering.horizontalDistance(startedAt, body().getLocation());
             }
             if (inFight && !zombie.isDead()) {
                 noteFightTick(struck);
@@ -1595,13 +1628,20 @@ final class DemoChecks {
             HandlerList.unregisterAll(this);
             int strikes = timesSaid("struck");
             boolean shieldDownAfter = !ShieldArm.isRaised(body());
+            double walkAsked = startDistance - STRIKE_REACH - WALK_SLACK;
+            boolean walkedToReach = walkedToFirstStrike >= walkAsked;
+            boolean strikeLinesRight = otherStrikeLines.isEmpty();
             String detail = Checks.fmt("crouched before: %b; stood through the fight: %b; fight lasted %d ticks, shield up for %d of them; "
-                            + "%d strikes, shield up on a strike tick: %b; %d hits blocked, health %.1f; walked %.1f blocks to the mob, "
-                            + "worst aim %.1f degrees off it; after the kill: shield down %b, in a fight %b",
-                    crouchedBefore, stoodThroughout, fightTicks, shieldTicks, strikes, shieldUpOnAStrike, blockedHits,
-                    body().getHealth(), walked, worstAim, shieldDownAfter, inFight);
-            return verdict(crouchedBefore && stoodThroughout && strikes >= 3 && shieldTicks > 0 && !shieldUpOnAStrike
-                    && walked >= 1.0 && worstAim <= 1.0 && shieldDownAfter && !inFight, detail);
+                            + "%d strikes, shield up on a strike tick: %b; every strike line starts \"%s\": %b, lines not so: %s;"
+                            + " %d hits blocked, health %.1f; zombie %.2f blocks off when it came; walked %.2f blocks to its first"
+                            + " strike, at least %.2f asked (that distance less the reach %.1f less %.1f): %b; walked at most %.1f"
+                            + " blocks to the mob, worst aim %.1f degrees off it; after the kill: shield down %b, in a fight %b",
+                    crouchedBefore, stoodThroughout, fightTicks, shieldTicks, strikes, shieldUpOnAStrike, STRIKE_LINE,
+                    strikeLinesRight, otherStrikeLines, blockedHits, body().getHealth(), startDistance, walkedToFirstStrike,
+                    walkAsked, STRIKE_REACH, WALK_SLACK, walkedToReach, walked, worstAim, shieldDownAfter, inFight);
+            return verdict(crouchedBefore && stoodThroughout && strikes >= 3 && strikeLinesRight && shieldTicks > 0
+                    && !shieldUpOnAStrike && walked >= 1.0 && walkedToReach && worstAim <= 1.0 && shieldDownAfter
+                    && !inFight, detail);
         }
 
         @Override
