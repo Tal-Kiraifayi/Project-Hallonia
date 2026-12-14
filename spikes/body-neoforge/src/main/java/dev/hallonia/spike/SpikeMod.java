@@ -1,5 +1,6 @@
 package dev.hallonia.spike;
 
+import com.mojang.logging.LogUtils;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -10,9 +11,15 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.EntityAttributeModificationEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import org.slf4j.Logger;
 
 /**
- * Throwaway spike: proves or disproves the companion body claims on a headless dedicated server.
+ * Throwaway spike: proves or disproves the companion body claims on a headless dedicated server. Started with
+ * {@code -Dhallonia.spike.mode=checks} it runs the headless checks and stops the server. Started with
+ * {@code -Dhallonia.spike.mode=demo} it is the play start, which registers nothing yet. With anything else, or nothing,
+ * it does nothing and logs one line saying so: the checks build their arenas in the overworld and stop the server, which
+ * must never happen to a world by a slip of the keyboard. The same switch, the same values and the same reason as the
+ * Paper spike's {@code SpikePlugin}. Which Gradle task sets which value is in the README.
  *
  * <p>The AI loop (Epic 0, S0.2.1) is on Paper only. Its notes for this side:
  *
@@ -59,9 +66,24 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 @Mod(value = SpikeMod.MOD_ID, dist = Dist.DEDICATED_SERVER)
 public final class SpikeMod {
     static final String MOD_ID = "hallonia_spike";
+    private static final Logger LOGGER = LogUtils.getLogger();
+    private static final String MODE_PROPERTY = "hallonia.spike.mode";
+    private static final String DEMO = "demo";
+    private static final String CHECKS = "checks";
     private static SpikeRun run;
 
+    /** Reads the mode once, as the mod loads, and registers what that mode needs and nothing else. */
     public SpikeMod(IEventBus modBus) {
+        String mode = System.getProperty(MODE_PROPERTY, "");
+        switch (mode) {
+            case DEMO -> LOGGER.info("SPIKE|demo|started: nothing is registered yet");
+            case CHECKS -> startChecks(modBus);
+            default -> LOGGER.error("SPIKE|not started: -D{} must be \"{}\" or \"{}\" and was \"{}\". Nothing in any"
+                    + " world was touched.", MODE_PROPERTY, DEMO, CHECKS, mode);
+        }
+    }
+
+    private static void startChecks(IEventBus modBus) {
         modBus.addListener(SpikeMod::giveMannequinAttributes);
         NeoForge.EVENT_BUS.addListener(SpikeMod::onServerTick);
         NeoForge.EVENT_BUS.addListener(SpikeMod::onEntityJoinLevel);

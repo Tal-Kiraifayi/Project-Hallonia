@@ -1,9 +1,13 @@
 // Throwaway spike: a server-side NeoForge mod that runs the companion body checks headless and stops the server.
 //
 //   gradlew build                the mod jar, with the shared core inside it, and the guard that looks for it there
-//   gradlew headlessChecks       every check in a development server, judged
+//   gradlew headlessChecks       every check in a development server, judged (the run "checks", mode checks)
 //   gradlew startFromBuiltJar -PjarStartPort=<port>
 //                                every check in a server that loads the mod from the built jar alone, judged
+//   gradlew runServer            the play start (the run "server", mode demo): runs no check and stays up
+//
+// The mod reads the system property hallonia.spike.mode once as it loads (SpikeMod), as the Paper spike does: demo
+// plays, checks runs the checks and stops the server, anything else or nothing does nothing.
 import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
 
@@ -28,14 +32,24 @@ val noModClasses: SourceSet = sourceSets.create("noModClasses")
 // sees the mod twice (once from the build, once from a jar left in a mods folder).
 val jarRunFolderName = "run-from-jar"
 val jarRunFolder = layout.projectDirectory.dir(jarRunFolderName)
+// The mod's one switch, read once as it loads (SpikeMod).
+val modeProperty = "hallonia.spike.mode"
 
 neoForge {
     version = providers.gradleProperty("neoforge.version").get()
 
     runs {
+        // The play start: never builds an arena and never stops the server.
         create("server") {
             server()
             programArgument("--nogui")
+            systemProperty(modeProperty, "demo")
+        }
+        // The checks, in the same run folder: build their arenas, write the results and stop the server.
+        create("checks") {
+            server()
+            programArgument("--nogui")
+            systemProperty(modeProperty, "checks")
         }
         // The same server with the mod read from its mods folder, as a built jar (the shared core story, criterion 6).
         // Still the development launcher, not an installed NeoForge server.
@@ -45,6 +59,7 @@ neoForge {
             sourceSet = noModClasses
             loadedMods = emptySet()
             gameDirectory = jarRunFolder
+            systemProperty(modeProperty, "checks")
         }
     }
     addModdingDependenciesTo(noModClasses)
@@ -112,7 +127,7 @@ tasks.check {
 val results = layout.projectDirectory.file("run/spike-results.tsv").asFile
 
 // Results left by an earlier run must not be taken for this one's if the server dies early.
-tasks.named("runServer") {
+tasks.named("runChecks") {
     doFirst {
         if (results.exists() && !results.delete()) {
             throw GradleException("Could not delete $results. An old result could be taken for this run's.")
@@ -123,7 +138,7 @@ tasks.named("runServer") {
 tasks.register<Exec>("headlessChecks") {
     group = "verification"
     description = "Runs every check in a real server and fails unless the results match expected-results.tsv."
-    dependsOn("runServer")
+    dependsOn("runChecks")
     commandLine("python", file("../check_results.py"), results, file("expected-results.tsv"))
 }
 
