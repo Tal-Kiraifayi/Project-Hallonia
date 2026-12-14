@@ -335,7 +335,12 @@ final class BlockTerrain implements Terrain {
         return Tag.DOORS.isTagged(block.getType()) && data instanceof Openable door && !door.isOpen();
     }
 
-    private boolean isLoaded(int x, int z) {
+    /**
+     * True if this column's chunk is loaded, so its blocks may be read; asking loads nothing (the class's
+     * way-terrain-chunk note). Every question here asks it before a block is read, and so does {@code TreeDrops} for the
+     * straight way to a drop.
+     */
+    boolean isLoaded(int x, int z) {
         return world.isChunkLoaded(x >> 4, z >> 4);
     }
 }
