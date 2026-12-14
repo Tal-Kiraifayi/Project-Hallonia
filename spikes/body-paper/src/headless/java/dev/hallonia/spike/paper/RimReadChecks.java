@@ -352,11 +352,12 @@ final class RimReadChecks {
      * load (33) through the arena's forced chunks, with the body in it, and chunk z 4 drops below full (34), where
      * {@code World#isChunkLoaded} is false.
      *
-     * <p>The scene is staged only if, at the let-go, a break is running: the hand is empty, as the breaking hand shows a
-     * break by hand (it holds its sword otherwise), and no log is broken yet; and if, from the let-go to the end of the
-     * watch, the body is valid after every companion tick with its chunk loaded, so at full load. If either is missing, the
-     * check fails as "cannot stage", the harness's only outcomes being a pass and a fail, and shows nothing about the
-     * breaking hand.
+     * <p>The scene is staged only if, at the let-go, a break is running: the errand says its hand is busy
+     * ({@code GatherWood.isHandBusy}) and it has broken nothing yet, so the hand holds a block and is not resting after
+     * one (a rest follows only a "broke" line); and if, from the tick after the let-go until chunk z 4 is held again, the
+     * body is valid after every companion tick with its chunk loaded, so at full load. If either is missing, the check
+     * fails as "cannot stage", the harness's only outcomes being a pass and a fail, and shows nothing about the breaking
+     * hand.
      *
      * <p>Asserted, over the 100 ticks after chunk z 4 is first seen not loaded (seen before the companion's tick): it is
      * not loaded after any of the companion's ticks; no log was broken ("broke oak_log") and the break was not refused
@@ -379,7 +380,7 @@ final class RimReadChecks {
         private int loadedAfterTicks;
         private int saidBefore;
         private int heldAgainAt = -1;
-        private Material handAtLetGo;
+        private GatherWood wood;
 
         @Override
         public String id() {
@@ -418,7 +419,8 @@ final class RimReadChecks {
         @Override
         Outcome observe(Arena arena, int tick, List<String> fresh) {
             if (tick == START_AT) {
-                companion.start(new GatherWood(1));
+                wood = new GatherWood(1);
+                companion.start(wood);
             }
             if (besideAt < 0 && body() != null && timesSaid("going to the oak tree") > 0
                     && FollowSteering.horizontalDistance(body().getLocation(), foot.getLocation().add(0.5, 0.0, 0.5))
@@ -427,12 +429,12 @@ final class RimReadChecks {
             }
             if (letGoAt < 0) {
                 if (besideAt >= 0 && tick == besideAt + LET_GO_AFTER) {
-                    handAtLetGo = body().getEquipment().getItemInMainHand().getType();
-                    int brokenBefore = timesSaid("broke oak_log");
-                    if (handAtLetGo != Material.AIR || brokenBefore > 0) {
+                    boolean handBusy = wood.isHandBusy();
+                    int brokenBefore = timesSaid("broke ");
+                    if (body() == null || !handBusy || brokenBefore > 0) {
                         return finish(Checks.fmt("cannot stage: no break running at the let-go, at tick %d (beside the"
-                                + " trunk at tick %d): the hand holds %s, logs broken %d", tick, besideAt, handAtLetGo,
-                                brokenBefore));
+                                + " trunk at tick %d): a body %b, the hand busy %b, blocks broken %d", tick, besideAt,
+                                body() != null, handBusy, brokenBefore));
                     }
                     ownersArea.letGo();
                     treesArea.letGo();
@@ -465,11 +467,11 @@ final class RimReadChecks {
             boolean broke = since.stream().anyMatch(line -> line.startsWith("broke oak_log"));
             boolean refused = since.stream().anyMatch(line -> line.startsWith("not allowed to cut"));
             int standing = GatherChecks.GatherCheck.logsStanding(foot, LOGS);
-            String detail = Checks.fmt("beside the trunk at tick %d, let go at tick %d with the hand holding %s and no"
-                            + " log broken, the body valid at full load throughout; chunk z 4 first seen not loaded at"
-                            + " tick %d; loaded after the companion's tick on %d of the %d ticks watched; broke a log: %b;"
+            String detail = Checks.fmt("beside the trunk at tick %d, let go at tick %d with the hand busy and nothing"
+                            + " broken, the body valid at full load from the tick after the let-go until chunk z 4 was held"
+                            + " again at tick %d; chunk z 4 first seen not loaded at tick %d; loaded after the companion's tick on %d of the %d ticks watched; broke a log: %b;"
                             + " refused: %b; held again, %d of %d logs standing; said since: %s; owner told: %s",
-                    besideAt, letGoAt, handAtLetGo, unloadedAt, loadedAfterTicks, WATCH_FOR, broke, refused, standing, LOGS, since,
+                    besideAt, letGoAt, heldAgainAt, unloadedAt, loadedAfterTicks, WATCH_FOR, broke, refused, standing, LOGS, since,
                     owner.told());
             boolean pass = loadedAfterTicks == 0 && !broke && !refused && standing == LOGS;
             return finish(pass ? null : detail, detail);

@@ -215,10 +215,10 @@ final class Sleep {
     }
 
     private static void setOccupied(Block head, boolean occupied) {
-        // The bed the guarded search found, marked as it is chosen and unmarked on waking, which may come while the body
-        // is still walking to it or as the companion is removed: a bed whose column is no longer loaded is left as it
-        // is, and not read.
-        if (LoadedColumn.isLoaded(head) && head.getBlockData() instanceof Bed bed) {
+        // The bed is marked in the tick the guarded search found it, in a column it saw loaded. Giving it back writes
+        // the bed, and so loads its chunk if that chunk was let go meanwhile (a bed within the search's reach of the
+        // owner's bed): on purpose, because a bed left marked would be refused to a player. Not staged.
+        if (head.getBlockData() instanceof Bed bed) {
             bed.setOccupied(occupied);
             head.setBlockData(bed, false);
         }

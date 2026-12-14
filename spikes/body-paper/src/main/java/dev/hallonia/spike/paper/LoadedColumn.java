@@ -7,14 +7,16 @@ import org.bukkit.block.Block;
  * that is not loaded loads that chunk on the server thread, and generates it if it was never made; asking this loads
  * nothing. The searches round a companion or its owner ask it before each block they read, and read a column that is not
  * loaded as nothing there: no crop, no log, no leaf, no workplace, no bed, no clear floor. A block found earlier and
- * looked at again on a later tick (by the walk to it, the breaking hand, the planting, the bed marked occupied) is gone
- * once its column is not loaded, by the path each already has for a block someone broke or changed. The way-finding asks
- * its own ({@link BlockTerrain}), by column numbers.
+ * looked at again on a later tick is taken, once its column is not loaded, as each class already takes a block someone
+ * broke or changed: the walk to it and the breaking hand as gone, the planting as a spot it cannot grow on. The bed given
+ * back on waking is written without asking, on purpose, and so loads its chunk if that was let go ({@link Sleep}). The
+ * way-finding asks its own ({@link BlockTerrain}), by column numbers.
  *
  * @platform.paper way-terrain-chunk: World#isChunkLoaded(chunkX, chunkZ) on a block's column (LoadedColumn) before the
- *     searches round a companion read the block, and before a block found earlier is read again; asking loads nothing.
- *     Tested headless for the searches and for the breaking hand's re-read (the six rim checks, RimReadChecks); the other
- *     guarded re-reads (the walk, the planting, the clear floor, the bed marked occupied) are not staged.
+ *     searches round a companion read the block, and before the walk, the breaking hand and the planting read a block
+ *     found earlier; asking loads nothing. Tested headless for the searches and for the breaking hand's re-read (the
+ *     six rim checks, RimReadChecks); the walk, the planting and the clear floor are not staged. The bed given back on
+ *     waking is written without asking (Sleep), on purpose; not staged.
  * @platform.neoforge way-terrain-chunk: LevelReader.hasChunk(chunkX, chunkZ) on a block's column before the same reads.
  *     Not built.
  */
