@@ -17,8 +17,6 @@ record MannequinMaker(String name, Appearance appearance) implements BodyMaker<M
      * @platform.paper body-made-at: World#spawn at the Location made from the standing place ({@link Locations}), its
      *     yaw and pitch with it, in CompanionBody#spawn. Tested headless (demo_fresh_faces_its_owner).
      * @platform.paper name-plate: customName and setCustomNameVisible in CompanionBody#spawn. Tested headless.
-     * @platform.neoforge body-made-at: The level's addFreshEntity, the entity moved to the place first. Not built.
-     * @platform.neoforge name-plate: setCustomName and setCustomNameVisible. Not built.
      */
     @Override
     public MannequinBody make(Standing at) {

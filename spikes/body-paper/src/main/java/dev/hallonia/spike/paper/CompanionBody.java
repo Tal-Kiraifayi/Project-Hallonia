@@ -20,7 +20,9 @@ final class CompanionBody {
      * @platform.paper attack-attribute: registerAttribute(ATTACK_DAMAGE) on each body as it spawns. Tested.
      * @platform.paper not-saved: setPersistent(false) keeps the body out of the world save. Tested for the flag;
      *     a restart with a body out has not been tried.
-     * @platform.neoforge not-saved: Not worked out yet.
+     * @platform.paper hidden-description: Mannequin#setDescription(null) as the body spawns; the game then sends the
+     *     description line empty, and getDescription() reads null. Tested headless (demo_join_commands_quit); seen in a
+     *     client (manual case APP-03).
      */
     static Mannequin spawn(String name, Location at, ResolvableProfile skin) {
         return at.getWorld().spawn(at, Mannequin.class, false, fresh -> {

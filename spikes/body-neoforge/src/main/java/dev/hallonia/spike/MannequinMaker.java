@@ -1,0 +1,80 @@
+package dev.hallonia.spike;
+
+import dev.hallonia.spike.core.BodyMaker;
+import dev.hallonia.spike.core.Position;
+import dev.hallonia.spike.core.Standing;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.ProblemReporter;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.decoration.Mannequin;
+import net.minecraft.world.level.storage.TagValueInput;
+
+/**
+ * Makes a companion's body on NeoForge, one mannequin with the companion's name and skin, for the core's presence rule
+ * ({@link BodyMaker}). It reads no block.
+ *
+ * @param server the server whose levels the bodies go in
+ * @param name the companion's name, on its name plate
+ * @param skin the built-in skin each body wears ({@link Skins#builtIn})
+ * @param held the server's held body ids, which each body's id joins before the body enters its level
+ */
+record MannequinMaker(MinecraftServer server, String name, String skin, HeldBodies held)
+        implements BodyMaker<MannequinBody> {
+    /**
+     * A new mannequin at the standing place, facing as it says, in this order: made; the saved form with the skin and
+     * the hidden description line loaded first, because a load resets the position, the rotation, the name and the tags
+     * (Entity#load); placed and turned, head and body too; tagged; named; its id held; added to the level. The id is
+     * the game's own random one, never set. A place in a level that is not loaded is refused with an
+     * {@link IllegalArgumentException}: the place came from the core's Ground, so that is a programming error.
+     *
+     * @platform.neoforge body-made-at: EntityTypes.MANNEQUIN.create(level, EntitySpawnReason.COMMAND), then snapTo at
+     *     the place with its yaw and pitch, setYHeadRot and setYBodyRot to the same yaw (snapTo sets yaw and pitch
+     *     only: trial T1), then ServerLevel#addFreshEntity. Tested headless (mannequin_made_where_and_as_asked).
+     * @platform.neoforge name-plate: setCustomName(Component.literal(name)) and setCustomNameVisible(true), after the
+     *     load. Tested headless (mannequin_made_where_and_as_asked).
+     * @platform.neoforge hidden-description: The saved form's "hide_description" key, true, loaded with the skin: the
+     *     setter is private in 26.3 and there is no public read. Read back by the saved form and by the synced values a
+     *     client is sent on pairing (an empty optional text beside the name). Tested headless
+     *     (mannequin_made_where_and_as_asked); what a client draws is a played case.
+     */
+    @Override
+    public MannequinBody make(Standing at) {
+        Position place = at.at();
+        ServerLevel level = Levels.named(server, place.world()).orElseThrow(() ->
+                new IllegalArgumentException("No level named " + place.world() + " is loaded to make a body in"));
+        Mannequin mannequin = EntityTypes.MANNEQUIN.create(level, EntitySpawnReason.COMMAND);
+        if (mannequin == null) {
+            throw new IllegalStateException("The game made no mannequin in " + place.world());
+        }
+        load(mannequin, level);
+        float yaw = at.facing().yaw();
+        mannequin.snapTo(place.x(), place.y(), place.z(), yaw, at.facing().pitch());
+        mannequin.setYHeadRot(yaw);
+        mannequin.setYBodyRot(yaw);
+        Companions.mark(mannequin);
+        mannequin.setCustomName(Component.literal(name));
+        mannequin.setCustomNameVisible(true);
+        held.add(mannequin.getUUID());
+        if (!level.addFreshEntity(mannequin)) {
+            held.drop(mannequin.getUUID());
+            throw new IllegalStateException("The level refused the body made at " + place);
+        }
+        return new MannequinBody(mannequin, held);
+    }
+
+    /** Loads the saved form with exactly two keys: the skin's profile, and the description line hidden. */
+    private void load(Mannequin mannequin, ServerLevel level) {
+        CompoundTag form = new CompoundTag();
+        form.put("profile", Skins.builtIn(skin));
+        form.putBoolean("hide_description", true);
+        ProblemReporter.Collector problems = new ProblemReporter.Collector();
+        mannequin.load(TagValueInput.create(problems, level.registryAccess(), form));
+        if (!problems.isEmpty()) {
+            throw new IllegalStateException("The body's saved form did not load: " + problems.getReport());
+        }
+    }
+}

@@ -15,8 +15,6 @@ import org.bukkit.entity.Player;
  * @platform.paper owner: Player#getLocation, isSleeping, isSneaking, isDead and sendMessage, and a mob's
  *     getTarget compared with the player. Following and the death message seen in a client; sleeping and
  *     sneaking untested with a real player.
- * @platform.neoforge owner: The server player's position, isSleeping, isShiftKeyDown, isDeadOrDying and
- *     sendSystemMessage, and a mob's getTarget. Untested.
  */
 record PlayerOwner(Player player) implements Owner {
     @Override

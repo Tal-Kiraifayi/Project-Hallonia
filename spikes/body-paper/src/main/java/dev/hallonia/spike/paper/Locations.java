@@ -13,7 +13,6 @@ import org.bukkit.Location;
  * @platform.paper join-world: World#getName, unique among a server's loaded worlds, names a world in a position;
  *     Bukkit#getWorld(String) finds it again, null if no world of that name is loaded. Tested headless in one world;
  *     a position in another world only by the core's unit tests.
- * @platform.neoforge join-world: Level.dimension().identifier(), the dimension's key, as text. Not built.
  */
 final class Locations {
     private Locations() {
