@@ -38,6 +38,7 @@ jobs:
           python3 spikes/body-paper/test-world/test_town_datapack.py
           python3 spikes/body-paper/test_copy_scripts.py
           python3 spikes/body-paper/test_demo_start_check.py
+          python3 spikes/body-paper/test_check_server.py
           python3 .claude/hooks/test_secret_file_guard.py
           python3 scripts/test_read_server_property.py
           python3 ai/evaluation/test_standin_endpoint.py
@@ -48,17 +49,22 @@ jobs:
           python3 spikes/test_transport_imports.py
           python3 spikes/test_companion_name_reads.py
           python3 spikes/test_verified_versions.py
+          python3 spikes/test_build_versions.py
           python3 spikes/test_paper_internals.py
           python3 spikes/test_decision_log_measures.py
+          python3 spikes/test_loop_tokens.py
 
       - name: Verified versions, the build files and the README match verified-versions.json
         run: python3 spikes/verified_versions.py .
+
+      - name: Build versions, one Gradle in both wrappers and one Java in the three builds and this workflow
+        run: python3 spikes/build_versions.py .
 
       - name: AI loop transport, no Paper, Bukkit or Adventure name in the listener and JSON code
         run: python3 spikes/transport_imports.py spikes/body-paper/src/main/java/dev/hallonia/spike/paper/transport
 
       - name: Paper internals used, by the loop contract's definition (section 10); fails above 0
-        run: python3 spikes/paper_internals.py spikes/body-paper/src/main/java spikes/body-paper/core/src/main/java
+        run: python3 spikes/paper_internals.py spikes/body-paper/src/main/java core/src/main/java
 
       - name: Companion's name, read only from the companion; defined once, in the demo that makes companions
         run: python3 spikes/companion_name_reads.py spikes/body-paper/src/main/java/dev/hallonia/spike/paper
@@ -67,7 +73,7 @@ jobs:
         run: cmp CLAUDE.md AGENTS.md || { echo "CLAUDE.md and AGENTS.md differ; change both in the same commit."; exit 1; }
 
       - name: Platform notes, every tag well formed and every topic on both platforms
-        run: python3 spikes/platform_notes.py spikes/body-paper/src spikes/body-paper/core/src spikes/body-neoforge/src > /dev/null
+        run: python3 spikes/platform_notes.py spikes/body-paper/src core/src spikes/body-neoforge/src > /dev/null
 
   # A separate job, so a NeoForge failure shows as its own check. It builds the mod only:
   # its checks need a server (decision 3). The first run downloads and sets up Minecraft.
@@ -82,6 +88,7 @@ jobs:
           java-version: '25'
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
+      # "build" also opens the mod jar and fails unless the shared core is embedded in it (coreInModJar).
       - name: NeoForge spike, compile the mod and build its jar
         working-directory: spikes/body-neoforge
         run: ./gradlew build

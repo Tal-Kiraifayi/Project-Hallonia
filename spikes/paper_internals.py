@@ -1,11 +1,11 @@
 """Counts "Paper internals used" (target 0) by the loop contract's definition (section 10; Epic 0 design, S0.2.5,
 criterion 5), and fails above 0.
 
-Usage: python spikes/paper_internals.py spikes/body-paper/src/main/java spikes/body-paper/core/src/main/java
+Usage: python spikes/paper_internals.py spikes/body-paper/src/main/java core/src/main/java
 
 The contract: "The number of places in the loop's code that use a class outside the public Paper API, or reflection.
 Counted by a script over the production source sets spikes/body-paper/src/main/java and
-spikes/body-paper/core/src/main/java: imports of net.minecraft, org.bukkit.craftbukkit or com.mojang, and any use of
+core/src/main/java: imports of net.minecraft, org.bukkit.craftbukkit or com.mojang, and any use of
 java.lang.reflect." The headless check sources (src/headless) are not counted, as the contract says.
 
 What is a place, read here:

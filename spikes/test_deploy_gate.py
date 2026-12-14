@@ -288,7 +288,7 @@ class DocumentsTest(RuleCase):
                      ".github/workflows/checks.yml", ".claude/settings.json", "spikes/body-paper/expected-results.tsv",
                      "spikes/body-paper/src/main/java/A.java", "notes.MD", "readme.md.bak", "src/docs/a.java",
                      "spikes/verified-versions.json", "ai/prompt.md", "ai/evaluation/notes.md", "src/a.md",
-                     "spikes/body-paper/src/main/resources/lines.md", "spikes/body-paper/core/src/a.md"):
+                     "spikes/body-paper/src/main/resources/lines.md", "core/src/a.md"):
             with self.subTest(name=name):
                 answer = self.answer_for(["docs/a.md", name])
                 self.assertEqual((answer.deploy, answer.line), (False, ROW_6.format(c=C)))
