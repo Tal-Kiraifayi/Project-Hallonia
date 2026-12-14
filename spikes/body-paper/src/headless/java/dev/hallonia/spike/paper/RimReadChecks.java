@@ -27,8 +27,14 @@ import org.bukkit.inventory.ItemStack;
  * reaches not loaded. Then the search is asked once, and asserted: its answer, written in the check, and that no chunk
  * z 4 it reaches is loaded afterwards. The blocks are taken away without physics, so the clearing loads nothing.
  *
- * <p>One more, {@link BreakAcrossTheRim}, is no search: a block in hand looked at again on a later tick, after its chunk
- * was let go.
+ * <p>A tree is taken only if it is seen whole: every column within 3 blocks sideways of each of its logs loaded (1 for a
+ * neighbouring log, a face or an item frame, and 2 for the leaves that decide whether a neighbouring log belongs). So
+ * what the tree checks should find stands 4 or more columns back from z 64, and three checks stand trees nearer:
+ * {@link TorchBeyondTheRim}, {@link LeanIntoTheRim} and {@link MarginOfThree}.
+ *
+ * <p>Two more are no search, a block looked at again on a later tick after its chunk was let go:
+ * {@link BreakAcrossTheRim} (the breaking hand, and the replanting after it) and {@link WalkAcrossTheRim} (the walk to
+ * a crafting table).
  */
 final class RimReadChecks {
     /** The last row of chunk z 3, the edge of full load: z 64 is chunk z 4, below full. */
@@ -46,7 +52,8 @@ final class RimReadChecks {
 
     static List<Check> all() {
         return List.of(new CropSearch(), new TreeSearch(), new FixtureSearch(), new WorkplaceSearch(), new BedSearch(),
-                new BreakAcrossTheRim());
+                new BreakAcrossTheRim(), new TorchBeyondTheRim(), new LeanIntoTheRim(), new MarginOfThree(),
+                new WalkAcrossTheRim());
     }
 
     /** One search at the rim: what is built for it, the search asked, and its answer in words. */
@@ -136,15 +143,41 @@ final class RimReadChecks {
 
         /** An oak of four logs on dirt, its foot on the rim row, one grown leaf on top; returns its logs, lowest first. */
         List<Block> oakOnTheRim() {
-            put(0, 0, 0, Material.DIRT);
+            return oakAt(0, 0);
+        }
+
+        /** An oak of four logs on dirt at this offset, one grown leaf on top; returns its logs, lowest first. */
+        List<Block> oakAt(int dx, int dz) {
+            put(dx, 0, dz, Material.DIRT);
             List<Block> logs = new ArrayList<>();
             for (int dy = 1; dy <= 4; dy++) {
-                logs.add(put(0, dy, 0, Material.OAK_LOG));
+                logs.add(put(dx, dy, dz, Material.OAK_LOG));
             }
-            Block leaf = at(0, 5, 0);
+            grownLeaf(dx, 5, dz);
+            return logs;
+        }
+
+        /** A leaf block the game grew, conjured here. */
+        void grownLeaf(int dx, int dy, int dz) {
+            Block leaf = at(dx, dy, dz);
             GatherChecks.GatherCheck.placeLeaf(leaf, false);
             built.add(leaf);
-            return logs;
+        }
+
+        /** A wall torch at this offset, on the face of the block behind it, facing this way. */
+        void wallTorch(int dx, int dy, int dz, BlockFace facing) {
+            Block torch = at(dx, dy, dz);
+            Directional data = (Directional) Material.WALL_TORCH.createBlockData();
+            data.setFacing(facing);
+            torch.setBlockData(data, false);
+            built.add(torch);
+        }
+
+        /** The tree search round the owner, as the wood errand asks it: the foot of the tree it takes, or "none". */
+        String nearestTreeFoot(Set<Block> skip) {
+            Location at = owner.location();
+            Tree found = Tree.nearest(at, at, WorkArea.SEARCH_RANGE, skip);
+            return found == null ? "none" : place(found.foot());
         }
     }
 
@@ -189,8 +222,8 @@ final class RimReadChecks {
     }
 
     /**
-     * The tree search round the owner ({@code Tree.nearest}, as the wood errand asks it, 16 blocks) with an oak whose foot
-     * is on the rim row, so its logs' neighbours and crown lie partly in chunk z 4; then what the errand asks of the tree
+     * The tree search round the owner ({@code Tree.nearest}, as the wood errand asks it, 16 blocks), which reaches into
+     * chunk z 4, with an oak 5 columns back from z 64, so that it is seen whole; then what the errand asks of the tree
      * it found (trunk height, a leaf in reach). Also a tree held from before whose chunk, z 4, is not loaded: what the
      * errand asks of it each tick (foot standing, logs standing, lowest log in reach, trunk height, a leaf in reach).
      */
@@ -202,19 +235,19 @@ final class RimReadChecks {
 
         @Override
         public String claim() {
-            return "The tree search round an owner at the rim of the loaded land finds the oak on the rim as it is and reads"
-                    + " no chunk that is not loaded; a tree held in such a chunk reads as gone; asking loads no chunk";
+            return "The tree search round an owner at the rim of the loaded land finds the oak near the rim as it is and"
+                    + " reads no chunk that is not loaded; a tree held in such a chunk reads as gone; asking loads no chunk";
         }
 
         @Override
         void build() {
-            oakOnTheRim();
+            oakAt(0, -4);
         }
 
         @Override
         String ask() {
             Location at = owner.location();
-            Location eye = new Location(world, x + 0.5, GROUND_Y + 2.62, RIM_Z - 0.5);
+            Location eye = new Location(world, x + 0.5, GROUND_Y + 2.62, RIM_Z - 4.5);
             Tree found = Tree.nearest(at, at, WorkArea.SEARCH_RANGE, Set.of());
             String first = found == null ? "no tree" : Checks.fmt("a tree with its foot at %s, %d logs, trunk %d high,"
                     + " a leaf in reach at %s", place(found.foot()), found.logs().size(), found.trunkHeight(),
@@ -229,19 +262,22 @@ final class RimReadChecks {
 
         @Override
         String expected() {
-            return "a tree with its foot at (0, 1, 0), 4 logs, trunk 4 high, a leaf in reach at (0, 5, 0); held in chunk"
+            return "a tree with its foot at (0, 1, -4), 4 logs, trunk 4 high, a leaf in reach at (0, 5, -4); held in chunk"
                     + " z 4: foot standing false, 0 logs standing, lowest log in reach none, trunk 0 high, a leaf in reach"
                     + " at none";
         }
     }
 
     /**
-     * What a player put on a tree ({@code PlayerFixtures.firstOn}, as the wood errand asks it of the tree it chose): the
-     * oak on the rim row, with a wall torch on the north face of its second log; the faces of its logs to the south lie in
-     * chunk z 4. The tree is made directly from its blocks, so the tree search's own reads are not asked here.
+     * What a player put on a tree ({@code PlayerFixtures.firstOn}, as the wood errand asks it of the tree it chose): an
+     * oak 5 columns back from z 64, seen whole, with a wall torch on the north face of its second log. Then the same of a
+     * tree no search would take, an oak on the rim row 4 blocks east with a wall torch on the south face of its second
+     * log, in chunk z 4: the face is not read, and it reads as nothing there. Both trees are made directly from their
+     * blocks, so the tree search's own reads are not asked here.
      */
     private static final class FixtureSearch extends RimRead {
         private List<Block> logs = List.of();
+        private List<Block> rimLogs = List.of();
 
         @Override
         public String id() {
@@ -250,29 +286,29 @@ final class RimReadChecks {
 
         @Override
         public String claim() {
-            return "The look for what a player put on a tree on the rim of the loaded land finds the torch on its side and"
-                    + " reads no chunk that is not loaded; asking loads no chunk";
+            return "The look for what a player put on a tree near the rim of the loaded land finds the torch on it, reads no"
+                    + " chunk that is not loaded, and loads none";
         }
 
         @Override
         void build() {
-            logs = oakOnTheRim();
-            Block torch = at(0, 2, -1);
-            Directional facingNorth = (Directional) Material.WALL_TORCH.createBlockData();
-            facingNorth.setFacing(BlockFace.NORTH);
-            torch.setBlockData(facingNorth, false);
-            built.add(torch);
+            logs = oakAt(0, -4);
+            wallTorch(0, 2, -5, BlockFace.NORTH);
+            rimLogs = oakAt(4, 0);
+            wallTorch(4, 2, 1, BlockFace.SOUTH);
         }
 
         @Override
         String ask() {
             String word = PlayerFixtures.firstOn(new Tree(logs.getFirst(), Material.OAK_LOG, logs));
-            return "the first thing on it: " + (word == null ? "none" : word);
+            String rimWord = PlayerFixtures.firstOn(new Tree(rimLogs.getFirst(), Material.OAK_LOG, rimLogs));
+            return "the first thing on it: " + (word == null ? "none" : word)
+                    + "; on the rim tree, its torch in chunk z 4: " + (rimWord == null ? "none" : rimWord);
         }
 
         @Override
         String expected() {
-            return "the first thing on it: torch";
+            return "the first thing on it: torch; on the rim tree, its torch in chunk z 4: none";
         }
     }
 
@@ -344,6 +380,122 @@ final class RimReadChecks {
     }
 
     /**
+     * A tree on the rim with a player's torch on a face that lies in chunk z 4 (the review's first shape): the oak's foot on
+     * the rim row, z 63, and a wall torch on the south face of its second log, at z 64. Before the seen-whole rule the
+     * search took it, since the face was not read and so read as nothing there, and the companion would have felled it.
+     * Asserted: the tree search round the owner passes over it, and asking loads nothing.
+     */
+    private static final class TorchBeyondTheRim extends RimRead {
+        @Override
+        public String id() {
+            return "gather_tree_search_passes_over_a_rim_tree_with_a_torch_beyond_it";
+        }
+
+        @Override
+        public String claim() {
+            return "The tree search passes over a tree on the rim of the loaded land whose torch is on a face in a chunk not"
+                    + " loaded, and loads nothing";
+        }
+
+        @Override
+        void build() {
+            oakOnTheRim();
+            wallTorch(0, 2, 1, BlockFace.SOUTH);
+        }
+
+        @Override
+        String ask() {
+            return "the tree it takes: " + nearestTreeFoot(Set.of());
+        }
+
+        @Override
+        String expected() {
+            return "the tree it takes: none";
+        }
+    }
+
+    /**
+     * A trunk that leans across the rim (the review's second shape, as small as it stages): an oak foot and the log on it
+     * in z 63, and two more logs leaning on into z 64, chunk z 4, with grown leaves on both sides. Before the rule the
+     * search took the two logs on the loaded side as a whole small tree, against "whole or not at all". Asserted: the
+     * tree search passes over it, and asking loads nothing.
+     */
+    private static final class LeanIntoTheRim extends RimRead {
+        @Override
+        public String id() {
+            return "gather_tree_search_passes_over_a_trunk_leaning_into_an_unloaded_chunk";
+        }
+
+        @Override
+        public String claim() {
+            return "The tree search passes over a trunk that leans from the loaded land into a chunk not loaded, rather than"
+                    + " take its loaded part for a small tree, and loads nothing";
+        }
+
+        @Override
+        void build() {
+            put(0, 0, 0, Material.DIRT);
+            put(0, 1, 0, Material.OAK_LOG);
+            put(0, 2, 0, Material.OAK_LOG);
+            put(0, 3, 1, Material.OAK_LOG);
+            put(0, 4, 1, Material.OAK_LOG);
+            grownLeaf(0, 4, -1);
+            grownLeaf(0, 5, 1);
+        }
+
+        @Override
+        String ask() {
+            Location at = owner.location();
+            Tree found = Tree.nearest(at, at, WorkArea.SEARCH_RANGE, Set.of());
+            return found == null ? "no tree" : Checks.fmt("a tree with its foot at %s, %d logs", place(found.foot()),
+                    found.logs().size());
+        }
+
+        @Override
+        String expected() {
+            return "no tree";
+        }
+    }
+
+    /**
+     * The margin's edge: two oaks, one 4 columns back from z 64 (its foot at z 60, 4 west of the owner) and one 3 back
+     * (z 61, 2 east). Every column within 3 of the first is loaded, and one column within 3 of the second, z 64, is not.
+     * Asserted: the search takes the first, though the second is nearer the owner; with the first passed over, it takes
+     * none; asking loads nothing.
+     */
+    private static final class MarginOfThree extends RimRead {
+        private List<Block> fourBack = List.of();
+
+        @Override
+        public String id() {
+            return "gather_tree_search_takes_a_tree_seen_whole_and_passes_over_one_three_from_the_rim";
+        }
+
+        @Override
+        public String claim() {
+            return "The tree search takes an oak 4 columns from a chunk not loaded and passes over one 3 columns from it,"
+                    + " though nearer, and loads nothing";
+        }
+
+        @Override
+        void build() {
+            fourBack = oakAt(-4, -3);
+            oakAt(2, -2);
+        }
+
+        @Override
+        String ask() {
+            return "the tree it takes: " + nearestTreeFoot(Set.of()) + "; with that one passed over: "
+                    + nearestTreeFoot(Set.of(fourBack.getFirst()));
+        }
+
+        @Override
+        String expected() {
+            return "the tree it takes: (-4, 1, -3); with that one passed over: none";
+        }
+    }
+
+    /**
      * A log being broken in a chunk that is let go mid-break ({@code BlockBreaker.tick}, which looks at the block in hand
      * again each tick). The companion is sent for 1 log with no axe, so a log takes 61 ticks. The scene: an oak of four
      * logs whose foot is in chunk z 4, at z 64, and the companion and its stand-in owner in chunk z 3, beside it. Both
@@ -361,8 +513,9 @@ final class RimReadChecks {
      *
      * <p>Asserted, over the 100 ticks after chunk z 4 is first seen not loaded (seen before the companion's tick): it is
      * not loaded after any of the companion's ticks; no log was broken ("broke oak_log") and the break was not refused
-     * ("not allowed to cut"), so the hand let go of a block that is gone; and, chunk z 4 held again and full, all 4 logs
-     * still stand. Printed only: the lines it said and its owner was told in that time.
+     * ("not allowed to cut"), so the hand let go of a block that is gone; the replanting after it was refused, "could not
+     * replant where the trunk stood" ({@code Planting.plant}, whose spot is the foot in chunk z 4); and, chunk z 4 held
+     * again and full, all 4 logs still stand. Printed only: the lines it said and its owner was told in that time.
      */
     private static final class BreakAcrossTheRim extends ScriptedCompanionCheck {
         private static final int TREE_DZ = 56;
@@ -466,14 +619,16 @@ final class RimReadChecks {
             List<String> since = said.subList(saidBefore, said.size());
             boolean broke = since.stream().anyMatch(line -> line.startsWith("broke oak_log"));
             boolean refused = since.stream().anyMatch(line -> line.startsWith("not allowed to cut"));
+            boolean replantRefused = since.contains("could not replant where the trunk stood");
             int standing = GatherChecks.GatherCheck.logsStanding(foot, LOGS);
             String detail = Checks.fmt("beside the trunk at tick %d, let go at tick %d with the hand busy and nothing"
                             + " broken, the body valid at full load from the tick after the let-go until chunk z 4 was held"
                             + " again at tick %d; chunk z 4 first seen not loaded at tick %d; loaded after the companion's tick on %d of the %d ticks watched; broke a log: %b;"
-                            + " refused: %b; held again, %d of %d logs standing; said since: %s; owner told: %s",
-                    besideAt, letGoAt, heldAgainAt, unloadedAt, loadedAfterTicks, WATCH_FOR, broke, refused, standing, LOGS, since,
-                    owner.told());
-            boolean pass = loadedAfterTicks == 0 && !broke && !refused && standing == LOGS;
+                            + " refused: %b; the replanting refused: %b; held again, %d of %d logs standing; said since: %s;"
+                            + " owner told: %s",
+                    besideAt, letGoAt, heldAgainAt, unloadedAt, loadedAfterTicks, WATCH_FOR, broke, refused, replantRefused,
+                    standing, LOGS, since, owner.told());
+            boolean pass = loadedAfterTicks == 0 && !broke && !refused && replantRefused && standing == LOGS;
             return finish(pass ? null : detail, detail);
         }
 
@@ -504,6 +659,146 @@ final class RimReadChecks {
             }
             foot.getRelative(1, LOGS, 0).setType(Material.AIR, false);
             treesArea.clear();
+            ownersArea.clear();
+            return failure == null ? Outcome.pass(detail) : Outcome.fail(detail);
+        }
+    }
+
+    /**
+     * A walk to a crafting table whose chunk is let go during the walk ({@code Approach.tick}, which looks at the table
+     * again each tick). The companion is asked for a wooden pickaxe, with the planks and sticks for it, and a crafting
+     * table stands in chunk z 4, at z 64, within the workplace search's 8 blocks of where it stands in chunk z 3. Both
+     * chunks are held by tickets of the check's own ({@link HeldArea}), conjured by command with their floors. On the
+     * tick it says it is going to the table, both tickets are let go: chunk z 3 stays at full load through the arena's
+     * forced chunks, and chunk z 4 drops below full.
+     *
+     * <p>Staged only if the walk is under way at the let-go (it said "going to a crafting table" and has neither crafted
+     * nor refused), and, from the tick after the let-go to the end of the watch, the body is valid with its chunk at full
+     * load; otherwise it fails as "cannot stage". Asserted, over the 100 ticks after chunk z 4 is first seen not loaded
+     * (seen before the companion's tick): it is not loaded after any of the companion's ticks; the errand ended with the
+     * existing line "cannot craft wooden_pickaxe: the crafting table is gone"; nothing was crafted. Printed only: the
+     * lines it said and its owner was told.
+     */
+    private static final class WalkAcrossTheRim extends ScriptedCompanionCheck {
+        private static final int TABLE_DZ = 56;
+        private static final int START_AT = 5;
+        private static final int WATCH_FOR = 100;
+        private static final String GONE_LINE = "cannot craft wooden_pickaxe: the crafting table is gone";
+        private HeldArea ownersArea;
+        private HeldArea tablesArea;
+        private Block table;
+        private World world;
+        private int letGoAt = -1;
+        private int unloadedAt = -1;
+        private int loadedAfterTicks;
+        private int saidBefore;
+
+        @Override
+        public String id() {
+            return "craft_walk_to_a_table_let_go_mid_walk_loads_nothing";
+        }
+
+        @Override
+        public String claim() {
+            return "Walking to a crafting table whose chunk is let go on the way, the companion finds the table gone, says"
+                    + " so as it would of a table someone broke, and loads no chunk";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 300 + UNLOAD_WITHIN + WATCH_FOR;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            world = arena.world;
+            ownersArea = HeldArea.at(arena, TABLE_DZ - 6);
+            tablesArea = HeldArea.at(arena, TABLE_DZ);
+            arena.block(0, 1, TABLE_DZ, Material.CRAFTING_TABLE);
+            table = arena.world.getBlockAt((int) Math.floor(arena.x(0)), Arena.FLOOR_Y + 1,
+                    (int) Math.floor(arena.z(TABLE_DZ)));
+            startCompanion(arena, -3, TABLE_DZ - 7);
+            PackStore store = PackStore.of(companion.pack());
+            store.add(Material.OAK_PLANKS, 3);
+            store.add(Material.STICK, 2);
+        }
+
+        @Override
+        void beforeCompanionTick(int tick) {
+            if (letGoAt >= 0 && unloadedAt < 0 && !tablesChunkLoaded()) {
+                unloadedAt = tick;
+                saidBefore = said.size();
+            }
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == START_AT) {
+                companion.start(new CraftErrand("wooden_pickaxe", 1, RecipeBook.ofServer()));
+            }
+            if (letGoAt < 0) {
+                if (fresh.stream().anyMatch(line -> line.startsWith("going to a crafting table"))) {
+                    boolean answered = timesSaid("crafted") > 0 || timesSaid("cannot craft") > 0;
+                    if (body() == null || answered) {
+                        return finish(Checks.fmt("cannot stage: no walk under way at the let-go, at tick %d: a body %b,"
+                                + " answered %b", tick, body() != null, answered));
+                    }
+                    ownersArea.letGo();
+                    tablesArea.letGo();
+                    letGoAt = tick;
+                    return null;
+                }
+                return tick > START_AT + 40 ? finish("cannot stage: it never said it was going to a crafting table; log: "
+                        + log()) : null;
+            }
+            if (!bodyAtFullLoad()) {
+                return finish(Checks.fmt("cannot stage: at tick %d, after the let-go at tick %d, the body was not valid"
+                        + " with its chunk at full load", tick, letGoAt));
+            }
+            if (unloadedAt < 0) {
+                return tick > letGoAt + UNLOAD_WITHIN ? finish("cannot stage: chunk z 4 was never seen not loaded") : null;
+            }
+            if (tablesChunkLoaded()) {
+                loadedAfterTicks++;
+            }
+            if (tick < unloadedAt + WATCH_FOR) {
+                return null;
+            }
+            List<String> since = said.subList(saidBefore, said.size());
+            boolean gone = since.contains(GONE_LINE);
+            boolean crafted = since.stream().anyMatch(line -> line.startsWith("crafted"));
+            String detail = Checks.fmt("let go at tick %d, as it set off; chunk z 4 first seen not loaded at tick %d; loaded"
+                            + " after the companion's tick on %d of the %d ticks watched; the table gone: %b; crafted: %b;"
+                            + " said since: %s; owner told: %s",
+                    letGoAt, unloadedAt, loadedAfterTicks, WATCH_FOR, gone, crafted, since, owner.told());
+            boolean pass = loadedAfterTicks == 0 && gone && !crafted;
+            return finish(pass ? null : detail, detail);
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return finish("timed out; log: " + log());
+        }
+
+        /** True if the body is valid and its chunk loaded, which {@code World#isChunkLoaded} says only at full load. */
+        private boolean bodyAtFullLoad() {
+            Location at = body() == null ? null : body().getLocation();
+            return at != null && body().isValid() && world.isChunkLoaded(at.getBlockX() >> 4, at.getBlockZ() >> 4);
+        }
+
+        private boolean tablesChunkLoaded() {
+            return world.isChunkLoaded(table.getX() >> 4, table.getZ() >> 4);
+        }
+
+        private Outcome finish(String failure) {
+            return finish(failure, failure);
+        }
+
+        /** Clears the table and both floors, with the table's chunk held, and gives the verdict: a pass if no failure. */
+        private Outcome finish(String failure, String detail) {
+            tablesArea.hold();
+            table.setType(Material.AIR, false);
+            tablesArea.clear();
             ownersArea.clear();
             return failure == null ? Outcome.pass(detail) : Outcome.fail(detail);
         }
