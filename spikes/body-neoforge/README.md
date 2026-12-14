@@ -57,7 +57,7 @@ A check has the same id in both spikes where it proves the same claim by the sam
 | `vanilla_brain_on_mannequin` | none | Needs game classes |
 | `swing_and_sleep_pose` | `swing_pose_and_screens` | Partly: the Paper check also opens the pack and trade screens |
 | `way_terrain_thin_shapes`, `way_terrain_under_a_low_floor` and the seven rule checks of `WayTerrainRuleChecks` (see [The way-finding's terrain](#the-way-findings-terrain)) | The same ids | Yes: 9 ids, the same scenes and the same expected values written in each check |
-| `terrain_refuses_an_unloaded_chunk` | The same id | Yes, but for one step: Paper's check asks two steps across a corner beside a chunk not loaded, this one asks the first. The second asks room from where a body stands (`hasRoomFrom`), which only steering asks and this spike's terrain does not have |
+| `terrain_refuses_an_unloaded_chunk` | The same id | Yes, but for one step: Paper's check asks two steps across a corner beside a chunk not loaded, this one asks the first. The second asks room from where a body stands (`hasRoomFrom`), which only steering asks and this spike's terrain does not have. Nor does "loaded" mean quite the same: here a chunk counts as loaded from the moment it is ticketed for full load, while it may still be loading, and on Paper only once it is full; no check stages that in-between chunk ([#241](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/241)) |
 
 The V2 behaviours (hunger, crafting and smelting, gathering) and the demo companion are on Paper only: 78 further checks there have no counterpart here yet, and nor has the Paper spike's `phantom_hunt_goal`, which needs a scene open to the sky that this spike does not have.
 

@@ -28,7 +28,10 @@ import net.minecraft.world.phys.AABB;
  *     way_terrain_closed_door_is_a_wall, way_terrain_closed_gate_stops, way_terrain_in_the_way_of_a_fall,
  *     way_terrain_no_floor_under_the_worlds_bottom, core_way_finder_finds_a_route).
  * @platform.neoforge way-terrain-chunk: Level.hasChunk(x >> 4, z >> 4) before a block is read (isLoaded), which loads
- *     nothing: ServerChunkCache.hasChunk looks the chunk's holder up and asks its ticket level (26.3 source). A block
+ *     nothing: ServerChunkCache.hasChunk looks the chunk's holder up and asks its ticket level (26.3 source). So it says
+ *     yes as soon as the chunk holds a ticket for full load, while that chunk may still be loading, and a block read
+ *     then waits on the server thread for the load already under way, though it starts none; Paper's
+ *     World#isChunkLoaded says yes only once the full chunk is there. Not mended here: issue #241. A block
  *     outside the build height is read as void air before any chunk is asked (Level.getBlockState, isInValidBounds), so
  *     it loads nothing either. A cell in a chunk that is not loaded is neither stood in nor passed, and a sweep across
  *     an edge or a corner asks it of every column it covers, the two beside a corner step too. Tested headless
@@ -304,8 +307,9 @@ final class LevelTerrain implements Terrain {
     }
 
     /**
-     * True if this column's chunk is loaded, so its blocks may be read; asking loads nothing (the class's
-     * way-terrain-chunk note). Every question here asks it before a block is read.
+     * True if this column's chunk is loaded, so its blocks may be read; asking loads nothing. A chunk ticketed for full
+     * load and still loading counts as loaded here (the class's way-terrain-chunk note, issue #241).
+     * Every question here asks it before a block is read.
      */
     private boolean isLoaded(int x, int z) {
         return level.hasChunk(x >> 4, z >> 4);
