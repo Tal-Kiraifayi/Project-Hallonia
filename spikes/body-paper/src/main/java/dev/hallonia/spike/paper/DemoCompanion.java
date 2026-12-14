@@ -1,9 +1,14 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.Arrival;
+import dev.hallonia.spike.core.BodyPresence;
 import dev.hallonia.spike.core.CompanionEvents;
+import dev.hallonia.spike.core.Ground;
 import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.JoinRule;
+import dev.hallonia.spike.core.Posture;
 import dev.hallonia.spike.core.Presence;
+import dev.hallonia.spike.core.Standing;
 import dev.hallonia.spike.core.Triage;
 import dev.hallonia.spike.core.loop.Effect;
 import dev.hallonia.spike.core.loop.Escalation;
@@ -15,7 +20,6 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
-import org.bukkit.Location;
 import org.bukkit.Tag;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Mannequin;
@@ -35,6 +39,8 @@ import org.bukkit.potion.PotionEffectType;
  * are answered with the wait.
  */
 final class DemoCompanion implements CompanionVoice {
+    /** The server's loaded worlds, where every place for a body is looked for. */
+    private static final Ground GROUND = new WorldGround();
     /** The name they were given when they were made, which every line that names them carries. */
     private final String name;
     /** Every part of the companion tells its owner through this, so an order can give the lines it caused. */
@@ -51,7 +57,13 @@ final class DemoCompanion implements CompanionVoice {
     private final HealthWatch healthWatch;
     private final Workload work;
     /** Their one body, and the one answer to their presence. */
-    private final BodyPresence presence;
+    private final BodyPresence<MannequinBody> presence;
+    /**
+     * The steering and the worker are made with each body ({@link BodyChangesHere#bodyMade}): both are null until the
+     * first body, and stay the last ones while the body is away.
+     */
+    private FollowSteering steering;
+    private Worker worker;
     private final NoWayNotice noWay;
     /** Kept for the owner's visit, as this object is, so the 30 minutes of the full-pack lines end with it. */
     private final FullPackNotice fullPack;
@@ -76,11 +88,11 @@ final class DemoCompanion implements CompanionVoice {
     /**
      * A companion for an owner who has just joined: they appear at the first of {@code tries} with ground to stand on,
      * the places the join rule names (the Epic 0 design, decision 38, the owner, 2026-12-08: within 1 chunk of them;
-     * {@link dev.hallonia.spike.core.JoinRule}); {@code keptPlace} is where their body stood when their owner left, if
+     * {@link JoinRule}); {@code keptPlace} is where their body stood when their owner left, if
      * that is kept. They are a new companion, with their starting kit; only the place is remembered.
      */
     static DemoCompanion joining(String name, Owner owner, Consumer<String> events, List<JoinRule.Place> tries,
-                                 Optional<Location> keptPlace) {
+                                 Optional<Standing> keptPlace) {
         return new DemoCompanion(name, owner, events, arrival -> arrival.aimOnJoining(tries, keptPlace),
                 CompanionEvents.TABLE);
     }
@@ -96,11 +108,13 @@ final class DemoCompanion implements CompanionVoice {
         this.fight = new Fight(this.owner, hunger, this::say);
         this.healthWatch = new HealthWatch(this::say, hungerUpkeep);
         this.appearance = new Appearance(this.owner, sleep, pack, this::say);
-        this.presence = new BodyPresence(name, this.owner, hunger, this::say, appearance, new BodyChangesHere());
+        this.presence = new BodyPresence<>(name, this.owner, GROUND, new MannequinMaker(name, appearance), this::say,
+                new BodyChangesHere(), made -> new Respawn(name, this.owner, hunger, this::say,
+                        () -> made.letGo(HomeArrival.tries(name, this.owner, GROUND)), made::spawnBody));
         this.noWay = new NoWayNotice(name, this.owner, this::say);
         this.stance = new Stance(this.owner);
         this.work = new Workload(new TriageLines(name), this.owner, this::say, this::escalated, tableAnswers(), table,
-                presence::worker);
+                () -> worker);
         this.fullPack = new FullPackNotice(name, this.owner, InstantSource.system());
         pack.giveIronKit();
         pack.giveRations();
@@ -109,10 +123,10 @@ final class DemoCompanion implements CompanionVoice {
 
     /**
      * Where its body stands now, or where it stood when its chunk was unloaded, even if its own tick has not yet seen
-     * it go; null while it is dead or has not appeared. Their owner's leaving keeps this, for the join rule to weigh
+     * it go; empty while it is dead or has not appeared. Their owner's leaving keeps this, for the join rule to weigh
      * when the owner joins again (the Epic 0 design, decision 38).
      */
-    Location lastPlace() {
+    Optional<Standing> lastPlace() {
         return presence.lastPlace();
     }
 
@@ -137,7 +151,7 @@ final class DemoCompanion implements CompanionVoice {
 
     /** The current body's steering, or null before it has arrived. The checks read what it is doing. */
     FollowSteering steering() {
-        return presence.steering();
+        return steering;
     }
 
     /**
@@ -149,12 +163,12 @@ final class DemoCompanion implements CompanionVoice {
     }
 
     boolean hasBody(Mannequin candidate) {
-        return presence.hasBody(candidate);
+        return candidate.equals(body());
     }
 
     /** The current body, or null before it has arrived. A new one replaces it each time it returns after dying. */
     Mannequin body() {
-        return presence.body();
+        return presence.body().map(MannequinBody::mannequin).orElse(null);
     }
 
     /**
@@ -255,7 +269,7 @@ final class DemoCompanion implements CompanionVoice {
     }
 
     void skin(ResolvableProfile newSkin) {
-        appearance.skin(newSkin, presence.body());
+        appearance.skin(newSkin, body());
     }
 
     /** A pose asked for by command lasts only while the companion stands idle; see {@link Posture}. */
@@ -264,7 +278,7 @@ final class DemoCompanion implements CompanionVoice {
     }
 
     void swing() {
-        appearance.swing(presence.body());
+        appearance.swing(body());
     }
 
     /**
@@ -273,7 +287,7 @@ final class DemoCompanion implements CompanionVoice {
      * with its chunk, or not yet put anywhere) there is nothing to dress: its next body is dressed from the pack.
      */
     void dress() {
-        Mannequin body = presence.body();
+        Mannequin body = body();
         if (body == null) {
             return;
         }
@@ -293,7 +307,7 @@ final class DemoCompanion implements CompanionVoice {
     /** The companion is gone: its owner left, it was made fresh, or the plugin stopped. Its work goes with it. */
     void remove() {
         work.forgetAll();
-        presence.remove(sleep::wake);
+        presence.remove(gone -> sleep.wake(gone.mannequin()));
     }
 
     /** A blocked hit takes no health, so the shield rule reports it. */
@@ -313,8 +327,8 @@ final class DemoCompanion implements CompanionVoice {
             return;
         }
         // Only a new body, or one lost with its chunk, changes these, and neither comes in the rest of this tick.
-        Mannequin body = presence.body();
-        FollowSteering steering = presence.steering();
+        Mannequin body = body();
+        FollowSteering steering = this.steering;
         fight.coolDown();
         healthWatch.noteDamageTaken(body);
         tickHunger(body, steering);
@@ -383,8 +397,8 @@ final class DemoCompanion implements CompanionVoice {
      * Brought to a standing place beside their owner ({@link Stance#moveTo}); put there without walking, so their
      * hunger forgets where they were ({@link HungerUpkeep#forgetMovement}). True if moved.
      */
-    private boolean moveTo(Location place) {
-        if (!stance.moveTo(place, presence.steering())) {
+    private boolean moveTo(Standing place) {
+        if (!stance.moveTo(Locations.location(place), steering)) {
             return false;
         }
         hungerUpkeep.forgetMovement();
@@ -396,27 +410,35 @@ final class DemoCompanion implements CompanionVoice {
     }
 
     /** What a body's coming and going means for the rest of this companion, as their body's owner asks. */
-    private final class BodyChangesHere implements BodyPresence.BodyChanges {
+    private final class BodyChangesHere implements BodyPresence.BodyChanges<MannequinBody> {
+        /**
+         * Dressed from the pack, then a new steering; what the last body moved is forgotten, the worker the errands use
+         * is made with this body and its steering, the last opponent is forgotten, and the new body's health is watched.
+         */
         @Override
-        public Worker bodyMade(Mannequin body, FollowSteering steering) {
+        public void bodyMade(MannequinBody made) {
+            Mannequin body = made.mannequin();
+            appearance.dress(body);
+            steering = new FollowSteering(body, hunger::canSprint);
             hungerUpkeep.forgetMovement();
-            Worker worker = new Worker(name, body, steering, pack, hunger, owner, DemoCompanion.this::say, fullPack);
+            worker = new Worker(name, body, steering, pack, hunger, owner, DemoCompanion.this::say, fullPack);
             fight.forgetOpponent();
             healthWatch.watch(body);
-            return worker;
         }
 
         @Override
-        public void leavingWithItsArea(Location stood, FollowSteering steering, Mannequin body) {
+        public void leavingWithItsArea(Standing stood, MannequinBody body) {
             if (stance.isFollowing() && !work.hasErrand()) {
-                steering.whyOutOfReach(owner.location()).ifPresent(why -> noWay.leftBehind(stood, why));
+                steering.whyOutOfReach(owner.location())
+                        .ifPresent(why -> noWay.leftBehind(Locations.location(stood), why));
             }
-            meal.interrupt(body);
+            meal.interrupt(body.mannequin());
             work.pause();
         }
 
         @Override
-        public void lettingGo(Mannequin body) {
+        public void lettingGo(MannequinBody gone) {
+            Mannequin body = gone.mannequin();
             sleep.wake(body);
             meal.interrupt(body);
             work.forgetAll();

@@ -1,0 +1,20 @@
+package dev.hallonia.spike.core;
+
+/** A companion's body as the presence rule sees it: whether it is in the world and alive, and its health. */
+public interface BodyLife {
+    /** True while the game holds the body in the world and ticks it. */
+    boolean isInTheWorld();
+
+    boolean isDead();
+
+    double health();
+
+    /** The most health this body can have. */
+    double greatestHealth();
+
+    /** Sets its health, as no damage or healing would: nothing that watches the body is told. */
+    void setHealth(double health);
+
+    /** Takes the body out of the world, wherever it is; one the game has already taken out stays as it was. */
+    void takeOutOfTheWorld();
+}

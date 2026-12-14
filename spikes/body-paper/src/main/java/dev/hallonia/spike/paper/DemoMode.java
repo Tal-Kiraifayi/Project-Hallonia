@@ -1,9 +1,11 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.CompanionSettings;
+import dev.hallonia.spike.core.JoinLines;
 import dev.hallonia.spike.core.JoinRule;
 import dev.hallonia.spike.core.KeptIdsFile;
 import dev.hallonia.spike.core.Plural;
+import dev.hallonia.spike.core.Standing;
 import dev.hallonia.spike.core.TickGuard;
 import dev.hallonia.spike.core.loop.DecisionLines;
 import dev.hallonia.spike.core.VisitOperatorRights;
@@ -11,7 +13,6 @@ import java.nio.file.Path;
 import java.time.InstantSource;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -56,7 +57,7 @@ final class DemoMode implements Listener, CompanionRoster {
      * again (the Epic 0 design, decision 38). In memory only: a restart forgets it, and the first join after one is
      * near the owner.
      */
-    private final Map<UUID, Kept> keptPlaces = new HashMap<>();
+    private final Map<UUID, JoinRule.Kept> keptPlaces = new HashMap<>();
     /**
      * The players on the server now, by id, from their join to their quit. It only finds the player for an id, so that
      * a right is given and taken back through the player object the join gave. Who holds a right the demo gave is not
@@ -73,13 +74,6 @@ final class DemoMode implements Listener, CompanionRoster {
     private final CompanionSettings settings;
     /** The one rule of where a joining companion is aimed (decision 38), with the expiry setting and the clock. */
     private final JoinRule joinRule;
-
-    /**
-     * What is kept when an owner leaves: where their companion stood, and that place with the time, as the rule reads
-     * it.
-     */
-    private record Kept(Location stood, JoinRule.KeptPlace forTheRule) {
-    }
 
     /** A demo the AI loop is not told of: the checks' own demos, which must not become the loop's candidates. */
     DemoMode(Plugin plugin, Path recordFolder) {
@@ -136,8 +130,8 @@ final class DemoMode implements Listener, CompanionRoster {
         if (settings.keptPlaceMinutes() == 0) {
             return start + ", never where they stood when you left (companion.kept-place-minutes is 0)";
         }
-        return start + ", or where they stood when you left if that is within 16 blocks and you left less than "
-                + Plural.of(settings.keptPlaceMinutes(), "minute") + " ago";
+        return start + ", or where they stood when you left if that is within " + JoinRule.WITHIN_BLOCKS
+                + " blocks and you left less than " + Plural.of(settings.keptPlaceMinutes(), "minute") + " ago";
     }
 
     /**
@@ -188,7 +182,7 @@ final class DemoMode implements Listener, CompanionRoster {
 
     /** For the checks: where this owner's companion stood when the owner last left, if that is kept. */
     Optional<Location> keptPlaceOf(UUID ownerId) {
-        return Optional.ofNullable(keptPlaces.get(ownerId)).map(kept -> kept.stood().clone());
+        return Optional.ofNullable(keptPlaces.get(ownerId)).map(kept -> Locations.location(kept.stood()));
     }
 
     @Override
@@ -273,19 +267,13 @@ final class DemoMode implements Listener, CompanionRoster {
         operators.joined(player.getUniqueId(), player.isOp());
         PlayerOwner owner = new PlayerOwner(player);
         String name = COMPANION_NAME;
-        Optional<Kept> kept = Optional.ofNullable(keptPlaces.get(player.getUniqueId()));
-        JoinRule.Aim aim = joinRule.aim(kept.map(Kept::forTheRule),
-                JoinRule.Spot.of(Locations.position(player.getLocation())));
-        logEvent(name, joiningLine(aim));
+        Optional<JoinRule.Kept> kept = Optional.ofNullable(keptPlaces.get(player.getUniqueId()));
+        JoinRule.Aim aim = joinRule.aimOnJoining(kept, owner.position());
+        logEvent(name, JoinLines.joining(aim));
         DemoCompanion companion = keep(player, DemoCompanion.joining(name, owner, line -> logEvent(name, line),
-                aim.tries(), kept.map(Kept::stood)));
+                aim.tries(), kept.map(JoinRule.Kept::stood)));
         loop.made(player.getUniqueId(), player.getName(), companion, owner, DecisionLines.Made.JOINED);
-        player.sendMessage(Component.text(companion.name() + " is your companion. " + CompanionCommand.HELP));
-    }
-
-    /** The log line that names the join rule's answer in words: "joining: ", then the answer, lower case, '_' as ' '. */
-    static String joiningLine(JoinRule.Aim aim) {
-        return "joining: " + aim.name().toLowerCase(Locale.ROOT).replace('_', ' ');
+        player.sendMessage(Component.text(JoinLines.welcome(companion.name(), CompanionCommand.HELP)));
     }
 
     /** The old companion's errand ends early and its backlog is forgotten; the new one is made beside its owner. */
@@ -320,15 +308,11 @@ final class DemoMode implements Listener, CompanionRoster {
         if (companion != null) {
             loop.ended(event.getPlayer().getUniqueId(), DecisionLines.Ended.LEFT);
             // Dead, or never put anywhere, they stood nowhere this visit: a place from an earlier one is not kept.
-            Location stood = companion.lastPlace();
+            Optional<Standing> stood = companion.lastPlace();
             // The body leaves the world first: working out the place to keep must not leave it standing there.
             companion.remove();
-            if (stood != null) {
-                keptPlaces.put(event.getPlayer().getUniqueId(),
-                        new Kept(stood, joinRule.keep(JoinRule.Spot.of(Locations.position(stood)))));
-            } else {
-                keptPlaces.remove(event.getPlayer().getUniqueId());
-            }
+            joinRule.keep(stood).ifPresentOrElse(kept -> keptPlaces.put(event.getPlayer().getUniqueId(), kept),
+                    () -> keptPlaces.remove(event.getPlayer().getUniqueId()));
         }
     }
 }

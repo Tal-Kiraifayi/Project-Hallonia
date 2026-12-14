@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.BodyPresence;
 import dev.hallonia.spike.core.DeathLines;
 import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.HungerRules;
@@ -19,7 +20,7 @@ import org.bukkit.entity.Enemy;
  * of the companion is passed in; the countdown and its rules are {@link Resurrection}'s, and this class asks the game
  * what they need and tells the owner what they say.
  */
-final class Respawn {
+final class Respawn implements BodyPresence.DeathReturn {
     private static final double RETURN_CLEARANCE = 10.0;
 
     /** The name of the companion it brings back, which every line it tells carries. */
@@ -54,7 +55,8 @@ final class Respawn {
      * told in chat when a hold begins and when it is back (the owner, 2026-12-07: "All these should be in chat.").
      * Then it follows on foot, as at any other time.
      */
-    void tick() {
+    @Override
+    public void tick() {
         if (!resurrection.hasBegun()) {
             resurrection.begin();
             letGo.run();
@@ -80,7 +82,8 @@ final class Respawn {
      * True from its first tick dead until it is back: the companion's own state, not what the game says of its body. In
      * the tick it is killed, before that first tick, it is not yet underway.
      */
-    boolean isUnderway() {
+    @Override
+    public boolean isUnderway() {
         return resurrection.hasBegun();
     }
 
@@ -89,7 +92,8 @@ final class Respawn {
      * or what holds it, for example "Ranger is dead. Resurrection at your bed in 00:04" (loop contract, W3; Proposed). In
      * the tick it is killed, before its countdown has begun, the time left is the whole countdown it begins with, "00:05".
      */
-    String comeLine() {
+    @Override
+    public String comeLine() {
         DeathLines.Values values = DeathLines.Values.of(name).at(Home.of(owner).called()).in(resurrection.ticksLeft());
         List<DeathLines> parts = resurrection.heardOnCome();
         return DeathLines.join(parts.get(0).fill(values), parts.get(1).fill(values));

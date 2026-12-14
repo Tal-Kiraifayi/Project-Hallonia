@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.Arrival;
 import java.util.Collection;
 import java.util.UUID;
 import org.bukkit.entity.Player;
