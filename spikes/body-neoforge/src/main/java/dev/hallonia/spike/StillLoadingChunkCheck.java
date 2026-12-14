@@ -25,10 +25,10 @@ import net.minecraft.world.level.ChunkPos;
  */
 final class StillLoadingChunkCheck implements Check {
     /**
-     * The cell's x and z, in blocks: chunk (-6250, -6250), far from every arena (all at positive x) and from
-     * {@link UnloadedChunkCheck}'s chunks (at +100000). No arena and no other check comes near it, so the test world
-     * holds it on disk only if an earlier run of this check left it there; read back from disk, it is made full in the
-     * same server-thread task, so the state holds the same way.
+     * The cell's x and z, in blocks: chunk (-6250, -6250), far from every arena ({@link Arena} places each at a
+     * positive x, its index times its spacing) and from {@link UnloadedChunkCheck}'s chunks (at +100000). No arena and
+     * no other check comes near it, so the test world holds it on disk only if an earlier run of this check left it
+     * there; read back from disk, it is made full in the same server-thread task, so the state holds the same way.
      */
     private static final int CELL = -100_000;
     private static final int CHUNK = CELL >> 4;
