@@ -64,7 +64,7 @@ Then the grammar of four lines in chat and a fifth in the server's log (known is
 1. **A case keeps its ID for good.** Add new cases at the end of their group with the next number. A case that no longer applies is marked Retired, not deleted.
 2. **Every behaviour change adds or updates a case in the same commit**: a new feature adds cases, a fix adds a case for the fault if there was none.
 3. **A result always names the build it was seen on** (short commit ID). A result from an older build stays until someone reruns the case.
-4. **A fix does not make a case pass.** It moves the case to "Fixed, needs retest" until a person sees it work, except a case whose expected result is wholly text, read from the server's output under [decision 9](decisions/0009-a-case-of-text-is-read-from-the-servers-output.md): it passes when the results of a full run show each expected line.
+4. **A fix does not make a case pass.** It moves the case to "Fixed, needs retest" until a person sees it work, except a case whose expected result is wholly text, read from the server's output under [decision 9](decisions/0009-a-case-of-text-is-read-from-the-servers-output.md): it passes when a check's detail in a full run's results file, or the server's log, shows each expected line.
 5. **Each sitting gets a line in the run log** at the end of this file.
 6. **Update the counts in "Where it stands"** whenever a result changes.
 
@@ -79,7 +79,7 @@ Result words:
 | Known gap | Cannot work yet for a known reason outside this code |
 | Not run | Nobody has tried it |
 | Not run, owner QA | Nobody has tried it, and it is for the owner to judge by playing. It counts as Not run, never as passed |
-| Pass, read from the server's output | The expected result was wholly text, read from a full run's results file under [decision 9](decisions/0009-a-case-of-text-is-read-from-the-servers-output.md). It counts as Pass. It has no sitting, so no line in the run log; its note names the run |
+| Pass, read from the server's output | The expected result was wholly text, read from the server's own output (a check's detail in a full run's results file, or the server's log) under [decision 9](decisions/0009-a-case-of-text-is-read-from-the-servers-output.md). It counts as Pass. It has no sitting, so no line in the run log; its note names the run |
 
 ## Setup
 
