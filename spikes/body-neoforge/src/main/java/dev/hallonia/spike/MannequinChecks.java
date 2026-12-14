@@ -368,19 +368,26 @@ final class MannequinChecks {
      * there by a second forced chunk three chunks off (a forced chunk holds level 31, one more per chunk away, and full
      * ends after 33); no player's ticket type is used. Afterwards the chunk is held full again so that the copy the
      * game saved comes back and is discarded, then both are let go. On every way out, a stage that fails and a timeout
-     * included, the body is taken out before the chunks are let go.
+     * included, the body is taken out before the chunks are let go. The stage waits, up to a bound, until the chunk is
+     * full and the body is found by its level and held, because a body made in the tick its chunk is forced can be
+     * missing from its level's lookup for some ticks.
      *
      * @platform.neoforge chunk-unload-by-scene: ServerLevel#setChunkForced(x, z, true) holds a chunk at level 31 and
      *     loads it (26.3 source); setChunkForced(x, z, false) lets it go, and its level falls on the chunk system's
      *     schedule, here to 34, below full, held there by a forced chunk three chunks off. Tested headless
-     *     (mannequin_below_full_is_not_in_the_world).
+     *     (mannequin_below_full_is_not_in_the_world). A body made in the tick its chunk is forced is found by
+     *     Level#getEntity only once the chunk's entities are accessible: the entity manager tracks an entity added to
+     *     a chunk whose status is not yet accessible only when that status changes
+     *     (PersistentEntitySectionManager#addEntity and #updateChunkStatus), which reaches it apart from the return of
+     *     setChunkForced's own getChunk. Read (26.3 source), not yet run.
      */
     private static final class BelowFull implements Check {
         /** The body's chunk and the one that holds it below full, far from every arena and every other far chunk. */
         private static final int CHUNK_X = -200_000 >> 4;
         private static final int CHUNK_Z = 8_000 >> 4;
         private static final int HOLDER_X = CHUNK_X + 3;
-        private static final int SETTLE = 3;
+        /** The most ticks the stage waits for the chunk to be full and the body found by its level and held. */
+        private static final int STAGE_WAIT = 100;
         private static final int WAIT = 100;
         private final HeldBodies held;
         private final CheckAnswers answers = new CheckAnswers();
@@ -430,15 +437,19 @@ final class MannequinChecks {
                     phase = 1;
                 }
                 case 1 -> {
-                    if (tick < mark + SETTLE) {
-                        return null;
-                    }
-                    if (chunks.getChunkNow(CHUNK_X, CHUNK_Z) == null || !body.isInTheWorld()
-                            || !held.holds(bodyId())) {
-                        answers.cannotStage("before the release the chunk is not full, or the body not in the world"
-                                + " and held");
+                    int waited = tick - mark;
+                    boolean full = chunks.getChunkNow(CHUNK_X, CHUNK_Z) != null;
+                    boolean inTheWorld = body.isInTheWorld();
+                    boolean holds = held.holds(bodyId());
+                    if (!(full && inTheWorld && holds)) {
+                        if (waited < STAGE_WAIT) {
+                            return null;
+                        }
+                        answers.cannotStage(fmt("after %d ticks: chunk full %s, in the world %s, held %s", waited,
+                                yesNo(full), yesNo(inTheWorld), yesNo(holds)));
                         return finish(level);
                     }
+                    answers.note(fmt("staged %d ticks after the body was made", waited));
                     level.setChunkForced(CHUNK_X, CHUNK_Z, false);
                     mark = tick;
                     phase = 2;
