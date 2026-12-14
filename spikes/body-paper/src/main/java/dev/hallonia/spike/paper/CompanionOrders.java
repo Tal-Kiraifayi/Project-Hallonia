@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.CompanionEvents;
 import dev.hallonia.spike.core.DeathLines;
+import dev.hallonia.spike.core.Plural;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.loop.Effect;
 import dev.hallonia.spike.core.loop.Escalation;
@@ -187,12 +188,16 @@ final class CompanionOrders {
                 + " if you give none.";
     }
 
-    /** "Ranger will gather 8 logs from trees within 16 blocks of you. ..." or "Ranger will harvest 8 ripe plants ...". */
+    /**
+     * "Ranger will gather 8 logs from trees within 16 blocks of you. ..." or "Ranger will harvest 8 ripe plants ...";
+     * "1 log" and "1 ripe plant" for a count of one.
+     */
     static String willGatherLine(String name, Order order) {
         String within = " within " + (int) WorkArea.SEARCH_RANGE + " blocks of you. ";
         String plan = order.kind() == Order.Kind.WOOD
-                ? " will gather " + order.count() + " logs from trees" + within + "They take only a tree they can take whole, and replant it."
-                : " will harvest " + order.count() + " ripe plants" + within + "They plant each one again.";
+                ? " will gather " + Plural.of(order.count(), "log") + " from trees" + within
+                        + "They take only a tree they can take whole, and replant it."
+                : " will harvest " + Plural.of(order.count(), "ripe plant") + within + "They plant each one again.";
         return name + plan + FOLLOW_SETS_ASIDE;
     }
 }
