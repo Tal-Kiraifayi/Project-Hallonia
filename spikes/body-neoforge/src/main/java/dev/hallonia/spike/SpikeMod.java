@@ -18,8 +18,8 @@ import org.slf4j.Logger;
  * {@code -Dhallonia.spike.mode=checks} it runs the headless checks and stops the server. Started with
  * {@code -Dhallonia.spike.mode=demo} it is the play start, which registers nothing yet. With anything else, or nothing,
  * it does nothing and logs one line saying so: the checks build their arenas in the overworld and stop the server,
- * which must never happen to a world by a slip of the keyboard. The same switch, the same values and the same reason as the
- * Paper spike's {@code SpikePlugin}. Which Gradle task sets which value is in the README.
+ * which must never happen to a world by a slip of the keyboard. The same switch, the same values and the same reason
+ * as the Paper spike's {@code SpikePlugin}. Which Gradle task sets which value is in the README.
  *
  * <p>The AI loop (Epic 0, S0.2.1) is on Paper only. Its notes for this side:
  *
@@ -70,6 +70,8 @@ public final class SpikeMod {
     private static final String MODE_PROPERTY = "hallonia.spike.mode";
     private static final String DEMO = "demo";
     private static final String CHECKS = "checks";
+    /** The ids of the companion bodies held on this server: the mod runs on a dedicated server, one per process. */
+    private static final HeldBodies HELD_BODIES = new HeldBodies();
     private static SpikeRun run;
 
     /** Reads the mode once, as the mod loads, and registers what that mode needs and nothing else. */
@@ -108,7 +110,7 @@ public final class SpikeMod {
      */
     private static void onServerTick(ServerTickEvent.Post event) {
         if (run == null) {
-            run = new SpikeRun(event.getServer(), Checks.all());
+            run = new SpikeRun(event.getServer(), Checks.all(HELD_BODIES));
         }
         run.tick();
     }

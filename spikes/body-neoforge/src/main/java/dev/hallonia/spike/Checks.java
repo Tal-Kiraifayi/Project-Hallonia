@@ -37,7 +37,7 @@ final class Checks {
     private Checks() {
     }
 
-    static List<Check> all() {
+    static List<Check> all(HeldBodies held) {
         List<Check> checks = new ArrayList<>(List.of(
                 new BaselineIgnored(),
                 new TargetGoal("zombie_hunt_goal", EntityTypes.ZOMBIE, 5, null),
@@ -82,6 +82,10 @@ final class Checks {
         checks.addAll(WayTerrainRuleChecks.all());
         // Last of all, for the same reason: the mod-only check of a chunk still loading (issue #241).
         checks.add(new StillLoadingChunkCheck());
+        // Then the mod's adapters, asked directly (N2c, pull request 1), also last for the same reason.
+        checks.addAll(GroundChecks.all());
+        checks.add(new PlayerOwnerCheck());
+        checks.addAll(MannequinChecks.all(held));
         return List.copyOf(checks);
     }
 
