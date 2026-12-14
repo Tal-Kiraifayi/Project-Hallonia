@@ -118,9 +118,7 @@ final class Arena {
      * would flow). Offsets as for {@link #block}. Returns the block set.
      *
      * @platform.paper arena-without-updates: Block#setBlockData(data, false), no physics for the block or round it.
-     *     Tested headless (the way_terrain_ checks of WayTerrainRuleChecks).
-     * @platform.neoforge arena-without-updates: Level.setBlock(pos, state, flags) with the client update only and no
-     *     neighbour update. Not built.
+     *     Tested headless (the way_terrain_ checks of WayTerrainRuleChecks). The mod's half is beside its own Arena.
      */
     Block blockWithoutUpdates(int dx, int dy, int dz, BlockData data) {
         return blockWithoutUpdates(world.getBlockAt(centerX + dx, FLOOR_Y + dy, CENTER_Z + dz), data);

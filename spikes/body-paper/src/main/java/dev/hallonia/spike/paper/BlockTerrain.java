@@ -58,8 +58,9 @@ import org.bukkit.util.BoundingBox;
  * <p>Left out of the game's rules: the extra cost of water and of cells beside fire or harm, rails, honey, lily
  * pads as their own kinds, and big mobs. A shape the API gives as several boxes, each thinner than half the body,
  * is not taken as a floor even where together they would hold it. The mod's terrain, {@code LevelTerrain} in the
- * NeoForge spike, answers the same three questions for full and empty blocks only; what it leaves out of this
- * class's rules is listed beside it, with its half of the tags below.
+ * NeoForge spike, is this class's twin over the game's own shapes: the same rules in the same order, held to the same
+ * checks by the same ids; its half of the tags below is in that class. It has no {@link #hasRoomFrom}, which only
+ * steering asks.
  *
  * @platform.paper way-terrain: Block#getCollisionShape with VoxelShape#getBoundingBoxes for the floor and
  *     VoxelShape#overlaps for the body's room, and the boxes for its sweep across an edge or from where it stands,
@@ -203,8 +204,8 @@ final class BlockTerrain implements Terrain {
 
     /**
      * The body's box, {@code halfWidth} each side of its middle and 1.8 tall from its feet, swept from one point to another.
-     * Every column the sweep covers is asked whether it is loaded before any of its blocks is read, and one that is not
-     * means no room: the start's and the end's columns, and across a corner the two beside them too, which can lie in a
+     * Each column the sweep covers is asked whether it is loaded before any block of that column is read, and one that
+     * is not means no room: the start's and the end's columns, and across a corner the two beside them too, which can lie in a
      * chunk that is neither the start's nor the end's where four chunks meet. The loaded test is per column of the box
      * that holds the sweep (the hull), not of the swept shape, so a column of the box the body never enters can refuse
      * room at the rim of the loaded land (issue #237).

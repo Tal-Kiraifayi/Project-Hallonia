@@ -1,5 +1,6 @@
 package dev.hallonia.spike;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -37,7 +38,7 @@ final class Checks {
     }
 
     static List<Check> all() {
-        return List.of(
+        List<Check> checks = new ArrayList<>(List.of(
                 new BaselineIgnored(),
                 new TargetGoal("zombie_hunt_goal", EntityTypes.ZOMBIE, 5, null),
                 new TargetGoal("skeleton_hunt_goal", EntityTypes.SKELETON, 8, Items.BOW),
@@ -75,7 +76,11 @@ final class Checks {
                 new BrainTarget("warden_attack_target", EntityTypes.WARDEN),
                 new SwingAndPose(),
                 new CoreRouteCheck(),
-                new UnloadedChunkCheck());
+                new UnloadedChunkCheck()));
+        // Last, so that no arena before them moves: the terrain checks carried from Paper, then its terrain rule checks.
+        checks.addAll(WayTerrainChecks.all());
+        checks.addAll(WayTerrainRuleChecks.all());
+        return List.copyOf(checks);
     }
 
     /** The two ways of making a mannequin walk toward +X. */

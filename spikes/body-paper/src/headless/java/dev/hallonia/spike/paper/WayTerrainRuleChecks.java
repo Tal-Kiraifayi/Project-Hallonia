@@ -23,7 +23,7 @@ import org.bukkit.util.BoundingBox;
  * command on the arena's stone floor, block by block without the updates a placement sends
  * ({@link Arena#blockWithoutUpdates}), so that no block is changed by its neighbours or taken away for want of support
  * before it is asked about. Every expected answer is written in the check, none read from the code under test. The ids,
- * scenes and expected answers are the ones the NeoForge mod's terrain is to be held to.
+ * scenes and expected answers are the ones the NeoForge mod's terrain is held to as well, by its own copy of these checks.
  *
  * <p>A check first finds its scene as it made it, block by block; if a block is not there, nothing can be shown, and
  * it fails as "cannot stage".

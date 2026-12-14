@@ -1,40 +1,70 @@
 package dev.hallonia.spike;
 
+import dev.hallonia.spike.core.Steps;
 import dev.hallonia.spike.core.Terrain;
 import java.util.OptionalDouble;
+import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.phys.AABB;
 
 /**
- * The shared core's {@link Terrain}, answered from a server level's own blocks: the mod's adapter for the core's
- * way-finding. Full blocks and empty ones only, which is enough for a stone floor and a stone wall; the Paper side's
- * {@code BlockTerrain} reads every shape, and this one grows to it when steering moves into the core.
+ * The world as the way-finding sees it ({@link Terrain}), for a body 0.6 wide and 1.8 tall standing at the middle of a
+ * cell, answered from a server level's own blocks: the mod's twin of the Paper spike's {@code BlockTerrain}. The rules
+ * are that class's, rule for rule, in the same order and under the same names, over the collision shapes the game
+ * gives; that class states them (where a body stands, the floor in its own block or reaching up from the one below,
+ * the water surface, harm, a closed door, the sweep across an edge). Both are held to the same checks, by the same
+ * ids. Made fresh for each search, since blocks change between searches.
  *
- * <ul>
- *   <li>Room: the cell and the one over it have no collision shape (a body 1.8 tall takes up two cells).</li>
- *   <li>Standing: room here, and a block with a collision shape under it, whose top is taken as this cell's
- *       bottom.</li>
- *   <li>Across an edge: room in the cell crossed into, at the height crossed at.</li>
- *   <li>A chunk that is not loaded is neither stood in nor passed, and asking never loads it: the ground of a
- *       chunk that is not there is not read as the bottom of the world.</li>
- * </ul>
- *
- * <p>What it does not do, where the Paper side's terrain does: a slab or a carpet under a cell is read as a full
- * floor, not at its own height; a carpet or a snow layer in the cell is read as no room, not as a floor there; no
- * body floats at a water surface; room across an edge is asked at the far cell only, with no sweep of the body's box
- * along the step, so a board on the edge, a pane or a closed door is not seen; and a cell over the world's bottom
- * is read as standing on a floor, since a block under the bottom is not free (Paper reads nothing there, so no
- * floor).
- *
- * @platform.neoforge way-terrain: BlockState.getCollisionShape(level, pos), for full and empty blocks only, as the
- *     list above says; Shapes.joinIsNotEmpty for the sweep and the game's own
- *     WalkNodeEvaluator.getPathTypeStatic, which would follow the game's rules more closely, not built. Tested
- *     headless for a stone floor and a stone wall (core_way_finder_finds_a_route).
- * @platform.neoforge way-terrain-chunk: Level.isLoaded(pos) before a block is read, which loads nothing (and is
- *     false outside the build height); a cell in a chunk that is not loaded is neither stood in nor passed. Tested
- *     headless (terrain_refuses_an_unloaded_chunk).
+ * @platform.neoforge way-terrain: BlockState.getCollisionShape(level, pos) with VoxelShape#toAabbs for the floor, the
+ *     body's room and the boxes of its sweep across an edge, AABB#intersects for an overlap, and BlockTags.DOORS with
+ *     the OPEN block state property for a closed door; Shapes and the game's WalkNodeEvaluator are not used. Tested
+ *     headless (way_terrain_thin_shapes, way_terrain_under_a_low_floor, way_terrain_room_above_a_floor,
+ *     way_terrain_closed_door_is_a_wall, way_terrain_closed_gate_stops, way_terrain_in_the_way_of_a_fall,
+ *     way_terrain_no_floor_under_the_worlds_bottom, core_way_finder_finds_a_route).
+ * @platform.neoforge way-terrain-chunk: Level.hasChunk(x >> 4, z >> 4) before a block is read (isLoaded), which loads
+ *     nothing: ServerChunkCache.hasChunk looks the chunk's holder up and asks its ticket level (26.3 source). So it says
+ *     yes as soon as the chunk holds a ticket for full load, while that chunk may still be loading, and a block read
+ *     then waits on the server thread for the load already under way, though it starts none; Paper's
+ *     World#isChunkLoaded says yes only once the full chunk is there. Not mended here: issue #241. A block
+ *     outside the build height is read as void air before any chunk is asked (Level.getBlockState, isInValidBounds), so
+ *     it loads nothing either. A cell in a chunk that is not loaded is neither stood in nor passed, and a sweep across
+ *     an edge or a corner asks it of every column it covers, the two beside a corner step too. Tested headless
+ *     (terrain_refuses_an_unloaded_chunk: every question of the port of one cell in a chunk not loaded, and a step
+ *     across a corner beside one).
  */
 final class LevelTerrain implements Terrain {
+    /** Blocks that hurt a body standing on them or in them. Hallonia's own list, held on each platform's side. */
+    private static final Set<Block> HARMFUL = Set.of(
+            Blocks.LAVA, Blocks.FIRE, Blocks.SOUL_FIRE, Blocks.MAGMA_BLOCK, Blocks.CAMPFIRE,
+            Blocks.SOUL_CAMPFIRE, Blocks.CACTUS, Blocks.SWEET_BERRY_BUSH, Blocks.WITHER_ROSE,
+            Blocks.POWDER_SNOW, Blocks.POINTED_DRIPSTONE);
+    private static final double HALF_WIDTH = 0.3;
+    private static final double BODY_HEIGHT = 1.8;
+    /** A floor this close under the body is under it, not in it. */
+    private static final double TOUCHING = 1.0E-3;
+    /**
+     * Passing through a cell, the body rises over what is lower than this without a jump: the core's step height.
+     * Hallonia's reading of "room to pass": below it is floor to step on, above it is in the way.
+     */
+    private static final double STEP_HEIGHT = Steps.STEP_HEIGHT;
+    /**
+     * Hallonia's own: a box holds a body standing over it when it lies under the body's footprint by at least
+     * this much across and along: half the body's width.
+     */
+    private static final double HOLDING = HALF_WIDTH;
+    /**
+     * The most a block's collision reaches above its own block: a fence, a wall or a closed gate is 1.5 tall (24
+     * sixteenths in the game's {@code FenceBlock}, {@code WallBlock} and {@code FenceGateBlock} collision shapes, 26.1.2
+     * source), half a block into the one above.
+     */
+    private static final double REACH_ABOVE = 0.5;
+
     private final ServerLevel level;
 
     LevelTerrain(ServerLevel level) {
@@ -43,17 +73,38 @@ final class LevelTerrain implements Terrain {
 
     @Override
     public OptionalDouble standingHeight(int x, int y, int z) {
-        return hasRoom(x, y, z) && !isFree(x, y - 1, z) ? OptionalDouble.of(y) : OptionalDouble.empty();
+        if (!isLoaded(x, z)) {
+            return OptionalDouble.empty();
+        }
+        BlockPos here = new BlockPos(x, y, z);
+        OptionalDouble floor = isWater(here) ? surfaceOf(here) : floorFor(here);
+        if (floor.isEmpty() || !hasRoomAt(x, z, floor.getAsDouble())) {
+            return OptionalDouble.empty();
+        }
+        return floor;
+    }
+
+    /**
+     * True if a body with its feet at this height, in the middle of this column, has nothing it collides with and
+     * nothing harmful over its whole height: the room a standing place has over its floor.
+     */
+    @Override
+    public boolean hasRoomAt(int x, int z, double feet) {
+        return isLoaded(x, z) && isFree(x, z, feet + TOUCHING, feet + BODY_HEIGHT);
     }
 
     @Override
     public boolean hasRoom(int x, int y, int z) {
-        return isLoaded(x, y, z) && isFree(x, y, z) && isFree(x, y + 1, z);
+        return isLoaded(x, z) && isFree(x, z, y + STEP_HEIGHT, y + BODY_HEIGHT);
     }
 
+    /**
+     * True if a body at the middle of this block, anywhere in its height, would collide with something in it: a body
+     * falling down this column lands on it or in it.
+     */
     @Override
-    public boolean hasRoomAcross(int x, int z, int dx, int dz, double feet) {
-        return isLoaded(x, (int) Math.floor(feet), z) && hasRoom(x + dx, (int) Math.floor(feet), z + dz);
+    public boolean isInTheWay(int x, int y, int z) {
+        return !isLoaded(x, z) || collides(new BlockPos(x, y, z), y, y + 1.0);
     }
 
     /** The bottom of the level: Level.getMinY. */
@@ -63,57 +114,204 @@ final class LevelTerrain implements Terrain {
     }
 
     /**
-     * Not answered yet: nothing on the mod asks it before its terrain reads what Paper's does.
+     * True if this block is the water block itself, not a block holding water.
      *
-     * @platform.neoforge water-cell: Not built. FluidState of the block, after Level.isLoaded.
+     * @platform.neoforge water-cell: BlockState.is(Blocks.WATER), the block and not its FluidState, after Level.hasChunk;
+     *     the twin of Paper's Material.WATER. Tested headless (way_terrain_floats_at_a_water_surface).
      */
     @Override
     public boolean isWater(int x, int y, int z) {
-        throw new UnsupportedOperationException("LevelTerrain does not answer isWater yet");
+        return isLoaded(x, z) && isWater(new BlockPos(x, y, z));
     }
 
     /**
-     * Not answered yet: nothing on the mod asks it before its terrain reads what Paper's does.
+     * True if this block hurts a body standing on it or in it.
      *
-     * @platform.neoforge harmful-blocks: Not built. The same list as Paper's, by the blocks' registry names.
+     * @platform.neoforge harmful-blocks: The Blocks constants named for the blocks' registry names, in the list
+     *     {@link #HARMFUL}: lava, fire, soul
+     *     fire, magma block, campfire, soul campfire, cactus, sweet berry bush, wither rose, powder snow, pointed
+     *     dripstone. Tested headless (way_terrain_keeps_out_of_harm, each of the eleven).
      */
     @Override
     public boolean isHarmful(int x, int y, int z) {
-        throw new UnsupportedOperationException("LevelTerrain does not answer isHarmful yet");
+        return isLoaded(x, z) && isHarmful(new BlockPos(x, y, z));
+    }
+
+    /** No loaded test here: every caller has asked {@link #isLoaded} for this column first. */
+    private boolean isWater(BlockPos pos) {
+        return level.getBlockState(pos).is(Blocks.WATER);
+    }
+
+    /** True if this block hurts a body standing on it or in it. No loaded test here, as for {@link #isWater(BlockPos)}. */
+    private boolean isHarmful(BlockPos pos) {
+        return HARMFUL.contains(level.getBlockState(pos).getBlock());
     }
 
     /**
-     * Not answered yet: nothing on the mod asks it before its terrain reads what Paper's does.
-     *
-     * @platform.neoforge way-terrain: Not built for isInTheWay: BlockState.getCollisionShape(level, pos) against the
-     *     body's box in the cell.
+     * The body's box swept from the middle of one column to the middle of the next, from {@code feet} up 1.8,
+     * against every collision box in its way, and any closed door. Across a side the sweep is one box: the two
+     * footprints and the space between. Across a corner it is a six-sided prism, the hull of the two footprints;
+     * a box meets it when they overlap across, along, and across the line of the step (the separating axis
+     * theorem, with the prism's three edge directions).
      */
     @Override
-    public boolean isInTheWay(int x, int y, int z) {
-        throw new UnsupportedOperationException("LevelTerrain does not answer isInTheWay yet");
+    public boolean hasRoomAcross(int x, int z, int dx, int dz, double feet) {
+        return isClearBetween(x + 0.5, z + 0.5, x + dx + 0.5, z + dz + 0.5, feet, HALF_WIDTH);
     }
 
     /**
-     * Not answered yet: nothing on the mod asks it before its terrain reads what Paper's does.
-     *
-     * @platform.neoforge way-terrain: Not built for hasRoomAt: the body's box from its feet up 1.8 against the collision
-     *     shapes and the harmful blocks of the column.
+     * The body's box, {@code halfWidth} each side of its middle and 1.8 tall from its feet, swept from one point to another.
+     * Each column the sweep covers is asked whether it is loaded before any block of that column is read, and one that
+     * is not means no room: the start's and the end's columns, and across a corner the two beside them too, which can lie in a
+     * chunk that is neither the start's nor the end's where four chunks meet. The loaded test is per column of the box
+     * that holds the sweep (the hull), not of the swept shape, as on Paper.
      */
-    @Override
-    public boolean hasRoomAt(int x, int z, double feet) {
-        throw new UnsupportedOperationException("LevelTerrain does not answer hasRoomAt yet");
+    private boolean isClearBetween(double fromX, double fromZ, double toX, double toZ, double feet, double halfWidth) {
+        AABB footprint = new AABB(fromX - halfWidth, feet + TOUCHING, fromZ - halfWidth,
+                fromX + halfWidth, feet + BODY_HEIGHT, fromZ + halfWidth);
+        AABB hull = footprint.minmax(new AABB(toX - halfWidth, feet + TOUCHING, toZ - halfWidth,
+                toX + halfWidth, feet + BODY_HEIGHT, toZ + halfWidth));
+        for (int bx = (int) Math.floor(hull.minX); bx < hull.maxX; bx++) {
+            for (int bz = (int) Math.floor(hull.minZ); bz < hull.maxZ; bz++) {
+                if (!isLoaded(bx, bz)) {
+                    return false;
+                }
+                for (int by = (int) Math.floor(hull.minY); by < hull.maxY; by++) {
+                    BlockPos pos = new BlockPos(bx, by, bz);
+                    BlockState block = level.getBlockState(pos);
+                    if (isClosedDoor(block)) {
+                        return false;
+                    }
+                    for (AABB local : block.getCollisionShape(level, pos).toAabbs()) {
+                        if (isInSweep(local.move(bx, by, bz), hull, footprint, toX - fromX, toZ - fromZ)) {
+                            return false;
+                        }
+                    }
+                }
+            }
+        }
+        return true;
     }
 
     /**
-     * True if a body may be in this block: it is in a loaded chunk and has no collision shape. A block in a chunk that
-     * is not loaded is never free, and is never read.
+     * True if a box meets the sweep. On a slant the third axis runs across the line of the move, where the sweep
+     * spans no more than one footprint does. It is scaled so that its larger part is 1 and its x part is not
+     * negative: across a corner, x + z or x - z, as for a step from one cell to the next.
      */
-    private boolean isFree(int x, int y, int z) {
-        BlockPos at = new BlockPos(x, y, z);
-        return level.isLoaded(at) && level.getBlockState(at).getCollisionShape(level, at).isEmpty();
+    private static boolean isInSweep(AABB box, AABB hull, AABB footprint, double moveX, double moveZ) {
+        if (!box.intersects(hull)) {
+            return false;
+        }
+        if (moveX == 0.0 || moveZ == 0.0) {
+            return true;
+        }
+        double sign = moveZ > 0.0 ? 1.0 : -1.0;
+        double scale = Math.max(Math.abs(moveX), Math.abs(moveZ));
+        double acrossX = sign * moveZ / scale;
+        double acrossZ = -sign * moveX / scale;
+        return acrossTheLine(box, acrossX, acrossZ, true) < acrossTheLine(footprint, acrossX, acrossZ, false) - TOUCHING
+                && acrossTheLine(footprint, acrossX, acrossZ, true) < acrossTheLine(box, acrossX, acrossZ, false) - TOUCHING;
     }
 
-    private boolean isLoaded(int x, int y, int z) {
-        return level.isLoaded(new BlockPos(x, y, z));
+    /** The least, or the most, of acrossX * x + acrossZ * z over a box: its shadow on the axis across the line of a move. */
+    private static double acrossTheLine(AABB box, double acrossX, double acrossZ, boolean least) {
+        double alongX = least ? Math.min(acrossX * box.minX, acrossX * box.maxX) : Math.max(acrossX * box.minX, acrossX * box.maxX);
+        double alongZ = least ? Math.min(acrossZ * box.minZ, acrossZ * box.maxZ) : Math.max(acrossZ * box.minZ, acrossZ * box.maxZ);
+        return alongX + alongZ;
+    }
+
+    /** Swimming: the surface is in this cell when the block over it is not water too. */
+    private OptionalDouble surfaceOf(BlockPos water) {
+        return isWater(water.above()) ? OptionalDouble.empty() : OptionalDouble.of(water.getY() + 0.5);
+    }
+
+    /**
+     * The floor a body in this block stands on: the higher of something low in it that holds it and the top of the
+     * block below, which reaches up into this block when it is a wall (1.5 tall) and holds a carpet on top of it.
+     */
+    private OptionalDouble floorFor(BlockPos here) {
+        if (isHarmful(here) || isClosedDoor(level.getBlockState(here))) {
+            return OptionalDouble.empty();
+        }
+        double inHere = holdingTop(here);
+        if (inHere >= 1.0) {
+            return OptionalDouble.empty();
+        }
+        BlockPos below = here.below();
+        double belowTop = holdingTop(below);
+        OptionalDouble fromBelow = belowTop < 1.0 || isHarmful(below)
+                ? OptionalDouble.empty() : OptionalDouble.of(below.getY() + belowTop);
+        if (inHere == 0.0) {
+            return fromBelow;
+        }
+        double fromHere = here.getY() + inHere;
+        return OptionalDouble.of(Math.max(fromHere, fromBelow.orElse(fromHere)));
+    }
+
+    /** The highest top, from the block's bottom, of what in this block holds a body standing at its middle; 0 if nothing. */
+    private double holdingTop(BlockPos pos) {
+        double top = 0.0;
+        for (AABB box : level.getBlockState(pos).getCollisionShape(level, pos).toAabbs()) {
+            if (holds(box)) {
+                top = Math.max(top, box.maxY);
+            }
+        }
+        return top;
+    }
+
+    /** True if this box, in its block, lies under the footprint by at least {@link #HOLDING} across and along. */
+    private static boolean holds(AABB box) {
+        return underFootprint(box.minX, box.maxX) >= HOLDING - TOUCHING
+                && underFootprint(box.minZ, box.maxZ) >= HOLDING - TOUCHING;
+    }
+
+    /** How much of the footprint's width, 0.2 to 0.8 of its block, the span from {@code min} to {@code max} lies under. */
+    private static double underFootprint(double min, double max) {
+        return Math.max(0.0, Math.min(max, 0.5 + HALF_WIDTH) - Math.max(min, 0.5 - HALF_WIDTH));
+    }
+
+    /**
+     * True if a body standing in this column has nothing it collides with, and nothing harmful, between the two heights.
+     * The block under the lowest is asked too, for its collision only, when what it is can reach that high: a fence or
+     * a wall under a carpet.
+     */
+    private boolean isFree(int x, int z, double bottom, double top) {
+        int lowest = (int) Math.floor(bottom);
+        if (bottom - lowest < REACH_ABOVE && collides(new BlockPos(x, lowest - 1, z), bottom, top)) {
+            return false;
+        }
+        for (int y = lowest; y < top; y++) {
+            BlockPos pos = new BlockPos(x, y, z);
+            if (isHarmful(pos) || isClosedDoor(level.getBlockState(pos)) || collides(pos, bottom, top)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** The body's box, as seen from inside this block, against the block's own collision shape. */
+    private boolean collides(BlockPos pos, double bottom, double top) {
+        AABB body = new AABB(0.5 - HALF_WIDTH, bottom - pos.getY(), 0.5 - HALF_WIDTH,
+                0.5 + HALF_WIDTH, top - pos.getY(), 0.5 + HALF_WIDTH);
+        for (AABB box : level.getBlockState(pos).getCollisionShape(level, pos).toAabbs()) {
+            if (box.intersects(body)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isClosedDoor(BlockState block) {
+        return block.is(BlockTags.DOORS) && block.hasProperty(BlockStateProperties.OPEN)
+                && !block.getValue(BlockStateProperties.OPEN);
+    }
+
+    /**
+     * True if this column's chunk is loaded, so its blocks may be read; asking loads nothing. A chunk ticketed for full
+     * load and still loading counts as loaded here (the class's way-terrain-chunk note, issue #241).
+     * Every question here asks it before a block is read.
+     */
+    private boolean isLoaded(int x, int z) {
+        return level.hasChunk(x >> 4, z >> 4);
     }
 }
