@@ -249,8 +249,9 @@ final class TreeDrops {
     /**
      * The game side's answer to {@link StraightWay}: true if something the body collides with is in this cell or the one
      * above it, a grown leaf aside. A grown leaf counts as open, as it is broken on the straight way ({@link ThroughLeaves}).
+     * Package-private for its check, gather_straight_way_reads_no_unloaded_chunk_and_loads_none.
      */
-    private static boolean isSolidButForLeaves(BlockTerrain terrain, World world, Cell cell) {
+    static boolean isSolidButForLeaves(BlockTerrain terrain, World world, Cell cell) {
         for (int up = 0; up <= 1; up++) {
             int y = cell.y() + up;
             if (terrain.isInTheWay(cell.x(), y, cell.z()) && !Tree.isGrownLeaf(world.getBlockAt(cell.x(), y, cell.z()))) {

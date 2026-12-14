@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import com.destroystokyo.paper.event.block.BlockDestroyEvent;
 import dev.hallonia.spike.core.BreakTime;
+import dev.hallonia.spike.core.Cell;
 import dev.hallonia.spike.core.HungerExertion;
 import dev.hallonia.spike.core.Plural;
 import dev.hallonia.spike.core.loop.EventDetail;
@@ -96,7 +97,8 @@ final class GatherChecks {
                 new LongLineAgainWithANewCompanion(true),
                 new FetchesADropBesideTheTrunk(true),
                 new FetchesADropBesideTheTrunk(false),
-                new FollowsFromAWalkRound());
+                new FollowsFromAWalkRound(),
+                new StraightWayReadsNoUnloadedChunk());
     }
 
     /**
@@ -972,6 +974,90 @@ final class GatherChecks {
             return verdict(drop.dropAlong() > DropOnTheLine.PAST_THE_TRUNK && noWayAtOrder
                     && timesSaid("errand shelved: gather wood") == 1 && fromOwner <= FollowSteering.STOP_DISTANCE + 1.0
                     && timesSaid("no way to its owner") == 0 && !toldNoWay, detail);
+        }
+    }
+
+    /**
+     * The straight way to a drop reads no chunk that is not loaded and loads none: its game side's question, whether a
+     * cell is closed by something solid ({@code TreeDrops.isSolidButForLeaves}), called directly, as the straight-way
+     * judgement calls it, for the feet cell of a held floor 400 blocks from the arena (conjured by command,
+     * {@link HeldArea}), once the floor's chunk has been let go and has unloaded. It answers closed, and the chunk is
+     * still not loaded; the floor held again and its chunk loaded, the same cell, with air at both heights, answers open.
+     * Staged as {@code demo_join_search_reads_no_unloaded_chunk_and_loads_none} is.
+     */
+    private static final class StraightWayReadsNoUnloadedChunk implements Check {
+        private final List<String> wrong = new ArrayList<>();
+        private HeldArea area;
+        private Cell cell;
+        private int letGoAt = -1;
+        private int askedAt = -1;
+        private int heldAgainAt = -1;
+        private String firstAnswer = "";
+
+        @Override
+        public String id() {
+            return "gather_straight_way_reads_no_unloaded_chunk_and_loads_none";
+        }
+
+        @Override
+        public String claim() {
+            return "The straight way to a drop counts a cell in a chunk that is not loaded as closed, and asking loads no"
+                    + " chunk; the chunk loaded again, an open cell there is open";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return HeldArea.UNLOAD_WITHIN + FloorCount.FULL_WITHIN + 20;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            area = HeldArea.at(arena, HeldArea.FAR);
+            Location feet = area.place();
+            cell = new Cell(feet.getBlockX(), feet.getBlockY(), feet.getBlockZ());
+            area.letGo();
+            letGoAt = 0;
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            if (askedAt < 0) {
+                if (area.isFull()) {
+                    return tick > HeldArea.UNLOAD_WITHIN ? finish(Outcome.fail("the floor's chunk never unloaded")) : null;
+                }
+                boolean closed = TreeDrops.isSolidButForLeaves(new BlockTerrain(arena.world), arena.world, cell);
+                boolean loadedAfter = area.isFull();
+                firstAnswer = Checks.fmt("unloaded %d ticks after it was let go; the cell answered %s; the chunk loaded"
+                        + " afterwards: %s", tick - letGoAt, closed ? "closed" : "open", loadedAfter ? "yes" : "no");
+                if (!closed || loadedAfter) {
+                    wrong.add(firstAnswer);
+                }
+                askedAt = tick;
+                area.hold();
+                heldAgainAt = tick;
+                return null;
+            }
+            if (!area.isFull()) {
+                return tick > heldAgainAt + FloorCount.FULL_WITHIN
+                        ? finish(Outcome.fail("the floor never loaded again; " + firstAnswer)) : null;
+            }
+            boolean closedWhenLoaded = TreeDrops.isSolidButForLeaves(new BlockTerrain(arena.world), arena.world, cell);
+            if (closedWhenLoaded) {
+                wrong.add("held again, the cell over the floor answered closed");
+            }
+            String done = Checks.fmt("%s; held again, loaded %d ticks later, the cell over the floor answered %s",
+                    firstAnswer, tick - heldAgainAt, closedWhenLoaded ? "closed" : "open");
+            return finish(wrong.isEmpty() ? Outcome.pass(done) : Outcome.fail("wrong: " + String.join("; ", wrong)));
+        }
+
+        private Outcome finish(Outcome outcome) {
+            area.clear();
+            return outcome;
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return finish(Outcome.fail("timed out; wrong so far: " + wrong + "; " + firstAnswer));
         }
     }
 
