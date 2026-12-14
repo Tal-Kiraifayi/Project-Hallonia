@@ -1,10 +1,11 @@
 // Throwaway spike: a Paper plugin that proves the companion body through the public Paper API only.
 //
 //   gradlew check            builds everything and runs the unit tests of the core. No server needed.
+//   gradlew test             runs the adapter's own unit tests only; the core's run with check (or :core:test).
 //   gradlew headlessChecks   also runs every check in a real server and fails unless the results are as expected.
 //
 // Three layers, each compiled against the ones before it and nothing else:
-//   core      (the core project)   rules with no game class
+//   core      (core/, a build of its own that this one includes)   rules with no game class
 //   main      (src/main)           the Paper adapter and the demo, against the Paper API only
 //   headless  (src/headless)       the check harness, the checks and the plugin's entry point
 import java.net.InetAddress
@@ -35,8 +36,12 @@ val evaluationSet = layout.projectDirectory.file("../../ai/evaluation/set.json")
 // The give_order argument cases, held once for the game and the evaluation stand-in, which the adapter's tests run.
 val orderArgumentCases = layout.projectDirectory.file("../../ai/order-argument-cases.json")
 
-evaluationDependsOn(":core")
-val coreClasses = project(":core").the<SourceSetContainer>()["main"].output
+// The core is another build, whose source sets cannot be named from here: its jar is asked for, by the coordinates
+// Gradle replaces with that build, and unpacked into the plugin's jar as its classes were copied before.
+val coreJar: Configuration = configurations.create("coreJar") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
 
 // The API only, never the server jar, so any use of server internals fails the build.
 // The version is the server's own: server/paper-26.3-273.jar.
@@ -47,7 +52,8 @@ val headless: SourceSet = sourceSets.create("headless") {
 }
 
 dependencies {
-    implementation(project(":core"))
+    implementation("dev.hallonia:core")
+    "coreJar"("dev.hallonia:core")
     compileOnly(paperApi)
     // The adapter's own unit tests (src/test): the tool list against the repository's file. Gson comes with the API.
     testImplementation(paperApi)
@@ -108,12 +114,18 @@ tasks.processResources {
 tasks.jar {
     archiveFileName = "hallonia-body-spike.jar"
     from(headless.output)
-    from(coreClasses)
+    // Paper loads a plugin's libraries from Maven Central only, so the core travels inside the plugin jar, as its
+    // classes; the core jar's own manifest is not one of them.
+    from(coreJar.elements.map { jars -> jars.map { zipTree(it) } }) {
+        exclude("META-INF/MANIFEST.MF")
+    }
 }
 
-// "check" has to mean the whole plugin builds: the jar holds all three layers, the entry point among them.
+// "check" has to mean the whole plugin builds: the jar holds all three layers, the entry point among them. It also
+// runs the core's unit tests, once: an included build's tasks run only when a task here depends on them.
 tasks.check {
     dependsOn(tasks.jar)
+    dependsOn(gradle.includedBuild("core").task(":check"))
 }
 
 // ---- the headless run ----

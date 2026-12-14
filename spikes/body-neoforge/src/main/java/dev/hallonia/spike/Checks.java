@@ -73,7 +73,9 @@ final class Checks {
                 new BrainTarget("breeze_attack_target_memory", EntityTypes.BREEZE),
                 new BrainTarget("creaking_attack_target_memory", EntityTypes.CREAKING),
                 new BrainTarget("warden_attack_target", EntityTypes.WARDEN),
-                new SwingAndPose());
+                new SwingAndPose(),
+                new CoreRouteCheck(),
+                new UnloadedChunkCheck());
     }
 
     /** The two ways of making a mannequin walk toward +X. */

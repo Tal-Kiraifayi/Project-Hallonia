@@ -104,7 +104,7 @@ The core already has `Cell`, `Step`, `Route`, `JoinRule.Spot` and `Snapshot.Plac
 
 | Story | Port | Its purpose, and the first reading of what it asks | What stays in each adapter |
 |---|---|---|---|
-| This story's own first change | `Terrain` (in the core today) | Standing height and room, by cell | Reading the blocks; loading a chunk before its ground is asked for |
+| This story's own first change | `Terrain` (in the core today) | Standing height and room, by cell | Reading the blocks, and never loading a chunk: a cell in a chunk that is not loaded is neither stood in nor passed |
 | S0.4.1 | `Owner` | Where they are; which way they face; whether they are sneaking; their kept home, as a position and its kind, or none; a line told to them | The join event |
 | | `Ground` | For a place where no body stands yet: the terrain of a named world; that world's spawn position, for an owner with no kept home | |
 | | `BodyLife` | Whether the body is in the world and alive; its health and its greatest health; set its health; take it out of the world | Making the body, its skin and its name plate |
@@ -132,13 +132,13 @@ What else is asked today and stays on the Paper side until its own behaviour is 
 
 | What is shown | By | Where it runs |
 |---|---|---|
-| The NeoForge mod calls the core | A class in the mod that implements `Terrain` on the server's blocks, and one new server check in the NeoForge spike, `core_way_finder_finds_a_route`: it asks `WayFinder.find` for a route across the check arena and passes on a found route with the expected count of steps, written as a line of the results file. It loads the chunk before it asks for the ground: in the trial an unloaded chunk gave "no route" from the bottom of the world. With the call taken out, the check fails | The NeoForge server checks (not in CI: decision record 3) |
+| The NeoForge mod calls the core | A class in the mod that implements `Terrain` on the server's blocks, and one new server check in the NeoForge spike, `core_way_finder_finds_a_route`: it asks `WayFinder.find` for the way round a wall in the check arena and passes only on a found route of 8 steps, the count the core's own unit test gives for the same layout, written as a line of the results file. It asserts that the arena's chunks are loaded (the harness holds them) and never loads one; the terrain refuses a cell in a chunk that is not loaded, which a second check, `terrain_refuses_an_unloaded_chunk`, shows on both platforms. With the call taken out, the check fails | The NeoForge server checks (not in CI: decision record 3) |
 | The core is inside the mod jar | The guard of section 3 | CI, in `neoforge-build` |
 | The mod loads the core from the jar | One server start, on the development launcher, from the built mod jar placed in the server's `mods` folder, with neither the mod's nor the core's classes on the class path; it must log the check's line. A Gradle task of the NeoForge build makes that start | A workstation, once for each change to the NeoForge build's wiring |
 | The core's tests run once with the Paper `check` | The task list and the test result files of one run; and a core test made to fail, which must fail `check`, then put back | A workstation, in the first change |
 | The builds cannot drift apart in Gradle or Java | A script, with its own test, that reads the two wrappers' Gradle version and the three builds' Java version and fails on a difference | CI, in `build-and-unit-tests` |
 | The Paper plugin is unchanged by the rewiring | The jar's file list and each file's bytes against `main`'s, the version stamp apart | A workstation, in the first change |
-| Nothing a companion does has changed | Five full runs of the server checks, AS EXPECTED, at the head of every change that moves a class or rewires a build: Paper's 283 and NeoForge's (35 today, 36 with the new check). The long check is included once, in the change that moves steering | A workstation |
+| Nothing a companion does has changed | Five full runs of the server checks, AS EXPECTED, at the head of every change that moves a class or rewires a build: Paper's 286 and NeoForge's 38 after the first change (285 and 36 before it, read from `expected-results.tsv`; the first change adds `terrain_refuses_an_unloaded_chunk` on both platforms and `core_way_finder_finds_a_route` on NeoForge). The long check is included once, in the change that moves steering | A workstation |
 | A moved behaviour still looks right | One played case for each group moved, on a copy of a played world: SES-01 after the arrival rules move, MOV-01 after steering moves, CMB-03 after the fight's rule moves. A result recorded before the move is stale for that case. The pack's screen does not move, so PCK-02 is not played again for this story | A tester |
 
 The baseline is `main`: a change is compared with a recorded full run of the commit it branches from.

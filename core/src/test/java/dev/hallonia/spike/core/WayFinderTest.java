@@ -288,6 +288,26 @@ class WayFinderTest {
         assertFalse(new Route(Route.Outcome.NO_ROUTE, List.of(), 1).isFound());
     }
 
+    /**
+     * The layout of the NeoForge spike's server check {@code core_way_finder_finds_a_route}, in its arena's offsets
+     * from the centre (floor at height 0): the stone floor 31 long and 13 wide with its roof, nothing beyond its edge,
+     * and a wall three wide and two high across the line along its edge row, so the wall is closed at that end by the
+     * edge and open at the other. That check expects a found route of exactly this test's count of steps; if the two
+     * ever differ, the server's blocks are not read as this fake reads them.
+     *
+     * <p>The count tells the ways apart: 2 straight through the wall (a terrain that sees no wall), 4 round the
+     * closed end over the edge (one that sees no floor), 8 round the open end: three steps out to the open end,
+     * two across it and three back, since no corner of the wall may be cut.
+     */
+    @Test
+    void roundTheOpenEndOfAWallInTheNeoForgeCheckArena() {
+        BlockWorld arena = new BlockWorld().floor(-15, -6, 15, 6).fill(-15, 5, -6, 15, 5, 6).wall(0, -6, 0, -4);
+        Route route = WayFinder.find(arena, new Cell(-1, 1, -6), cell(1, 1, -6));
+        assertEquals(Route.Outcome.FOUND, route.outcome());
+        assertEquals(8, route.steps().size());
+        assertTrue(route.steps().contains(new Cell(0, 1, -3)));
+    }
+
     private static void assertThrowsIllegalArgument(Runnable action) {
         org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, action::run);
     }
