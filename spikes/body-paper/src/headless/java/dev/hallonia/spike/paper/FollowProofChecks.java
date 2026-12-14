@@ -20,6 +20,11 @@ import org.bukkit.entity.Mannequin;
 final class FollowProofChecks {
     /** Less than this across in a tick is no progress: the steering's own "blocked" figure ({@code FollowSteering}). */
     private static final double NO_PROGRESS = 0.003;
+    /**
+     * A player's movement speed, the game's own number ({@code Player.createAttributes}), written here so that the
+     * owner's pace does not follow a retuned companion speed.
+     */
+    private static final double PLAYER_WALK_SPEED = 0.1;
 
     private FollowProofChecks() {
     }
@@ -41,7 +46,7 @@ final class FollowProofChecks {
      * of the friction kept ({@code LivingEntity.travelInAir}). Stone (0.6): 0.2159 a tick; ice (0.98): 0.2079.
      */
     static double walkingPlayerStep(float friction) {
-        double push = Walker.WALK_SPEED * 0.98 * (0.21600002F / (friction * friction * friction));
+        double push = PLAYER_WALK_SPEED * 0.98 * (0.21600002F / (friction * friction * friction));
         return push / (1.0 - 0.91 * friction);
     }
 
@@ -319,8 +324,9 @@ final class FollowProofChecks {
     /**
      * MOV-09, "Lead it across water two blocks deep: it stays afloat and keeps following". The arena's floor is raised
      * two blocks of stone everywhere but a pool from dx -2 to dx 6, two blocks of water deep across the whole width,
-     * walled at its sides two blocks higher than the banks, so there is no dry way round it; under open sky. Its owner is moved in one step, as {@code hunger_swim_cost} moves its owner,
-     * from the near bank to dx 12 on the far one; it is not walked. The water's surface is the top water block's own
+     * walled at its sides two blocks higher than the banks, so there is no dry way round it; under open sky. Its owner
+     * is moved in one step, as {@code hunger_swim_cost} moves its owner, from the near bank to dx 12 on the far one; it
+     * is not walked. The water's surface is the top water block's own
      * height, 8/9 of a block (a source with no water over it, {@code FlowingFluid.getOwnHeight}); the pool's floor is
      * 1.889 under it. It crosses in the water: in it for at least 30 ticks while over the pool. Afloat: its feet are
      * never more than 1.0 block under the surface for more than 10 ticks in a row, its air never leaves its maximum, its
@@ -461,7 +467,8 @@ final class FollowProofChecks {
      * them: the lane at dz -3 on ice from dx -15 to dx 8, so a strip of 23 blocks ends at solid ground and its owner
      * stops half a block past its end, so that they do not slide; the lane at dz 3 on stone throughout. On ice the
      * companion comes to rest at least 20 ticks later and at least 1.0 block nearer its owner than on stone: a second and
-     * a block (chosen from five measured runs, each 37 ticks later and 1.378 blocks nearer).
+     * a block (chosen from five measured runs, each 37 ticks later and 1.378 blocks nearer). The scene held: the ice
+     * lane's companion comes to rest on ice, the stone lane's on stone.
      */
     private static final class SlidesOnIce implements Check {
         private static final int START_DX = -10;
@@ -512,8 +519,10 @@ final class FollowProofChecks {
             double nearer = stone.gap() - ice.gap();
             String detail = Checks.fmt("on ice at rest %d ticks later (at least %d) and %.3f blocks nearer (at least %.1f); ice: %s;"
                     + " stone: %s", later, LATER_BY, nearer, NEARER_BY, ice.describe(), stone.describe());
-            return ScriptedCompanionCheck.verdict(ice.cameToRest() && stone.cameToRest() && later >= LATER_BY && nearer >= NEARER_BY,
-                    detail);
+            boolean sceneHeld = ice.floorUnderTheCompanion().equals(Material.ICE.name())
+                    && stone.floorUnderTheCompanion().equals(Material.STONE.name());
+            return ScriptedCompanionCheck.verdict(ice.cameToRest() && stone.cameToRest() && sceneHeld && later >= LATER_BY
+                    && nearer >= NEARER_BY, detail);
         }
 
         @Override
