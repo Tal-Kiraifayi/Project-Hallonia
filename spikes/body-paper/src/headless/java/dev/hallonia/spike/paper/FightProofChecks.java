@@ -47,8 +47,9 @@ final class FightProofChecks {
      * the companion, so it does not fight and its shield stays down.
      *
      * <p>Asserted: it comes to rest (moving less than {@link #NO_PROGRESS} a tick for at least the last 20 ticks of the
-     * 60 watched) between 1.0 and 3.0 blocks from where it stood, on the far side of where it stood from the zombie (the
-     * move and the line from the zombie to where it stood point the same way); its log has exactly one "took" line from
+     * 60 watched) between 1.0 and 3.0 blocks from where it stood, away from the zombie: at least half of the move lies
+     * along the line from the zombie through where it stood (the cosine of the angle between the two is at least 0.5);
+     * its log has exactly one "took" line from
      * the hit on; that line is the plugin's form for it, {@code "took %.1f damage, %.1f left"} ({@code HealthWatch}),
      * filled with the health it had before the hit less its health right after, and its health right after; and the
      * amount the line gives is above 0. The bounds were chosen from five measured runs of this scene: moved 1.989 blocks,
@@ -70,6 +71,8 @@ final class FightProofChecks {
         /** "a small knock back" (CMB-05): moved, and small. Chosen from five measured runs (1.989 each). */
         private static final double NEAREST = 1.0;
         private static final double FARTHEST = 3.0;
+        /** "away from the zombie": at least half of the move along the line from it through where it stood. Written here. */
+        private static final double LEAST_COSINE = 0.5;
         /** The plugin's line for health lost ({@code HealthWatch}), written here. */
         private static final String TOOK_LINE = "took %.1f damage, %.1f left";
         private final List<Double> moves = new ArrayList<>();
@@ -90,7 +93,7 @@ final class FightProofChecks {
         @Override
         public String claim() {
             return "One zombie's plain hit on the standing demo companion moves them, and they come to rest between 1.0 and"
-                    + " 3.0 blocks from where they stood, away from the zombie; their log has exactly one \"took\" line, giving"
+                    + " 3.0 blocks from where they stood, away from the zombie (a cosine of at least 0.5); their log has exactly one \"took\" line, giving"
                     + " the health the hit took, above 0, and the health left";
         }
 
@@ -145,8 +148,12 @@ final class FightProofChecks {
         private Outcome verdictNow() {
             Location rest = body().getLocation();
             double moved = FollowSteering.horizontalDistance(standingAt, rest);
-            double away = (rest.getX() - standingAt.getX()) * (standingAt.getX() - zombieAt.getX())
-                    + (rest.getZ() - standingAt.getZ()) * (standingAt.getZ() - zombieAt.getZ());
+            double moveX = rest.getX() - standingAt.getX();
+            double moveZ = rest.getZ() - standingAt.getZ();
+            double lineX = standingAt.getX() - zombieAt.getX();
+            double lineZ = standingAt.getZ() - zombieAt.getZ();
+            double cosine = (moveX * lineX + moveZ * lineZ) / (Math.hypot(moveX, moveZ) * Math.hypot(lineX, lineZ));
+            boolean away = cosine >= LEAST_COSINE;
             List<String> took = tookLines();
             String expected = Checks.fmt(TOOK_LINE, healthBefore - healthAfterHit, healthAfterHit);
             double amount = took.size() == 1 ? amountOf(took.getFirst()) : Double.NaN;
@@ -156,11 +163,12 @@ final class FightProofChecks {
             boolean lineRight = oneLine && took.getFirst().equals(expected);
             boolean amountAbove0 = amount > 0.0;
             String detail = Checks.fmt("at rest %d ticks after the hit (at most %d asked): %b; %.3f blocks from where it stood"
-                            + " (%.1f to %.1f asked): %b; away from the zombie (the move along the line from it, %.3f, above 0):"
-                            + " %b; took lines %d (exactly 1 asked): %s; expected \"%s\": %b; amount %.1f, above 0: %b;"
-                            + " %s", restTick(), WATCH_FOR - STILL_AT_THE_END, atRest, moved, NEAREST, FARTHEST, inBounds,
-                    away, away > 0.0, took.size(), took, expected, lineRight, amount, amountAbove0, figures());
-            return verdict(atRest && inBounds && away > 0.0 && oneLine && lineRight && amountAbove0, detail);
+                            + " (%.1f to %.1f asked): %b; away from the zombie (cosine of the move with the line from it through"
+                            + " where it stood %.3f, at least %.1f asked): %b; took lines %d (exactly 1 asked): %s; expected"
+                            + " \"%s\": %b; amount %.1f, above 0: %b; %s", restTick(), WATCH_FOR - STILL_AT_THE_END, atRest,
+                    moved, NEAREST, FARTHEST, inBounds, cosine, LEAST_COSINE, away, took.size(), took, expected, lineRight,
+                    amount, amountAbove0, figures());
+            return verdict(atRest && inBounds && away && oneLine && lineRight && amountAbove0, detail);
         }
 
         private List<String> tookLines() {
@@ -220,12 +228,14 @@ final class FightProofChecks {
      * the companion's mark, as {@code zombie_hunt_goal} uses) stands at the arena's centre; it does not fight back. A
      * zombie is spawned 5 blocks from it as the world spawns one: with the game's spawn extras (so it may be a baby, a
      * jockey, or carry gear) and the spawn reason NATURAL. The check attaches nothing to it: the plugin's own listener,
-     * {@code MobHunting}, the one the demo registers, is registered for the spawn call alone and unregistered at once, so
-     * it hears this zombie enter the world and no mob of another check.
+     * {@code MobHunting}, the one the demo registers, is registered by this check for the spawn call alone and
+     * unregistered at once, so it hears this zombie enter the world and no mob of another check. So the check proves what
+     * the listener does with a zombie the world adds; that the demo's start registers it is not proven here. The body
+     * does not fight back, so whether a zombie lands a hit on Ranger themself, who does, is not proven by a check.
      *
      * <p>Asserted: the zombie takes the body as its target; its own attack lands on the body (a damage event from it,
-     * not cancelled, with damage left after armour), and the body's health falls; and it was nearer the body when it hit
-     * than when it was spawned. Printed, not asserted: whether the hunt goal was on it as it entered the world, what kind
+     * not cancelled, with damage left after armour), and the body's health falls; and it was at least 2.0 blocks nearer
+     * the body when it hit than when it was spawned (it walked to it). Printed, not asserted: whether the hunt goal was on it as it entered the world, what kind
      * of zombie the spawn made, and the ticks of each step.
      *
      * @platform.paper mob-spawn-route: World#spawn with SpawnReason.NATURAL runs the game's Mob.finalizeSpawn (with the
@@ -237,6 +247,8 @@ final class FightProofChecks {
     private static final class SpawnedZombieGoesForIt implements Check, Listener {
         private static final int SPAWN_DX = 5;
         private static final int LIMIT = 400;
+        /** "walks to Ranger" (CMB-02): at least this much nearer the body when it hits than when spawned. Written here. */
+        private static final double LEAST_CLOSING = 2.0;
         private Mannequin body;
         private Zombie zombie;
         private String kind = "";
@@ -257,8 +269,9 @@ final class FightProofChecks {
 
         @Override
         public String claim() {
-            return "A zombie spawned as the world spawns one, with nothing attached by the check, takes a companion's body as"
-                    + " its target, walks to it and hits it";
+            return "A zombie spawned as the world spawns one, with nothing attached by the check (the plugin's hunting listener,"
+                    + " registered by the check for the spawn call, gives the hunt), takes a companion's body as its target, walks"
+                    + " at least 2.0 blocks nearer it and hits it";
         }
 
         @Override
@@ -311,12 +324,13 @@ final class FightProofChecks {
             if (hitAt < 0 || now <= hitAt) {
                 return null;
             }
-            boolean closedIn = hitDistance < spawnDistance;
+            boolean closedIn = spawnDistance - hitDistance >= LEAST_CLOSING;
             boolean hurt = body.getHealth() < healthBefore;
             String detail = Checks.fmt("targeted the body: %b (at tick %d); its attack landed at tick %d: %b (%s); health %.1f to"
-                            + " %.1f, fell: %b; %.2f blocks off when spawned, %.2f when it hit, nearer: %b; %s",
+                            + " %.1f, fell: %b; %.2f blocks off when spawned, %.2f when it hit, %.2f nearer (at least %.1f"
+                            + " asked): %b; %s",
                     targetedAt >= 0, targetedAt, hitAt, hitLanded, hit, healthBefore, body.getHealth(), hurt, spawnDistance,
-                    hitDistance, closedIn, figures());
+                    hitDistance, spawnDistance - hitDistance, LEAST_CLOSING, closedIn, figures());
             return finish(targetedAt >= 0 && hitLanded && hurt && closedIn ? Outcome.pass(detail) : Outcome.fail(detail));
         }
 

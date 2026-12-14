@@ -1512,7 +1512,9 @@ final class DemoChecks {
      * clauses of the body test plan are asserted in its own words. CMB-04, "the log shows "struck ZOMBIE for 7.0"": every
      * strike line names ZOMBIE and 7.0, both written here. CMB-03, "Ranger walks to the mob": from where it stood when
      * the zombie came to where it made its first strike, it walked at least the start distance (from it to the zombie,
-     * measured then) less the fight rule's reach, less one block.
+     * measured then) less the fight rule's reach, less one and a half blocks. Its zombie is given the hunt by this check,
+     * not by the demo's own listener, which a checks run never registers: that the demo wires the listener is not proven
+     * here.
      */
     private static final class Fight extends ScriptedCompanionCheck implements Listener {
         private static final int MOB_ARRIVES_AT = 10;
@@ -1523,8 +1525,12 @@ final class DemoChecks {
          * which the body's box is grown to meet the mob's) and written here, so that a retuned reach fails this check.
          */
         private static final double STRIKE_REACH = 3.0;
-        /** One block of slack under the walk the scene's geometry asks for (CMB-03). */
-        private static final double WALK_SLACK = 1.0;
+        /**
+         * Slack under the walk the scene's geometry asks for (CMB-03): one block, and half a block more because striking
+         * starts about 0.6 beyond the reach (the reach grows the body's box, and the two boxes are 0.3 each way from
+         * their centres). Written here.
+         */
+        private static final double WALK_SLACK = 1.5;
         private final List<String> otherStrikeLines = new ArrayList<>();
         private Zombie zombie;
         private Location startedAt;
@@ -1549,7 +1555,7 @@ final class DemoChecks {
         @Override
         public String claim() {
             return "The demo companion, crouched beside its owner, stands up when a zombie comes for it, walks to it facing it, "
-                    + "at least the start distance less its reach of 3.0 less 1.0 block before its first strike, keeps its "
+                    + "at least the start distance less its reach of 3.0 less 1.5 blocks before its first strike, keeps its "
                     + "shield up except on the ticks it strikes, each strike logged as \"struck ZOMBIE for 7.0\", kills it, "
                     + "then lowers the shield";
         }
