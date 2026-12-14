@@ -171,13 +171,16 @@ final class FollowProofChecks {
     /**
      * MOV-01, "Walk 20 blocks, stop: it follows and stops about 3 blocks from you". On the arena's stone floor its owner
      * is walked 20 blocks, from dx -11 to dx 9, then stops. It follows and comes to rest between 1.5 and 3.0 blocks from
-     * them: the bounds {@code follow_over_wall} uses for standing beside its owner, 3.0 being the stop distance
-     * ({@code FollowSteering.STOP_DISTANCE}).
+     * them. 3.0 is the case's own number, written here and not read from the steering's stop distance, so that a
+     * retuned stop distance fails this check; 1.5 is the lower bound {@code follow_over_wall} uses for standing beside
+     * its owner.
      */
     private static final class FollowsAWalkedOwner implements Check {
         private static final int START_DX = -11;
         private static final int STOP_DX = 9;
         private static final double NEAREST = 1.5;
+        /** "stops about 3 blocks from you" (MOV-01). */
+        private static final double FARTHEST = 3.0;
         private WalkedOwnerLane lane;
 
         @Override
@@ -209,7 +212,7 @@ final class FollowProofChecks {
             }
             double gap = lane.gap();
             String detail = Checks.fmt("%s; log: %s", lane.describe(), lane.log());
-            return ScriptedCompanionCheck.verdict(lane.cameToRest() && gap >= NEAREST && gap <= FollowSteering.STOP_DISTANCE,
+            return ScriptedCompanionCheck.verdict(lane.cameToRest() && gap >= NEAREST && gap <= FARTHEST,
                     detail);
         }
 
