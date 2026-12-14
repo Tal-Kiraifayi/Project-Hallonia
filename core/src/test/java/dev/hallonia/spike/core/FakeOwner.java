@@ -1,31 +1,18 @@
 package dev.hallonia.spike.core;
 
-import java.util.ArrayList;
-import java.util.List;
+import static org.junit.jupiter.api.Assertions.fail;
 
-/** A fake {@link Owner} for the tests: a place and a facing the test sets, and every line they are told. */
+/**
+ * A fake {@link Owner} for the tests: a place and a facing the test sets. The rules under test here only read where
+ * the owner is and which way they face, so being told a line fails the test.
+ */
 final class FakeOwner implements Owner {
-    private final List<String> told = new ArrayList<>();
-    private Position at;
-    private Facing looks;
-    private boolean sneaking;
+    private final Position at;
+    private final Facing looks;
 
     FakeOwner(Position at, Facing looks) {
         this.at = at;
         this.looks = looks;
-    }
-
-    void moveTo(Position where, Facing nowLooks) {
-        at = where;
-        looks = nowLooks;
-    }
-
-    void sneak(boolean nowSneaking) {
-        sneaking = nowSneaking;
-    }
-
-    List<String> told() {
-        return told;
     }
 
     @Override
@@ -40,11 +27,11 @@ final class FakeOwner implements Owner {
 
     @Override
     public boolean isSneaking() {
-        return sneaking;
+        return false;
     }
 
     @Override
     public void tell(String line) {
-        told.add(line);
+        fail("the owner was told \"" + line + "\" by a rule that tells nobody");
     }
 }
