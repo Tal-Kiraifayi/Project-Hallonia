@@ -44,6 +44,11 @@ public final class JoinRule {
         public Spot {
             Objects.requireNonNull(world, "world");
         }
+
+        /** A position as the rule reads it: its world's name and where it is across. */
+        public static Spot of(Position place) {
+            return new Spot(place.world(), place.x(), place.z());
+        }
     }
 
     /** What is kept when an owner leaves: where their companion stood, and when the owner left. */
