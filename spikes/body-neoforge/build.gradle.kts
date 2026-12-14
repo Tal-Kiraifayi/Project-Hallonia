@@ -126,6 +126,11 @@ tasks.check {
 
 val results = layout.projectDirectory.file("run/spike-results.tsv").asFile
 
+// The play start's console takes the server's commands, "stop" among them: Gradle gives a run no input unless told to.
+tasks.named<JavaExec>("runServer") {
+    standardInput = System.`in`
+}
+
 // Results left by an earlier run must not be taken for this one's if the server dies early.
 tasks.named("runChecks") {
     doFirst {
