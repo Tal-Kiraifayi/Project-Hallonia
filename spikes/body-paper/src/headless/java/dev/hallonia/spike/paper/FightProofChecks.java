@@ -160,7 +160,10 @@ final class FightProofChecks {
             List<String> took = tookLines();
             String expected = Checks.fmt(TOOK_LINE, healthBefore - healthAfterHit, healthAfterHit);
             double amount = took.size() == 1 ? amountOf(took.getFirst()) : Double.NaN;
-            boolean atRest = restTick() <= WATCH_FOR - STILL_AT_THE_END;
+            // 60 moves, on the ticks HIT_AT + 1 to HIT_AT + 60. restTick is the first still tick, counted from the hit:
+            // still from tick 41 on is 20 still ticks of 60, so 41 is the latest asked.
+            int restBy = WATCH_FOR - STILL_AT_THE_END + 1;
+            boolean atRest = restTick() <= restBy;
             boolean inBounds = moved >= NEAREST && moved <= FARTHEST;
             boolean oneLine = took.size() == 1;
             boolean lineRight = oneLine && took.getFirst().equals(expected);
@@ -168,7 +171,7 @@ final class FightProofChecks {
             String detail = Checks.fmt("at rest %d ticks after the hit (at most %d asked): %b; %.3f blocks from where it stood"
                             + " (%.1f to %.1f asked): %b; away from the zombie (cosine of the move with the line from it through"
                             + " where it stood %.3f, at least %.1f asked): %b; took lines %d (exactly 1 asked): %s; expected"
-                            + " \"%s\": %b; amount %.1f, above 0: %b; %s", restTick(), WATCH_FOR - STILL_AT_THE_END, atRest,
+                            + " \"%s\": %b; amount %.1f, above 0: %b; %s", restTick(), restBy, atRest,
                     moved, NEAREST, FARTHEST, inBounds, cosine, LEAST_COSINE, away, took.size(), took, expected, lineRight,
                     amount, amountAbove0, figures());
             return verdict(atRest && inBounds && away && oneLine && lineRight && amountAbove0, detail);
