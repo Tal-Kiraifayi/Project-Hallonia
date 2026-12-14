@@ -59,6 +59,17 @@ public final class JoinRule {
         }
     }
 
+    /**
+     * What an adapter keeps for an owner who left: where their companion stood, facing as it did, and that place with
+     * the time, as the rule reads it.
+     */
+    public record Kept(Standing stood, KeptPlace forTheRule) {
+        public Kept {
+            Objects.requireNonNull(stood, "stood");
+            Objects.requireNonNull(forTheRule, "forTheRule");
+        }
+    }
+
     /** A place the game tries for a joining companion's first body. */
     public enum Place {
         /** The nearest standing place to the kept place, as the game has always looked for it, if within 16 blocks. */
@@ -107,6 +118,19 @@ public final class JoinRule {
     /** What to keep when an owner leaves while their companion stood here: the place, and now, by the clock. */
     public KeptPlace keep(Spot stood) {
         return new KeptPlace(stood, clock.instant());
+    }
+
+    /**
+     * What to keep when an owner leaves: where their companion's body last stood this visit, with now, by the clock;
+     * empty if it stood nowhere this visit (dead, or never put anywhere), so a place from an earlier visit is not kept.
+     */
+    public Optional<Kept> keep(Optional<Standing> lastPlace) {
+        return lastPlace.map(stood -> new Kept(stood, keep(Spot.of(stood.at()))));
+    }
+
+    /** Where the companion of an owner who joins now at this position is aimed, from what was kept when they left. */
+    public Aim aimOnJoining(Optional<Kept> kept, Position owner) {
+        return aim(kept.map(Kept::forTheRule), Spot.of(owner));
     }
 
     /** Where the companion of an owner who joins now at {@code owner} is aimed, from the place kept when they left. */

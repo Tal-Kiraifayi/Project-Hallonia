@@ -1107,7 +1107,7 @@ final class ArrivalChecks {
      * before the companion's tick, so that the body is known to have gone because the area unloaded. 40 ticks after the
      * companion finds their body gone the area is held again. They are not taken for dead; no body is made while their
      * area is let go; their next body stands where they stood at the next try, within 20 ticks of the area being full
-     * again, as the arrival tries once a second while it has no place ({@link Arrival}), and it is their one body: once
+     * again, as the arrival tries once a second while it has no place ({@link dev.hallonia.spike.core.Arrival}), and it is their one body: once
      * the floor is full again, the only mannequin on it ({@link FloorCount}); and, back before 10 seconds away, their
      * owner is told nothing, watched for 10 seconds and more after the unload (the owner, 2026-12-07: told only once
      * they have been gone 10 seconds; the loop contract, W3). A body taken out of the world without being killed, the
@@ -1116,7 +1116,7 @@ final class ArrivalChecks {
     private static final class UnloadedBodyWaitsWhereItStood extends ScriptedCompanionCheck {
         private static final int LET_GO_AT = 10;
         private static final int HELD_AGAIN_AFTER = 40;
-        /** The arrival tries once a second, 20 ticks, while it has no place to put the body ({@link Arrival}). */
+        /** The arrival tries once a second, 20 ticks, while it has no place to put the body ({@link dev.hallonia.spike.core.Arrival}). */
         private static final int NEXT_TRY_WITHIN = 20;
         private HeldArea area;
         private FloorCount floor;

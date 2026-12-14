@@ -1,6 +1,8 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.Arrival;
 import dev.hallonia.spike.core.DeathLines;
+import dev.hallonia.spike.core.Ground;
 import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.KeptHealth;
 import dev.hallonia.spike.core.Presence;
@@ -47,6 +49,8 @@ final class BodyPresence {
 
     /** The name of the companion whose body it is, which every body and every line it tells carries. */
     private final String name;
+    /** The server's loaded worlds, where every place for a body is looked for. */
+    private static final Ground GROUND = new WorldGround();
     private final Owner owner;
     private final Hunger hunger;
     private final Consumer<String> say;
@@ -72,7 +76,7 @@ final class BodyPresence {
         this.say = say;
         this.appearance = appearance;
         this.changes = changes;
-        this.arrival = new Arrival(name, owner, say);
+        this.arrival = new Arrival(name, owner, GROUND, say);
         this.respawn = new Respawn(name, owner, hunger, say, this::letGo, this::spawnBody);
     }
 
@@ -180,7 +184,7 @@ final class BodyPresence {
             owner.tell(respawn.comeLine());
             return false;
         }
-        Location place = arrival.placeNow();
+        Location place = arrival.placeNow().map(Locations::location).orElse(null);
         if (place == null) {
             return false;
         }
@@ -208,7 +212,7 @@ final class BodyPresence {
      */
     private void letGo() {
         changes.lettingGo(body);
-        arrival.aimHome();
+        arrival.aimAt(HomeArrival.tries(name, owner, GROUND));
     }
 
     /**
@@ -248,7 +252,7 @@ final class BodyPresence {
         keptHealth.keep(body.getHealth());
         takeOutOfTheWorld(body);
         body = null;
-        arrival.aimWhereItStood(stoodWhenUnloaded);
+        arrival.aimWhereItStood(Locations.standing(stoodWhenUnloaded));
     }
 
     /**
@@ -269,7 +273,7 @@ final class BodyPresence {
      * A new body where it is aimed ({@link Arrival}). False, and no body, while there is no ground there to stand on.
      */
     private boolean spawnBody() {
-        Location place = arrival.place();
+        Location place = arrival.place().map(Locations::location).orElse(null);
         if (place == null) {
             return false;
         }

@@ -1,9 +1,11 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.Arrival;
 import dev.hallonia.spike.core.CompanionEvents;
 import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.JoinRule;
 import dev.hallonia.spike.core.Presence;
+import dev.hallonia.spike.core.Standing;
 import dev.hallonia.spike.core.Triage;
 import dev.hallonia.spike.core.loop.Effect;
 import dev.hallonia.spike.core.loop.Escalation;
@@ -80,7 +82,7 @@ final class DemoCompanion implements CompanionVoice {
      * that is kept. They are a new companion, with their starting kit; only the place is remembered.
      */
     static DemoCompanion joining(String name, Owner owner, Consumer<String> events, List<JoinRule.Place> tries,
-                                 Optional<Location> keptPlace) {
+                                 Optional<Standing> keptPlace) {
         return new DemoCompanion(name, owner, events, arrival -> arrival.aimOnJoining(tries, keptPlace),
                 CompanionEvents.TABLE);
     }

@@ -37,6 +37,12 @@ final class FakeGround implements Ground {
         return this;
     }
 
+    /** The chunk is loaded by something else, as a player walking near loads it; no load is written down. */
+    FakeGround loadedMeanwhile(String world, int chunkX, int chunkZ) {
+        notLoaded.remove(List.of(world, chunkX, chunkZ));
+        return this;
+    }
+
     /** From now on, a load asked for fails the test. */
     FakeGround refusingLoads() {
         loadsRefused = true;

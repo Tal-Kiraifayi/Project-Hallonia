@@ -165,4 +165,36 @@ class JoinRuleTest {
         Spot stood = new Spot(WORLD, 1.5, 2.5);
         assertEquals(new KeptPlace(stood, JOINED), rule.keep(stood));
     }
+
+    /** Dead, or never put anywhere, a companion stood nowhere this visit: nothing is kept. */
+    @Test
+    void nothingIsKeptForACompanionThatStoodNowhere() {
+        assertEquals(Optional.empty(), rule.keep(Optional.empty()));
+    }
+
+    /** What an adapter keeps: the place, facing as the body did, and that place with the time, as the rule reads it. */
+    @Test
+    void whatIsKeptIsThePlaceItsFacingAndTheTimeOfLeaving() {
+        Standing stood = new Standing(new Position(WORLD, 1.5, 64.0, 2.5), new Facing(37.0F, 20.0F));
+        JoinRule.Kept kept = rule.keep(Optional.of(stood)).orElseThrow();
+        assertEquals(stood, kept.stood());
+        assertEquals(new KeptPlace(new Spot(WORLD, 1.5, 2.5), JOINED), kept.forTheRule());
+    }
+
+    /** The join's aim from what was kept gives the rule's own answers, the owner read by where they are across. */
+    @Test
+    void aimOnJoiningReadsTheKeptPlaceAsTheRuleDoes() {
+        Position owner = new Position(WORLD, OWNER.x(), 70.0, OWNER.z());
+        Facing facing = new Facing(0.0F, 0.0F);
+        assertEquals(Aim.NO_KEPT_PLACE, rule.aimOnJoining(Optional.empty(), owner));
+        for (KeptPlace forTheRule : List.of(kept(110.5, -40.5, Duration.ofMinutes(1)),
+                kept(120.5, -40.5, Duration.ofMinutes(1)), kept(110.5, -40.5, Duration.ofMinutes(30)))) {
+            Standing stood = new Standing(new Position(WORLD, forTheRule.stood().x(), 64.0, forTheRule.stood().z()),
+                    facing);
+            assertEquals(aim(forTheRule), rule.aimOnJoining(Optional.of(new JoinRule.Kept(stood, forTheRule)), owner));
+        }
+        assertEquals(Aim.AT_THE_KEPT_PLACE, rule.aimOnJoining(Optional.of(new JoinRule.Kept(
+                new Standing(new Position(WORLD, 110.5, 64.0, -40.5), facing),
+                kept(110.5, -40.5, Duration.ofMinutes(1)))), owner));
+    }
 }

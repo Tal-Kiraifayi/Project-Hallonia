@@ -16,7 +16,8 @@ import org.bukkit.World;
  *     gives no terrain; nothing is loaded to look. Asked at every arrival; a world not loaded is turned away before it
  *     by its caller's Location#isWorldLoaded, which demo_return_held_with_its_home_world_not_loaded tests.
  * @platform.paper ground-chunk-loaded: World#isChunkLoaded for the chunk at a position, which loads nothing; false in
- *     a world that is not loaded. Not called yet.
+ *     a world that is not loaded. Asked while a body gone with its chunk waits where it stood. Tested headless
+ *     (demo_unloaded_body_comes_back_where_it_stood).
  * @platform.neoforge ground-chunk-loaded: Level.hasChunk(x, z) on the level of that dimension. Not built.
  */
 final class WorldGround implements Ground {
