@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.logging.Handler;
 import java.util.logging.LogRecord;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.OfflinePlayer;
@@ -44,6 +45,7 @@ import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.inventory.EntityEquipment;
 import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -1955,7 +1957,16 @@ final class DemoChecks {
         private static final int COME_AT = 112;
         private static final int QUIT_AT = 113;
         private static final double OWNER_WALKS_TO_DX = 6.0;
+        /**
+         * The texture key of the skin a join's body wears: the built-in "sunny" skin, in the body test plan's words
+         * (APP-01), whose texture the game ships as {@code assets/minecraft/textures/entity/player/wide/sunny.png} (26.3).
+         * Written out here, not made by the product's own {@code Skins.builtIn}, so a wrong mapping there fails.
+         */
+        private static final String EXPECTED_SKIN_TEXTURE = "minecraft:entity/player/wide/sunny";
         private Location heldAt;
+        /** What the body's name plate read on joining, and the texture key of the skin it wore. */
+        private String plate;
+        private String skin;
 
         @Override
         public String id() {
@@ -1965,8 +1976,9 @@ final class DemoChecks {
         @Override
         public String claim() {
             return "Through the demo's own join, command and quit handlers, with a stand-in for the player: joining gives "
-                    + "a companion and a greeting, each /companion word does its job or answers with help, and quitting "
-                    + "removes the companion";
+                    + "a companion and a greeting, a body whose name plate reads the companion's name, is shown and has no "
+                    + "description line under it, wearing the demo's built-in skin, each /companion word does its job or "
+                    + "answers with help, and quitting removes the companion";
         }
 
         @Override
@@ -1981,6 +1993,31 @@ final class DemoChecks {
             expect(player.isOperator(), "not made an operator on a server bound to this machine");
             expect(player.heardLineStarting("Ranger is your companion. /companion follow"),
                     "no greeting with the help");
+            if (companion != null) {
+                plateAndSkin(companion.body());
+            }
+        }
+
+        /**
+         * The body the join made, as the server holds it and sends it to a client: the plate's text, whether it is shown,
+         * the description line under it, and the skin. The description read is the mannequin's synced line: the game sends
+         * it empty while the line is hidden ({@code Mannequin#updateDescription}, 26.3), so {@code getDescription()} is null
+         * exactly when no line goes out; a mannequin not told otherwise sends the game's default line, the one an English
+         * client draws as "NPC" ({@code Mannequin.DEFAULT_DESCRIPTION}, key {@code entity.minecraft.mannequin.label}). The
+         * skin's texture key is compared with {@link #EXPECTED_SKIN_TEXTURE}, written out in the check: neither the demo's
+         * default nor the product's mapping from a skin's name to its texture is read, so a change to either fails.
+         */
+        private void plateAndSkin(Mannequin body) {
+            plate = plain(body.customName());
+            expect(plate.equals(companion.name()), "the name plate reads " + plate + ", not " + companion.name());
+            expect(body.isCustomNameVisible(), "the name plate is not shown");
+            expect(body.getDescription() == null, "a description line goes under the name plate: " + plain(body.getDescription()));
+            skin = String.valueOf(body.getProfile().skinPatch().body());
+            expect(skin.equals(EXPECTED_SKIN_TEXTURE), "the body wears the skin " + skin + ", not " + EXPECTED_SKIN_TEXTURE);
+        }
+
+        private static String plain(Component text) {
+            return text == null ? "none" : PlainTextComponentSerializer.plainText().serialize(text);
         }
 
         @Override
@@ -2019,7 +2056,8 @@ final class DemoChecks {
             expect(!body.isValid(), "quitting left the body in the world");
             expect(!player.isOperator(), "quitting left the operator rights that joining gave");
             expect(demo.of(player.id()) == null, "quitting left the companion with the demo");
-            return verdict("joined: a companion, operator rights, the greeting; no word, a wrong word, hunger 6, pose with a"
+            return verdict("joined: a companion, operator rights, the greeting; the body's name plate " + plate
+                    + ", shown, no description line, skin " + skin + "; no word, a wrong word, hunger 6, pose with a"
                     + " wrong name, skin with no name, pack, trade, craft and kit each did their job or answered; backlog,"
                     + " resume and drop said nothing waits; mob was"
                     + " refused without operator rights; quitting took the rights back; tab completion"
@@ -2287,6 +2325,11 @@ final class DemoChecks {
     /** A right-click on the companion: the pack screen, or the request screen when sneaking, and nothing for any other click. */
     private static final class RightClickOpensScreens extends DemoWithStandInPlayer {
         private static final int CLICK_AT = 5;
+        /**
+         * The pack screen's size in the body test plan's words (PCK-02): "four rows, then a worn row", of a chest screen's
+         * 9 slots each.
+         */
+        private static final int PACK_SLOTS = 5 * 9;
         private PackScreens screens;
         private Mannequin stranger;
 
@@ -2298,8 +2341,9 @@ final class DemoChecks {
         @Override
         public String claim() {
             return "Through the demo's own click handler, with a stand-in for the player: a right-click on its companion "
-                    + "opens the pack screen, a sneaking right-click the request screen, and a click with the other hand or "
-                    + "on another mannequin is left to the game";
+                    + "opens the pack screen, titled with the companion's name and \"'s pack\", of 45 slots, a sneaking "
+                    + "right-click the request screen, and a click with the other hand or on another mannequin is left to "
+                    + "the game";
         }
 
         @Override
@@ -2325,6 +2369,11 @@ final class DemoChecks {
             PlayerInteractEntityEvent plain = click(companion.body(), EquipmentSlot.HAND);
             expect(plain.isCancelled() && player.opened().equals(List.of(companion.pack().getInventory())),
                     "a right-click did not open the pack screen");
+            String title = player.opened().isEmpty() ? "no screen" : titleOf(player.opened().getFirst());
+            int slots = player.opened().isEmpty() ? 0 : player.opened().getFirst().getSize();
+            String titleExpected = companion.name() + "'s pack";
+            expect(title.equals(titleExpected), "the screen a right-click opened is titled " + title + ", not " + titleExpected);
+            expect(slots == PACK_SLOTS, "the screen a right-click opened has " + slots + " slots, not " + PACK_SLOTS);
             PlayerInteractEntityEvent otherHand = click(companion.body(), EquipmentSlot.OFF_HAND);
             expect(!otherHand.isCancelled() && player.opened().size() == 1, "the click's second event, for the other hand, was acted on");
             PlayerInteractEntityEvent onStranger = click(stranger, EquipmentSlot.HAND);
@@ -2339,7 +2388,8 @@ final class DemoChecks {
             demo.removeAll();
             expect(wasOperator && !player.isOperator(), "stopping the demo left the operator rights that joining gave");
             expect(!companion.body().isValid(), "stopping the demo left the body in the world");
-            return verdict("right-click: pack screen opened and the click cancelled; other hand: left alone; another"
+            return verdict("right-click: pack screen \"" + title + "\" of " + slots + " slots opened and the click cancelled;"
+                    + " other hand: left alone; another"
                     + " mannequin: left alone; sneaking with 2 oak logs in the pack: request screen opened; stopping the"
                     + " demo with the player online took its operator rights back and removed the body");
         }
@@ -2348,6 +2398,30 @@ final class DemoChecks {
             PlayerInteractEntityEvent event = new PlayerInteractEntityEvent(player.asPlayer(), clicked, hand);
             screens.onRightClick(event);
             return event;
+        }
+
+        /**
+         * The title a screen opened on this inventory shows, as plain text. The API gives an inventory no title, only the
+         * screen a real player has open ({@code InventoryView#title}), and a stand-in opens no such screen; so the server's
+         * own inventory object is asked, by its public {@code title()}, through reflection. A server whose inventory has
+         * no such method gives "unreadable", and the check fails. Reflection here is in the check sources, which the loop
+         * contract's count of Paper internals leaves out (section 10; {@code spikes/paper_internals.py}); the product's
+         * code does not use it.
+         *
+         * @platform.paper pack-title: Bukkit#createInventory with a title makes Paper's CraftInventoryCustom, whose public
+         *     title() returns the title given; called by reflection, in this check only, since Inventory has no title in
+         *     the API. Tested in demo_right_click_screens.
+         * @platform.neoforge pack-title: The game's own menu opening takes the title with the menu (MenuProvider), so a
+         *     check can read it there. Not built: the NeoForge spike has no pack screen.
+         */
+        private static String titleOf(Inventory inventory) {
+            try {
+                Object title = inventory.getClass().getMethod("title").invoke(inventory);
+                return title instanceof Component text ? PlainTextComponentSerializer.plainText().serialize(text)
+                        : "unreadable (title() gave " + title + ")";
+            } catch (ReflectiveOperationException | RuntimeException unreadable) {
+                return "unreadable (" + unreadable + ")";
+            }
         }
     }
 
