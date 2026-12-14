@@ -192,16 +192,16 @@ class BodyPresenceTest {
         ground.notLoaded(WORLD, 0, -1);
         made.getFirst().moveTo(FAR_OFF);
         made.getFirst().goneWithItsChunk();
-        for (int tick = 0; tick < TimeAway.TOO_FAR_AWAY_TICKS; tick++) {
+        for (int tick = 0; tick < 200; tick++) {
             presence.tick();
         }
         assertEquals(List.of(), owner.told(), "nothing on the 200th tick gone, counting the tick it was found");
         presence.tick();
-        assertEquals(List.of(DeathLines.tooFarAwayLine("Wren")), owner.told());
-        for (int tick = 0; tick < TimeAway.TOO_FAR_AWAY_TICKS; tick++) {
+        assertEquals(List.of("Wren is too far away"), owner.told());
+        for (int tick = 0; tick < 200; tick++) {
             presence.tick();
         }
-        assertEquals(List.of(DeathLines.tooFarAwayLine("Wren")), owner.told(), "told once");
+        assertEquals(List.of("Wren is too far away"), owner.told(), "told once");
     }
 
     @Test
@@ -249,7 +249,7 @@ class BodyPresenceTest {
             return true;
         }));
         assertEquals(List.of("log: waiting: no ground beside its owner to stand on"), done);
-        assertEquals(List.of(Arrival.waitingLine("Wren")), owner.told());
+        assertEquals(List.of("Wren is waiting: there is no ground under you they can stand on."), owner.told());
         assertEquals(Optional.empty(), presence.body());
     }
 
