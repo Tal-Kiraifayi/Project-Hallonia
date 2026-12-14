@@ -603,10 +603,10 @@ final class RimReadChecks {
                 return tick > letGoAt + UNLOAD_WITHIN ? finish("cannot stage: chunk z 4 was never seen not loaded") : null;
             }
             if (heldAgainAt < 0) {
-                if (treesChunkLoaded()) {
-                    loadedAfterTicks++;
-                }
                 if (tick < unloadedAt + WATCH_FOR) {
+                    if (treesChunkLoaded()) {
+                        loadedAfterTicks++;
+                    }
                     return null;
                 }
                 treesArea.hold();
@@ -758,10 +758,10 @@ final class RimReadChecks {
             if (unloadedAt < 0) {
                 return tick > letGoAt + UNLOAD_WITHIN ? finish("cannot stage: chunk z 4 was never seen not loaded") : null;
             }
-            if (tablesChunkLoaded()) {
-                loadedAfterTicks++;
-            }
             if (tick < unloadedAt + WATCH_FOR) {
+                if (tablesChunkLoaded()) {
+                    loadedAfterTicks++;
+                }
                 return null;
             }
             List<String> since = said.subList(saidBefore, said.size());

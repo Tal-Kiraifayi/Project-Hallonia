@@ -69,7 +69,11 @@ final class PlayerFixtures {
         return hasItemFrame(tree) ? ITEM_FRAME : null;
     }
 
-    /** The word for what is on this face of the log; null for nothing, and for a face whose column is not loaded. */
+    /**
+     * The word for what is on this face of the log; null for nothing, and for a face whose column is not loaded. That null
+     * cannot decide a choice: the tree search takes only a tree seen whole, every column within 3 of its logs loaded
+     * ({@link Tree}).
+     */
     private static String fixtureOn(Block log, BlockFace face) {
         Block next = log.getRelative(face);
         if (!LoadedColumn.isLoaded(next)) {

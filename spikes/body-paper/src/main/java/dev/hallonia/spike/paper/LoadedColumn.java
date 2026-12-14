@@ -14,9 +14,9 @@ import org.bukkit.block.Block;
  *
  * @platform.paper way-terrain-chunk: World#isChunkLoaded(chunkX, chunkZ) on a block's column (LoadedColumn) before the
  *     searches round a companion read the block, and before the walk, the breaking hand and the planting read a block
- *     found earlier; asking loads nothing. Tested headless for the searches and for the breaking hand's re-read (the
- *     six rim checks, RimReadChecks); the walk, the planting and the clear floor are not staged. The bed given back on
- *     waking is written without asking (Sleep), on purpose; not staged.
+ *     found earlier; asking loads nothing. Tested headless for the searches, the breaking hand, the planting after it
+ *     and the walk to a crafting table (RimReadChecks); the clear floor is not staged. The bed given back on waking is
+ *     written without asking (Sleep), on purpose; not staged.
  * @platform.neoforge way-terrain-chunk: LevelReader.hasChunk(chunkX, chunkZ) on a block's column before the same reads.
  *     Not built.
  */
