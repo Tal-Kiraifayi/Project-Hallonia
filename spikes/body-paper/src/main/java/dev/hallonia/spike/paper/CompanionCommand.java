@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.Arrival;
 import dev.hallonia.spike.core.DeathLines;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.loop.OrderWord;

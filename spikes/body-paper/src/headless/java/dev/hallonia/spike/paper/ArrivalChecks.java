@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import static dev.hallonia.spike.paper.HeldArea.UNLOAD_WITHIN;
 
+import dev.hallonia.spike.core.Arrival;
 import dev.hallonia.spike.core.CompanionEvents;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.TimeAway;

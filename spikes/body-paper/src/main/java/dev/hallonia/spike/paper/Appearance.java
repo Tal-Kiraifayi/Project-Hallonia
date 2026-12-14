@@ -1,9 +1,11 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.Pose;
+import dev.hallonia.spike.core.Posture;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
+import java.util.Locale;
 import java.util.function.Consumer;
 import org.bukkit.entity.Mannequin;
-import org.bukkit.entity.Pose;
 
 /**
  * How a companion's body looks: its skin, its pose, its arm's swing, and what it wears and holds from the pack. It
@@ -17,7 +19,7 @@ final class Appearance {
 
     Appearance(Owner owner, Sleep sleep, CompanionPack pack, Consumer<String> say) {
         this.pack = pack;
-        this.posture = new Posture(owner, sleep, say);
+        this.posture = new Posture(owner, sleep::isAsleep, say);
     }
 
     /** The skin every new body is made with. */
@@ -32,13 +34,23 @@ final class Appearance {
     }
 
     /** A pose asked for by command lasts only while the companion stands idle; see {@link Posture}. */
-    void pose(Pose pose) {
-        posture.ask(pose);
+    void pose(org.bukkit.entity.Pose pose) {
+        posture.ask(corePose(pose));
+    }
+
+    /** The core's pose for a game pose: its name in lower case, the word the log gives it. */
+    static Pose corePose(org.bukkit.entity.Pose pose) {
+        return new Pose(pose.name().toLowerCase(Locale.ROOT));
+    }
+
+    /** The game's pose for a core pose: the one whose name is its word in upper case. */
+    static org.bukkit.entity.Pose gamePose(Pose pose) {
+        return org.bukkit.entity.Pose.valueOf(pose.word().toUpperCase(Locale.ROOT));
     }
 
     /** Once a tick, after the companion has decided what to do: the pose follows from it ({@link Posture#update}). */
     void updatePose(Mannequin body, boolean fighting, boolean walking) {
-        posture.update(body, fighting, walking);
+        posture.update(new MannequinBody(body), fighting, walking);
     }
 
     /**

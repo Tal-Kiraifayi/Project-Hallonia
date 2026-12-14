@@ -13,14 +13,29 @@ import org.bukkit.World;
  * {@link BlockTerrain} made fresh at each ask, as the blocks change between asks.
  *
  * @platform.paper home-world-loaded: Bukkit#getWorld(String) is null for a name with no loaded world, so such a world
- *     gives no terrain; nothing is loaded to look. That empty answer is not reached on a server: the caller's
- *     Location#isWorldLoaded turns a world that is not loaded away first. The core's unit test
- *     StandingPlaceTest.aSpotInAWorldNotLoadedHasNoNearestAndLoadsNothing holds the rule that asks it.
+ *     gives no terrain and no loaded chunk; nothing is loaded to look. The home try after a death (HomeArrival) still
+ *     tests Location#isWorldLoaded first. A kept place and where a body stood reach terrainOf or isChunkLoadedAt with
+ *     a world that is not loaded and get the empty answer: no place, and the body waits, nothing thrown and nothing
+ *     loaded. Not staged on a server; the core's unit tests hold the rules that ask it:
+ *     StandingPlaceTest.aSpotInAWorldNotLoadedHasNoNearestAndLoadsNothing,
+ *     ArrivalTest.whereItStoodInAWorldNotLoadedWaits and
+ *     BodyPresenceTest.aBodyGoneWithItsChunkInAWorldNotLoadedWaitsAndTellsNothing.
+ * @platform.paper ground-chunk-loaded: World#isChunkLoaded for the chunk at a position, which loads nothing; false in
+ *     a world that is not loaded. Asked while a body gone with its chunk waits where it stood. Tested headless
+ *     (demo_unloaded_body_comes_back_where_it_stood).
+ * @platform.neoforge ground-chunk-loaded: Level.hasChunk(x, z) on the level of that dimension. Not built.
  */
 final class WorldGround implements Ground {
     @Override
     public Optional<Terrain> terrainOf(String world) {
         return Optional.ofNullable(Bukkit.getWorld(world)).map(BlockTerrain::new);
+    }
+
+    @Override
+    public boolean isChunkLoadedAt(Position at) {
+        World world = Bukkit.getWorld(at.world());
+        Cell cell = at.cell();
+        return world != null && world.isChunkLoaded(cell.x() >> 4, cell.z() >> 4);
     }
 
     /**
