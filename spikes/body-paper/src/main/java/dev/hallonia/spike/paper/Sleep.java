@@ -119,7 +119,8 @@ final class Sleep {
         return new Spot(onFloorBeside(body.getLocation(), ownerBed), null);
     }
 
-    private static Block nearestEmptyBed(Location from, Block ownerBed) {
+    /** The head of the empty bed nearest {@code from}, within reach of the owner's bed; null if none. Package-private for its check. */
+    static Block nearestEmptyBed(Location from, Block ownerBed) {
         Block nearest = null;
         double nearestDistance = Double.MAX_VALUE;
         for (int dx = -BED_SEARCH_RADIUS; dx <= BED_SEARCH_RADIUS; dx++) {
@@ -137,12 +138,15 @@ final class Sleep {
         return nearest;
     }
 
+    /** True for the head of a bed no one is in. A block whose column is not loaded is no bed, and is not read. */
     private static boolean isEmptyBedHead(Block block) {
-        return Tag.BEDS.isTagged(block.getType())
+        return LoadedColumn.isLoaded(block)
+                && Tag.BEDS.isTagged(block.getType())
                 && block.getBlockData() instanceof Bed bed && bed.getPart() == Bed.Part.HEAD && !bed.isOccupied();
     }
 
     private static Location onBed(Block head) {
+        // The bed the guarded search found this tick, in a column it saw loaded.
         Bed bed = (Bed) head.getBlockData();
         return lying(head, HEIGHT_ON_BED, bed.getFacing());
     }
@@ -152,6 +156,8 @@ final class Sleep {
      * If neither side is clear, or the owner is not in a bed block, it lies where it stands.
      */
     private static Location onFloorBeside(Location from, Block ownerBed) {
+        // The owner's own bed, the block a real player lies in: a player's own chunk is kept loaded by the game's ticket
+        // for that player (general knowledge, not tested here).
         if (!(ownerBed.getBlockData() instanceof Bed bed)) {
             return from;
         }
@@ -178,8 +184,13 @@ final class Sleep {
         return alongZ ? new BlockFace[] {BlockFace.EAST, BlockFace.WEST} : new BlockFace[] {BlockFace.NORTH, BlockFace.SOUTH};
     }
 
+    /**
+     * True for a block a body can lie in over solid ground. A block whose column is not loaded is no clear floor, and is
+     * not read.
+     */
     private static boolean isClearFloor(Block block) {
-        return block.isPassable() && block.getRelative(BlockFace.DOWN).getType().isSolid();
+        return LoadedColumn.isLoaded(block) && block.isPassable()
+                && block.getRelative(BlockFace.DOWN).getType().isSolid();
     }
 
     private static Location lying(Block headBlock, double height, BlockFace towardsHead) {
@@ -204,6 +215,9 @@ final class Sleep {
     }
 
     private static void setOccupied(Block head, boolean occupied) {
+        // The bed is marked in the tick the guarded search found it, in a column it saw loaded. Giving it back writes
+        // the bed, and so loads its chunk if that chunk was let go meanwhile (a bed within the search's reach of the
+        // owner's bed): on purpose, because a bed left marked would be refused to a player. Not staged.
         if (head.getBlockData() instanceof Bed bed) {
             bed.setOccupied(occupied);
             head.setBlockData(bed, false);

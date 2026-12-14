@@ -1545,6 +1545,7 @@ Where the tags are on main (each cell is the number of lines in the file that ca
 | `Fight` | 2 | `strike` |
 | `Pickup` | 5 | `item-pickup`, `item-thrower` |
 | `BlockBreaker`, `BlockChanges`, `Crops`, `Planting`, `Tree`, `Workplaces` | 7, 2, 2, 4, 4, 2 | `tree-search`, `tree-sight` (Tree; NeoForge: Not built), see the tags in each file |
+| `LoadedColumn` | 2 | `way-terrain-chunk`: the one loaded test for the searches round a companion and for a block found earlier read again (NeoForge: Not built) |
 | `HungerUpkeep`, `Meal`, `PackCrafter`, `PackFuel` | 14, 7, 2, 2 | see the tags in each file |
 | `CompanionPack`, `PlayerOwner`, `RecipeBook`, `RequestMenu`, `RequestScreens`, `Skins`, `SmeltErrand`, `Toolbelt` | 8, 4, 2, 2, 4, 2, 3, 5 | `respawn-point` (in `PlayerOwner`; NeoForge: Not built), see the tags in each file |
 | `SpikePlugin`, `SpikeRun`, `StandInPlayer`, `ArrivalChecks` (paper headless) | 1, 4, 2, 1 | `per-tick`, `headless-freeze`, `check-weather`, `stand-in-player`, `chunk-unload-by-scene` |

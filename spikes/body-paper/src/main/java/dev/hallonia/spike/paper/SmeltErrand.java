@@ -157,6 +157,8 @@ final class SmeltErrand implements Errand {
 
     /** One tick at the furnace: take out what is done, feed the fire if it is about to go out, put more in. */
     private boolean tend(Worker worker) {
+        // Reached only from the walk's THERE, in the same call: Approach.tick's first line has just tested this column
+        // (LoadedColumn) and returns GONE for one not loaded, so this read loads nothing.
         Furnace state = (Furnace) furnace.block().getState(false);
         FurnaceInventory slots = state.getInventory();
         PackStore store = PackStore.of(worker.pack());

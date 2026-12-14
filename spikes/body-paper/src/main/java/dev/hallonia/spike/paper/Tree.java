@@ -5,6 +5,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Deque;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -41,15 +42,21 @@ import org.bukkit.block.data.type.Leaves;
  * as one tree has not been tried. For its height, two trees of the same kind that grew side by side, with
  * their crowns joined, count as one trunk four logs wide.
  *
- * <p>It looks only where the world is loaded: a block in a chunk that is not loaded is not read, so a search
- * never makes the server load or generate land.
+ * <p>It looks only where the world is loaded: a block in a chunk that is not loaded is not read, so neither a search nor
+ * a question asked of a tree found earlier makes the server load or generate land ({@link LoadedColumn}). A tree is
+ * taken only if it is seen whole: every column within {@link #SEEN_WHOLE_SIDEWAYS} blocks sideways of each of its logs
+ * loaded. A tree at the rim of the loaded land could otherwise look like less than it is, a part of a trunk taken for a
+ * whole small tree, or a log whose torch is on a face beyond the rim taken for a bare one; such a tree is passed over,
+ * as a foot in a column not loaded already is.
  *
  * @platform.paper tree-search: Block#getType with the DIRT tag for soil, and Leaves#isPersistent on the block
  *     data for grown leaves. Tested with trees built in the arena, not with a tree the game grew.
  * @platform.neoforge tree-search: BlockState.is(BlockTags.DIRT) and the LeavesBlock.PERSISTENT property. Not built.
- * @platform.paper tree-sight: World#isChunkLoaded(chunkX, chunkZ) before a column is read. Tested only where
- *     the chunks are loaded.
- * @platform.neoforge tree-sight: LevelReader.hasChunk(chunkX, chunkZ) before a column is read. Not built.
+ * @platform.paper tree-sight: World#isChunkLoaded(chunkX, chunkZ) before a column is read (LoadedColumn), for every
+ *     block the search and a found tree's questions read, and for every column within 3 of a tree's logs before it is
+ *     taken. Tested headless (the tree checks in RimReadChecks).
+ * @platform.neoforge tree-sight: LevelReader.hasChunk(chunkX, chunkZ) before a column is read, and for the same columns
+ *     round a tree's logs before it is taken. Not built.
  */
 record Tree(Block foot, Material trunk, List<Block> logs) {
     /** Each trunk the companion knows, and the sapling that grows that tree again. */
@@ -71,6 +78,12 @@ record Tree(Block foot, Material trunk, List<Block> logs) {
     private static final int CROWN_HEIGHT = 9;
     /** How close a grown leaf has to be for a log to count as in the crown. */
     private static final int CROWN_NEAR = 2;
+    /**
+     * How far sideways of each log every column must be loaded for a tree to be seen whole: 1, for a neighbouring log, a
+     * face of the log or an item frame on it, plus {@link #CROWN_NEAR}, for the leaves that decide whether a neighbouring
+     * log belongs: 1 + 2 = 3. Every block the choice of a tree reads lies this near one of its logs.
+     */
+    private static final int SEEN_WHOLE_SIDEWAYS = 1 + CROWN_NEAR;
     /** The companion stops this close, sideways, to the middle of the foot to work at a tree. */
     static final double STAND_DISTANCE = 1.5;
 
@@ -93,7 +106,7 @@ record Tree(Block foot, Material trunk, List<Block> logs) {
         feet.sort(Comparator.comparingDouble(foot -> middle(foot).distanceSquared(from)));
         for (Block foot : feet) {
             Tree tree = growFrom(foot);
-            if (tree.hasGrownLeaves() && wanted.test(tree)) {
+            if (tree.isSeenWhole() && tree.hasGrownLeaves() && wanted.test(tree)) {
                 return tree;
             }
         }
@@ -110,12 +123,12 @@ record Tree(Block foot, Material trunk, List<Block> logs) {
     }
 
     boolean footStands() {
-        return foot.getType() == trunk;
+        return typeOf(foot) == trunk;
     }
 
     /** How many of its logs are still there. */
     int logsStanding() {
-        return (int) logs.stream().filter(log -> log.getType() == trunk).count();
+        return (int) logs.stream().filter(log -> typeOf(log) == trunk).count();
     }
 
     /**
@@ -153,14 +166,14 @@ record Tree(Block foot, Material trunk, List<Block> logs) {
 
     private int columnHeight(Block bottom) {
         int height = 0;
-        while (height < MOST_LOGS && bottom.getRelative(0, height, 0).getType() == trunk) {
+        while (height < MOST_LOGS && typeOf(bottom.getRelative(0, height, 0)) == trunk) {
             height++;
         }
         return height;
     }
 
     private boolean standsOnSoil(Block bottom) {
-        return bottom.getType() == trunk && Tag.DIRT.isTagged(bottom.getRelative(0, -1, 0).getType());
+        return typeOf(bottom) == trunk && Tag.DIRT.isTagged(typeOf(bottom.getRelative(0, -1, 0)));
     }
 
     private boolean joinsThisTree(Block bottom) {
@@ -175,7 +188,7 @@ record Tree(Block foot, Material trunk, List<Block> logs) {
     /** The lowest log still standing that these eyes can reach, the nearest of them first. Null if none. */
     Block lowestLogInReach(Location eye) {
         return logs.stream()
-                .filter(log -> log.getType() == trunk && inReach(eye, log))
+                .filter(log -> typeOf(log) == trunk && inReach(eye, log))
                 .min(Comparator.<Block>comparingInt(Block::getY)
                         .thenComparingDouble(log -> middle(log).distanceSquared(eye)))
                 .orElse(null);
@@ -233,7 +246,7 @@ record Tree(Block foot, Material trunk, List<Block> logs) {
         int reach = (int) Math.ceil(range);
         for (int dx = -reach; dx <= reach; dx++) {
             for (int dz = -reach; dz <= reach; dz++) {
-                if (Math.hypot(dx, dz) > range || !isLoaded(centre.getRelative(dx, 0, dz))) {
+                if (Math.hypot(dx, dz) > range || !LoadedColumn.isLoaded(centre.getRelative(dx, 0, dz))) {
                     continue;
                 }
                 for (int dy = -SEARCH_UP_AND_DOWN; dy <= SEARCH_UP_AND_DOWN; dy++) {
@@ -247,23 +260,27 @@ record Tree(Block foot, Material trunk, List<Block> logs) {
         return feet;
     }
 
-    private static boolean isLoaded(Block column) {
-        return column.getWorld().isChunkLoaded(column.getX() >> 4, column.getZ() >> 4);
+    /**
+     * What this block is; air, nothing there, where its column is not loaded, which is then not read ({@link LoadedColumn}).
+     * In a tree that is taken it cannot decide the choice: every column the choice reads is loaded ({@link #isSeenWhole}).
+     */
+    private static Material typeOf(Block block) {
+        return LoadedColumn.isLoaded(block) ? block.getType() : Material.AIR;
     }
 
     /** The logs of the foot's kind that belong to its tree, lowest first. See the class comment for the rule. */
     private static Tree growFrom(Block foot) {
-        Material kind = foot.getType();
+        Material kind = typeOf(foot);
         Set<Block> found = new LinkedHashSet<>(List.of(foot));
         Deque<Block> open = new ArrayDeque<>(List.of(foot));
         while (!open.isEmpty() && found.size() < MOST_LOGS) {
             Block log = open.remove();
-            boolean trunkGoesStraightUp = log.getRelative(0, 1, 0).getType() == kind;
+            boolean trunkGoesStraightUp = typeOf(log.getRelative(0, 1, 0)) == kind;
             for (int dx = -1; dx <= 1; dx++) {
                 for (int dy = -1; dy <= 1; dy++) {
                     for (int dz = -1; dz <= 1; dz++) {
                         Block next = log.getRelative(dx, dy, dz);
-                        if (next.getType() == kind && !found.contains(next)
+                        if (typeOf(next) == kind && !found.contains(next)
                                 && growsOn(dx, dy, dz, trunkGoesStraightUp, next)) {
                             found.add(next);
                             open.add(next);
@@ -285,7 +302,7 @@ record Tree(Block foot, Material trunk, List<Block> logs) {
      */
     private static boolean growsOn(int dx, int dy, int dz, boolean trunkGoesStraightUp, Block next) {
         boolean straightUp = dy == 1 && dx == 0 && dz == 0;
-        boolean leaning = dy == 1 && !trunkGoesStraightUp && next.getRelative(0, -1, 0).getType() != next.getType();
+        boolean leaning = dy == 1 && !trunkGoesStraightUp && typeOf(next.getRelative(0, -1, 0)) != typeOf(next);
         return straightUp || leaning || isInCrown(next);
     }
 
@@ -303,6 +320,26 @@ record Tree(Block foot, Material trunk, List<Block> logs) {
         return false;
     }
 
+    /**
+     * True if every column within {@link #SEEN_WHOLE_SIDEWAYS} blocks sideways of each of its logs is loaded, so that
+     * nothing it is, or has on it, lies where it cannot be read. Asking loads nothing.
+     */
+    private boolean isSeenWhole() {
+        Set<Long> chunksAsked = new HashSet<>();
+        for (Block log : logs) {
+            for (int dx = -SEEN_WHOLE_SIDEWAYS; dx <= SEEN_WHOLE_SIDEWAYS; dx++) {
+                for (int dz = -SEEN_WHOLE_SIDEWAYS; dz <= SEEN_WHOLE_SIDEWAYS; dz++) {
+                    Block column = log.getRelative(dx, 0, dz);
+                    long chunk = ((long) (column.getX() >> 4) << 32) ^ ((column.getZ() >> 4) & 0xffffffffL);
+                    if (chunksAsked.add(chunk) && !LoadedColumn.isLoaded(column)) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
     /** True if a leaf block the game grew is within 2 blocks sideways of its highest log, level with it or up to 4 above. */
     private boolean hasGrownLeaves() {
         Block top = logs.stream().max(Comparator.comparingInt(Block::getY)).orElse(foot);
@@ -318,9 +355,12 @@ record Tree(Block foot, Material trunk, List<Block> logs) {
         return false;
     }
 
-    /** True for a leaf block the game grew; a leaf block a player placed is marked persistent. */
+    /**
+     * True for a leaf block the game grew; a leaf block a player placed is marked persistent. A block whose column is not
+     * loaded is no leaf, and is not read ({@link LoadedColumn}).
+     */
     static boolean isGrownLeaf(Block block) {
-        return block.getBlockData() instanceof Leaves leaves && !leaves.isPersistent();
+        return LoadedColumn.isLoaded(block) && block.getBlockData() instanceof Leaves leaves && !leaves.isPersistent();
     }
 
     private static Location middle(Block block) {
