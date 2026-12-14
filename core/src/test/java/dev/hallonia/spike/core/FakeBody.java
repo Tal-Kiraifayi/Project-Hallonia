@@ -1,0 +1,90 @@
+package dev.hallonia.spike.core;
+
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * A fake body for the tests ({@link BodyLife}, {@link BodyState}): in the world, alive and at 20 health when made, as
+ * a mannequin is, the most it can have. What is done to it is written into the list it is given, in order, beside
+ * what the rest of the test writes there.
+ */
+final class FakeBody implements BodyLife, BodyState {
+    /** A mannequin's own greatest health. */
+    static final double GREATEST_HEALTH = 20.0;
+
+    private final String called;
+    private final List<String> done;
+    private Standing standing;
+    private boolean inTheWorld = true;
+    private boolean dead;
+    private double health = GREATEST_HEALTH;
+
+    FakeBody(String called, Standing standing, List<String> done) {
+        this.called = called;
+        this.standing = standing;
+        this.done = done;
+    }
+
+    /** Put somewhere else, as a move by the game would. */
+    void moveTo(Standing place) {
+        standing = place;
+    }
+
+    /** Its chunk dropped below full: no longer ticked, its health as it was. */
+    void goneWithItsChunk() {
+        inTheWorld = false;
+    }
+
+    /** Killed, as the game kills a body: dead, at 0 health, still in the world this tick. */
+    void killed() {
+        dead = true;
+        health = 0.0;
+    }
+
+    /** Hurt to this health, as a hit would. */
+    void hurtTo(double newHealth) {
+        health = newHealth;
+    }
+
+    @Override
+    public boolean isInTheWorld() {
+        return inTheWorld;
+    }
+
+    @Override
+    public boolean isDead() {
+        return dead;
+    }
+
+    @Override
+    public double health() {
+        return health;
+    }
+
+    @Override
+    public double greatestHealth() {
+        return GREATEST_HEALTH;
+    }
+
+    @Override
+    public void setHealth(double newHealth) {
+        health = newHealth;
+        done.add(String.format(Locale.ROOT, "%s health set to %.1f", called, newHealth));
+    }
+
+    @Override
+    public void takeOutOfTheWorld() {
+        inTheWorld = false;
+        done.add(called + " taken out");
+    }
+
+    @Override
+    public Standing standing() {
+        return standing;
+    }
+
+    @Override
+    public String toString() {
+        return called;
+    }
+}

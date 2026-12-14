@@ -308,7 +308,7 @@ final class DemoMode implements Listener, CompanionRoster {
         if (companion != null) {
             loop.ended(event.getPlayer().getUniqueId(), DecisionLines.Ended.LEFT);
             // Dead, or never put anywhere, they stood nowhere this visit: a place from an earlier one is not kept.
-            Optional<Standing> stood = Optional.ofNullable(companion.lastPlace()).map(Locations::standing);
+            Optional<Standing> stood = companion.lastPlace();
             // The body leaves the world first: working out the place to keep must not leave it standing there.
             companion.remove();
             joinRule.keep(stood).ifPresentOrElse(kept -> keptPlaces.put(event.getPlayer().getUniqueId(), kept),
