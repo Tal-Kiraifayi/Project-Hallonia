@@ -205,9 +205,12 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
 
     /**
      * True if the body has gone with its chunk without being killed: no player is near enough to keep that chunk full.
-     * A chunk that drops below full keeps the body in the world, not valid and not ticking, and makes it valid again
-     * when it is full again; only a chunk unloaded outright takes the body out of the world, and a body is never saved
-     * with the world. So a body found here is still in the world, and {@link #lostWithItsChunk} takes it out.
+     * What the game then does with the body is each platform's own. On Paper a chunk that drops below full keeps the
+     * body, not valid and not ticking, and makes it valid again when it is full again; only a chunk unloaded outright
+     * takes the body out of the world, and a body is never saved with the world, so a body found here is still there.
+     * On NeoForge the chunk dropping below full saves the body with the chunk and removes it on the same tick, and the
+     * saved copy, a new object with the same id, comes back when the chunk is full again. Either way
+     * {@link #lostWithItsChunk} takes it out.
      */
     private static boolean wasUnloaded(BodyLife body) {
         return !body.isInTheWorld() && body.health() > 0.0;
@@ -219,9 +222,11 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
      * waits: its steering may have had no tick to say so, and no body comes to say it while the chunk stays unloaded
      * ({@link BodyChanges#leavingWithItsArea}). That it is too far away is told later, if at all
      * ({@link #tellIfTooFarAway}). Nothing is said when it reappears. The body is taken out of the world before it is
-     * let go: left in a chunk kept below full, it would be valid again when that chunk is full, beside the next body
-     * ({@link #wasUnloaded}). Nobody sees it go: a chunk below full is not sent to a player. Its health on this tick is
-     * kept for its next body ({@link #makeBody}).
+     * let go: on Paper, left in a chunk kept below full, it would be valid again when that chunk is full, beside the
+     * next body; on NeoForge the game has already removed it, so taking it out changes nothing there, and keeping its
+     * saved copy out when the chunk is full again is the platform adapter's work ({@link #wasUnloaded}). Nobody sees it
+     * go: a chunk below full is not sent to a player. Its health on this tick is kept for its next body
+     * ({@link #makeBody}).
      */
     private void lostWithItsChunk() {
         stoodWhenUnloaded = body.standing();
