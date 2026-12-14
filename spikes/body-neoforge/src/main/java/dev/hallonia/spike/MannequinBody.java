@@ -16,13 +16,22 @@ import net.minecraft.world.entity.decoration.Mannequin;
  */
 final class MannequinBody implements BodyLife, BodyState, BodyPose {
     /**
-     * The core's poses and the game's, row by row; any other game pose is read as standing. A mannequin takes each of
-     * the three (Mannequin's valid poses, 26.3 source).
+     * The core's poses and the game's, row by row; a core pose not in it is refused. A mannequin takes each of the
+     * three (Mannequin's valid poses, 26.3 source).
      */
     private static final Map<Pose, net.minecraft.world.entity.Pose> GAME_POSES = Map.of(
             Pose.STANDING, net.minecraft.world.entity.Pose.STANDING,
             Pose.SNEAKING, net.minecraft.world.entity.Pose.CROUCHING,
             Pose.SLEEPING, net.minecraft.world.entity.Pose.SLEEPING);
+
+    /**
+     * The same rows read the other way, so that each game pose has one answer; any other game pose is read as standing.
+     * Each row is checked both ways (mannequin_health_and_poses).
+     */
+    private static final Map<net.minecraft.world.entity.Pose, Pose> CORE_POSES = Map.of(
+            net.minecraft.world.entity.Pose.STANDING, Pose.STANDING,
+            net.minecraft.world.entity.Pose.CROUCHING, Pose.SNEAKING,
+            net.minecraft.world.entity.Pose.SLEEPING, Pose.SLEEPING);
 
     private final Mannequin mannequin;
     private final HeldBodies held;
@@ -40,7 +49,8 @@ final class MannequinBody implements BodyLife, BodyState, BodyPose {
      * True while the game holds the body: it is not removed, and its level's lookup by id finds this same object, not a
      * copy read back from a save with the same id. A body in a chunk that is full but not entity-ticking is held and
      * not ticked, and counts as in the world, as on Paper. False, with its health above 0, once its chunk drops below
-     * full: the body is then gone with its chunk, not killed.
+     * full: the body is then gone with its chunk, not killed. The lookup half is checked with a mannequin created
+     * directly with the body's id and never added (mannequin_made_where_and_as_asked).
      *
      * @platform.neoforge unloaded-body: In 26.3 a chunk that drops below full saves the body and removes it, with
      *     getRemovalReason() UNLOADED_TO_CHUNK, on the same tick: the chunk's entities become HIDDEN
@@ -110,19 +120,14 @@ final class MannequinBody implements BodyLife, BodyState, BodyPose {
     }
 
     /**
-     * The pose it is in, by the table above; a game pose not in it is standing.
+     * The pose it is in, by the table read the other way; a game pose not in it is standing.
      *
      * @platform.neoforge pose-asked: The game's getPose, through the table: STANDING standing, CROUCHING sneaking,
      *     SLEEPING sleeping, any other standing. Tested headless, row by row (mannequin_health_and_poses).
      */
     @Override
     public Pose pose() {
-        net.minecraft.world.entity.Pose game = mannequin.getPose();
-        return GAME_POSES.entrySet().stream()
-                .filter(row -> row.getValue() == game)
-                .map(Map.Entry::getKey)
-                .findFirst()
-                .orElse(Pose.STANDING);
+        return CORE_POSES.getOrDefault(mannequin.getPose(), Pose.STANDING);
     }
 
     /**

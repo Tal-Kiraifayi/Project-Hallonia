@@ -20,6 +20,8 @@ import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.decoration.Mannequin;
 import net.minecraft.world.entity.player.PlayerModelType;
 import net.minecraft.world.item.component.ResolvableProfile;
@@ -60,7 +62,9 @@ final class MannequinChecks {
      * Made at a standing place in the arena: it stands there and faces that way, head and body too, a tick later; it
      * carries the companion's tag; its plate reads the name and is shown; it wears the skin asked; its description line
      * is hidden, read by the two routes there are; its id is the game's own random one; it is in the world and its id
-     * held. A place in a level not loaded is refused.
+     * held. A second mannequin, created directly with the body's id and never added, is not in the world: it is not
+     * removed, and the level's lookup by that id finds the body, another object. A place in a level not loaded is
+     * refused. The body is taken out on every path.
      */
     private static final class MadeWhereAndAsAsked implements Check {
         private final HeldBodies held;
@@ -100,6 +104,14 @@ final class MannequinChecks {
                 body = maker.make(asked);
                 return null;
             }
+            try {
+                return read(level, maker);
+            } finally {
+                body.takeOutOfTheWorld();
+            }
+        }
+
+        private Outcome read(ServerLevel level, MannequinMaker maker) {
             CheckAnswers answers = new CheckAnswers();
             Mannequin mannequin = body.mannequin();
             Standing standing = body.standing();
@@ -124,9 +136,26 @@ final class MannequinChecks {
             answers.record(fmt("id version %d (4)", mannequin.getUUID().version()), mannequin.getUUID().version() == 4);
             answers.record(fmt("in the world %s, held %s", yesNo(body.isInTheWorld()),
                     yesNo(held.holds(mannequin.getUUID()))), body.isInTheWorld() && held.holds(mannequin.getUUID()));
+            copyWithItsId(answers, mannequin, level);
             refusedInALevelNotLoaded(answers, maker);
-            body.takeOutOfTheWorld();
             return answers.outcome();
+        }
+
+        /**
+         * A mannequin created directly with the body's id and never added: the state the second half of
+         * {@link MannequinBody#isInTheWorld} is for, an object not removed while the level's lookup by its id finds
+         * another. The copy is never taken out, which would drop the body's id from the held set.
+         */
+        private void copyWithItsId(CheckAnswers answers, Mannequin mannequin, ServerLevel level) {
+            Mannequin copy = EntityTypes.MANNEQUIN.create(level, EntitySpawnReason.COMMAND);
+            if (copy == null) {
+                answers.cannotStage("the game made no mannequin for the copy");
+                return;
+            }
+            copy.setUUID(mannequin.getUUID());
+            boolean inTheWorld = new MannequinBody(copy, held).isInTheWorld();
+            answers.record(fmt("a copy with its id, made directly and never added: removed %s, in the world %s"
+                    + " (no, no)", yesNo(copy.isRemoved()), yesNo(inTheWorld)), !copy.isRemoved() && !inTheWorld);
         }
 
         /** The skin through the public read: a static profile with the built-in texture and model, and no name. */
@@ -191,7 +220,7 @@ final class MannequinChecks {
     /**
      * A new body's health and greatest health are 20; health set to 10 reads 10 and hurts nothing; each row of the pose
      * table set and read back, the game's pose and the core's; a game pose not in the table read as standing; a core
-     * pose not in it refused; health set to 0, the body is dead.
+     * pose not in it refused; health set to 0, the body is dead. The body is taken out on every path.
      */
     private static final class HealthAndPoses implements Check {
         private final HeldBodies held;
@@ -224,6 +253,14 @@ final class MannequinChecks {
         public Outcome tick(Arena arena, int tick) {
             MannequinBody body = new MannequinMaker(arena.level.getServer(), NAME, SKIN, held)
                     .make(arenaStanding(arena, 0));
+            try {
+                return read(body);
+            } finally {
+                body.takeOutOfTheWorld();
+            }
+        }
+
+        private static Outcome read(MannequinBody body) {
             Mannequin mannequin = body.mannequin();
             CheckAnswers answers = new CheckAnswers();
             answers.record(fmt("health %.1f, greatest %.1f (20.0 each)", body.health(), body.greatestHealth()),
@@ -248,7 +285,6 @@ final class MannequinChecks {
             answers.record(fmt("\"flying\" set: %s", refusal), refusal.equals("IllegalArgumentException"));
             body.setHealth(0.0);
             answers.record(fmt("set to 0: dead %s", yesNo(body.isDead())), body.isDead());
-            body.takeOutOfTheWorld();
             return answers.outcome();
         }
 
@@ -264,7 +300,7 @@ final class MannequinChecks {
 
     /**
      * Taken out, the body is removed, discarded, not in the world, not found by its level, and its id no longer held;
-     * taken out again, nothing changes and nothing is thrown.
+     * taken out again, nothing changes and nothing is thrown. The body is taken out on every path.
      */
     private static final class TakenOut implements Check {
         private final HeldBodies held;
@@ -297,6 +333,14 @@ final class MannequinChecks {
         public Outcome tick(Arena arena, int tick) {
             MannequinBody body = new MannequinMaker(arena.level.getServer(), NAME, SKIN, held)
                     .make(arenaStanding(arena, 0));
+            try {
+                return read(arena, body);
+            } finally {
+                body.takeOutOfTheWorld();
+            }
+        }
+
+        private Outcome read(Arena arena, MannequinBody body) {
             Mannequin mannequin = body.mannequin();
             CheckAnswers answers = new CheckAnswers();
             if (!body.isInTheWorld() || !held.holds(mannequin.getUUID())) {
@@ -323,7 +367,8 @@ final class MannequinChecks {
      * the game's removal stands. The chunk is held full by the check's own forced chunk and let go to below full, held
      * there by a second forced chunk three chunks off (a forced chunk holds level 31, one more per chunk away, and full
      * ends after 33); no player's ticket type is used. Afterwards the chunk is held full again so that the copy the
-     * game saved comes back and is discarded, then both are let go.
+     * game saved comes back and is discarded, then both are let go. On every way out, a stage that fails and a timeout
+     * included, the body is taken out before the chunks are let go.
      *
      * @platform.neoforge chunk-unload-by-scene: ServerLevel#setChunkForced(x, z, true) holds a chunk at level 31 and
      *     loads it (26.3 source); setChunkForced(x, z, false) lets it go, and its level falls on the chunk system's
@@ -444,6 +489,9 @@ final class MannequinChecks {
         }
 
         private Outcome finish(ServerLevel level) {
+            if (body != null) {
+                body.takeOutOfTheWorld();
+            }
             level.setChunkForced(CHUNK_X, CHUNK_Z, false);
             level.setChunkForced(HOLDER_X, CHUNK_Z, false);
             answers.note("both forced chunks let go");
