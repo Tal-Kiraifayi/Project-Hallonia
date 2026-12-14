@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import static dev.hallonia.spike.paper.HeldArea.UNLOAD_WITHIN;
 
+import dev.hallonia.spike.core.CompanionEvents;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.TimeAway;
 import java.util.ArrayList;
@@ -42,7 +43,349 @@ final class ArrivalChecks {
                 new WaitingNamesTheBedItTries(),
                 new ComeWhileDeadKeepsTheReturnNotice(),
                 new PackTidiedWithNoBody(),
-                new ComeNotUnderAFloodedRoof());
+                new ComeNotUnderAFloodedRoof(),
+                new FreshFacesItsOwner(),
+                new ComeIntoDeepWater(),
+                new ComeBesideAnUnloadedChunk());
+    }
+
+    /**
+     * Made fresh, the demo companion faces its owner, level, whichever way the owner looks: its yaw is the owner's plus
+     * 180 and its pitch 0. Two owners stand in one arena, each looking 60 degrees round from +X towards +Z and 30 degrees
+     * down. The first is on open floor, so the body is put at the usual spot 2 blocks in front of them. The second has a
+     * stone wall two blocks high, conjured by command, in the usual spot's block, so the body is put on the ground under
+     * the owner, in the owner's own column, and still faces as the usual spot does. Each body's facing is read as it is
+     * made, before anything of the companion's turns it, from {@code getLocation}, as the code that places it sets it.
+     * The body's own yaw is printed beside it and not asserted: it is 0 at the moment the body is made, and the steering
+     * turns head and body from its first tick ({@code setRotation}, {@code setBodyYaw}).
+     */
+    private static final class FreshFacesItsOwner implements Check {
+        private static final float OWNER_YAW = -60.0F;
+        private static final float OWNER_PITCH = 30.0F;
+        private final List<String> wrong = new ArrayList<>();
+        private final List<String> seen = new ArrayList<>();
+        private final List<DemoCompanion> made = new ArrayList<>();
+        private final List<Block> built = new ArrayList<>();
+
+        @Override
+        public String id() {
+            return "demo_fresh_faces_its_owner";
+        }
+
+        @Override
+        public String claim() {
+            return "Made fresh, the demo companion faces its owner, level: its yaw is the owner's plus 180 and its pitch 0, on"
+                    + " open ground and with a wall in the usual spot, where it is put under its owner";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 5;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            scene(arena, "open ground", ownerAt(arena, -8), false);
+            Location walled = ownerAt(arena, 4);
+            Block wallFoot = usualSpotBlock(walled);
+            wallFoot.setType(Material.STONE);
+            wallFoot.getRelative(0, 1, 0).setType(Material.STONE);
+            built.add(wallFoot);
+            built.add(wallFoot.getRelative(0, 1, 0));
+            scene(arena, "a wall in the usual spot", walled, true);
+        }
+
+        /** An owner on the arena's floor at {@code dx}, 3 blocks to -Z, looking as this check's owners look. */
+        private static Location ownerAt(Arena arena, double dx) {
+            Location at = arena.at(dx, -3, OWNER_YAW);
+            at.setPitch(OWNER_PITCH);
+            return at;
+        }
+
+        /**
+         * The block 2 blocks in front of the owner, level, by the API's own reading of a facing
+         * ({@link Location#getDirection}), not by the code under test.
+         */
+        private static Block usualSpotBlock(Location owner) {
+            Location level = owner.clone();
+            level.setPitch(0.0F);
+            return level.add(level.getDirection().multiply(2.0)).getBlock();
+        }
+
+        private void scene(Arena arena, String called, Location ownerAt, boolean walled) {
+            StandInOwner owner = new StandInOwner(ownerAt);
+            DemoCompanion companion = ScriptedCompanionCheck.makeCompanion(owner, line -> { }, CompanionEvents.TABLE);
+            made.add(companion);
+            Mannequin body = companion.body();
+            if (body == null) {
+                wrong.add(called + ": no body was made");
+                return;
+            }
+            arena.track(body);
+            Location at = body.getLocation();
+            Block expectedBlock = walled ? ownerAt.getBlock() : usualSpotBlock(ownerAt);
+            float turn = Location.normalizeYaw(at.getYaw() - (OWNER_YAW + 180.0F));
+            String what = Checks.fmt("%s: yaw %.3f, pitch %.3f, body yaw %.3f, in block (%d, %d, %d) where (%d, %d, %d) was"
+                            + " looked for", called, at.getYaw(), at.getPitch(), body.getBodyYaw(), at.getBlockX(),
+                    at.getBlockY(), at.getBlockZ(), expectedBlock.getX(), expectedBlock.getY(), expectedBlock.getZ());
+            seen.add(what);
+            if (Math.abs(turn) > 0.01F || Math.abs(at.getPitch()) > 0.01F || !at.getBlock().equals(expectedBlock)) {
+                wrong.add(what);
+            }
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            made.forEach(DemoCompanion::remove);
+            built.forEach(block -> block.setType(Material.AIR));
+            String detail = Checks.fmt("owners look yaw %.1f, pitch %.1f; %s", OWNER_YAW, OWNER_PITCH, String.join("; ", seen));
+            return wrong.isEmpty() ? Outcome.pass(detail) : Outcome.fail("wrong: " + String.join("; ", wrong));
+        }
+    }
+
+    /**
+     * Its owner swimming in a pool of water four blocks deep under the arena's roof, conjured by command on the arena's
+     * floor (water at dx -10 to -2 and dz -2 to 2, stone round it): called with {@code /companion come}, the demo
+     * companion is put at the usual spot 2 blocks in front of them, in the water under its surface, its feet half a block
+     * up from the bottom of its block, as the game floats a mob. It was on hold 12 blocks off on dry floor.
+     */
+    private static final class ComeIntoDeepWater extends ScriptedCompanionCheck {
+        private static final int HELD_AT = 5;
+        private static final int CALLED_AT = 10;
+        private final List<Block> water = new ArrayList<>();
+        private final List<Block> walls = new ArrayList<>();
+
+        @Override
+        public String id() {
+            return "demo_come_into_deep_water_floats_half_a_block_up";
+        }
+
+        @Override
+        public String claim() {
+            return "Called with /companion come by an owner swimming in water four blocks deep, the demo companion is put at the"
+                    + " usual spot under the water's surface, half a block up from the bottom of its block";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return CALLED_AT + 10;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            for (int dx = -11; dx <= -1; dx++) {
+                for (int dz = -3; dz <= 3; dz++) {
+                    boolean inside = dx > -11 && dx < -1 && Math.abs(dz) < 3;
+                    for (int dy = 1; dy <= 4; dy++) {
+                        arena.block(dx, dy, dz, inside ? Material.WATER : Material.STONE);
+                        Block set = arena.at(dx, dz, 0.0F).getBlock().getRelative(0, dy - 1, 0);
+                        (inside ? water : walls).add(set);
+                    }
+                }
+            }
+            startCompanion(arena, 6, 0);
+        }
+
+        /** The owner swimming with their feet in the second block of water from the bottom, facing +X. */
+        private static Location swimming(Arena arena) {
+            return arena.at(OWNER_DX, 0, Arena.FACING_PLUS_X).add(0.0, 1.0, 0.0);
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == HELD_AT) {
+                companion.order(Stance.Order.HOLD);
+            }
+            if (tick < CALLED_AT) {
+                return null;
+            }
+            Location owner = swimming(arena);
+            this.owner.moveTo(owner);
+            boolean brought = companion.comeToOwner();
+            Location at = body().getLocation();
+            Block usualBlock = owner.getBlock().getRelative(2, 0, 0);
+            double aboveTheBlock = at.getY() - usualBlock.getY();
+            boolean inTheUsualColumn = at.getBlockX() == usualBlock.getX() && at.getBlockZ() == usualBlock.getZ();
+            String detail = Checks.fmt("brought: %b; put at %.2f %.2f %.2f from the arena's middle on its floor, %.4f above the"
+                            + " bottom of block dy %d; in the usual spot's column: %b; in water: %b; owner told: %s; log: %s",
+                    brought, at.getX() - arena.x(0), at.getY() - Arena.FLOOR_Y, at.getZ() - arena.z(0), aboveTheBlock,
+                    usualBlock.getY() - Arena.FLOOR_Y, inTheUsualColumn, at.getBlock().getType() == Material.WATER,
+                    this.owner.told(), log());
+            water.forEach(block -> block.setType(Material.AIR));
+            walls.forEach(block -> block.setType(Material.AIR));
+            return verdict(brought && inTheUsualColumn && Math.abs(aboveTheBlock - 0.5) < 1.0E-6
+                    && this.owner.told().isEmpty(), detail);
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            water.forEach(block -> block.setType(Material.AIR));
+            walls.forEach(block -> block.setType(Material.AIR));
+            return Outcome.fail("timed out; log: " + log());
+        }
+    }
+
+    /**
+     * Called with {@code /companion come} when the usual spot in front of its owner is in a chunk that is not loaded
+     * while the owner's own chunk is, the demo companion is put at once under its owner, in the owner's own column, facing
+     * as the usual spot does, and its owner is told nothing more. In play the case does not arise (the chunks round a
+     * player are loaded); a stand-in owner, who holds no chunk, reaches it.
+     *
+     * <p>The scene, 54 blocks along +Z from the arena's middle: a stone floor, conjured by command, 5 blocks across at
+     * the arena's middle and running from z 58 to z 68, so that it crosses from chunk z 3 into chunk z 4. The owner
+     * stands on it at z 62.5, 14 blocks into chunk z 3, facing +Z, so the usual spot (z 64.5) is in chunk z 4. The
+     * arenas' forced chunks reach chunk z 1; the game keeps chunk z 3, two beyond, full, and chunk z 4, three beyond,
+     * loaded below full, which {@code World#isChunkLoaded} reads as not loaded. Building the floor loads chunk z 4 for
+     * a moment, so the check waits until it has seen it not loaded again.
+     *
+     * <p>The companion has no body when it is called: it was made fresh with its owner over the lava pit, where there is
+     * no ground, and waits there, trying again every 20 ticks. It is called on a tick its own try has just failed, so
+     * its next own try comes 20 ticks after the call. Also printed: whether chunk z 4 is loaded after the call and 21
+     * ticks later, and where the body is then.
+     *
+     * @platform.paper chunk-unload-by-scene: The arenas' forced chunks (World#setChunkForceLoaded, ticket level 31) keep
+     *     a chunk two away full (33) and one three away below full (34), so World#isChunkLoaded is true in the first and
+     *     false in the second with no ticket of the check's own. Read from the game's ticket levels; Tested headless.
+     */
+    private static final class ComeBesideAnUnloadedChunk extends ScriptedCompanionCheck {
+        private static final int SCENE_CHUNK_Z = 3;
+        private static final int OWNER_IN_CHUNK_Z = 14;
+        private static final int FLOOR_FROM_Z = 58;
+        private static final int FLOOR_TO_Z = 68;
+        private static final int FLOOR_HALF = 2;
+        /** The arrival's own wait between tries: a body that has none tries every 20 ticks. */
+        private static final int RETRY_TICKS = 20;
+        private static final int WATCH_FOR = 21;
+        private final List<Block> built = new ArrayList<>();
+        private Location ownerAt;
+        private int seenNotLoadedAt = -1;
+        private int calledAt = -1;
+        private int toldBeforeTheCall;
+        private boolean foundAtTheFirstTry;
+        private boolean underTheOwnerFacingAsPut;
+        private String afterTheCall = "";
+
+        @Override
+        public String id() {
+            return "demo_come_beside_an_unloaded_chunk";
+        }
+
+        @Override
+        public String claim() {
+            return "Called with /companion come by an owner whose usual spot in front of them is in a chunk that is not loaded,"
+                    + " the demo companion is put at once under its owner, facing as the usual spot does, and its owner is told"
+                    + " nothing more";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return UNLOAD_WITHIN + RETRY_TICKS + WATCH_FOR + 10;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            built.addAll(WaitsForGround.lavaPit(arena));
+            startCompanion(WaitsForGround.overThePit(arena));
+            int x = (int) Math.floor(arena.x(0));
+            for (int dx = -FLOOR_HALF; dx <= FLOOR_HALF; dx++) {
+                for (int z = FLOOR_FROM_Z; z <= FLOOR_TO_Z; z++) {
+                    Block floor = arena.world.getBlockAt(x + dx, Arena.FLOOR_Y, z);
+                    floor.setType(Material.STONE);
+                    built.add(floor);
+                    for (int dy = 1; dy <= 3; dy++) {
+                        floor.getRelative(0, dy, 0).setType(Material.AIR);
+                    }
+                }
+            }
+            ownerAt = new Location(arena.world, arena.x(0), Arena.FLOOR_Y + 1, SCENE_CHUNK_Z * 16 + OWNER_IN_CHUNK_Z + 0.5,
+                    0.0F, 0.0F);
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (seenNotLoadedAt < 0) {
+                if (usualChunkLoaded()) {
+                    return tick > UNLOAD_WITHIN ? finish(Outcome.fail("chunk z 4 was never seen not loaded")) : null;
+                }
+                seenNotLoadedAt = tick;
+            }
+            if (calledAt < 0) {
+                if (tick % RETRY_TICKS != 0) {
+                    return null;
+                }
+                if (usualChunkLoaded() || !ownerChunkLoaded()) {
+                    return finish(Outcome.fail(Checks.fmt("the scene: at the call chunk z 4 loaded %b, the owner's chunk"
+                            + " loaded %b", usualChunkLoaded(), ownerChunkLoaded())));
+                }
+                toldBeforeTheCall = owner.told().size();
+                owner.moveTo(ownerAt);
+                foundAtTheFirstTry = companion.comeToOwner();
+                calledAt = tick;
+                underTheOwnerFacingAsPut = isUnderTheOwnerFacingAsPut();
+                afterTheCall = Checks.fmt("a place found at the first try: %b; chunk z 4 loaded after it: %b; the body after"
+                        + " it: %s", foundAtTheFirstTry, usualChunkLoaded(), where());
+                return null;
+            }
+            if (tick < calledAt + WATCH_FOR) {
+                return null;
+            }
+            String detail = Checks.fmt("chunk z 4 seen not loaded at tick %d; called at tick %d with the owner's chunk loaded;"
+                            + " %s; %d ticks later: the body %s, chunk z 4 loaded %b; owner told after the call: %s; owner told"
+                            + " in all: %s; log: %s", seenNotLoadedAt, calledAt, afterTheCall, WATCH_FOR, where(),
+                    usualChunkLoaded(), owner.told().subList(toldBeforeTheCall, owner.told().size()), owner.told(), log());
+            boolean toldNothingMore = owner.told().size() == toldBeforeTheCall;
+            return finish(verdict(foundAtTheFirstTry && underTheOwnerFacingAsPut && toldNothingMore, detail));
+        }
+
+        /**
+         * True if the body is in the owner's own column, on the floor, facing as the usual spot in front of an owner facing
+         * +Z does: yaw 180, pitch 0.
+         */
+        private boolean isUnderTheOwnerFacingAsPut() {
+            Mannequin body = body();
+            if (body == null) {
+                return false;
+            }
+            Location at = body.getLocation();
+            return at.getBlockX() == ownerAt.getBlockX() && at.getBlockZ() == ownerAt.getBlockZ()
+                    && at.getY() == ownerAt.getY() && Math.abs(Location.normalizeYaw(at.getYaw() - 180.0F)) < 0.01F
+                    && Math.abs(at.getPitch()) < 0.01F;
+        }
+
+        /** Where the body is: none, the usual spot's column, the owner's own column, or elsewhere, from the owner. */
+        private String where() {
+            Mannequin body = body();
+            if (body == null) {
+                return "none";
+            }
+            Location at = body.getLocation();
+            Block usual = ownerAt.getBlock().getRelative(0, 0, 2);
+            String column = at.getBlockX() == usual.getX() && at.getBlockZ() == usual.getZ() ? "in the usual spot's column"
+                    : at.getBlockX() == ownerAt.getBlockX() && at.getBlockZ() == ownerAt.getBlockZ() ? "in the owner's own column"
+                    : "elsewhere";
+            return Checks.fmt("%s, %.2f %.2f %.2f from the owner, yaw %.1f, valid %b", column, at.getX() - ownerAt.getX(),
+                    at.getY() - ownerAt.getY(), at.getZ() - ownerAt.getZ(), at.getYaw(), body.isValid());
+        }
+
+        private boolean usualChunkLoaded() {
+            return ownerAt.getWorld().isChunkLoaded(ownerAt.getBlockX() >> 4, SCENE_CHUNK_Z + 1);
+        }
+
+        private boolean ownerChunkLoaded() {
+            return ownerAt.getWorld().isChunkLoaded(ownerAt.getBlockX() >> 4, SCENE_CHUNK_Z);
+        }
+
+        private Outcome finish(Outcome outcome) {
+            companion.remove();
+            built.forEach(block -> block.setType(Material.AIR));
+            return outcome;
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return finish(Outcome.fail("timed out; seen not loaded at tick " + seenNotLoadedAt + "; " + afterTheCall + "; log: "
+                    + log()));
+        }
     }
 
     /** A spot 40 blocks over the arena's middle, in open air on the flat world: no standing place within 3 across and 2 up or down. */

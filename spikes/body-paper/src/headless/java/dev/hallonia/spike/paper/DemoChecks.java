@@ -87,7 +87,127 @@ final class DemoChecks {
                 new KeptPlaceMinutesZeroFromTheFileReachesTheJoin(),
                 new KeptPlaceMinutesOneAt59And60Seconds(),
                 new SearchReadsNoUnloadedChunkAndLoadsNone(),
-                new RightTakenBackAfterAHardStop());
+                new RightTakenBackAfterAHardStop(),
+                new JoinsWhereItStoodFacingAsItDid(),
+                new JoinTellsTheWelcomeLine());
+    }
+
+    /**
+     * As {@link JoinsWhereItStood}, with the body held still and turned: on hold from the join, it stays where it first
+     * appeared while its owner walks 12 blocks on; on the tick its owner leaves, the check turns it to yaw 37 and pitch
+     * 20, a facing nothing of the companion's gives it, and its owner joins again at once. The companion appears where
+     * they stood, facing as they did then, yaw and pitch, not as a body beside its owner would face.
+     */
+    private static final class JoinsWhereItStoodFacingAsItDid extends DemoWithStandInPlayer {
+        private static final int OWNER_WALKS_AT = 5;
+        private static final int QUIT_AT = 25;
+        private static final int REJOIN_AT = 30;
+        private static final float TURNED_YAW = 37.0F;
+        private static final float TURNED_PITCH = 20.0F;
+        private Location stood;
+
+        @Override
+        public String id() {
+            return "demo_join_where_it_stood_faces_as_it_did";
+        }
+
+        @Override
+        public String claim() {
+            return "Their owner having left and joined again within 16 blocks of where they stood, less than 30 minutes"
+                    + " later, the demo companion appears where they stood facing as they did, yaw and pitch";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return REJOIN_AT + 5;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            join(arena);
+            companion.order(Stance.Order.HOLD);
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            demo.tick();
+            if (tick == OWNER_WALKS_AT) {
+                player.moveTo(arena.at(6, 2, Arena.FACING_PLUS_X));
+            }
+            if (tick == QUIT_AT) {
+                companion.body().setRotation(TURNED_YAW, TURNED_PITCH);
+                stood = companion.body().getLocation();
+                quit();
+            }
+            if (tick < REJOIN_AT) {
+                return null;
+            }
+            rejoin();
+            Location owner = player.asPlayer().getLocation();
+            Location at = companion.body().getLocation();
+            double stoodFromOwner = FollowSteering.horizontalDistance(stood, owner);
+            double fromWhereItStood = FollowSteering.horizontalDistance(at, stood);
+            float turnedFromStood = Location.normalizeYaw(at.getYaw() - stood.getYaw());
+            expect(stoodFromOwner <= 16.0, Checks.fmt("the scene: they stood %.1f blocks from where their owner joined"
+                    + " again, not within 16", stoodFromOwner));
+            expect(Math.abs(stood.getYaw() - TURNED_YAW) < 0.01F && Math.abs(stood.getPitch() - TURNED_PITCH) < 0.01F,
+                    Checks.fmt("the scene: turned, they faced yaw %.3f, pitch %.3f", stood.getYaw(), stood.getPitch()));
+            expect(fromWhereItStood < 0.75, Checks.fmt("they appeared %.2f blocks from where they stood",
+                    fromWhereItStood));
+            expect(Math.abs(turnedFromStood) < 0.01F && Math.abs(at.getPitch() - stood.getPitch()) < 0.01F,
+                    Checks.fmt("they appeared facing yaw %.3f, pitch %.3f, where they stood facing yaw %.3f, pitch %.3f",
+                            at.getYaw(), at.getPitch(), stood.getYaw(), stood.getPitch()));
+            String done = Checks.fmt("stood %.1f blocks from where their owner joined again, facing yaw %.3f, pitch %.3f;"
+                    + " they appeared %.2f blocks from there, facing yaw %.3f, pitch %.3f", stoodFromOwner, stood.getYaw(),
+                    stood.getPitch(), fromWhereItStood, at.getYaw(), at.getPitch());
+            demo.removeAll();
+            return verdict(done);
+        }
+    }
+
+    /**
+     * Joining through the demo's own join handler, the stand-in player is told the welcome line in full, once: the
+     * companion's name, then the help for the companion's commands. The line is written out here in full, not read from
+     * the code that says it.
+     */
+    private static final class JoinTellsTheWelcomeLine extends DemoWithStandInPlayer {
+        private static final String WELCOME = "Ranger is your companion. /companion follow | hold | come | swing | pose <pose>"
+                + " | skin <own, built-in or player name> | kit | pack | trade | mob <type> | backlog | resume | drop"
+                + " | ask <words> | fresh. Right-click the companion for their pack, sneak and right-click to ask them to make"
+                + " something. They follow on foot; come fetches them when they cannot keep up. A new order is weighed against"
+                + " the job in hand: follow and hold set the job aside, backlog lists what waits, resume sends them back, drop"
+                + " forgets it. The world starts peaceful; mob <type> switches it to easy. fresh makes them as new beside you:"
+                + " what was in their pack is gone. Also: craft <item> [count] | gather <wood|crops> [count]"
+                + " | hunger [<food 0-20> [saturation] | give <food item> [count]] | smelt <item> [count].";
+
+        @Override
+        public String id() {
+            return "demo_join_tells_the_welcome_line";
+        }
+
+        @Override
+        public String claim() {
+            return "Joining through the demo's join handler, the player is told once, in full, that the companion is theirs,"
+                    + " with the help for its commands";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 5;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            join(arena);
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            long times = player.heard().stream().filter(WELCOME::equals).count();
+            expect(times == 1, Checks.fmt("the welcome line was heard %d times; heard: %s", times, player.heard()));
+            demo.removeAll();
+            return verdict(Checks.fmt("heard the welcome line in full, once, among %d lines", player.heard().size()));
+        }
     }
 
     /**
