@@ -50,6 +50,7 @@ final class Checks {
         checks.addAll(AiGoneChecks.all());
         checks.addAll(DecisionLogChecks.all());
         checks.addAll(DecisionLogGameChecks.all());
+        checks.addAll(UnloadedChunkCheck.all());
         return checks;
     }
 

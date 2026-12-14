@@ -4,6 +4,11 @@ plugins {
     `java-library`
 }
 
+// The coordinates both platform builds ask for it by, dev.hallonia:core; Gradle gives them this build in its place.
+// The version also names the jar embedded in the mod and its range there.
+group = "dev.hallonia"
+version = "0.0.1"
+
 java {
     toolchain {
         languageVersion = JavaLanguageVersion.of(25)

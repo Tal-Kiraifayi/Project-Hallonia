@@ -288,7 +288,7 @@ Beside them, from the owner's two readings ([evaluation results](epic-0-evaluati
 **Paper internals used** (contract, section 10; design, S0.2.5 criterion 5; target 0). From the repository's root, at the commit the server runs:
 
 ```
-python spikes/paper_internals.py spikes/body-paper/src/main/java spikes/body-paper/core/src/main/java
+python spikes/paper_internals.py spikes/body-paper/src/main/java core/src/main/java
 ```
 
 It prints each place, as `file:line: text`, and the count last. Exit status 0 is a count of 0; 1 is a count above 0; 2 is a missing or empty folder, so nothing was counted.
