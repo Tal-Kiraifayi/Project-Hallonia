@@ -75,7 +75,7 @@ The body is put only on ground it can stand on, never in the air. Where it is ai
 | `/companion come` | Beside its owner, at once. With no ground there the owner is told, each time | `Arrival.placeNow` |
 | `/companion fresh` (an operator's test command) | Beside its owner | `Arrival.aimBesideOwner` |
 | Joining | By `JoinRule` (decision 38): where its body last stood when its owner left, or the nearest standing place to it, only when that place is in the owner's world, within 16 blocks of them straight across and they were away for less than `companion.kept-place-minutes` (30 by default), and the standing place found near it is itself within 16 blocks of the owner at that try; otherwise, and with no place kept (the first join since the server started, or the owner left while it was dead), near the owner: beside them, else the nearest standing place within 16 blocks of them. With none, it waits and the owner is told once | `Arrival.aimOnJoining` |
-| After dying | At home | `Arrival.aimHome` |
+| After dying | At home | `HomeArrival.tries` through `Arrival.aimAt` |
 | Its body unloaded with its chunk | Where it stood, once that chunk is loaded again. Nothing is said: it has not gone anywhere | `Arrival.aimWhereItStood` |
 
 The rule's table, first row that holds: (1) no place kept, (2) the kept place in another world, (3) more than 16 blocks from the owner, (4) the owner away for the expiry or longer, or the expiry 0: near the owner; (5) otherwise: the kept place, then near the owner; anything else (a place no row can read): near the owner. "16 blocks" is measured as the work area measures its own 16 blocks, straight across with height not asked (`HorizontalDistance`, in core, which `FollowSteering.horizontalDistance` also calls), exactly 16 counting as within. The time away is wall-clock time from the quit to the join, through the clock `DemoMode` is given; exactly the expiry counts as expired. Every place found, at every try, is taken only if `JoinRule.withinAChunk` says it is within 16 blocks of where the owner is then, so a companion appears within 16 blocks of their owner whatever place is tried. The setting is read once at start-up from the `companion` section of the plugin's settings file into the core's `CompanionSettings` (`DemoMode.withSettingsFile`, which the plugin's start calls), as the loop's are: both readers ask the core's `WholeNumbers` for a whole number in a range, and both clean text from the file with the core's `LogText`. `Home` is now only where a companion comes back after dying.
@@ -737,6 +737,11 @@ classDiagram
         +noteDamageTaken(Mannequin) void
         +noteHealing(Mannequin) void
     }
+    class DeathReturn {
+        <<interface>>
+        +tick() void
+    }
+    note for DeathReturn "BodyPresence.DeathReturn, the core's"
     class Respawn {
         +tick() void
     }
@@ -754,7 +759,8 @@ classDiagram
     DemoCompanion *-- HealthWatch
     DemoCompanion *-- BodyPresence
     DemoCompanion ..> Respawn
-    BodyPresence --> Respawn
+    BodyPresence --> DeathReturn
+    Respawn ..|> DeathReturn
     DemoCompanion ..> ShieldArm
     DemoCompanion ..> CubeMobTouch
     DemoCompanion *-- Hunger
@@ -1423,7 +1429,7 @@ Classes that sit in no diagram of their own, or are used by many:
 | [HorizontalDistance](../core/src/main/java/dev/hallonia/spike/core/HorizontalDistance.java) | core | distance straight across, which following, the work area's leash, the join rule and `NearbyCells` measure with (`Tree` and `Crops` count columns by the same measure in code of their own) |
 | [WholeNumbers](../core/src/main/java/dev/hallonia/spike/core/WholeNumbers.java) | core | a whole number in a range, for both settings readers |
 | [LogText](../core/src/main/java/dev/hallonia/spike/core/LogText.java) | core | text from outside made safe for the server's log, for both settings readers and the loop's lines |
-| [Home](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Home.java) | paper | the owner's respawn point, else the world's spawn: where a body comes back after dying (used by `Arrival`, `Respawn`) |
+| [Home](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Home.java) | paper | the owner's respawn point, else the world's spawn: where a body comes back after dying (used by `HomeArrival`, `Respawn`) |
 | [RespawnPoint](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/RespawnPoint.java) | paper | an owner's bed or respawn anchor, and how the owner is told of it (given by `Owner.respawnPoint()`, used by `Home`) |
 | [CompanionSettingsFile](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CompanionSettingsFile.java) | paper | reads the `companion` section into `CompanionSettings` |
 | [Items](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Items.java) | paper | item and material ids, `Stock` of a slot array |

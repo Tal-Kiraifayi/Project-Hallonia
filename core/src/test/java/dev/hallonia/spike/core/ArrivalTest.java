@@ -140,10 +140,8 @@ class ArrivalTest {
         Arrival withFloorUnderThem = arrival(owner,
                 new FakeGround().with(WORLD, new BlockWorld().floor(-5, -5, 12, 5)));
         withFloorUnderThem.aimOnJoining(NEAR_THE_OWNER, Optional.empty());
-        Standing usual = StandingPlace.usualSpot(owner.position(), ownerLooks);
-        Cell usualCell = usual.at().cell();
-        assertEquals(Optional.of(usual.atMiddle(usualCell.x(), 1.0, usualCell.z())), withFloorUnderThem.place(),
-                "beside them before within 16 blocks");
+        assertEquals(Optional.of(standing(2.5, 1.0, 1.5, new Facing(120.0F, 0.0F))), withFloorUnderThem.place(),
+                "beside them before within 16 blocks: the usual spot, 2 blocks along yaw -60, facing them");
     }
 
     @Test

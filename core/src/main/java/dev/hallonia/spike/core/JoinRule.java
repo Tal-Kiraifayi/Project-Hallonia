@@ -116,7 +116,7 @@ public final class JoinRule {
     }
 
     /** What to keep when an owner leaves while their companion stood here: the place, and now, by the clock. */
-    public KeptPlace keep(Spot stood) {
+    KeptPlace keep(Spot stood) {
         return new KeptPlace(stood, clock.instant());
     }
 

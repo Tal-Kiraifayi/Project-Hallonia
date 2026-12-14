@@ -12,6 +12,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -187,12 +188,15 @@ class JoinRuleTest {
         Position owner = new Position(WORLD, OWNER.x(), 70.0, OWNER.z());
         Facing facing = new Facing(0.0F, 0.0F);
         assertEquals(Aim.NO_KEPT_PLACE, rule.aimOnJoining(Optional.empty(), owner));
-        for (KeptPlace forTheRule : List.of(kept(110.5, -40.5, Duration.ofMinutes(1)),
-                kept(120.5, -40.5, Duration.ofMinutes(1)), kept(110.5, -40.5, Duration.ofMinutes(30)))) {
-            Standing stood = new Standing(new Position(WORLD, forTheRule.stood().x(), 64.0, forTheRule.stood().z()),
-                    facing);
-            assertEquals(aim(forTheRule), rule.aimOnJoining(Optional.of(new JoinRule.Kept(stood, forTheRule)), owner));
-        }
+        Map<KeptPlace, Aim> expected = Map.of(
+                new KeptPlace(new Spot("nether", 110.5, -40.5), JOINED.minus(Duration.ofMinutes(1))), Aim.OTHER_WORLD,
+                kept(120.5, -40.5, Duration.ofMinutes(1)), Aim.MORE_THAN_A_CHUNK_AWAY,
+                kept(110.5, -40.5, Duration.ofMinutes(30)), Aim.AWAY_FOR_THE_EXPIRY);
+        expected.forEach((forTheRule, aim) -> {
+            Standing stood = new Standing(new Position(forTheRule.stood().world(), forTheRule.stood().x(), 64.0,
+                    forTheRule.stood().z()), facing);
+            assertEquals(aim, rule.aimOnJoining(Optional.of(new JoinRule.Kept(stood, forTheRule)), owner));
+        });
         assertEquals(Aim.AT_THE_KEPT_PLACE, rule.aimOnJoining(Optional.of(new JoinRule.Kept(
                 new Standing(new Position(WORLD, 110.5, 64.0, -40.5), facing),
                 kept(110.5, -40.5, Duration.ofMinutes(1)))), owner));

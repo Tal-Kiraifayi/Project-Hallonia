@@ -148,6 +148,44 @@ class BodyPresenceTest {
         assertEquals(List.of(), done, "nothing is taken for lost with its chunk");
     }
 
+    /**
+     * Where it stood is in a world that is not loaded: it waits, as for a chunk not loaded. Nothing is thrown, nothing
+     * loaded and nothing told, and it stays away.
+     */
+    @Test
+    void aBodyGoneWithItsChunkInAWorldNotLoadedWaitsAndTellsNothing() {
+        BodyPresence<FakeBody> presence = arrived();
+        Standing inAWorldGone = new Standing(new Position("gone", 3.5, 64.0, -1.5), NORTH);
+        made.getFirst().moveTo(inAWorldGone);
+        made.getFirst().goneWithItsChunk();
+        for (int tick = 0; tick < 41; tick++) {
+            assertFalse(presence.tick());
+        }
+        assertEquals(List.of("log: unloaded with its chunk: waits at 3 64 -2 until that is loaded again",
+                "told: body 1 leaving at 3 64 -2", "body 1 taken out"), done);
+        assertTrue(presence.waitsUnloaded());
+        assertEquals(Optional.of(inAWorldGone), presence.lastPlace());
+        assertEquals(List.of(), owner.told());
+        assertEquals(List.of(), ground.loads());
+    }
+
+    /** Away only: not before a body, not here, not dead; and at once when the body goes, before its own tick. */
+    @Test
+    void itWaitsUnloadedOnlyWhileAway() {
+        BodyPresence<FakeBody> before = new BodyPresence<>("Wren", owner,
+                new FakeGround().with(WORLD, new BlockWorld().lowest(-3)), maker, line -> done.add("log: " + line),
+                changes, made -> deathReturn);
+        before.arrive(Arrival::aimBesideOwner);
+        assertFalse(before.waitsUnloaded(), "not arrived");
+        BodyPresence<FakeBody> presence = arrived();
+        assertFalse(presence.waitsUnloaded(), "here");
+        made.getLast().goneWithItsChunk();
+        assertTrue(presence.waitsUnloaded(), "gone, before its own tick");
+        BodyPresence<FakeBody> dead = arrived();
+        made.getLast().killed();
+        assertFalse(dead.waitsUnloaded(), "dead");
+    }
+
     @Test
     void tooFarAwayIsToldOnceAfter200TicksGone() {
         BodyPresence<FakeBody> presence = arrived();
@@ -199,7 +237,7 @@ class BodyPresenceTest {
 
     /** No body is made or moved; the wait is told, each time they call, by the arrival ({@link Arrival#placeNow}). */
     @Test
-    void comeWithNoGroundDoesNothing() {
+    void comeWithNoGroundMakesAndMovesNothingAndTellsTheWait() {
         FakeGround noGround = new FakeGround().with(WORLD, new BlockWorld().lowest(-3));
         BodyPresence<FakeBody> presence = new BodyPresence<>("Wren", owner, noGround, maker,
                 line -> done.add("log: " + line), changes, made -> deathReturn);
@@ -232,6 +270,23 @@ class BodyPresenceTest {
         assertEquals(Presence.HERE, presence.presence());
     }
 
+    /** Called before its own tick has seen the body go: taken for gone first, then a body is made beside them. */
+    @Test
+    void comeStraightAfterItsChunkWentTakesTheOldBodyForGoneFirst() {
+        BodyPresence<FakeBody> presence = arrived();
+        ground.notLoaded(WORLD, 0, -1);
+        made.getFirst().moveTo(FAR_OFF);
+        made.getFirst().hurtTo(12.0);
+        made.getFirst().goneWithItsChunk();
+        assertTrue(presence.comeToOwner(place -> {
+            done.add("moved");
+            return true;
+        }));
+        assertEquals(List.of("log: unloaded with its chunk: waits at 3 64 -2 until that is loaded again",
+                "told: body 1 leaving at 3 64 -2", "body 1 taken out", "body 2 made at 0 1 2",
+                "body 2 health set to 12.0", "told: body 2 made", "log: body spawned"), done);
+    }
+
     @Test
     void comeWithABodyMovesIt() {
         BodyPresence<FakeBody> presence = arrived();
@@ -250,6 +305,17 @@ class BodyPresenceTest {
         assertTrue(presence.spawnBody());
         assertEquals(List.of("told: letting body 1 go", "body 1 taken out", "body 2 made at 0 1 2",
                 "body 2 health set to 20.0", "told: body 2 made", "log: body spawned"), done);
+    }
+
+    @Test
+    void removeWithNoBodyDoesNothing() {
+        BodyPresence<FakeBody> presence = new BodyPresence<>("Wren", owner,
+                new FakeGround().with(WORLD, new BlockWorld().lowest(-3)), maker, line -> done.add("log: " + line),
+                changes, made -> deathReturn);
+        presence.arrive(Arrival::aimBesideOwner);
+        done.clear();
+        presence.remove(body -> done.add("before taking " + body + " out"));
+        assertEquals(List.of(), done);
     }
 
     @Test

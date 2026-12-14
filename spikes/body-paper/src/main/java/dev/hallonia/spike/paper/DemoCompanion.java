@@ -6,6 +6,7 @@ import dev.hallonia.spike.core.CompanionEvents;
 import dev.hallonia.spike.core.Ground;
 import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.JoinRule;
+import dev.hallonia.spike.core.Posture;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.Standing;
 import dev.hallonia.spike.core.Triage;
@@ -87,7 +88,7 @@ final class DemoCompanion implements CompanionVoice {
     /**
      * A companion for an owner who has just joined: they appear at the first of {@code tries} with ground to stand on,
      * the places the join rule names (the Epic 0 design, decision 38, the owner, 2026-12-08: within 1 chunk of them;
-     * {@link dev.hallonia.spike.core.JoinRule}); {@code keptPlace} is where their body stood when their owner left, if
+     * {@link JoinRule}); {@code keptPlace} is where their body stood when their owner left, if
      * that is kept. They are a new companion, with their starting kit; only the place is remembered.
      */
     static DemoCompanion joining(String name, Owner owner, Consumer<String> events, List<JoinRule.Place> tries,
@@ -271,7 +272,7 @@ final class DemoCompanion implements CompanionVoice {
         appearance.skin(newSkin, body());
     }
 
-    /** A pose asked for by command lasts only while the companion stands idle; see {@link dev.hallonia.spike.core.Posture}. */
+    /** A pose asked for by command lasts only while the companion stands idle; see {@link Posture}. */
     void pose(Pose pose) {
         appearance.pose(pose);
     }
