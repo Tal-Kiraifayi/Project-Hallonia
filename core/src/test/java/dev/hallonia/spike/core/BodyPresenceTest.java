@@ -149,8 +149,9 @@ class BodyPresenceTest {
     }
 
     /**
-     * Where it stood is in a world that is not loaded: it waits, as for a chunk not loaded. Nothing is thrown, nothing
-     * loaded and nothing told, and it stays away.
+     * Where it stood is in a world that is not loaded: it waits, as for a chunk not loaded. Over its 41 ticks nothing is
+     * thrown, nothing loaded, and arrival tells nothing; it stays away. The too-far-away line after 10 seconds gone is
+     * the next test's.
      */
     @Test
     void aBodyGoneWithItsChunkInAWorldNotLoadedWaitsAndTellsNothing() {
@@ -166,6 +167,29 @@ class BodyPresenceTest {
         assertTrue(presence.waitsUnloaded());
         assertEquals(Optional.of(inAWorldGone), presence.lastPlace());
         assertEquals(List.of(), owner.told());
+        assertEquals(List.of(), ground.loads());
+    }
+
+    /**
+     * The same scene, ticked on: as for any chunk that is not loaded, its owner is told once that it is too far away
+     * after 10 seconds gone, and nothing else is told.
+     */
+    @Test
+    void aBodyGoneWithItsChunkInAWorldNotLoadedIsToldTooFarAwayOnceAfter200Ticks() {
+        BodyPresence<FakeBody> presence = arrived();
+        made.getFirst().moveTo(new Standing(new Position("gone", 3.5, 64.0, -1.5), NORTH));
+        made.getFirst().goneWithItsChunk();
+        for (int tick = 0; tick < 200; tick++) {
+            presence.tick();
+        }
+        assertEquals(List.of(), owner.told(), "nothing through the 200th tick gone, counting the tick it was found");
+        presence.tick();
+        assertEquals(List.of("Wren is too far away"), owner.told());
+        for (int tick = 0; tick < 200; tick++) {
+            presence.tick();
+        }
+        assertEquals(List.of("Wren is too far away"), owner.told(), "told once");
+        assertTrue(presence.waitsUnloaded());
         assertEquals(List.of(), ground.loads());
     }
 
