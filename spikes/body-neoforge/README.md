@@ -25,7 +25,7 @@ That starts the server, which runs the checks, and then judges the run. It ends 
 |---|---|---|
 | `headlessChecks` | `checks` | The run `checks` (task `runChecks`), in `run/`, then the verdict |
 | `startFromBuiltJar` | `checks` | The run `serverWithBuiltJar`, in `run-from-jar/`, then the verdict |
-| `runServer` | `demo` | The play start, in `run/`: no check, no arena, no difficulty change, no forced chunk, and it does not stop. It registers nothing yet, so a player who joins gets no companion; it logs `SPIKE|demo|started: nothing is registered yet` |
+| `runServer` | `demo` | The play start, in `run/`: no check, no arena, no difficulty change, no forced chunk, and it does not stop on its own: type `stop` in its console. It registers nothing yet, so a player who joins gets no companion; it logs `SPIKE|demo|started: nothing is registered yet` |
 
 The server binds to `127.0.0.1:25599`, runs every check at once in its own roofed arena, writes `run/spike-results.tsv`, logs `SPIKE|...` lines and stops itself. One run takes about 30 seconds.
 
