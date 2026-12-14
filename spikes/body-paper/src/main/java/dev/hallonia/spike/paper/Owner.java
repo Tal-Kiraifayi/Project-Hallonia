@@ -29,6 +29,8 @@ interface Owner extends dev.hallonia.spike.core.Owner {
 
     boolean isSleeping();
 
+    boolean isSneaking();
+
     boolean isDead();
 
     /** Their bed or respawn anchor, where they would come back after dying; empty if they have none. */
@@ -42,4 +44,7 @@ interface Owner extends dev.hallonia.spike.core.Owner {
 
     /** True if this mob is after the owner. */
     boolean isTargetOf(Mob mob);
+
+    /** A chat line only the owner sees. */
+    void tell(String message);
 }

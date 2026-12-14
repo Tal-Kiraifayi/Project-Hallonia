@@ -1,7 +1,7 @@
 package dev.hallonia.spike.core;
 
 /**
- * What the arrival and pose rules ask of the player a companion belongs to, and nothing else. Each adapter answers it
+ * What the standing-place rules ask of the player a companion belongs to, and nothing else. Each adapter answers it
  * for its own player; what else a platform asks of an owner stays on that platform's side.
  */
 public interface Owner {
@@ -10,9 +10,4 @@ public interface Owner {
 
     /** Which way they look. */
     Facing facing();
-
-    boolean isSneaking();
-
-    /** A chat line only the owner sees. */
-    void tell(String line);
 }
