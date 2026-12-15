@@ -81,7 +81,8 @@ import org.bukkit.util.BoundingBox;
  *     block of a chunk World#isChunkLoaded says is not loaded. Tested headless
  *     (demo_join_search_reads_no_unloaded_chunk_and_loads_none).
  * @platform.neoforge standing-within-a-chunk: The same over BlockState.getCollisionShape(level, pos), with the mod's
- *     FullChunks.isFull (ServerChunkCache#getChunkNow) for a loaded chunk, true only once the full chunk is there, as
+ *     FullChunks.isFull (ServerChunkCache#getChunkNow) for a loaded chunk, true only once the full chunk is there (a
+ *     chunk the server thread's own task is making full counts as there, on Paper too; FullChunks), as
  *     World#isChunkLoaded. Not built.
  * @platform.paper harmful-blocks: Material by name, in the list {@link #HARMFUL}: lava, fire, soul fire, magma block,
  *     campfire, soul campfire, cactus, sweet berry bush, wither rose, powder snow, pointed dripstone. Tested headless

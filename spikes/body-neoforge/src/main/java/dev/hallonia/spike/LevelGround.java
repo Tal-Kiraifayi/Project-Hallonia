@@ -14,8 +14,9 @@ import net.minecraft.server.level.ServerLevel;
  *
  * @param server the server whose levels these are
  * @platform.neoforge ground-chunk-loaded: The mod's FullChunks.isFull (ServerChunkCache#getChunkNow) for the chunk at a
- *     position's cell, on the level of that dimension: true only once the full chunk is there, as World#isChunkLoaded;
- *     it loads nothing and waits for nothing, and a chunk ticketed for full load and still loading is not loaded here.
+ *     position's cell, on the level of that dimension: true only once the full chunk is there (a chunk the server
+ *     thread's own task is making full counts as there, on Paper too; FullChunks), as World#isChunkLoaded; it loads
+ *     nothing and waits for nothing, and a chunk ticketed for full load and still loading is not loaded here.
  *     False in a level that is not loaded. Tested headless (ground_chunk_loaded_only_when_full).
  */
 record LevelGround(MinecraftServer server) implements Ground {
