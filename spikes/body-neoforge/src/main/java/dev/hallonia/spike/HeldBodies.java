@@ -17,7 +17,9 @@ import java.util.UUID;
  *     body is saved with its chunk like any mannequin (Tested on 26.3). The mod keeps the ids it holds instead (this
  *     set), and refuses at entry a tagged mannequin that comes from a save or whose id it does not hold (body-entry),
  *     so the saved copy does not come back. The maker drops a body's id on every way out that does not add the body
- *     (Read). Tested headless for the set (mannequin_taken_out_is_gone_and_not_held,
+ *     (Read). At an ordinary stop the session takes every body out before the chunks are saved; a crash posts no
+ *     stopping event, so the bodies are then saved with their chunks and refused at the next start (Read, 26.3 and
+ *     NeoForge source, not run). Tested headless for the set (mannequin_taken_out_is_gone_and_not_held,
  *     mannequin_below_full_is_not_in_the_world) and for the refusal of the saved copy
  *     (session_tagged_mannequin_does_not_enter_unless_the_maker_added_it).
  */

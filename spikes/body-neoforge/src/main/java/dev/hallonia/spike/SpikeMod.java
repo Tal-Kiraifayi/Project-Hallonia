@@ -1,6 +1,7 @@
 package dev.hallonia.spike;
 
 import com.mojang.logging.LogUtils;
+import java.time.InstantSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -17,9 +18,9 @@ import org.slf4j.Logger;
 /**
  * Throwaway spike: proves or disproves the companion body claims on a headless dedicated server. Started with
  * {@code -Dhallonia.spike.mode=checks} it runs the headless checks and stops the server. Started with
- * {@code -Dhallonia.spike.mode=demo} it is the play start, which registers only the rule that keeps a companion's body
- * out of a level unless the mod made it ({@link BodyEntry}); nothing makes a companion there yet. Both modes register
- * that rule. With anything else, or nothing, it does nothing and logs one line saying so: the checks build their
+ * {@code -Dhallonia.spike.mode=demo} it is the play start: one companion for each player who joins ({@link DemoMode},
+ * driven by {@link DemoEvents}), and the rule that keeps a companion's body out of a level unless the mod made it
+ * ({@link BodyEntry}). Both modes register that rule. With anything else, or nothing, it does nothing and logs one line saying so: the checks build their
  * arenas in the overworld and stop the server, which must never happen to a world by a slip of the keyboard. The same
  * switch, the same values and the same reason as the Paper spike's {@code SpikePlugin}. Which Gradle task sets which
  * value is in the README.
@@ -81,10 +82,21 @@ public final class SpikeMod {
         }
     }
 
+    /**
+     * The entry rule and the session's four handlers, and nothing else: the mannequin attributes that only the checks
+     * register are read by nothing on the session's way (the README says which).
+     */
     private static void startDemo() {
         registerBodyEntry();
-        LOGGER.info("SPIKE|demo|started: registered only the companion body's entry rule; nothing makes a companion"
-                + " yet");
+        DemoEvents events = new DemoEvents(new DemoMode<>(name -> RunningServer.makerFor(name, HELD_BODIES),
+                RunningServer.ground(), InstantSource.system(), LOGGER::info));
+        NeoForge.EVENT_BUS.addListener(events::onLogin);
+        NeoForge.EVENT_BUS.addListener(events::onLogout);
+        NeoForge.EVENT_BUS.addListener(events::onServerTick);
+        NeoForge.EVENT_BUS.addListener(events::onServerStopping);
+        LOGGER.info("SPIKE|demo|started: registered entity join level (the companion body's entry rule), player logged"
+                + " in, player logged out, server tick post and server stopping; a player who joins gets one companion,"
+                + " Ranger");
     }
 
     private static void startChecks(IEventBus modBus) {
@@ -114,8 +126,10 @@ public final class SpikeMod {
     }
 
     /**
-     * @platform.neoforge per-tick: A server tick event drives the checks here. For companions the proposal uses
-     *     the entity tick event, so the movement input is set just before the game reads it. Untested.
+     * @platform.neoforge per-tick: A server tick event drives the checks here, and in the play start the session's
+     *     companions, once a server tick after the levels have ticked (ServerTickEvent.Post, DemoEvents); not tested
+     *     headless for the play start, whose played case comes with the join's. Once companions walk, the proposal uses
+     *     the entity tick event, so the movement input is set just before the game reads it.
      */
     private static void onServerTick(ServerTickEvent.Post event) {
         if (run == null) {
