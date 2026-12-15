@@ -13,17 +13,18 @@ import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
  *
  * <p>It is registered at {@code EventPriority.HIGH}, so that it runs before the listeners at the default priority
  * whatever the order of registration: a cancelled event is not handed to a listener that did not ask for cancelled
- * events, so a refused entity never reaches the checks' pass-through ({@link SpikeRun#entityJoined}), which then sees
- * only the entities that entered.
+ * events (Read (NeoForge's event bus), not run), so a refused entity never reaches the checks' pass-through
+ * ({@link SpikeRun#entityJoined}), which then sees only the entities that entered.
  *
  * @platform.neoforge body-entry: An EntityJoinLevelEvent listener at EventPriority.HIGH cancels the event for an
  *     entity with the companion's tag that comes from a save (EntityJoinLevelEvent#loadedFromDisk) or whose id
  *     HeldBodies does not hold. A cancelled entity is not added: PersistentEntitySectionManager#addEntity returns
- *     before the id is recorded, and the copy is in no section, so the next save of its chunk does not write it back
- *     (26.3 source, NeoForge 26.3.0.119). So a body saved with its chunk does not come back when the chunk is full
- *     again, nor after a crash, which posts no server-stopping event and leaves bodies saved with their chunks; and a
- *     mannequin summoned with the companion's tag does not appear (added by code; the command not tried). Tested
- *     headless for a tagged mannequin added by code with an id not held, a body's saved copy, and a body the maker adds
+ *     before the id is recorded (26.3 source, NeoForge 26.3.0.119); the copy is in no section, so the next save of its
+ *     chunk does not write it back: Read (26.3 source), not run. So a body saved with its chunk does not come back when
+ *     the chunk is full again; nor after a crash, which posts no server-stopping event and leaves bodies saved with
+ *     their chunks: Read (26.3 source), not run; and a mannequin summoned with the companion's tag does not appear
+ *     (added by code; the command not tried). Tested headless for a tagged mannequin added by code with an id not
+ *     held, a body's saved copy, and a body the maker adds
  *     (session_tagged_mannequin_does_not_enter_unless_the_maker_added_it).
  */
 final class BodyEntry {

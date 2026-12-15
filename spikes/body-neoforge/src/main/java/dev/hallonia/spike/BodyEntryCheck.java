@@ -37,7 +37,10 @@ import net.minecraft.world.level.levelgen.Heightmap;
  * have been read and offered to the level (PersistentEntitySectionManager#processPendingLoads marks the chunk LOADED
  * after the add of each). A chunk let go to below full has its entities saved and removed and its load status cleared
  * (PersistentEntitySectionManager#processChunkUnload), so when it is full again they are read back, each offered with
- * EntityJoinLevelEvent#loadedFromDisk true. Mod only: a body on Paper is never saved (its not-saved note).
+ * EntityJoinLevelEvent#loadedFromDisk true. Mod only: a body on Paper is never saved (its not-saved note). The wait
+ * is trusted, not too early, because a staged run with the rule's from-a-save half removed found the copy in the
+ * level at that moment; were a later game to read the saved entities back after this marker, record 2 would pass
+ * without asking anything, so a change to the game's load order needs that staged run again.
  */
 final class BodyEntryCheck implements Check {
     private static final String OVERWORLD = "minecraft:overworld";
@@ -131,6 +134,7 @@ final class BodyEntryCheck implements Check {
                 return goneWithItsChunk(level, tick, waited);
             }
             case 4 -> {
+                // Trusted, not too early: with the rule's from-a-save half removed, the copy was in the level here.
                 if (!level.areEntitiesActuallyLoadedAndTicking(SAVE_CHUNK)) {
                     return waitOr(level, waited, "the save chunk held full again, its entities read back: no");
                 }
