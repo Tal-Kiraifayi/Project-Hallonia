@@ -42,7 +42,7 @@ The server binds to `127.0.0.1:25599`, runs every check at once in its own roofe
 
 A world a Paper 26.3 server has opened does not start on this server as it is (known issue LIM-10): Paper keeps the overworld's world-level saved data in that dimension's own data folder, and the game reads it from the world's. [paper_world_to_vanilla.py](paper_world_to_vanilla.py) makes, in a new folder, a copy that does start here. Tested on Minecraft 26.3 only; it refuses a world of any other version.
 
-**The check that starts this server on a converted copy and reads the values back is [the conversion's proof](#the-conversions-proof).** Each "Tested" below about what this server reads from a converted copy rests on runs on 26.3: those made by hand before the proof, and the proof's recorded runs, each named in the pull request that brought it.
+**The check that starts this server on a converted copy and reads the values back is `prove_paper_world_conversion`** ([the conversion's proof](#the-conversions-proof)). Each "Tested" below about what this server reads from a converted copy names it; "Tested by hand" marks what rests on runs made by hand on 26.3 before it.
 
 ### Use
 
@@ -71,7 +71,7 @@ The marker, `.hallonia-converted`, says which tool made the copy, its version an
 | `world_gen_settings.dat` | Paper's guide | Refused |
 | `world_clocks.dat` | This project's addition | Replaced, and the report says "replaced the world-level file" with its size |
 
-The first five, in its order, are Paper's administration guide's ("Migrating from Paper", "To Vanilla" and "To Fabric/Forge"), which moves them in place where this tool copies. **The guide does not list `world_clocks.dat`.** Paper keeps the overworld's clock (the day time and its pause) there and writes a world-level file of its own beside it, all zero and not paused. Tested on 26.3 with worlds the Paper check server made: without it the overworld's clock reads 0 here; with it, the clock and its pause carry over. A listed file the source does not have is reported as "not in the source" and is no error: Paper wrote no `wandering_trader.dat` in either of those worlds. No judged value shows that scheduled events or the wandering trader carry; they are on the list by the guide's word (Read).
+The first five, in its order, are Paper's administration guide's ("Migrating from Paper", "To Vanilla" and "To Fabric/Forge"), which moves them in place where this tool copies. **The guide does not list `world_clocks.dat`.** Paper keeps the overworld's clock (the day time and its pause) there and writes a world-level file of its own beside it, all zero and not paused. Tested on 26.3: with it, the clock and its pause carry over (Tested, `prove_paper_world_conversion`); without it the overworld's clock reads 0 here (Tested by hand). A listed file the source does not have is reported as "not in the source" and is no error: Paper wrote no `wandering_trader.dat` in either of those worlds. No judged value shows that scheduled events or the wandering trader carry; they are on the list by the guide's word (Read).
 
 ### Refusals
 
@@ -85,16 +85,16 @@ Printed after each conversion, each entry with its label, and for each file it n
 
 | List | Entry | Label |
 |---|---|---|
-| Not carried | The difficulty: this server's own setting, which a dedicated server sets from its settings at every load; to match, set it in this server's settings by hand | Read; Tested |
-| Not carried | The nether's and the end's own game rules, weather and clocks: left in place and unchanged, not read from there | Tested; Read |
-| Not carried | Everything under each dimension's `data/paper/` (plugin data on the world, Paper's own spawn, game time and difficulty): left untouched | Tested |
-| Not carried | The "paper" data pack's entry: dropped on the first start, with one warning ("Missing data pack paper") | Tested |
+| Not carried | The difficulty: this server's own setting, which a dedicated server sets from its settings at every load; to match, set it in this server's settings by hand | Read; Tested by hand |
+| Not carried | The nether's and the end's own game rules, weather and clocks: left in place and unchanged, not read from there | Tested by hand; Read |
+| Not carried | Everything under each dimension's `data/paper/` (plugin data on the world, Paper's own spawn, game time and difficulty): left untouched | Tested by hand |
+| Not carried | The "paper" data pack's entry: dropped on the first start, with one warning ("Missing data pack paper") | Tested, `prove_paper_world_conversion` |
 | Not carried | Paper-only tags in chunks, entities and player files | Read |
 | Not carried | Maps made on Paper | Not examined |
-| Stays where it is and is read from there | Each dimension's border (the overworld's came over unmoved) | Tested |
+| Stays where it is and is read from there | Each dimension's border (the overworld's came over unmoved) | Tested for the overworld, `prove_paper_world_conversion`; the others Tested by hand |
 | Stays where it is and is read from there | Raids, chunk tickets and the dragon fight (the files are still there after a start) | Read |
-| Added by this server on the first start | `data/neoforge/session_attachments.dat`, each dimension's `data/neoforge/data_attachments.dat`, `syncedconfig/readme.txt`, and a default `data/minecraft/game_rules.dat` when there is none | Tested |
-| Changed by this server on the first start | `level.dat` (and `level.dat_old`), `data/minecraft/weather.dat` and `world_gen_settings.dat`, each dimension's `chunk_tickets.dat` and `world_border.dat`; nothing removed | Tested |
+| Added by this server on the first start | `data/neoforge/session_attachments.dat`, each dimension's `data/neoforge/data_attachments.dat`, `syncedconfig/readme.txt`, and a default `data/minecraft/game_rules.dat` when there is none | Tested by hand |
+| Changed by this server on the first start | `level.dat` (and `level.dat_old`), `data/minecraft/weather.dat` and `world_gen_settings.dat`, each dimension's `chunk_tickets.dat` and `world_border.dat`; nothing removed | Tested by hand |
 
 The spawn and the game time stay in `level.dat`, which the tool copies as it is. **Tests:** [test_paper_world_to_vanilla.py](test_paper_world_to_vanilla.py), over small made-up folder trees. The checks workflow runs the test file on Linux; its Windows-only cases run only on a Windows machine.
 
