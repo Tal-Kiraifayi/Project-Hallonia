@@ -4,11 +4,11 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * A fake body for the tests ({@link BodyLife}, {@link BodyState}): in the world, alive and at 20 health when made, as
- * a mannequin is, the most it can have. What is done to it is written into the list it is given, in order, beside
- * what the rest of the test writes there.
+ * A fake body for the tests ({@link BodyLife}, {@link BodyState}, {@link BodyPose}): in the world, alive, standing and
+ * at 20 health when made, as a mannequin is, the most it can have. What is done to it is written into the list it is
+ * given, in order, beside what the rest of the test writes there; a pose set is not written, as the pose rule logs it.
  */
-final class FakeBody implements BodyLife, BodyState {
+final class FakeBody implements BodyLife, BodyState, BodyPose {
     /** A mannequin's own greatest health. */
     static final double GREATEST_HEALTH = 20.0;
 
@@ -18,6 +18,7 @@ final class FakeBody implements BodyLife, BodyState {
     private boolean inTheWorld = true;
     private boolean dead;
     private double health = GREATEST_HEALTH;
+    private Pose pose = Pose.STANDING;
 
     FakeBody(String called, Standing standing, List<String> done) {
         this.called = called;
@@ -81,6 +82,16 @@ final class FakeBody implements BodyLife, BodyState {
     @Override
     public Standing standing() {
         return standing;
+    }
+
+    @Override
+    public Pose pose() {
+        return pose;
+    }
+
+    @Override
+    public void setPose(Pose newPose) {
+        pose = newPose;
     }
 
     @Override
