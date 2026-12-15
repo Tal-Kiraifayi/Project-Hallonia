@@ -481,6 +481,30 @@ class AllOrNothing(WorldCase):
         self.fails_at(mock.patch.object(tool, "write_marker", side_effect=OSError("made-up failure")))
         self.assertTrue(os.access(self.source / "region", os.R_OK | os.X_OK))
 
+    @unittest.skipIf(os.name == "nt", "on Windows a folder's read-only attribute does not stop removing what is in"
+                                      " it, so the clean-up's retry never reaches the temporary folder this way")
+    def test_the_clean_up_never_changes_the_folder_the_temporary_folder_is_in(self):
+        # The temporary folder, with a read-only file in it, in a folder the tool did not make. Its mode is set after
+        # the temporary folder is made, so removing the temporary folder itself fails and the retry reaches it.
+        holder = self.tmp / "holder"
+        partial = holder / tool.PARTIAL
+        (partial / "region").mkdir(parents=True)
+        (partial / "region" / "r.0.0.mca").write_bytes(b"x")
+        os.chmod(partial / "region" / "r.0.0.mca", stat.S_IREAD)
+        os.chmod(partial / "region", stat.S_IREAD | stat.S_IEXEC)
+        (holder / "beside").mkdir()
+        os.chmod(holder, 0o555)
+        self.addCleanup(os.chmod, holder, stat.S_IRWXU)
+        # First that the fixture bites on this system: the folder's mode stops removing a folder from it.
+        with self.assertRaises(PermissionError):
+            os.rmdir(holder / "beside")
+        try:
+            tool.remove_partial(partial)
+        except PermissionError:
+            pass  # The temporary folder cannot leave a folder whose mode forbids it; that folder is not the tool's.
+        self.assertEqual(stat.S_IMODE(os.lstat(holder).st_mode), 0o555, "the clean-up changed a folder it did not make")
+        self.assertFalse((partial / "region").exists(), "what is under the temporary folder was not removed")
+
     def test_the_command_line_says_failed_in_one_line(self):
         with mock.patch.object(tool, "copy_into", side_effect=OSError("made-up failure")), \
                 mock.patch("sys.stderr") as stderr:
