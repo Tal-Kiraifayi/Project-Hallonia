@@ -18,9 +18,11 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The session's join, leave, tick and stop, over the core's fakes, for each claim of the mod's session checks that
- * needs no game. Every expected value is the session checks' own literal value or the mod's README, written here; none was
- * read from a run. The session's log lines and every owner's chat lines go into one list, in the order they came, as in
- * the checks. The ids are made from the same words as the checks' ids.
+ * needs no game. Every expected value is the session checks' own literal value or the mod's README, written here; none
+ * was read from a run. The session's log lines and every owner's chat lines go into one list, in the order they came,
+ * as in the checks. The ids are made from the same words as the checks' ids. Its two doubles, {@code SessionOwner} and
+ * {@code ThrowingBody}, mirror the mod's {@code CheckOwner} and {@code ThrowingBody} across the module boundary, so a
+ * change to either side's throw rules is made in both.
  */
 class CompanionSessionTest {
     private static final String WORLD = "world";
