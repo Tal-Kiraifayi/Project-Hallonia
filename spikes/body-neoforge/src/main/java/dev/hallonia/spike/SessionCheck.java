@@ -1,0 +1,196 @@
+package dev.hallonia.spike;
+
+import static dev.hallonia.spike.CheckAnswers.fmt;
+
+import dev.hallonia.spike.core.Facing;
+import dev.hallonia.spike.core.Owner;
+import dev.hallonia.spike.core.Position;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * What the session checks share. Each check makes its own session ({@link DemoMode}) on the mod's own maker and ground,
+ * and drives it with check-only owners ({@link CheckOwner}); the session's log lines and every owner's chat lines go
+ * into one list of the check's own, so their order is judged from it. The maker is wrapped by the check only to keep
+ * each body made, which it takes out on every way out, a timeout and a throw included; a throw is then passed on to
+ * the runner, which records that the check threw. Every expected value is written in the check.
+ *
+ * <p>All checks of a run share one server and one {@link HeldBodies}: a check judges only its own bodies, by their
+ * ids, and its own arena.
+ */
+abstract class SessionCheck implements Check {
+    static final String OVERWORLD = "minecraft:overworld";
+    static final String LINE = "SPIKE|demo|Ranger|";
+    static final String JOINING = LINE + "joining: no kept place";
+    static final String SPAWNED = LINE + "body spawned";
+    static final String WELCOME = "Ranger is your companion.";
+    /** Feet on the arena's floor. */
+    static final double FEET = Arena.FLOOR_Y + 1;
+    final HeldBodies held;
+    final CheckAnswers answers = new CheckAnswers();
+    /** The session's log lines and every owner's chat lines, in the order they came. */
+    final List<String> lines = new ArrayList<>();
+    final List<MannequinBody> made = new ArrayList<>();
+    /** The session's clock: it stands still. */
+    final Instant now = Instant.parse("2026-01-01T00:00:00Z");
+
+    SessionCheck(HeldBodies held) {
+        this.held = held;
+    }
+
+    /** A session of the check's own on the mod's maker and ground, each body made kept for the check. */
+    DemoMode<MannequinBody> session(MinecraftServer server) {
+        return new DemoMode<>(name -> standing -> {
+            MannequinBody body = new MannequinMaker(server, name, Skins.DEFAULT_BUILT_IN, held).make(standing);
+            made.add(body);
+            return body;
+        }, new LevelGround(server), () -> now, lines::add);
+    }
+
+    /** An owner on the arena's floor at these offsets, facing +X. */
+    CheckOwner ownerAt(Arena arena, double dx, double dz) {
+        return new CheckOwner(new Position(OVERWORLD, arena.x(dx), FEET, arena.z(dz)), lines);
+    }
+
+    @Override
+    public void start(Arena arena) {
+    }
+
+    /** Every way out lets the scene go: a throw takes the bodies out before it is passed on. */
+    @Override
+    public final Outcome tick(Arena arena, int tick) {
+        try {
+            return step(arena, tick);
+        } catch (RuntimeException | Error thrown) {
+            try {
+                letGo(arena.level);
+            } catch (RuntimeException | Error whileLettingGo) {
+                thrown.addSuppressed(whileLettingGo);
+            }
+            throw thrown;
+        }
+    }
+
+    abstract Outcome step(Arena arena, int tick);
+
+    /** Runs a call whose point is that it does not throw: a throw is written as a value, not passed on. */
+    boolean noThrow(String call, Runnable work) {
+        String threw = "no";
+        try {
+            work.run();
+        } catch (RuntimeException trouble) {
+            threw = "yes, " + trouble;
+        }
+        answers.record(fmt("%s threw: %s (no)", call, threw), threw.equals("no"));
+        return threw.equals("no");
+    }
+
+    Outcome finish(ServerLevel level) {
+        letGo(level);
+        return answers.outcome();
+    }
+
+    /** Each body made taken out. Safe to run twice: a body taken out again changes nothing. */
+    void letGo(ServerLevel level) {
+        made.forEach(MannequinBody::takeOutOfTheWorld);
+    }
+
+    @Override
+    public Outcome onTimeout(Arena arena) {
+        answers.cannotStage("timed out");
+        return finish(arena.level);
+    }
+
+    boolean isHeld(MannequinBody body) {
+        return held.holds(body.mannequin().getUUID());
+    }
+
+    static String yesNo(boolean answer) {
+        return answer ? "yes" : "no";
+    }
+
+    /** True if the body is within 1.5 blocks of the place. */
+    static boolean isAt(MannequinBody body, double x, double y, double z) {
+        return body.mannequin().position().distanceTo(new Vec3(x, y, z)) <= 1.5;
+    }
+
+    static UUID idOf(String name) {
+        return UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * A check's own owner: where they stand (facing +X unless turned), whether they sneak, and the chat lines they are
+     * told, which go into the check's one list. It can be made to throw: from a given ask of its position on, or on every
+     * ask from now on.
+     */
+    static final class CheckOwner implements Owner {
+        private final List<String> lines;
+        private Position at;
+        private boolean sneaking;
+        private int positionsBeforeThrowing = Integer.MAX_VALUE;
+        private boolean throwing;
+
+        CheckOwner(Position at, List<String> lines) {
+            this.at = at;
+            this.lines = lines;
+        }
+
+        void moveTo(Position place) {
+            at = place;
+        }
+
+        void sneak(boolean sneaks) {
+            sneaking = sneaks;
+        }
+
+        /** The {@code n}th ask of their position from now on throws, and every one after it. */
+        void throwFromPositionAsk(int n) {
+            positionsBeforeThrowing = n - 1;
+        }
+
+        /** Every ask from now on throws. */
+        void throwOnEveryAsk() {
+            throwing = true;
+        }
+
+        @Override
+        public Position position() {
+            ask();
+            if (positionsBeforeThrowing <= 0) {
+                throw new IllegalStateException("the check's owner throws when asked where they are");
+            }
+            positionsBeforeThrowing--;
+            return at;
+        }
+
+        @Override
+        public Facing facing() {
+            ask();
+            return new Facing(Arena.FACING_PLUS_X, 0.0F);
+        }
+
+        @Override
+        public boolean isSneaking() {
+            ask();
+            return sneaking;
+        }
+
+        @Override
+        public void tell(String line) {
+            ask();
+            lines.add(line);
+        }
+
+        private void ask() {
+            if (throwing) {
+                throw new IllegalStateException("the check's owner throws at every ask");
+            }
+        }
+    }
+}
