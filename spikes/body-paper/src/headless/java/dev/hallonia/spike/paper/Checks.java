@@ -57,6 +57,8 @@ final class Checks {
         checks.addAll(RimReadChecks.all());
         // After every other check, for the same reason.
         checks.addAll(WayTerrainRuleChecks.all());
+        // The core's presence with Paper's adapters, in a far chunk of its own, last for the same reason.
+        checks.addAll(BodyMadeAsItsChunkBecomesFullCheck.all());
         return checks;
     }
 

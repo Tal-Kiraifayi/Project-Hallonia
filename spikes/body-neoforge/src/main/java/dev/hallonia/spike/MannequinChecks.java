@@ -144,7 +144,9 @@ final class MannequinChecks {
         /**
          * A mannequin created directly with the body's id and never added: the state the second half of
          * {@link MannequinBody#isInTheWorld} is for, an object not removed while the level's lookup by its id finds
-         * another. The copy is never taken out, which would drop the body's id from the held set.
+         * another. It reads "removed no, in the world no" because the lookup finds the body, another object; a lookup
+         * that found nothing would count it in the world, as a body just added. The copy is never taken out, which
+         * would drop the body's id from the held set.
          */
         private void copyWithItsId(CheckAnswers answers, Mannequin mannequin, ServerLevel level) {
             Mannequin copy = EntityTypes.MANNEQUIN.create(level, EntitySpawnReason.COMMAND);
@@ -370,7 +372,10 @@ final class MannequinChecks {
      * game saved comes back and is discarded, then both are let go. On every way out, a stage that fails and a timeout
      * included, the body is taken out before the chunks are let go. The stage waits, up to a bound, until the chunk is
      * full and the body is found by its level and held, because a body made in the tick its chunk is forced was
-     * missing from its level's lookup on the first tick after, in a run that judged the stage then.
+     * missing from its level's lookup on the first tick after, in a run that judged the stage then. The stage asks the
+     * level's lookup itself, not {@link MannequinBody#isInTheWorld}, which counts a body just added as in the world at
+     * once: the chunk is let go only once the game's entity manager tracks the body, so that the game saves and
+     * removes it with the chunk.
      *
      * @platform.neoforge chunk-unload-by-scene: ServerLevel#setChunkForced(x, z, true) holds a chunk at level 31 and
      *     loads it (26.3 source); setChunkForced(x, z, false) lets it go, and its level falls on the chunk system's
@@ -441,14 +446,14 @@ final class MannequinChecks {
                 case 1 -> {
                     int waited = tick - mark;
                     boolean full = chunks.getChunkNow(CHUNK_X, CHUNK_Z) != null;
-                    boolean inTheWorld = body.isInTheWorld();
+                    boolean found = level.getEntity(bodyId()) == body.mannequin();
                     boolean holds = held.holds(bodyId());
-                    if (!(full && inTheWorld && holds)) {
+                    if (!(full && found && holds)) {
                         if (waited < STAGE_WAIT) {
                             return null;
                         }
-                        answers.cannotStage(fmt("after %d ticks: chunk full %s, in the world %s, held %s", waited,
-                                yesNo(full), yesNo(inTheWorld), yesNo(holds)));
+                        answers.cannotStage(fmt("after %d ticks: chunk full %s, found by its level %s, held %s",
+                                waited, yesNo(full), yesNo(found), yesNo(holds)));
                         return finish(level);
                     }
                     answers.note(fmt("staged %d ticks after the body was made", waited));
