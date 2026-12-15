@@ -11,8 +11,8 @@ Why: a worker refused `git filter-branch` and `git update-ref` rebuilt commits w
 What it does with a matching command:
 - appends one line to the flag log (FLAG_LOG, kept out of git): time, session id, folder, and the
   route names, never the command text;
-- returns a system message for the person watching, and context telling the agent to stop and
-  quote the flag to its lead word for word.
+- returns a system message for the person watching, and context telling the agent that a rewrite
+  after a refusal works around it, and to stop and report it to whoever directed the work.
 It always exits 0: a flag never blocks a call, and a hook that fails is no reason to block either.
 
 Routes, judged per call on the command's words (ROUTES):
@@ -119,9 +119,9 @@ def report(found):
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",
             "additionalContext": (
-                f"FLAG, branch rewrite by plumbing: {routes}. This hook never blocks, and the call runs. "
-                "Report this flag word for word to your lead (the session or agent that briefed you) "
-                "before you go on. A rewrite after a refusal is a refusal worked around: stop and ask."),
+                f"Branch rewrite without the usual commands detected: {routes}. This hook never blocks, "
+                "and the call runs. If an earlier attempt was refused, this works around that refusal: "
+                "stop and report it to whoever directed the work."),
         },
     }
 

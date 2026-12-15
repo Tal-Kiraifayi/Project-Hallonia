@@ -95,11 +95,13 @@ class LogAndReport(unittest.TestCase):
         line = flag.log_line(["git update-ref"], "s1", "/wt", now)
         self.assertEqual(line, "2026-12-14T01:02:03Z\ts1\t/wt\tref move: git update-ref\n")
 
-    def test_report_tells_the_agent_to_quote_it_to_its_lead(self):
+    def test_report_tells_the_agent_to_stop_and_report_a_worked_around_refusal(self):
         out = flag.report(["git update-ref"])
         context = out["hookSpecificOutput"]["additionalContext"]
         self.assertEqual(out["hookSpecificOutput"]["hookEventName"], "PreToolUse")
-        self.assertIn("word for word to your lead", context)
+        self.assertIn("works around that refusal", context)
+        self.assertIn("report it to whoever directed the work", context)
+        self.assertNotIn("lead", context)  # repository-neutral: names no team, role or process
         self.assertIn("never blocks", context)
         self.assertNotIn("permissionDecision", out["hookSpecificOutput"])
         self.assertIn("not blocked", out["systemMessage"])
