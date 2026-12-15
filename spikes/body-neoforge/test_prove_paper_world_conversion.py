@@ -220,12 +220,12 @@ class WholeRunTest(unittest.TestCase):
         path.write_text(json.dumps({"copy_from": copy_from, "start": start, "answers": replies}), encoding="utf-8")
         return lambda *args: [sys.executable, "-B", str(self.tmp / "stand_in.py"), str(path), args[-1]]
 
-    def prove(self, output="out", **neoforge_changed):
+    def prove(self, output="out", neoforge_says_idle=True, **neoforge_changed):
         paper = self.plan("paper", str(self.tmp / "template"),
                           [PAPER.format("ERROR", "[HalloniaBodySpike] " + proof.NOT_STARTED + ": made up"),
                            PAPER.format("INFO", 'Done (1.0s)! For help, type "help"')], proof.PAPER_STEPS, PAPER)
         neoforge = self.plan("neoforge", None,
-                             [NEO.format("ERROR", proof.NOT_STARTED + ": made up"),
+                             [NEO.format("ERROR", (proof.NOT_STARTED if neoforge_says_idle else "SPIKE|demo") + ": x"),
                               NEO.format("WARN", proof.MISSING_PACK),
                               NEO.format("INFO", 'Done (0.2s)! For help, type "help"')], proof.NEOFORGE_STEPS, NEO,
                              **neoforge_changed)
@@ -256,6 +256,15 @@ class WholeRunTest(unittest.TestCase):
         self.assertNotIn(str(self.tmp), "\n".join(lines))
         self.assertIn("FAIL  keep_inventory: expected Game rule keep_inventory is currently set to true",
                       "\n".join(lines))
+
+    def test_a_neoforge_start_that_does_not_say_it_does_nothing_is_asked_nothing(self):
+        passed, lines = self.prove(neoforge_says_idle=False)
+        self.assertFalse(passed)
+        text = "\n".join(lines)
+        self.assertIn("FAIL  NeoForge did nothing of its own: expected SPIKE|not started; seen not said", text)
+        self.assertIn("FAIL  keep_inventory: expected Game rule keep_inventory is currently set to true; seen None",
+                      text)
+        self.assertIn("FAIL  NeoForge lines at WARN or above not on its list", text)
 
     def test_a_folder_that_is_not_a_check_servers_is_refused_before_anything(self):
         (self.run_folder / proof.check_server.MARKER).unlink()
