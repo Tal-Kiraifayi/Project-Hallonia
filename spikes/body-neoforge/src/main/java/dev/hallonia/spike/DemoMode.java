@@ -91,17 +91,13 @@ final class DemoMode<B extends BodyLife & BodyState & BodyPose> {
         owner.tell(JoinLines.welcome(NAME));
     }
 
-    /** An owner has left: their companion leaves the session and its body the world. Nothing for an owner with none. */
+    /**
+     * An owner has left: their companion leaves the session and its body the world, by the same take-out a trouble
+     * uses, so a body that throws as it is taken out is logged as that and nothing more is tried. Nothing for an owner
+     * with none.
+     */
     void left(UUID id) {
-        contain(id, "leaving", () -> leave(id));
-    }
-
-    private void leave(UUID id) {
-        DemoCompanion<B> companion = companions.remove(id);
-        guard.forget(id);
-        if (companion != null) {
-            companion.remove();
-        }
+        contain(id, "leaving", () -> takeOut(id));
     }
 
     /** One server tick for each companion, over a copy of the owners' ids: one taken out meanwhile is not ticked. */

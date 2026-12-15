@@ -119,8 +119,9 @@ final class SessionChecks {
 
     /**
      * The join's search for a place within 16 blocks loads no chunk. An owner joins in the first block of a far chunk
-     * that is not loaded, so there is no ground beside them and the search looks round them: its 16 blocks reach the
-     * eight chunks round theirs. None of the nine is full before the join; the one to their west is given a loading
+     * that is not loaded, so there is no ground beside them and the search looks round them. Judged: the nine chunks
+     * round and including theirs, of which those within 16 blocks are reached (six with the owner in the first block
+     * of their chunk). None of the nine is full before the join; the one to their west is given a loading
      * ticket that takes effect at once and is not yet full, as {@code terrain_refuses_a_chunk_still_loading} stages it.
      * Judged: no chunk of the nine is full after the join, in the same tick. That the search reads no block of a chunk
      * that is not loaded is the terrain's own check. The ticket is taken away in a {@code finally}.
@@ -200,11 +201,11 @@ final class SessionChecks {
      * over the arena's middle, every column within 17 blocks of them lower than 296 but for two magma blocks just under
      * them and under the place beside them, so the first thing under each is harmful. Judged: at the join the lines read
      * the joining line, the waiting line logged and told, then the welcome; 45 ticks later, after two tries more, the
-     * waiting line was told once and no body was made. A stone is then put 10 blocks across from the owner, under their
-     * feet' height: a body stands on it at most 25 ticks later. Paper's relative is
+     * waiting line was told once and no body was made. A stone is then put 10 blocks across from the owner, below the
+     * height of their feet: a body stands on it at most 25 ticks later. Paper's relative is
      * {@code demo_join_with_no_ground_within_16_blocks_waits_then_appears}, the same claim by another route: there
      * the owner is 30 blocks up over a pit of lava, the stone is put 10 blocks across at tick 60, and the body
-     * appears within 20 ticks; here the bound is 25 ticks, as ruled for this check.
+     * appears within 20 ticks; here the bound is 25 ticks, so that the bound has room for the tick it was put in.
      */
     static final class NoGround extends SessionCheck {
         private static final int HIGH = 300;
@@ -315,7 +316,8 @@ final class SessionChecks {
 
         @Override
         public String claim() {
-            return "After a body went with its area at health 10, the owner leaves and joins: the new body has health 20";
+            return "After a body went with its area at health 10, the owner leaves and joins: the new body has"
+                    + " health 20 (nothing carries health over a leave in this code)";
         }
 
         @Override
@@ -467,18 +469,13 @@ final class SessionChecks {
                     yesNo(session.hasCompanion(leaving))), !session.hasCompanion(leaving));
             int linesBefore = lines.size();
             int companionsBefore = session.companions();
-            String threw = "no";
-            try {
-                session.left(idOf("never joined"));
-            } catch (RuntimeException trouble) {
-                threw = "yes, " + trouble;
-            }
+            noThrow("a leave for an id with no companion", () -> session.left(idOf("never joined")));
             List<String> logged = lines.subList(linesBefore, lines.size());
             boolean otherThere = session.bodyOf(staying).orElse(null) == other && other.isInTheWorld();
-            answers.record(fmt("a leave for an id with no companion: threw %s, lines logged %s, companions %d to %d,"
-                            + " the other's body there %s (no, none, 1 to 1, yes)", threw, logged, companionsBefore,
-                    session.companions(), yesNo(otherThere)), threw.equals("no") && logged.isEmpty()
-                    && companionsBefore == 1 && session.companions() == 1 && otherThere);
+            answers.record(fmt("that leave: lines logged %s, companions %d to %d, the other's body there %s"
+                            + " (none, 1 to 1, yes)", logged, companionsBefore, session.companions(),
+                    yesNo(otherThere)),
+                    logged.isEmpty() && companionsBefore == 1 && session.companions() == 1 && otherThere);
             session.stopping();
             return finish(arena.level);
         }
@@ -615,14 +612,15 @@ final class SessionChecks {
     /**
      * An owner whose position throws from its second ask, so the join throws after their companion is in the session,
      * joining beside an owner who has a companion. The join does not throw; the thrower has no companion and no body
-     * was made for them; the join's lines are the joining line, then "joining threw". Over the next 20 ticks the
-     * other's companion keeps the same body, in the world and held. A later join for the thrower's id with an owner
-     * who does not throw makes one body.
+     * was made for them; the join's lines are the joining line, then "joining threw". Over the next 20 ticks no tick
+     * of the session throws, and the other's companion keeps the same body, in the world and held. A later join for the
+     * thrower's id with an owner who does not throw makes one body.
      */
     static final class ThrowingOnJoin extends SessionCheck {
         private static final int TICKS = 20;
         private final UUID thrower = idOf("thrower");
         private final UUID other = idOf("other");
+        private final List<String> threwAt = new ArrayList<>();
         private final List<String> notThere = new ArrayList<>();
         private DemoMode<MannequinBody> session;
         private MannequinBody othersBody;
@@ -671,13 +669,15 @@ final class SessionChecks {
                         && logged.get(1).startsWith(JOIN_THREW));
                 return null;
             }
-            session.tick();
+            tickThrew(threwAt, tick - 1, thrown(session::tick));
             if (!isSameAndThere(session.bodyOf(other).orElse(null), othersBody, held)) {
                 notThere.add("t" + (tick - 1));
             }
             if (tick <= TICKS) {
                 return null;
             }
+            answers.record(fmt("the session's ticks that threw: %s (none)", threwAt.isEmpty() ? "none" : threwAt),
+                    threwAt.isEmpty());
             answers.record(fmt("the other's companion over %d ticks, the same body in the world and held: %s (yes)",
                     TICKS, notThere.isEmpty() ? "yes" : "no, " + notThere), notThere.isEmpty());
             int madeBefore = made.size();
@@ -741,11 +741,7 @@ final class SessionChecks {
                 throwing.throwOnEveryAsk();
                 return null;
             }
-            try {
-                session.tick();
-            } catch (RuntimeException trouble) {
-                threwAt.add("t" + (tick - 1) + " " + trouble);
-            }
+            tickThrew(threwAt, tick - 1, thrown(session::tick));
             if (!isSameAndThere(session.bodyOf(other).orElse(null), othersBody, held)) {
                 notThere.add("t" + (tick - 1));
             }
@@ -774,7 +770,9 @@ final class SessionChecks {
      * {@link MannequinBody} that the check takes out itself at the end. An owner every ask of whom throws from just after
      * the join, beside one who does not, over 20 ticks. No tick of the session throws; both troubles are logged, "its
      * tick threw" and "taking the body out threw", once each; the thrower has no companion; the other's companion keeps
-     * the same body, in the world, on every tick. A later join for the thrower's id, its owner sound, makes one body.
+     * the same body, in the world, on every tick. A later join for the thrower's id, its owner sound, makes one body;
+     * that owner's leave then takes the companion out of the session, its body's throw logged as the take-out's
+     * trouble and nothing else logged.
      */
     static final class TroubleTakingOut extends SessionCheck {
         private static final int TICKS = 20;
@@ -798,7 +796,7 @@ final class SessionChecks {
         public String claim() {
             return "A companion whose tick throws and whose body throws as it is taken out is dropped, both troubles"
                     + " logged; the session's tick does not throw, the other owner carries on, and a later join makes one"
-                    + " body";
+                    + " body, which a leave takes out of the session with the take-out's own line";
         }
 
         @Override
@@ -826,11 +824,7 @@ final class SessionChecks {
                 throwing.throwOnEveryAsk();
                 return null;
             }
-            try {
-                session.tick();
-            } catch (RuntimeException trouble) {
-                threwAt.add("t" + (tick - 1) + " " + trouble);
-            }
+            tickThrew(threwAt, tick - 1, thrown(session::tick));
             ThrowingBody now = session.bodyOf(other).orElse(null);
             if (now != othersBody || !now.isInTheWorld()) {
                 notThere.add("t" + (tick - 1));
@@ -852,6 +846,13 @@ final class SessionChecks {
             session.joined(thrower, ownerAt(arena, -6, 0));
             answers.record(fmt("bodies made by a later join for the thrower's id, its owner sound: %d (1)",
                     made.size() - madeBefore), made.size() - madeBefore == 1);
+            int linesBefore = lines.size();
+            session.left(thrower);
+            List<String> logged = List.copyOf(lines.subList(linesBefore, lines.size()));
+            answers.record(fmt("a leave for the thrower's id, its body throwing as it is taken out: a companion %s,"
+                    + " lines logged %s (no, \"%s\" and the trouble)", yesNo(session.hasCompanion(thrower)), logged,
+                    TAKE_OUT_THREW), !session.hasCompanion(thrower) && logged.size() == 1
+                    && logged.get(0).startsWith(TAKE_OUT_THREW));
             return finish(arena.level);
         }
     }
@@ -951,16 +952,12 @@ final class SessionChecks {
             answers.record(fmt("companions in the session after the stop: %d (0)", session.companions()),
                     session.companions() == 0);
             int linesBefore = lines.size();
-            String threw = "no";
-            try {
+            noThrow("a leave afterwards for each", () -> {
                 session.left(first);
                 session.left(second);
-            } catch (RuntimeException trouble) {
-                threw = "yes, " + trouble;
-            }
+            });
             List<String> logged = lines.subList(linesBefore, lines.size());
-            answers.record(fmt("a leave afterwards for each: threw %s, lines logged %s (no, none)", threw, logged),
-                    threw.equals("no") && logged.isEmpty());
+            answers.record(fmt("those leaves: lines logged %s (none)", logged), logged.isEmpty());
             return finish(arena.level);
         }
     }

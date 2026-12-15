@@ -81,14 +81,26 @@ abstract class SessionCheck implements Check {
 
     /** Runs a call whose point is that it does not throw: a throw is written as a value, not passed on. */
     boolean noThrow(String call, Runnable work) {
-        String threw = "no";
-        try {
-            work.run();
-        } catch (RuntimeException trouble) {
-            threw = "yes, " + trouble;
-        }
+        String threw = thrown(work);
         answers.record(fmt("%s threw: %s (no)", call, threw), threw.equals("no"));
         return threw.equals("no");
+    }
+
+    /** What a call threw: "no", or "yes, " and the trouble. The one place these checks catch a throw. */
+    static String thrown(Runnable work) {
+        try {
+            work.run();
+            return "no";
+        } catch (RuntimeException trouble) {
+            return "yes, " + trouble;
+        }
+    }
+
+    /** Adds a tick's throw, if it threw, to the ticks that threw, as "t" and the tick, then the trouble. */
+    static void tickThrew(List<String> threwAt, int tick, String threw) {
+        if (!threw.equals("no")) {
+            threwAt.add("t" + tick + " " + threw.substring("yes, ".length()));
+        }
     }
 
     Outcome finish(ServerLevel level) {

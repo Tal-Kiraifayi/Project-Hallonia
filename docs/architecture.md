@@ -45,7 +45,7 @@ flowchart LR
     core -->|"included build, dev.hallonia:core, and jar-in-jar"| neo
 ```
 
-The core is a build of its own in `core/` that both platform builds include ([the shared core story](shared-core-story.md), section 3). The NeoForge spike's adapters answer the core's `Owner`, `Ground` and body ports (`PlayerOwner`, `LevelGround`, `MannequinBody`, `MannequinMaker`), asked directly by their checks; nothing registers them yet. Beyond those, it uses the core in one place: `CoreRoute` asks the core's way-finding over `LevelTerrain`, the mod's `Terrain` on the server's blocks, for the server check `core_way_finder_finds_a_route`; `LevelTerrain` reads every block shape by the rules of the Paper spike's `BlockTerrain` and is held to the same terrain checks under the same ids (`way_terrain_*`); and `terrain_refuses_an_unloaded_chunk` asks `LevelTerrain` about a chunk that is not loaded, as the Paper spike's check of the same id asks `BlockTerrain`; the core travels inside the mod jar as an embedded jar, and the mod's `build` fails without it. The Paper jar holds all three Paper layers (`jar` takes `headless` output and the core jar's classes).
+The core is a build of its own in `core/` that both platform builds include ([the shared core story](shared-core-story.md), section 3). The NeoForge spike's adapters answer the core's `Owner`, `Ground` and body ports (`PlayerOwner`, `LevelGround`, `MannequinBody`, `MannequinMaker`), asked directly by their checks and used by the play start's session (`DemoMode`), which the mod registers in its demo mode. Beyond those, it uses the core in one place: `CoreRoute` asks the core's way-finding over `LevelTerrain`, the mod's `Terrain` on the server's blocks, for the server check `core_way_finder_finds_a_route`; `LevelTerrain` reads every block shape by the rules of the Paper spike's `BlockTerrain` and is held to the same terrain checks under the same ids (`way_terrain_*`); and `terrain_refuses_an_unloaded_chunk` asks `LevelTerrain` about a chunk that is not loaded, as the Paper spike's check of the same id asks `BlockTerrain`; the core travels inside the mod jar as an embedded jar, and the mod's `build` fails without it. The Paper jar holds all three Paper layers (`jar` takes `headless` output and the core jar's classes).
 
 | Module | Gradle project | Source folder | Package | Classes on main |
 |---|---|---|---|---|
@@ -1408,7 +1408,7 @@ classDiagram
     Checks ..> Check
 ```
 
-Notice that the structure copies the Paper harness (`SpikeMod` plays the part of `SpikePlugin`), but the NeoForge spike holds checks only, with no companion behaviours.
+Notice that the structure copies the Paper harness (`SpikeMod` plays the part of `SpikePlugin`), and the NeoForge spike holds its checks and the play start's session: a player who joins gets one companion, who stands beside them and sneaks with them, with no other companion behaviour yet.
 
 Code: [SpikeMod](../spikes/body-neoforge/src/main/java/dev/hallonia/spike/SpikeMod.java), [SpikeRun](../spikes/body-neoforge/src/main/java/dev/hallonia/spike/SpikeRun.java), [Checks](../spikes/body-neoforge/src/main/java/dev/hallonia/spike/Checks.java), [Check](../spikes/body-neoforge/src/main/java/dev/hallonia/spike/Check.java), [Arena](../spikes/body-neoforge/src/main/java/dev/hallonia/spike/Arena.java).
 

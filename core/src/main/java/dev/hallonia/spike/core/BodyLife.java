@@ -4,7 +4,8 @@ package dev.hallonia.spike.core;
 public interface BodyLife {
     /**
      * True while the game holds the body in the world: it has not been taken out, killed and removed, or gone with its
-     * chunk. A body in a chunk that is full but not ticking still counts, on both platforms.
+     * chunk. A body in a chunk that is full but not ticking still counts, on both platforms (Read in the game's
+     * and both platforms' source, not tested).
      */
     boolean isInTheWorld();
 
