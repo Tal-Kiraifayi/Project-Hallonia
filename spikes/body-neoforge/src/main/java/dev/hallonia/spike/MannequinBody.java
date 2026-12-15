@@ -8,6 +8,7 @@ import dev.hallonia.spike.core.Pose;
 import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.Standing;
 import java.util.Map;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.decoration.Mannequin;
 
 /**
@@ -46,23 +47,31 @@ final class MannequinBody implements BodyLife, BodyState, BodyPose {
     }
 
     /**
-     * True while the game holds the body: it is not removed, and its level's lookup by id finds this same object, not a
-     * copy read back from a save with the same id. A body in a chunk that is full but not entity-ticking is held and
-     * not ticked, and counts as in the world, as on Paper. False, with its health above 0, once its chunk drops below
-     * full: the body is then gone with its chunk, not killed. The lookup half is checked with a mannequin created
-     * directly with the body's id and never added (mannequin_made_where_and_as_asked).
+     * True while the game holds the body: it is not removed, and its level's lookup by id finds no other object, so the
+     * lookup's answer is this same object or nothing. Nothing is a body just added: the lookup finds it only once its
+     * chunk's entities are accessible, which can be a few ticks after it was added. A body gone with its chunk is not
+     * that case, because the game removes it on the tick its chunk drops below full. Another object is a copy read back
+     * from a save with the same id, which is not this body. A {@code MannequinBody} exists only for a mannequin the
+     * maker has added to its level, so a mannequin that was never added is not asked. A body in a chunk that is full
+     * but not entity-ticking is held and not ticked, and counts as in the world, as on Paper. False, with its health
+     * above 0, once its chunk drops below full: the body is then gone with its chunk, not killed. The lookup half is
+     * checked with a mannequin created directly with the body's id and never added (mannequin_made_where_and_as_asked).
      *
      * @platform.neoforge unloaded-body: In 26.3 a chunk that drops below full saves the body and removes it, with
      *     getRemovalReason() UNLOADED_TO_CHUNK, on the same tick: the chunk's entities become HIDDEN
      *     (Visibility#fromFullChunkStatus) and that tick's entity manager unloads them, saved first
      *     (PersistentEntitySectionManager#processChunkUnload). So Entity#isRemoved is true and Level#getEntity(UUID)
      *     null from that tick, its health above 0; discard() then changes nothing, as a removed entity keeps its first
-     *     reason; and the saved copy comes back, a new object with the same id, when the chunk is full again. Tested
-     *     headless on 26.3 (mannequin_below_full_is_not_in_the_world).
+     *     reason; and the saved copy comes back, a new object with the same id, when the chunk is full again. A body
+     *     added to a chunk whose entities are not yet accessible is not removed and not yet found by Level#getEntity,
+     *     so "in the world" is "not removed, and the lookup finds this object or nothing": a body made in the tick its
+     *     chunk becomes full is in the world from that tick, as Paper's Entity#isValid has it. Tested headless on 26.3
+     *     (mannequin_below_full_is_not_in_the_world, presence_keeps_a_body_made_as_its_chunk_becomes_full).
      */
     @Override
     public boolean isInTheWorld() {
-        return !mannequin.isRemoved() && mannequin.level().getEntity(mannequin.getUUID()) == mannequin;
+        Entity found = mannequin.level().getEntity(mannequin.getUUID());
+        return !mannequin.isRemoved() && (found == null || found == mannequin);
     }
 
     @Override
