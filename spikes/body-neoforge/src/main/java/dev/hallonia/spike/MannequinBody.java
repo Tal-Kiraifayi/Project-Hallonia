@@ -52,7 +52,7 @@ final class MannequinBody implements BodyLife, BodyState, BodyPose {
      * chunk's entities are accessible, which can be a few ticks after it was added. A body gone with its chunk is not
      * that case, because the game sets it removed when its chunk drops below full: on that tick, or some ticks later
      * while the chunk's stored entities are still being read, and until then it still reads as in the world (see the
-     * note below). Another object is a copy read back from a save with the same id, which is not this body. Outside
+     * note below). Another object is a saved copy read back with the same id: not this body, refused at entry. Outside
      * the copy clause of mannequin_made_where_and_as_asked, which asks one on purpose, a {@code MannequinBody} exists
      * only for a mannequin the maker has added to its level, so a mannequin that was never added is not asked. A body
      * in a chunk that is full but not entity-ticking is held and not ticked, and counts as in the world, as on Paper.
@@ -65,8 +65,8 @@ final class MannequinBody implements BodyLife, BodyState, BodyPose {
      *     read (below): the chunk's entities become HIDDEN (Visibility#fromFullChunkStatus) and that tick's entity
      *     manager unloads them, saved first (PersistentEntitySectionManager#processChunkUnload). So Entity#isRemoved is
      *     true and Level#getEntity(UUID) null from that tick, its health above 0; discard() then changes nothing, as a
-     *     removed entity keeps its first reason; and the saved copy comes back, a new object with the same id, when the
-     *     chunk is full again. A body added to a chunk whose entities are not yet accessible is not removed and not yet
+     *     removed entity keeps its first reason; and its saved copy, read back when the chunk is full again, is kept
+     *     out (body-entry). A body added to a chunk whose entities are not yet accessible is not removed and not yet
      *     found by Level#getEntity, so "in the world" is "not removed, and the lookup finds this object or nothing": a
      *     body made in the tick its chunk becomes full is in the world from that tick, as Paper's Entity#isValid has
      *     it. Tested headless on 26.3 (mannequin_below_full_is_not_in_the_world,
