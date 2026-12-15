@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
@@ -46,6 +47,10 @@ class Routes(unittest.TestCase):
             "git hash-object --type commit -w x": "git hash-object -t commit",
             "git hash-object -tcommit --stdin": "git hash-object -t commit",
             "& git hash-object -w -t commit c.txt": "git hash-object -t commit",
+            "git hash-object -w -t 'commit' --stdin": "git hash-object -t commit",
+            'git hash-object -w --type="commit" x': "git hash-object -t commit",
+            "git --work-tree /tmp/main update-ref refs/heads/x abc": "git update-ref",
+            "git --git-dir '/a b/.git' update-ref HEAD abc": "git update-ref",
         }
         for command, route in cases.items():
             with self.subTest(command=command):
@@ -64,6 +69,13 @@ class Routes(unittest.TestCase):
 
     def test_a_tree_object_is_not_a_commit_write(self):
         self.assertEqual(flag.routes_in("git hash-object -t tree -w x"), [])
+        self.assertEqual(flag.routes_in("git hash-object -t 'tree' -w x"), [])
+
+    def test_many_quoted_options_do_not_backtrack(self):
+        command = "git " + " ".join(['-c "user.name=t"'] * 40) + " status"
+        started = time.perf_counter()
+        self.assertEqual(flag.routes_in(command), [])
+        self.assertLess(time.perf_counter() - started, 0.5)
 
     def test_soft_reset_alone_is_not_flagged(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -167,6 +179,28 @@ class LogPlace(unittest.TestCase):
             git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x")
             git("worktree", "add", "-q", wt)
             self.assertEqual(os.path.normcase(os.path.realpath(flag.flag_log_path(wt))),
+                             os.path.normcase(os.path.realpath(os.path.join(main, flag.FLAG_LOG))))
+
+    def test_a_separate_git_dir_never_logs_into_the_metadata_folder(self):
+        # Known limit (module docstring): git lists the metadata folder as the main worktree here, so the
+        # hook falls back to the project folder rather than writing into git's own folder.
+        with tempfile.TemporaryDirectory() as tmp:
+            main, meta, wt = (os.path.join(tmp, n) for n in ("main", "meta", "wt"))
+            git = lambda *a, cwd=main: subprocess.run(["git", *a], cwd=cwd, check=True, capture_output=True)
+            os.makedirs(main)
+            git("init", "-q", "--separate-git-dir", meta)
+            git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x")
+            git("worktree", "add", "-q", wt)
+            old = os.environ.get("CLAUDE_PROJECT_DIR")
+            os.environ["CLAUDE_PROJECT_DIR"] = main
+            try:
+                place = flag.flag_log_path(wt)
+            finally:
+                if old is None:
+                    del os.environ["CLAUDE_PROJECT_DIR"]
+                else:
+                    os.environ["CLAUDE_PROJECT_DIR"] = old
+            self.assertEqual(os.path.normcase(os.path.realpath(place)),
                              os.path.normcase(os.path.realpath(os.path.join(main, flag.FLAG_LOG))))
 
 

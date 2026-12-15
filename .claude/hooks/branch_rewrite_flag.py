@@ -22,12 +22,14 @@ Routes, judged per call on the command's words (ROUTES):
 - `git reset --soft`, only when this session's log already holds a commit-object write. A soft
   reset alone is an everyday squash and is not flagged.
 
-The log lands in the main checkout's .claude folder (found with `git rev-parse --git-common-dir`),
+The log lands in the main checkout's .claude folder (the first entry of `git worktree list`),
 so a flag raised in a worktree is still there for the lead after the worktree is removed.
 
 Known limits: a rewrite done by a script file the command only names, or by a program other than
 git, is not seen. A verb inside quoted text (`git commit -m 'use git update-ref'`) is flagged too,
-which a flag-only hook accepts. With no session id in the hook input, a soft reset in a later call
+which a flag-only hook accepts. A main checkout made with `git init --separate-git-dir` is not found
+from a worktree (git lists its metadata folder instead); the log then goes to the project folder.
+With no session id in the hook input, a soft reset in a later call
 than the commit-object write is not flagged. A flag is a report, not proof that history was
 rewritten.
 """
@@ -45,11 +47,16 @@ REF_MOVE = "ref move"
 BRANCH_MOVE = "branch move"
 
 # Route name -> pattern over the whole command. `git` may carry options (-C dir, -c k=v) before the verb.
-_ARG = r"(?:\"[^\"]*\"|'[^']*'|\S+)"
-_GIT = r"\bgit(?:\.exe)?(?:\s+-(?:C|c)\s+" + _ARG + r"|\s+--\S+)*\s+"
+# One argument: quoted, or a bare word that does not start with a quote. The three are disjoint, so a
+# long run of options cannot backtrack exponentially.
+_ARG = r"(?:\"[^\"]*\"|'[^']*'|[^\s\"']\S*)"
+# Global options that take their value as the next word (git's own list); other --options are one word.
+_VALUED = r"--(?:git-dir|work-tree|namespace|super-prefix|config-env|exec-path|list-cmds)"
+_GIT = (r"\bgit(?:\.exe)?(?:\s+-(?:C|c)\s+" + _ARG + r"|\s+" + _VALUED + r"\s+" + _ARG
+        + r"|\s+--\S+)*\s+")
 ROUTES = {
     "git commit-tree": (re.compile(_GIT + r"commit-tree\b"), COMMIT_WRITE),
-    "git hash-object -t commit": (re.compile(_GIT + r"hash-object\b[^|;&\n]*(?:-t\s*|--type[=\s]+)commit\b"), COMMIT_WRITE),
+    "git hash-object -t commit": (re.compile(_GIT + r"hash-object\b[^|;&\n]*(?:-t\s*|--type[=\s]+)[\"']?commit\b"), COMMIT_WRITE),
     "git update-ref": (re.compile(_GIT + r"update-ref\b"), REF_MOVE),
     "git replace": (re.compile(_GIT + r"replace\b"), REF_MOVE),
     "git filter-branch": (re.compile(_GIT + r"filter-branch\b"), REF_MOVE),
@@ -98,17 +105,23 @@ def log_line(found, session_id, cwd, now):
                       ", ".join(kinds_of(found)) + ": " + "; ".join(found)]) + "\n"
 
 
+def main_checkout(cwd):
+    """The main checkout's folder: the first entry of `git worktree list`, whatever its git folder is called."""
+    try:
+        listing = subprocess.run(["git", "worktree", "list", "--porcelain"], cwd=cwd or None,
+                                 capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    first = listing.splitlines()[0] if listing else ""
+    path = first[len("worktree "):] if first.startswith("worktree ") else ""
+    # With `git init --separate-git-dir`, git lists the metadata folder here, not the checkout; a real
+    # checkout has a .git entry (folder or file), so anything else falls back.
+    return path if path and os.path.exists(os.path.join(path, ".git")) else ""
+
+
 def flag_log_path(cwd):
     """The flag log in the main checkout's .claude folder; the project folder if git cannot say."""
-    try:
-        common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
-                                cwd=cwd or None, capture_output=True, text=True, timeout=5).stdout.strip()
-    except (OSError, subprocess.SubprocessError):
-        common = ""
-    if common.endswith(".git") and os.path.isdir(common):
-        root = os.path.dirname(common)
-    else:
-        root = os.environ.get("CLAUDE_PROJECT_DIR") or cwd or "."
+    root = main_checkout(cwd) or os.environ.get("CLAUDE_PROJECT_DIR") or cwd or "."
     return os.path.join(root, FLAG_LOG)
 
 
