@@ -10,6 +10,7 @@ import json
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from dataclasses import replace
 from pathlib import Path
@@ -384,6 +385,50 @@ class WholeStartTest(ServerFolderCase):
         self.assertEqual(row[1], "FAIL")
         self.assertRegex(row[3], r"^the start check itself broke \(\w+\)$")
         self.assert_as_found()
+
+
+ECHO = '''
+import sys
+print("ready", flush=True)
+for line in sys.stdin:
+    if line.strip() == "stop":
+        break
+    print("answer: " + line.strip(), flush=True)
+'''
+
+
+class SendAndWaitTest(unittest.TestCase):
+    """send and wait_for against a stand-in that answers each line it is given."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.tmp = Path(self._tmp.name)
+        (self.tmp / "echo.py").write_text(ECHO, encoding="utf-8")
+
+    def echo(self):
+        return start_check.DemoServer([sys.executable, "-B", str(self.tmp / "echo.py")], self.tmp,
+                                      self.tmp / "out.log")
+
+    def test_a_line_sent_is_answered_and_the_answer_found_from_the_index_given(self):
+        with self.echo() as running:
+            self.assertIsNotNone(running.wait_for(lambda line: "ready" in line, 0, 30))
+            mark = len(running.lines)
+            running.send("gamerule keep_inventory")
+            self.assertEqual(running.wait_for(lambda line: line.startswith("answer: "), mark, 30).strip(),
+                             "answer: gamerule keep_inventory")
+            self.assertIsNone(running.wait_for(lambda line: "ready" in line, mark, 0.3), "a line before the index")
+            self.assertTrue(running.stop(30))
+
+    def test_waiting_ends_at_the_limit_or_when_the_output_ends(self):
+        with self.echo() as running:
+            started = time.monotonic()
+            self.assertIsNone(running.wait_for(lambda line: "never said" in line, 0, 0.5))
+            self.assertLess(time.monotonic() - started, 10)
+            running.stop(30)
+            started = time.monotonic()
+            self.assertIsNone(running.wait_for(lambda line: "never said" in line, 0, 600))
+            self.assertLess(time.monotonic() - started, 30)
 
 
 class CommandTest(unittest.TestCase):

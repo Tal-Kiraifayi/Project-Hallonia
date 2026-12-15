@@ -741,7 +741,7 @@ On 2026-12-04 a second model family reviewed `main` (commit `d90b885`) with one 
 | # | Finding | Checked | What was done | Proof |
 |---|---|---|---|---|
 | 1 | The operator rule accepted any host name starting with 127, and the rights outlived the visit | True | The address has to be written out in full. Rights given on joining are taken back on quitting. A tunnel or proxy on the same machine cannot be seen: written beside the rule. | `demo_operators_local_only` (11 refused, 5 accepted), `demo_join_commands_quit` |
-| 2 | Any mode but exactly `demo`, a typing slip included, ran the checks: arenas built in the first world, then the server stopped | True | The checks run only for `mode=checks`. Anything else does nothing. | Started with no mode and with `Demo`: `SPIKE|not started`, no world touched |
+| 2 | Any mode but exactly `demo`, a typing slip included, ran the checks: arenas built in the first world, then the server stopped | True | The checks run only for `mode=checks`. Anything else does nothing. | Started with no mode and with `Demo`: `SPIKE\|not started`, no world touched |
 | 3 | `/companion mob` changed the difficulty for everyone and needed no rights | True | Operators only | `demo_join_commands_quit` |
 | 4 | CI did not compile the check layer or build the jar, though its step said "three layers" | True | `check` depends on the jar | `gradlew check --dry-run` lists `compileHeadlessJava` and `jar` |
 | 5 | A block that something puts back has still dropped its items | True, and not ours to close | Written beside the code as a known limit | None |
