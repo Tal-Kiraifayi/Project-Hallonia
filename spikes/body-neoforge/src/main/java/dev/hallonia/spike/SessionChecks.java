@@ -215,6 +215,8 @@ final class SessionChecks {
         private static final int HIGH = 300;
         private static final int WAIT = 45;
         private static final int BODY_WITHIN = 25;
+        /** The x offsets from the middle, at HIGH - 1, of the blocks it sets: magma, magma, then the stone. */
+        private static final int[] SET_AT = {0, 2, 10};
         private DemoMode<MannequinBody> session;
         private Arena staged;
         private BlockPos middle;
@@ -254,7 +256,7 @@ final class SessionChecks {
                 long told = lines.stream().filter(WAIT_TOLD::equals).count();
                 answers.record(fmt("the waiting line told over %d ticks: %d times (1)", WAIT, told), told == 1);
                 answers.record(fmt("bodies made while waiting: %d (0)", made.size()), made.isEmpty());
-                arena.blockWithoutUpdates(new BlockPos(middle.getX() + 10, HIGH - 1, middle.getZ()), STONE);
+                arena.blockWithoutUpdates(new BlockPos(middle.getX() + SET_AT[2], HIGH - 1, middle.getZ()), STONE);
                 placedAt = tick;
                 return null;
             }
@@ -282,8 +284,8 @@ final class SessionChecks {
                     }
                 }
             }
-            arena.blockWithoutUpdates(new BlockPos(middle.getX(), HIGH - 1, middle.getZ()), MAGMA);
-            arena.blockWithoutUpdates(new BlockPos(middle.getX() + 2, HIGH - 1, middle.getZ()), MAGMA);
+            arena.blockWithoutUpdates(new BlockPos(middle.getX() + SET_AT[0], HIGH - 1, middle.getZ()), MAGMA);
+            arena.blockWithoutUpdates(new BlockPos(middle.getX() + SET_AT[1], HIGH - 1, middle.getZ()), MAGMA);
             session = session(level.getServer());
             session.joined(idOf("no ground"), new CheckOwner(new Position(OVERWORLD, middle.getX() + 0.5, HIGH,
                     middle.getZ() + 0.5), lines));
@@ -294,16 +296,19 @@ final class SessionChecks {
 
         /** Air at the three places this check sets a block: under the owner, under the place beside them, the stone. */
         private void putAirBack() {
-            for (int dx : new int[] {0, 2, 10}) {
+            for (int dx : SET_AT) {
                 staged.blockWithoutUpdates(new BlockPos(middle.getX() + dx, HIGH - 1, middle.getZ()), AIR);
             }
         }
 
         @Override
         void letGo(ServerLevel level) {
-            super.letGo(level);
-            if (staged != null) {
-                putAirBack();
+            try {
+                super.letGo(level);
+            } finally {
+                if (staged != null) {
+                    putAirBack();
+                }
             }
         }
     }
