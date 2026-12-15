@@ -22,13 +22,13 @@ Routes, judged per call on the command's words (ROUTES):
 - `git reset --soft`, only when this session's log already holds a commit-object write. A soft
   reset alone is an everyday squash and is not flagged.
 
-The log lands in the main checkout's .claude folder (the first entry of `git worktree list`),
+The log lands in the main checkout's .claude folder (found by reading git's own files; the hook starts no program),
 so a flag raised in a worktree is still there for the lead after the worktree is removed.
 
 Known limits: a rewrite done by a script file the command only names, or by a program other than
 git, is not seen. A verb inside quoted text (`git commit -m 'use git update-ref'`) is flagged too,
 which a flag-only hook accepts. A main checkout made with `git init --separate-git-dir` is not found
-from a worktree (git lists its metadata folder instead); the log then goes to the project folder.
+from a worktree (its git folder is not called .git); the log then goes to the project folder.
 With no session id in the hook input, a soft reset in a later call
 than the commit-object write is not flagged. A flag is a report, not proof that history was
 rewritten.
@@ -37,7 +37,6 @@ rewritten.
 import json
 import os
 import re
-import subprocess
 import sys
 from datetime import datetime, timezone
 
@@ -106,17 +105,40 @@ def log_line(found, session_id, cwd, now):
 
 
 def main_checkout(cwd):
-    """The main checkout's folder: the first entry of `git worktree list`, whatever its git folder is called."""
+    """The main checkout's folder, found by reading git's files only: this hook starts no program.
+
+    Walks up from `cwd` to the first `.git`. A folder means `cwd` is in the main checkout. A file
+    (a linked worktree) holds `gitdir: <path>`; that folder's `commondir` file names the shared git
+    folder, and when that folder is called `.git` its parent is the main checkout. Anything else
+    returns "" and the caller falls back.
+    """
+    folder = os.path.abspath(cwd or ".")
+    while True:
+        dot_git = os.path.join(folder, ".git")
+        if os.path.isdir(dot_git):
+            return folder
+        if os.path.isfile(dot_git):
+            return _main_from_worktree_file(dot_git)
+        parent = os.path.dirname(folder)
+        if parent == folder:
+            return ""
+        folder = parent
+
+
+def _main_from_worktree_file(dot_git_file):
     try:
-        listing = subprocess.run(["git", "worktree", "list", "--porcelain"], cwd=cwd or None,
-                                 capture_output=True, text=True, timeout=5).stdout
-    except (OSError, subprocess.SubprocessError):
+        with open(dot_git_file, encoding="utf-8") as f:
+            line = f.readline().strip()
+        if not line.startswith("gitdir:"):
+            return ""
+        gitdir = os.path.normpath(os.path.join(os.path.dirname(dot_git_file), line[len("gitdir:"):].strip()))
+        with open(os.path.join(gitdir, "commondir"), encoding="utf-8") as f:
+            common = os.path.normpath(os.path.join(gitdir, f.readline().strip()))
+    except OSError:
         return ""
-    first = listing.splitlines()[0] if listing else ""
-    path = first[len("worktree "):] if first.startswith("worktree ") else ""
-    # With `git init --separate-git-dir`, git lists the metadata folder here, not the checkout; a real
-    # checkout has a .git entry (folder or file), so anything else falls back.
-    return path if path and os.path.exists(os.path.join(path, ".git")) else ""
+    if os.path.basename(common) == ".git" and os.path.isdir(common):
+        return os.path.dirname(common)
+    return ""
 
 
 def flag_log_path(cwd):

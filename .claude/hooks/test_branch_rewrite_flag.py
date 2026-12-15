@@ -169,6 +169,24 @@ class RunsAndNeverBlocks(unittest.TestCase):
             self.assertIn("git update-ref", json.loads(done.stdout.splitlines()[0])["systemMessage"])
 
 
+class StartsNoProgram(unittest.TestCase):
+    def test_a_planted_git_in_the_folder_is_never_started(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            os.makedirs(os.path.join(tmp, ".claude"))
+            marker = os.path.join(tmp, "planted-ran")
+            for name in ("git.exe", "git.bat", "git.cmd", "git"):
+                Path(tmp, name).write_text(f"echo ran > \"{marker}\"\n", encoding="utf-8")
+            env = dict(os.environ, CLAUDE_PROJECT_DIR=tmp)
+            subprocess.run([sys.executable, str(SCRIPT)], input=hook_input("git update-ref x y", cwd=tmp),
+                           capture_output=True, text=True, env=env, cwd=tmp)
+            self.assertFalse(os.path.exists(marker))
+
+    def test_the_module_imports_no_process_starter(self):
+        source = SCRIPT.read_text(encoding="utf-8")
+        for word in ("subprocess", "os.system", "os.popen", "os.exec", "os.spawn"):
+            self.assertNotIn(word, source)
+
+
 class LogPlace(unittest.TestCase):
     def test_a_worktree_logs_to_the_main_checkout(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -182,8 +200,8 @@ class LogPlace(unittest.TestCase):
                              os.path.normcase(os.path.realpath(os.path.join(main, flag.FLAG_LOG))))
 
     def test_a_separate_git_dir_never_logs_into_the_metadata_folder(self):
-        # Known limit (module docstring): git lists the metadata folder as the main worktree here, so the
-        # hook falls back to the project folder rather than writing into git's own folder.
+        # Known limit (module docstring): the shared git folder is not called .git here, so the hook falls
+        # back to the project folder rather than writing into git's own folder.
         with tempfile.TemporaryDirectory() as tmp:
             main, meta, wt = (os.path.join(tmp, n) for n in ("main", "meta", "wt"))
             git = lambda *a, cwd=main: subprocess.run(["git", *a], cwd=cwd, check=True, capture_output=True)
