@@ -5,6 +5,8 @@
 //   gradlew startFromBuiltJar -PjarStartPort=<port>
 //                                every check in a server that loads the mod from the built jar alone, judged
 //   gradlew runServer            the play start (the run "server", mode demo): runs no check and stays up
+//   gradlew runServerModOff -PmodOffWorld=<name>
+//                                the same start with no mode, in the world named: the mod does nothing
 //
 // The mod reads the system property hallonia.spike.mode once as it loads (SpikeMod), as the Paper spike does: demo
 // plays, checks runs the checks and stops the server, anything else or nothing does nothing.
@@ -34,6 +36,14 @@ val jarRunFolderName = "run-from-jar"
 val jarRunFolder = layout.projectDirectory.dir(jarRunFolderName)
 // The mod's one switch, read once as it loads (SpikeMod).
 val modeProperty = "hallonia.spike.mode"
+// The world the run serverModOff opens, as the game's own --world, given with -PmodOffWorld=<name>: a plain name only,
+// the rule copy-run.sh has for a folder name, so the name stays one folder inside the run folder. Asked only when given.
+val modOffWorld: List<String> = providers.gradleProperty("modOffWorld").orNull?.let { name ->
+    if (!Regex("[A-Za-z0-9._-]+").matches(name) || name == "." || name == ".." || name.startsWith("-")) {
+        throw GradleException("modOffWorld must be a plain name of letters, digits, '.', '_' or '-'")
+    }
+    listOf("--world", name)
+} ?: emptyList()
 
 neoForge {
     version = providers.gradleProperty("neoforge.version").get()
@@ -44,6 +54,13 @@ neoForge {
             server()
             programArgument("--nogui")
             systemProperty(modeProperty, "demo")
+        }
+        // The same start with the mode property absent, so the mod does nothing and says so ("SPIKE|not started"). The
+        // conversion's proof (prove_paper_world_conversion.py) starts its NeoForge server by this run alone.
+        create("serverModOff") {
+            server()
+            programArgument("--nogui")
+            programArguments.addAll(modOffWorld)
         }
         // The checks, in the same run folder: build their arenas, write the results and stop the server.
         create("checks") {
@@ -128,6 +145,9 @@ val results = layout.projectDirectory.file("run/spike-results.tsv").asFile
 
 // The play start's console takes the server's commands, "stop" among them: Gradle gives a run no input unless told to.
 tasks.named<JavaExec>("runServer") {
+    standardInput = System.`in`
+}
+tasks.named<JavaExec>("runServerModOff") {
     standardInput = System.`in`
 }
 

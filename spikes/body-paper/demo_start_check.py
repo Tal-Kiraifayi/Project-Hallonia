@@ -30,6 +30,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 import uuid
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
@@ -344,6 +345,24 @@ class DemoServer:
         """True once the server's own line says it is up; False if it ended first or the limit passed."""
         self._news.wait(limit)
         return self._up
+
+    def send(self, line):
+        """Types one line into the server's console."""
+        self._process.stdin.write(line.encode("utf-8") + b"\n")
+        self._process.stdin.flush()
+
+    def wait_for(self, found, since, limit):
+        """The first line from index since on for which found(line) is true; None if the output ended or the limit
+        passed first. Used by the conversion's proof (../body-neoforge/prove_paper_world_conversion.py)."""
+        deadline = time.monotonic() + limit
+        while True:
+            ended = not self._reader.is_alive()  # Asked first, so the lines read below are all there were.
+            for line in self.lines[since:]:
+                if found(line):
+                    return line
+            if ended or time.monotonic() >= deadline:
+                return None
+            time.sleep(0.05)
 
     def stop(self, limit):
         """True if the server was running and ended in time by its own stop command. If not, its process is ended."""
