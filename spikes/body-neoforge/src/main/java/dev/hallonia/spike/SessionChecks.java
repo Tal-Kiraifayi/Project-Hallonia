@@ -207,12 +207,19 @@ final class SessionChecks {
      * {@code demo_join_with_no_ground_within_16_blocks_waits_then_appears}, the same claim by another route: there
      * the owner is 30 blocks up over a pit of lava, the stone is put 10 blocks across at tick 60, and the body
      * appears within 20 ticks; here the bound is 25 ticks, so that the bound has room for the tick it was put in.
+     *
+     * <p>The three blocks it sets, the two magma blocks and the stone, are made air before it stages, so a world an
+     * earlier run left them in is mended, and again on every way out (the end, "cannot stage", a timeout, a throw),
+     * so a second run in the same world finds none of them.
      */
     static final class NoGround extends SessionCheck {
         private static final int HIGH = 300;
         private static final int WAIT = 45;
         private static final int BODY_WITHIN = 25;
+        /** The x offsets from the middle, at HIGH - 1, of the blocks it sets: magma, magma, then the stone. */
+        private static final int[] SET_AT = {0, 2, 10};
         private CompanionSession<MannequinBody> session;
+        private Arena staged;
         private BlockPos middle;
         private int placedAt = -1;
 
@@ -250,7 +257,7 @@ final class SessionChecks {
                 long told = lines.stream().filter(WAIT_TOLD::equals).count();
                 answers.record(fmt("the waiting line told over %d ticks: %d times (1)", WAIT, told), told == 1);
                 answers.record(fmt("bodies made while waiting: %d (0)", made.size()), made.isEmpty());
-                arena.blockWithoutUpdates(new BlockPos(middle.getX() + 10, HIGH - 1, middle.getZ()), STONE);
+                arena.blockWithoutUpdates(new BlockPos(middle.getX() + SET_AT[2], HIGH - 1, middle.getZ()), STONE);
                 placedAt = tick;
                 return null;
             }
@@ -267,6 +274,8 @@ final class SessionChecks {
         private Outcome join(Arena arena) {
             ServerLevel level = arena.level;
             middle = arena.pos(0, 0, 0);
+            staged = arena;
+            putAirBack();
             for (int dx = -17; dx <= 17; dx++) {
                 for (int dz = -17; dz <= 17; dz++) {
                     int top = level.getHeight(Heightmap.Types.MOTION_BLOCKING, middle.getX() + dx, middle.getZ() + dz);
@@ -276,14 +285,32 @@ final class SessionChecks {
                     }
                 }
             }
-            arena.blockWithoutUpdates(new BlockPos(middle.getX(), HIGH - 1, middle.getZ()), MAGMA);
-            arena.blockWithoutUpdates(new BlockPos(middle.getX() + 2, HIGH - 1, middle.getZ()), MAGMA);
+            arena.blockWithoutUpdates(new BlockPos(middle.getX() + SET_AT[0], HIGH - 1, middle.getZ()), MAGMA);
+            arena.blockWithoutUpdates(new BlockPos(middle.getX() + SET_AT[1], HIGH - 1, middle.getZ()), MAGMA);
             session = session(level.getServer());
             session.joined(idOf("no ground"), new CheckOwner(new Position(OVERWORLD, middle.getX() + 0.5, HIGH,
                     middle.getZ() + 0.5), lines));
             List<String> expected = List.of(JOINING, WAIT_LOGGED, WAIT_TOLD, WELCOME);
             answers.record(fmt("lines at the join: %s (%s)", lines, expected), lines.equals(expected));
             return null;
+        }
+
+        /** Air at the three places this check sets a block: under the owner, under the place beside them, the stone. */
+        private void putAirBack() {
+            for (int dx : SET_AT) {
+                staged.blockWithoutUpdates(new BlockPos(middle.getX() + dx, HIGH - 1, middle.getZ()), AIR);
+            }
+        }
+
+        @Override
+        void letGo(ServerLevel level) {
+            try {
+                super.letGo(level);
+            } finally {
+                if (staged != null) {
+                    putAirBack();
+                }
+            }
         }
     }
 
