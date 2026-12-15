@@ -22,8 +22,8 @@ import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
  *     before the id is recorded, and the copy is in no section, so the next save of its chunk does not write it back
  *     (26.3 source, NeoForge 26.3.0.119). So a body saved with its chunk does not come back when the chunk is full
  *     again, nor after a crash, which posts no server-stopping event and leaves bodies saved with their chunks; and a
- *     mannequin summoned with the companion's tag does not appear. Tested headless for a tagged mannequin added with an
- *     id not held, a body's saved copy, and a body the maker adds
+ *     mannequin summoned with the companion's tag does not appear (added by code; the command not tried). Tested
+ *     headless for a tagged mannequin added by code with an id not held, a body's saved copy, and a body the maker adds
  *     (session_tagged_mannequin_does_not_enter_unless_the_maker_added_it).
  */
 final class BodyEntry {
