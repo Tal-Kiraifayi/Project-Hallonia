@@ -41,6 +41,7 @@ jobs:
           python3 spikes/body-paper/test_check_server.py
           python3 .claude/hooks/test_secret_file_guard.py
           python3 .claude/hooks/test_branch_rewrite_flag.py
+          python3 spikes/body-neoforge/test_paper_world_to_vanilla.py
           python3 scripts/test_read_server_property.py
           python3 ai/evaluation/test_standin_endpoint.py
           python3 ai/evaluation/test_score.py

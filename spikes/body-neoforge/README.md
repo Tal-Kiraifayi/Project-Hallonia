@@ -36,6 +36,62 @@ The server binds to `127.0.0.1:25599`, runs every check at once in its own roofe
 - **Still needed in each checkout:** step 3, the assets file.
 - **Tested** with Paper's script by [test_copy_scripts.py](../body-paper/test_copy_scripts.py), which CI runs.
 
+## Converting a copy of a world Paper opened
+
+A world a Paper 26.3 server has opened does not start on this server as it is (known issue LIM-10): Paper keeps the overworld's world-level saved data in that dimension's own data folder, and the game reads it from the world's. [paper_world_to_vanilla.py](paper_world_to_vanilla.py) makes, in a new folder, a copy that does start here. Tested on Minecraft 26.3 only; it refuses a world of any other version.
+
+### Use
+
+Stop the Paper server first, as Paper's guide says. Then, with Python 3 and nothing else installed:
+
+    python paper_world_to_vanilla.py <source world folder> <target world folder>
+
+The source is only read; the target must not exist. The tool copies the whole source into a temporary folder beside the target (`.paper-world-to-vanilla.partial`), moves six files in that copy from `dimensions/minecraft/overworld/data/minecraft/` to `data/minecraft/`, writes a marker at its root and moves it into place only when every step has gone through. A failure at any step removes the temporary folder and leaves no target. To start the result here, put it in the server's folder under the world name the server starts with.
+
+**It never writes its source, and shows that each time.** Before the copy it lists the source (every folder, empty ones included, and every file: relative path, size and SHA-256) and lists it again after the moves, before the final move into place. If the two differ, it removes what it made and says how many entries differ, never their names. If they are equal, it prints "source unchanged" with the count. That covers names, sizes and contents, not times or attributes.
+
+**It cannot know where its source came from.** That the source is a copy made for it, and not a world a server uses, is the operator's part. What the tool holds to: it never writes its source, it works on 26.3 only, and it refuses a source a server holds open.
+
+The marker, `.hallonia-converted`, says which tool made the copy, its version and the date; no path and no world name. Do not open a converted copy with a Paper server again; the tool refuses a source with the marker.
+
+### The six files moved
+
+| File | From | If one is already at the world level |
+|---|---|---|
+| `game_rules.dat` | Paper's guide | Refused |
+| `scheduled_events.dat` | Paper's guide | Refused |
+| `wandering_trader.dat` | Paper's guide | Refused |
+| `weather.dat` | Paper's guide | Refused |
+| `world_gen_settings.dat` | Paper's guide | Refused |
+| `world_clocks.dat` | This project's addition | Replaced, and the report says "replaced the world-level file" with its size |
+
+The first five, in its order, are Paper's administration guide's ("Migrating from Paper", "To Vanilla" and "To Fabric/Forge"), which moves them in place where this tool copies. **The guide does not list `world_clocks.dat`.** Paper keeps the overworld's clock (the day time and its pause) there and writes a world-level file of its own beside it, all zero and not paused. Tested on 26.3 with worlds the Paper check server made: without it the overworld's clock reads 0 here; with it, the clock and its pause carry over. A listed file the source does not have is reported as "not in the source" and is no error: Paper wrote no `wandering_trader.dat` in either of those worlds. No judged value shows that scheduled events or the wandering trader carry; they are on the list by the guide's word (Read).
+
+### Refusals
+
+Each is one line, and comes before anything is written: the source is not a folder; the target is the source, inside it, or holds it (paths resolved, case folded on Windows); the target exists; the source carries the marker; the source has no `level.dat`; a symbolic link or junction anywhere in the source; a server holds the source's `session.lock`; `level.dat` cannot be read, or its data version is not 5023 (26.3's); no `world_gen_settings.dat` in the overworld's data folder (not Paper's layout); a listed file other than `world_clocks.dat` already at the world level; a temporary folder left by an earlier run beside the target (delete it, after checking that nothing uses it); on Windows, a path in the target that would pass the 259-character limit. `level.dat` is read, never edited.
+
+**The held lock.** The game holds `session.lock` while the world is open. The tool asks for a lock that conflicts with that one on a read-only handle and lets it go at once. Limits: on Linux the lock is advisory, so a process that does not lock is not seen; a lock file left in a copy made while a server ran is harmless, as only a live lock is seen; network file systems may not honour locks (Not verified). Tested on Windows with a byte-range lock held by another process, and seen there once against a lock held by a Java program the way the game takes it; tested on Linux with a POSIX record lock held by another process (CI runs it). That the game's own lock on Linux is of that kind rests on the JDK's mapping (Read).
+
+### What is not carried, and what stays
+
+Printed after each conversion, each entry with its label, and for each file it names, whether the source had it:
+
+| List | Entry | Label |
+|---|---|---|
+| Not carried | The difficulty: this server's own setting, which a dedicated server sets from its settings at every load; to match, set it in this server's settings by hand | Read; Tested |
+| Not carried | The nether's and the end's own game rules, weather and clocks: left in place and unchanged, not read from there | Tested; Read |
+| Not carried | Everything under each dimension's `data/paper/` (plugin data on the world, Paper's own spawn, game time and difficulty): left untouched | Tested |
+| Not carried | The "paper" data pack's entry: dropped on the first start, with one warning ("Missing data pack paper") | Tested |
+| Not carried | Paper-only tags in chunks, entities and player files | Read |
+| Not carried | Maps made on Paper | Not examined |
+| Stays where it is and is read from there | Each dimension's border (the overworld's came over unmoved) | Tested |
+| Stays where it is and is read from there | Raids, chunk tickets and the dragon fight (the files are still there after a start) | Read |
+| Added by this server on the first start | `data/neoforge/session_attachments.dat`, each dimension's `data/neoforge/data_attachments.dat`, `syncedconfig/readme.txt`, and a default `data/minecraft/game_rules.dat` when there is none | Tested |
+| Changed by this server on the first start | `level.dat` (and `level.dat_old`), `data/minecraft/weather.dat` and `world_gen_settings.dat`, each dimension's `chunk_tickets.dat` and `world_border.dat`; nothing removed | Tested |
+
+The spawn and the game time stay in `level.dat`, which the tool copies as it is. **Tests:** [test_paper_world_to_vanilla.py](test_paper_world_to_vanilla.py), over small made-up folder trees, which CI runs; its Windows-only cases run on a Windows machine.
+
 ## Moving to 26.3
 
 Done on 2026-12-04 by changing `neoforge.version` and fixing what no longer compiled. Read from the 26.3 game jar with `javap`.
