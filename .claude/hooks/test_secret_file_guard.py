@@ -327,7 +327,9 @@ class SettingsTest(unittest.TestCase):
         self.assertEqual(set(settings["permissions"]), {"deny"})
 
     def test_the_hook_runs_the_launcher_on_both_shells_and_blocks_when_it_fails(self):
-        entries = self.settings()["hooks"]["PreToolUse"]
+        # Other hooks (the branch rewrite flag) sit in their own groups; this guard keeps a group to itself.
+        entries = [group for group in self.settings()["hooks"]["PreToolUse"]
+                   if any("secret-file-guard.sh" in h.get("command", "") for h in group["hooks"])]
         self.assertEqual(len(entries), 1)
         self.assertEqual(entries[0]["matcher"], "Bash|PowerShell")
         hook, = entries[0]["hooks"]

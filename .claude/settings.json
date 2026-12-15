@@ -43,6 +43,17 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PROJECT_DIR}/.claude/hooks/branch-rewrite-flag.sh\"",
+            "shell": "bash",
+            "timeout": 10
+          }
+        ]
       }
     ]
   }
