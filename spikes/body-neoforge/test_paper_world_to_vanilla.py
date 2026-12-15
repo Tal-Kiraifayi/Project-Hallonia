@@ -237,6 +237,22 @@ class Refusals(WorldCase):
         (self.source / "level.dat").write_bytes(level_dat(tool.DATA_VERSION - 1))
         self.assert_refused(f"data version is {tool.DATA_VERSION - 1}, not 5023")
 
+    def test_a_version_not_at_data_dataversion_in_compounds_is_refused(self):
+        version = struct.pack(">i", tool.DATA_VERSION)
+        for shape, payload in (
+                ("an int at the root", _named(3, "", version)),
+                ("an int named Data", _named(10, "", _named(3, "Data", version) + b"\0")),
+                ("a long named DataVersion", _named(10, "", _named(10, "Data", _named(4, "DataVersion",
+                                                                                   struct.pack(">q", 5023)) + b"\0")
+                                                    + b"\0")),
+                ("a string named DataVersion", _named(10, "", _named(10, "Data", _named(8, "DataVersion",
+                                                                                     _string("5023")) + b"\0")
+                                                      + b"\0"))):
+            with self.subTest(shape=shape):
+                (self.source / "level.dat").write_bytes(gzip.compress(payload))
+                self.assertIsNone(tool.data_version(self.source / "level.dat"))
+                self.assert_refused("data version is None, not 5023")
+
     def test_the_data_version_literal_is_26_3s(self):
         self.assertEqual(tool.DATA_VERSION, 5023)
         self.assertEqual(tool.data_version(self.source / "level.dat"), 5023)
@@ -445,6 +461,9 @@ class AllOrNothing(WorldCase):
         for step, patcher in steps.items():
             with self.subTest(step=step):
                 self.fails_at(patcher)
+
+    def test_a_failure_building_the_report_leaves_no_target(self):
+        self.fails_at(mock.patch.object(tool, "report_lines", side_effect=OSError("made-up failure")))
 
     def test_a_target_that_appears_during_the_copy_is_left_alone(self):
         real_marker = tool.write_marker

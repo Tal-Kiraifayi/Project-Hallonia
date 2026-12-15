@@ -192,6 +192,10 @@ class OwnServer(DemoServer):
     """The start check's server, ended with its children: gradlew's bash starts Java. The start check asks _end at exit
     while the process is running; once it is gone, its children can no longer be found by its id."""
 
+    def exit_status(self):
+        """The process's exit status once it has ended; None while it runs."""
+        return self._process.poll()
+
     def _end(self, limit):
         if self._process.poll() is None:
             if os.name == "nt":
@@ -225,7 +229,9 @@ def drive(command, cwd, output, steps):
         idle = any(NOT_STARTED in plain(line) for line in server.lines)
         answers = [answer(server, step) for step in steps] if up and idle else [None] * len(steps)
         stopped = server.stop(LIMITS.stop)
-    return {"up": up, "idle": idle, "answers": answers, "stopped": stopped, "lines": list(server.lines)}
+        status = server.exit_status()
+    return {"up": up, "idle": idle, "answers": answers, "stopped": stopped, "status": status,
+            "lines": list(server.lines)}
 
 
 def seed_of(text):
@@ -261,6 +267,8 @@ def judge(paper, converted, neoforge, locks_free=True):
         others = flagged(run["lines"], allowed)
         add(not others, f"{side} lines at WARN or above not on its list", "none", " | ".join(others) or "none")
         add(run["stopped"], f"{side} ended by its stop command", "yes", "yes" if run["stopped"] else "no")
+        add(run["status"] == 0, f"{side} exit status after its stop", "0",
+            "none" if run["status"] is None else str(run["status"]))
     add(locks_free, "both worlds' locks free after the stops", "yes", "yes" if locks_free else "no")
     return rows
 
@@ -299,19 +307,34 @@ def prove(java, jar, output, run_folder=RUN_FOLDER, paper_start=paper_command, n
         passed = not any(line.startswith("FAIL") for line in lines)
     except BaseException as error:  # A break or an interrupt fails the run; the worlds are left for reading.
         lines, passed = [f"FAIL  the harness itself broke: {type(error).__name__}"], False
+    interrupted = None
     if passed:
         try:
             for world_folder in (source, target):
                 shutil.rmtree(world_folder)
             lines.append(f"the world {world} removed from both folders")
-        except OSError as error:
-            lines.append(f"left for reading: the world {world}, which could not be removed from both folders"
-                         f" ({type(error).__name__})")
+        except BaseException as error:  # An interrupt too: the result is written first, then the interrupt goes on.
+            lines.append(f"the world {world} could not be removed from both folders ({type(error).__name__})")
+            lines.append(left_for_reading(world, source, target, partly=True))
+            if not isinstance(error, Exception):
+                interrupted, passed = error, False
     else:
-        lines.append(f"left for reading: the world {world}, in the Paper check server and in the NeoForge run folder")
+        lines.append(left_for_reading(world, source, target))
     lines.append(f"proof: {'PASS' if passed else 'FAIL'}")
     (output / "result.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    if interrupted is not None:
+        raise interrupted
     return passed, lines
+
+
+def left_for_reading(world, source, target, partly=False):
+    """Where the run's world is still found, by looking in each folder; partly: after a removal that stopped."""
+    note = " (possibly partly removed)" if partly else ""
+    where = [f"in {name}{note}" for name, folder in (("the Paper check server", source),
+                                                      ("the NeoForge run folder", target)) if os.path.lexists(folder)]
+    if not where:
+        return f"the world {world} is in neither folder"
+    return f"left for reading: the world {world}, {' and '.join(where)}"
 
 
 def run_once(java, jar, world, source, target, output, paper_start, neoforge_start):
@@ -319,7 +342,8 @@ def run_once(java, jar, world, source, target, output, paper_start, neoforge_sta
     paper = drive(paper_start(java, jar, world), jar.parent, output / "paper-console.txt", PAPER_STEPS)
     converted = convert(source, target) if paper["stopped"] else {"unchanged": False, "said": "not run", "lines": []}
     (output / "tool-output.txt").write_text("\n".join(converted["lines"]) + "\n", encoding="utf-8")
-    neoforge = {"up": False, "idle": False, "answers": [None] * len(NEOFORGE_STEPS), "stopped": False, "lines": []}
+    neoforge = {"up": False, "idle": False, "answers": [None] * len(NEOFORGE_STEPS), "stopped": False, "status": None,
+                "lines": []}
     if converted["unchanged"]:
         neoforge = drive(neoforge_start(world), HERE, output / "neoforge-console.txt", NEOFORGE_STEPS)
     locks_free = not any(tool.lock_is_held(world_folder) for world_folder in (source, target))

@@ -191,8 +191,9 @@ def lock_is_held(world):
 
 
 def _read_payload(stream, tag, want=None):
-    """Reads one NBT payload. In a compound it returns only the value named want (or None); everything else is read
-    past. Enough for level.dat's Data.DataVersion; nothing is kept but that."""
+    """Reads one NBT payload. In a compound it returns only the value at the path want (or None); everything else is
+    read past. Each step on the path is taken only into a compound, and the last only to an int: anything else on the
+    path reads None. Enough for level.dat's Data.DataVersion; nothing is kept but that."""
     sizes = {1: 1, 2: 2, 3: 4, 4: 8, 5: 4, 6: 8}
     if tag in sizes:
         raw = stream.read(sizes[tag])
@@ -216,19 +217,21 @@ def _read_payload(stream, tag, want=None):
             if inner == 0:
                 return found
             name = stream.read(struct.unpack(">H", stream.read(2))[0]).decode("utf-8", "replace")
-            path = want.split("/", 1) if want else [None]
-            value = _read_payload(stream, inner, path[1] if len(path) > 1 and name == path[0] else None)
-            if want and name == path[0]:
+            step, _, rest = (want or "").partition("/")
+            on_path = bool(want) and name == step and inner == (10 if rest else 3)
+            value = _read_payload(stream, inner, rest if on_path and rest else None)
+            if on_path:
                 found = value
     raise ValueError(f"unknown NBT tag {tag}")
 
 
 def data_version(level_dat):
-    """level.dat's Data.DataVersion, read from the gzip NBT file without changing it; None if it is not there."""
+    """level.dat's Data.DataVersion, read from the gzip NBT file without changing it; None if it is not there, or if
+    the root or Data is not a compound or DataVersion is not an int."""
     with gzip.open(level_dat, "rb") as stream:
         tag = stream.read(1)[0]
         stream.read(struct.unpack(">H", stream.read(2))[0])
-        return _read_payload(stream, tag, "Data/DataVersion")
+        return _read_payload(stream, tag, "Data/DataVersion") if tag == 10 else None
 
 
 def listing(world):
@@ -399,18 +402,21 @@ def convert(source, target, entries=MOVED, today=None):
             raise SourceChanged(f"failed: the source changed while it was converted: {changed} entries differ; nothing"
                                 " was made")
         write_marker(partial, today or datetime.date.today().isoformat())
+        # Built before the rename, so a failure here leaves no target either.
+        lines = ([f"paper_world_to_vanilla {VERSION}: tested on Minecraft 26.3 (data version {DATA_VERSION}) only",
+                  f"source unchanged: {len(before)} entries, the same names, sizes and contents before and after",
+                  f"made {target}", f"moved to {WORLD_DATA.as_posix()}/:"] + moves
+                 + report_lines(source)
+                 + [f"marker: {MARKER} at the world's root; do not open this world with a Paper server again"])
         # Checked again just before: on POSIX a rename onto an empty folder replaces it, and a link counts as there.
+        # Between this look and the rename an empty folder made there would still be replaced (TD-32).
         if os.path.lexists(target):
             raise FileExistsError(f"the target {target} appeared while the copy was made")
         os.rename(partial, target)
     except BaseException:
         remove_partial(partial)
         raise
-    return ([f"paper_world_to_vanilla {VERSION}: tested on Minecraft 26.3 (data version {DATA_VERSION}) only",
-             f"source unchanged: {len(before)} entries, the same names, sizes and contents before and after",
-             f"made {target}", f"moved to {WORLD_DATA.as_posix()}/:"] + moves
-            + report_lines(source)
-            + [f"marker: {MARKER} at the world's root; do not open this world with a Paper server again"])
+    return lines
 
 
 def main(args):

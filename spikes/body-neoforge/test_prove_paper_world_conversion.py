@@ -5,6 +5,7 @@ a whole run against stand-in servers on a made-up world. No Minecraft server, no
 """
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -36,7 +37,8 @@ def answers(steps, **changed):
 
 
 def good_run(steps, lines=(), **changed):
-    return {"up": True, "idle": True, "answers": answers(steps, **changed), "stopped": True, "lines": list(lines)}
+    return {"up": True, "idle": True, "answers": answers(steps, **changed), "stopped": True, "status": 0,
+            "lines": list(lines)}
 
 
 def good(**neoforge_changed):
@@ -163,6 +165,16 @@ class JudgeTest(unittest.TestCase):
         neoforge["stopped"] = False
         self.assertEqual(failed(proof.judge(paper, converted, neoforge, locks_free=False)),
                          ["NeoForge ended by its stop command", "both worlds' locks free after the stops"])
+
+    def test_an_exit_status_other_than_0_or_none_fails_that_side(self):
+        for status in (1, -9, None):
+            with self.subTest(status=status):
+                paper, converted, neoforge = good()
+                paper["status"] = status
+                rows = proof.judge(paper, converted, neoforge)
+                self.assertEqual(failed(rows), ["Paper exit status after its stop"])
+                seen = [row[3] for row in rows if row[1] == "Paper exit status after its stop"]
+                self.assertEqual(seen, ["none" if status is None else str(status)])
 
 
 class CommandTest(unittest.TestCase):
@@ -306,6 +318,7 @@ for line in sys.stdin:
         break
     for reply in plan["answers"].get(line.strip(), []):
         print(reply, flush=True)
+sys.exit(plan.get("exit", 0))
 '''
 
 
@@ -328,15 +341,16 @@ class WholeRunTest(unittest.TestCase):
         make_world(self.tmp / "template")
         (self.tmp / "stand_in.py").write_text(STAND_IN, encoding="utf-8")
 
-    def plan(self, name, copy_from, start, steps, form, **changed):
+    def plan(self, name, copy_from, start, steps, form, exit_status=0, **changed):
         replies = {step.command: [chat(form, text)] for step, text in zip(steps, answers(steps, **changed))}
         replies["save-all flush"] = [chat(form, "Saving the game (this may take a moment!)"),
                                      chat(form, "Saved the game")]
         path = self.tmp / f"{name}.json"
-        path.write_text(json.dumps({"copy_from": copy_from, "start": start, "answers": replies}), encoding="utf-8")
+        path.write_text(json.dumps({"copy_from": copy_from, "start": start, "answers": replies, "exit": exit_status}),
+                        encoding="utf-8")
         return lambda *args: [sys.executable, "-B", str(self.tmp / "stand_in.py"), str(path), args[-1]]
 
-    def prove(self, output="out", neoforge_says_idle=True, **neoforge_changed):
+    def prove(self, output="out", neoforge_says_idle=True, neoforge_exit=0, **neoforge_changed):
         paper = self.plan("paper", str(self.tmp / "template"),
                           [PAPER.format("ERROR", "[HalloniaBodySpike] " + proof.NOT_STARTED + ": made up"),
                            PAPER.format("INFO", 'Done (1.0s)! For help, type "help"')], proof.PAPER_STEPS, PAPER)
@@ -344,7 +358,7 @@ class WholeRunTest(unittest.TestCase):
                              [NEO.format("ERROR", (proof.NOT_STARTED if neoforge_says_idle else "SPIKE|demo") + ": x"),
                               NEO.format("WARN", proof.MISSING_PACK),
                               NEO.format("INFO", 'Done (0.2s)! For help, type "help"')], proof.NEOFORGE_STEPS, NEO,
-                             **neoforge_changed)
+                             neoforge_exit, **neoforge_changed)
         return proof.prove("java", self.jar, self.tmp / output, self.run_folder, paper, neoforge)
 
     def worlds(self):
@@ -420,9 +434,43 @@ class WholeRunTest(unittest.TestCase):
         with mock.patch.object(proof.shutil, "rmtree", side_effect=PermissionError("made up")):
             passed, lines = self.prove()
         self.assertTrue(passed)
-        self.assertRegex(lines[-2], r"^left for reading: the world convert-proof-\w+, which could not be removed from"
-                                    r" both folders \(PermissionError\)$")
+        self.assertRegex(lines[-3], r"^the world convert-proof-\w+ could not be removed from both folders"
+                                    r" \(PermissionError\)$")
+        self.assertRegex(lines[-2], r"^left for reading: the world convert-proof-\w+, in the Paper check server"
+                                    r" \(possibly partly removed\) and in the NeoForge run folder \(possibly partly"
+                                    r" removed\)$")
         self.assertEqual(len(self.worlds()), 2)
+
+    def test_an_interrupt_in_the_clean_up_names_only_the_world_still_there(self):
+        real_rmtree, calls = shutil.rmtree, []
+
+        def remove_one_then_interrupt(folder, *args, **kwargs):
+            calls.append(folder)
+            if len(calls) == 2:
+                raise KeyboardInterrupt
+            real_rmtree(folder, *args, **kwargs)
+
+        with mock.patch.object(proof.shutil, "rmtree", remove_one_then_interrupt), \
+                self.assertRaises(KeyboardInterrupt):  # The interrupt goes on, once the result is written.
+            self.prove()
+        lines = (self.tmp / "out" / "result.txt").read_text(encoding="utf-8").splitlines()
+        self.assertRegex(lines[-3], r"^the world convert-proof-\w+ could not be removed from both folders"
+                                    r" \(KeyboardInterrupt\)$")
+        self.assertRegex(lines[-2], r"^left for reading: the world convert-proof-\w+, in the NeoForge run folder"
+                                    r" \(possibly partly removed\)$")
+        self.assertEqual(lines[-1], "proof: FAIL")
+        self.assertEqual([world.parent for world in self.world_folders()], [self.run_folder])
+
+    def world_folders(self):
+        return [p for folder in (self.paper_folder, self.run_folder) for p in folder.iterdir()
+                if p.name.startswith("convert-proof-")]
+
+    def test_a_server_that_exits_other_than_0_after_its_stop_fails_by_that_row(self):
+        passed, lines = self.prove(neoforge_exit=3)
+        self.assertFalse(passed)
+        self.assertEqual([line for line in lines if line.startswith("FAIL")],
+                         ["FAIL  NeoForge exit status after its stop: expected 0; seen 3"])
+        self.assertIn("PASS  NeoForge ended by its stop command: expected yes; seen yes", lines)
 
 
 if __name__ == "__main__":
