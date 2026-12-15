@@ -25,13 +25,15 @@ import net.minecraft.world.phys.AABB;
  * arrives; then its {@code tick()} runs once on each of the next 20 ticks. The maker is wrapped by this check only to
  * count the bodies made. The scene stages its case only if the level's lookup does not find the body in the tick it is
  * made; the tick the lookup first finds it is noted, not judged. Every expected value is written here. On every way
- * out, a timeout included, each body made is taken out, then the chunk is let go.
+ * out, a timeout and a throw included, each body made is taken out, then the chunk is let go; a throw is then passed
+ * on to the runner, which records that the check threw.
  *
  * @platform.neoforge chunk-full-by-scene: ServerLevel#setChunkForced(x, z, true) holds the chunk at level 31 and
- *     loads it to full before it returns (26.3 source). A body added there in that tick is not yet found by
- *     Level#getEntity: the entity manager learns the chunk is full from a task ChunkHolder#scheduleFullChunkPromotion
- *     queues on the main thread, and tracks the body only then (PersistentEntitySectionManager#updateChunkStatus).
- *     Tested headless (presence_keeps_a_body_made_as_its_chunk_becomes_full).
+ *     loads it to full before it returns. A body added there in that tick is not yet found by Level#getEntity: the
+ *     entity manager learns the chunk is full from a task ChunkHolder#scheduleFullChunkPromotion queues on the main
+ *     thread, and tracks the body only then (PersistentEntitySectionManager#updateChunkStatus). The mechanism, the
+ *     forced load and the promotion task, is Read (26.3 source); only that the lookup finds the body some ticks late
+ *     is Tested headless (presence_keeps_a_body_made_as_its_chunk_becomes_full).
  */
 final class BodyMadeAsItsChunkBecomesFullCheck implements Check {
     private static final String OVERWORLD = "minecraft:overworld";
@@ -81,9 +83,18 @@ final class BodyMadeAsItsChunkBecomesFullCheck implements Check {
     public void start(Arena arena) {
     }
 
+    /** Every way out lets the scene go: a throw takes the bodies out and lets the chunk go before it is passed on. */
     @Override
     public Outcome tick(Arena arena, int tick) {
-        ServerLevel level = arena.level;
+        try {
+            return step(arena.level, tick);
+        } catch (RuntimeException | Error thrown) {
+            letGoAfter(thrown, arena.level);
+            throw thrown;
+        }
+    }
+
+    private Outcome step(ServerLevel level, int tick) {
         int sceneTick = tick - 1;
         if (sceneTick == 0) {
             return arrive(level);
@@ -176,12 +187,29 @@ final class BodyMadeAsItsChunkBecomesFullCheck implements Check {
     }
 
     private Outcome finish(ServerLevel level) {
+        letGo(level);
+        return answers.outcome();
+    }
+
+    /**
+     * Each body made taken out, then the chunk let go. Safe to run twice: a body taken out again changes nothing
+     * (mannequin_taken_out_is_gone_and_not_held), and the chunk is let go once.
+     */
+    private void letGo(ServerLevel level) {
         made.forEach(MannequinBody::takeOutOfTheWorld);
         if (forced) {
-            level.setChunkForced(CHUNK_X, CHUNK_Z, false);
             forced = false;
+            level.setChunkForced(CHUNK_X, CHUNK_Z, false);
         }
-        return answers.outcome();
+    }
+
+    /** As {@link #letGo}, after a throw; a second throw while letting go is added to the first, not put in its place. */
+    private void letGoAfter(Throwable thrown, ServerLevel level) {
+        try {
+            letGo(level);
+        } catch (RuntimeException | Error whileLettingGo) {
+            thrown.addSuppressed(whileLettingGo);
+        }
     }
 
     @Override

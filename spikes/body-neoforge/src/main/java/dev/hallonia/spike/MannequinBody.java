@@ -50,23 +50,39 @@ final class MannequinBody implements BodyLife, BodyState, BodyPose {
      * True while the game holds the body: it is not removed, and its level's lookup by id finds no other object, so the
      * lookup's answer is this same object or nothing. Nothing is a body just added: the lookup finds it only once its
      * chunk's entities are accessible, which can be a few ticks after it was added. A body gone with its chunk is not
-     * that case, because the game removes it on the tick its chunk drops below full. Another object is a copy read back
-     * from a save with the same id, which is not this body. A {@code MannequinBody} exists only for a mannequin the
-     * maker has added to its level, so a mannequin that was never added is not asked. A body in a chunk that is full
-     * but not entity-ticking is held and not ticked, and counts as in the world, as on Paper. False, with its health
-     * above 0, once its chunk drops below full: the body is then gone with its chunk, not killed. The lookup half is
-     * checked with a mannequin created directly with the body's id and never added (mannequin_made_where_and_as_asked).
+     * that case, because the game sets it removed when its chunk drops below full: on that tick, or some ticks later
+     * while the chunk's stored entities are still being read, and until then it still reads as in the world (see the
+     * note below). Another object is a copy read back from a save with the same id, which is not this body. Outside
+     * the copy clause of mannequin_made_where_and_as_asked, which asks one on purpose, a {@code MannequinBody} exists
+     * only for a mannequin the maker has added to its level, so a mannequin that was never added is not asked. A body
+     * in a chunk that is full but not entity-ticking is held and not ticked, and counts as in the world, as on Paper.
+     * False, with its health above 0, once the game has set it removed with its chunk: the body is then gone with its
+     * chunk, not killed. The lookup half is checked with a mannequin created directly with the body's id and never
+     * added (mannequin_made_where_and_as_asked).
      *
      * @platform.neoforge unloaded-body: In 26.3 a chunk that drops below full saves the body and removes it, with
-     *     getRemovalReason() UNLOADED_TO_CHUNK, on the same tick: the chunk's entities become HIDDEN
-     *     (Visibility#fromFullChunkStatus) and that tick's entity manager unloads them, saved first
-     *     (PersistentEntitySectionManager#processChunkUnload). So Entity#isRemoved is true and Level#getEntity(UUID)
-     *     null from that tick, its health above 0; discard() then changes nothing, as a removed entity keeps its first
-     *     reason; and the saved copy comes back, a new object with the same id, when the chunk is full again. A body
-     *     added to a chunk whose entities are not yet accessible is not removed and not yet found by Level#getEntity,
-     *     so "in the world" is "not removed, and the lookup finds this object or nothing": a body made in the tick its
-     *     chunk becomes full is in the world from that tick, as Paper's Entity#isValid has it. Tested headless on 26.3
-     *     (mannequin_below_full_is_not_in_the_world, presence_keeps_a_body_made_as_its_chunk_becomes_full).
+     *     getRemovalReason() UNLOADED_TO_CHUNK, on the same tick when the chunk's stored entities are not still being
+     *     read (below): the chunk's entities become HIDDEN (Visibility#fromFullChunkStatus) and that tick's entity
+     *     manager unloads them, saved first (PersistentEntitySectionManager#processChunkUnload). So Entity#isRemoved is
+     *     true and Level#getEntity(UUID) null from that tick, its health above 0; discard() then changes nothing, as a
+     *     removed entity keeps its first reason; and the saved copy comes back, a new object with the same id, when the
+     *     chunk is full again. A body added to a chunk whose entities are not yet accessible is not removed and not yet
+     *     found by Level#getEntity, so "in the world" is "not removed, and the lookup finds this object or nothing": a
+     *     body made in the tick its chunk becomes full is in the world from that tick, as Paper's Entity#isValid has
+     *     it. Tested headless on 26.3 (mannequin_below_full_is_not_in_the_world,
+     *     presence_keeps_a_body_made_as_its_chunk_becomes_full). Such a body, added and not yet tracked, is still set
+     *     removed when its chunk goes: updateChunkStatus(HIDDEN) queues the chunk in chunksToUnload; processUnloads
+     *     tries processChunkUnload on each tick, whose storeChunkSections stores the saved entities
+     *     (EntityAccess#shouldBeSaved) of every existing section of the chunk, hidden ones included, and passes each to
+     *     unloadEntity, which sets it removed (UNLOADED_TO_CHUNK). storeChunkSections answers false, and is tried again
+     *     next tick, while the chunk's stored entities are still being read (PENDING), and first asks for them if they
+     *     were never read (FRESH): so the removal comes on the tick the chunk drops below full or some ticks later, and
+     *     until then the body reads as in the world. A mannequin is saved, so it is removed; an entity that is not
+     *     saved would not be. Read (game source, 26.3); only the same-tick removal is tested
+     *     (mannequin_below_full_is_not_in_the_world), the later one is Read, not tested. What this rests on, Read: a
+     *     chunk is queued for unload only when its status goes back to hidden, which follows a promotion, and a body is
+     *     made only in a full chunk, because the ground port offers no place in a chunk that is not full, so its chunk
+     *     has been or will be promoted.
      */
     @Override
     public boolean isInTheWorld() {

@@ -22,8 +22,8 @@ import org.bukkit.plugin.java.JavaPlugin;
  * {@link MannequinMaker} and {@link WorldGround}, with do-nothing body changes and death return and a check-only owner
  * standing in that chunk, arrives; then its {@code tick()} runs once on each of the next 20 ticks. The maker is
  * wrapped by this check only to count the bodies made. Whether the body is valid in the tick it is made is noted, not
- * judged. Every expected value is written here. On every way out, a timeout included, each body made is taken out,
- * then the chunk is let go.
+ * judged. Every expected value is written here. On every way out, a timeout and a throw included, each body made is
+ * taken out, then the chunk is let go; a throw is then passed on to the runner, which records that the check threw.
  *
  * @platform.paper chunk-full-by-scene: World#getChunkAt(x, z) loads the chunk to full before it returns, and
  *     World#addPluginChunkTicket holds it. A body added there is tracked, and Entity#isValid true, from that tick:
@@ -79,9 +79,18 @@ final class BodyMadeAsItsChunkBecomesFullCheck implements Check {
     public void start(Arena arena) {
     }
 
+    /** Every way out lets the scene go: a throw takes the bodies out and lets the chunk go before it is passed on. */
     @Override
     public Outcome tick(Arena arena, int tick) {
-        World world = arena.world;
+        try {
+            return step(arena.world, tick);
+        } catch (RuntimeException | Error thrown) {
+            letGoAfter(thrown, arena.world);
+            throw thrown;
+        }
+    }
+
+    private Outcome step(World world, int tick) {
         int sceneTick = tick - 1;
         if (sceneTick == 0) {
             return arrive(world);
@@ -164,11 +173,7 @@ final class BodyMadeAsItsChunkBecomesFullCheck implements Check {
     }
 
     private Outcome finish(World world) {
-        made.forEach(MannequinBody::takeOutOfTheWorld);
-        if (held) {
-            world.removePluginChunkTicket(CHUNK_X, CHUNK_Z, JavaPlugin.getPlugin(SpikePlugin.class));
-            held = false;
-        }
+        letGo(world);
         List<String> parts = new ArrayList<>(answers);
         if (!notes.isEmpty()) {
             parts.add("noted, not judged: " + String.join("; ", notes));
@@ -178,6 +183,24 @@ final class BodyMadeAsItsChunkBecomesFullCheck implements Check {
         }
         String detail = String.join("; ", parts);
         return asExpected && notStaged == null ? Outcome.pass(detail) : Outcome.fail(detail);
+    }
+
+    /** Each body made taken out, then the chunk let go. Safe to run twice: a body taken out again changes nothing. */
+    private void letGo(World world) {
+        made.forEach(MannequinBody::takeOutOfTheWorld);
+        if (held) {
+            held = false;
+            world.removePluginChunkTicket(CHUNK_X, CHUNK_Z, JavaPlugin.getPlugin(SpikePlugin.class));
+        }
+    }
+
+    /** As {@link #letGo}, after a throw; a second throw while letting go is added to the first, not put in its place. */
+    private void letGoAfter(Throwable thrown, World world) {
+        try {
+            letGo(world);
+        } catch (RuntimeException | Error whileLettingGo) {
+            thrown.addSuppressed(whileLettingGo);
+        }
     }
 
     @Override
