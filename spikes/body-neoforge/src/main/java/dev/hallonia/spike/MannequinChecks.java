@@ -368,10 +368,11 @@ final class MannequinChecks {
      * 0: the game has saved and removed it. Its id stays held until it is taken out, and taking it out drops it though
      * the game's removal stands. The chunk is held full by the check's own forced chunk and let go to below full, held
      * there by a second forced chunk three chunks off (a forced chunk holds level 31, one more per chunk away, and full
-     * ends after 33); no player's ticket type is used. Afterwards the chunk is held full again so that the copy the
-     * game saved comes back and is discarded, then both are let go. On every way out, a stage that fails and a timeout
-     * included, the body is taken out before the chunks are let go. The stage waits, up to a bound, until the chunk is
-     * full and the body is found by its level and held, because a body made in the tick its chunk is forced was
+     * ends after 33); no player's ticket type is used. Then both are let go. The chunk is not held full again: the copy
+     * the game saved is refused at entry when it is read back, which is judged by
+     * session_tagged_mannequin_does_not_enter_unless_the_maker_added_it. On every way out, a stage that fails and a
+     * timeout included, the body is taken out before the chunks are let go. The stage waits, up to a bound, until the
+     * chunk is full and the body is found by its level and held, because a body made in the tick its chunk is forced was
      * missing from its level's lookup on the first tick after, in a run that judged the stage then. The stage asks the
      * level's lookup itself, not {@link MannequinBody#isInTheWorld}, which counts a body just added as in the world at
      * once: the chunk is let go only once the game's entity manager tracks the body, so that the game saves and
@@ -479,22 +480,6 @@ final class MannequinChecks {
                     answers.record(fmt("taken out then: held %s, removed as %s (no, UNLOADED_TO_CHUNK)",
                             yesNo(held.holds(bodyId())), mannequin.getRemovalReason()), !held.holds(bodyId())
                             && mannequin.getRemovalReason() == Entity.RemovalReason.UNLOADED_TO_CHUNK);
-                    level.setChunkForced(CHUNK_X, CHUNK_Z, true);
-                    mark = tick;
-                    phase = 3;
-                }
-                case 3 -> {
-                    Entity copy = level.getEntity(bodyId());
-                    if (copy == null && tick < mark + WAIT) {
-                        return null;
-                    }
-                    if (copy == null) {
-                        answers.note(fmt("the saved copy not back within %d ticks of the chunk held again", WAIT));
-                    } else {
-                        answers.note(fmt("the saved copy back %d ticks after the chunk was held again, a new object"
-                                + " %s; discarded", tick - mark, yesNo(copy != body.mannequin())));
-                        copy.discard();
-                    }
                     return finish(level);
                 }
                 default -> throw new IllegalStateException("phase " + phase);

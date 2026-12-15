@@ -5,6 +5,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
@@ -16,10 +17,12 @@ import org.slf4j.Logger;
 /**
  * Throwaway spike: proves or disproves the companion body claims on a headless dedicated server. Started with
  * {@code -Dhallonia.spike.mode=checks} it runs the headless checks and stops the server. Started with
- * {@code -Dhallonia.spike.mode=demo} it is the play start, which registers nothing yet. With anything else, or nothing,
- * it does nothing and logs one line saying so: the checks build their arenas in the overworld and stop the server,
- * which must never happen to a world by a slip of the keyboard. The same switch, the same values and the same reason
- * as the Paper spike's {@code SpikePlugin}. Which Gradle task sets which value is in the README.
+ * {@code -Dhallonia.spike.mode=demo} it is the play start, which registers only the rule that keeps a companion's body
+ * out of a level unless the mod made it ({@link BodyEntry}); nothing makes a companion there yet. Both modes register
+ * that rule. With anything else, or nothing, it does nothing and logs one line saying so: the checks build their
+ * arenas in the overworld and stop the server, which must never happen to a world by a slip of the keyboard. The same
+ * switch, the same values and the same reason as the Paper spike's {@code SpikePlugin}. Which Gradle task sets which
+ * value is in the README.
  *
  * <p>The AI loop (Epic 0, S0.2.1) is on Paper only. Its notes for this side:
  *
@@ -71,17 +74,30 @@ public final class SpikeMod {
     public SpikeMod(IEventBus modBus) {
         String mode = System.getProperty(MODE_PROPERTY, "");
         switch (mode) {
-            case DEMO -> LOGGER.info("SPIKE|demo|started: nothing is registered yet");
+            case DEMO -> startDemo();
             case CHECKS -> startChecks(modBus);
             default -> LOGGER.error("SPIKE|not started: -D{} must be \"{}\" or \"{}\" and was \"{}\". Nothing in any"
                     + " world was touched.", MODE_PROPERTY, DEMO, CHECKS, mode);
         }
     }
 
+    private static void startDemo() {
+        registerBodyEntry();
+        LOGGER.info("SPIKE|demo|started: registered only the companion body's entry rule; nothing makes a companion"
+                + " yet");
+    }
+
     private static void startChecks(IEventBus modBus) {
+        registerBodyEntry();
         modBus.addListener(SpikeMod::giveMannequinAttributes);
         NeoForge.EVENT_BUS.addListener(SpikeMod::onServerTick);
         NeoForge.EVENT_BUS.addListener(SpikeMod::onEntityJoinLevel);
+    }
+
+    /** At a priority above the default, so that a refused entity reaches no other listener ({@link BodyEntry}). */
+    private static void registerBodyEntry() {
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGH, EntityJoinLevelEvent.class,
+                new BodyEntry(HELD_BODIES)::onEntityJoinLevel);
     }
 
     /**
@@ -110,7 +126,8 @@ public final class SpikeMod {
 
     /**
      * Level#addFreshEntity fires this as a projectile enters the level, so a check sees each launch (NeoForge's
-     * EntityJoinLevelEvent Javadoc). The checks only read the event and never cancel it.
+     * EntityJoinLevelEvent Javadoc). The checks only read the event and never cancel it. An entity the body entry rule
+     * refused does not reach this listener, which is at the default priority and skips a cancelled event.
      *
      * @platform.neoforge attack-seen: EntityJoinLevelEvent, which Level#addFreshEntity fires, passed to the running
      *     checks; a hunt check takes a projectile whose owner is its mob, while the mob's target is the mannequin, as

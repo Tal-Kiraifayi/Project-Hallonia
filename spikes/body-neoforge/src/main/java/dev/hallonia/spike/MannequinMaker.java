@@ -29,7 +29,10 @@ record MannequinMaker(MinecraftServer server, String name, String skin, HeldBodi
      * the hidden description line loaded first, because a load resets the position, the rotation, the name and the tags
      * (Entity#load); placed and turned, head and body too; tagged; named; its id held; added to the level. The id is
      * the game's own random one, never set. A place in a level that is not loaded is refused with an
-     * {@link IllegalArgumentException}: the place came from the core's Ground, so that is a programming error.
+     * {@link IllegalArgumentException}: the place came from the core's Ground, so that is a programming error. On every
+     * way out that does not add the body, the level refusing it or the add throwing, its id is dropped again, so no id
+     * stays held for a body nothing can take out. Read, not tested: no check makes the level refuse a body the maker
+     * adds, and nothing headless makes the game's add throw.
      *
      * @platform.neoforge body-made-at: EntityTypes.MANNEQUIN.create(level, EntitySpawnReason.COMMAND), then snapTo at
      *     the place with its yaw and pitch, setYHeadRot and setYBodyRot to the same yaw (snapTo sets yaw and pitch
@@ -59,8 +62,15 @@ record MannequinMaker(MinecraftServer server, String name, String skin, HeldBodi
         mannequin.setCustomName(Component.literal(name));
         mannequin.setCustomNameVisible(true);
         held.add(mannequin.getUUID());
-        if (!level.addFreshEntity(mannequin)) {
-            held.drop(mannequin.getUUID());
+        boolean added = false;
+        try {
+            added = level.addFreshEntity(mannequin);
+        } finally {
+            if (!added) {
+                held.drop(mannequin.getUUID());
+            }
+        }
+        if (!added) {
             throw new IllegalStateException("The level refused the body made at " + place);
         }
         return new MannequinBody(mannequin, held);
