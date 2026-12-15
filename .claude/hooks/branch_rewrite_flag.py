@@ -22,28 +22,38 @@ Routes, judged per call on the command's words (ROUTES):
 - `git reset --soft`, only when this session's log already holds a commit-object write. A soft
   reset alone is an everyday squash and is not flagged.
 
+The log lands in the main checkout's .claude folder (found with `git rev-parse --git-common-dir`),
+so a flag raised in a worktree is still there for the lead after the worktree is removed.
+
 Known limits: a rewrite done by a script file the command only names, or by a program other than
-git, is not seen. A flag is a report, not proof that history was rewritten.
+git, is not seen. A verb inside quoted text (`git commit -m 'use git update-ref'`) is flagged too,
+which a flag-only hook accepts. With no session id in the hook input, a soft reset in a later call
+than the commit-object write is not flagged. A flag is a report, not proof that history was
+rewritten.
 """
 
 import json
 import os
 import re
+import subprocess
 import sys
 from datetime import datetime, timezone
 
 FLAG_LOG = os.path.join(".claude", "branch-rewrite-flags.log")
 COMMIT_WRITE = "commit-object write"
+REF_MOVE = "ref move"
+BRANCH_MOVE = "branch move"
 
 # Route name -> pattern over the whole command. `git` may carry options (-C dir, -c k=v) before the verb.
-_GIT = r"\bgit(?:\s+-(?:C|c)\s+\S+|\s+--\S+)*\s+"
+_ARG = r"(?:\"[^\"]*\"|'[^']*'|\S+)"
+_GIT = r"\bgit(?:\.exe)?(?:\s+-(?:C|c)\s+" + _ARG + r"|\s+--\S+)*\s+"
 ROUTES = {
     "git commit-tree": (re.compile(_GIT + r"commit-tree\b"), COMMIT_WRITE),
-    "git hash-object -t commit": (re.compile(_GIT + r"hash-object\b[^|;&\n]*-t\s*commit\b"), COMMIT_WRITE),
-    "git update-ref": (re.compile(_GIT + r"update-ref\b"), "ref move"),
-    "git replace": (re.compile(_GIT + r"replace\b"), "ref move"),
-    "git filter-branch": (re.compile(_GIT + r"filter-branch\b"), "ref move"),
-    "git filter-repo": (re.compile(_GIT + r"filter-repo\b"), "ref move"),
+    "git hash-object -t commit": (re.compile(_GIT + r"hash-object\b[^|;&\n]*(?:-t\s*|--type[=\s]+)commit\b"), COMMIT_WRITE),
+    "git update-ref": (re.compile(_GIT + r"update-ref\b"), REF_MOVE),
+    "git replace": (re.compile(_GIT + r"replace\b"), REF_MOVE),
+    "git filter-branch": (re.compile(_GIT + r"filter-branch\b"), REF_MOVE),
+    "git filter-repo": (re.compile(_GIT + r"filter-repo\b"), REF_MOVE),
 }
 SOFT_RESET = re.compile(_GIT + r"reset\b[^|;&\n]*--soft\b")
 
@@ -77,7 +87,7 @@ def flags_for(command, session_id, log_path):
 def kinds_of(found):
     kinds = []
     for name in found:
-        kind = ROUTES[name][1] if name in ROUTES else "branch move"
+        kind = ROUTES[name][1] if name in ROUTES else BRANCH_MOVE
         if kind not in kinds:
             kinds.append(kind)
     return kinds
@@ -86,6 +96,20 @@ def kinds_of(found):
 def log_line(found, session_id, cwd, now):
     return "\t".join([now.strftime("%Y-%m-%dT%H:%M:%SZ"), session_id or "-", cwd or "-",
                       ", ".join(kinds_of(found)) + ": " + "; ".join(found)]) + "\n"
+
+
+def flag_log_path(cwd):
+    """The flag log in the main checkout's .claude folder; the project folder if git cannot say."""
+    try:
+        common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                                cwd=cwd or None, capture_output=True, text=True, timeout=5).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        common = ""
+    if common.endswith(".git") and os.path.isdir(common):
+        root = os.path.dirname(common)
+    else:
+        root = os.environ.get("CLAUDE_PROJECT_DIR") or cwd or "."
+    return os.path.join(root, FLAG_LOG)
 
 
 def report(found):
@@ -108,13 +132,16 @@ def main():
         command = str(event.get("tool_input", {}).get("command", ""))
         session_id = str(event.get("session_id", ""))
         cwd = str(event.get("cwd", ""))
-        root = os.environ.get("CLAUDE_PROJECT_DIR") or cwd or "."
-        log_path = os.path.join(root, FLAG_LOG)
+        if "git" not in command:
+            return 0
+        log_path = flag_log_path(cwd)
         found = flags_for(command, session_id, log_path)
         if found:
+            print(json.dumps(report(found)))  # the report first: a log that cannot be written must not hide it
+            sys.stdout.flush()
+            os.makedirs(os.path.dirname(log_path), exist_ok=True)
             with open(log_path, "a", encoding="utf-8") as log:
                 log.write(log_line(found, session_id, cwd, datetime.now(timezone.utc)))
-            print(json.dumps(report(found)))
     except Exception as error:  # a flag-only hook must never stop a call
         print(f"branch rewrite flag could not run: {type(error).__name__}", file=sys.stderr)
     return 0

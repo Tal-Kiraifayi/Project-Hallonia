@@ -40,6 +40,12 @@ class Routes(unittest.TestCase):
             "git filter-branch --msg-filter 'sed s/a/b/' HEAD~3..HEAD": "git filter-branch",
             "git filter-repo --message-callback x": "git filter-repo",
             "git -C ../wt update-ref HEAD abc": "git update-ref",
+            'git -C "my dir" update-ref HEAD abc': "git update-ref",
+            "git.exe update-ref HEAD abc": "git update-ref",
+            "git hash-object --type=commit -w x": "git hash-object -t commit",
+            "git hash-object --type commit -w x": "git hash-object -t commit",
+            "git hash-object -tcommit --stdin": "git hash-object -t commit",
+            "& git hash-object -w -t commit c.txt": "git hash-object -t commit",
         }
         for command, route in cases.items():
             with self.subTest(command=command):
@@ -51,6 +57,13 @@ class Routes(unittest.TestCase):
                         "git rebase main", "git push origin HEAD"]:
             with self.subTest(command=command):
                 self.assertEqual(flag.routes_in(command), [])
+
+    def test_a_verb_inside_quoted_text_is_flagged_too(self):
+        # Accepted for a flag-only hook (module docstring, known limits); pinned so a change is seen.
+        self.assertEqual(flag.routes_in("git commit -m 'use git update-ref'"), ["git update-ref"])
+
+    def test_a_tree_object_is_not_a_commit_write(self):
+        self.assertEqual(flag.routes_in("git hash-object -t tree -w x"), [])
 
     def test_soft_reset_alone_is_not_flagged(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -72,6 +85,8 @@ class Routes(unittest.TestCase):
             self.assertEqual(flag.flags_for("git reset --soft abc123", "s1", log),
                              ["git reset --soft after a commit-object write"])
             self.assertEqual(flag.flags_for("git reset --soft abc123", "other", log), [])
+            self.assertEqual(flag.flags_for('git -C "my dir" reset --soft abc', "s1", log),
+                             ["git reset --soft after a commit-object write"])
 
 
 class LogAndReport(unittest.TestCase):
@@ -125,9 +140,32 @@ class RunsAndNeverBlocks(unittest.TestCase):
         self.assertEqual(done.returncode, 0)
         self.assertIn("could not run", done.stderr)
 
-    def test_an_unwritable_log_exits_0(self):
-        done = self.run_script("git update-ref x y", os.path.join(tempfile.gettempdir(), "no-such-dir-xyz", "p"))
-        self.assertEqual(done.returncode, 0)
+    def test_a_missing_claude_folder_is_made_and_the_report_still_comes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            done = self.run_script("git update-ref x y", tmp)
+            self.assertEqual(done.returncode, 0)
+            self.assertIn("git update-ref", json.loads(done.stdout)["systemMessage"])
+            self.assertTrue(os.path.isfile(os.path.join(tmp, flag.FLAG_LOG)))
+
+    def test_an_unwritable_log_still_reports_and_exits_0(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, ".claude").write_text("a file where the folder should be", encoding="utf-8")
+            done = self.run_script("git update-ref x y", tmp)
+            self.assertEqual(done.returncode, 0)
+            self.assertIn("git update-ref", json.loads(done.stdout.splitlines()[0])["systemMessage"])
+
+
+class LogPlace(unittest.TestCase):
+    def test_a_worktree_logs_to_the_main_checkout(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            main, wt = os.path.join(tmp, "main"), os.path.join(tmp, "wt")
+            git = lambda *a, cwd=main: subprocess.run(["git", *a], cwd=cwd, check=True, capture_output=True)
+            os.makedirs(main)
+            git("init", "-q")
+            git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x")
+            git("worktree", "add", "-q", wt)
+            self.assertEqual(os.path.normcase(os.path.realpath(flag.flag_log_path(wt))),
+                             os.path.normcase(os.path.realpath(os.path.join(main, flag.FLAG_LOG))))
 
 
 class Launcher(unittest.TestCase):
