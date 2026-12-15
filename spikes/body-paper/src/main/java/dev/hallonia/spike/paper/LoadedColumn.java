@@ -17,8 +17,9 @@ import org.bukkit.block.Block;
  *     found earlier; asking loads nothing. Tested headless for the searches, the breaking hand, the planting after it
  *     and the walk to a crafting table (RimReadChecks); the clear floor is not staged. The bed given back on waking is
  *     written without asking (Sleep), on purpose; not staged.
- * @platform.neoforge way-terrain-chunk: LevelReader.hasChunk(chunkX, chunkZ) on a block's column before the same reads.
- *     Not built.
+ * @platform.neoforge way-terrain-chunk: The mod's FullChunks.isFull (ServerChunkCache#getChunkNow) on a block's
+ *     column before the same reads, true only once the full chunk is there (a chunk the server thread's own task is
+ *     making full counts as there, on Paper too; FullChunks), as World#isChunkLoaded. Not built.
  */
 final class LoadedColumn {
     private LoadedColumn() {

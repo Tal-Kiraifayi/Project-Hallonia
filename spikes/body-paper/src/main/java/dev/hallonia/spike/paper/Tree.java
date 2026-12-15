@@ -55,8 +55,10 @@ import org.bukkit.block.data.type.Leaves;
  * @platform.paper tree-sight: World#isChunkLoaded(chunkX, chunkZ) before a column is read (LoadedColumn), for every
  *     block the search and a found tree's questions read, and for every column within 3 of a tree's logs before it is
  *     taken. Tested headless (the tree checks in RimReadChecks).
- * @platform.neoforge tree-sight: LevelReader.hasChunk(chunkX, chunkZ) before a column is read, and for the same columns
- *     round a tree's logs before it is taken. Not built.
+ * @platform.neoforge tree-sight: The mod's FullChunks.isFull (ServerChunkCache#getChunkNow) before a column is read,
+ *     true only once the full chunk is there (a chunk the server thread's own task is making full counts as there, on
+ *     Paper too; FullChunks), as World#isChunkLoaded, and for the same columns round a tree's logs before it is taken.
+ *     Not built.
  */
 record Tree(Block foot, Material trunk, List<Block> logs) {
     /** Each trunk the companion knows, and the sapling that grows that tree again. */

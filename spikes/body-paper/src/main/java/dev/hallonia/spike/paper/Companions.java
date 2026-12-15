@@ -7,8 +7,6 @@ import org.bukkit.entity.Entity;
  * and the mobs' hunting goal look for it, and whatever spawns a body puts it on.
  *
  * @platform.paper companion-tag: A scoreboard tag, Entity#addScoreboardTag. It is saved with the entity. Tested.
- * @platform.neoforge companion-tag: The same tag list, Entity.addTag and getTags. Not built: that spike's
- *     rules are handed the mannequin they apply to.
  */
 final class Companions {
     private static final String BODY_TAG = "hallonia_spike_companion";

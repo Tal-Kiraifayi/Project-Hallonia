@@ -33,9 +33,6 @@ final class MannequinBody implements BodyLife, BodyState, BodyPose {
      *     Entity.valid); the body stays in the chunk's ChunkEntitySlices until the chunk is unloaded outright, and
      *     onTrackingStart makes it valid again if the chunk is full first. Tested headless with a real unload by chunk
      *     ticket, the chunk left below full and the chunk unloaded outright, and with Entity#remove.
-     * @platform.neoforge unloaded-body: Below full, PersistentEntitySectionManager#updateChunkStatus stops tracking the
-     *     body (ServerLevel#getEntity(UUID) no longer finds it) and keeps it in its section; only a chunk unloaded
-     *     outright removes it, with getRemovalReason() UNLOADED_TO_CHUNK. Read in the 26.1.2 source. Not built.
      */
     @Override
     public boolean isInTheWorld() {
@@ -57,7 +54,6 @@ final class MannequinBody implements BodyLife, BodyState, BodyPose {
      *
      * @platform.paper body-health: Attribute.MAX_HEALTH's value, 20 for a mannequin, read with getAttribute; the health
      *     itself is set with LivingEntity#setHealth, which fires no damage or regain event. Tested headless.
-     * @platform.neoforge body-health: getMaxHealth() and setHealth(float) on the LivingEntity. Not built.
      */
     @Override
     public double greatestHealth() {
@@ -77,7 +73,6 @@ final class MannequinBody implements BodyLife, BodyState, BodyPose {
      *
      * @platform.paper body-removal: Entity#remove discards the body (Entity#discard, reason DISCARDED), in a chunk
      *     below full too; Entity#setRemoved keeps the first removal reason. Tested headless.
-     * @platform.neoforge body-removal: Entity.discard() does the same in the 26.1.2 source. Not built.
      */
     @Override
     public void takeOutOfTheWorld() {
@@ -89,7 +84,6 @@ final class MannequinBody implements BodyLife, BodyState, BodyPose {
      *
      * @platform.paper body-place: Entity#getLocation, its yaw and pitch with it, read through {@link Locations}. Tested
      *     headless (demo_unloaded_body_comes_back_where_it_stood).
-     * @platform.neoforge body-place: The entity's position(), getYRot() and getXRot(). Not built.
      */
     @Override
     public Standing standing() {
@@ -100,7 +94,6 @@ final class MannequinBody implements BodyLife, BodyState, BodyPose {
      * The pose it is in, by the game pose's name in lower case ({@link Appearance#corePose}).
      *
      * @platform.paper pose-asked: Entity#getPose. Tested headless.
-     * @platform.neoforge pose-asked: The game's getPose. Not built.
      */
     @Override
     public Pose pose() {
@@ -111,7 +104,6 @@ final class MannequinBody implements BodyLife, BodyState, BodyPose {
      * Sets the pose, the game's pose of that name in upper case ({@link Appearance#gamePose}).
      *
      * @platform.paper pose: setPose(Pose), limited to Mannequin.validPoses(). Seen in a client for two poses.
-     * @platform.neoforge pose: The game's setPose. Tested server side for the sleeping pose on 26.1.2.
      */
     @Override
     public void setPose(Pose pose) {
