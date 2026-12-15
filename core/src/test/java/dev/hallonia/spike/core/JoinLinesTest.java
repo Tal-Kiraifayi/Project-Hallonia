@@ -13,6 +13,12 @@ class JoinLinesTest {
                 "/companion follow | hold"));
     }
 
+    /** The welcome with no help: the companion's name and the one sentence, its full stop included. */
+    @Test
+    void theWelcomeLineWithNoHelpReadsInFull() {
+        assertEquals("Ranger is your companion.", JoinLines.welcome("Ranger"));
+    }
+
     /** The join rule's answer is named in words: lower case, each '_' a space. */
     @Test
     void theJoiningLineNamesTheAimInWords() {
