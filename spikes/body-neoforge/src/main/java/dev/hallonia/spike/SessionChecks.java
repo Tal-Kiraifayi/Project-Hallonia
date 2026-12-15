@@ -201,7 +201,10 @@ final class SessionChecks {
      * them and under the place beside them, so the first thing under each is harmful. Judged: at the join the lines read
      * the joining line, the waiting line logged and told, then the welcome; 45 ticks later, after two tries more, the
      * waiting line was told once and no body was made. A stone is then put 10 blocks across from the owner, under their
-     * feet' height: a body stands on it at most 25 ticks later.
+     * feet' height: a body stands on it at most 25 ticks later. Paper's relative is
+     * {@code demo_join_with_no_ground_within_16_blocks_waits_then_appears}, the same claim by another route: there
+     * the owner is 30 blocks up over a pit of lava, the stone is put 10 blocks across at tick 60, and the body
+     * appears within 20 ticks; here the bound is 25 ticks, as ruled for this check.
      */
     static final class NoGround extends SessionCheck {
         private static final int HIGH = 300;
