@@ -40,13 +40,17 @@ The server binds to `127.0.0.1:25599`, runs every check at once in its own roofe
 
 A world a Paper 26.3 server has opened does not start on this server as it is (known issue LIM-10): Paper keeps the overworld's world-level saved data in that dimension's own data folder, and the game reads it from the world's. [paper_world_to_vanilla.py](paper_world_to_vanilla.py) makes, in a new folder, a copy that does start here. Tested on Minecraft 26.3 only; it refuses a world of any other version.
 
+**The check that starts this server on a converted copy and reads the values back is not in the repository with this change.** It comes with the later change that closes this work's issue. Until then, each "Tested" below about what this server reads from a converted copy rests on runs made by hand on 26.3, described in the pull request that brought the tool.
+
 ### Use
 
 Stop the Paper server first, as Paper's guide says. Then, with Python 3 and nothing else installed:
 
     python paper_world_to_vanilla.py <source world folder> <target world folder>
 
-The source is only read; the target must not exist. The tool copies the whole source into a temporary folder beside the target (`.paper-world-to-vanilla.partial`), moves six files in that copy from `dimensions/minecraft/overworld/data/minecraft/` to `data/minecraft/`, writes a marker at its root and moves it into place only when every step has gone through. A failure at any step removes the temporary folder and leaves no target. To start the result here, put it in the server's folder under the world name the server starts with.
+The source is only read; the target must not exist. The tool copies the whole source into a temporary folder beside the target (`.paper-world-to-vanilla.partial`), moves six files in that copy from `dimensions/minecraft/overworld/data/minecraft/` to `data/minecraft/`, writes a marker at its root and moves it into place only when every step has gone through. A failure at any step removes the temporary folder and leaves no target. Just before that final move it checks again that the target does not exist. To start the result here, put it in the server's folder under the world name the server starts with.
+
+**Cost:** the source is hashed twice (SHA-256 of every file, before and after) and copied once, so the run reads the world three times and writes it once: minutes for a large world (Estimate; not timed).
 
 **It never writes its source, and shows that each time.** Before the copy it lists the source (every folder, empty ones included, and every file: relative path, size and SHA-256) and lists it again after the moves, before the final move into place. If the two differ, it removes what it made and says how many entries differ, never their names. If they are equal, it prints "source unchanged" with the count. That covers names, sizes and contents, not times or attributes.
 
@@ -69,9 +73,9 @@ The first five, in its order, are Paper's administration guide's ("Migrating fro
 
 ### Refusals
 
-Each is one line, and comes before anything is written: the source is not a folder; the target is the source, inside it, or holds it (paths resolved, case folded on Windows); the target exists; the source carries the marker; the source has no `level.dat`; a symbolic link or junction anywhere in the source; a server holds the source's `session.lock`; `level.dat` cannot be read, or its data version is not 5023 (26.3's); no `world_gen_settings.dat` in the overworld's data folder (not Paper's layout); a listed file other than `world_clocks.dat` already at the world level; a temporary folder left by an earlier run beside the target (delete it, after checking that nothing uses it); on Windows, a path in the target that would pass the 259-character limit. `level.dat` is read, never edited.
+Each is one line, and comes before anything is written: the source is not a folder; the target is the source, inside it, or holds it (paths resolved, case folded on Windows); the target exists (a link counts, even one that points nowhere); the source carries the marker; the source has no `level.dat`; a symbolic link or junction anywhere in the source; a server holds the source's `session.lock`; `session.lock` exists and cannot be opened for reading (a permissions problem, worded as such); `level.dat` cannot be read, or its data version is not 5023 (26.3's); no `world_gen_settings.dat` in the overworld's data folder (not Paper's layout); a listed file other than `world_clocks.dat` already at the world level; a temporary folder left by an earlier run beside the target (delete it, after checking that nothing uses it); on Windows, a path in the target that would pass the 259-character limit. `level.dat` is read, never edited.
 
-**The held lock.** The game holds `session.lock` while the world is open. The tool asks for a lock that conflicts with that one on a read-only handle and lets it go at once. Limits: on Linux the lock is advisory, so a process that does not lock is not seen; a lock file left in a copy made while a server ran is harmless, as only a live lock is seen; network file systems may not honour locks (Not verified). Tested on Windows with a byte-range lock held by another process, and seen there once against a lock held by a Java program the way the game takes it; tested on Linux with a POSIX record lock held by another process (CI runs it). That the game's own lock on Linux is of that kind rests on the JDK's mapping (Read).
+**The held lock.** The game holds `session.lock` while the world is open. The tool asks for a lock that conflicts with that one on a read-only handle and lets it go at once. Limits: on Linux the lock is advisory, so a process that does not lock is not seen; a lock file left in a copy made while a server ran is harmless, as only a live lock is seen; network file systems may not honour locks (Not verified). Only a refused lock counts as held; an error while letting go of the probe's own lock does not. Tested on Windows with a byte-range lock held by another process. Against a lock held by a Java program the way the game takes it, the probe was reported once to refuse on Windows; that run was not kept. Tested on Linux with a POSIX record lock held by another process; the checks workflow runs the test file on Linux. That the game's own lock on Linux is of that kind rests on the JDK's mapping (Read).
 
 ### What is not carried, and what stays
 
@@ -90,7 +94,9 @@ Printed after each conversion, each entry with its label, and for each file it n
 | Added by this server on the first start | `data/neoforge/session_attachments.dat`, each dimension's `data/neoforge/data_attachments.dat`, `syncedconfig/readme.txt`, and a default `data/minecraft/game_rules.dat` when there is none | Tested |
 | Changed by this server on the first start | `level.dat` (and `level.dat_old`), `data/minecraft/weather.dat` and `world_gen_settings.dat`, each dimension's `chunk_tickets.dat` and `world_border.dat`; nothing removed | Tested |
 
-The spawn and the game time stay in `level.dat`, which the tool copies as it is. **Tests:** [test_paper_world_to_vanilla.py](test_paper_world_to_vanilla.py), over small made-up folder trees, which CI runs; its Windows-only cases run on a Windows machine.
+The spawn and the game time stay in `level.dat`, which the tool copies as it is. **Tests:** [test_paper_world_to_vanilla.py](test_paper_world_to_vanilla.py), over small made-up folder trees. The checks workflow runs the test file on Linux; its Windows-only cases run only on a Windows machine.
+
+**Platform note.** The tool's `@platform.paper` and `@platform.neoforge` pair, topic `world-data-layout`, is beside the moved list. The collector, [platform_notes.py](../platform_notes.py), scans only the Java sources, so the pair is not in its count; a test reads the pair with the collector's own parser.
 
 ## Moving to 26.3
 

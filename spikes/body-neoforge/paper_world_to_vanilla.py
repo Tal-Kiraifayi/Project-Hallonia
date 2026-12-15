@@ -35,6 +35,7 @@ import shutil
 import stat
 import struct
 import sys
+import zlib
 from pathlib import Path
 
 USAGE = "usage: python paper_world_to_vanilla.py <source world folder> <target world folder>"
@@ -55,6 +56,13 @@ IS_WINDOWS = os.name == "nt"
 # The files moved from the overworld's data folder to the world's: Paper's guide's five in the guide's order, then this
 # project's one. Each: the file, where the entry comes from, and whether a file already at the world level is expected
 # and replaced. Any other file already there is a refusal: not the layout this tool knows.
+#
+# @platform.paper world-data-layout: Paper keeps the overworld's world-level saved data in that dimension's data folder.
+#     dimensions/minecraft/overworld/data/minecraft/ holds the game rules, weather, clocks, world generation settings
+#     and scheduled events (Tested on 26.3 with worlds the Paper check server made; the guide names them).
+# @platform.neoforge world-data-layout: The game and NeoForge read the world-level saved data from data/minecraft/.
+#     That is the world's own data folder, so this tool moves the list there in its copy (Tested on 26.3 by runs made
+#     by hand; see the README).
 MOVED = (
     ("game_rules.dat", "Paper's guide", False),
     ("scheduled_events.dat", "Paper's guide", False),
@@ -135,7 +143,7 @@ def is_link(path):
     return bool(attributes & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0))
 
 
-def first_link(source):
+def holds_a_link(source):
     """True when the source folder, or anything under it, is a link."""
     if is_link(source):
         return True
@@ -151,28 +159,32 @@ def lock_is_held(world):
 
     The game takes it with FileChannel.tryLock on session.lock and keeps it while the world is open. This asks for a
     lock that conflicts with that one on a read-only handle and lets it go at once: on Windows a byte-range lock
-    (msvcrt), elsewhere a shared POSIX record lock (fcntl), which another process's exclusive lock refuses. A file that
-    cannot be opened for reading while it exists is taken as held. On Linux the lock is advisory: a process that does
-    not lock is not seen."""
+    (msvcrt), elsewhere a shared POSIX record lock (fcntl), which another process's exclusive lock refuses. Only a
+    refused lock counts as held: an error while letting go of the lock it got does not. A file that exists and cannot
+    be opened for reading raises PermissionError, a permissions problem the caller words as such. On Linux the lock is
+    advisory: a process that does not lock is not seen."""
     path = Path(world) / LOCK
     try:
         handle = open(path, "rb")
     except FileNotFoundError:
         return False
-    except PermissionError:
-        return True
     with handle:
+        if IS_WINDOWS:
+            import msvcrt
+            lock = lambda: msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)  # noqa: E731
+            unlock = lambda: msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)  # noqa: E731
+        else:
+            import fcntl
+            lock = lambda: fcntl.lockf(handle, fcntl.LOCK_SH | fcntl.LOCK_NB)  # noqa: E731
+            unlock = lambda: fcntl.lockf(handle, fcntl.LOCK_UN)  # noqa: E731
         try:
-            if IS_WINDOWS:
-                import msvcrt
-                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
-                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
-            else:
-                import fcntl
-                fcntl.lockf(handle, fcntl.LOCK_SH | fcntl.LOCK_NB)
-                fcntl.lockf(handle, fcntl.LOCK_UN)
+            lock()
         except OSError:
             return True
+        try:
+            unlock()
+        except OSError:
+            pass  # the lock was got, so no other process holds it; closing the handle lets it go
     return False
 
 
@@ -258,19 +270,23 @@ def refusal(source, target, entries=MOVED, windows=IS_WINDOWS):
         return f"refused: {source} is not a folder"
     if overlaps(source, target):
         return f"refused: the target {target} is the source, inside it, or holds it"
-    if target.exists():
+    if os.path.lexists(target):
         return f"refused: the target {target} already exists"
     if (source / MARKER).exists():
         return f"refused: {source} carries {MARKER}: this tool made it, and it is not in Paper's layout"
     if not (source / "level.dat").is_file():
         return f"refused: {source} has no level.dat"
-    if first_link(source):
+    if holds_a_link(source):
         return f"refused: {source} holds a symbolic link or junction; copy the world without them first"
-    if lock_is_held(source):
+    try:
+        held = lock_is_held(source)
+    except PermissionError:
+        return f"refused: {source / LOCK} cannot be opened for reading; check its permissions"
+    if held:
         return f"refused: a server holds {source / LOCK}; stop the server first"
     try:
         version = data_version(source / "level.dat")
-    except (OSError, EOFError, ValueError, IndexError, struct.error):
+    except (OSError, EOFError, ValueError, IndexError, struct.error, zlib.error, RecursionError):
         return f"refused: {source / 'level.dat'} could not be read as level data"
     if version != DATA_VERSION:
         return (f"refused: level.dat's data version is {version}, not {DATA_VERSION} (Minecraft 26.3), the only"
@@ -282,7 +298,7 @@ def refusal(source, target, entries=MOVED, windows=IS_WINDOWS):
         if not replace and (source / WORLD_DATA / name).exists():
             return (f"refused: {source} already has {WORLD_DATA.as_posix()}/{name}: not the layout this tool"
                     " knows")
-    if (target.parent / PARTIAL).exists():
+    if os.path.lexists(target.parent / PARTIAL):
         return (f"refused: {target.parent / PARTIAL} is left from an earlier run; delete it, after checking it is"
                 " not in use")
     if windows and longest_target_path(source, target) > WINDOWS_PATH_LIMIT:
@@ -291,8 +307,19 @@ def refusal(source, target, entries=MOVED, windows=IS_WINDOWS):
     return None
 
 
+def _add_mode(path, bits):
+    os.chmod(path, stat.S_IMODE(os.lstat(path).st_mode) | bits)
+
+
 def _clear_read_only_and_retry(function, path, _):
-    os.chmod(path, stat.S_IWRITE)
+    """rmtree's error handler: makes the entry and the folder it is in writable, keeping their other bits, and tries
+    again. A folder keeps its read and search bits, so what is under it can still be listed and removed."""
+    folder_bits = stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR
+    parent = os.path.dirname(path)
+    if parent and os.path.isdir(parent):
+        _add_mode(parent, folder_bits)
+    if os.path.lexists(path):
+        _add_mode(path, folder_bits if os.path.isdir(path) and not os.path.islink(path) else stat.S_IWRITE)
     function(path)
 
 
@@ -362,6 +389,9 @@ def convert(source, target, entries=MOVED, today=None):
             raise SourceChanged(f"failed: the source changed while it was converted: {changed} entries differ; nothing"
                                 " was made")
         write_marker(partial, today or datetime.date.today().isoformat())
+        # Checked again just before: on POSIX a rename onto an empty folder replaces it, and a link counts as there.
+        if os.path.lexists(target):
+            raise FileExistsError(f"the target {target} appeared while the copy was made")
         os.rename(partial, target)
     except BaseException:
         remove_partial(partial)
@@ -374,6 +404,10 @@ def convert(source, target, entries=MOVED, today=None):
 
 
 def main(args):
+    # A path the console cannot encode is printed with a stand-in character rather than ending a finished run in error.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
     if len(args) != 2:
         print(USAGE, file=sys.stderr)
         return 2
@@ -382,8 +416,13 @@ def main(args):
     except (Refused, SourceChanged) as stop:
         print(stop, file=sys.stderr)
         return 1
+    except shutil.Error as error:
+        failed = error.args[0] if error.args and isinstance(error.args[0], list) else []
+        print(f"failed: the copy did not complete ({len(failed)} entries could not be copied); nothing was made",
+              file=sys.stderr)
+        return 1
     except OSError as error:
-        print(f"failed: {error}; nothing was made", file=sys.stderr)
+        print(f"failed: {' '.join(str(error).split())}; nothing was made", file=sys.stderr)
         return 1
     print("\n".join(lines))
     return 0

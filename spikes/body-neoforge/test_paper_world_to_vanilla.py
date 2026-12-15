@@ -11,6 +11,7 @@ Windows with a byte-range lock and the Windows-only cases (run on a Windows mach
     python test_paper_world_to_vanilla.py
 """
 
+import collections
 import gzip
 import os
 import shutil
@@ -20,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zlib
 from pathlib import Path
 from unittest import mock
 
@@ -29,6 +31,54 @@ import paper_world_to_vanilla as tool  # noqa: E402  (the path line above has to
 
 OVERWORLD = "dimensions/minecraft/overworld/data/minecraft"
 PAPER_CLOCKS = b"paper's world-level clocks, all zero"
+
+# The report's three lists, every heading, entry, label and path written out; a one-element tuple is a path line, whose
+# ending ("in the source" or not) the test supplies.
+EXPECTED_REPORT = [
+    "not carried:",
+    "  - the difficulty: the target server's own setting, which a dedicated server sets from its settings at every load"
+    " [Read; Tested]",
+    "  - the other dimensions' own game rules, weather and clocks: left in place and unchanged (Tested), not read from"
+    " there (Read) [Tested; Read]",
+    ("dimensions/minecraft/the_nether/data/minecraft/game_rules.dat",),
+    ("dimensions/minecraft/the_nether/data/minecraft/weather.dat",),
+    ("dimensions/minecraft/the_nether/data/minecraft/world_clocks.dat",),
+    ("dimensions/minecraft/the_end/data/minecraft/game_rules.dat",),
+    ("dimensions/minecraft/the_end/data/minecraft/weather.dat",),
+    ("dimensions/minecraft/the_end/data/minecraft/world_clocks.dat",),
+    "  - everything under each dimension's data/paper/ (the world's plugin data, Paper's own spawn, game time and"
+    " difficulty): left untouched [Tested]",
+    ("dimensions/minecraft/overworld/data/paper/",),
+    ("dimensions/minecraft/the_nether/data/paper/",),
+    ("dimensions/minecraft/the_end/data/paper/",),
+    "  - the \"paper\" data pack's entry: dropped on the first start, with one warning [Tested]",
+    "  - Paper-only tags in chunks, entities and player files [Read]",
+    "  - maps made on Paper [Not examined]",
+    "stays where it is and is read from there:",
+    "  - each dimension's border (the overworld's came over unmoved) [Tested]",
+    ("dimensions/minecraft/overworld/data/minecraft/world_border.dat",),
+    ("dimensions/minecraft/the_nether/data/minecraft/world_border.dat",),
+    ("dimensions/minecraft/the_end/data/minecraft/world_border.dat",),
+    "  - raids, chunk tickets and the dragon fight (the files are still there after a start: Tested) [Read]",
+    ("dimensions/minecraft/overworld/data/minecraft/raids.dat",),
+    ("dimensions/minecraft/overworld/data/minecraft/chunk_tickets.dat",),
+    ("dimensions/minecraft/the_nether/data/minecraft/raids.dat",),
+    ("dimensions/minecraft/the_nether/data/minecraft/chunk_tickets.dat",),
+    ("dimensions/minecraft/the_end/data/minecraft/raids.dat",),
+    ("dimensions/minecraft/the_end/data/minecraft/chunk_tickets.dat",),
+    ("dimensions/minecraft/the_end/data/minecraft/ender_dragon_fight.dat",),
+    "what the NeoForge server adds and changes in the converted copy on its first start:",
+    "  - adds data/neoforge/session_attachments.dat, each dimension's data/neoforge/data_attachments.dat,"
+    " syncedconfig/readme.txt, and a default data/minecraft/game_rules.dat when there is none [Tested]",
+    "  - changes level.dat (and writes level.dat_old), data/minecraft/weather.dat and world_gen_settings.dat, and each"
+    " dimension's chunk_tickets.dat and world_border.dat; removes nothing [Tested]",
+]
+
+
+def expected_report(had):
+    """EXPECTED_REPORT as printed, each path line ending as had(path) says."""
+    return [f"      {line[0]}: {'in the source' if had(line[0]) else 'not in the source'}"
+            if isinstance(line, tuple) else line for line in EXPECTED_REPORT]
 
 
 def _named(tag, name, payload):
@@ -131,6 +181,57 @@ class Refusals(WorldCase):
     def test_a_level_dat_that_cannot_be_read(self):
         (self.source / "level.dat").write_bytes(b"not gzip at all")
         self.assert_refused("could not be read as level data")
+
+    def test_a_level_dat_with_a_good_gzip_header_and_a_corrupt_body(self):
+        good = level_dat(tool.DATA_VERSION)
+        middle = len(good) // 2
+        (self.source / "level.dat").write_bytes(good[:middle] + bytes(b ^ 0xFF for b in good[middle:middle + 8])
+                                                 + good[middle + 8:])
+        self.assert_refused("could not be read as level data")
+
+    def test_a_deflate_error_or_too_deep_a_nesting_is_a_refusal(self):
+        for raised in (zlib.error("made-up corrupt stream"), RecursionError("made-up nesting")):
+            with self.subTest(raised=type(raised).__name__), \
+                    mock.patch.object(tool, "data_version", side_effect=raised):
+                self.assertIn("could not be read as level data", tool.refusal(self.source, self.target))
+
+    def test_a_lock_file_that_cannot_be_opened_is_a_permissions_refusal(self):
+        real_open = open
+
+        def refuse_the_lock(path, *args, **kwargs):
+            if Path(path).name == tool.LOCK:
+                raise PermissionError("made-up: no read permission")
+            return real_open(path, *args, **kwargs)
+
+        with mock.patch.object(tool, "open", refuse_the_lock, create=True):
+            why = tool.refusal(self.source, self.target)
+        self.assertIn("cannot be opened for reading; check its permissions", why)
+        self.assertNotIn("server", why)
+
+    def test_an_error_letting_go_of_the_probe_lock_is_not_held(self):
+        if os.name == "nt":
+            import msvcrt as locks
+            name, real = "locking", locks.locking
+        else:
+            import fcntl as locks
+            name, real = "lockf", locks.lockf
+        calls = []
+
+        def lock_then_fail_to_unlock(*args):
+            calls.append(args)
+            if len(calls) == 2:
+                raise OSError("made-up unlock failure")
+            return real(*args)
+
+        with mock.patch.object(locks, name, lock_then_fail_to_unlock):
+            self.assertFalse(tool.lock_is_held(self.source))
+        self.assertEqual(len(calls), 2)
+
+    @unittest.skipIf(os.name == "nt", "symbolic links need a privilege on Windows")
+    def test_a_target_that_is_a_dangling_link(self):
+        os.symlink(self.tmp / "nowhere", self.target)
+        self.assert_refused("already exists")
+        self.assertTrue(os.path.islink(self.target))
 
     def test_another_data_version(self):
         (self.source / "level.dat").write_bytes(level_dat(tool.DATA_VERSION - 1))
@@ -236,23 +337,19 @@ class Conversion(WorldCase):
         self.assertEqual(lines[1], f"source unchanged: {len(tool.listing(self.source))} entries, the same names, sizes"
                                    " and contents before and after")
 
+    @staticmethod
+    def report_part(lines):
+        """The three lists: from their first heading to the marker line."""
+        start = lines.index("not carried:")
+        return lines[start:next(i for i, line in enumerate(lines) if line.startswith("marker: "))]
+
     def test_the_report_says_for_each_file_whether_the_source_had_it(self):
-        named = [path for _, entries in tool.REPORT for _, _, paths in entries for path in paths]
-        self.assertGreater(len(named), 10)
-        had = self.convert()
-        lacking = make_world(self.tmp / "lacking", without=[p for p in named if OVERWORLD not in p])
+        self.assertEqual(self.report_part(self.convert()), expected_report(lambda path: True))
+        named = [line for line in EXPECTED_REPORT if isinstance(line, tuple)]
+        self.assertEqual(len(named), 19)
+        lacking = make_world(self.tmp / "lacking", without=[path for (path,) in named if OVERWORLD not in path])
         lacked = tool.convert(lacking, self.tmp / "lacking converted")
-        for path in named:
-            with self.subTest(path=path):
-                self.assertIn(f"      {path}: in the source", had)
-                if OVERWORLD not in path:
-                    self.assertIn(f"      {path}: not in the source", lacked)
-        for heading in ("not carried:", "stays where it is and is read from there:",
-                        "what the NeoForge server adds and changes in the converted copy on its first start:"):
-            self.assertIn(heading, had)
-        self.assertIn("  - the difficulty: the target server's own setting, which a dedicated server sets from its"
-                      " settings at every load [Read; Tested]", had)
-        self.assertTrue(all("[" in line for line in had if line.startswith("  - ")))
+        self.assertEqual(self.report_part(lacked), expected_report(lambda path: OVERWORLD in path))
 
     def test_the_command_line_prints_the_report(self):
         done = subprocess.run([sys.executable, "-B", str(HERE / "paper_world_to_vanilla.py"), str(self.source),
@@ -260,6 +357,27 @@ class Conversion(WorldCase):
         self.assertEqual((done.returncode, done.stderr), (0, ""))
         self.assertIn("source unchanged: ", done.stdout)
         self.assertTrue((self.target / "data/minecraft/game_rules.dat").is_file())
+
+    def test_a_path_the_console_cannot_encode_still_ends_well(self):
+        target = self.tmp / "verwandelt-ü世"
+        done = subprocess.run([sys.executable, "-B", str(HERE / "paper_world_to_vanilla.py"), str(self.source),
+                               str(target)], capture_output=True, timeout=60,
+                              env={**os.environ, "PYTHONIOENCODING": "ascii", "PYTHONUTF8": "0"})
+        self.assertEqual((done.returncode, done.stderr), (0, b""))
+        self.assertIn(b"made ", done.stdout)
+        self.assertTrue((target / tool.MARKER).is_file())
+
+    def test_the_platform_pair_is_well_formed_in_the_collectors_format(self):
+        sys.path.insert(0, str(HERE.parent))
+        import platform_notes  # the collector itself, spikes/platform_notes.py, which does not scan this script
+        notes, malformed = collections.defaultdict(lambda: collections.defaultdict(list)), []
+        platform_notes.parse((HERE / "paper_world_to_vanilla.py").read_text(encoding="utf-8").splitlines(),
+                             "paper_world_to_vanilla.py", notes, malformed)
+        self.assertEqual(malformed, [])
+        self.assertEqual(sorted(notes), ["world-data-layout"])
+        self.assertEqual(sorted(side for side, items in notes["world-data-layout"].items() if items),
+                         ["neoforge", "paper"])
+        self.assertEqual(platform_notes.one_sided_topics(notes), [])
 
 
 class SourceChecked(WorldCase):
@@ -328,11 +446,40 @@ class AllOrNothing(WorldCase):
             with self.subTest(step=step):
                 self.fails_at(patcher)
 
-    def test_a_read_only_file_does_not_stop_the_clean_up(self):
-        read_only = self.source / "region/r.0.0.mca"
-        os.chmod(read_only, stat.S_IREAD)
-        self.addCleanup(os.chmod, read_only, stat.S_IWRITE | stat.S_IREAD)
+    def test_a_target_that_appears_during_the_copy_is_left_alone(self):
+        real_marker = tool.write_marker
+
+        def marker_then_someone_makes_the_target(world, today):
+            real_marker(world, today)
+            self.target.mkdir()
+
+        with mock.patch.object(tool, "write_marker", marker_then_someone_makes_the_target), \
+                self.assertRaisesRegex(FileExistsError, "appeared while the copy was made"):
+            self.convert()
+        self.assertEqual(list(self.target.iterdir()), [])
+        self.assertFalse(self.partial.exists())
+
+    def make_read_only_folder(self, folder):
+        """A folder that can be listed and entered but not written, with a read-only file in it."""
+        os.chmod(folder / "r.0.0.mca", stat.S_IREAD)
+        os.chmod(folder, stat.S_IREAD | stat.S_IEXEC)
+        self.addCleanup(os.chmod, folder / "r.0.0.mca", stat.S_IREAD | stat.S_IWRITE)
+        self.addCleanup(os.chmod, folder, stat.S_IRWXU)
+
+    def test_a_read_only_folder_does_not_stop_the_clean_up(self):
+        # First that the fixture bites on this system: a plain rmtree, with no handler, is stopped by such a folder.
+        # A handler that sets only the write bit passes here on Windows, where chmod sets only the read-only
+        # attribute, and fails on POSIX, where it drops the folder's read and search bits.
+        bite = self.tmp / "bite"
+        (bite / "region").mkdir(parents=True)
+        (bite / "region" / "r.0.0.mca").write_bytes(b"x")
+        self.make_read_only_folder(bite / "region")
+        with self.assertRaises(PermissionError):
+            shutil.rmtree(bite)
+        # The copy of a read-only folder is read-only too (copytree copies the mode); the clean-up still removes it.
+        self.make_read_only_folder(self.source / "region")
         self.fails_at(mock.patch.object(tool, "write_marker", side_effect=OSError("made-up failure")))
+        self.assertTrue(os.access(self.source / "region", os.R_OK | os.X_OK))
 
     def test_the_command_line_says_failed_in_one_line(self):
         with mock.patch.object(tool, "copy_into", side_effect=OSError("made-up failure")), \
@@ -340,6 +487,15 @@ class AllOrNothing(WorldCase):
             self.assertEqual(tool.main([str(self.source), str(self.target)]), 1)
         written = "".join(call.args[0] for call in stderr.write.call_args_list)
         self.assertTrue(written.startswith("failed: made-up failure; nothing was made"), written)
+        self.assert_nothing_made()
+
+    def test_a_copy_error_is_one_line(self):
+        many = shutil.Error([("a", "b", "made-up\nreason"), ("c", "d", "another\nreason")])
+        with mock.patch.object(tool, "copy_into", side_effect=many), mock.patch("sys.stderr") as stderr:
+            self.assertEqual(tool.main([str(self.source), str(self.target)]), 1)
+        written = "".join(call.args[0] for call in stderr.write.call_args_list)
+        self.assertEqual(written, "failed: the copy did not complete (2 entries could not be copied); nothing was"
+                                  " made\n")
         self.assert_nothing_made()
 
 
@@ -395,6 +551,18 @@ class WindowsOnly(WorldCase):
         self.addCleanup(os.rmdir, junction)
         self.assertTrue(tool.is_link(junction))
         self.assert_refused("symbolic link or junction")
+
+    def test_a_target_that_is_a_dangling_junction(self):
+        gone = self.tmp / "gone"
+        gone.mkdir()
+        made = subprocess.run(["cmd", "/c", "mklink", "/J", str(self.target), str(gone)], capture_output=True,
+                              timeout=60)
+        self.assertEqual(made.returncode, 0, made.stderr)
+        gone.rmdir()
+        self.addCleanup(os.rmdir, self.target)
+        self.assertFalse(self.target.exists())
+        self.assert_refused("already exists")
+        self.assertTrue(tool.is_link(self.target))
 
     def test_the_path_limit_is_asked_by_default(self):
         self.assert_refused("Windows limit", target=self.tmp / ("t" * 230))
