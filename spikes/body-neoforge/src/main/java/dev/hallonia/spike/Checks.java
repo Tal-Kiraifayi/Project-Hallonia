@@ -90,6 +90,8 @@ final class Checks {
         checks.add(new BodyMadeAsItsChunkBecomesFullCheck(held));
         // The entry rule for a companion's body, in far chunks of its own, last for the same reason.
         checks.add(new BodyEntryCheck(held));
+        // The join and the leave with the mod's session, each in its own arena, last for the same reason.
+        checks.addAll(SessionChecks.all(held));
         return List.copyOf(checks);
     }
 
