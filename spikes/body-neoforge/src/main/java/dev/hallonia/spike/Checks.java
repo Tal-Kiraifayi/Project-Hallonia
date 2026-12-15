@@ -88,6 +88,8 @@ final class Checks {
         checks.addAll(MannequinChecks.all(held));
         // The core's presence with the mod's adapters, in a far chunk of its own, last for the same reason.
         checks.add(new BodyMadeAsItsChunkBecomesFullCheck(held));
+        // The entry rule for a companion's body, in far chunks of its own, last for the same reason.
+        checks.add(new BodyEntryCheck(held));
         return List.copyOf(checks);
     }
 

@@ -20,6 +20,10 @@ final class CompanionBody {
      * @platform.paper attack-attribute: registerAttribute(ATTACK_DAMAGE) on each body as it spawns. Tested.
      * @platform.paper not-saved: setPersistent(false) keeps the body out of the world save. Tested for the flag;
      *     a restart with a body out has not been tried.
+     * @platform.paper body-entry: Not built: nothing refuses a mannequin with the companion's tag as it enters a world.
+     *     A body is never saved (not-saved), so no copy of one comes back from a save; a mannequin summoned with the
+     *     companion's tag would enter, and the rules that look for the tag (the mobs' hunting goal, the shield rule)
+     *     would count it. Read, not tried.
      * @platform.paper hidden-description: Mannequin#setDescription(null) as the body spawns; the game then sends the
      *     description line empty, and getDescription() reads null. Tested headless (demo_join_commands_quit); seen in a
      *     client (manual case APP-03).
