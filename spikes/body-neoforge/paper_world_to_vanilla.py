@@ -28,6 +28,7 @@ operator's part. Tested on Minecraft 26.3 only. What it does not carry over is p
 """
 
 import datetime
+import functools
 import gzip
 import hashlib
 import os
@@ -307,26 +308,34 @@ def refusal(source, target, entries=MOVED, windows=IS_WINDOWS):
     return None
 
 
-def _add_mode(path, bits):
-    os.chmod(path, stat.S_IMODE(os.lstat(path).st_mode) | bits)
+def _add_mode_within(partial, path, bits):
+    """Adds bits to the mode of path, keeping its other bits, only when path is the temporary folder (resolved,
+    partial) or under it. Anything else, the folder the temporary folder is in included, is left as it is."""
+    place = resolved(path)
+    if place == partial or place.startswith(partial.rstrip(os.sep) + os.sep):
+        os.chmod(path, stat.S_IMODE(os.lstat(path).st_mode) | bits)
 
 
-def _clear_read_only_and_retry(function, path, _):
-    """rmtree's error handler: makes the entry and the folder it is in writable, keeping their other bits, and tries
-    again. A folder keeps its read and search bits, so what is under it can still be listed and removed."""
+def _clear_read_only_and_retry(partial, function, path, _):
+    """rmtree's error handler for the temporary folder (resolved, partial): makes the entry and the folder it is in
+    writable, keeping their other bits, where each is the temporary folder or under it, and tries again. A folder keeps
+    its read and search bits, so what is under it can still be listed and removed."""
     folder_bits = stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR
     parent = os.path.dirname(path)
     if parent and os.path.isdir(parent):
-        _add_mode(parent, folder_bits)
+        _add_mode_within(partial, parent, folder_bits)
     if os.path.lexists(path):
-        _add_mode(path, folder_bits if os.path.isdir(path) and not os.path.islink(path) else stat.S_IWRITE)
+        bits = folder_bits if os.path.isdir(path) and not os.path.islink(path) else stat.S_IWRITE
+        _add_mode_within(partial, path, bits)
     function(path)
 
 
 def remove_partial(partial):
-    """Removes the temporary folder this run made, clearing read-only marks; nothing else."""
+    """Removes the temporary folder this run made, clearing read-only marks in it; nothing else, and changes the mode
+    of nothing outside it."""
     if os.path.lexists(partial):
-        handler = {"onexc" if sys.version_info >= (3, 12) else "onerror": _clear_read_only_and_retry}
+        retry = functools.partial(_clear_read_only_and_retry, resolved(partial))
+        handler = {"onexc" if sys.version_info >= (3, 12) else "onerror": retry}
         shutil.rmtree(partial, **handler)
 
 
