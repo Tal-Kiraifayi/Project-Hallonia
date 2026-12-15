@@ -25,7 +25,8 @@ That starts the server, which runs the checks, and then judges the run. It ends 
 |---|---|---|
 | `headlessChecks` | `checks` | The run `checks` (task `runChecks`), in `run/`, then the verdict |
 | `startFromBuiltJar` | `checks` | The run `serverWithBuiltJar`, in `run-from-jar/`, then the verdict |
-| `runServer` | `demo` | The play start, in `run/`: no check, no arena, no difficulty change, no forced chunk, and it does not stop on its own: type `stop` in its console. It registers only the rule that keeps a companion's body out of a level unless the mod made it (see [The mod's adapters](#the-mods-adapters)); nothing makes a companion yet, so a player who joins gets none. It logs `SPIKE|demo|started: registered only the companion body's entry rule; nothing makes a companion yet` |
+| `runServer` | `demo` | The play start, in `run/`: no check, no arena, no difficulty change, no forced chunk, and it does not stop on its own: type `stop` in its console. It registers only the rule that keeps a companion's body out of a level unless the mod made it (see [The mod's adapters](#the-mods-adapters)); nothing makes a companion yet, so a player who joins gets none. It logs `SPIKE\|demo\|started: registered only the companion body's entry rule; nothing makes a companion yet` |
+| `runServerModOff -PmodOffWorld=<name>` | none | The run `serverModOff`: the same start in `run/` with the mode property absent, in the world named (a plain name of letters, digits, `.`, `_` or `-`; the build refuses any other). The mod does nothing and logs `SPIKE\|not started`; type `stop` in its console. [The conversion's proof](#the-conversions-proof) starts its NeoForge server by this run alone |
 
 The server binds to `127.0.0.1:25599`, runs every check at once in its own roofed arena, writes `run/spike-results.tsv`, logs `SPIKE|...` lines and stops itself. One run takes about 30 seconds.
 
@@ -33,8 +34,95 @@ The server binds to `127.0.0.1:25599`, runs every check at once in its own roofe
 - **Copied:** the EULA file as it is (the script accepts nothing on anyone's behalf), `config` and `defaultconfigs`, and the settings file, written filtered: the generated management secret left out, the given port and the level `world`. The copy binds to that port instead of 25599.
 - **Not copied:** the world, `mods` (the spike's mod is loaded from the build), logs, results and the lists of players.
 - **Refused, naming the key and never its value:** a source with a remote console, query or management server switched on (`true` in any case), or with a remote-console password, keystore or keystore password set, or with no EULA or settings file. Keys are read as the game reads them, with `=`, `:` or a space between key and value. A refused or failed copy leaves nothing behind; the copy is moved into place only when it is complete.
+- **Marked** as a check server with an empty `.hallonia-check-server`, as Paper's script marks its copies ([check_server.py](../body-paper/check_server.py)), so the conversion's proof may write in it. The start from the built jar's own folder, made by the same script, is marked too. A step towards known issue TD-25, which it does not close.
 - **Still needed in each checkout:** step 3, the assets file.
 - **Tested** with Paper's script by [test_copy_scripts.py](../body-paper/test_copy_scripts.py), which CI runs.
+
+## Converting a copy of a world Paper opened
+
+A world a Paper 26.3 server has opened does not start on this server as it is (known issue LIM-10): Paper keeps the overworld's world-level saved data in that dimension's own data folder, and the game reads it from the world's. [paper_world_to_vanilla.py](paper_world_to_vanilla.py) makes, in a new folder, a copy that does start here. Tested on Minecraft 26.3 only; it refuses a world of any other version.
+
+**The check that starts this server on a converted copy and reads the values back is `prove_paper_world_conversion`** ([the conversion's proof](#the-conversions-proof)). Each "Tested" below about what this server reads from a converted copy names it; "Tested by hand" marks what rests on runs made by hand on 26.3 before it.
+
+### Use
+
+Stop the Paper server first, as Paper's guide says. Then, with Python 3 and nothing else installed:
+
+    python paper_world_to_vanilla.py <source world folder> <target world folder>
+
+The source is only read; the target must not exist. The tool copies the whole source into a temporary folder beside the target (`.paper-world-to-vanilla.partial`), moves six files in that copy from `dimensions/minecraft/overworld/data/minecraft/` to `data/minecraft/`, writes a marker at its root and moves it into place only when every step has gone through. A failure at any step removes the temporary folder and leaves no target. Just before that final move it checks again that the target does not exist. Limit: on POSIX, an empty folder another process makes there between that look and the move is replaced (TD-32). To start the result here, put it in the server's folder under the world name the server starts with.
+
+**Cost:** the source is hashed twice (SHA-256 of every file, before and after) and copied once, so the run reads the world three times and writes it once: minutes for a large world (Estimate; not timed).
+
+**It never writes its source, and shows that each time.** Before the copy it lists the source (every folder, empty ones included, and every file: relative path, size and SHA-256) and lists it again after the moves, before the final move into place. If the two differ, it removes what it made and says how many entries differ, never their names. If they are equal, it prints "source unchanged" with the count. That covers names, sizes and contents, not times or attributes.
+
+**It cannot know where its source came from.** That the source is a copy made for it, and not a world a server uses, is the operator's part. What the tool holds to: it never writes its source, it works on 26.3 only, and it refuses a source a server holds open.
+
+The marker, `.hallonia-converted`, says which tool made the copy, its version and the date; no path and no world name. Do not open a converted copy with a Paper server again; the tool refuses a source with the marker.
+
+### The six files moved
+
+| File | From | If one is already at the world level |
+|---|---|---|
+| `game_rules.dat` | Paper's guide | Refused |
+| `scheduled_events.dat` | Paper's guide | Refused |
+| `wandering_trader.dat` | Paper's guide | Refused |
+| `weather.dat` | Paper's guide | Refused |
+| `world_gen_settings.dat` | Paper's guide | Refused |
+| `world_clocks.dat` | This project's addition | Replaced, and the report says "replaced the world-level file" with its size |
+
+The first five, in its order, are Paper's administration guide's ("Migrating from Paper", "To Vanilla" and "To Fabric/Forge"), which moves them in place where this tool copies. **The guide does not list `world_clocks.dat`.** Paper keeps the overworld's clock (the day time and its pause) there and writes a world-level file of its own beside it, all zero and not paused. Tested on 26.3: with it, the clock and its pause carry over (Tested, `prove_paper_world_conversion`); without it the overworld's clock starts from 0 and runs, not paused (Tested by hand; a proof run with it left off read 10, then 112 tick(s) five seconds later). A listed file the source does not have is reported as "not in the source" and is no error: Paper wrote no `wandering_trader.dat` in either of those worlds. No judged value shows that scheduled events or the wandering trader carry; they are on the list by the guide's word (Read).
+
+### Refusals
+
+Each is one line, and comes before anything is written: the source is not a folder; the target is the source, inside it, or holds it (paths resolved, case folded on Windows); the target exists (a link counts, even one that points nowhere); the source carries the marker; the source has no `level.dat`; a symbolic link or junction anywhere in the source; a server holds the source's `session.lock`; `session.lock` exists and cannot be opened for reading (a permissions problem, worded as such); `level.dat` cannot be read, or its data version is not 5023 (26.3's); no `world_gen_settings.dat` in the overworld's data folder (not Paper's layout); a listed file other than `world_clocks.dat` already at the world level; a temporary folder left by an earlier run beside the target (delete it, after checking that nothing uses it); on Windows, a path in the target that would pass the 259-character limit. `level.dat` is read, never edited.
+
+**The held lock.** The game holds `session.lock` while the world is open. The tool asks for a lock that conflicts with that one on a read-only handle and lets it go at once. Limits: on Linux the lock is advisory, so a process that does not lock is not seen; a lock file left in a copy made while a server ran is harmless, as only a live lock is seen; network file systems may not honour locks (Not verified). Only a refused lock counts as held; an error while letting go of the probe's own lock does not. Tested on Windows with a byte-range lock held by another process. Against a lock held by a Java program the way the game takes it, the probe was reported once to refuse on Windows; that run was not kept. Tested on Linux with a POSIX record lock held by another process; the checks workflow runs the test file on Linux. That the game's own lock on Linux is of that kind rests on the JDK's mapping (Read).
+
+### What is not carried, and what stays
+
+Printed after each conversion, each entry with its label, and for each file it names, whether the source had it:
+
+| List | Entry | Label |
+|---|---|---|
+| Not carried | The difficulty: this server's own setting, which a dedicated server sets from its settings at every load; to match, set it in this server's settings by hand | Read; Tested by hand |
+| Not carried | The nether's and the end's own game rules, weather and clocks: left in place and unchanged, not read from there | Tested by hand; Read |
+| Not carried | Everything under each dimension's `data/paper/` (plugin data on the world, Paper's own spawn, game time and difficulty): left untouched | Tested by hand |
+| Not carried | The "paper" data pack's entry: dropped on the first start, with one warning ("Missing data pack paper") | Tested, `prove_paper_world_conversion` |
+| Not carried | Paper-only tags in chunks, entities and player files | Read |
+| Not carried | Maps made on Paper | Not examined |
+| Stays where it is and is read from there | Each dimension's border (the overworld's came over unmoved) | Tested for the overworld, `prove_paper_world_conversion`; the others Tested by hand |
+| Stays where it is and is read from there | Raids, chunk tickets and the dragon fight (the files are still there after a start) | Read |
+| Added by this server on the first start | `data/neoforge/session_attachments.dat`, each dimension's `data/neoforge/data_attachments.dat`, `syncedconfig/readme.txt`, and a default `data/minecraft/game_rules.dat` when there is none | Tested by hand |
+| Changed by this server on the first start | `level.dat` (and `level.dat_old`), `data/minecraft/weather.dat` and `world_gen_settings.dat`, each dimension's `chunk_tickets.dat` and `world_border.dat`; nothing removed | Tested by hand |
+
+The spawn and the game time stay in `level.dat`, which the tool copies as it is. **Tests:** [test_paper_world_to_vanilla.py](test_paper_world_to_vanilla.py), over small made-up folder trees. The checks workflow runs the test file on Linux; its Windows-only cases run only on a Windows machine.
+
+**Platform note.** The tool's `@platform.paper` and `@platform.neoforge` pair, topic `world-data-layout`, is beside the moved list. The collector, [platform_notes.py](../platform_notes.py), scans only the Java sources, so the pair is not in its count; a test reads the pair with the collector's own parser.
+
+### The conversion's proof
+
+[prove_paper_world_conversion.py](prove_paper_world_conversion.py) makes one recorded run of the claim: a world set up on a Paper server, converted by the tool, has the same game rules, weather, day time, border and seed on this server.
+
+    python prove_paper_world_conversion.py <java> <the Paper check server's jar> <folder for this run's output>
+
+It needs a Paper check server made by `../body-paper/copy-server.sh` and this spike's `run/` made by `copy-run.sh`; it refuses either folder unless it is marked as a check server, and an output folder that exists. In a world of its own name, made by the Paper server with the plugin's mode property absent, it types into the console: `gamerule keep_inventory true`, `gamerule players_sleeping_percentage 37`, `weather thunder 1000000`, `time pause`, `time set 13000`, `worldborder set 4321`, `setworldspawn 100 70 -200`, `seed`, `save-all flush`, then `stop`. It converts that world with the tool into `run/`, starts this server on it by `runServerModOff` and reads back. It runs `gradlew` under bash: on Windows Git for Windows' bash, found beside `git` on PATH; Windows' own `bash.exe`, the launcher for WSL, is refused. Elsewhere, bash on PATH.
+
+| Judged on this server | Expected answer |
+|---|---|
+| The two game rules | "Game rule keep_inventory is currently set to true", "Game rule players_sleeping_percentage is currently set to 37" |
+| Thunder | The weather predicate with `thundering:true` "Test passed", with `false` "Test failed" |
+| The day time | "Clock minecraft:overworld is at 13000 tick(s)" twice, five seconds apart, and `time pause` "Clock minecraft:overworld is already paused" |
+| The border | "The world border is currently 4321 block(s) wide" |
+| The seed | "Seed: [<n>]", the same number Paper gave (shown red by unit test only: with the generation settings left off, the server did not start) |
+| The tool | "source unchanged" |
+| Both logs | No line at WARN, ERROR or FATAL but those on the harness's allowed lists, each with its reason, taken from the starts made by hand on 26.3 before the proof; "Missing data pack paper" exactly once here |
+| Both worlds' locks | Free after the stops (unit-tested only: never red in a real run) |
+| Both exit statuses | 0: Paper's, the server's own; NeoForge's, the Gradle wrapper's that runs it. Read from the process the proof started once its stop command has ended it; a row of its own beside "ended by its stop command" |
+
+Both servers must say `SPIKE|not started` before anything is read; a command line that would start either in checks mode is refused. Answers are read from each server's own output with colour codes stripped, never from a log file. The difficulty is asked and noted, never set here: it is this server's own setting. The spawn is stamped and read back with the location predicate at x 100 ("Test passed") and x 101 ("Test failed"), and recorded, not judged: nothing the tool does carries it (`level.dat` is copied as it is), so no fault of the tool could turn it red. Scheduled events and the wandering trader are on the tool's list by Paper's guide's word, and no value here proves them (Read).
+
+The run prints one line per value and "proof: PASS" or "proof: FAIL". It removes its two worlds after a pass, and after a failure leaves them for reading and prints their name. If the clean-up after a pass fails or is interrupted, it looks in each folder and names where the world is still found, possibly partly removed; an interrupted clean-up writes "proof: FAIL" and its result first, then the interrupt goes on. The harness itself writes only its output folder and its own world in each folder; the servers it starts write their own files there (logs, caches, their lists), as any start does, and the `world` folder a first Paper start makes in a fresh check server is not the harness's (Not examined). It ends only the processes it started, with their children, and before it reports, it asks whether either world's lock is still held. Gradle's own daemon, which `gradlew` starts or reuses, is left running, as Gradle intends (Read). **Tests:** [test_prove_paper_world_conversion.py](test_prove_paper_world_conversion.py), against stand-in servers on a made-up world, which the checks workflow runs.
 
 ## Moving to 26.3
 

@@ -74,6 +74,24 @@ class CopyCase(unittest.TestCase):
 
 
 class BothScriptsTest(CopyCase):
+    def test_the_copy_is_marked_as_a_check_server_with_an_empty_file(self):
+        for script in BOTH:
+            with self.subTest(script=script[0]):
+                self.settings("server-port=1\n")
+                result, work = self.run_script(script, "25623")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                marker = work / script[2] / MARKER
+                self.assertTrue(marker.is_file(), "the copy is not marked")
+                self.assertEqual(marker.stat().st_size, 0)
+
+    def test_a_copy_that_is_refused_leaves_no_marker_anywhere(self):
+        for script in BOTH:
+            with self.subTest(script=script[0]):
+                self.settings("server-port=1\nenable-rcon=\\\ntrue\n")
+                result, work = self.run_script(script, "25624")
+                self.assertNotEqual(result.returncode, 0)
+                self.assert_nothing_left(script, work)
+
     def test_a_continued_line_is_refused_by_number_and_nothing_is_made(self):
         for script in BOTH:
             for text in ("enable-rcon=\\\ntrue\n", f"management-server-secret=\\\n{MADE_UP}\n"):
@@ -195,7 +213,7 @@ class NeoForgeOnlyTest(CopyCase):
         result, work = self.run_script(NEOFORGE, "25611")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(sorted(p.name for p in (work / "run").iterdir()),
-                         sorted(["config", "defaultconfigs", "eula.txt", PROPERTIES]))
+                         sorted([MARKER, "config", "defaultconfigs", "eula.txt", PROPERTIES]))
 
     def test_a_source_without_a_eula_file_is_refused(self):
         self.settings("server-port=1\n")
@@ -248,7 +266,8 @@ class NeoForgeOnlyTest(CopyCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         result, _ = self.run_script(NEOFORGE, "25617", source=work / "run", work=work, target="run-from-jar")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(sorted(p.name for p in (work / "run-from-jar").iterdir()), sorted(["eula.txt", PROPERTIES]))
+        self.assertEqual(sorted(p.name for p in (work / "run-from-jar").iterdir()),
+                         sorted([MARKER, "eula.txt", PROPERTIES]))
         copied = (work / "run-from-jar" / PROPERTIES).read_text(encoding="utf-8").splitlines()
         self.assertIn("server-port=25617", copied)
         self.assertIn("level-type=minecraft\\:flat", copied)
@@ -278,14 +297,6 @@ class PaperOnlyTest(CopyCase):
         self.assertEqual(sorted(p.name for p in (work / "server").iterdir()),
                          sorted([MARKER, "eula.txt", "libraries", "paper-global.yml", "plugins", PROPERTIES]))
 
-    def test_the_copy_is_marked_as_a_check_server_with_an_empty_file(self):
-        self.settings("server-port=1\n")
-        result, work = self.run_script(PAPER, "25623")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        marker = work / "server" / MARKER
-        self.assertTrue(marker.is_file(), "the copy is not marked")
-        self.assertEqual(marker.stat().st_size, 0)
-
     def test_a_test_servers_played_world_is_not_copied(self):
         self.settings("server-port=1\n")
         (self.source / "town").mkdir()
@@ -293,12 +304,6 @@ class PaperOnlyTest(CopyCase):
         result, work = self.run_script(PAPER, "25626")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse((work / "server" / "town").exists(), "the played world was copied into a check server")
-
-    def test_a_copy_that_is_refused_leaves_no_marker_anywhere(self):
-        self.settings("server-port=1\nenable-rcon=\\\ntrue\n")
-        result, work = self.run_script(PAPER, "25624")
-        self.assertNotEqual(result.returncode, 0)
-        self.assert_nothing_left(PAPER, work)
 
     def test_a_switched_on_service_is_copied_with_a_warning_by_key_never_by_value(self):
         self.settings(f"server-port=1\nenable-rcon=TRUE\nrcon.password={MADE_UP}\n")
