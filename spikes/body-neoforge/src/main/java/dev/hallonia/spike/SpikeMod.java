@@ -1,6 +1,7 @@
 package dev.hallonia.spike;
 
 import com.mojang.logging.LogUtils;
+import dev.hallonia.spike.core.CompanionSession;
 import java.time.InstantSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
@@ -18,8 +19,8 @@ import org.slf4j.Logger;
 /**
  * Throwaway spike: proves or disproves the companion body claims on a headless dedicated server. Started with
  * {@code -Dhallonia.spike.mode=checks} it runs the headless checks and stops the server. Started with
- * {@code -Dhallonia.spike.mode=demo} it is the play start: one companion for each player who joins ({@link DemoMode},
- * driven by {@link DemoEvents}), and the rule that keeps a companion's body out of a level unless the mod made it
+ * {@code -Dhallonia.spike.mode=demo} it is the play start: one companion for each player who joins
+ * ({@link CompanionSession}, driven by {@link DemoEvents}), and the rule that keeps a companion's body out of a level unless the mod made it
  * ({@link BodyEntry}). Both modes register that rule. With anything else, or nothing, it does nothing and logs one
  * line saying so: the checks build their arenas in the overworld and stop the server, which must never happen to a
  * world by a slip of the keyboard. The same switch, the same values and the same reason as the Paper spike's
@@ -88,7 +89,7 @@ public final class SpikeMod {
      */
     private static void startDemo() {
         registerBodyEntry();
-        DemoEvents events = new DemoEvents(new DemoMode<>(name -> RunningServer.makerFor(name, HELD_BODIES),
+        DemoEvents events = new DemoEvents(new CompanionSession<>(name -> RunningServer.makerFor(name, HELD_BODIES),
                 RunningServer.ground(), InstantSource.system(), LOGGER::info));
         NeoForge.EVENT_BUS.addListener(events::onLogin);
         NeoForge.EVENT_BUS.addListener(events::onLogout);

@@ -1,15 +1,5 @@
-package dev.hallonia.spike;
+package dev.hallonia.spike.core;
 
-import dev.hallonia.spike.core.BodyLife;
-import dev.hallonia.spike.core.BodyMaker;
-import dev.hallonia.spike.core.BodyPose;
-import dev.hallonia.spike.core.BodyState;
-import dev.hallonia.spike.core.CompanionSettings;
-import dev.hallonia.spike.core.Ground;
-import dev.hallonia.spike.core.JoinLines;
-import dev.hallonia.spike.core.JoinRule;
-import dev.hallonia.spike.core.Owner;
-import dev.hallonia.spike.core.TickGuard;
 import java.time.InstantSource;
 import java.util.HashMap;
 import java.util.List;
@@ -21,8 +11,9 @@ import java.util.function.Function;
 
 /**
  * The companions of the players on the server, one for each owner, by the owner's id, in memory: a restart forgets them,
- * as on Paper. One session serves the play start; each check makes its own. It takes no game class: the body maker for
- * a name, the ground, the clock and where its log lines go are given, so a check can give its own.
+ * as on Paper. One session serves the mod's play start; each of the mod's checks makes its own. It takes no game class:
+ * the body maker for a name, the ground, the clock and where its log lines go are given, so a check or a test can give
+ * its own.
  *
  * <p>No place is kept yet: every join aims the companion as the core's join rule aims it with nothing kept, beside
  * the owner, or failing that at the nearest standing place within 16 blocks of them, and a rejoin finds them there.
@@ -34,24 +25,15 @@ import java.util.function.Function;
  * carry on. An {@link Error} still passes. A take-out that throws can leave a body in the world that no session refers
  * to, until its area unloads or the server stops.
  *
+ * <p>Used by the NeoForge mod's play start only; the Paper plugin has a session of its own. The platform notes for what
+ * this session does and does not do sit beside the mod's handlers that drive it ({@code DemoEvents}).
+ *
  * @param <B> the body, as the core's rules see it
- * @platform.neoforge second-join: A second join for an owner who already has a companion takes the old one out first,
- *     its body out of the world and its id dropped, then makes the new one. Tested headless
- *     (session_second_join_leaves_one_body).
- * @platform.neoforge session-trouble: The tick runs each companion through the core's TickGuard over a copy of the
- *     owners' ids, and the join and the leave each run inside a containment of the session's own; on a throw the
- *     trouble is logged as SPIKE|demo|Ranger|..., the companion is taken out (out of the session, then its body out of
- *     the world inside its own try), and the owner is told nothing. Tested headless (session_throwing_owner_on_join,
- *     session_throwing_owner_on_tick, session_trouble_taking_a_companion_out).
- * @platform.neoforge join-operator-rights: Not built: no operator right is given on a join, whoever the server listens
- *     to.
- * @platform.neoforge join-settings: Not built: no settings file is read; the kept-place minutes are the core's default,
- *     30 (CompanionSettings.DEFAULTS), and no place is kept yet.
  */
-final class DemoMode<B extends BodyLife & BodyState & BodyPose> {
+public final class CompanionSession<B extends BodyLife & BodyState & BodyPose> {
     /** The one name every companion of the session carries. */
     private static final String NAME = "Ranger";
-    private final Map<UUID, DemoCompanion<B>> companions = new HashMap<>();
+    private final Map<UUID, SessionCompanion<B>> companions = new HashMap<>();
     private final TickGuard<UUID> guard = new TickGuard<>(this::troubleInItsTick);
     private final Function<String, ? extends BodyMaker<B>> makerFor;
     private final Ground ground;
@@ -64,8 +46,8 @@ final class DemoMode<B extends BodyLife & BodyState & BodyPose> {
      * @param clock the join rule's clock
      * @param log where each line goes, whole: "SPIKE|demo|Ranger|" and the event
      */
-    DemoMode(Function<String, ? extends BodyMaker<B>> makerFor, Ground ground, InstantSource clock,
-             Consumer<String> log) {
+    public CompanionSession(Function<String, ? extends BodyMaker<B>> makerFor, Ground ground, InstantSource clock,
+                            Consumer<String> log) {
         this.makerFor = makerFor;
         this.ground = ground;
         this.joinRule = new JoinRule(CompanionSettings.DEFAULTS, clock);
@@ -77,7 +59,7 @@ final class DemoMode<B extends BodyLife & BodyState & BodyPose> {
      * then the owner is told the welcome line. In that order, as on Paper, so that a throw during the arrival leaves
      * the companion where the containment takes it out.
      */
-    void joined(UUID id, Owner owner) {
+    public void joined(UUID id, Owner owner) {
         contain(id, "joining", () -> join(id, owner));
     }
 
@@ -85,7 +67,7 @@ final class DemoMode<B extends BodyLife & BodyState & BodyPose> {
         takeOut(id);
         JoinRule.Aim aim = joinRule.aimOnJoining(Optional.empty(), owner.position());
         say(JoinLines.joining(aim));
-        DemoCompanion<B> companion = new DemoCompanion<>(NAME, owner, ground, makerFor.apply(NAME), this::say);
+        SessionCompanion<B> companion = new SessionCompanion<>(NAME, owner, ground, makerFor.apply(NAME), this::say);
         companions.put(id, companion);
         companion.arrive(aim.tries());
         owner.tell(JoinLines.welcome(NAME));
@@ -96,14 +78,14 @@ final class DemoMode<B extends BodyLife & BodyState & BodyPose> {
      * uses, so a body that throws as it is taken out is logged as that and nothing more is tried. Nothing for an owner
      * with none.
      */
-    void left(UUID id) {
+    public void left(UUID id) {
         contain(id, "leaving", () -> takeOut(id));
     }
 
     /** One server tick for each companion, over a copy of the owners' ids: one taken out meanwhile is not ticked. */
-    void tick() {
+    public void tick() {
         for (UUID id : List.copyOf(companions.keySet())) {
-            DemoCompanion<B> companion = companions.get(id);
+            SessionCompanion<B> companion = companions.get(id);
             if (companion != null) {
                 guard.tick(id, companion::tick);
             }
@@ -114,22 +96,22 @@ final class DemoMode<B extends BodyLife & BodyState & BodyPose> {
      * The server stops: every companion is taken out, each on its own, so that one that throws does not end the sweep.
      * Nothing is written anywhere. A leave that comes after it finds no companion and does nothing.
      */
-    void stopping() {
+    public void stopping() {
         for (UUID id : List.copyOf(companions.keySet())) {
             takeOut(id);
         }
     }
 
     /** The owner's companion's body, if they have a companion and it has a body. */
-    Optional<B> bodyOf(UUID id) {
-        return Optional.ofNullable(companions.get(id)).flatMap(DemoCompanion::body);
+    public Optional<B> bodyOf(UUID id) {
+        return Optional.ofNullable(companions.get(id)).flatMap(SessionCompanion::body);
     }
 
-    boolean hasCompanion(UUID id) {
+    public boolean hasCompanion(UUID id) {
         return companions.containsKey(id);
     }
 
-    int companions() {
+    public int companions() {
         return companions.size();
     }
 
@@ -153,7 +135,7 @@ final class DemoMode<B extends BodyLife & BodyState & BodyPose> {
      * the world, and a throw there is logged and nothing more is tried.
      */
     private void takeOut(UUID id) {
-        DemoCompanion<B> companion = companions.remove(id);
+        SessionCompanion<B> companion = companions.remove(id);
         guard.forget(id);
         if (companion == null) {
             return;

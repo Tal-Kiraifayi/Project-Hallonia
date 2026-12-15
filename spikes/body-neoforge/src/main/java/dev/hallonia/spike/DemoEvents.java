@@ -1,5 +1,6 @@
 package dev.hallonia.spike;
 
+import dev.hallonia.spike.core.CompanionSession;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
@@ -16,8 +17,25 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  *     leave then finds no companion; a crash posts none, and bodies are then saved with their chunks and refused at
  *     the next start, body-entry). Read (26.3 source and NeoForge's), not tested headless: no player is online in a
  *     checks run; the played case comes with the played cases of the join.
+ * @platform.neoforge second-join: A second join for an owner who already has a companion takes the old one out first,
+ *     in the core's session, which the mod's play start uses: its body out of the world and its id dropped, then the
+ *     new one made. Tested headless (session_second_join_leaves_one_body).
+ * @platform.neoforge session-trouble: The core's session, which the mod's play start uses, runs each companion's tick
+ *     through the core's TickGuard over a copy of the owners' ids, and the join and the leave each inside a
+ *     containment of the session's own; on a throw the trouble is logged as SPIKE|demo|Ranger|..., the companion is
+ *     taken out (out of the session, then its body out of the world inside its own try), and the owner is told
+ *     nothing. Tested headless (session_throwing_owner_on_join, session_throwing_owner_on_tick,
+ *     session_trouble_taking_a_companion_out).
+ * @platform.neoforge join-operator-rights: Not built: no operator right is given on a join, whoever the server listens
+ *     to.
+ * @platform.neoforge join-settings: Not built: no settings file is read; the kept-place minutes are the core's default,
+ *     30 (CompanionSettings.DEFAULTS), and no place is kept yet.
+ * @platform.neoforge death-return: Not built: the core's session, which the mod's play start uses, gives each
+ *     companion a death return that is never under way (NoDeathReturn), so a dead companion stays gone until their
+ *     owner joins again. The dead body stays referenced and its id held until the owner leaves or joins again, a throw
+ *     takes the companion out, or the server stops.
  */
-record DemoEvents(DemoMode<MannequinBody> session) {
+record DemoEvents(CompanionSession<MannequinBody> session) {
     void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
         ServerPlayer player = (ServerPlayer) event.getEntity();
         session.joined(player.getUUID(), new PlayerOwner(player.level().getServer(), player.getUUID()));

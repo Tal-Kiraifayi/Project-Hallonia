@@ -2,6 +2,7 @@ package dev.hallonia.spike;
 
 import static dev.hallonia.spike.CheckAnswers.fmt;
 
+import dev.hallonia.spike.core.CompanionSession;
 import dev.hallonia.spike.core.Facing;
 import dev.hallonia.spike.core.Owner;
 import dev.hallonia.spike.core.Position;
@@ -15,11 +16,11 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * What the session checks share. Each check makes its own session ({@link DemoMode}) on the mod's own maker and ground,
- * and drives it with check-only owners ({@link CheckOwner}); the session's log lines and every owner's chat lines go
- * into one list of the check's own, so their order is judged from it. The maker is wrapped by the check only to keep
- * each body made, which it takes out on every way out, a timeout and a throw included; a throw is then passed on to
- * the runner, which records that the check threw. Every expected value is written in the check.
+ * What the session checks share. Each check makes its own session ({@link CompanionSession}) on the mod's own maker
+ * and ground, and drives it with check-only owners ({@link CheckOwner}); the session's log lines and every owner's chat
+ * lines go into one list of the check's own, so their order is judged from it. The maker is wrapped by the check only
+ * to keep each body made, which it takes out on every way out, a timeout and a throw included; a throw is then passed
+ * on to the runner, which records that the check threw. Every expected value is written in the check.
  *
  * <p>All checks of a run share one server and one {@link HeldBodies}: a check judges only its own bodies, by their
  * ids, and its own arena.
@@ -45,8 +46,8 @@ abstract class SessionCheck implements Check {
     }
 
     /** A session of the check's own on the mod's maker and ground, each body made kept for the check. */
-    DemoMode<MannequinBody> session(MinecraftServer server) {
-        return new DemoMode<>(name -> standing -> {
+    CompanionSession<MannequinBody> session(MinecraftServer server) {
+        return new CompanionSession<>(name -> standing -> {
             MannequinBody body = new MannequinMaker(server, name, Skins.DEFAULT_BUILT_IN, held).make(standing);
             made.add(body);
             return body;
