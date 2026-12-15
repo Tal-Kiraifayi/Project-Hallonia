@@ -37,10 +37,15 @@ val jarRunFolder = layout.projectDirectory.dir(jarRunFolderName)
 // The mod's one switch, read once as it loads (SpikeMod).
 val modeProperty = "hallonia.spike.mode"
 // The world the run serverModOff opens, as the game's own --world, given with -PmodOffWorld=<name>: a plain name only,
-// the rule copy-run.sh has for a folder name, so the name stays one folder inside the run folder. Asked only when given.
+// the rule copy-run.sh has for a folder name, so the name stays one folder inside the run folder. Windows also refuses a
+// folder name ending in '.' and the device names (con, nul, prn, aux, com1-9, lpt1-9, with or without an ending), in
+// any case, so those are refused here on every system. Asked only when given.
+val windowsDeviceName = Regex("(?i)(con|nul|prn|aux|com[1-9]|lpt[1-9])(\\..*)?")
 val modOffWorld: List<String> = providers.gradleProperty("modOffWorld").orNull?.let { name ->
-    if (!Regex("[A-Za-z0-9._-]+").matches(name) || name == "." || name == ".." || name.startsWith("-")) {
-        throw GradleException("modOffWorld must be a plain name of letters, digits, '.', '_' or '-'")
+    if (!Regex("[A-Za-z0-9._-]+").matches(name) || name.startsWith("-") || name.endsWith(".") ||
+        windowsDeviceName.matches(name)) {
+        throw GradleException("modOffWorld must be a plain name of letters, digits, '.', '_' or '-', not ending in '.'" +
+            " and not a Windows device name")
     }
     listOf("--world", name)
 } ?: emptyList()

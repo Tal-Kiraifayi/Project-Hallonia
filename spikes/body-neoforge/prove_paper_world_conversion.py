@@ -10,12 +10,17 @@ answer are the literals below, the texts the game printed on 26.3 in the runs ma
 Answers are read from each server's own output, with colour codes stripped first (plain); the log files are not read.
 Any line at WARN, ERROR or FATAL fails the run unless it begins with a text on that server's allowed list.
 
-It writes only in check servers' folders (check_server.py): the Paper server's folder, beside the jar it is given, and
-this spike's run folder, which copy-run.sh makes and marks. Neither server is started in checks mode: a command line
-that holds mode=checks is refused. It makes one world name per run and refuses to start if that name is taken in
-either folder. After a passing run it removes those two worlds; after a failing one it leaves them for reading and
-prints their names. It touches nothing else in either folder, and reads and writes no settings file. It ends only the
-processes it started, and before it reports, it asks whether either world's lock is still held.
+The harness itself writes only its output folder and, in check servers' folders (check_server.py), its own world: the
+Paper server's folder, beside the jar it is given, and this spike's run folder, which copy-run.sh makes and marks. The
+servers it starts write their own files in their folders (logs, caches, their lists), as any start does. Neither server
+is started in checks mode: a command line that holds mode=checks is refused. It makes one world name per run and
+refuses to start if that name is taken in either folder. After a passing run it removes those two worlds; after a
+failing or interrupted one it leaves them for reading and prints their name. It reads and writes no settings file. It
+ends only the processes it started, with their children, and before it reports, it asks whether either world's lock is
+still held. Gradle's own daemon, which gradlew starts or reuses, is left running, as Gradle intends (Read).
+
+NeoForge is started by gradlew under bash. On Windows that is Git for Windows' bash, found beside git on PATH;
+Windows' own bash.exe (the launcher for WSL, in System32 or WindowsApps) is refused. Elsewhere, bash on PATH.
 
 It prints one line per value, and the verdict: "proof: PASS" (exit 0) or "proof: FAIL" (exit 1).
 """
@@ -26,6 +31,7 @@ import subprocess
 import sys
 import time
 import uuid
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -36,7 +42,8 @@ import paper_world_to_vanilla as tool  # noqa: E402
 from demo_start_check import DemoServer, Limits  # noqa: E402
 
 USAGE = ("usage: python prove_paper_world_conversion.py <java> <the Paper check server's jar>"
-         " <folder for this run's output, which must not exist>")
+         " <folder for this run's output, which must not exist>\n"
+         "NeoForge is started by gradlew under bash: on Windows, Git for Windows' bash, found beside git on PATH.")
 RUN_FOLDER = HERE / "run"
 LIMITS = Limits(start=600, stop=120)  # Gradle's first start of the day is the slow one.
 REPLY_LIMIT = 15
@@ -130,7 +137,8 @@ def plain(line):
 
 
 def flagged(lines, allowed):
-    """The lines at WARN, ERROR or FATAL whose text does not begin with an allowed one."""
+    """The lines at WARN, ERROR or FATAL whose text does not begin with an allowed one. A line with no level prefix is
+    not judged: the JVM's "WARNING:" lines, the lines of an exception's trace, Gradle's "FAILURE:" and the like."""
     found = []
     for line in map(plain, lines):
         level = AT_LEVEL.match(line)
@@ -148,19 +156,51 @@ def paper_command(java, jar, world):
     return [java, "-Xmx2G", "-jar", jar.name, "--nogui", "--world", world]
 
 
+# Windows' own bash.exe starts WSL, where this checkout's gradlew and Java are not the ones meant.
+WSL_LAUNCHER_FOLDERS = ("system32", "syswow64", "windowsapps")
+
+
+def find_bash(which=shutil.which, windows=os.name == "nt"):
+    """The bash gradlew runs under: on Windows Git for Windows' bash, beside git on PATH; else bash on PATH."""
+    found = which("bash")
+    if windows:
+        git = which("git")
+        beside_git = [folder / sub / "bash.exe" for folder in (Path(git).resolve().parents[:3] if git else ())
+                      for sub in ("bin", "usr/bin")]
+        found = next((str(each) for each in beside_git if each.is_file()), found)
+        if found and Path(found).parent.name.lower() in WSL_LAUNCHER_FOLDERS:
+            raise Refused("refused: the bash found is Windows' own launcher for WSL; install Git for Windows, whose"
+                          " bash runs gradlew, and put git on PATH")
+    if not found:
+        raise Refused("refused: no bash found to run gradlew (on Windows: Git for Windows, with git on PATH)")
+    return found
+
+
 def neoforge_command(world):
-    return [shutil.which("bash") or "bash", "gradlew", "runServerModOff", "-x", "downloadAssets",
-            f"-PmodOffWorld={world}"]
+    return [find_bash(), "gradlew", "runServerModOff", "-x", "downloadAssets", f"-PmodOffWorld={world}"]
+
+
+def descendants(pid):
+    """POSIX: the processes started by pid, and theirs, as pgrep sees them now."""
+    found = []
+    for child in subprocess.run(["pgrep", "-P", str(pid)], capture_output=True, text=True).stdout.split():
+        found += [int(child)] + descendants(int(child))
+    return found
 
 
 class OwnServer(DemoServer):
-    """The start check's server, ended with its children: the NeoForge server is Gradle's child."""
+    """The start check's server, ended with its children: gradlew's bash starts Java. The start check asks _end at exit
+    while the process is running; once it is gone, its children can no longer be found by its id."""
 
     def _end(self, limit):
-        if os.name == "nt":
-            subprocess.run(["taskkill", "/PID", str(self._process.pid), "/T", "/F"], capture_output=True)
-        else:
-            self._process.kill()
+        if self._process.poll() is None:
+            if os.name == "nt":
+                subprocess.run(["taskkill", "/PID", str(self._process.pid), "/T", "/F"], capture_output=True)
+            else:
+                for pid in descendants(self._process.pid):
+                    with suppress(OSError):
+                        os.kill(pid, 9)
+                self._process.kill()
         self._process.wait(limit)
 
 
@@ -168,7 +208,10 @@ def answer(server, step):
     """Types the step's command and returns the answer judged, without its prefix; None if none came in time."""
     time.sleep(step.pause_before)
     mark = len(server.lines)
-    server.send(step.command)
+    try:
+        server.send(step.command)
+    except OSError:  # The server is gone: this value, and each after it, reads None and fails by name.
+        return None
     line = server.wait_for(lambda each: CHAT in plain(each) and plain(each).split(CHAT, 1)[1] not in step.skip,
                            mark, REPLY_LIMIT)
     return None if line is None else plain(line).split(CHAT, 1)[1]
@@ -254,7 +297,7 @@ def prove(java, jar, output, run_folder=RUN_FOLDER, paper_start=paper_command, n
     try:
         lines = run_once(java, jar, world, source, target, output, paper_start, neoforge_start)
         passed = not any(line.startswith("FAIL") for line in lines)
-    except Exception as error:  # A harness that breaks fails the run, and the worlds are still left for reading.
+    except BaseException as error:  # A break or an interrupt fails the run; the worlds are left for reading.
         lines, passed = [f"FAIL  the harness itself broke: {type(error).__name__}"], False
     if passed:
         try:
@@ -262,7 +305,8 @@ def prove(java, jar, output, run_folder=RUN_FOLDER, paper_start=paper_command, n
                 shutil.rmtree(world_folder)
             lines.append(f"the world {world} removed from both folders")
         except OSError as error:
-            lines.append(f"the world {world} could not be removed from both folders ({type(error).__name__})")
+            lines.append(f"left for reading: the world {world}, which could not be removed from both folders"
+                         f" ({type(error).__name__})")
     else:
         lines.append(f"left for reading: the world {world}, in the Paper check server and in the NeoForge run folder")
     lines.append(f"proof: {'PASS' if passed else 'FAIL'}")
@@ -284,11 +328,16 @@ def run_once(java, jar, world, source, target, output, paper_start, neoforge_sta
 
 
 def main(args):
+    for stream in (sys.stdout, sys.stderr):  # A character the console cannot show is replaced, never an error.
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
     if len(args) != 3:
         print(USAGE, file=sys.stderr)
         return 2
+    # A java given as a path is made absolute: Paper is started from its own folder.
+    java = str(Path(args[0]).resolve()) if os.sep in args[0] or "/" in args[0] else args[0]
     try:
-        passed, lines = prove(args[0], Path(args[1]).resolve(), Path(args[2]).resolve())
+        passed, lines = prove(java, Path(args[1]).resolve(), Path(args[2]).resolve())
     except Refused as why:
         print(why, file=sys.stderr)
         return 2

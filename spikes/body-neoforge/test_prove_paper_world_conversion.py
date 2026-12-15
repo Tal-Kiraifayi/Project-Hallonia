@@ -4,9 +4,13 @@ a whole run against stand-in servers on a made-up world. No Minecraft server, no
     python test_prove_paper_world_conversion.py
 """
 import json
+import os
+import subprocess
 import sys
 import tempfile
+import time
 import unittest
+from contextlib import suppress
 from pathlib import Path
 from unittest import mock
 
@@ -176,6 +180,118 @@ class CommandTest(unittest.TestCase):
         self.assertIn("modOffWorld", (HERE / "build.gradle.kts").read_text(encoding="utf-8"))
 
 
+class BashTest(unittest.TestCase):
+    """Which bash runs gradlew: on Windows Git for Windows' own, never Windows' launcher for WSL."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.tmp = Path(self._tmp.name)
+
+    def made(self, *parts):
+        path = self.tmp.joinpath(*parts)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"made up")
+        return str(path)
+
+    def test_on_windows_git_for_windows_bash_beside_git_is_taken_over_bash_on_path(self):
+        launcher = self.made("Windows", "System32", "bash.exe")
+        for git_at in (("Git", "cmd", "git.exe"), ("Git", "ucrt64", "bin", "git.exe")):
+            with self.subTest(git_at=git_at):
+                git = self.made(*git_at)
+                bash = self.made("Git", "bin", "bash.exe")
+                found = proof.find_bash({"git": git, "bash": launcher}.get, windows=True)
+                self.assertEqual(Path(found), Path(bash).resolve())
+
+    def test_on_windows_the_launcher_for_wsl_is_refused_in_one_line(self):
+        for folder in ("System32", "WindowsApps"):
+            with self.subTest(folder=folder):
+                launcher = self.made("Windows", folder, "bash.exe")
+                with self.assertRaisesRegex(proof.Refused, "^refused: the bash found is Windows' own launcher") as why:
+                    proof.find_bash({"bash": launcher}.get, windows=True)
+                self.assertNotIn("\n", str(why.exception))
+
+    def test_elsewhere_bash_on_path_and_none_is_refused(self):
+        self.assertEqual(proof.find_bash({"bash": "/usr/bin/bash"}.get, windows=False), "/usr/bin/bash")
+        with self.assertRaisesRegex(proof.Refused, "no bash found"):
+            proof.find_bash({}.get, windows=False)
+
+
+class MainTest(unittest.TestCase):
+    def test_a_java_given_as_a_path_is_made_absolute_and_the_console_never_fails_on_a_character(self):
+        for given, absolute in (("bin/java", True), ("java", False)):
+            with self.subTest(given=given), mock.patch.object(proof, "prove", return_value=(True, [])) as prove, \
+                    mock.patch("builtins.print"):
+                self.assertEqual(proof.main([given, "paper.jar", "out"]), 0)
+                java = prove.call_args.args[0]
+                self.assertEqual(java, str(Path(given).resolve()) if absolute else given)
+        for stream in (sys.stdout, sys.stderr):
+            if hasattr(stream, "reconfigure"):
+                self.assertEqual(stream.errors, "replace")
+
+
+# Starts a child that sleeps, says its id, and waits on its input.
+PARENT = '''
+import subprocess, sys, time
+child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"])
+print("child " + str(child.pid), flush=True)
+for line in sys.stdin:
+    pass
+'''
+# Says it is up and does nothing, and ends at once: every line sent after reaches no one.
+GONE_AT_ONCE = '''
+print("[12:00:00] [main/ERROR] [x/]: SPIKE|not started: made up", flush=True)
+print('Done (0.1s)! For help, type "help"', flush=True)
+'''
+
+
+def alive(pid):
+    if os.name == "nt":
+        listed = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True).stdout
+        return str(pid) in listed
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return False
+    with open(f"/proc/{pid}/stat", encoding="utf-8") as stat:  # A child ended but not yet reaped is not alive.
+        return stat.read().split(") ")[-1][0] != "Z"
+
+
+def end(pid):
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True)
+    else:
+        with suppress(OSError):
+            os.kill(pid, 9)
+
+
+class OwnServerTest(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.tmp = Path(self._tmp.name)
+
+    def test_the_end_ends_the_child_too(self):
+        (self.tmp / "parent.py").write_text(PARENT, encoding="utf-8")
+        command = [sys.executable, "-B", str(self.tmp / "parent.py")]
+        with proof.OwnServer(command, self.tmp, self.tmp / "out.log") as own:
+            said = own.wait_for(lambda line: line.startswith("child "), 0, 30)
+            child = int(said.split()[1])
+            self.addCleanup(end, child)  # If the end under test leaves it, the test does not.
+            self.assertTrue(alive(child))
+        deadline = time.monotonic() + 30
+        while alive(child) and time.monotonic() < deadline:
+            time.sleep(0.2)
+        self.assertFalse(alive(child), "the child outlived the end")
+
+    def test_a_server_gone_before_its_values_are_asked_reads_none_for_each(self):
+        (self.tmp / "gone.py").write_text(GONE_AT_ONCE, encoding="utf-8")
+        run = proof.drive([sys.executable, "-B", str(self.tmp / "gone.py")], self.tmp, self.tmp / "out.log",
+                          proof.NEOFORGE_STEPS)
+        self.assertEqual((run["up"], run["idle"], run["stopped"]), (True, True, False))
+        self.assertEqual(run["answers"], [None] * len(proof.NEOFORGE_STEPS))
+
+
 # Plays a server: copies a world in if told to, prints its start lines, answers each command as its plan says.
 STAND_IN = '''
 import json, shutil, sys
@@ -290,6 +406,22 @@ class WholeRunTest(unittest.TestCase):
             passed, lines = self.prove()
         self.assertFalse(passed)
         self.assertEqual(lines[0], "FAIL  the harness itself broke: ValueError")
+        self.assertEqual(len(self.worlds()), 2)
+
+    def test_an_interrupt_still_writes_the_result_and_names_the_worlds_left(self):
+        with mock.patch.object(proof, "judge", side_effect=KeyboardInterrupt):
+            passed, lines = self.prove()
+        self.assertFalse(passed)
+        self.assertEqual(lines[0], "FAIL  the harness itself broke: KeyboardInterrupt")
+        self.assertIn("left for reading: the world convert-proof-", lines[-2])
+        self.assertEqual((self.tmp / "out" / "result.txt").read_text(encoding="utf-8").splitlines(), lines)
+
+    def test_a_world_that_cannot_be_removed_after_a_pass_is_named(self):
+        with mock.patch.object(proof.shutil, "rmtree", side_effect=PermissionError("made up")):
+            passed, lines = self.prove()
+        self.assertTrue(passed)
+        self.assertRegex(lines[-2], r"^left for reading: the world convert-proof-\w+, which could not be removed from"
+                                    r" both folders \(PermissionError\)$")
         self.assertEqual(len(self.worlds()), 2)
 
 

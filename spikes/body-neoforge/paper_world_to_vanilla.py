@@ -72,7 +72,8 @@ MOVED = (
     (WORLD_GEN_SETTINGS, "Paper's guide", False),
     # This project's addition; the guide does not list it. Paper keeps the overworld's clock (the day time and its
     # pause) here and writes a world-level file of its own beside it, all zero and not paused. Tested on 26.3: without
-    # this move the overworld's clock reads 0 on the NeoForge server; with it, the clock and its pause carry over.
+    # this move the overworld's clock starts from 0 on the NeoForge server and runs, not paused; with it, the clock
+    # and its pause carry over.
     ("world_clocks.dat", "this project's addition", True),
 )
 
