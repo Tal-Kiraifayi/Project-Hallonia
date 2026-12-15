@@ -68,7 +68,9 @@ PAPER_ALLOWED = (
     ("Unable to locate English counter names", f"the performance counters, {_SET_UP}"),
     ("Invalid registry value type detected for PerfOS counters", f"the performance counters, {_SET_UP}"),
     ("Advanced terminal features are not available in this environment", f"the console is a pipe, {_SET_UP}"),
-    ("No key layers in MapLike[{}]", "the settings' empty flat-world layers, read as a new world is made"),
+    ("No key layers in MapLike[{}]", "DedicatedServerProperties, the dedicated server's settings reader: the flat"
+     " world's generator settings fail to parse, logged at ERROR, and the default flat layers are used (Read in the"
+     " 26.3 source)"),
 )
 
 SEED = object()  # The answer is "Seed: [<n>]"; on NeoForge n must be Paper's.
