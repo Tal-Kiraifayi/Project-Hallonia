@@ -3,3 +3,6 @@ test-sessions/
 # Compiled Python files hold the path of the folder they were made in.
 __pycache__/
 *.pyc
+
+# Branch rewrite flag log (owner 2026-12-14): local only, names session ids and folders.
+.claude/branch-rewrite-flags.log

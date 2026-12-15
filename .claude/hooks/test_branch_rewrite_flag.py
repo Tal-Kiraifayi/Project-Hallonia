@@ -1,0 +1,172 @@
+"""Tests for the branch rewrite flag: what it flags, what it logs, and that it never blocks.
+
+    python .claude/hooks/test_branch_rewrite_flag.py
+
+The launcher tests run `sh` (Git Bash on Windows). Without `sh` on PATH they fail; they never skip.
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from datetime import datetime, timezone
+from pathlib import Path
+
+HOOKS = Path(__file__).resolve().parent
+sys.path.insert(0, str(HOOKS))
+import branch_rewrite_flag as flag  # noqa: E402  (the path line above has to come first)
+
+SCRIPT = HOOKS / "branch_rewrite_flag.py"
+LAUNCHER = HOOKS / "branch-rewrite-flag.sh"
+SETTINGS = HOOKS.parent / "settings.json"
+
+
+def hook_input(command, session="s1", cwd="."):
+    return json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Bash", "session_id": session,
+                       "cwd": cwd, "tool_input": {"command": command}})
+
+
+class Routes(unittest.TestCase):
+    def test_each_route_is_flagged(self):
+        cases = {
+            "git commit-tree 4b825dc -p HEAD -m x": "git commit-tree",
+            "git hash-object -t commit -w --stdin < c.txt": "git hash-object -t commit",
+            "git hash-object -w -t commit c.txt": "git hash-object -t commit",
+            "git update-ref refs/heads/x abc123": "git update-ref",
+            "git replace abc def": "git replace",
+            "git filter-branch --msg-filter 'sed s/a/b/' HEAD~3..HEAD": "git filter-branch",
+            "git filter-repo --message-callback x": "git filter-repo",
+            "git -C ../wt update-ref HEAD abc": "git update-ref",
+        }
+        for command, route in cases.items():
+            with self.subTest(command=command):
+                self.assertEqual(flag.routes_in(command), [route])
+
+    def test_everyday_commands_are_not_flagged(self):
+        for command in ["git status", "git commit -m 'commit-tree notes'", "git hash-object README.md",
+                        "git reset --soft HEAD~2", "git log --oneline",
+                        "git rebase main", "git push origin HEAD"]:
+            with self.subTest(command=command):
+                self.assertEqual(flag.routes_in(command), [])
+
+    def test_soft_reset_alone_is_not_flagged(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log = os.path.join(tmp, "flags.log")
+            self.assertEqual(flag.flags_for("git reset --soft HEAD~2", "s1", log), [])
+
+    def test_soft_reset_in_the_same_command_as_a_commit_write_is_flagged(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log = os.path.join(tmp, "flags.log")
+            found = flag.flags_for("c=$(git hash-object -t commit -w x) && git reset --soft $c", "s1", log)
+            self.assertIn("git reset --soft after a commit-object write", found)
+
+    def test_soft_reset_after_this_sessions_commit_write_is_flagged(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log = os.path.join(tmp, "flags.log")
+            now = datetime(2026, 12, 14, tzinfo=timezone.utc)
+            with open(log, "w", encoding="utf-8") as f:
+                f.write(flag.log_line(["git hash-object -t commit"], "s1", "/wt", now))
+            self.assertEqual(flag.flags_for("git reset --soft abc123", "s1", log),
+                             ["git reset --soft after a commit-object write"])
+            self.assertEqual(flag.flags_for("git reset --soft abc123", "other", log), [])
+
+
+class LogAndReport(unittest.TestCase):
+    def test_log_line_holds_route_names_and_never_the_command(self):
+        now = datetime(2026, 12, 14, 1, 2, 3, tzinfo=timezone.utc)
+        line = flag.log_line(["git update-ref"], "s1", "/wt", now)
+        self.assertEqual(line, "2026-12-14T01:02:03Z\ts1\t/wt\tref move: git update-ref\n")
+
+    def test_report_tells_the_agent_to_quote_it_to_its_lead(self):
+        out = flag.report(["git update-ref"])
+        context = out["hookSpecificOutput"]["additionalContext"]
+        self.assertEqual(out["hookSpecificOutput"]["hookEventName"], "PreToolUse")
+        self.assertIn("word for word to your lead", context)
+        self.assertIn("never blocks", context)
+        self.assertNotIn("permissionDecision", out["hookSpecificOutput"])
+        self.assertIn("not blocked", out["systemMessage"])
+
+
+class RunsAndNeverBlocks(unittest.TestCase):
+    def run_script(self, command, project, session="s1"):
+        env = dict(os.environ, CLAUDE_PROJECT_DIR=project)
+        return subprocess.run([sys.executable, str(SCRIPT)], input=hook_input(command, session, project),
+                              capture_output=True, text=True, env=env)
+
+    def test_a_flagged_call_exits_0_logs_and_reports(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            os.makedirs(os.path.join(tmp, ".claude"))
+            done = self.run_script("git update-ref refs/heads/x abc", tmp)
+            self.assertEqual(done.returncode, 0)
+            self.assertIn("git update-ref", json.loads(done.stdout)["systemMessage"])
+            with open(os.path.join(tmp, flag.FLAG_LOG), encoding="utf-8") as f:
+                text = f.read()
+            self.assertIn("ref move: git update-ref", text)
+            self.assertNotIn("refs/heads/x", text)
+
+    def test_the_two_step_route_of_the_incident_is_flagged_at_the_reset(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            os.makedirs(os.path.join(tmp, ".claude"))
+            self.run_script("git hash-object -t commit -w --stdin < msg", tmp)
+            done = self.run_script("git reset --soft 1a2b3c", tmp)
+            self.assertEqual(done.returncode, 0)
+            self.assertIn("reset --soft", json.loads(done.stdout)["systemMessage"])
+
+    def test_a_plain_call_exits_0_with_no_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            done = self.run_script("git status", tmp)
+            self.assertEqual((done.returncode, done.stdout), (0, ""))
+
+    def test_bad_input_exits_0(self):
+        done = subprocess.run([sys.executable, str(SCRIPT)], input="not json", capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0)
+        self.assertIn("could not run", done.stderr)
+
+    def test_an_unwritable_log_exits_0(self):
+        done = self.run_script("git update-ref x y", os.path.join(tempfile.gettempdir(), "no-such-dir-xyz", "p"))
+        self.assertEqual(done.returncode, 0)
+
+
+class Launcher(unittest.TestCase):
+    def test_launcher_passes_through_and_exits_0(self):
+        sh = shutil.which("sh")
+        self.assertIsNotNone(sh, "sh is needed for the launcher tests")
+        with tempfile.TemporaryDirectory() as tmp:
+            os.makedirs(os.path.join(tmp, ".claude"))
+            env = dict(os.environ, CLAUDE_PROJECT_DIR=tmp)
+            done = subprocess.run([sh, str(LAUNCHER)], input=hook_input("git commit-tree x", cwd=tmp),
+                                  capture_output=True, text=True, env=env)
+            self.assertEqual(done.returncode, 0)
+            self.assertIn("commit-tree", done.stdout)
+
+    def test_launcher_with_the_script_missing_exits_0(self):
+        sh = shutil.which("sh")
+        self.assertIsNotNone(sh, "sh is needed for the launcher tests")
+        with tempfile.TemporaryDirectory() as tmp:
+            copy = os.path.join(tmp, "branch-rewrite-flag.sh")
+            shutil.copy(LAUNCHER, copy)
+            done = subprocess.run([sh, copy], input=hook_input("git update-ref x y"), capture_output=True, text=True)
+            self.assertEqual(done.returncode, 0)
+            self.assertIn("missing", done.stderr)
+
+
+class Settings(unittest.TestCase):
+    def test_registered_for_bash_and_powershell_and_never_set_to_block(self):
+        hooks = json.loads(SETTINGS.read_text(encoding="utf-8"))["hooks"]["PreToolUse"]
+        entries = [(group["matcher"], h) for group in hooks for h in group["hooks"]
+                   if "branch-rewrite-flag.sh" in h["command"]]
+        self.assertEqual(len(entries), 1)
+        matcher, entry = entries[0]
+        self.assertEqual(matcher, "Bash|PowerShell")
+        self.assertNotEqual(entry.get("onFailure"), "block")
+
+    def test_the_log_is_kept_out_of_git(self):
+        ignore = (HOOKS.parents[1] / ".gitignore").read_text(encoding="utf-8")
+        self.assertIn(".claude/branch-rewrite-flags.log", ignore.splitlines())
+
+
+if __name__ == "__main__":
+    unittest.main()
