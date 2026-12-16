@@ -19,6 +19,8 @@ import org.bukkit.entity.Enemy;
  * respawn point or the world's spawn once that is safe, fed as a respawned player is. What letting go and coming back mean for the rest
  * of the companion is passed in; the countdown and its rules are {@link Resurrection}'s, and this class asks the game
  * what they need and tells the owner what they say.
+ *
+ * @platform.paper death-return: Built: the companion comes back at their owner's respawn point or the world's spawn.
  */
 final class Respawn implements BodyPresence.DeathReturn {
     private static final double RETURN_CLEARANCE = 10.0;

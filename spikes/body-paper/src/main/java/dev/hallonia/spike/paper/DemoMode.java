@@ -37,6 +37,19 @@ import org.bukkit.plugin.Plugin;
  * The visual demo: everyone who joins gets one companion to look at. It exists because the headless checks
  * cannot say what an unmodded client draws (legs, arm swing, skin, name, pack and trade screens).
  * Constructing it changes nothing on the server; {@link #start()} wires it in.
+ *
+ * @platform.paper second-join: A join puts the new companion under the player's id in place of any old one, which is
+ *     not taken out (read in this file, not run). {@code /companion fresh} takes the old one out first.
+ * @platform.paper session-trouble: The tick runs each companion through the core's TickGuard; a companion whose tick
+ *     throws is logged once and kept, and ticked again. The join and quit handlers have no containment of their own;
+ *     what the server's event dispatch does with a throw there is not read here.
+ * @platform.paper join-operator-rights: VisitOperatorRights gives a joining tester operator rights for the visit, only
+ *     on a server that listens on this machine only, and takes them back on quit, at the stop and at the next start.
+ * @platform.paper join-settings: The plugin's settings file is read at the start (CompanionSettingsFile), the
+ *     kept-place minutes among them.
+ * @platform.paper session-events: PlayerJoinEvent and PlayerQuitEvent handlers of this listener, a scheduler task
+ *     every tick (per-tick) and the plugin's disable, which ends every companion (removeAll).
+ * @platform.paper running-server: The plugin is enabled once the server exists, so the demo is made with it at hand.
  */
 final class DemoMode implements Listener, CompanionRoster {
     /**

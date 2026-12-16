@@ -4,7 +4,7 @@
 
 AI-directed companion bots for Minecraft: Java Edition, driven from the owner's own AI app (Claude Code first, then Codex, then Copilot).
 
-The plan is a Paper plugin and a NeoForge mod on one shared Java core. Today there are two spikes: Paper (companion body, V2 behaviours and a demo) and NeoForge (body checks only).
+The plan is a Paper plugin and a NeoForge mod on one shared Java core. Today there are two spikes: Paper (companion body, V2 behaviours and a demo) and NeoForge (body checks, and a play start where a player who joins gets one companion).
 
 ## Start here
 

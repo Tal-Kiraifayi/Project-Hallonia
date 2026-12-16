@@ -2,7 +2,11 @@ package dev.hallonia.spike.core;
 
 /** A companion's body as the presence rule sees it: whether it is in the world and alive, and its health. */
 public interface BodyLife {
-    /** True while the game holds the body in the world and ticks it. */
+    /**
+     * True while the game holds the body in the world: it has not been taken out, killed and removed, or gone with its
+     * chunk. A body in a chunk that is full but not ticking still counts, on both platforms (Read in the game's
+     * and both platforms' source, not tested).
+     */
     boolean isInTheWorld();
 
     boolean isDead();
