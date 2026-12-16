@@ -6,11 +6,14 @@ import dev.hallonia.spike.core.BodyLife;
 import dev.hallonia.spike.core.BodyPose;
 import dev.hallonia.spike.core.BodyState;
 import dev.hallonia.spike.core.CompanionSession;
+import dev.hallonia.spike.core.Ground;
 import dev.hallonia.spike.core.Pose;
 import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.Standing;
+import dev.hallonia.spike.core.Terrain;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerChunkCache;
@@ -119,13 +122,15 @@ final class SessionChecks {
     }
 
     /**
-     * The join's search for a place within 16 blocks loads no chunk. An owner joins in the first block of a far chunk
-     * that is not loaded, so there is no ground beside them and the search looks round them. Judged: the nine chunks
-     * round and including theirs, of which those within 16 blocks are reached (six with the owner in the first block
-     * of their chunk). None of the nine is full before the join; the one to their west is given a loading
-     * ticket that takes effect at once and is not yet full, as {@code terrain_refuses_a_chunk_still_loading} stages it.
-     * Judged: no chunk of the nine is full after the join, in the same tick. That the search reads no block of a chunk
-     * that is not loaded is the terrain's own check. The ticket is taken away in a {@code finally}.
+     * The join's search for a place within 16 blocks asks the ground for no load, and no chunk of the nine round the
+     * owner is full after the join, in the same tick. An owner joins in the first block of a far chunk that is not
+     * loaded, so there is no ground beside them and the search looks round them. The session's ground is the mod's own,
+     * each call passed through, with the loads asked of it counted ({@link LoadCountingGround}). Of the nine chunks
+     * round and including theirs, those within 16 blocks are reached (six with the owner in the first block of their
+     * chunk). None of the nine is full before the join; the one to their west is given a loading ticket that takes
+     * effect at once and is not yet full, as {@code terrain_refuses_a_chunk_still_loading} stages it. Judged: the loads
+     * asked of the ground during the join, none; and no chunk of the nine full after the join. That the search reads no
+     * block of a chunk that is not loaded is the terrain's own check. The ticket is taken away in a {@code finally}.
      */
     static final class SearchLoadsNoChunk extends SessionCheck {
         /** The first block of chunk (-12500, 3000): far from every arena and from every other check's chunks. */
@@ -144,8 +149,8 @@ final class SessionChecks {
 
         @Override
         public String claim() {
-            return "A join whose search looks round the owner beside a chunk not loaded and one still loading loads no"
-                    + " chunk";
+            return "A join whose search looks round the owner beside a chunk not loaded and one still loading asks the"
+                    + " ground for no load and leaves no chunk of the nine full";
         }
 
         @Override
@@ -176,11 +181,14 @@ final class SessionChecks {
                     answers.cannotStage("the west chunk is not held and still loading after its ticket");
                     return finish(level);
                 }
-                CompanionSession<MannequinBody> session = session(level.getServer());
+                LoadCountingGround ground = new LoadCountingGround(new LevelGround(level.getServer()));
+                CompanionSession<MannequinBody> session = session(level.getServer(), ground);
                 session.joined(idOf("search"), new CheckOwner(new Position(OVERWORLD, X + 0.5, FEET, Z + 0.5), lines));
                 if (!made.isEmpty()) {
                     answers.cannotStage("the join found ground, so the search did not look round the owner");
                 }
+                answers.record(fmt("loads asked of the ground during the join: %d (0)", ground.loads),
+                        ground.loads == 0);
                 List<String> full = new ArrayList<>();
                 for (ChunkPos chunk : reached) {
                     if (FullChunks.isFull(level, chunk.x(), chunk.z())) {
@@ -194,6 +202,32 @@ final class SessionChecks {
                 chunks.removeTicketWithRadius(TICKET, west, 0);
             }
             return finish(level);
+        }
+
+        /** The mod's own ground, every call passed through, with the loads asked of it counted: a test spy. */
+        private static final class LoadCountingGround implements Ground {
+            private final Ground real;
+            private int loads;
+
+            LoadCountingGround(Ground real) {
+                this.real = real;
+            }
+
+            @Override
+            public Optional<Terrain> terrainOf(String world) {
+                return real.terrainOf(world);
+            }
+
+            @Override
+            public boolean isChunkLoadedAt(Position at) {
+                return real.isChunkLoadedAt(at);
+            }
+
+            @Override
+            public void loadChunkAt(Position at) {
+                loads++;
+                real.loadChunkAt(at);
+            }
         }
     }
 
