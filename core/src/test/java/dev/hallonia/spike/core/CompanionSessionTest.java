@@ -40,6 +40,8 @@ class CompanionSessionTest {
     /** The no-ground check's: the waiting line is judged over 45 ticks, and a body is made within 25 of the ground. */
     private static final int WAIT = 45;
     private static final int BODY_WITHIN = 25;
+    /** Where the no-ground test puts its ground once the wait is over: x, y, z. */
+    private static final int[] STONE = {10, 63, 0};
     /** The throwing checks' 20 ticks. */
     private static final int TICKS = 20;
 
@@ -99,16 +101,19 @@ class CompanionSessionTest {
         }
         assertEquals(1, lines.stream().filter(WAIT_TOLD::equals).count(), "the waiting line told over 45 ticks");
         assertEquals(0, made.size(), "bodies made while waiting");
-        empty.solid(10, 63, 0);
+        empty.solid(STONE[0], STONE[1], STONE[2]);
         int ticks = 0;
         while (made.isEmpty() && ticks < BODY_WITHIN) {
             high.tick();
             ticks++;
         }
-        assertEquals(1, made.size(), "a body made within 25 ticks of the ground");
-        Position at = made.getFirst().standing().at();
-        assertTrue(at.squaredDistanceTo(new Position(WORLD, 10.5, 64.0, 0.5)) <= 1.5 * 1.5,
-                "the body on the stone, within 1.5 blocks: " + at);
+        FakeBody body = high.bodyOf(idOf("no ground")).orElse(null);
+        Position onTheStone = new Position(WORLD, STONE[0] + 0.5, STONE[1] + 1.0, STONE[2] + 0.5);
+        assertAll("the companion's body after the tick a body was made in, within 25 ticks of the ground",
+                () -> assertTrue(body != null, "there"),
+                () -> assertTrue(body != null && body.isInTheWorld(), "in the world"),
+                () -> assertTrue(body != null && body.standing().at().squaredDistanceTo(onTheStone) <= 1.5 * 1.5,
+                        "on the stone, within 1.5 blocks: " + (body == null ? "no body" : body.standing().at())));
     }
 
     @Test
