@@ -122,15 +122,17 @@ final class SessionChecks {
     }
 
     /**
-     * The join's search for a place within 16 blocks asks the ground for no load, and no chunk of the nine round the
-     * owner is full after the join, in the same tick. An owner joins in the first block of a far chunk that is not
-     * loaded, so there is no ground beside them and the search looks round them. The session's ground is the mod's own,
-     * each call passed through, with the loads asked of it counted ({@link LoadCountingGround}). Of the nine chunks
-     * round and including theirs, those within 16 blocks are reached (six with the owner in the first block of their
-     * chunk). None of the nine is full before the join; the one to their west is given a loading ticket that takes
-     * effect at once and is not yet full, as {@code terrain_refuses_a_chunk_still_loading} stages it. Judged: the loads
-     * asked of the ground during the join, none; and no chunk of the nine full after the join. That the search reads no
-     * block of a chunk that is not loaded is the terrain's own check. The ticket is taken away in a {@code finally}.
+     * A join whose search finds no place waits, its search for a place within 16 blocks asks the ground for no load,
+     * and no chunk of the nine round the owner is full after the join, in the same tick. An owner joins in the first
+     * block of a far chunk that is not loaded, so there is no ground beside them and the search looks round them. The
+     * session's ground is the mod's own, each call passed through, with the loads asked of it counted ({@link
+     * LoadCountingGround}). Of the nine chunks round and including theirs, those within 16 blocks are reached (six with
+     * the owner in the first block of their chunk). None of the nine is full before the join; the one to their west is
+     * given a loading ticket that takes effect at once and is not yet full, as {@code
+     * terrain_refuses_a_chunk_still_loading} stages it. Judged: the join's lines, the no-ground check's for its join
+     * (the joining line, the waiting line logged and told, then the welcome); no body made; the loads asked of the
+     * ground during the join, none; and no chunk of the nine full after the join. That the search reads no block of a
+     * chunk that is not loaded is the terrain's own check. The ticket is taken away in a {@code finally}.
      */
     static final class SearchLoadsNoChunk extends SessionCheck {
         /** The first block of chunk (-12500, 3000): far from every arena and from every other check's chunks. */
@@ -149,8 +151,8 @@ final class SessionChecks {
 
         @Override
         public String claim() {
-            return "A join whose search looks round the owner beside a chunk not loaded and one still loading asks the"
-                    + " ground for no load and leaves no chunk of the nine full";
+            return "A join whose search looks round the owner beside a chunk not loaded and one still loading waits,"
+                    + " asks the ground for no load and leaves no chunk of the nine full";
         }
 
         @Override
@@ -184,9 +186,9 @@ final class SessionChecks {
                 LoadCountingGround ground = new LoadCountingGround(new LevelGround(level.getServer()));
                 CompanionSession<MannequinBody> session = session(level.getServer(), ground);
                 session.joined(idOf("search"), new CheckOwner(new Position(OVERWORLD, X + 0.5, FEET, Z + 0.5), lines));
-                if (!made.isEmpty()) {
-                    answers.cannotStage("the join found ground, so the search did not look round the owner");
-                }
+                List<String> expected = List.of(JOINING, WAIT_LOGGED, WAIT_TOLD, WELCOME);
+                answers.record(fmt("lines of the join: %s (%s)", lines, expected), lines.equals(expected));
+                answers.record(fmt("bodies made by the join: %d (0)", made.size()), made.isEmpty());
                 answers.record(fmt("loads asked of the ground during the join: %d (0)", ground.loads),
                         ground.loads == 0);
                 List<String> full = new ArrayList<>();
