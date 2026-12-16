@@ -237,7 +237,8 @@ final class SessionChecks {
      * them and under the place beside them, so the first thing under each is harmful. Judged: at the join the lines read
      * the joining line, the waiting line logged and told, then the welcome; 45 ticks later, after two tries more, the
      * waiting line was told once and no body was made. A stone is then put 10 blocks across from the owner, below the
-     * height of their feet: a body stands on it at most 25 ticks later. Paper's relative is
+     * height of their feet. After the tick in which a body appears, at most 25 ticks later, the companion's own body is
+     * read from the session ({@code bodyOf}): it is there, in the world, and on the stone. Paper's relative is
      * {@code demo_join_with_no_ground_within_16_blocks_waits_then_appears}, the same claim by another route: there
      * the owner is 30 blocks up over a pit of lava, the stone is put 10 blocks across at tick 60, and the body
      * appears within 20 ticks; here the bound is 25 ticks, so that the bound has room for the tick it was put in.
@@ -252,6 +253,7 @@ final class SessionChecks {
         private static final int BODY_WITHIN = 25;
         /** The x offsets from the middle, at HIGH - 1, of the blocks it sets: magma, magma, then the stone. */
         private static final int[] SET_AT = {0, 2, 10};
+        private static final UUID ID = idOf("no ground");
         private CompanionSession<MannequinBody> session;
         private Arena staged;
         private BlockPos middle;
@@ -269,7 +271,7 @@ final class SessionChecks {
         @Override
         public String claim() {
             return "A join with no ground within 16 blocks tells the waiting line once and makes no body; ground put 10"
-                    + " blocks off, a body stands on it within 25 ticks";
+                    + " blocks off, the companion's body stands on it within 25 ticks";
         }
 
         @Override
@@ -298,9 +300,13 @@ final class SessionChecks {
             if (made.isEmpty() && tick - placedAt < BODY_WITHIN) {
                 return null;
             }
-            boolean onIt = !made.isEmpty() && isAt(made.get(0), middle.getX() + 10.5, HIGH, middle.getZ() + 0.5);
-            answers.record(fmt("a body on the stone %d ticks after it was put: %s (yes, within %d)",
-                    tick - placedAt, yesNo(onIt), BODY_WITHIN), onIt && tick - placedAt <= BODY_WITHIN);
+            Optional<MannequinBody> body = session.bodyOf(ID);
+            boolean inTheWorld = body.isPresent() && body.get().isInTheWorld();
+            boolean onIt = body.isPresent()
+                    && isAt(body.get(), middle.getX() + SET_AT[2] + 0.5, HIGH, middle.getZ() + 0.5);
+            answers.record(fmt("the companion's body %d ticks after the stone was put: there %s, in the world %s,"
+                    + " on the stone %s (yes, yes, yes, within %d)", tick - placedAt, yesNo(body.isPresent()),
+                    yesNo(inTheWorld), yesNo(onIt), BODY_WITHIN), inTheWorld && onIt && tick - placedAt <= BODY_WITHIN);
             session.stopping();
             return finish(level);
         }
@@ -322,7 +328,7 @@ final class SessionChecks {
             arena.blockWithoutUpdates(new BlockPos(middle.getX() + SET_AT[0], HIGH - 1, middle.getZ()), MAGMA);
             arena.blockWithoutUpdates(new BlockPos(middle.getX() + SET_AT[1], HIGH - 1, middle.getZ()), MAGMA);
             session = session(level.getServer());
-            session.joined(idOf("no ground"), new CheckOwner(new Position(OVERWORLD, middle.getX() + 0.5, HIGH,
+            session.joined(ID, new CheckOwner(new Position(OVERWORLD, middle.getX() + 0.5, HIGH,
                     middle.getZ() + 0.5), lines));
             List<String> expected = List.of(JOINING, WAIT_LOGGED, WAIT_TOLD, WELCOME);
             answers.record(fmt("lines at the join: %s (%s)", lines, expected), lines.equals(expected));
