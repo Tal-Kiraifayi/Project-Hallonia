@@ -122,8 +122,8 @@ final class SessionChecks {
     }
 
     /**
-     * A join whose search finds no place waits, its search for a place within 16 blocks asks the ground for no load,
-     * and no chunk of the nine round the owner is full after the join, in the same tick. An owner joins in the first
+     * A join whose search finds no place waits. Its search for a place within 16 blocks asks the ground for no load
+     * during the join, and no chunk of the nine round the owner is full after the join, in the same tick. An owner joins in the first
      * block of a far chunk that is not loaded, so there is no ground beside them and the search looks round them. The
      * session's ground is the mod's own, each call passed through, with the loads asked of it counted ({@link
      * LoadCountingGround}). Of the nine chunks round and including theirs, those within 16 blocks are reached (six with
