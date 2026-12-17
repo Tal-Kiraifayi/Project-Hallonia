@@ -165,7 +165,7 @@ final class MannequinBody implements BodyLife, BodyState, BodyPose {
     public void setPose(Pose pose) {
         net.minecraft.world.entity.Pose game = GAME_POSES.get(pose);
         if (game == null) {
-            throw new IllegalArgumentException("A mannequin has no pose for \"" + pose.word() + "\"");
+            throw new IllegalArgumentException("A companion has no pose for \"" + pose.word() + "\"");
         }
         mannequin.setPose(game);
     }

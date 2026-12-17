@@ -64,7 +64,7 @@ final class MannequinChecks {
      * is hidden, read by the two routes there are; its id is the game's own random one; it is in the world and its id
      * held. A second mannequin, created directly with the body's id and never added, is not in the world: it is not
      * removed, and the level's lookup by that id finds the body, another object. A place in a level not loaded is
-     * refused. The body is taken out on every path.
+     * refused, and so is nothing made by the game, with its line. The body is taken out on every path.
      */
     private static final class MadeWhereAndAsAsked implements Check {
         private final HeldBodies held;
@@ -83,7 +83,10 @@ final class MannequinChecks {
         @Override
         public String claim() {
             return "A body the mod makes stands and faces where it was asked, with the companion's tag, name plate and"
-                    + " skin, no description line, a random id, in the world and held";
+                    + " skin, no description line, a random id, in the world and held; when the game makes nothing, the"
+                    + " maker refuses with the line \"The game made no body for the companion in\" and the world (this"
+                    + " holds the refusal and its text only: the game giving no body for this type is not something"
+                    + " 26.3 does, by reading)";
         }
 
         @Override
@@ -138,6 +141,7 @@ final class MannequinChecks {
                     yesNo(held.holds(mannequin.getUUID()))), body.isInTheWorld() && held.holds(mannequin.getUUID()));
             copyWithItsId(answers, mannequin, level);
             refusedInALevelNotLoaded(answers, maker);
+            refusedWhenTheGameMakesNothing(answers);
             return answers.outcome();
         }
 
@@ -217,6 +221,22 @@ final class MannequinChecks {
             }
             answers.record(fmt("a place in a level not loaded: %s", answer), answer.equals("IllegalArgumentException"));
         }
+
+        /**
+         * The maker's refusal when the game makes nothing, and its text, by the maker's own test of the game's answer.
+         * Only the refusal is held: by reading, 26.3 never gives nothing for this type (MannequinMaker#madeOrRefused).
+         */
+        private static void refusedWhenTheGameMakesNothing(CheckAnswers answers) {
+            String answer;
+            try {
+                MannequinMaker.madeOrRefused(null, OVERWORLD);
+                answer = "nothing refused";
+            } catch (IllegalStateException refused) {
+                answer = "IllegalStateException: " + refused.getMessage();
+            }
+            String expected = "IllegalStateException: The game made no body for the companion in " + OVERWORLD;
+            answers.record(fmt("the game made nothing: %s (%s)", answer, expected), answer.equals(expected));
+        }
     }
 
     /**
@@ -238,8 +258,9 @@ final class MannequinChecks {
 
         @Override
         public String claim() {
-            return "A body's health is read and set with no damage, each pose of the table is set and read back, and a"
-                    + " body at 0 health is dead";
+            return "A body's health is read and set with no damage, each pose of the table is set and read back, a pose"
+                    + " not in it is refused with the line \"A companion has no pose for\" and the word, and a body at 0"
+                    + " health is dead";
         }
 
         @Override
@@ -282,9 +303,10 @@ final class MannequinChecks {
                 body.setPose(new Pose("flying"));
                 refusal = "set";
             } catch (IllegalArgumentException refused) {
-                refusal = "IllegalArgumentException";
+                refusal = "IllegalArgumentException: " + refused.getMessage();
             }
-            answers.record(fmt("\"flying\" set: %s", refusal), refusal.equals("IllegalArgumentException"));
+            String expected = "IllegalArgumentException: A companion has no pose for \"flying\"";
+            answers.record(fmt("\"flying\" set: %s (%s)", refusal, expected), refusal.equals(expected));
             body.setHealth(0.0);
             answers.record(fmt("set to 0: dead %s", yesNo(body.isDead())), body.isDead());
             return answers.outcome();
