@@ -76,7 +76,7 @@ jobs:
         run: cmp CLAUDE.md AGENTS.md || { echo "CLAUDE.md and AGENTS.md differ; change both in the same commit."; exit 1; }
 
       - name: Platform notes, every tag well formed and every topic on both platforms
-        run: python3 spikes/platform_notes.py spikes/body-paper/src core/src spikes/body-neoforge/src > /dev/null
+        run: python3 spikes/platform_notes.py spikes/body-paper/src core/src spikes/body-neoforge/src spikes/body-neoforge/paper_world_to_vanilla.py > /dev/null
 
   # A separate job, so a NeoForge failure shows as its own check. It builds the mod only:
   # its checks need a server (decision 3). The first run downloads and sets up Minecraft.

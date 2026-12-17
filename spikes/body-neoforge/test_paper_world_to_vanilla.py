@@ -385,7 +385,7 @@ class Conversion(WorldCase):
 
     def test_the_platform_pair_is_well_formed_in_the_collectors_format(self):
         sys.path.insert(0, str(HERE.parent))
-        import platform_notes  # the collector itself, spikes/platform_notes.py, which does not scan this script
+        import platform_notes  # the collector itself, spikes/platform_notes.py, which CI also runs on this script
         notes, malformed = collections.defaultdict(lambda: collections.defaultdict(list)), []
         platform_notes.parse((HERE / "paper_world_to_vanilla.py").read_text(encoding="utf-8").splitlines(),
                              "paper_world_to_vanilla.py", notes, malformed)
