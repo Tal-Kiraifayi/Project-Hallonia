@@ -49,10 +49,8 @@ record MannequinMaker(MinecraftServer server, String name, String skin, HeldBodi
         Position place = at.at();
         ServerLevel level = Levels.named(server, place.world()).orElseThrow(() ->
                 new IllegalArgumentException("No level named " + place.world() + " is loaded to make a body in"));
-        Mannequin mannequin = EntityTypes.MANNEQUIN.create(level, EntitySpawnReason.COMMAND);
-        if (mannequin == null) {
-            throw new IllegalStateException("The game made no mannequin in " + place.world());
-        }
+        Mannequin mannequin = madeOrRefused(EntityTypes.MANNEQUIN.create(level, EntitySpawnReason.COMMAND),
+                place.world());
         load(mannequin, level);
         float yaw = at.facing().yaw();
         mannequin.snapTo(place.x(), place.y(), place.z(), yaw, at.facing().pitch());
@@ -74,6 +72,19 @@ record MannequinMaker(MinecraftServer server, String name, String skin, HeldBodi
             throw new IllegalStateException("The level refused the body made at " + place);
         }
         return new MannequinBody(mannequin, held);
+    }
+
+    /**
+     * What the game made, or the refusal, with its line, when it made nothing. Apart so that a check can hold the
+     * refusal and its text (mannequin_made_where_and_as_asked): by reading, 26.3 makes no null for this type, as
+     * EntityType#create answers null only for a type not enabled or not allowed in peaceful, and the mannequin is
+     * neither.
+     */
+    static Mannequin madeOrRefused(Mannequin made, String world) {
+        if (made == null) {
+            throw new IllegalStateException("The game made no mannequin in " + world);
+        }
+        return made;
     }
 
     /** Loads the saved form with exactly two keys: the skin's profile, and the description line hidden. */
