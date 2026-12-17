@@ -6,11 +6,14 @@ import dev.hallonia.spike.core.BodyLife;
 import dev.hallonia.spike.core.BodyPose;
 import dev.hallonia.spike.core.BodyState;
 import dev.hallonia.spike.core.CompanionSession;
+import dev.hallonia.spike.core.Ground;
 import dev.hallonia.spike.core.Pose;
 import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.Standing;
+import dev.hallonia.spike.core.Terrain;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerChunkCache;
@@ -119,13 +122,17 @@ final class SessionChecks {
     }
 
     /**
-     * The join's search for a place within 16 blocks loads no chunk. An owner joins in the first block of a far chunk
-     * that is not loaded, so there is no ground beside them and the search looks round them. Judged: the nine chunks
-     * round and including theirs, of which those within 16 blocks are reached (six with the owner in the first block
-     * of their chunk). None of the nine is full before the join; the one to their west is given a loading
-     * ticket that takes effect at once and is not yet full, as {@code terrain_refuses_a_chunk_still_loading} stages it.
-     * Judged: no chunk of the nine is full after the join, in the same tick. That the search reads no block of a chunk
-     * that is not loaded is the terrain's own check. The ticket is taken away in a {@code finally}.
+     * A join whose search finds no place waits. Its search for a place within 16 blocks asks the ground for no load
+     * during the join, and no chunk of the nine round the owner is full after the join, in the same tick. An owner joins in the first
+     * block of a far chunk that is not loaded, so there is no ground beside them and the search looks round them. The
+     * session's ground is the mod's own, each call passed through, with the loads asked of it counted ({@link
+     * LoadCountingGround}). Of the nine chunks round and including theirs, those within 16 blocks are reached (six with
+     * the owner in the first block of their chunk). None of the nine is full before the join; the one to their west is
+     * given a loading ticket that takes effect at once and is not yet full, as {@code
+     * terrain_refuses_a_chunk_still_loading} stages it. Judged: the join's lines, the no-ground check's for its join
+     * (the joining line, the waiting line logged and told, then the welcome); no body made; the loads asked of the
+     * ground during the join, none; and no chunk of the nine full after the join. That the search reads no block of a
+     * chunk that is not loaded is the terrain's own check. The ticket is taken away in a {@code finally}.
      */
     static final class SearchLoadsNoChunk extends SessionCheck {
         /** The first block of chunk (-12500, 3000): far from every arena and from every other check's chunks. */
@@ -144,8 +151,8 @@ final class SessionChecks {
 
         @Override
         public String claim() {
-            return "A join whose search looks round the owner beside a chunk not loaded and one still loading loads no"
-                    + " chunk";
+            return "A join whose search looks round the owner beside a chunk not loaded and one still loading waits,"
+                    + " asks the ground for no load and leaves no chunk of the nine full";
         }
 
         @Override
@@ -176,11 +183,14 @@ final class SessionChecks {
                     answers.cannotStage("the west chunk is not held and still loading after its ticket");
                     return finish(level);
                 }
-                CompanionSession<MannequinBody> session = session(level.getServer());
+                LoadCountingGround ground = new LoadCountingGround(new LevelGround(level.getServer()));
+                CompanionSession<MannequinBody> session = session(level.getServer(), ground);
                 session.joined(idOf("search"), new CheckOwner(new Position(OVERWORLD, X + 0.5, FEET, Z + 0.5), lines));
-                if (!made.isEmpty()) {
-                    answers.cannotStage("the join found ground, so the search did not look round the owner");
-                }
+                List<String> expected = List.of(JOINING, WAIT_LOGGED, WAIT_TOLD, WELCOME);
+                answers.record(fmt("lines of the join: %s (%s)", lines, expected), lines.equals(expected));
+                answers.record(fmt("bodies made by the join: %d (0)", made.size()), made.isEmpty());
+                answers.record(fmt("loads asked of the ground during the join: %d (0)", ground.loads),
+                        ground.loads == 0);
                 List<String> full = new ArrayList<>();
                 for (ChunkPos chunk : reached) {
                     if (FullChunks.isFull(level, chunk.x(), chunk.z())) {
@@ -195,6 +205,32 @@ final class SessionChecks {
             }
             return finish(level);
         }
+
+        /** The mod's own ground, every call passed through, with the loads asked of it counted: a test spy. */
+        private static final class LoadCountingGround implements Ground {
+            private final Ground real;
+            private int loads;
+
+            LoadCountingGround(Ground real) {
+                this.real = real;
+            }
+
+            @Override
+            public Optional<Terrain> terrainOf(String world) {
+                return real.terrainOf(world);
+            }
+
+            @Override
+            public boolean isChunkLoadedAt(Position at) {
+                return real.isChunkLoadedAt(at);
+            }
+
+            @Override
+            public void loadChunkAt(Position at) {
+                loads++;
+                real.loadChunkAt(at);
+            }
+        }
     }
 
     /**
@@ -203,7 +239,8 @@ final class SessionChecks {
      * them and under the place beside them, so the first thing under each is harmful. Judged: at the join the lines read
      * the joining line, the waiting line logged and told, then the welcome; 45 ticks later, after two tries more, the
      * waiting line was told once and no body was made. A stone is then put 10 blocks across from the owner, below the
-     * height of their feet: a body stands on it at most 25 ticks later. Paper's relative is
+     * height of their feet. After the tick in which a body appears, at most 25 ticks later, the companion's own body is
+     * read from the session ({@code bodyOf}): it is there, in the world, and on the stone. Paper's relative is
      * {@code demo_join_with_no_ground_within_16_blocks_waits_then_appears}, the same claim by another route: there
      * the owner is 30 blocks up over a pit of lava, the stone is put 10 blocks across at tick 60, and the body
      * appears within 20 ticks; here the bound is 25 ticks, so that the bound has room for the tick it was put in.
@@ -218,6 +255,7 @@ final class SessionChecks {
         private static final int BODY_WITHIN = 25;
         /** The x offsets from the middle, at HIGH - 1, of the blocks it sets: magma, magma, then the stone. */
         private static final int[] SET_AT = {0, 2, 10};
+        private static final UUID ID = idOf("no ground");
         private CompanionSession<MannequinBody> session;
         private Arena staged;
         private BlockPos middle;
@@ -235,7 +273,7 @@ final class SessionChecks {
         @Override
         public String claim() {
             return "A join with no ground within 16 blocks tells the waiting line once and makes no body; ground put 10"
-                    + " blocks off, a body stands on it within 25 ticks";
+                    + " blocks off, the companion's body stands on it within 25 ticks";
         }
 
         @Override
@@ -264,9 +302,13 @@ final class SessionChecks {
             if (made.isEmpty() && tick - placedAt < BODY_WITHIN) {
                 return null;
             }
-            boolean onIt = !made.isEmpty() && isAt(made.get(0), middle.getX() + 10.5, HIGH, middle.getZ() + 0.5);
-            answers.record(fmt("a body on the stone %d ticks after it was put: %s (yes, within %d)",
-                    tick - placedAt, yesNo(onIt), BODY_WITHIN), onIt && tick - placedAt <= BODY_WITHIN);
+            Optional<MannequinBody> body = session.bodyOf(ID);
+            boolean inTheWorld = body.isPresent() && body.get().isInTheWorld();
+            boolean onIt = body.isPresent()
+                    && isAt(body.get(), middle.getX() + SET_AT[2] + 0.5, HIGH, middle.getZ() + 0.5);
+            answers.record(fmt("the companion's body %d ticks after the stone was put: there %s, in the world %s,"
+                    + " on the stone %s (yes, yes, yes, within %d)", tick - placedAt, yesNo(body.isPresent()),
+                    yesNo(inTheWorld), yesNo(onIt), BODY_WITHIN), inTheWorld && onIt && tick - placedAt <= BODY_WITHIN);
             session.stopping();
             return finish(level);
         }
@@ -288,7 +330,7 @@ final class SessionChecks {
             arena.blockWithoutUpdates(new BlockPos(middle.getX() + SET_AT[0], HIGH - 1, middle.getZ()), MAGMA);
             arena.blockWithoutUpdates(new BlockPos(middle.getX() + SET_AT[1], HIGH - 1, middle.getZ()), MAGMA);
             session = session(level.getServer());
-            session.joined(idOf("no ground"), new CheckOwner(new Position(OVERWORLD, middle.getX() + 0.5, HIGH,
+            session.joined(ID, new CheckOwner(new Position(OVERWORLD, middle.getX() + 0.5, HIGH,
                     middle.getZ() + 0.5), lines));
             List<String> expected = List.of(JOINING, WAIT_LOGGED, WAIT_TOLD, WELCOME);
             answers.record(fmt("lines at the join: %s (%s)", lines, expected), lines.equals(expected));

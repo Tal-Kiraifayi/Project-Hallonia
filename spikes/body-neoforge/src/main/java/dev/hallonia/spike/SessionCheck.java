@@ -4,6 +4,7 @@ import static dev.hallonia.spike.CheckAnswers.fmt;
 
 import dev.hallonia.spike.core.CompanionSession;
 import dev.hallonia.spike.core.Facing;
+import dev.hallonia.spike.core.Ground;
 import dev.hallonia.spike.core.Owner;
 import dev.hallonia.spike.core.Position;
 import java.nio.charset.StandardCharsets;
@@ -47,11 +48,16 @@ abstract class SessionCheck implements Check {
 
     /** A session of the check's own on the mod's maker and ground, each body made kept for the check. */
     CompanionSession<MannequinBody> session(MinecraftServer server) {
+        return session(server, new LevelGround(server));
+    }
+
+    /** As {@link #session(MinecraftServer)}, on the ground the check gives it. */
+    CompanionSession<MannequinBody> session(MinecraftServer server, Ground ground) {
         return new CompanionSession<>(name -> standing -> {
             MannequinBody body = new MannequinMaker(server, name, Skins.DEFAULT_BUILT_IN, held).make(standing);
             made.add(body);
             return body;
-        }, new LevelGround(server), () -> now, lines::add);
+        }, ground, () -> now, lines::add);
     }
 
     /** An owner on the arena's floor at these offsets, facing +X. */
