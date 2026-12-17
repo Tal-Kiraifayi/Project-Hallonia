@@ -8,7 +8,7 @@ The tag format is described in spikes/body-paper/README.md under "Platform notes
 A summary, and any topic that has a note for only one platform, is printed to stderr.
 A line with '@platform.' that is not a well-formed tag is reported with file and line. The exit status is 1 if
 any tag is malformed or any topic has one platform missing, so a check can run this script and fail on either; 2 if a
-file given by name is neither Java nor Python.
+name given is no file or folder, or a file given by name is neither Java nor Python.
 """
 import collections
 import pathlib
@@ -70,6 +70,9 @@ def cell(items):
 
 def main(roots):
     for root in map(pathlib.Path, roots):
+        if not root.exists():
+            print(f'no such file or folder: {root.name}', file=sys.stderr)
+            return 2
         if root.is_file() and root.suffix not in COMMENTS:
             print(f'not a Java or Python file: {root.name}', file=sys.stderr)
             return 2

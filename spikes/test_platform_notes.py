@@ -159,6 +159,13 @@ class CommandLineTest(unittest.TestCase):
         done = self.run_on("// @platform.paper t: a\n", name="notes.txt", give_the_file=True)
         self.assertEqual((done.returncode, done.stderr.strip()), (2, "not a Java or Python file: notes.txt"))
 
+    def test_a_name_that_is_no_file_or_folder_exits_two(self):
+        with tempfile.TemporaryDirectory() as folder:
+            missing = Path(folder) / "tool.py"
+            done = subprocess.run([sys.executable, str(Path(platform_notes.__file__)), str(missing)],
+                                  capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual((done.returncode, done.stderr.strip()), (2, "no such file or folder: tool.py"))
+
     def test_valid_notes_print_a_table_and_exit_zero(self):
         done = self.run_on("// @platform.paper t: a\n// @platform.neoforge t: b\n")
         self.assertEqual(done.returncode, 0)
