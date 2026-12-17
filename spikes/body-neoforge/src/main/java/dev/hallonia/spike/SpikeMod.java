@@ -1,18 +1,30 @@
 package dev.hallonia.spike;
 
+import com.mojang.logging.LogUtils;
+import dev.hallonia.spike.core.CompanionSession;
+import java.time.InstantSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.EntityAttributeModificationEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import org.slf4j.Logger;
 
 /**
- * Throwaway spike: proves or disproves the companion body claims on a headless dedicated server.
+ * Throwaway spike: proves or disproves the companion body claims on a headless dedicated server. Started with
+ * {@code -Dhallonia.spike.mode=checks} it runs the headless checks and stops the server. Started with
+ * {@code -Dhallonia.spike.mode=demo} it is the play start: one companion for each player who joins
+ * ({@link CompanionSession}, driven by {@link DemoEvents}), and the rule that keeps a companion's body out of a level
+ * unless the mod made it ({@link BodyEntry}). Both modes register that rule. With anything else, or nothing, it does
+ * nothing and logs one line saying so: the checks build their arenas in the overworld and stop the server, which must
+ * never happen to a world by a slip of the keyboard. The same switch, the same values and the same reason as the Paper
+ * spike's {@code SpikePlugin}. Which Gradle task sets which value is in the README.
  *
  * <p>The AI loop (Epic 0, S0.2.1) is on Paper only. Its notes for this side:
  *
@@ -20,8 +32,8 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  *     docs/neoforge-postponed-features.md, feature 2. The listener and JSON code are free of Paper types, so they move
  *     as they are; the mod would open them on the server-started event and close them on server-stopping.
  * @platform.neoforge ai-loop-clock: Not built: the AI loop runs on Paper only in Epic 0 (decision 6); see
- *     docs/neoforge-postponed-features.md, feature 2. E-06 row 13's question would be asked every 20th server tick from
- *     the ServerTickEvent the mod already listens to, on the server thread.
+ *     docs/neoforge-postponed-features.md, feature 2. Whether the AI has gone, then E-06 row 13's question, would be
+ *     asked every 20th server tick from the ServerTickEvent the mod already listens to, on the server thread.
  * @platform.neoforge ai-loop-settings: Not built: the AI loop runs on Paper only in Epic 0 (decision 6); see
  *     docs/neoforge-postponed-features.md, feature 2, and feature 6 for the settings record. The core's record takes a
  *     plain map; a NeoForge configuration file would fill it.
@@ -37,16 +49,12 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  * @platform.neoforge companion-ask: Not built: /companion ask is Paper only for now (Epic 0 design, S0.2.2). The mod
  *     has no /companion command; one would be a Brigadier command, and ask would take its words as a greedy string
  *     argument.
+ * @platform.neoforge ai-loop-decision-log: Not built: the AI loop runs on Paper only in Epic 0 (decision 6). A mod has
+ *     no plugin data folder; the day files would go in a folder of the mod's own under the server folder, written the
+ *     same way, as the core makes every line.
  * @platform.neoforge ai-loop-orders: Not built: the AI loop runs on Paper only in Epic 0 (decision 6). The mod has no
  *     /companion command and no order entry point; once it has both, the AI's order would reach the one entry point the
  *     typed order reaches, on the server thread the server's executor hands work to.
- *
- * <p>The death and return checks (Paper's DeathAndReturnChecks) unload a companion's area by the scene. Its note for this
- * side:
- *
- * @platform.neoforge chunk-unload-by-scene: Not built. ServerLevel.setChunkForced(x, z, true) holds the chunk (read in
- *     the 26.3 game jar), or a ticket of the mod's own through NeoForge's TicketController; setChunkForced(x, z, false)
- *     lets it go, and it unloads on the chunk system's schedule.
  *
  * <p>The companion's return on Paper holds a home whose world is not loaded as lack of ground. Its note for this side:
  *
@@ -56,12 +64,53 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 @Mod(value = SpikeMod.MOD_ID, dist = Dist.DEDICATED_SERVER)
 public final class SpikeMod {
     static final String MOD_ID = "hallonia_spike";
+    private static final Logger LOGGER = LogUtils.getLogger();
+    private static final String MODE_PROPERTY = "hallonia.spike.mode";
+    private static final String DEMO = "demo";
+    private static final String CHECKS = "checks";
+    /** The ids of the companion bodies held on this server: the mod runs on a dedicated server, one per process. */
+    private static final HeldBodies HELD_BODIES = new HeldBodies();
     private static SpikeRun run;
 
+    /** Reads the mode once, as the mod loads, and registers what that mode needs and nothing else. */
     public SpikeMod(IEventBus modBus) {
+        String mode = System.getProperty(MODE_PROPERTY, "");
+        switch (mode) {
+            case DEMO -> startDemo();
+            case CHECKS -> startChecks(modBus);
+            default -> LOGGER.error("SPIKE|not started: -D{} must be \"{}\" or \"{}\" and was \"{}\". Nothing in any"
+                    + " world was touched.", MODE_PROPERTY, DEMO, CHECKS, mode);
+        }
+    }
+
+    /**
+     * The entry rule and the session's four handlers, and nothing else: the mannequin attributes that only the checks
+     * register are read by nothing on the session's way (the README says which).
+     */
+    private static void startDemo() {
+        registerBodyEntry();
+        DemoEvents events = new DemoEvents(new CompanionSession<>(name -> RunningServer.makerFor(name, HELD_BODIES),
+                RunningServer.ground(), InstantSource.system(), LOGGER::info));
+        NeoForge.EVENT_BUS.addListener(events::onLogin);
+        NeoForge.EVENT_BUS.addListener(events::onLogout);
+        NeoForge.EVENT_BUS.addListener(events::onServerTick);
+        NeoForge.EVENT_BUS.addListener(events::onServerStopping);
+        LOGGER.info("SPIKE|demo|started: registered entity join level (the companion body's entry rule), player logged"
+                + " in, player logged out, server tick post and server stopping; a player who joins gets one companion,"
+                + " Ranger");
+    }
+
+    private static void startChecks(IEventBus modBus) {
+        registerBodyEntry();
         modBus.addListener(SpikeMod::giveMannequinAttributes);
         NeoForge.EVENT_BUS.addListener(SpikeMod::onServerTick);
         NeoForge.EVENT_BUS.addListener(SpikeMod::onEntityJoinLevel);
+    }
+
+    /** At a priority above the default, so that a refused entity reaches no other listener ({@link BodyEntry}). */
+    private static void registerBodyEntry() {
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGH, EntityJoinLevelEvent.class,
+                new BodyEntry(HELD_BODIES)::onEntityJoinLevel);
     }
 
     /**
@@ -78,19 +127,22 @@ public final class SpikeMod {
     }
 
     /**
-     * @platform.neoforge per-tick: A server tick event drives the checks here. For companions the proposal uses
-     *     the entity tick event, so the movement input is set just before the game reads it. Untested.
+     * @platform.neoforge per-tick: A server tick event drives the checks here, and in the play start the session's
+     *     companions, once a server tick after the levels have ticked (ServerTickEvent.Post, DemoEvents); not tested
+     *     headless for the play start, whose played case comes with the join's. Once companions walk, the proposal uses
+     *     the entity tick event, so the movement input is set just before the game reads it.
      */
     private static void onServerTick(ServerTickEvent.Post event) {
         if (run == null) {
-            run = new SpikeRun(event.getServer(), Checks.all());
+            run = new SpikeRun(event.getServer(), Checks.all(HELD_BODIES));
         }
         run.tick();
     }
 
     /**
      * Level#addFreshEntity fires this as a projectile enters the level, so a check sees each launch (NeoForge's
-     * EntityJoinLevelEvent Javadoc). The checks only read the event and never cancel it.
+     * EntityJoinLevelEvent Javadoc). The checks only read the event and never cancel it. An entity the body entry rule
+     * refused does not reach this listener, which is at the default priority and skips a cancelled event.
      *
      * @platform.neoforge attack-seen: EntityJoinLevelEvent, which Level#addFreshEntity fires, passed to the running
      *     checks; a hunt check takes a projectile whose owner is its mob, while the mob's target is the mannequin, as

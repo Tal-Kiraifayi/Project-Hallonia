@@ -1,5 +1,6 @@
 package dev.hallonia.spike;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -20,7 +21,7 @@ import net.minecraft.world.entity.ai.sensing.SensorType;
 import net.minecraft.world.entity.decoration.Mannequin;
 import net.minecraft.world.entity.monster.Vex;
 import net.minecraft.world.entity.monster.hoglin.Hoglin;
-import net.minecraft.world.entity.monster.piglin.Piglin;
+import net.minecraft.world.entity.monster.piglin.AbstractPiglin;
 import net.minecraft.world.entity.monster.warden.Warden;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.component.SwingAnimation;
@@ -36,8 +37,8 @@ final class Checks {
     private Checks() {
     }
 
-    static List<Check> all() {
-        return List.of(
+    static List<Check> all(HeldBodies held) {
+        List<Check> checks = new ArrayList<>(List.of(
                 new BaselineIgnored(),
                 new TargetGoal("zombie_hunt_goal", EntityTypes.ZOMBIE, 5, null),
                 new TargetGoal("skeleton_hunt_goal", EntityTypes.SKELETON, 8, Items.BOW),
@@ -67,12 +68,33 @@ final class Checks {
                 new AttackAttribute(),
                 new ArmorReduces(),
                 new BrainAttach(),
-                new PiglinAngryAt(),
+                new PiglinAngryAt("piglin_angry_at_memory", EntityTypes.PIGLIN, "piglin"),
+                new PiglinAngryAt("piglin_brute_angry_at_memory", EntityTypes.PIGLIN_BRUTE, "piglin brute"),
                 new BrainTarget("hoglin_attack_target_memory", EntityTypes.HOGLIN),
                 new BrainTarget("breeze_attack_target_memory", EntityTypes.BREEZE),
                 new BrainTarget("creaking_attack_target_memory", EntityTypes.CREAKING),
                 new BrainTarget("warden_attack_target", EntityTypes.WARDEN),
-                new SwingAndPose());
+                new SwingAndPose(),
+                new CoreRouteCheck(),
+                new UnloadedChunkCheck()));
+        // Last, so that no arena before them moves: the terrain checks carried from Paper, then its terrain rule checks.
+        checks.addAll(WayTerrainChecks.all());
+        checks.addAll(WayTerrainRuleChecks.all());
+        // Last of all, for the same reason: the mod-only check of a chunk still loading (issue #241).
+        checks.add(new StillLoadingChunkCheck());
+        // Then the mod's adapters, asked directly (#209), also last for the same reason.
+        checks.addAll(GroundChecks.all());
+        checks.add(new PlayerOwnerCheck());
+        checks.addAll(MannequinChecks.all(held));
+        // The core's presence with the mod's adapters, in a far chunk of its own, last for the same reason.
+        checks.add(new BodyMadeAsItsChunkBecomesFullCheck(held));
+        // The entry rule for a companion's body, in far chunks of its own, last for the same reason.
+        checks.add(new BodyEntryCheck(held));
+        // The join and the leave with the mod's session, each in its own arena, last for the same reason.
+        checks.addAll(SessionChecks.all(held));
+        // Where a companion appears when their owner joins again, with the mod's session, last for the same reason.
+        checks.addAll(KeptPlaceChecks.all(held));
+        return List.copyOf(checks);
     }
 
     /** The two ways of making a mannequin walk toward +X. */
@@ -931,18 +953,36 @@ final class Checks {
         }
     }
 
+    /**
+     * A piglin or a piglin brute attacks the mannequin when its anger memory names it. Both take the mob they are angry
+     * at as their target before any other (26.3 source: {@code PiglinAi#findNearestValidAttackTarget} and
+     * {@code PiglinBruteAi#findNearestValidAttackTarget} both read {@code MemoryModuleType.ANGRY_AT} first).
+     *
+     * @platform.neoforge piglin-anger: The anger memory set directly, Brain#setMemoryWithExpiry with
+     *     MemoryModuleType.ANGRY_AT. Piglin and piglin brute Tested on 26.3.
+     * @platform.paper piglin-anger: The public anger memory, LivingEntity#setMemory with MemoryKey.ANGRY_AT. Tested in
+     *     the Paper spike's PiglinAngryAt.
+     */
     private static final class PiglinAngryAt implements Check {
+        private final String id;
+        private final EntityType<? extends AbstractPiglin> type;
+        private final String name;
         private Mannequin mannequin;
-        private Piglin piglin;
+
+        PiglinAngryAt(String id, EntityType<? extends AbstractPiglin> type, String name) {
+            this.id = id;
+            this.type = type;
+            this.name = name;
+        }
 
         @Override
         public String id() {
-            return "piglin_angry_at_memory";
+            return id;
         }
 
         @Override
         public String claim() {
-            return "A brain-based mob (piglin) attacks the mannequin when its anger memory names it";
+            return "A brain-based mob (" + name + ") attacks the mannequin when its anger memory names it";
         }
 
         @Override
@@ -953,7 +993,7 @@ final class Checks {
         @Override
         public void start(Arena arena) {
             mannequin = arena.mannequin(0, 0, Arena.FACING_PLUS_X);
-            piglin = arena.mob(EntityTypes.PIGLIN, 5, 0);
+            AbstractPiglin piglin = arena.mob(type, 5, 0);
             piglin.setImmuneToZombification(true);
             piglin.getBrain().setMemoryWithExpiry(MemoryModuleType.ANGRY_AT, mannequin.getUUID(), 600L);
         }

@@ -68,7 +68,8 @@ class CompanionOrdersTest {
         Routed routed = new Routed();
         assertEquals(REFUSED, CompanionOrders.notWeighed(OrderWord.HOLD, CompanionOrders.WhenRefused.TYPED, routed.route(true)));
         assertEquals(List.of(), routed.told);
-        assertEquals(List.of(new EventDetail.NoRowMatches("new_order")), routed.toTheAi);
+        assertEquals(List.of(new EventDetail.NoRowMatches("new_order", new Escalation.Asked.TheOwner("hold"))),
+                routed.toTheAi);
     }
 
     /** Contract N8: a refusal of the AI's order tells the owner nothing; the AI reads it in the answer, and nothing is raised. */
@@ -95,5 +96,24 @@ class CompanionOrdersTest {
         assertEquals("Wren will harvest 4 ripe plants within 16 blocks of you. They plant each one again. /companion follow"
                 + " brings them back to you and sets the job aside until /companion resume.",
                 CompanionOrders.willGatherLine("Wren", crops));
+    }
+
+    @Test
+    void theWillGatherLineCountsItsLogs() {
+        assertEquals("Wren will gather 1 log from trees within 16 blocks of you.", firstSentence("wood", 1));
+        assertEquals("Wren will gather 2 logs from trees within 16 blocks of you.", firstSentence("wood", 2));
+    }
+
+    @Test
+    void theWillHarvestLineCountsItsPlants() {
+        assertEquals("Wren will harvest 1 ripe plant within 16 blocks of you.", firstSentence("crops", 1));
+        assertEquals("Wren will harvest 2 ripe plants within 16 blocks of you.", firstSentence("crops", 2));
+    }
+
+    /** What the owner hears of a gather order, up to its first full stop. */
+    private static String firstSentence(String kind, long count) {
+        Order order = Order.checked(OrderWord.GATHER, Map.of("kind", kind, "count", count)).orElseThrow();
+        String line = CompanionOrders.willGatherLine("Wren", order);
+        return line.substring(0, line.indexOf('.') + 1);
     }
 }

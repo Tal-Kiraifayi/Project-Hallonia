@@ -15,8 +15,6 @@ import org.bukkit.entity.Player;
  * @platform.paper owner: Player#getLocation, isSleeping, isSneaking, isDead and sendMessage, and a mob's
  *     getTarget compared with the player. Following and the death message seen in a client; sleeping and
  *     sneaking untested with a real player.
- * @platform.neoforge owner: The server player's position, isSleeping, isShiftKeyDown, isDeadOrDying and
- *     sendSystemMessage, and a mob's getTarget. Untested.
  */
 record PlayerOwner(Player player) implements Owner {
     @Override
@@ -41,7 +39,9 @@ record PlayerOwner(Player player) implements Owner {
 
     /**
      * @platform.paper respawn-point: Player#getRespawnLocation (checked, where the player would stand up) and
-     *     getPotentialRespawnLocation (the bed or anchor block) for what it is called. Tested with a stand-in only.
+     *     getPotentialRespawnLocation (the bed or anchor block) for what it is called. The checked call reads the block
+     *     there (CraftPlayer#getRespawnLocation(true) through ServerPlayer.findRespawnAndUseSpawnBlock, read in Paper's
+     *     source) and so loads its chunk. Tested with a stand-in only.
      * @platform.neoforge respawn-point: ServerPlayer.getRespawnConfig() and its position, and
      *     ServerPlayer.findRespawnAndUseSpawnBlock for where they would stand. Not built.
      */
@@ -52,6 +52,7 @@ record PlayerOwner(Player player) implements Owner {
             return Optional.empty();
         }
         Location block = player.getPotentialRespawnLocation();
+        // The checked call above has already read this block, and so loaded its chunk: this read loads nothing more.
         Material type = block == null ? Material.AIR : block.getBlock().getType();
         String called = Tag.BEDS.isTagged(type) ? RespawnPoint.BED
                 : type == Material.RESPAWN_ANCHOR ? RespawnPoint.ANCHOR : RespawnPoint.OTHER;

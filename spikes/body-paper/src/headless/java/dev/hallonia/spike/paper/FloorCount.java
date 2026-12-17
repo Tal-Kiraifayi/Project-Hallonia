@@ -45,6 +45,11 @@ final class FloorCount {
         return fullAt >= 0;
     }
 
+    /** The first tick the floor's chunk was full since it was held again; -1 until then. */
+    int fullAt() {
+        return fullAt;
+    }
+
     /** True if the floor's chunk is still not full {@link #FULL_WITHIN} ticks after it was held again. */
     boolean gaveUp(int tick) {
         return heldAt >= 0 && fullAt < 0 && tick > heldAt + FULL_WITHIN;

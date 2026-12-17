@@ -1,6 +1,8 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.CraftPlan;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import org.bukkit.Material;
@@ -58,6 +60,15 @@ final class CraftErrand implements Errand {
     @Override
     public String orderWord() {
         return "craft";
+    }
+
+    /** The item's game id and how many are wanted. */
+    @Override
+    public Map<String, Object> arguments() {
+        Map<String, Object> arguments = new LinkedHashMap<>();
+        arguments.put("item", wanted);
+        arguments.put("count", count);
+        return arguments;
     }
 
     @Override

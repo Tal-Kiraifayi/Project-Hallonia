@@ -34,6 +34,7 @@ final class Approach {
     private final Material type;
     private int walkingTicks;
 
+    /** The block is handed by {@link Workplaces#nearest}, which takes only a block whose column is loaded. */
     Approach(Block block) {
         this.block = block;
         this.type = block.getType();
@@ -43,8 +44,12 @@ final class Approach {
         return block;
     }
 
+    /**
+     * A block whose column is no longer loaded is gone, as a block someone broke is, and is not read
+     * ({@link LoadedColumn}).
+     */
     State tick(Worker worker) {
-        if (block.getType() != type) {
+        if (!LoadedColumn.isLoaded(block) || block.getType() != type) {
             worker.steering().stop();
             return State.GONE;
         }

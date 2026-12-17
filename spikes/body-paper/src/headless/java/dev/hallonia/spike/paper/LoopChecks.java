@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.CompanionEvents;
+import dev.hallonia.spike.core.loop.DecisionLines;
 import dev.hallonia.spike.core.loop.EventDetail;
 import dev.hallonia.spike.core.loop.Loop;
 import dev.hallonia.spike.core.loop.LoopSettings;
@@ -19,6 +20,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import java.util.logging.Handler;
 import java.util.logging.LogRecord;
@@ -221,9 +224,9 @@ final class LoopChecks {
 
         /** Tells the loop of it as the demo tells of a player's companion; the hold ends it with the loop, then removes it. */
         void registerWith(AiLoop loop, CheckEnd hold) {
-            hold.onEnd(() -> loop.companions().ended(owner.id()));
+            hold.onEnd(() -> loop.companions().ended(owner.id(), DecisionLines.Ended.LEFT));
             hold.onEnd(companion::remove);
-            loop.companions().made(owner.id(), STAND_IN_NAME, companion, owner);
+            loop.companions().made(owner.id(), STAND_IN_NAME, companion, owner, DecisionLines.Made.JOINED);
         }
 
         String key() {
@@ -365,7 +368,10 @@ final class LoopChecks {
         private StandInCompanion standIn;
         private boolean raised;
         private CompletableFuture<LoopHttp.Answer> waitCall;
-        private CompletableFuture<LoopHttp.Answer> statusCall;
+        /** Through {@link AiOrderChecks#callTool}, which makes a call answered {@code server_busy} again once. */
+        private CompletableFuture<Map<String, Object>> statusCall;
+        /** The {@code server_busy} answers {@link AiOrderChecks#callTool} met for this check, told in its detail. */
+        private final AtomicInteger busy = new AtomicInteger();
         private String found = "";
 
         @Override
@@ -429,13 +435,15 @@ final class LoopChecks {
                 judgeEvent(waitCall.join());
                 // Contract, section 2: held is what the live body's hand holds, not the pack's slot. Put there directly.
                 standIn.companion().body().getEquipment().setItemInMainHand(new ItemStack(Material.BREAD));
-                statusCall = LoopHttp.send(port(), LoopHttp.post(port(), LoopHttp.toolCall("get_status")));
+                int port = port();
+                statusCall = LoopHttp.inTheBackground(() -> AiOrderChecks.callTool(port, "get_status", Map.of(), busy));
                 return null;
             }
             if (!statusCall.isDone()) {
                 return null;
             }
-            judgeStatus(statusCall.join());
+            judgeStatus();
+            found += "; busy " + busy;
             return wrong.isEmpty() ? Outcome.pass(found) : Outcome.fail("wrong: " + String.join("; ", wrong) + " / " + found);
         }
 
@@ -480,12 +488,15 @@ final class LoopChecks {
         }
 
         @SuppressWarnings("unchecked")
-        private void judgeStatus(LoopHttp.Answer answer) {
-            if (answer.status() != 200) {
-                wrong.add("get_status answered HTTP " + answer.status());
+        private void judgeStatus() {
+            Map<String, Object> tool;
+            try {
+                tool = statusCall.join();
+            } catch (CompletionException failed) {
+                // An answer other than HTTP 200, or server_busy twice: callTool's message names which.
+                wrong.add(String.valueOf(failed.getCause().getMessage()));
                 return;
             }
-            Map<String, Object> tool = LoopHttp.toolAnswer(answer);
             if (!(tool.get("snapshot") instanceof Map<?, ?> snapshot)) {
                 wrong.add("get_status gave no snapshot: " + tool);
                 return;
@@ -886,7 +897,7 @@ final class LoopChecks {
         /** The settings file's text for this attempt, on the port given. */
         abstract String settingsFile(int port);
 
-        /** The port the attempt is made on; {@link #release} lets it go at the end. */
+        /** The port the attempt is made on, asked once, as the check starts; {@link #release} lets it go at the end. */
         abstract int port();
 
         void release() {
@@ -1014,8 +1025,6 @@ final class LoopChecks {
     private static final int TICKS_FOR_TASKS_TO_RUN = 3;
 
     private static final class OffOpensNoPort extends StartAttemptCheck {
-        private final int port = freeLoopbackPort();
-
         @Override
         public String id() {
             return "loop_off_opens_no_port";
@@ -1033,9 +1042,13 @@ final class LoopChecks {
             return "ai-loop:\n  enabled: false\n  port: " + port + "\n";
         }
 
+        /**
+         * Picked as the check starts, just before it is probed. Picked when the checks are built, seconds earlier, another
+         * program could take it in between, and the check would hear that program listen.
+         */
         @Override
         int port() {
-            return port;
+            return freeLoopbackPort();
         }
 
         @Override

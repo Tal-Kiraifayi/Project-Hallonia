@@ -1,5 +1,7 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.Cell;
+import dev.hallonia.spike.core.StraightWay;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
@@ -7,19 +9,51 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.bukkit.Location;
+import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Item;
 import org.bukkit.inventory.ItemStack;
 
 /**
  * Fetching what fell at a tree: the logs before anything else, then the nearest. The companion walks over a
- * drop to pick it up. A drop that came to rest on a leaf is brought down the way a leaf in its path is: it
- * breaks the leaf under it. It keeps at one drop until it has it or gives it up: a drop it has made no headway
- * towards for 4 seconds is left, that one drop only. It waits for what is still falling, up to 2 seconds at a
- * time; a drop still in the air above walking height after that is left as one it could not get to.
+ * drop to pick it up: straight at it, or, when something solid closes the straight way to it, round
+ * ({@link StraightWay}, {@link FollowSteering#walkRoundTo}). A drop that came to rest on a leaf is brought down the
+ * way a leaf in its path is: it breaks the leaf under it. It keeps at one drop until it has it or gives it up: a drop
+ * it has not got after 4 seconds on it is left, that one drop only. It waits for what is still falling, up to 2
+ * seconds at a time; a drop still in the air above walking height after that is left as one it could not get to.
  */
 final class TreeDrops {
     private static final double PICKUP_DISTANCE = 0.5;
+    /**
+     * How far across the pickup certainly reaches. It takes an item whose box meets the body's box widened by 1.0 each
+     * way across ({@link Pickup}, from {@code Player.aiStep}, the game's 26.1.2 source), so a drop is taken from any
+     * side while its middle is less than 0.3 (half the body's width of 0.6, {@code Avatar}) + 1.0 (the reach) + 0.125
+     * (half the item's width of 0.25, {@code EntityType.ITEM}) = 1.425 from the body's middle.
+     */
+    static final double PICKUP_CERTAIN_REACH = 0.3 + 1.0 + 0.125;
+    /**
+     * Where a walk round to a drop stops: the pickup's certain reach less Hallonia's own margin of 0.2, for the body
+     * still moving on the tick it stops and a drop still settling: 1.425 - 0.2 = 1.225. The margin is as much as the
+     * way round allows, in tenths: it looks for a cell whose middle is within this less 0.5 of the drop
+     * ({@link WayRound}), 0.725, which must not be less than the 0.707 from any point of a column to its middle, so that
+     * a drop lying where a body can stand always has a cell to walk to; 1.425 - 0.5 - 0.707 = 0.218 at most. A distance
+     * across only: a drop lying lower than the pickup reaches down (0.5 below the body's feet) is not taken from here
+     * (known issue HAL-DEF-12).
+     */
+    static final double ROUND_STOP_DISTANCE = PICKUP_CERTAIN_REACH - 0.2;
+    /**
+     * Hallonia's own margin under the pickup's certain reach at which a standing body starts a walk round: half the
+     * stop's, as a standing body is not carried on, and only a drop still settling can move.
+     */
+    static final double ROUND_START_MARGIN = 0.1;
+    /**
+     * Where a standing body starts a walk round to a drop: the pickup's certain reach less its margin, 1.425 - 0.1 =
+     * 1.325, beyond the stop's 1.225, so it never starts and stops on the same distance. A drop nearer than this is in
+     * its reach; one further off it walks to. {@code closeIn}'s slack of half a block past the stop was the wrong thing
+     * to reuse: from this stop it starts a walk only beyond 1.725, and a drop between 1.425 and 1.725 was neither
+     * walked to nor taken (known issue HAL-DEF-10).
+     */
+    static final double ROUND_START_DISTANCE = PICKUP_CERTAIN_REACH - ROUND_START_MARGIN;
     /** How far from the trunk it looks. Kept as it was; the crop errand looks 2.5 blocks from its plot. */
     private static final double COLLECT_RADIUS = 4.0;
     /** For each drop on its own, not for all that fell together as in {@link HarvestCrops}. */
@@ -33,12 +67,31 @@ final class TreeDrops {
     private final TreeHands hands;
     private final ThroughLeaves walk;
     private UUID collecting;
+    /** True from the tick the straight way to the drop it is collecting is seen closed by something solid. */
+    private boolean goingRound;
+    /** How many drops it has walked round to in this errand, for the checks. */
+    private int walksRound;
     private int dropTicks;
     private int waitedForDrops;
 
     TreeDrops(TreeHands hands, ThroughLeaves walk) {
         this.hands = hands;
         this.walk = walk;
+    }
+
+    /**
+     * Paused or set aside, perhaps in the middle of a walk round: the way round to the drop, or its "no way", is
+     * forgotten, so that whatever the body does next, following among it, starts afresh and does not walk the drop's
+     * route or take its "no way" for its own. Taken up again, the drop's straight way is asked anew.
+     */
+    void pause(Worker worker) {
+        goingRound = false;
+        worker.steering().forgetTheWayRound();
+    }
+
+    /** How many drops it has walked round to in this errand, for the checks. */
+    int walksRound() {
+        return walksRound;
     }
 
     /** On a change of step: the time on a drop and the wait for falling drops start again. */
@@ -149,6 +202,7 @@ final class TreeDrops {
         if (!drop.getUniqueId().equals(collecting)) {
             collecting = drop.getUniqueId();
             dropTicks = 0;
+            goingRound = false;
         }
         Block perch = perchOf(drop);
         if (dropTicks > COLLECT_BUDGET || (perch != null && !hands.canBreak(worker, perch))) {
@@ -156,9 +210,63 @@ final class TreeDrops {
         } else if (perch != null) {
             hands.start(worker, perch, false);
         } else {
-            walk.towards(worker, drop.getLocation(), PICKUP_DISTANCE);
+            walkTo(worker, drop);
         }
         return true;
+    }
+
+    /**
+     * Straight at the drop, as before, while its straight way is open or closed only by grown leaves, which are broken
+     * on the way ({@link ThroughLeaves}). From the tick that something solid is seen to close it, round, until the drop
+     * is picked up or given up, even if the straight line opens again on the way: the way round starts afresh then, not
+     * from an earlier walk. Asked for every kind of drop it fetches, not only logs.
+     */
+    private void walkTo(Worker worker, Item drop) {
+        if (!goingRound && isClosedBySomethingSolid(worker, drop.getLocation())) {
+            goingRound = true;
+            walksRound++;
+            worker.steering().forgetTheWayRound();
+        }
+        if (goingRound) {
+            worker.steering().walkRoundTo(drop.getLocation(), ROUND_STOP_DISTANCE, ROUND_START_DISTANCE);
+        } else {
+            walk.towards(worker, drop.getLocation(), PICKUP_DISTANCE);
+        }
+    }
+
+    /**
+     * The straight way from where the body stands to the drop, judged by {@link StraightWay}; not judged, so open, while
+     * the body is where it cannot stand, half way up a jump.
+     */
+    private static boolean isClosedBySomethingSolid(Worker worker, Location drop) {
+        Location at = worker.body().getLocation();
+        BlockTerrain terrain = new BlockTerrain(at.getWorld());
+        Cell start = new Cell(at.getBlockX(), at.getBlockY(), at.getBlockZ());
+        return terrain.standingHeight(start).isPresent() && StraightWay.isClosedBySomethingSolid(terrain, start,
+                at.getX(), at.getZ(), drop.getX(), drop.getZ(), cell -> isSolidButForLeaves(terrain, at.getWorld(), cell));
+    }
+
+    /**
+     * The game side's answer to {@link StraightWay}: true if something the body collides with is in this cell or the one
+     * above it, a grown leaf aside. A grown leaf counts as open, as it is broken on the straight way ({@link ThroughLeaves}).
+     * A column whose chunk is not loaded is closed, and nothing in it is read. Package-private for its check,
+     * gather_straight_way_reads_no_unloaded_chunk_and_loads_none.
+     *
+     * @platform.paper way-terrain-chunk: the terrain's own loaded test (BlockTerrain#isLoaded, World#isChunkLoaded) once
+     *     for the column, before either height's block is read, so the straight way loads no chunk. Tested headless
+     *     (gather_straight_way_reads_no_unloaded_chunk_and_loads_none).
+     */
+    static boolean isSolidButForLeaves(BlockTerrain terrain, World world, Cell cell) {
+        if (!terrain.isLoaded(cell.x(), cell.z())) {
+            return true;
+        }
+        for (int up = 0; up <= 1; up++) {
+            int y = cell.y() + up;
+            if (terrain.isInTheWay(cell.x(), y, cell.z()) && !Tree.isGrownLeaf(world.getBlockAt(cell.x(), y, cell.z()))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** With nothing left at walking height: a drop resting on a leaf higher up comes down, or it waits for what falls. */
@@ -181,6 +289,7 @@ final class TreeDrops {
     /** The grown leaf block a drop has come to rest on, or null if it rests on anything else. */
     private static Block perchOf(Item drop) {
         Block under = drop.getLocation().subtract(0.0, RESTING_ON, 0.0).getBlock();
+        // The drop's own column: an item entity is found only in a loaded chunk, and Tree.isGrownLeaf tests it too.
         return drop.isOnGround() && Tree.isGrownLeaf(under) ? under : null;
     }
 

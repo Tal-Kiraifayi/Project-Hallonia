@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Gives a second checkout of this repository (a git worktree) a NeoForge run folder of its own, copied from one
 # that already works, the way ../body-paper/copy-server.sh does for Paper. Headless checks there then never
-# touch the first folder. Run from Git Bash:  bash copy-run.sh <existing run folder> <port>
-# Give every copy its own port.
+# touch the first folder. Run from Git Bash:  bash copy-run.sh <existing run folder> <port> [folder name]
+# Give every copy its own port. The copy is made beside this script as run/, or under the folder name given third:
+# a plain name, as the start from the built mod jar (runServerWithBuiltJar in build.gradle.kts) gives for its own.
 # Copied: the EULA file as it is (this script accepts nothing on anyone's behalf), config and defaultconfigs.
+# The copy is marked as a check server with an empty file, as the Paper copy script marks its copies.
 # The settings file is written filtered: no management secret, this port, level world. Not copied: the world,
 # mods (the spike's mod is loaded from the build), logs, results and the lists of players.
 # Keys are read as the game reads them: leading spaces, "=", ":" or a space between key and value, and true
@@ -14,6 +16,10 @@
 set -euo pipefail
 SOURCE_ARG=${1:?the path of a NeoForge run folder that already works}
 PORT=${2:?a port no other copy uses}
+TARGET=${3:-run}
+case "$TARGET" in
+  ''|.|..|-*|*[!A-Za-z0-9._-]*) echo "the folder name must be a plain name of letters, digits, '.', '_' or '-'" >&2; exit 1 ;;
+esac
 case "$PORT" in
   ''|*[!0-9]*|0*) echo "the port must be a number from 1024 to 65535" >&2; exit 1 ;;
 esac
@@ -30,8 +36,8 @@ for needed in eula.txt "$SETTINGS"; do
   fi
 done
 cd "$(dirname "$0")"
-if [ -e run ]; then
-  echo "run/ already exists here" >&2
+if [ -e "$TARGET" ]; then
+  echo "$TARGET/ already exists here" >&2
   exit 1
 fi
 STAGE=$(mktemp -d ./.run-partial.XXXXXX)
@@ -77,6 +83,9 @@ awk -v port="$PORT" '
   }
   END { if (failed) exit 1; if (!has_port) print "server-port=" port; if (!has_level) print "level-name=world" }
 ' "$SOURCE/$SETTINGS" > "$STAGE/$SETTINGS"
-mv "$STAGE" run
+# Marks the copy as a check server, as ../body-paper/copy-server.sh does (check_server.py). Written last, so only a
+# complete copy is marked; empty, because only its name counts.
+: > "$STAGE/.hallonia-check-server"
+mv "$STAGE" "$TARGET"
 trap - EXIT
-echo "copied to $(pwd)/run, port $PORT"
+echo "copied to $(pwd)/$TARGET, port $PORT"

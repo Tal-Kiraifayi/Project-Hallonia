@@ -1,0 +1,839 @@
+package dev.hallonia.spike.core;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.function.BiConsumer;
+import java.util.function.Function;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The session's join, leave, tick and stop, over the core's fakes, for each claim of the mod's session checks that
+ * needs no game. Every expected value is the session checks' own literal value or the mod's README, written here; none
+ * was read from a run. The session's log lines and every owner's chat lines go into one list, in the order they came,
+ * as in the checks. The ids are made from the same words as the checks' ids. Its two doubles, {@code SessionOwner} and
+ * {@code ThrowingBody}, mirror the mod's {@code CheckOwner} and {@code ThrowingBody} across the module boundary, so a
+ * change to either side's throw rules is made in both.
+ */
+class CompanionSessionTest {
+    private static final String WORLD = "world";
+    private static final Facing NORTH = new Facing(0.0F, 0.0F);
+    private static final String LINE = "SPIKE|demo|Ranger|";
+    private static final String JOINING = LINE + "joining: no kept place";
+    private static final String SPAWNED = LINE + "body spawned";
+    private static final String WELCOME = "Ranger is your companion.";
+    private static final String WAIT_LOGGED = LINE
+            + "waiting: no ground beside their owner or within 16 blocks of them";
+    private static final String WAIT_TOLD = "Ranger is waiting: there is no ground under you they can stand on.";
+    private static final String JOIN_THREW = LINE + "joining threw; the companion is taken out: ";
+    private static final String TICK_THREW = LINE + "its tick threw; the companion is taken out: ";
+    private static final String TAKE_OUT_THREW = LINE + "taking the body out threw; nothing more is tried: ";
+    /** The no-ground check's: the waiting line is judged over 45 ticks, and a body is made within 25 of the ground. */
+    private static final int WAIT = 45;
+    private static final int BODY_WITHIN = 25;
+    /** Where the no-ground test puts its ground once the wait is over: x, y, z. */
+    private static final int[] STONE = {10, 63, 0};
+    /** The throwing checks' 20 ticks. */
+    private static final int TICKS = 20;
+    private static final String AT_THE_KEPT_PLACE = LINE + "joining: at the kept place";
+    private static final String MORE_THAN_A_CHUNK_AWAY = LINE + "joining: more than a chunk away";
+    private static final String AWAY_FOR_THE_EXPIRY = LINE + "joining: away for the expiry";
+    private static final String JOINING_IN_ANOTHER_WORLD = LINE + "joining: other world";
+    private static final String LEAVE_THREW = LINE + "leaving threw; the companion is taken out: ";
+    private static final String OTHER_WORLD = "other";
+    /** When the kept-place tests' owners leave, by the session's clock. */
+    private static final Instant LEFT = Instant.parse("2026-01-01T00:00:00Z");
+    /** Where a kept-place test's body stands when its owner leaves: on the floor, turned as nothing else turns it. */
+    private static final Standing STOOD = new Standing(new Position(WORLD, 5.5, 1.0, 0.5), new Facing(37.0F, 20.0F));
+    /** Where an owner joins again 10 blocks from {@link #STOOD}, within 16 of it. */
+    private static final double NEAR_STOOD = -4.5;
+    /**
+     * Where the second visit's body is moved to: 4 blocks from an owner at {@link #NEAR_STOOD}, not at the kept place.
+     */
+    private static final Standing ELSEWHERE = new Standing(new Position(WORLD, -8.5, 1.0, 0.5), NORTH);
+    /** A place on the floor in the chunk west of the owners' own. */
+    private static final Standing IN_ANOTHER_CHUNK = new Standing(new Position(WORLD, -12.5, 1.0, 0.5), NORTH);
+    /** Off the floor, which ends at x 20: no ground beside an owner here, nor within 16 blocks. */
+    private static final double OFF_THE_FLOOR = 40.5;
+
+    /** The session's log lines and the owners' chat lines, in the order they came. */
+    private final List<String> lines = new ArrayList<>();
+    /** What is done to the bodies, kept apart from the lines. */
+    private final List<String> done = new ArrayList<>();
+    private final List<FakeBody> made = new ArrayList<>();
+    /** The session's clock: it stands still unless a test moves it. */
+    private Instant now = LEFT;
+    private final BlockWorld blocks = new BlockWorld().floor(-20, -20, 20, 20);
+    private final Function<String, BodyMaker<FakeBody>> makerFor = name -> standing -> {
+        FakeBody body = new FakeBody(name + " " + (made.size() + 1), standing, done);
+        made.add(body);
+        return body;
+    };
+    private final CompanionSession<FakeBody> session = sessionOn(new FakeGround().with(WORLD, blocks), makerFor);
+
+    private <B extends BodyLife & BodyState & BodyPose> CompanionSession<B> sessionOn(
+            Ground ground, Function<String, ? extends BodyMaker<B>> maker) {
+        return new CompanionSession<>(maker, ground, () -> now, lines::add);
+    }
+
+    private static UUID idOf(String name) {
+        return UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** An owner on the floor at this x, facing north. */
+    private SessionOwner ownerAt(double x) {
+        return new SessionOwner(new Position(WORLD, x + 0.5, 1.0, 0.5), lines);
+    }
+
+    private long count(String start) {
+        return lines.stream().filter(line -> line.startsWith(start)).count();
+    }
+
+    private List<String> linesFrom(int start) {
+        return List.copyOf(lines.subList(start, lines.size()));
+    }
+
+    @Test
+    void aFirstJoinMakesOneBodyAndTellsTheWelcomeAfterItSpawns() {
+        UUID id = idOf("first join");
+        session.joined(id, ownerAt(0));
+        assertAll(
+                () -> assertEquals(1, made.size(), "bodies made by the join"),
+                () -> assertSame(made.getFirst(), session.bodyOf(id).orElse(null), "the companion's body"),
+                () -> assertEquals(List.of(JOINING, SPAWNED, WELCOME), lines));
+    }
+
+    @Test
+    void aJoinWithNoGroundTellsTheWaitOnceThenAppearsOnceThereIsGround() {
+        BlockWorld empty = new BlockWorld();
+        CompanionSession<FakeBody> high = sessionOn(new FakeGround().with(WORLD, empty), makerFor);
+        high.joined(idOf("no ground"), new SessionOwner(new Position(WORLD, 0.5, 64.0, 0.5), lines));
+        assertEquals(List.of(JOINING, WAIT_LOGGED, WAIT_TOLD, WELCOME), lines, "lines at the join");
+        for (int tick = 1; tick <= WAIT; tick++) {
+            high.tick();
+        }
+        assertEquals(1, lines.stream().filter(WAIT_TOLD::equals).count(), "the waiting line told over 45 ticks");
+        assertEquals(0, made.size(), "bodies made while waiting");
+        empty.solid(STONE[0], STONE[1], STONE[2]);
+        int ticks = 0;
+        while (made.isEmpty() && ticks < BODY_WITHIN) {
+            high.tick();
+            ticks++;
+        }
+        FakeBody body = high.bodyOf(idOf("no ground")).orElse(null);
+        Position onTheStone = new Position(WORLD, STONE[0] + 0.5, STONE[1] + 1.0, STONE[2] + 0.5);
+        assertAll("the companion's body after the tick a body was made in, within 25 ticks of the ground",
+                () -> assertTrue(body != null, "there"),
+                () -> assertTrue(body != null && body.isInTheWorld(), "in the world"),
+                () -> assertTrue(body != null && body.standing().at().squaredDistanceTo(onTheStone) <= 1.5 * 1.5,
+                        "on the stone, within 1.5 blocks: " + (body == null ? "no body" : body.standing().at())));
+    }
+
+    @Test
+    void aLeaveTakesTheBodyOutAndTheOwnerHasNoCompanion() {
+        UUID leaving = idOf("leaving");
+        session.joined(leaving, ownerAt(-4));
+        FakeBody body = session.bodyOf(leaving).orElseThrow();
+        session.left(leaving);
+        assertAll(
+                () -> assertFalse(body.isInTheWorld(), "after the leave, the body in the world"),
+                () -> assertFalse(session.hasCompanion(leaving), "after the leave, the owner has a companion"));
+    }
+
+    @Test
+    void aLeaveForAnIdWithNoCompanionChangesNothing() {
+        UUID staying = idOf("staying");
+        session.joined(staying, ownerAt(4));
+        FakeBody other = session.bodyOf(staying).orElseThrow();
+        int linesBefore = lines.size();
+        assertDoesNotThrow(() -> session.left(idOf("never joined")), "a leave for an id with no companion");
+        assertAll(
+                () -> assertEquals(List.of(), linesFrom(linesBefore), "that leave: lines logged"),
+                () -> assertEquals(1, session.companions(), "that leave: companions"),
+                () -> assertSame(other, session.bodyOf(staying).orElse(null), "the other's body"),
+                () -> assertTrue(other.isInTheWorld(), "the other's body in the world"));
+    }
+
+    @Test
+    void theBodySneaksAfterItsOwnerSneaksAndStandsAfterTheyStand() {
+        SessionOwner owner = ownerAt(0);
+        session.joined(idOf("sneaks"), owner);
+        FakeBody body = session.bodyOf(idOf("sneaks")).orElseThrow();
+        owner.sneak(true);
+        session.tick();
+        assertEquals(Pose.SNEAKING, body.pose(), "the owner sneaks; after the next tick the pose");
+        owner.sneak(false);
+        session.tick();
+        assertEquals(Pose.STANDING, body.pose(), "the owner stands; after the next tick the pose");
+    }
+
+    @Test
+    void aDeadBodyIsNotPosed() {
+        SessionOwner owner = ownerAt(0);
+        session.joined(idOf("sneaks"), owner);
+        FakeBody body = session.bodyOf(idOf("sneaks")).orElseThrow();
+        body.killed();
+        owner.sneak(true);
+        session.tick();
+        assertEquals(Pose.STANDING, body.pose(), "dead, the owner sneaks; after the next tick the pose");
+    }
+
+    @Test
+    void aSecondJoinTakesTheFirstBodyOutAndLeavesTheSecond() {
+        UUID id = idOf("second join");
+        SessionOwner owner = ownerAt(0);
+        session.joined(id, owner);
+        FakeBody first = session.bodyOf(id).orElseThrow();
+        session.joined(id, owner);
+        FakeBody second = session.bodyOf(id).orElseThrow();
+        assertAll(
+                () -> assertNotSame(first, second, "each join made a body of its own"),
+                () -> assertFalse(first.isInTheWorld(), "the first body in the world"),
+                () -> assertTrue(second.isInTheWorld(), "the second body in the world"),
+                () -> assertEquals(1, session.companions(), "companions"));
+    }
+
+    @Test
+    void aJoinWhoseOwnerThrowsLeavesNoCompanionLogsItAndTheOtherCarriesOn() {
+        UUID thrower = idOf("thrower");
+        UUID other = idOf("other");
+        session.joined(other, ownerAt(6));
+        FakeBody othersBody = session.bodyOf(other).orElseThrow();
+        SessionOwner throwing = ownerAt(-6);
+        throwing.throwFromPositionAsk(2);
+        int madeBefore = made.size();
+        int linesBefore = lines.size();
+        assertDoesNotThrow(() -> session.joined(thrower, throwing), "the thrower's join");
+        List<String> logged = linesFrom(linesBefore);
+        assertAll(
+                () -> assertFalse(session.hasCompanion(thrower), "the thrower: a companion"),
+                () -> assertEquals(madeBefore, made.size(), "bodies made for the thrower"),
+                () -> assertEquals(2, logged.size(), "lines of that join: " + logged),
+                () -> assertEquals(JOINING, logged.getFirst(), "the first line of that join"),
+                () -> assertTrue(logged.getLast().startsWith(JOIN_THREW), "the last line of that join: " + logged));
+        List<String> threwAt = new ArrayList<>();
+        List<String> notThere = new ArrayList<>();
+        for (int tick = 1; tick <= TICKS; tick++) {
+            tickNoting(session, tick, threwAt);
+            if (session.bodyOf(other).orElse(null) != othersBody || !othersBody.isInTheWorld()) {
+                notThere.add("t" + tick);
+            }
+        }
+        assertEquals(List.of(), threwAt, "the session's ticks that threw");
+        assertEquals(List.of(), notThere, "the other's companion, the same body in the world");
+        int madeBeforeLater = made.size();
+        session.joined(thrower, ownerAt(-6));
+        assertEquals(1, made.size() - madeBeforeLater,
+                "bodies made by a later join for the thrower's id, its owner sound");
+    }
+
+    @Test
+    void anOwnerWhoThrowsOnTheTickIsTakenOutAndLoggedOnceAndTheOtherCarriesOn() {
+        UUID thrower = idOf("thrower");
+        UUID other = idOf("other");
+        SessionOwner throwing = ownerAt(-6);
+        session.joined(thrower, throwing);
+        session.joined(other, ownerAt(6));
+        FakeBody throwersBody = session.bodyOf(thrower).orElseThrow();
+        FakeBody othersBody = session.bodyOf(other).orElseThrow();
+        throwing.throwOnEveryAsk();
+        List<String> threwAt = new ArrayList<>();
+        List<String> notThere = new ArrayList<>();
+        for (int tick = 1; tick <= TICKS; tick++) {
+            tickNoting(session, tick, threwAt);
+            if (session.bodyOf(other).orElse(null) != othersBody || !othersBody.isInTheWorld()) {
+                notThere.add("t" + tick);
+            }
+        }
+        assertAll(
+                () -> assertEquals(List.of(), threwAt, "the session's ticks that threw"),
+                () -> assertEquals(1, count(TICK_THREW), "\"its tick threw\" logged"),
+                () -> assertFalse(throwersBody.isInTheWorld(), "the thrower's body in the world"),
+                () -> assertFalse(session.hasCompanion(thrower), "the thrower has a companion"),
+                () -> assertEquals(List.of(), notThere, "the other's companion, the same body in the world"));
+    }
+
+    @Test
+    void aBodyThatThrowsAsItIsTakenOutIsLoggedAndALaterLeaveLogsOnlyThat() {
+        List<ThrowingBody> bodies = new ArrayList<>();
+        CompanionSession<ThrowingBody> throwingBodies = sessionOn(new FakeGround().with(WORLD, blocks),
+                name -> standing -> {
+                    ThrowingBody body = new ThrowingBody(makerFor.apply(name).make(standing));
+                    bodies.add(body);
+                    return body;
+                });
+        UUID thrower = idOf("thrower");
+        UUID other = idOf("other");
+        SessionOwner throwing = ownerAt(-6);
+        throwingBodies.joined(thrower, throwing);
+        throwingBodies.joined(other, ownerAt(6));
+        ThrowingBody othersBody = throwingBodies.bodyOf(other).orElseThrow();
+        throwing.throwOnEveryAsk();
+        List<String> threwAt = new ArrayList<>();
+        List<String> notThere = new ArrayList<>();
+        for (int tick = 1; tick <= TICKS; tick++) {
+            tickNoting(throwingBodies, tick, threwAt);
+            if (throwingBodies.bodyOf(other).orElse(null) != othersBody || !othersBody.isInTheWorld()) {
+                notThere.add("t" + tick);
+            }
+        }
+        assertAll(
+                () -> assertEquals(List.of(), threwAt, "the session's ticks that threw"),
+                () -> assertEquals(1, count(TICK_THREW), "\"its tick threw\" logged"),
+                () -> assertEquals(1, count(TAKE_OUT_THREW), "\"taking the body out threw\" logged"),
+                () -> assertFalse(throwingBodies.hasCompanion(thrower), "the thrower has a companion"),
+                () -> assertEquals(List.of(), notThere, "the other's companion, the same body in the world"));
+        int madeBefore = bodies.size();
+        throwingBodies.joined(thrower, ownerAt(-6));
+        assertEquals(1, bodies.size() - madeBefore,
+                "bodies made by a later join for the thrower's id, its owner sound");
+        int linesBefore = lines.size();
+        throwingBodies.left(thrower);
+        List<String> logged = linesFrom(linesBefore);
+        assertAll(
+                () -> assertFalse(throwingBodies.hasCompanion(thrower), "after that leave, a companion"),
+                () -> assertEquals(1, logged.size(), "lines logged by that leave: " + logged),
+                () -> assertTrue(logged.getFirst().startsWith(TAKE_OUT_THREW), "the line of that leave: " + logged));
+    }
+
+    @Test
+    void theStopTakesEveryCompanionOutAndALeaveAfterwardsDoesNothing() {
+        UUID first = idOf("first");
+        UUID second = idOf("second");
+        session.joined(first, ownerAt(-6));
+        session.joined(second, ownerAt(6));
+        List<FakeBody> bodies = List.of(session.bodyOf(first).orElseThrow(), session.bodyOf(second).orElseThrow());
+        session.stopping();
+        assertAll(
+                () -> assertEquals(0, bodies.stream().filter(FakeBody::isInTheWorld).count(),
+                        "bodies in the world after the stop"),
+                () -> assertEquals(0, session.companions(), "companions in the session after the stop"));
+        int linesBefore = lines.size();
+        assertDoesNotThrow(() -> {
+            session.left(first);
+            session.left(second);
+        }, "a leave afterwards for each");
+        assertEquals(List.of(), linesFrom(linesBefore), "those leaves: lines logged");
+    }
+
+    /**
+     * Two owners who both throw on every ask from just after their joins, so the first companion the tick walks is
+     * taken out while the walk goes on, whichever the map gives first: the tick does not throw, and both are taken out.
+     */
+    @Test
+    void theTickWalksACopyOfTheIdsSoACompanionTakenOutDuringItDoesNotBreakIt() {
+        SessionOwner one = ownerAt(-6);
+        SessionOwner two = ownerAt(6);
+        session.joined(idOf("thrower"), one);
+        session.joined(idOf("other"), two);
+        one.throwOnEveryAsk();
+        two.throwOnEveryAsk();
+        assertDoesNotThrow(session::tick, "the session's tick");
+        assertAll(
+                () -> assertEquals(2, count(TICK_THREW), "\"its tick threw\" logged"),
+                () -> assertEquals(0, session.companions(), "companions after the tick"));
+    }
+
+    /**
+     * A rejoin within 16 blocks of where the body stood, before the expiry: the join rule's row 5, the kept place. The
+     * new body stands where the last one stood, facing as it did.
+     */
+    @Test
+    void aRejoinWithin16BlocksBeforeTheExpiryStandsWhereTheLastStoodFacingAsItDid() {
+        UUID id = idOf("where it stood");
+        visitLeavingAt(session, id, STOOD);
+        int from = lines.size();
+        session.joined(id, ownerExactlyAt(WORLD, NEAR_STOOD));
+        assertAll(
+                () -> assertEquals(STOOD, standingOf(session, id), "where the new body stands, and its facing"),
+                () -> assertEquals(List.of(AT_THE_KEPT_PLACE, SPAWNED, WELCOME), linesFrom(from)));
+    }
+
+    /** Row 3: more than 16 blocks from where it stood, near the owner; exactly 16 counts as within, row 5. */
+    @Test
+    void aRejoinMoreThan16BlocksFromWhereItStoodIsBesideTheOwnerAndExactly16IsWithin() {
+        UUID far = idOf("more than 16 blocks");
+        UUID sixteen = idOf("exactly 16 blocks");
+        visitLeavingAt(session, far, STOOD);
+        visitLeavingAt(session, sixteen, STOOD);
+        double farX = STOOD.at().x() - 16.5;
+        double sixteenX = STOOD.at().x() - 16.0;
+        int from = lines.size();
+        session.joined(far, ownerExactlyAt(WORLD, farX));
+        List<String> farLines = linesFrom(from);
+        int fromSixteen = lines.size();
+        session.joined(sixteen, ownerExactlyAt(WORLD, sixteenX));
+        assertAll(
+                () -> assertEquals(besideAnOwnerAt(WORLD, farX), standingOf(session, far), "16.5 blocks off"),
+                () -> assertEquals(List.of(MORE_THAN_A_CHUNK_AWAY, SPAWNED, WELCOME), farLines),
+                () -> assertEquals(STOOD, standingOf(session, sixteen), "exactly 16 blocks off"),
+                () -> assertEquals(List.of(AT_THE_KEPT_PLACE, SPAWNED, WELCOME), linesFrom(fromSixteen)));
+    }
+
+    /** Row 4: exactly 30 minutes away by the session's clock counts as expired, near the owner; 29:59 does not. */
+    @Test
+    void aRejoinAfterTheExpiryIsBesideTheOwnerAndOneSecondBeforeItIsAtTheKeptPlace() {
+        UUID expired = idOf("expired");
+        UUID notYet = idOf("not yet expired");
+        visitLeavingAt(session, expired, STOOD);
+        visitLeavingAt(session, notYet, STOOD);
+        now = LEFT.plus(Duration.ofMinutes(30)).minusSeconds(1);
+        int fromNotYet = lines.size();
+        session.joined(notYet, ownerExactlyAt(WORLD, NEAR_STOOD));
+        List<String> notYetLines = linesFrom(fromNotYet);
+        now = LEFT.plus(Duration.ofMinutes(30));
+        int from = lines.size();
+        session.joined(expired, ownerExactlyAt(WORLD, NEAR_STOOD));
+        assertAll(
+                () -> assertEquals(STOOD, standingOf(session, notYet), "29:59 away"),
+                () -> assertEquals(List.of(AT_THE_KEPT_PLACE, SPAWNED, WELCOME), notYetLines),
+                () -> assertEquals(besideAnOwnerAt(WORLD, NEAR_STOOD), standingOf(session, expired), "30:00 away"),
+                () -> assertEquals(List.of(AWAY_FOR_THE_EXPIRY, SPAWNED, WELCOME), linesFrom(from)));
+    }
+
+    /** Row 2: the kept place in another world than the owner is in now, near the owner. */
+    @Test
+    void aRejoinInAnotherWorldThanTheKeptPlaceIsBesideTheOwner() {
+        CompanionSession<FakeBody> twoWorlds = sessionOn(new FakeGround().with(WORLD, blocks)
+                .with(OTHER_WORLD, new BlockWorld().floor(-20, -20, 20, 20)), makerFor);
+        UUID id = idOf("other world");
+        visitLeavingAt(twoWorlds, id, STOOD);
+        int from = lines.size();
+        twoWorlds.joined(id, ownerExactlyAt(OTHER_WORLD, NEAR_STOOD));
+        assertAll(
+                () -> assertEquals(besideAnOwnerAt(OTHER_WORLD, NEAR_STOOD), standingOf(twoWorlds, id)),
+                () -> assertEquals(List.of(JOINING_IN_ANOTHER_WORLD, SPAWNED, WELCOME), linesFrom(from)));
+    }
+
+    /**
+     * Row 5, its last clause: the kept place 15.5 blocks from the owner, but walled over on the owner's side (4 columns
+     * along x, 7 along z, 4 blocks high), so its nearest standing place is the column beyond, 16.5 off: near the owner.
+     */
+    @Test
+    void aKeptPlaceWhoseGroundIsBeyond16BlocksOfTheOwnerGivesThePlaceBesideThem() {
+        UUID id = idOf("kept ground beyond 16 blocks");
+        visitLeavingAt(session, id, STOOD);
+        blocks.fill(2, 1, -3, 5, 4, 3);
+        double ownerX = STOOD.at().x() - 15.5;
+        int from = lines.size();
+        session.joined(id, ownerExactlyAt(WORLD, ownerX));
+        assertAll(
+                () -> assertEquals(besideAnOwnerAt(WORLD, ownerX), standingOf(session, id)),
+                () -> assertEquals(List.of(AT_THE_KEPT_PLACE, SPAWNED, WELCOME), linesFrom(from)));
+    }
+
+    /**
+     * The body goes with its area and the owner leaves before the companion's tick has seen it go: where it stood is
+     * kept all the same, and the rejoin within 16 blocks puts the new body there.
+     */
+    @Test
+    void aBodyGoneWithItsAreaBeforeItsTickSawItIsKeptWhereItStood() {
+        UUID id = idOf("gone with its area as they left");
+        session.joined(id, ownerAt(0));
+        FakeBody body = session.bodyOf(id).orElseThrow();
+        body.moveTo(STOOD);
+        body.goneWithItsChunk();
+        session.left(id);
+        int from = lines.size();
+        session.joined(id, ownerExactlyAt(WORLD, NEAR_STOOD));
+        assertAll(
+                () -> assertEquals(STOOD, standingOf(session, id)),
+                () -> assertEquals(List.of(AT_THE_KEPT_PLACE, SPAWNED, WELCOME), linesFrom(from)));
+    }
+
+    /**
+     * A visit in which the companion never appeared (their owner off the floor, no ground within 16 blocks): the leave
+     * forgets what the visit before kept, so the next join is row 1.
+     */
+    @Test
+    void aLeaveWhileTheCompanionNeverAppearedForgetsWhatWasKept() {
+        UUID id = idOf("never appeared");
+        visitLeavingAt(session, id, STOOD);
+        session.joined(id, ownerExactlyAt(WORLD, OFF_THE_FLOOR));
+        assertTrue(session.bodyOf(id).isEmpty(), "the scene: no body while waiting off the floor");
+        session.left(id);
+        int from = lines.size();
+        session.joined(id, ownerExactlyAt(WORLD, NEAR_STOOD));
+        assertAll(
+                () -> assertEquals(besideAnOwnerAt(WORLD, NEAR_STOOD), standingOf(session, id)),
+                () -> assertEquals(List.of(JOINING, SPAWNED, WELCOME), linesFrom(from)));
+    }
+
+    /**
+     * A companion taken out by a trouble on its tick (moved first, so a take-out that kept would keep another place),
+     * then a leave with no companion: what was kept before stays, so the next join is at the first visit's place.
+     */
+    @Test
+    void aLeaveWithNoCompanionLeavesWhatWasKept() {
+        UUID id = idOf("taken out by a trouble");
+        visitLeavingAt(session, id, STOOD);
+        SessionOwner throwing = ownerExactlyAt(WORLD, NEAR_STOOD);
+        session.joined(id, throwing);
+        session.bodyOf(id).orElseThrow().moveTo(ELSEWHERE);
+        throwing.throwOnEveryAsk();
+        session.tick();
+        assertFalse(session.hasCompanion(id), "the scene: taken out by the trouble on its tick");
+        session.left(id);
+        int from = lines.size();
+        session.joined(id, ownerExactlyAt(WORLD, NEAR_STOOD));
+        assertAll(
+                () -> assertEquals(STOOD, standingOf(session, id)),
+                () -> assertEquals(List.of(AT_THE_KEPT_PLACE, SPAWNED, WELCOME), linesFrom(from)));
+    }
+
+    /** A second join takes the old companion out and keeps nothing from it: with nothing kept before, row 1. */
+    @Test
+    void aSecondJoinKeepsNothingFromTheOldCompanion() {
+        UUID id = idOf("second join keeps nothing");
+        session.joined(id, ownerAt(0));
+        session.bodyOf(id).orElseThrow().moveTo(STOOD);
+        int from = lines.size();
+        session.joined(id, ownerExactlyAt(WORLD, NEAR_STOOD));
+        assertAll(
+                () -> assertEquals(besideAnOwnerAt(WORLD, NEAR_STOOD), standingOf(session, id)),
+                () -> assertEquals(List.of(JOINING, SPAWNED, WELCOME), linesFrom(from)));
+    }
+
+    /** The stop forgets every kept place: a join after it is row 1. */
+    @Test
+    void theStopForgetsWhatWasKept() {
+        UUID id = idOf("stop forgets");
+        visitLeavingAt(session, id, STOOD);
+        session.stopping();
+        int from = lines.size();
+        session.joined(id, ownerExactlyAt(WORLD, NEAR_STOOD));
+        assertAll(
+                () -> assertEquals(besideAnOwnerAt(WORLD, NEAR_STOOD), standingOf(session, id)),
+                () -> assertEquals(List.of(JOINING, SPAWNED, WELCOME), linesFrom(from)));
+    }
+
+    /**
+     * A throw while the last place is read on leaving, on the second visit: it is the leaving's trouble, the companion
+     * is taken out, nothing from that visit is kept and the first visit's place stays; the other owner is untouched.
+     */
+    @Test
+    void aThrowWhileTheLastPlaceIsReadKeepsNothingFromThatVisit() {
+        List<ToggledBody> bodies = new ArrayList<>();
+        CompanionSession<ToggledBody> toggled = toggledSession(bodies);
+        UUID id = idOf("throws as its place is read");
+        UUID other = idOf("other");
+        toggled.joined(other, ownerAt(10));
+        ToggledBody othersBody = toggled.bodyOf(other).orElseThrow();
+        visitLeavingAt(toggled, id, STOOD, ToggledBody::moveTo, ownerAt(0));
+        toggled.joined(id, ownerExactlyAt(WORLD, NEAR_STOOD));
+        ToggledBody second = toggled.bodyOf(id).orElseThrow();
+        second.moveTo(ELSEWHERE);
+        second.throwWhenAskedWhereItStands();
+        int from = lines.size();
+        toggled.left(id);
+        List<String> leaving = linesFrom(from);
+        boolean companionAfter = toggled.hasCompanion(id);
+        int fromRejoin = lines.size();
+        toggled.joined(id, ownerExactlyAt(WORLD, NEAR_STOOD));
+        assertAll(
+                () -> assertEquals(1, leaving.size(), "lines of the leave: " + leaving),
+                () -> assertTrue(leaving.getFirst().startsWith(LEAVE_THREW), "the line of the leave: " + leaving),
+                () -> assertFalse(companionAfter, "a companion after the leave"),
+                () -> assertFalse(second.isInTheWorld(), "the second visit's body in the world"),
+                () -> assertSame(othersBody, toggled.bodyOf(other).orElse(null), "the other's body"),
+                () -> assertTrue(othersBody.isInTheWorld(), "the other's body in the world"),
+                () -> assertEquals(STOOD, standingOf(toggled, id), "the rejoin, at the first visit's place"),
+                () -> assertEquals(List.of(AT_THE_KEPT_PLACE, SPAWNED, WELCOME), linesFrom(fromRejoin)));
+    }
+
+    /**
+     * A body that went with its area at health 10, its tick having seen it go; its owner leaves and joins again: the
+     * new body has its full health, the fake's maximum, 20.
+     */
+    @Test
+    void aRejoinAfterAHurtBodyWentWithItsAreaHasFullHealth() {
+        FakeGround ground = new FakeGround().with(WORLD, blocks);
+        CompanionSession<FakeBody> hurtSession = sessionOn(ground, makerFor);
+        UUID id = idOf("hurt body");
+        hurtSession.joined(id, ownerAt(0));
+        FakeBody hurt = hurtSession.bodyOf(id).orElseThrow();
+        hurt.moveTo(IN_ANOTHER_CHUNK);
+        hurt.hurtTo(10.0);
+        hurt.goneWithItsChunk();
+        ground.notLoaded(WORLD, -1, 0);
+        hurtSession.tick();
+        assertTrue(hurtSession.bodyOf(id).isEmpty(), "the scene: no body while its area is not loaded");
+        hurtSession.left(id);
+        hurtSession.joined(id, ownerExactlyAt(WORLD, NEAR_STOOD));
+        assertEquals(20.0, hurtSession.bodyOf(id).orElseThrow().health(), "the new body's health");
+    }
+
+    /**
+     * On the second visit the body throws as it is taken out on leaving: the take-out's line is logged once, nothing
+     * from that visit is kept, and the next join is answered from the first visit's place, its row and its standing.
+     */
+    @Test
+    void aLeaveWhoseBodyThrowsAsItIsTakenOutKeepsNothingFromThatVisit() {
+        List<ToggledBody> bodies = new ArrayList<>();
+        CompanionSession<ToggledBody> toggled = toggledSession(bodies);
+        UUID id = idOf("throws as it is taken out");
+        visitLeavingAt(toggled, id, STOOD, ToggledBody::moveTo, ownerAt(0));
+        toggled.joined(id, ownerExactlyAt(WORLD, NEAR_STOOD));
+        ToggledBody second = toggled.bodyOf(id).orElseThrow();
+        second.moveTo(ELSEWHERE);
+        second.throwWhenTakenOut();
+        int from = lines.size();
+        toggled.left(id);
+        List<String> leaving = linesFrom(from);
+        int fromRejoin = lines.size();
+        toggled.joined(id, ownerExactlyAt(WORLD, NEAR_STOOD));
+        assertAll(
+                () -> assertEquals(1, leaving.size(), "lines of the leave: " + leaving),
+                () -> assertTrue(leaving.getFirst().startsWith(TAKE_OUT_THREW), "the line of the leave: " + leaving),
+                () -> assertEquals(STOOD, standingOf(toggled, id), "the rejoin, at the first visit's place"),
+                () -> assertEquals(List.of(AT_THE_KEPT_PLACE, SPAWNED, WELCOME), linesFrom(fromRejoin)));
+    }
+
+    /**
+     * A visit: the owner joins at x 0.5, their body is moved to {@code stood}, as a walk would leave it, and they
+     * leave, so that place is kept, at the time {@link #LEFT}.
+     */
+    private static <B extends BodyLife & BodyState & BodyPose> void visitLeavingAt(CompanionSession<B> on, UUID id,
+            Standing stood, BiConsumer<B, Standing> move, SessionOwner owner) {
+        on.joined(id, owner);
+        move.accept(on.bodyOf(id).orElseThrow(), stood);
+        on.left(id);
+    }
+
+    private void visitLeavingAt(CompanionSession<FakeBody> on, UUID id, Standing stood) {
+        visitLeavingAt(on, id, stood, FakeBody::moveTo, ownerAt(0));
+    }
+
+    private static <B extends BodyLife & BodyState & BodyPose> Standing standingOf(CompanionSession<B> on, UUID id) {
+        return on.bodyOf(id).map(BodyState::standing).orElse(null);
+    }
+
+    /** An owner standing at exactly this x, on the floor, at z 0.5, facing as every test owner does. */
+    private SessionOwner ownerExactlyAt(String world, double x) {
+        return new SessionOwner(new Position(world, x, 1.0, 0.5), lines);
+    }
+
+    /**
+     * Beside an owner at this x and z 0.5 facing yaw 0, by the core's rule for it: the middle of the block 2 in front
+     * of them, along +z, facing them.
+     */
+    private static Standing besideAnOwnerAt(String world, double x) {
+        return new Standing(new Position(world, Math.floor(x) + 0.5, 1.0, 2.5), new Facing(180.0F, 0.0F));
+    }
+
+    private CompanionSession<ToggledBody> toggledSession(List<ToggledBody> bodies) {
+        return sessionOn(new FakeGround().with(WORLD, blocks), name -> standing -> {
+            ToggledBody body = new ToggledBody(makerFor.apply(name).make(standing));
+            bodies.add(body);
+            return body;
+        });
+    }
+
+    /** One tick of the session; a throw is noted as "t" and the tick, then the trouble, and not passed on. */
+    private static void tickNoting(CompanionSession<?> session, int tick, List<String> threwAt) {
+        try {
+            session.tick();
+        } catch (RuntimeException trouble) {
+            threwAt.add("t" + tick + " " + trouble);
+        }
+    }
+
+    /**
+     * An owner as the session checks' own: where they stand (facing north), whether they sneak, and the chat lines they
+     * are told, which go into the test's one list. It can be made to throw: from a given ask of its position on, or on
+     * every ask from now on.
+     */
+    private static final class SessionOwner implements Owner {
+        private final Position at;
+        private final List<String> lines;
+        private boolean sneaking;
+        private int positionsBeforeThrowing = Integer.MAX_VALUE;
+        private boolean throwing;
+
+        SessionOwner(Position at, List<String> lines) {
+            this.at = at;
+            this.lines = lines;
+        }
+
+        void sneak(boolean sneaks) {
+            sneaking = sneaks;
+        }
+
+        /** The {@code n}th ask of their position from now on throws, and every one after it. */
+        void throwFromPositionAsk(int n) {
+            positionsBeforeThrowing = n - 1;
+        }
+
+        /** Every ask from now on throws. */
+        void throwOnEveryAsk() {
+            throwing = true;
+        }
+
+        @Override
+        public Position position() {
+            ask();
+            if (positionsBeforeThrowing <= 0) {
+                throw new IllegalStateException("the test's owner throws when asked where they are");
+            }
+            positionsBeforeThrowing--;
+            return at;
+        }
+
+        @Override
+        public Facing facing() {
+            ask();
+            return NORTH;
+        }
+
+        @Override
+        public boolean isSneaking() {
+            ask();
+            return sneaking;
+        }
+
+        @Override
+        public void tell(String line) {
+            ask();
+            lines.add(line);
+        }
+
+        private void ask() {
+            if (throwing) {
+                throw new IllegalStateException("the test's owner throws at every ask");
+            }
+        }
+    }
+
+    /** A fake body that throws when it is taken out of the world, and is not taken out. */
+    private record ThrowingBody(FakeBody body) implements BodyLife, BodyState, BodyPose {
+        @Override
+        public void takeOutOfTheWorld() {
+            throw new IllegalStateException("the test's body throws when taken out");
+        }
+
+        @Override
+        public boolean isInTheWorld() {
+            return body.isInTheWorld();
+        }
+
+        @Override
+        public boolean isDead() {
+            return body.isDead();
+        }
+
+        @Override
+        public double health() {
+            return body.health();
+        }
+
+        @Override
+        public double greatestHealth() {
+            return body.greatestHealth();
+        }
+
+        @Override
+        public void setHealth(double health) {
+            body.setHealth(health);
+        }
+
+        @Override
+        public Standing standing() {
+            return body.standing();
+        }
+
+        @Override
+        public Pose pose() {
+            return body.pose();
+        }
+
+        @Override
+        public void setPose(Pose pose) {
+            body.setPose(pose);
+        }
+    }
+
+    /** A fake body that can be made to throw when asked where it stands, or when it is taken out (and is not). */
+    private static final class ToggledBody implements BodyLife, BodyState, BodyPose {
+        private final FakeBody body;
+        private boolean throwsOnStanding;
+        private boolean throwsOnTakeOut;
+
+        ToggledBody(FakeBody body) {
+            this.body = body;
+        }
+
+        void throwWhenAskedWhereItStands() {
+            throwsOnStanding = true;
+        }
+
+        void throwWhenTakenOut() {
+            throwsOnTakeOut = true;
+        }
+
+        void moveTo(Standing place) {
+            body.moveTo(place);
+        }
+
+        @Override
+        public void takeOutOfTheWorld() {
+            if (throwsOnTakeOut) {
+                throw new IllegalStateException("the test's body throws when taken out");
+            }
+            body.takeOutOfTheWorld();
+        }
+
+        @Override
+        public boolean isInTheWorld() {
+            return body.isInTheWorld();
+        }
+
+        @Override
+        public boolean isDead() {
+            return body.isDead();
+        }
+
+        @Override
+        public double health() {
+            return body.health();
+        }
+
+        @Override
+        public double greatestHealth() {
+            return body.greatestHealth();
+        }
+
+        @Override
+        public void setHealth(double health) {
+            body.setHealth(health);
+        }
+
+        @Override
+        public Standing standing() {
+            if (throwsOnStanding) {
+                throw new IllegalStateException("the test's body throws when asked where it stands");
+            }
+            return body.standing();
+        }
+
+        @Override
+        public Pose pose() {
+            return body.pose();
+        }
+
+        @Override
+        public void setPose(Pose pose) {
+            body.setPose(pose);
+        }
+    }
+}

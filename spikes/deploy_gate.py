@@ -16,18 +16,20 @@ The table, hit policy First; C is the commit to deploy:
 | 2a | The newest clean Paper line in the local run record for C itself FAILED  | Refuse |
 | 3  | The newest clean Paper line for C itself is AS EXPECTED                  | Deploy |
 | 4  | The newest clean Paper line for a commit R is AS EXPECTED, and every     | Deploy |
-|    | file that differs between R and C is a document                          |        |
+|    | file that differs between R and C is a document or an issue form         |        |
 | 5  | verified-versions.json at C names a commit R under paper.checks.commit,  | Deploy |
 |    | full_runs equal to as_expected and at least 1, every file that differs   |        |
-|    | between R and C is a document, and, while the local record counts, the   |        |
-|    | newest clean Paper line for R is not FAILED                              |        |
+|    | between R and C is a document or an issue form, and, while the local     |        |
+|    | record counts, the newest clean Paper line for R is not FAILED           |        |
 | 6  | Anything else                                                            | Refuse |
 
 - A clean Paper line is a line of the Paper spike's runs whose build had no uncommitted change. For one commit the
   newest such line decides: a FAILED one means that commit's earlier runs do not count until a newer AS EXPECTED one.
   Lines of other spikes, and of builds with uncommitted changes, are passed over.
 - A document is a file under docs/; a file whose name ends .md, unless it is under ai/ or under a folder named src;
-  or verified-versions.json at the repository's root. Nothing else.
+  or verified-versions.json at the repository's root.
+- An issue form is a file under .github/ISSUE_TEMPLATE/, the folder's name exactly so written. GitHub reads it;
+  nothing in the build or the checks does. Nothing else, under .github/ or elsewhere, differs without a run.
 - Differs is `git diff --name-only R C`: the two trees compared, whatever the history between them. Renames are not
   followed, so a file moved into docs/ counts by its old name too.
 - Full: the judge prints AS EXPECTED only when every expected check ran, so an AS EXPECTED line is a full run.
@@ -57,6 +59,8 @@ DOCUMENT_ENDING = ".md"
 # Where a file ending .md is not a document: under ai/, or under any folder named src.
 NOT_DOCUMENTS_FOLDER = "ai"
 SOURCE_FOLDER = "src"
+# The one folder whose files are no documents and still cannot reach the build or the checks.
+ISSUE_FORMS_FOLDER = ".github/ISSUE_TEMPLATE/"
 
 
 @dataclass(frozen=True)
@@ -72,6 +76,14 @@ def is_document(name):
         return True
     return (name.endswith(DOCUMENT_ENDING) and folders[:1] != [NOT_DOCUMENTS_FOLDER]
             and SOURCE_FOLDER not in folders)
+
+
+def is_issue_form(name):
+    return name.startswith(ISSUE_FORMS_FOLDER)
+
+
+def cannot_reach_the_build(name):
+    return is_document(name) or is_issue_form(name)
 
 
 def refuse_uncommitted(worktree):
@@ -94,7 +106,7 @@ def refuse_declared_failed(commit, tested, line):
 
 def refuse_no_match(commit):
     return Answer(False, f"refused: no AS EXPECTED full run recorded for {commit} or for a commit that differs from "
-                         f"it only in documents; run gradlew headlessChecks on {commit}")
+                         f"it only in documents or issue forms; run gradlew headlessChecks on {commit}")
 
 
 def refuse_unexpected(error):
@@ -123,19 +135,22 @@ def changed_files(git, older, newer):
     return [name for name in out.split("\0") if name]
 
 
-def documents_only(git, older, newer):
-    """The number of files that differ, when every one is a document; None when one is not."""
+def harmless_difference(git, older, newer):
+    """What differs, in words, when none of it can reach the build; None when a file can."""
     names = changed_files(git, older, newer)
-    return len(names) if all(is_document(name) for name in names) else None
+    if not all(cannot_reach_the_build(name) for name in names):
+        return None
+    kinds = "documents and issue forms" if any(is_issue_form(name) for name in names) else "documents"
+    return f"{kinds} ({len(names)} files)"
 
 
 def compared_with(git, tested, commit):
-    """(usable, files) for a commit a record line or the declaration names. Not usable when the commit no longer
+    """(usable, difference) for a commit a record line or the declaration names. Not usable when the commit no longer
     exists, or git cannot compare it with this one (its files missing, as in a partial clone, or git failing on it).
-    Files is the number that differ when every one is a document, None when one is not."""
+    Difference is what differs, in words, when none of it can reach the build, None when a file can."""
     try:
         resolve(git, tested)
-        return True, documents_only(git, tested, commit)
+        return True, harmless_difference(git, tested, commit)
     except run_record.GitFailed:
         return False, None
 
@@ -160,21 +175,22 @@ def on_this_commit(deciding, commit):
     return None
 
 
-def on_a_documents_only_commit(git, deciding, commit):
+def on_a_commit_with_the_same_build(git, deciding, commit):
     """Row 4: the first other commit, newest first, whose deciding line is AS EXPECTED and that differs from this
-    one in documents only. Also the count of commits skipped on the way because they could not be used."""
+    one in nothing that can reach the build. Also the count of commits skipped on the way because they could not be
+    used."""
     unusable = 0
     for line in deciding:
         tested = line["commit"]
         if tested == commit or line["verdict"] != run_record.AS_EXPECTED:
             continue
-        usable, files = compared_with(git, tested, commit)
+        usable, difference = compared_with(git, tested, commit)
         if not usable:
             unusable += 1
             continue
-        if files is not None:
+        if difference is not None:
             return Answer(True, f"deploying {commit}: checks AS EXPECTED on {tested}, which differs only in "
-                                f"documents ({files} files)"), unusable
+                                f"{difference}"), unusable
     return None, unusable
 
 
@@ -195,15 +211,15 @@ def declared_run(git, commit, deciding):
         return None
     if not all(type(number) is int for number in (runs, as_expected)) or runs != as_expected or runs < 1:
         return None
-    usable, files = compared_with(git, tested, commit)
-    if not usable or files is None:
+    usable, difference = compared_with(git, tested, commit)
+    if not usable or difference is None:
         return None
     failed = [line for line in deciding or ()
               if line["commit"] == tested and line["verdict"] != run_record.AS_EXPECTED]
     if failed:
         return refuse_declared_failed(commit, tested, failed[0])
-    return Answer(True, f"deploying {commit}: declared verified at {tested}, which differs only in documents "
-                        f"({files} files)")
+    return Answer(True, f"deploying {commit}: declared verified at {tested}, which differs only in "
+                        f"{difference}")
 
 
 def decide(asked, git, local_record_counts=LOCAL_RECORD_COUNTS):
@@ -218,7 +234,7 @@ def decide(asked, git, local_record_counts=LOCAL_RECORD_COUNTS):
             deciding = newest_per_commit(lines)
             recorded = on_this_commit(deciding, commit)
             if recorded is None:
-                recorded, unusable = on_a_documents_only_commit(git, deciding, commit)
+                recorded, unusable = on_a_commit_with_the_same_build(git, deciding, commit)
                 skipped += unusable
         answer = recorded or declared_run(git, commit, deciding) or refuse_no_match(commit)
         return Answer(answer.deploy, answer.line, skipped)

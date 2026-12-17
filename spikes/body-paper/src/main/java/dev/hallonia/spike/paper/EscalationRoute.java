@@ -21,10 +21,17 @@ final class EscalationRoute {
      *
      * @param driven whether an AI drives this companion
      * @param toTheAi raises an event for the AI, through the loop
+     * @param toTheOwner asks the owner in chat: through the loop where there is one, which writes the decision log's
+     *     line for it (S0.2.5, criterion 9), and then {@link #askOwner}
      */
     static void route(CompanionVoice companion, CompanionEvents.Decision decision, Escalation.Raised raised,
-                      boolean driven, Consumer<EventDetail> toTheAi) {
-        carryOut(companion, Escalation.whoIsAsked(decision, raised, driven), toTheAi);
+                      boolean driven, Consumer<EventDetail> toTheAi, Consumer<Asked.TheOwner> toTheOwner) {
+        carryOut(Escalation.whoIsAsked(decision, raised, driven), toTheAi, toTheOwner);
+    }
+
+    /** As {@link #carryOut(Asked, Consumer, Consumer)}, the owner asked here directly. */
+    static void carryOut(CompanionVoice companion, Asked asked, Consumer<EventDetail> toTheAi) {
+        carryOut(asked, toTheAi, theOwner -> askOwner(companion, theOwner));
     }
 
     /**
@@ -32,13 +39,21 @@ final class EscalationRoute {
      * ({@link TriageLines#cannotWeigh}); nobody, nothing. The server's log line for an answer of no row is written where
      * the table is asked ({@link Workload}), whoever is asked.
      */
-    static void carryOut(CompanionVoice companion, Asked asked, Consumer<EventDetail> toTheAi) {
+    static void carryOut(Asked asked, Consumer<EventDetail> toTheAi, Consumer<Asked.TheOwner> toTheOwner) {
         switch (asked) {
             case Asked.TheAi theAi -> toTheAi.accept(theAi.event());
-            case Asked.TheOwner theOwner ->
-                    companion.tellOwner(new TriageLines(companion.name()).cannotWeigh(theOwner.orderWord()));
+            case Asked.TheOwner theOwner -> toTheOwner.accept(theOwner);
             case Asked.Nobody nobody -> {
             }
         }
+    }
+
+    /**
+     * The one place row 14 asks the owner: the line an order the triage table cannot weigh has always had, from the
+     * companion's name and the order word. The route above, and the loop for a {@code no_row_matches} that found no AI
+     * after all (loop contract, N7 and section 6), both come here.
+     */
+    static void askOwner(CompanionVoice companion, Asked.TheOwner asked) {
+        companion.tellOwner(new TriageLines(companion.name()).cannotWeigh(asked.orderWord()));
     }
 }

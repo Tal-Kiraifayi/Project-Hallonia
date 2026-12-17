@@ -140,7 +140,7 @@ final class RequestScreens implements Listener {
             return;
         }
         order.get().ifPresent(errand -> {
-            loop.ownerOrdered(player.getUniqueId(), errand.orderWord(), companion.start(errand));
+            loop.ownerOrdered(player.getUniqueId(), companion.take(errand));
             Bukkit.getScheduler().runTask(plugin, () -> {
                 player.closeInventory();
                 if (errand instanceof SmeltErrand) {

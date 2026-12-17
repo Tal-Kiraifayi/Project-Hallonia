@@ -6,7 +6,9 @@ import dev.hallonia.spike.core.FuelRule;
 import dev.hallonia.spike.core.Smelting;
 import dev.hallonia.spike.core.Stock;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import org.bukkit.Material;
@@ -94,6 +96,17 @@ final class SmeltErrand implements Errand {
         return "smelt";
     }
 
+    /** The item's game id and how many are wanted; no count when it smelts all it holds. */
+    @Override
+    public Map<String, Object> arguments() {
+        Map<String, Object> arguments = new LinkedHashMap<>();
+        arguments.put("item", wanted);
+        if (count != ALL) {
+            arguments.put("count", count);
+        }
+        return arguments;
+    }
+
     @Override
     public String doing() {
         return "smelting " + (count == ALL ? "" : count + " ") + wanted;
@@ -144,6 +157,8 @@ final class SmeltErrand implements Errand {
 
     /** One tick at the furnace: take out what is done, feed the fire if it is about to go out, put more in. */
     private boolean tend(Worker worker) {
+        // Reached only from the walk's THERE, in the same call: Approach.tick's first line has just tested this column
+        // (LoadedColumn) and returns GONE for one not loaded, so this read loads nothing.
         Furnace state = (Furnace) furnace.block().getState(false);
         FurnaceInventory slots = state.getInventory();
         PackStore store = PackStore.of(worker.pack());

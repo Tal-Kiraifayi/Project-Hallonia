@@ -1,6 +1,8 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.loop.TypedOrder;
 import java.util.List;
+import java.util.Optional;
 import org.bukkit.entity.Player;
 
 /**
@@ -16,9 +18,10 @@ final class CraftCommand implements Subcommand {
     }
 
     @Override
-    public boolean run(Player player, DemoCompanion companion, List<String> words) {
+    public Optional<TypedOrder> run(Player player, DemoCompanion companion, List<String> words) {
         ItemWords asked = ItemWords.read(player, words, 1, USAGE);
-        return asked != null && companion.start(new CraftErrand(asked.item(), asked.count(), RecipeBook.ofServer()));
+        return asked == null ? Optional.empty()
+                : companion.take(new CraftErrand(asked.item(), asked.count(), RecipeBook.ofServer()));
     }
 
     /** A few things worth trying first. Any item id is accepted. */

@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.HorizontalDistance;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
@@ -14,7 +15,8 @@ import org.bukkit.entity.Mannequin;
  * tick, so a hungry companion walks; and it says whether it is sprinting or jumping, because both cost hunger.
  *
  * <p>Following finds a way round. Closing in on a spot or an attacker ({@link #closeIn}) walks straight and
- * jumps whenever it is blocked, as before, and gives up beyond 24 blocks.
+ * jumps whenever it is blocked, as before, and gives up beyond 24 blocks. One walk to a spot goes round:
+ * to a drop whose straight way is closed by something solid ({@link #walkRoundTo}).
  *
  * @platform.paper jump-when-blocked: The API has no collision flag, so one tick of no forward progress (under
  *     0.003 blocks across), once it has walked more than 5 ticks since it last stood still, stands in for
@@ -139,6 +141,31 @@ final class FollowSteering {
         afterItsLeader = false;
         wayRound.forget();
         return steer(target, stopDistance, stopDistance + CLOSE_IN_SLACK, OUT_OF_REACH_DISTANCE, STRAIGHT);
+    }
+
+    /**
+     * Walks round to a spot that does not move, with the way round that following uses ({@link WayRound}), and stops at
+     * {@code stopDistance}, facing it; standing, it starts again only beyond {@code startDistance}, which the caller
+     * works out, as it knows what reaches the spot from where. The way is kept from tick to tick and looked for again only as following looks
+     * again; {@link #forgetTheWayRound} starts it afresh. The walks to a spot go straight ({@link #closeIn} says why);
+     * this one caller may go round: fetching a drop whose straight way is closed by something solid
+     * ({@link dev.hallonia.spike.core.StraightWay}), which walking straight at would never reach (known issue HAL-DEF-10). With no way it
+     * stands, as following does; the caller's own time on the drop decides when it gives up.
+     *
+     * @platform.paper walk-round-to-a-drop: The way is Hallonia's own search over the blocks, as for following
+     *     (way-round above), called for a drop's place. Tested headless (gather_walks_round_to_a_drop_behind_the_trunk).
+     * @platform.neoforge walk-round-to-a-drop: Gathering is not built on NeoForge, so nothing calls a walk round to a
+     *     drop there. Not built.
+     */
+    boolean walkRoundTo(Location spot, double stopDistance, double startDistance) {
+        afterItsLeader = false;
+        wayRound.noteWhereItStands();
+        return steer(spot, stopDistance, startDistance, OUT_OF_REACH_DISTANCE, wayRound::stride);
+    }
+
+    /** Any way round it has is from an earlier walk: the next {@link #walkRoundTo} looks afresh from where it is. */
+    void forgetTheWayRound() {
+        wayRound.forget();
     }
 
     private boolean steer(Location leader, double stopDistance, double resumeDistance, double reach, Pace pace) {
@@ -272,7 +299,8 @@ final class FollowSteering {
         return (float) -Math.toDegrees(Math.atan2(rise, Math.max(horizontalDistance(from, to), 0.001)));
     }
 
+    /** Straight across, height not asked: the core's one measure, which the work area and the join rule use too. */
     static double horizontalDistance(Location a, Location b) {
-        return Math.hypot(a.getX() - b.getX(), a.getZ() - b.getZ());
+        return HorizontalDistance.between(a.getX(), a.getZ(), b.getX(), b.getZ());
     }
 }

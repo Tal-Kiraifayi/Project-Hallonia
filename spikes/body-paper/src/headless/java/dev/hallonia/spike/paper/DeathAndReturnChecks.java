@@ -1,5 +1,8 @@
 package dev.hallonia.spike.paper;
 
+import static dev.hallonia.spike.paper.HeldArea.UNLOAD_WITHIN;
+
+import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.TimeAway;
 import java.util.ArrayList;
 import java.util.List;
@@ -163,13 +166,37 @@ final class DeathAndReturnChecks {
     }
 
     /**
-     * {@code /companion hunger} typed on tick 25, while Ranger is dead and their countdown runs: the answer says they are
-     * away until they return, in place of their food and health.
+     * {@code /companion hunger} typed by a stand-in player on tick 25, while Ranger is dead and their countdown runs: the
+     * line that player is sent says they are away until they return, in place of their food and health. Typed again once
+     * they are back at their owner's bed, the line sent begins with them fed as a respawned player: food 20 of 20,
+     * saturation 5.0 ({@link Respawn}). Both are read from the lines that player was sent (SES-13, lines 4 and 5, by
+     * decision 9). The stand-in joins a demo of the check's own, having slept in a bed beside where they stand, so Ranger
+     * is made by that join, as a player finds them, and comes back there; the kill sets their body's health to 0, on tick
+     * 5 as in the other checks here. Their food is set directly to 16 before the kill: below full, but too high for them
+     * to eat bread, which they eat at 15 or below. The check asserts it still reads 16 on the last tick before the return,
+     * so the 20 after it is the return's feeding, not a meal.
      */
-    private static final class HungerWhileDead extends KilledBesideItsOwner {
+    private static final class HungerWhileDead extends DemoChecks.DemoWithStandInPlayer {
         private static final int ASKED_AT = 25;
-        private String answer;
+        private static final int FOOD_BEFORE = 16;
+        /**
+         * Ticks allowed past the countdown's end. Nothing here holds the return (no monster near the bed, its ground clear),
+         * so it comes on that tick; one second more is room for the tick it is seen on, not for a return held.
+         */
+        private static final int RETURN_MARGIN = 20;
+        private static final String AWAY = "Ranger is away until they return.";
+        private static final String FED = "Ranger: food 20 of 20, saturation 5.0, ";
+        private List<String> sentWhileDead = List.of();
         private boolean deadWhenAsked;
+        private int foodOnTheLastDeadTick = -1;
+
+        @Override
+        public void start(Arena arena) {
+            join(arena);
+            if (companion != null && companion.body() != null) {
+                companion.hunger().set(FOOD_BEFORE, 0.0F);
+            }
+        }
 
         @Override
         public String id() {
@@ -178,26 +205,62 @@ final class DeathAndReturnChecks {
 
         @Override
         public String claim() {
-            return "Asked with /companion hunger while dead in their countdown, the demo companion answers"
-                    + " \"Ranger: is away until they return.\"";
+            return "/companion hunger typed by a player while the demo companion is dead in their countdown sends that player"
+                    + " \"" + AWAY + "\" and nothing else; their food still reads 16 on the last tick before the return; typed"
+                    + " again once they are back, it sends one line, beginning \"" + FED + "\"";
         }
 
         @Override
         public int timeoutTicks() {
-            return ASKED_AT + 10;
+            return COUNTDOWN_ENDS_AT + RETURN_MARGIN;
         }
 
         @Override
-        Outcome afterKill(Arena arena, int tick) {
-            if (tick == ASKED_AT) {
-                deadWhenAsked = body().isDead();
-                answer = new HungerCommand().answer(companion, List.of());
+        public Outcome tick(Arena arena, int tick) {
+            if (companion == null || companion.body() == null) {
+                demo.removeAll();
+                return Outcome.fail("the join gave no companion with a body");
             }
-            if (tick <= ASKED_AT) {
+            demo.tick();
+            if (tick == KILLED_AT) {
+                companion.body().setHealth(0.0);
+            }
+            Presence presence = companion.presence();
+            if (presence == Presence.DEAD) {
+                foodOnTheLastDeadTick = companion.hunger().foodLevel();
+            }
+            if (tick == ASKED_AT) {
+                deadWhenAsked = presence == Presence.DEAD;
+                sentWhileDead = typedHunger();
+            }
+            if (tick <= ASKED_AT || presence != Presence.HERE) {
                 return null;
             }
-            return verdict(deadWhenAsked && "Ranger: is away until they return.".equals(answer),
-                    Checks.fmt("dead when asked: %b; answered: %s; log: %s", deadWhenAsked, answer, log()));
+            List<String> sentOnceBack = typedHunger();
+            demo.removeAll();
+            expect(deadWhenAsked, "not dead when asked on tick " + ASKED_AT);
+            expect(sentWhileDead.equals(List.of(AWAY)), "while dead the stand-in was sent " + sentWhileDead);
+            expect(foodOnTheLastDeadTick == FOOD_BEFORE, "food on the last tick before the return: " + foodOnTheLastDeadTick);
+            expect(sentOnceBack.size() == 1 && sentOnceBack.getFirst().startsWith(FED), "once back the stand-in was sent "
+                    + sentOnceBack);
+            String detail = Checks.fmt("dead when asked: %b; typed hunger on tick %d, the stand-in was sent: %s; food on the last"
+                    + " tick before the return: %d; back by tick %d, typed hunger, the stand-in was sent: %s", deadWhenAsked, ASKED_AT,
+                    sentWhileDead, foodOnTheLastDeadTick, tick, sentOnceBack);
+            return wrong.isEmpty() ? Outcome.pass(detail) : Outcome.fail("wrong: " + String.join("; ", wrong) + " / " + detail);
+        }
+
+        /** {@code /companion hunger}, through the command a player types; the lines that player was sent for it. */
+        private List<String> typedHunger() {
+            int from = player.heard().size();
+            demo.command().onCommand(player.asPlayer(), null, "companion", new String[] {"hunger"});
+            return List.copyOf(player.heard().subList(from, player.heard().size()));
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            demo.removeAll();
+            return Outcome.fail(Checks.fmt("not back by tick %d; while dead the stand-in was sent: %s; wrong so far: %s",
+                    timeoutTicks(), sentWhileDead, wrong));
         }
     }
     /**
@@ -389,19 +452,23 @@ final class DeathAndReturnChecks {
 
     /**
      * Its area unloaded by the scene, not by chance: the companion follows its owner on the floor of a {@link HeldArea}.
-     * On tick 20 its owner goes 200 blocks off and the check takes its ticket away, so nothing holds the chunk. Its body
-     * goes with the chunk, within a tick when this was written: its owner is told what the game says today at that
-     * moment, that it cannot keep up and where it waits, and, once it has been gone 200 of its ticks, that it is too far
-     * away (the owner, 2026-12-07: told only once it has been gone 10 seconds; the loop contract, W3; until then that
-     * line came on the tick its body went). Then, 220
+     * On tick 20 the check takes its ticket away, so nothing holds the chunk, with its owner still beside it (a stand-in,
+     * who holds no chunk loaded). The check looks each tick, before the companion's tick, for its body no longer valid,
+     * and on that tick reads that the area is not full, so that the body is known to have gone because the area
+     * unloaded, and moves its owner 200 blocks off, as {@code follow_unloaded_as_its_owner_went_says_it_cannot_keep_up}
+     * does: how many ticks the server takes to drop the chunk does not matter. The companion's tick that follows is the
+     * first to find the body gone, and its owner is told what the game says today at that moment, that it cannot keep up
+     * and where it waits, and, once it has been gone 200 of its ticks, that it is too far away (the owner, 2026-12-07:
+     * told only once it has been gone 10 seconds; the loop contract, W3; until then that line came on the tick its body
+     * went). Then, 220
      * ticks after its body went, its owner walks back and the chunk is held again: it reappears where it stood, and
-     * nothing is said. With two unloads, 20 ticks after it reappears its owner goes and the chunk is let go again, and
-     * the same two lines come again, once: once each time. Each line is judged with the tick it came on. At the end the
-     * mannequins on its floor are counted: exactly one, its own.
+     * nothing is said. With two unloads, 20 ticks after it reappears the chunk is let go again, its owner going as its
+     * body goes, and the same two lines come again, once: once each time. Each line is judged with the tick it came on,
+     * and its owner must have gone on the tick each body went. At the end the mannequins on its floor are counted:
+     * exactly one, its own.
      */
     private static final class AreaUnloadedTellsTooFarAway extends ScriptedCompanionCheck {
         private static final int GONE_AT = 20;
-        private static final int UNLOAD_WITHIN = 200;
         /** Longer than the 10 seconds, so that the line comes before it is back. */
         private static final int BACK_AFTER = 220;
         private static final int AGAIN_AFTER = 20;
@@ -409,11 +476,18 @@ final class DeathAndReturnChecks {
         private static final String UNLOADED = "unloaded with its chunk: waits at ";
         private final int unloads;
         private final List<Integer> unloadedAt = new ArrayList<>();
+        /** The tick its owner went 200 blocks off, each time: the first tick its body was seen gone. */
+        private final List<Integer> ownerWentAt = new ArrayList<>();
+        /** Whether the area was full on each of those ticks: it must not be, the body gone because the area unloaded. */
+        private final List<Boolean> fullWhenGone = new ArrayList<>();
         private final HeardByTick heard = new HeardByTick();
         private HeldArea area;
         private FloorCount floor;
         private Location place;
+        private Location away;
         private int goneAt = GONE_AT;
+        /** Whether the chunk has been let go and its owner not yet moved for that departure. */
+        private boolean watchingForGone;
         /** The tick by which the unload owed for the last departure must have come; -1 while none is owed. */
         private int unloadDueBy = -1;
         private int backAt = -1;
@@ -432,10 +506,12 @@ final class DeathAndReturnChecks {
         @Override
         public String claim() {
             return unloads == 1
-                    ? "Its area unloaded behind its owner, the demo companion's owner is told that it cannot keep up and where it"
-                            + " waits, then once, 10 seconds after it went, that it is too far away, and nothing when it reappears"
-                    : "Its area unloaded behind its owner twice, the demo companion's owner is told twice, once each time, that it"
-                            + " cannot keep up and where it waits, then, 10 seconds after it went, that it is too far away";
+                    ? "Its area unloaded and its owner gone 200 blocks off on the tick its body went, the demo companion's owner"
+                            + " is told that it cannot keep up and where it waits, then once, 10 seconds after it went, that it is too"
+                            + " far away, and nothing when it reappears"
+                    : "Its area unloaded twice and its owner gone 200 blocks off on the tick its body went each time, the demo"
+                            + " companion's owner is told twice, once each time, that it cannot keep up and where it waits, then, 10"
+                            + " seconds after it went, that it is too far away";
         }
 
         @Override
@@ -448,15 +524,26 @@ final class DeathAndReturnChecks {
             area = HeldArea.besideArena(arena);
             floor = new FloorCount(area);
             place = area.place();
+            away = arena.at(200, 0, 90.0F);
             startCompanion(place);
+        }
+
+        @Override
+        void beforeCompanionTick(int tick) {
+            if (watchingForGone && body() != null && !body().isValid()) {
+                fullWhenGone.add(area.isFull());
+                owner.moveTo(away);
+                ownerWentAt.add(tick);
+                watchingForGone = false;
+            }
         }
 
         @Override
         Outcome observe(Arena arena, int tick, List<String> fresh) {
             floor.watch(tick);
             if (tick == goneAt) {
-                owner.moveTo(arena.at(200, 0, 90.0F));
                 area.letGo();
+                watchingForGone = true;
                 unloadDueBy = tick + UNLOAD_WITHIN;
             }
             heard.note(tick, owner.told());
@@ -464,6 +551,10 @@ final class DeathAndReturnChecks {
                 unloadedAt.add(tick);
                 backAt = tick + BACK_AFTER;
                 unloadDueBy = -1;
+                if (ownerWentAt.size() < unloadedAt.size()) {
+                    return finish(Outcome.fail(Checks.fmt("its body went with the area at tick %d, but the check never saw it"
+                            + " gone before the companion's tick, so its owner was not moved; log: %s", tick, log())));
+                }
             }
             if (unloadDueBy >= 0 && tick > unloadDueBy) {
                 return finish(Outcome.fail(Checks.fmt("not unloaded %d ticks after the chunk was let go on tick %d; owner told: %s;"
@@ -493,10 +584,13 @@ final class DeathAndReturnChecks {
                 expected.add(Checks.fmt("tick %d: Ranger is too far away", went + TimeAway.TOO_FAR_AWAY_TICKS));
             }
             List<Mannequin> onTheFloor = floor.mannequins();
-            String detail = Checks.fmt("bodies gone with the chunk at ticks %s; owner told: %s; its floor %s, at the end: %s; log: %s",
-                    unloadedAt, heard.lines(), floor.detail(), bodiesFound(onTheFloor), log());
+            String detail = Checks.fmt("bodies gone with the chunk at ticks %s; its owner went 200 blocks off at ticks %s, the"
+                    + " area full then: %s; owner told: %s; its floor %s, at the end: %s; log: %s", unloadedAt, ownerWentAt,
+                    fullWhenGone, heard.lines(), floor.detail(), bodiesFound(onTheFloor), log());
             boolean counted = timesSaid("unloaded with its chunk") == unloads && timesSaid("body spawned") == unloads + 1;
-            return finish(verdict(counted && heard.lines().equals(expected) && isOnlyItsBody(onTheFloor), detail));
+            boolean ownerWentAsItWent = ownerWentAt.equals(unloadedAt) && !fullWhenGone.contains(true);
+            return finish(verdict(counted && ownerWentAsItWent && heard.lines().equals(expected) && isOnlyItsBody(onTheFloor),
+                    detail));
         }
 
         /** Where the log says it waited each time its body went with the chunk, as whole blocks: "x y z". */
@@ -530,7 +624,6 @@ final class DeathAndReturnChecks {
     private static final class ComeAsItsChunkUnloads extends ScriptedCompanionCheck {
         private static final int HOLD_AT = 5;
         private static final int GONE_AT = 20;
-        private static final int UNLOAD_WITHIN = 200;
         private static final int WATCH_AFTER = TimeAway.TOO_FAR_AWAY_TICKS + 10;
         private HeldArea area;
         private BodiesAtTheEnd bodies;
@@ -619,8 +712,11 @@ final class DeathAndReturnChecks {
     /**
      * When "Ranger is too far away" is told: only when the companion has been gone with its area for 10 seconds, 200 of
      * its own ticks from the tick it finds its body gone (the owner, 2026-12-07; the loop contract, W3). It follows its owner
-     * on the floor of a {@link HeldArea}; on tick 20 its owner goes 200 blocks off and the check lets the chunk go. What is
-     * said on the tick its body goes is as before: that it cannot keep up, and where it waits.
+     * on the floor of a {@link HeldArea}; on tick 20 the check lets the chunk go, with its owner still beside it, and on the
+     * first tick its body is seen gone, before the companion's tick, with the area not full, moves its owner 200 blocks
+     * off, as {@code follow_unloaded_as_its_owner_went_says_it_cannot_keep_up} does: how many ticks the server takes to
+     * drop the chunk does not matter. What is said on the tick its body goes is as before: that it cannot keep up, and
+     * where it waits.
      * <ul>
      *   <li>Left unloaded: "Ranger is too far away" exactly 200 ticks after that, and nothing more by 240.</li>
      *   <li>Held again after 140 ticks, as the area unloaded for about 7 seconds while a tester respawned in play: its
@@ -628,11 +724,10 @@ final class DeathAndReturnChecks {
      *       away" is never told, watched to 260 ticks after its body went. At the end the mannequins on its floor are
      *       counted: exactly one, its own.</li>
      * </ul>
-     * Each line is judged with the tick it came on.
+     * Each line is judged with the tick it came on, and its owner must have gone on the tick its body went.
      */
     private static final class TooFarAwayAfterTenSeconds extends ScriptedCompanionCheck {
         private static final int GONE_AT = 20;
-        private static final int UNLOAD_WITHIN = 200;
         private static final int HELD_AGAIN_AFTER = 140;
         private static final String UNLOADED = "unloaded with its chunk: waits at ";
         private final boolean heldAgain;
@@ -640,6 +735,11 @@ final class DeathAndReturnChecks {
         private HeldArea area;
         private FloorCount floor;
         private Location place;
+        private Location away;
+        /** Whether the area was full on the tick its body was first seen gone: it must not be. */
+        private boolean fullWhenGone;
+        /** The tick its owner went 200 blocks off: the first tick its body was seen gone. */
+        private int ownerWentAt = -1;
         private int unloadedAt = -1;
         private int reappearedAt = -1;
 
@@ -656,10 +756,11 @@ final class DeathAndReturnChecks {
         @Override
         public String claim() {
             return heldAgain
-                    ? "Its area unloaded behind its owner and loaded again 7 seconds later, the demo companion reappears and its"
-                            + " owner is never told it is too far away"
-                    : "Its area unloaded behind its owner and left so, the demo companion's owner is told that it cannot keep up on"
-                            + " the tick it goes, and that it is too far away exactly 10 seconds later, once";
+                    ? "Its area unloaded, its owner gone 200 blocks off on the tick its body went, and loaded again 7 seconds"
+                            + " later, the demo companion reappears and its owner is never told it is too far away"
+                    : "Its area unloaded, its owner gone 200 blocks off on the tick its body went, and left so, the demo"
+                            + " companion's owner is told that it cannot keep up on the tick it goes, and that it is too far away"
+                            + " exactly 10 seconds later, once";
         }
 
         @Override
@@ -676,7 +777,18 @@ final class DeathAndReturnChecks {
             area = HeldArea.besideArena(arena);
             floor = new FloorCount(area);
             place = area.place();
+            away = arena.at(200, 0, 90.0F);
             startCompanion(place);
+        }
+
+        @Override
+        void beforeCompanionTick(int tick) {
+            // No flag here says the area has been let go, so the tick does: a body found gone before then did not go with it.
+            if (ownerWentAt < 0 && tick > GONE_AT && body() != null && !body().isValid()) {
+                fullWhenGone = area.isFull();
+                owner.moveTo(away);
+                ownerWentAt = tick;
+            }
         }
 
         @Override
@@ -684,7 +796,6 @@ final class DeathAndReturnChecks {
             heard.note(tick, owner.told());
             floor.watch(tick);
             if (tick == GONE_AT) {
-                owner.moveTo(arena.at(200, 0, 90.0F));
                 area.letGo();
             }
             if (unloadedAt < 0 && fresh.stream().anyMatch(line -> line.startsWith(UNLOADED))) {
@@ -693,6 +804,10 @@ final class DeathAndReturnChecks {
             if (unloadedAt < 0) {
                 return tick > GONE_AT + UNLOAD_WITHIN ? finish(Outcome.fail("its body never went with its chunk; log: " + log()))
                         : null;
+            }
+            if (ownerWentAt < 0) {
+                return finish(Outcome.fail(Checks.fmt("its body went with the area at tick %d, but the check never saw it gone"
+                        + " before the companion's tick, so its owner was not moved; log: %s", unloadedAt, log())));
             }
             if (heldAgain && tick == unloadedAt + HELD_AGAIN_AFTER) {
                 owner.moveTo(place);
@@ -716,11 +831,13 @@ final class DeathAndReturnChecks {
                     : reappearedAt < 0;
             // Left unloaded, its floor is below full at the end, where a body is not counted: only the floor held again is.
             List<Mannequin> onTheFloor = heldAgain ? floor.mannequins() : List.of();
-            String detail = Checks.fmt("body gone with the chunk at tick %d; reappeared at tick %d; owner told: %s;%s log: %s",
-                    unloadedAt, reappearedAt, heard.lines(), heldAgain ? " its floor " + floor.detail() + ", at the end: "
+            String detail = Checks.fmt("body gone with the chunk at tick %d; its owner went 200 blocks off at tick %d, the area"
+                    + " full then: %b; reappeared at tick %d; owner told: %s;%s log: %s", unloadedAt, ownerWentAt, fullWhenGone,
+                    reappearedAt, heard.lines(), heldAgain ? " its floor " + floor.detail() + ", at the end: "
                             + bodiesFound(onTheFloor) + ";" : "", log());
             boolean oneBody = !heldAgain || isOnlyItsBody(onTheFloor);
-            return finish(verdict(backAsExpected && heard.lines().equals(expected) && oneBody, detail));
+            boolean ownerWentAsItWent = ownerWentAt == unloadedAt && !fullWhenGone;
+            return finish(verdict(backAsExpected && ownerWentAsItWent && heard.lines().equals(expected) && oneBody, detail));
         }
 
         private String waitedAt() {
@@ -750,7 +867,6 @@ final class DeathAndReturnChecks {
     private static final class ComeBeforeTenSeconds extends ScriptedCompanionCheck {
         private static final int HOLD_AT = 5;
         private static final int GONE_AT = 20;
-        private static final int UNLOAD_WITHIN = 200;
         private static final int COME_AFTER = 100;
         private static final int VERDICT_AFTER = 260;
         private final HeardByTick heard = new HeardByTick();
@@ -844,7 +960,6 @@ final class DeathAndReturnChecks {
     private static final class BackOnTheTenthSecond extends ScriptedCompanionCheck {
         private static final int HOLD_AT = 5;
         private static final int GONE_AT = 20;
-        private static final int UNLOAD_WITHIN = 200;
         private static final int HELD_AGAIN_AFTER = 190;
         private static final int VERDICT_AFTER = 260;
         private final HeardByTick heard = new HeardByTick();
@@ -983,9 +1098,10 @@ final class DeathAndReturnChecks {
     }
 
     /**
-     * Its owner leaves while it is dead, in its return, and joins again: a companion is at its home, the respawn point
-     * the stand-in slept at, and alive, then and 20 ticks later. Nothing is built for this: the companion ends with its
-     * owner's visit, and a dead one stood nowhere, so the next join puts a new one at the home. That fits the owner's
+     * Their owner leaves while they are dead, in their return, and joins again: a companion is beside the owner, and
+     * alive, then and 20 ticks later; not at their home, the respawn point the stand-in slept at, 14 blocks off.
+     * Nothing is built for this: the companion ends with their owner's visit, and a dead one stood nowhere, so no place
+     * is kept and the next join puts a new one near the owner (the Epic 0 design, decision 38). That fits the owner's
      * ruling of 2026-12-07, "That is fine as long as I am still logged into the server".
      */
     private static final class OwnerLeavesInItsReturn extends DemoChecks.DemoWithStandInPlayer {
@@ -997,13 +1113,13 @@ final class DeathAndReturnChecks {
 
         @Override
         public String id() {
-            return "demo_owner_leaves_in_its_return_finds_it_at_home_alive";
+            return "demo_owner_leaves_in_its_return_finds_them_beside_them_alive";
         }
 
         @Override
         public String claim() {
-            return "Its owner having left while it was dead in its return, the demo companion is at their respawn point and alive"
-                    + " when they join again";
+            return "Their owner having left while they were dead in their return, the demo companion is beside the"
+                    + " owner and alive when the owner joins again, not at the owner's respawn point";
         }
 
         @Override
@@ -1037,8 +1153,12 @@ final class DeathAndReturnChecks {
                     return verdict("");
                 }
                 Location home = arena.at(ScriptedCompanionCheck.OWNER_DX + 2, 0, 0.0F);
+                Location beside =
+                        DemoChecks.DemoWithStandInPlayer.besideAnOwnerFacingPlusX(player.asPlayer().getLocation());
+                double fromBeside = FollowSteering.horizontalDistance(companion.body().getLocation(), beside);
                 double fromHome = FollowSteering.horizontalDistance(companion.body().getLocation(), home);
-                expect(fromHome < 0.75, Checks.fmt("on joining again it appeared %.2f blocks from its home", fromHome));
+                expect(fromBeside < 0.01 && fromHome > 10.0, Checks.fmt("on joining again they appeared %.2f blocks"
+                        + " from the place beside their owner and %.2f from their home", fromBeside, fromHome));
                 expectAlive("on joining again");
             }
             if (tick < VERDICT_AT) {
@@ -1046,7 +1166,8 @@ final class DeathAndReturnChecks {
             }
             expectAlive("20 ticks after joining again");
             demo.removeAll();
-            return verdict("at its owner's respawn point and alive on joining again, and alive 20 ticks later");
+            return verdict("beside their owner, not at the owner's respawn point, and alive on joining again, and alive"
+                    + " 20 ticks later");
         }
 
         private void expectAlive(String when) {

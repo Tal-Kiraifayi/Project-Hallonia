@@ -11,8 +11,6 @@ import org.bukkit.entity.Mannequin;
  * it to the companion's other parts is the companion's job, since that changes with the companion.
  */
 final class CompanionBody {
-    private static final double SPAWN_DISTANCE = 2.0;
-
     private CompanionBody() {
     }
 
@@ -22,7 +20,13 @@ final class CompanionBody {
      * @platform.paper attack-attribute: registerAttribute(ATTACK_DAMAGE) on each body as it spawns. Tested.
      * @platform.paper not-saved: setPersistent(false) keeps the body out of the world save. Tested for the flag;
      *     a restart with a body out has not been tried.
-     * @platform.neoforge not-saved: Not worked out yet.
+     * @platform.paper body-entry: Not built: nothing refuses a mannequin with the companion's tag as it enters a world.
+     *     A body is never saved (not-saved), so no copy of one comes back from a save; a mannequin summoned with the
+     *     companion's tag would enter, and the rules that look for the tag (the mobs' hunting goal, the shield rule)
+     *     would count it. Read, not tried.
+     * @platform.paper hidden-description: Mannequin#setDescription(null) as the body spawns; the game then sends the
+     *     description line empty, and getDescription() reads null. Tested headless (demo_join_commands_quit); seen in a
+     *     client (manual case APP-03).
      */
     static Mannequin spawn(String name, Location at, ResolvableProfile skin) {
         return at.getWorld().spawn(at, Mannequin.class, false, fresh -> {
@@ -34,18 +38,5 @@ final class CompanionBody {
             fresh.setProfile(skin);
             fresh.registerAttribute(Attribute.ATTACK_DAMAGE);
         });
-    }
-
-    /**
-     * The usual spot just in front of the owner, facing them, at the owner's height. Where a body is put is
-     * {@link StandingPlace}'s call: this spot if there is ground under it.
-     */
-    static Location besideOwner(Owner owner) {
-        Location at = owner.location();
-        double radians = Math.toRadians(at.getYaw());
-        at.add(-Math.sin(radians) * SPAWN_DISTANCE, 0.0, Math.cos(radians) * SPAWN_DISTANCE);
-        at.setYaw(at.getYaw() + 180.0F);
-        at.setPitch(0.0F);
-        return at;
     }
 }

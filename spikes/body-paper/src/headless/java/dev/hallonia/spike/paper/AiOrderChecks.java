@@ -2,10 +2,29 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.RequestList;
+import dev.hallonia.spike.core.loop.DecisionLogFile;
+import dev.hallonia.spike.core.loop.Escalation;
 import dev.hallonia.spike.core.loop.EventDetail;
+import dev.hallonia.spike.core.loop.LogLine;
+import dev.hallonia.spike.core.loop.Loop;
+import dev.hallonia.spike.core.loop.LoopGame;
+import dev.hallonia.spike.core.loop.LoopSettings;
+import dev.hallonia.spike.core.loop.McpEndpoint;
+import dev.hallonia.spike.core.loop.McpProtocol;
+import dev.hallonia.spike.core.loop.OrderResult;
+import dev.hallonia.spike.core.loop.OrderWord;
+import dev.hallonia.spike.core.loop.OwnerLine;
 import dev.hallonia.spike.core.loop.PersonText;
+import dev.hallonia.spike.core.loop.Snapshot;
+import dev.hallonia.spike.core.loop.Tool;
+import dev.hallonia.spike.core.loop.ToolEntries;
+import dev.hallonia.spike.paper.transport.GsonJson;
+import dev.hallonia.spike.paper.transport.LoopListener;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.lang.reflect.Proxy;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -16,7 +35,12 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
@@ -74,6 +98,11 @@ final class AiOrderChecks {
     private static final String WILL_HARVEST_4_PLANTS = "Ranger will harvest 4 ripe plants within 16 blocks of you. They plant"
             + " each one again. /companion follow brings them back to you and sets the job aside until /companion resume.";
 
+    /** {@code server_busy} as {@code give_order} and {@code get_status} answer it (loop contract, section 3). */
+    private static final Map<String, Object> BUSY = Map.of("refused", "server_busy");
+    /** The tools whose work is handed to the main server thread within the 2-second limit (loop contract, section 6). */
+    private static final Set<String> MADE_AGAIN_WHEN_BUSY = Set.of("give_order", "get_status");
+
     private AiOrderChecks() {
     }
 
@@ -89,6 +118,7 @@ final class AiOrderChecks {
                 new AiOrderToACompanionNotArrived(),
                 new TypedHoldWhileTheAiWaits(),
                 new TwoPlayersAndNoOwnerSetting(),
+                new TwoPlayersAndNoOwnerSettingAfterServerBusy(),
                 new OwnerSettingNamesOne(),
                 new NoChangeAnswers(),
                 new TypedOrderDropsRequestAndStalesAiOrder(),
@@ -99,8 +129,64 @@ final class AiOrderChecks {
 
     // ---- the harness ----
 
-    /** One tool call over HTTP to the loop on this port, as an app sends it, and the JSON object the tool answered with. */
-    static Map<String, Object> callTool(int port, String tool, Map<String, ?> arguments) {
+    /**
+     * One tool call over HTTP to the loop on this port, as an app makes it, and the JSON object the tool answered with.
+     * Loop contract, section 6: a {@code give_order} or {@code get_status} answered {@code server_busy} applied nothing,
+     * and the same call may be made again. So such a call is made again once, after one turn of the main server thread
+     * ({@link #oneMainThreadTurn}), and each busy answer is counted in {@code busyAnswers} for the check's detail. A second
+     * {@code server_busy} fails the check, naming the tool and both answers. A {@code wait_for_event} is never made
+     * again: its {@code server_busy} is its timer's, not the hand-off's. Only ever from a thread of the check's own.
+     */
+    static Map<String, Object> callTool(int port, String tool, Map<String, ?> arguments, AtomicInteger busyAnswers) {
+        Map<String, Object> first = sentOnce(port, tool, arguments);
+        if (!MADE_AGAIN_WHEN_BUSY.contains(tool) || !BUSY.equals(first)) {
+            return first;
+        }
+        busyAnswers.incrementAndGet();
+        oneMainThreadTurn(tool + " answered " + first);
+        Map<String, Object> again = sentOnce(port, tool, arguments);
+        if (BUSY.equals(again)) {
+            busyAnswers.incrementAndGet();
+            throw new IllegalStateException(tool + " answered " + first + ", and " + again + " when made again after one"
+                    + " turn of the main server thread");
+        }
+        return again;
+    }
+
+    /**
+     * One turn of the main server thread: a task that does nothing, handed to it for its next tick and waited for, so
+     * whatever tick was running when it was asked for has ended. For the next tick, not at once: a task handed over with
+     * no delay can still run in the tick that is running. Waited for at most
+     * {@link AiPlayCheck#MAIN_THREAD_LIMIT_SECONDS}, the checks' guard for one task on the main thread; past it the check
+     * fails, naming {@code since}, what came before. Only ever from a thread of the check's own.
+     *
+     * @platform.paper scheduler-same-tick: A task handed over with no delay while another task of the scheduler runs is
+     *     run in that same tick, right after it (CraftScheduler#mainThreadHeartbeat takes in new tasks after each one). Read
+     *     with javap on 26.3; no check shows it.
+     * @platform.neoforge scheduler-same-tick: Work handed over goes through the server's own task queue; in which tick it
+     *     runs is not read. Not built.
+     */
+    private static void oneMainThreadTurn(String since) {
+        if (Bukkit.isPrimaryThread()) {
+            throw new IllegalStateException(since + " on the main server thread, which cannot wait for a turn of its own");
+        }
+        CompletableFuture<Void> turn = new CompletableFuture<>();
+        Bukkit.getScheduler().runTaskLater(JavaPlugin.getPlugin(SpikePlugin.class), () -> turn.complete(null), 1L);
+        try {
+            turn.get(AiPlayCheck.MAIN_THREAD_LIMIT_SECONDS, TimeUnit.SECONDS);
+        } catch (TimeoutException late) {
+            throw new IllegalStateException("no turn of the main server thread within "
+                    + AiPlayCheck.MAIN_THREAD_LIMIT_SECONDS + " seconds after " + since, late);
+        } catch (InterruptedException stopping) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("stopped while waiting for a turn of the main server thread", stopping);
+        } catch (ExecutionException notRun) {
+            throw new IllegalStateException("the main server thread did not run its turn after " + since, notRun);
+        }
+    }
+
+    /** One tool call over HTTP, sent once, and the JSON object the tool answered with. */
+    private static Map<String, Object> sentOnce(int port, String tool, Map<String, ?> arguments) {
         LoopHttp.Answer answer = LoopHttp.sendNow(port, LoopHttp.post(port, LoopHttp.toolCall(tool, arguments)));
         if (answer.status() != 200 || !(LoopHttp.JSON.parse(answer.body()) instanceof Map<?, ?> reply)
                 || !reply.containsKey("result")) {
@@ -218,12 +304,19 @@ final class AiOrderChecks {
      * A check that plays the AI from a thread of its own, over HTTP, while the main server thread runs the game. The
      * set-up is made in {@link #setUp} on the main thread; {@link #play} runs in the background and reaches the game only
      * through {@link #onMain}. {@link AwayOrderChecks} builds on it too.
+     *
+     * <p>Every check of a run starts in one main-thread tick, which can last for seconds, while a wait call's timer runs
+     * by the clock, for 5 seconds at its least. A wait call opened in that tick could run out before the check's first
+     * task on the main thread had its turn. So {@link #play} begins only once that tick has ended: one turn of the main
+     * server thread comes first ({@link #oneMainThreadTurn}).
      */
     abstract static class AiPlayCheck implements Check {
         private static final long MAIN_THREAD_LIMIT_SECONDS = 10;
         private static final long WAIT_OPEN_LIMIT_SECONDS = 15;
         final List<String> wrong = Collections.synchronizedList(new ArrayList<>());
         final List<String> seen = Collections.synchronizedList(new ArrayList<>());
+        /** The {@code server_busy} answers {@link #callTool} met for this check, told in its detail. */
+        final AtomicInteger busy = new AtomicInteger();
         /** Ends what the check made, on every exit; a set-up adds its own clean-ups. */
         final LoopChecks.CheckEnd ending = new LoopChecks.CheckEnd(this);
         private CompletableFuture<Throwable> script;
@@ -254,6 +347,7 @@ final class AiOrderChecks {
                 setUp(arena);
                 script = LoopHttp.inTheBackground(() -> {
                     try {
+                        oneMainThreadTurn("the check was started");
                         play();
                         return null;
                     } catch (Exception | Error failed) {
@@ -272,17 +366,25 @@ final class AiOrderChecks {
                 }
                 Throwable failed = script.join();
                 if (failed != null) {
-                    return Outcome.fail("the AI's side threw " + failed + "; wrong " + wrong + "; seen " + seen);
+                    return Outcome.fail("the AI's side threw " + failed + "; wrong " + wrong + "; seen " + seen + "; busy "
+                            + busy);
                 }
-                return wrong.isEmpty() ? Outcome.pass(String.join("; ", seen))
-                        : Outcome.fail("wrong: " + wrong + " / seen: " + String.join("; ", seen));
+                return wrong.isEmpty() ? Outcome.pass(String.join("; ", seenAndBusy()))
+                        : Outcome.fail("wrong: " + wrong + " / seen: " + String.join("; ", seenAndBusy()));
             });
         }
 
         @Override
         public Outcome onTimeout(Arena arena) {
             ending.end();
-            return Outcome.fail("timed out; wrong " + wrong + "; seen " + seen);
+            return Outcome.fail("timed out; wrong " + wrong + "; seen " + seen + "; busy " + busy);
+        }
+
+        /** What was seen, then how many {@code server_busy} answers the calls met: "busy 0" when none. */
+        private List<String> seenAndBusy() {
+            List<String> detail = new ArrayList<>(seen);
+            detail.add("busy " + busy);
+            return detail;
         }
 
         // ---- what the AI's side does ----
@@ -304,7 +406,7 @@ final class AiOrderChecks {
 
         /** One tool call over HTTP, as an app sends it, and the JSON object the tool answered with. */
         Map<String, Object> call(String tool, Map<String, ?> arguments) {
-            return callTool(own.port(), tool, arguments);
+            return callTool(own.port(), tool, arguments, busy);
         }
 
         CompletableFuture<Map<String, Object>> callInTheBackground(String tool) {
@@ -415,6 +517,8 @@ final class AiOrderChecks {
         private static final int KILL_AT = 10;
         private final List<String> wrong = new ArrayList<>();
         private final List<String> seen = new ArrayList<>();
+        /** The {@code server_busy} answers {@link #callTool} met for this check, told in its detail. */
+        private final AtomicInteger busy = new AtomicInteger();
         private final LoopChecks.CheckEnd ending = new LoopChecks.CheckEnd(this);
         private OwnLoop own;
         private TypedScene scene;
@@ -471,7 +575,7 @@ final class AiOrderChecks {
                 deadBody = companion.body();
                 deadBody.setHealth(0.0);
                 int port = own.port();
-                waiting = LoopHttp.inTheBackground(() -> callTool(port, "wait_for_event", Map.of()));
+                waiting = LoopHttp.inTheBackground(() -> callTool(port, "wait_for_event", Map.of(), busy));
                 return null;
             }
             if (aiHold == null) {
@@ -495,6 +599,7 @@ final class AiOrderChecks {
                 return tick - ordersTypedAt > 300 ? end(Outcome.fail("the gather did not run after the return; seen " + seen)) : null;
             }
             seen.add("the gather ran after the return and stopped with no tree in reach, by tick " + tick);
+            seen.add("busy " + busy);
             return end(wrong.isEmpty() ? Outcome.pass(String.join("; ", seen))
                     : Outcome.fail("wrong: " + wrong + " / " + String.join("; ", seen)));
         }
@@ -522,7 +627,7 @@ final class AiOrderChecks {
                     throw new IllegalStateException("the wait call answered " + answer + " to a request");
                 }
                 requestVersion = (Long) event.get("version");
-                return callTool(port, "give_order", Map.of("event_id", event.get("event_id"), "word", "hold"));
+                return callTool(port, "give_order", Map.of("event_id", event.get("event_id"), "word", "hold"), busy);
             });
             seen.add("dead at tick " + (KILL_AT + 1) + "; asked at tick " + tick);
             return null;
@@ -990,9 +1095,10 @@ final class AiOrderChecks {
     }
 
     /**
-     * Contract N8 for a companion not arrived: its owner stands 40 blocks up in the air over the arena, where no ground
-     * is near (as the arrival checks have it), so it waits for ground. The game raises no request for it (N9), so the
-     * events are put on the queue through the core, directly.
+     * Contract N8 for a companion not arrived: their owner stands 30 blocks up over a pit of lava beyond the arena's
+     * edge, conjured by command and cleared at the end, with no ground beside them, under them or within 16 blocks (as
+     * the arrival checks have it), so the companion waits for ground when the owner joins (the Epic 0 design, decision
+     * 38). The game raises no request for them (N9), so the events are put on the queue through the core, directly.
      */
     private static final class AiOrderToACompanionNotArrived extends AiPlayCheck {
         private TypedScene owner;
@@ -1010,7 +1116,9 @@ final class AiOrderChecks {
 
         @Override
         void setUp(Arena arena) {
-            Location inTheAir = arena.at(ScriptedCompanionCheck.OWNER_DX, 0, Arena.FACING_PLUS_X).add(0.0, 40.0, 0.0);
+            List<Block> pit = ArrivalChecks.WaitsForGround.lavaPit(arena);
+            ending.onEnd(() -> pit.forEach(block -> block.setType(Material.AIR)));
+            Location inTheAir = ArrivalChecks.WaitsForGround.highOverThePit(arena);
             StandInPlayer player = new StandInPlayer(inTheAir, StandInPlayer.NAME);
             player.sleptIn(inTheAir, inTheAir);
             own.demo.onJoin(new PlayerJoinEvent(player.asPlayer(), Component.empty()));
@@ -1135,7 +1243,12 @@ final class AiOrderChecks {
 
     // ---- criteria 11 and 14: no owner named, two players online ----
 
-    private static final class TwoPlayersAndNoOwnerSetting extends AiPlayCheck {
+    /**
+     * The scene runs on the loop {@link AiPlayCheck} starts for it. {@link TwoPlayersAndNoOwnerSettingAfterServerBusy}
+     * stages the same scene on a loop it builds by hand, so the scene reaches its loop, the loop's port and the demo
+     * through {@link #loop}, {@link #port} and {@link #demo}.
+     */
+    private static class TwoPlayersAndNoOwnerSetting extends AiPlayCheck {
         private TypedScene first;
         private TypedScene second;
 
@@ -1151,27 +1264,212 @@ final class AiOrderChecks {
                     + "player's /companion ask gets \"No AI is attached to Ranger.\" and is not kept";
         }
 
+        /** Where the scene's calls go. */
+        int port() {
+            return own.port();
+        }
+
+        /** The loop whose queues the scene reads. */
+        Loop loop() {
+            return own.loop().loop();
+        }
+
+        /** The demo the scene's players join. */
+        DemoMode demo() {
+            return own.demo;
+        }
+
         @Override
         void setUp(Arena arena) {
-            first = TypedScene.joined(arena, own.demo, StandInPlayer.NAME, 0);
-            second = TypedScene.joined(arena, own.demo, SECOND_NAME, 4);
+            first = TypedScene.joined(arena, demo(), StandInPlayer.NAME, 0);
+            second = TypedScene.joined(arena, demo(), SECOND_NAME, 4);
         }
 
         @Override
         void play() throws Exception {
             Map<String, Object> refused = answer("refused_more_than_one_companion", List.of(), List.of(), 0L);
             refused.remove("version");
-            expectEqual(refused, order("1-1", "hold"), "give_order");
-            expectEqual(Map.of("refused", "more_than_one_companion"), call("get_status", Map.of()), "get_status");
-            expectEqual(Map.of("refused", "more_than_one_companion"), call("wait_for_event", Map.of()), "wait_for_event");
+            expectEqual(refused, callTool(port(), "give_order", Map.of("event_id", "1-1", "word", "hold"), busy),
+                    "give_order");
+            expectEqual(Map.of("refused", "more_than_one_companion"), callTool(port(), "get_status", Map.of(), busy),
+                    "get_status");
+            expectEqual(Map.of("refused", "more_than_one_companion"), callTool(port(), "wait_for_event", Map.of(), busy),
+                    "wait_for_event");
             for (TypedScene player : List.of(first, second)) {
                 int from = heardCount(player);
                 onMain(() -> player.type("ask", "come", "here"));
                 expectEqual(List.of(A2_LINE), heardSince(player, from), player.player.asPlayer().getName() + "'s request");
-                expectEqual(0, onMain(() -> own.loop().loop().queued(player.key()).size()), "events queued");
+                expectEqual(0, onMain(() -> loop().queued(player.key()).size()), "events queued");
                 expectEqual(Stance.Order.FOLLOW, onMain(() -> player.companion().order()), "order");
             }
             seen.add("all three tools refused as more_than_one_companion; both requests got the a2 line");
+        }
+    }
+
+    /**
+     * The scene of {@code loop_two_players_no_owner_setting}, with the main server thread's first hand-off refused, as
+     * the loop meets a server too busy to take its work up within the hand-off's limit: {@code give_order} is answered
+     * {@code server_busy} and nothing is applied (loop contract, section 6). The plain scene's first {@code give_order}
+     * once met that answer in the long tick all checks start in (HAL-CHK-12), and any long tick can give it; here it
+     * meets it every time, with no clock.
+     *
+     * <p>How the set-up came to be: the check builds its loop by hand ({@link StagedLoop}), on the Paper side of the
+     * loop's interface with {@link FirstHandOffsRefused} put between them; the players and companions are made as in the
+     * scene. The loop {@link AiPlayCheck} starts for every scene is left idle: no call goes to it.
+     */
+    private static final class TwoPlayersAndNoOwnerSettingAfterServerBusy extends TwoPlayersAndNoOwnerSetting {
+        /** Hand-offs refused before the first one let through: the first {@code give_order} is busy, the next is not. */
+        private static final int REFUSED = 1;
+        private StagedLoop staged;
+
+        @Override
+        public String id() {
+            return "loop_two_players_no_owner_setting_after_server_busy";
+        }
+
+        @Override
+        public String claim() {
+            return super.claim() + ", when the main server thread refuses the first hand-off, so that the first give_order "
+                    + "is answered server_busy";
+        }
+
+        @Override
+        int port() {
+            return staged.port();
+        }
+
+        @Override
+        Loop loop() {
+            return staged.loop();
+        }
+
+        @Override
+        DemoMode demo() {
+            return staged.demo();
+        }
+
+        @Override
+        void setUp(Arena arena) {
+            staged = StagedLoop.open(REFUSED, ending);
+            super.setUp(arena);
+        }
+
+        /**
+         * The scene, then that its calls met exactly one busy answer: so the staging took place. The 1 is written out, not
+         * read from {@link #REFUSED}, so a staging that refuses nothing fails here whatever the constant says.
+         */
+        @Override
+        void play() throws Exception {
+            super.play();
+            expectEqual(1, busy.get(), "server_busy answers met");
+        }
+    }
+
+    /**
+     * A loop built by hand as the plugin's start builds its own ({@code AiLoop.open}): the settings text the check's own
+     * loops have, read the same way, on a free loopback port; the Paper side of the loop's interface; the loop with its
+     * hand-off limit as in play ({@link Loop#of}); the tools and the listener; a demo told of it. Between the loop and
+     * the Paper side is {@link FirstHandOffsRefused}. Unlike the plugin's, it has no once-a-second clock task: the
+     * scene asks nothing of it. Everything is ended with the check.
+     */
+    private record StagedLoop(int port, Loop loop, DemoMode demo) {
+        static StagedLoop open(int refused, LoopChecks.CheckEnd ending) {
+            SpikePlugin plugin = JavaPlugin.getPlugin(SpikePlugin.class);
+            int port = LoopChecks.freeLoopbackPort();
+            YamlConfiguration file = new YamlConfiguration();
+            try {
+                file.loadFromString("ai-loop:\n  port: " + port + "\n  wait-seconds: 5\n");
+            } catch (InvalidConfigurationException unreadable) {
+                throw new IllegalStateException("the check's settings text did not load", unreadable);
+            }
+            LoopSettings settings = LoopSettingsFile.read(file, plugin.getLogger());
+            Path recordFolder = CheckRecordFolders.fresh();
+            GsonJson json = new GsonJson();
+            // The decision log's file is opened only by a line written, and a late line is still written after close.
+            DecisionLogFile logFile = DecisionLogFile.in(plugin.getDataFolder().toPath(), json, plugin.getLogger()::warning);
+            PaperLoopGame game = new PaperLoopGame(plugin, settings, logFile);
+            Loop loop = Loop.of(new FirstHandOffsRefused(game, refused), settings);
+            game.tell(loop);
+            // Ended in the order the plugin ends its own: the companions, then the listener, then the log.
+            DemoMode demo = new DemoMode(plugin, game, recordFolder);
+            ending.onEnd(demo::removeAll);
+            try {
+                List<Tool> tools = Tool.of(loop);
+                List<Map<String, Object>> entries = ToolEntries.served(ToolListResource.read(plugin), tools);
+                McpProtocol protocol = new McpProtocol(tools, entries, plugin.getPluginMeta().getVersion(), json,
+                        plugin.getLogger()::warning, loop::clientConnected);
+                LoopListener listener = LoopListener.open(new McpEndpoint(settings.port(), protocol));
+                ending.onEnd(listener::close);
+            } catch (IOException cannotOpen) {
+                throw new UncheckedIOException("the staged loop's listener did not open", cannotOpen);
+            } finally {
+                ending.onEnd(logFile::close);
+            }
+            return new StagedLoop(settings.port(), loop, demo);
+        }
+    }
+
+    /**
+     * Decorator (GoF) over the Paper side of the loop's interface: its first {@code refused} hand-offs to the main server
+     * thread are refused, as Paper's scheduler refuses work it will not take, and the loop answers {@code server_busy}
+     * for each with nothing applied; every hand-off after them, and everything else, goes to the Paper side as it is.
+     * Counted, not timed: no clock decides which hand-off is refused.
+     */
+    private static final class FirstHandOffsRefused implements LoopGame {
+        private final LoopGame game;
+        private final AtomicInteger stillToRefuse;
+
+        FirstHandOffsRefused(LoopGame game, int refused) {
+            this.game = game;
+            this.stillToRefuse = new AtomicInteger(refused);
+        }
+
+        @Override
+        public <T> Future<T> onMainThread(Callable<T> work) {
+            if (stillToRefuse.getAndUpdate(left -> Math.max(0, left - 1)) > 0) {
+                throw new RejectedExecutionException("refused by the check, to stage a server too busy for the hand-off");
+            }
+            return game.onMainThread(work);
+        }
+
+        @Override
+        public List<String> candidates() {
+            return game.candidates();
+        }
+
+        @Override
+        public Optional<Snapshot> snapshot(String companionKey) {
+            return game.snapshot(companionKey);
+        }
+
+        @Override
+        public OrderResult applyOrder(String companionKey, OrderWord word, Map<String, Object> arguments) {
+            return game.applyOrder(companionKey, word, arguments);
+        }
+
+        @Override
+        public String tellOwner(String companionKey, OwnerLine line) {
+            return game.tellOwner(companionKey, line);
+        }
+
+        @Override
+        public void askOwner(String companionKey, Escalation.Asked.TheOwner asked) {
+            game.askOwner(companionKey, asked);
+        }
+
+        @Override
+        public boolean isMainServerThread() {
+            return game.isMainServerThread();
+        }
+
+        @Override
+        public Instant now() {
+            return game.now();
+        }
+
+        @Override
+        public void log(LogLine line) {
+            game.log(line);
         }
     }
 
@@ -1267,7 +1565,8 @@ final class AiOrderChecks {
             expectEqual(Stance.Order.HOLD, onMain(() -> owner.companion().order()), "order after NO_CHANGE");
             from = heardCount(owner);
             expectEqual(answer("refused_second_order", List.of(), List.of(), version), order(id, "NO_CHANGE"), "a second NO_CHANGE");
-            onMain(() -> own.loop().loop().raise(owner.key(), new EventDetail.NoRowMatches("check_made")));
+            onMain(() -> own.loop().loop().raise(owner.key(),
+                    new EventDetail.NoRowMatches("check_made", new Escalation.Asked.Nobody())));
             Map<String, Object> notARequest = nextEvent();
             expectEqual(answer("no_change", List.of(), List.of(), version),
                     order((String) notARequest.get("event_id"), "no_change"), "NO_CHANGE to " + notARequest.get("kind"));

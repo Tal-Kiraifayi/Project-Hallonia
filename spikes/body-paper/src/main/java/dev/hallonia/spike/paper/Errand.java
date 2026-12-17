@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import java.util.Map;
 import java.util.Optional;
 import org.bukkit.Location;
 
@@ -30,6 +31,14 @@ interface Errand {
      * comes from this word ({@link dev.hallonia.spike.core.Triage}).
      */
     String orderWord();
+
+    /**
+     * The order's arguments as the game checked them, for the decision log's {@code order_typed} line (loop contract,
+     * section 5): none unless the order word takes some.
+     */
+    default Map<String, Object> arguments() {
+        return Map.of();
+    }
 
     /** What it is doing, for the owner, for example "gathering wood". */
     default String doing() {

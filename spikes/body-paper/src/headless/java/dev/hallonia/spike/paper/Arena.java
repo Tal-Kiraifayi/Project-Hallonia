@@ -5,6 +5,8 @@ import java.util.List;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
+import org.bukkit.block.Block;
+import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Mob;
@@ -31,6 +33,13 @@ final class Arena {
      * ({@code gather_game_grown_tree}).
      */
     private static final int CLEAR_TO_DY = 16;
+    /**
+     * How far up an arena open to the sky is cleared. A phantom with a target circles round a point 20 to 39 blocks
+     * above it (26.3 source: {@code Phantom.PhantomAttackStrategyGoal#setAnchorAboveTarget},
+     * {@code above(20 + random.nextInt(20))}), and its circle goes up to 1 block higher still
+     * ({@code PhantomCircleAroundAnchorGoal}: {@code -4 + height}, height up to 5). 48 clears all of that.
+     */
+    private static final int OPEN_SKY_DY = 48;
 
     final World world;
     private final int centerX;
@@ -66,6 +75,20 @@ final class Arena {
         }
     }
 
+    /**
+     * Takes the roof away and clears the air above the floor up to {@link #OPEN_SKY_DY}, so the arena is under open
+     * sky. Only this arena's own columns change; nothing else in the world does.
+     */
+    void openToTheSky() {
+        for (int dx = -HALF_LENGTH; dx <= HALF_LENGTH; dx++) {
+            for (int dz = -HALF_WIDTH; dz <= HALF_WIDTH; dz++) {
+                for (int dy = ROOF_DY; dy <= OPEN_SKY_DY; dy++) {
+                    block(dx, dy, dz, Material.AIR);
+                }
+            }
+        }
+    }
+
     /** One block of water over the whole floor, walled in so it does not flow off the platform. */
     void flood() {
         for (int dx = -HALF_LENGTH; dx <= HALF_LENGTH; dx++) {
@@ -87,6 +110,27 @@ final class Arena {
     /** dy 0 is the floor, dy 1 is the block an entity stands in. */
     void block(int dx, int dy, int dz, Material material) {
         world.getBlockAt(centerX + dx, FLOOR_Y + dy, CENTER_Z + dz).setType(material);
+    }
+
+    /**
+     * Sets one block, by command, without the block updates a placement sends: nothing round it reacts, and the block
+     * itself is not asked whether it can stay (a bush or a door half with nothing under it, fire on stone, water that
+     * would flow). Offsets as for {@link #block}. Returns the block set.
+     *
+     * @platform.paper arena-without-updates: Block#setBlockData(data, false), no physics for the block or round it.
+     *     Tested headless (the way_terrain_ checks of WayTerrainRuleChecks). The mod's half is beside its own Arena.
+     */
+    Block blockWithoutUpdates(int dx, int dy, int dz, BlockData data) {
+        return blockWithoutUpdates(world.getBlockAt(centerX + dx, FLOOR_Y + dy, CENTER_Z + dz), data);
+    }
+
+    /**
+     * The same, for a block given by the world's own coordinates, such as one under the arena that its offsets do not
+     * reach (the arena-without-updates note above).
+     */
+    Block blockWithoutUpdates(Block block, BlockData data) {
+        block.setBlockData(data, false);
+        return block;
     }
 
     double x(double dx) {

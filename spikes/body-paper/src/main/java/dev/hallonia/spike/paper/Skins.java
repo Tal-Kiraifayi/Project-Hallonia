@@ -12,7 +12,6 @@ import org.bukkit.profile.PlayerTextures;
  * The three ways a mannequin can be given a skin: a skin built into the game, a copy of a player's, or a lookup by name.
  *
  * @platform.paper skin: Paper's ResolvableProfile data-component type, set with Mannequin#setProfile. Seen in a client.
- * @platform.neoforge skin: The game's own ResolvableProfile, set with Mannequin#setProfile. Untested.
  */
 final class Skins {
     static final String OWN = "own";

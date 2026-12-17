@@ -24,8 +24,11 @@ final class LoopSettingsFile {
         return LoopSettings.readSection(plain(config.get(LoopSettings.SECTION)), log::warning);
     }
 
-    /** The platform's nested sections as plain maps, at every depth, so the core sees only plain Java values. */
-    private static Object plain(Object value) {
+    /**
+     * The platform's nested sections as plain maps, at every depth, so the core sees only plain Java values. The
+     * companion's settings are made plain the same way ({@link CompanionSettingsFile}).
+     */
+    static Object plain(Object value) {
         if (value instanceof ConfigurationSection section) {
             Map<String, Object> map = new LinkedHashMap<>();
             section.getValues(false).forEach((key, nested) -> map.put(key, plain(nested)));

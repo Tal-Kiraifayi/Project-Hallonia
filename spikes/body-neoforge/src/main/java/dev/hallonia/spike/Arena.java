@@ -10,6 +10,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.decoration.Mannequin;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -78,6 +79,34 @@ final class Arena {
     /** dy 0 is the floor, dy 1 is the block an entity stands in. */
     void block(int dx, int dy, int dz, BlockState state) {
         level.setBlockAndUpdate(new BlockPos(centerX + dx, FLOOR_Y + dy, CENTER_Z + dz), state);
+    }
+
+    /**
+     * Sets one block, by command, without the block updates a placement sends: nothing round it reacts, and the block
+     * itself is not asked whether it can stay (a bush or a door half with nothing under it, fire on stone, water that
+     * would flow). Offsets as for {@link #block}. Returns where the block was set.
+     *
+     * @platform.neoforge arena-without-updates: Level.setBlock(pos, state, flags) with Block.UPDATE_CLIENTS,
+     *     UPDATE_KNOWN_SHAPE and UPDATE_SKIP_ON_PLACE, the flags Paper's Block#setBlockData(data, false) passes
+     *     (CraftBlock.setBlockState): no neighbour update and no reaction to the placing. Tested headless (the
+     *     way_terrain_ checks of WayTerrainRuleChecks).
+     */
+    BlockPos blockWithoutUpdates(int dx, int dy, int dz, BlockState state) {
+        return blockWithoutUpdates(pos(dx, dy, dz), state);
+    }
+
+    /**
+     * The same, for a block given by the level's own coordinates, such as one under the arena that its offsets do not
+     * reach (the arena-without-updates note above).
+     */
+    BlockPos blockWithoutUpdates(BlockPos pos, BlockState state) {
+        level.setBlock(pos, state, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SKIP_ON_PLACE);
+        return pos;
+    }
+
+    /** The block at these offsets, as for {@link #block}. */
+    BlockPos pos(int dx, int dy, int dz) {
+        return new BlockPos(centerX + dx, FLOOR_Y + dy, CENTER_Z + dz);
     }
 
     double x(double dx) {

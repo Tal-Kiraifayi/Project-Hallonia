@@ -1,0 +1,40 @@
+package dev.hallonia.spike.paper;
+
+import dev.hallonia.spike.core.Arrival;
+import dev.hallonia.spike.core.Ground;
+import dev.hallonia.spike.core.Standing;
+import dev.hallonia.spike.core.StandingPlace;
+import java.util.Optional;
+import java.util.function.Supplier;
+
+/**
+ * Coming back after dying: the try the core's {@link Arrival} is aimed at ({@link Arrival#aimAt}), at the owner's
+ * respawn point or the world's spawn ({@link Home}), which only Paper reads. Where it waits is named as it is tried, so
+ * a respawn point set or lost meanwhile is named; the words of both its lines are the core's
+ * ({@link Arrival#waitingAt}).
+ */
+final class HomeArrival {
+    private HomeArrival() {
+    }
+
+    /** Each try: the nearest standing place to the owner's home as it is now ({@link StandingPlace#nearest}). */
+    static Supplier<Arrival.Attempt> tries(String name, Owner owner, Ground ground) {
+        return () -> {
+            Home home = Home.of(owner);
+            return Arrival.waitingAt(name, home.called(), nearest(ground, home));
+        };
+    }
+
+    /**
+     * The nearest standing place to the home; empty if there is none, or if the home's world is not loaded, which is
+     * not looked up by name: a place whose world has gone has no ground.
+     *
+     * @platform.paper home-world-loaded: Location#isWorldLoaded first; the world is not loaded to look. Tested headless.
+     */
+    private static Optional<Standing> nearest(Ground ground, Home home) {
+        if (!home.at().isWorldLoaded()) {
+            return Optional.empty();
+        }
+        return StandingPlace.nearest(ground, Locations.standing(home.at()));
+    }
+}

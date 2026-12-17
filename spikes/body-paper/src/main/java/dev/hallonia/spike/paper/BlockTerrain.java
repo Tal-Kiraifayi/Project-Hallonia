@@ -1,8 +1,10 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Cell;
+import dev.hallonia.spike.core.StandingPlace;
 import dev.hallonia.spike.core.Terrain;
 import java.util.OptionalDouble;
+import java.util.Set;
 import org.bukkit.Material;
 import org.bukkit.Tag;
 import org.bukkit.World;
@@ -15,7 +17,7 @@ import org.bukkit.util.BoundingBox;
  * The world as the way-finding sees it ({@link Terrain}), for a body 0.6 wide and 1.8 tall standing at the middle
  * of a cell: the game's own walk-node rules for a mob, restated over the collision shapes the Paper API can read.
  * Made fresh for each search, since blocks change between searches. {@link StandingPlace} asks it too, so that
- * where a body is put and where it walks follow one rule.
+ * where a body is put and where it walks follow one rule: every block it reads, it reads here.
  *
  * <p><b>Where a body stands</b> (one rule, stated once). A body stands on a surface only if that surface holds
  * it: the top of a collision box that lies under its footprint, the 0.6 by 0.6 square about the cell's middle,
@@ -54,27 +56,55 @@ import org.bukkit.util.BoundingBox;
  *       carpet laid on a fence not at all, since the fence post is in its footprint.</li>
  *   <li>Floating in water whose surface is in this cell, at half a block up ({@code getFloorLevel} for a mob that
  *       can float). Not under water.</li>
- *   <li>Not in or on anything harmful, by {@link StandingPlace}'s list.</li>
+ *   <li>Not in or on anything harmful, by this class's list ({@link #HARMFUL}).</li>
  *   <li>A door is thin, so its shape alone would let a body through a closed one: a closed door is a wall here,
  *       as the game marks {@code DOOR_WOOD_CLOSED} and {@code DOOR_IRON_CLOSED} unpassable for a mob that does not
  *       open doors. An open door is passed ({@code DOOR_OPEN}).</li>
  * </ul>
  *
  * <p>Left out of the game's rules: the extra cost of water and of cells beside fire or harm, rails, honey, lily
- * pads as their own kinds, and big mobs. A chunk that is not loaded is neither stood in nor passed. A shape the
- * API gives as several boxes, each thinner than half the body, is not taken as a floor even where together they
- * would hold it.
+ * pads as their own kinds, and big mobs. A shape the API gives as several boxes, each thinner than half the body,
+ * is not taken as a floor even where together they would hold it. The mod's terrain, {@code LevelTerrain} in the
+ * NeoForge spike, is this class's twin over the game's own shapes: the same rules in the same order, held to the same
+ * checks by the same ids; its half of the tags below is in that class. It has no {@link #hasRoomFrom}, which only
+ * steering asks.
  *
  * @platform.paper way-terrain: Block#getCollisionShape with VoxelShape#getBoundingBoxes for the floor and
- *     VoxelShape#overlaps for the body's room, and the boxes for its sweep across an edge or from where it stands, Tag.DOORS with Openable for a closed
- *     door, World#isChunkLoaded before a block is read. The API has no pathfinding type for a block, so the 26.4
- *     pathfinding block tags, and a data pack's changes to them, are not followed here. Tested headless.
- * @platform.neoforge way-terrain: BlockState.getCollisionShape(level, pos) and its toAabbs(), Shapes.joinIsNotEmpty
- *     for the room and the sweep, and the game's own WalkNodeEvaluator.getPathTypeStatic, which would let it
- *     follow the game's rules more closely, including, since 26.4, the pathfinding block tags as a data pack sets
- *     them. Not built.
+ *     VoxelShape#overlaps for the body's room, and the boxes for its sweep across an edge or from where it stands,
+ *     Tag.DOORS with Openable for a closed door. The API has no pathfinding type for a block, so the 26.4 pathfinding
+ *     block tags, and a data pack's changes to them, are not followed here. Tested headless
+ *     (way_terrain_thin_shapes, way_terrain_under_a_low_floor, way_terrain_room_above_a_floor,
+ *     way_terrain_closed_door_is_a_wall, way_terrain_closed_gate_stops, way_terrain_in_the_way_of_a_fall,
+ *     way_terrain_no_floor_under_the_worlds_bottom).
+ * @platform.paper way-terrain-chunk: World#isChunkLoaded before a block is read (isLoaded), which loads nothing; a
+ *     cell in a chunk that is not loaded is neither stood in nor passed, and a sweep across an edge or a corner asks it
+ *     of every column it covers, the two beside a corner step too. Tested headless (terrain_refuses_an_unloaded_chunk:
+ *     every question of the port of one cell in a chunk not loaded, and two steps across a corner beside one).
+ * @platform.paper standing-place: This class's standing height and its footprint test, Block#getCollisionShape
+ *     underneath; World#getMinHeight for the bottom of the world, which the core's look down a column stops at. Tested
+ *     over flat stone, a lava pit, with the owner in the air and with the owner facing a wall.
+ * @platform.neoforge standing-place: BlockState.getCollisionShape(level, pos) under the same footprint rule;
+ *     Level.getMinY. Not built.
+ * @platform.paper standing-within-a-chunk: This class's standing height over Block#getCollisionShape, which reads no
+ *     block of a chunk World#isChunkLoaded says is not loaded. Tested headless
+ *     (demo_join_search_reads_no_unloaded_chunk_and_loads_none).
+ * @platform.neoforge standing-within-a-chunk: The same over BlockState.getCollisionShape(level, pos), with the mod's
+ *     FullChunks.isFull (ServerChunkCache#getChunkNow) for a loaded chunk, true only once the full chunk is there (a
+ *     chunk the server thread's own task is making full counts as there, on Paper too; FullChunks), as
+ *     World#isChunkLoaded. Not built.
+ * @platform.paper harmful-blocks: Material by name, in the list {@link #HARMFUL}: lava, fire, soul fire, magma block,
+ *     campfire, soul campfire, cactus, sweet berry bush, wither rose, powder snow, pointed dripstone. Tested headless
+ *     (way_terrain_keeps_out_of_harm, each of the eleven; demo_waits_for_ground, lava).
+ * @platform.paper water-cell: Material.WATER by Block#getType, after World#isChunkLoaded; the scan floats a body in
+ *     water under its surface. Tested headless (way_terrain_floats_at_a_water_surface,
+ *     demo_come_into_deep_water_floats_half_a_block_up, demo_come_not_under_a_flooded_roof).
  */
 final class BlockTerrain implements Terrain {
+    /** Blocks that hurt a body standing on them or in them. Hallonia's own list, held on each platform's side. */
+    private static final Set<Material> HARMFUL = Set.of(
+            Material.LAVA, Material.FIRE, Material.SOUL_FIRE, Material.MAGMA_BLOCK, Material.CAMPFIRE,
+            Material.SOUL_CAMPFIRE, Material.CACTUS, Material.SWEET_BERRY_BUSH, Material.WITHER_ROSE,
+            Material.POWDER_SNOW, Material.POINTED_DRIPSTONE);
     private static final double HALF_WIDTH = 0.3;
     private static final double BODY_HEIGHT = 1.8;
     /** A floor this close under the body is under it, not in it. */
@@ -117,10 +147,11 @@ final class BlockTerrain implements Terrain {
 
     /**
      * True if a body with its feet at this height, in the middle of this column, has nothing it collides with and
-     * nothing harmful over its whole height: the room a standing place has over its floor. {@link StandingPlace} asks
-     * it too, for a body floated under a water surface.
+     * nothing harmful over its whole height: the room a standing place has over its floor. {@link StandingPlace}
+     * asks it too, for a body floated under a water surface.
      */
-    boolean hasRoomAt(int x, int z, double feet) {
+    @Override
+    public boolean hasRoomAt(int x, int z, double feet) {
         return isLoaded(x, z) && isFree(x, z, feet + TOUCHING, feet + BODY_HEIGHT);
     }
 
@@ -133,8 +164,30 @@ final class BlockTerrain implements Terrain {
      * True if a body at the middle of this block, anywhere in its height, would collide with something in it: a body
      * falling down this column lands on it or in it. For {@link StandingPlace}, which looks down a column.
      */
-    boolean isInTheWay(int x, int y, int z) {
+    @Override
+    public boolean isInTheWay(int x, int y, int z) {
         return !isLoaded(x, z) || collides(world.getBlockAt(x, y, z), y, y + 1.0);
+    }
+
+    /** The bottom of the world: World#getMinHeight. */
+    @Override
+    public int lowestHeight() {
+        return world.getMinHeight();
+    }
+
+    @Override
+    public boolean isWater(int x, int y, int z) {
+        return isLoaded(x, z) && world.getBlockAt(x, y, z).getType() == Material.WATER;
+    }
+
+    @Override
+    public boolean isHarmful(int x, int y, int z) {
+        return isLoaded(x, z) && isHarmful(world.getBlockAt(x, y, z));
+    }
+
+    /** True if this block hurts a body standing on it or in it. */
+    private static boolean isHarmful(Block block) {
+        return HARMFUL.contains(block.getType());
     }
 
     /**
@@ -146,9 +199,6 @@ final class BlockTerrain implements Terrain {
      */
     @Override
     public boolean hasRoomAcross(int x, int z, int dx, int dz, double feet) {
-        if (!isLoaded(x, z) || !isLoaded(x + dx, z + dz)) {
-            return false;
-        }
         return isClearBetween(x + 0.5, z + 0.5, x + dx + 0.5, z + dz + 0.5, feet, HALF_WIDTH);
     }
 
@@ -156,24 +206,31 @@ final class BlockTerrain implements Terrain {
      * True if a body standing where it is, its middle at (x, z) and its feet at {@code feet}, can move straight across
      * to the middle of the cell's column touching nothing it would collide with: the sweep of {@link #hasRoomAcross},
      * from the body's own place rather than a cell's middle. Its sides are taken in by {@link #TOUCHING}, so that a
-     * rail the body is pressed against, and moves away from, does not count. For {@link StandingPlace}.
+     * rail the body is pressed against, and moves away from, does not count. For {@link ReachablePlace}.
      */
     boolean hasRoomFrom(double x, double z, Cell to, double feet) {
-        if (!isLoaded((int) Math.floor(x), (int) Math.floor(z)) || !isLoaded(to.x(), to.z())) {
-            return false;
-        }
         return isClearBetween(x, z, to.middleX(), to.middleZ(), feet, HALF_WIDTH - TOUCHING);
     }
 
-    /** The body's box, {@code halfWidth} each side of its middle and 1.8 tall from its feet, swept from one point to another. */
+    /**
+     * The body's box, {@code halfWidth} each side of its middle and 1.8 tall from its feet, swept from one point to another.
+     * Each column the sweep covers is asked whether it is loaded before any block of that column is read, and one that
+     * is not means no room: the start's and the end's columns, and across a corner the two beside them too, which can lie in a
+     * chunk that is neither the start's nor the end's where four chunks meet. The loaded test is per column of the box
+     * that holds the sweep (the hull), not of the swept shape, so a column of the box the body never enters can refuse
+     * room at the rim of the loaded land (issue #237).
+     */
     private boolean isClearBetween(double fromX, double fromZ, double toX, double toZ, double feet, double halfWidth) {
         BoundingBox footprint = new BoundingBox(fromX - halfWidth, feet + TOUCHING, fromZ - halfWidth,
                 fromX + halfWidth, feet + BODY_HEIGHT, fromZ + halfWidth);
         BoundingBox hull = footprint.clone().union(new BoundingBox(toX - halfWidth, feet + TOUCHING, toZ - halfWidth,
                 toX + halfWidth, feet + BODY_HEIGHT, toZ + halfWidth));
         for (int bx = (int) Math.floor(hull.getMinX()); bx < hull.getMaxX(); bx++) {
-            for (int by = (int) Math.floor(hull.getMinY()); by < hull.getMaxY(); by++) {
-                for (int bz = (int) Math.floor(hull.getMinZ()); bz < hull.getMaxZ(); bz++) {
+            for (int bz = (int) Math.floor(hull.getMinZ()); bz < hull.getMaxZ(); bz++) {
+                if (!isLoaded(bx, bz)) {
+                    return false;
+                }
+                for (int by = (int) Math.floor(hull.getMinY()); by < hull.getMaxY(); by++) {
                     Block block = world.getBlockAt(bx, by, bz);
                     if (isClosedDoor(block)) {
                         return false;
@@ -227,7 +284,7 @@ final class BlockTerrain implements Terrain {
      * block below, which reaches up into this block when it is a wall (1.5 tall) and holds a carpet on top of it.
      */
     private static OptionalDouble floorFor(Block here) {
-        if (StandingPlace.isHarmful(here) || isClosedDoor(here)) {
+        if (isHarmful(here) || isClosedDoor(here)) {
             return OptionalDouble.empty();
         }
         double inHere = holdingTop(here);
@@ -236,7 +293,7 @@ final class BlockTerrain implements Terrain {
         }
         Block below = here.getRelative(0, -1, 0);
         double belowTop = holdingTop(below);
-        OptionalDouble fromBelow = belowTop < 1.0 || StandingPlace.isHarmful(below)
+        OptionalDouble fromBelow = belowTop < 1.0 || isHarmful(below)
                 ? OptionalDouble.empty() : OptionalDouble.of(below.getY() + belowTop);
         if (inHere == 0.0) {
             return fromBelow;
@@ -279,7 +336,7 @@ final class BlockTerrain implements Terrain {
         }
         for (int y = lowest; y < top; y++) {
             Block block = world.getBlockAt(x, y, z);
-            if (StandingPlace.isHarmful(block) || isClosedDoor(block) || collides(block, bottom, top)) {
+            if (isHarmful(block) || isClosedDoor(block) || collides(block, bottom, top)) {
                 return false;
             }
         }
@@ -298,7 +355,12 @@ final class BlockTerrain implements Terrain {
         return Tag.DOORS.isTagged(block.getType()) && data instanceof Openable door && !door.isOpen();
     }
 
-    private boolean isLoaded(int x, int z) {
+    /**
+     * True if this column's chunk is loaded, so its blocks may be read; asking loads nothing (the class's
+     * way-terrain-chunk note). Every question here asks it before a block is read, and so does {@code TreeDrops} for the
+     * straight way to a drop.
+     */
+    boolean isLoaded(int x, int z) {
         return world.isChunkLoaded(x >> 4, z >> 4);
     }
 }

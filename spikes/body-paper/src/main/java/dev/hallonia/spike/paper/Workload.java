@@ -69,6 +69,8 @@ final class Workload {
     private final Owner owner;
     private final Consumer<String> say;
     private final Escalate escalate;
+    /** Told every answer either table gives, for the decision log (S0.2.5); it decides nothing. */
+    private final TableAnswers answers;
     private final CompanionEvents.Table table;
     /** What the companion's current body works with; read once as each call begins, and never changed inside one. */
     private final Supplier<Worker> currentWorker;
@@ -81,12 +83,13 @@ final class Workload {
      * {@code table}: the core's own, {@link CompanionEvents#TABLE}, in play; another only in a check.
      * {@code currentWorker}: what the companion's current body works with, which changes only when a new body is made.
      */
-    Workload(TriageLines lines, Owner owner, Consumer<String> say, Escalate escalate, CompanionEvents.Table table,
-             Supplier<Worker> currentWorker) {
+    Workload(TriageLines lines, Owner owner, Consumer<String> say, Escalate escalate, TableAnswers answers,
+             CompanionEvents.Table table, Supplier<Worker> currentWorker) {
         this.lines = lines;
         this.owner = owner;
         this.say = say;
         this.escalate = escalate;
+        this.answers = answers;
         this.table = table;
         this.currentWorker = currentWorker;
         this.current = new CurrentErrand(say);
@@ -271,10 +274,13 @@ final class Workload {
 
     /**
      * Asks the events table about this event in the companion's state now. An answer of no row (E-06 row 14) is also
-     * written to the log, naming the event, for example "no row matches: owner far", whoever is then asked.
+     * written to the log, naming the event, for example "no row matches: owner far", whoever is then asked. Every
+     * answer is told on for the decision log, in the step that carries it out; the core writes a line only for the rows
+     * that write one (S0.2.5, criterion 9), so the answer asked on every tick the owner is far writes none.
      */
     private CompanionEvents.Decision ask(Event event) {
         CompanionEvents.Decision decision = table.decide(event, state());
+        answers.answered(decision);
         if (decision == CompanionEvents.Decision.NO_ROW) {
             say.accept("no row matches: " + event.name().toLowerCase(Locale.ROOT).replace('_', ' '));
         }
@@ -288,9 +294,12 @@ final class Workload {
      * Nothing in play reaches it.
      */
     private Decision triage(String orderWord) {
-        return ask(Event.NEW_ORDER) == CompanionEvents.Decision.USE_TRIAGE
-                ? Triage.decide(orderWord, current.jobInHand())
-                : Decision.ASK_OWNER;
+        if (ask(Event.NEW_ORDER) != CompanionEvents.Decision.USE_TRIAGE) {
+            return Decision.ASK_OWNER;
+        }
+        Decision weighed = Triage.decide(orderWord, current.jobInHand());
+        answers.triaged(weighed);
+        return weighed;
     }
 
     /**

@@ -1,11 +1,13 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.FoodWords;
 import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.HungerRules;
 import dev.hallonia.spike.core.Presence;
+import dev.hallonia.spike.core.loop.TypedOrder;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import java.util.List;
-import java.util.Locale;
+import java.util.Optional;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
@@ -37,9 +39,9 @@ final class HungerCommand implements Subcommand {
     }
 
     @Override
-    public boolean run(Player player, DemoCompanion companion, List<String> words) {
+    public Optional<TypedOrder> run(Player player, DemoCompanion companion, List<String> words) {
         player.sendMessage(Component.text(answer(companion, words)));
-        return true;
+        return Optional.empty();
     }
 
     /** Does what the words ask and returns the line for the player. Kept apart from the player so a check can call it. */
@@ -60,10 +62,14 @@ final class HungerCommand implements Subcommand {
     }
 
     private static String reading(DemoCompanion companion) {
-        String reading = companion.presence() == Presence.DEAD
-                ? "is away until they return"
-                : HungerUpkeep.describe(companion.hunger(), companion.body());
-        return companion.name() + ": " + reading + ".";
+        return companion.presence() == Presence.DEAD
+                ? awayLine(companion.name())
+                : companion.name() + ": " + HungerUpkeep.describe(companion.hunger(), companion.body()) + ".";
+    }
+
+    /** "Ranger is away until they return.": the answer while they are dead, in place of a reading. */
+    static String awayLine(String name) {
+        return name + " is away until they return.";
     }
 
     private static void set(Hunger hunger, List<String> words) {
@@ -84,6 +90,11 @@ final class HungerCommand implements Subcommand {
         }
         int given = count - companion.pack().getInventory().addItem(new ItemStack(material, count)).values().stream()
                 .mapToInt(ItemStack::getAmount).sum();
-        return String.format(Locale.ROOT, "%s has %d more %s in their pack.", companion.name(), given, material.name().toLowerCase(Locale.ROOT));
+        return gaveLine(companion.name(), given, Items.id(material));
+    }
+
+    /** "Ranger has 2 more golden apples in their pack.": how many went in, and the food in words. */
+    static String gaveLine(String name, int given, String food) {
+        return name + " has " + given + " more " + FoodWords.of(given, food) + " in their pack.";
     }
 }

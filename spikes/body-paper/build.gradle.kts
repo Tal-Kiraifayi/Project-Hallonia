@@ -1,10 +1,11 @@
 // Throwaway spike: a Paper plugin that proves the companion body through the public Paper API only.
 //
 //   gradlew check            builds everything and runs the unit tests of the core. No server needed.
+//   gradlew test             runs the adapter's own unit tests only; the core's run with check (or :core:test).
 //   gradlew headlessChecks   also runs every check in a real server and fails unless the results are as expected.
 //
 // Three layers, each compiled against the ones before it and nothing else:
-//   core      (the core project)   rules with no game class
+//   core      (core/, a build of its own that this one includes)   rules with no game class
 //   main      (src/main)           the Paper adapter and the demo, against the Paper API only
 //   headless  (src/headless)       the check harness, the checks and the plugin's entry point
 import java.net.InetAddress
@@ -35,8 +36,12 @@ val evaluationSet = layout.projectDirectory.file("../../ai/evaluation/set.json")
 // The give_order argument cases, held once for the game and the evaluation stand-in, which the adapter's tests run.
 val orderArgumentCases = layout.projectDirectory.file("../../ai/order-argument-cases.json")
 
-evaluationDependsOn(":core")
-val coreClasses = project(":core").the<SourceSetContainer>()["main"].output
+// The core is another build, whose source sets cannot be named from here: its jar is asked for, by the coordinates
+// Gradle replaces with that build, and unpacked into the plugin's jar as its classes were copied before.
+val coreJar: Configuration = configurations.create("coreJar") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
 
 // The API only, never the server jar, so any use of server internals fails the build.
 // The version is the server's own: server/paper-26.4-57.jar (alpha channel).
@@ -47,7 +52,8 @@ val headless: SourceSet = sourceSets.create("headless") {
 }
 
 dependencies {
-    implementation(project(":core"))
+    implementation("dev.hallonia:core")
+    "coreJar"("dev.hallonia:core")
     compileOnly(paperApi)
     // The adapter's own unit tests (src/test): the tool list against the repository's file. Gson comes with the API.
     testImplementation(paperApi)
@@ -108,12 +114,18 @@ tasks.processResources {
 tasks.jar {
     archiveFileName = "hallonia-body-spike.jar"
     from(headless.output)
-    from(coreClasses)
+    // Paper loads a plugin's libraries from Maven Central only, so the core travels inside the plugin jar, as its
+    // classes; the core jar's own manifest is not one of them.
+    from(coreJar.elements.map { jars -> jars.map { zipTree(it) } }) {
+        exclude("META-INF/MANIFEST.MF")
+    }
 }
 
-// "check" has to mean the whole plugin builds: the jar holds all three layers, the entry point among them.
+// "check" has to mean the whole plugin builds: the jar holds all three layers, the entry point among them. It also
+// runs the core's unit tests, once: an included build's tasks run only when a task here depends on them.
 tasks.check {
     dependsOn(tasks.jar)
+    dependsOn(gradle.includedBuild("core").task(":check"))
 }
 
 // ---- the headless run ----
@@ -122,14 +134,42 @@ tasks.check {
 val serverDir = layout.projectDirectory.dir(providers.gradleProperty("serverDir").getOrElse("server"))
 val results = serverDir.file("spike-results.tsv").asFile
 val serverLog = layout.buildDirectory.file("headless-server.log")
+// The interpreter the run's Python scripts are started with: python, or -Ppython=<interpreter> where there is none by
+// that name (a CI runner may have only python3; test_check_server.py passes its own).
+val python = providers.gradleProperty("python").getOrElse("python")
 // -Plong adds the one check that takes seven and a half minutes (45 logs to charcoal).
 val withLongCheck = providers.gradleProperty("long").isPresent
 
+// Not guarded: this is how a build gets into the test server (redeploy.sh), which is not a check server.
 val installPlugin = tasks.register<Copy>("installPlugin") {
     description = "Puts the plugin jar in the server folder."
     from(tasks.jar)
     into(serverDir.dir("plugins"))
 }
+
+// Hallonia's own rule (TD-24): a full run writes only in a check server's folder, one marked as such and holding no
+// played world's copy. Decided by names alone (check_server.py), before any task of the run writes in the folder.
+val requireCheckServer = tasks.register<Exec>("requireCheckServer") {
+    description = "Fails, saying why, unless the server folder is a check server's."
+    commandLine(python, file("check_server.py"), serverDir.asFile)
+}
+
+// The run's own install, which waits for the guard, so that a refused folder gets nothing, also under --continue.
+val installPluginForChecks = tasks.register<Copy>("installPluginForChecks") {
+    description = "Puts the plugin jar in a check server's folder, for a run."
+    dependsOn(requireCheckServer)
+    from(tasks.jar)
+    into(serverDir.dir("plugins"))
+}
+
+/** The one server jar in the server folder. */
+fun paperJar(): File =
+    serverDir.asFile.listFiles { file -> file.name.startsWith("paper-") && file.name.endsWith(".jar") }
+        ?.singleOrNull()
+        ?: throw GradleException("No single paper-*.jar in ${serverDir.asFile}. Set the server folder up as the README describes.")
+
+// The Java a server is started with: the toolchain's.
+val serverJava = javaToolchains.launcherFor(java.toolchain).map { it.executablePath.asFile.absolutePath }
 
 /**
  * The check server never uses the AI loop's default port (25580), which the test server holds. A free loopback port is
@@ -143,16 +183,23 @@ fun writeLoopPortForTheChecks() {
     settings.writeText("ai-loop:\n  port: $port\n")
 }
 
+val startCheck = file("demo_start_check.py")
+
+// First of all, because a start check that was killed half way left its made-up operator in the files the checks'
+// server starts with. It does nothing when there is nothing to put back, and if it fails that server does not start.
+val putBackAfterStartCheck = tasks.register<Exec>("putBackAfterStartCheck") {
+    description = "Puts back the server's files a start check that was killed half way left changed."
+    dependsOn(requireCheckServer)
+    commandLine(python, startCheck, "--put-back", serverDir.asFile)
+}
+
 val headlessRun = tasks.register<Exec>("headlessRun") {
     group = "verification"
     description = "Starts the server, which runs every check at once, writes spike-results.tsv and stops."
-    dependsOn(installPlugin)
+    dependsOn(requireCheckServer, putBackAfterStartCheck, installPluginForChecks)
     workingDir = serverDir.asFile
-    val java = javaToolchains.launcherFor(project.java.toolchain).map { it.executablePath.asFile.absolutePath }
     doFirst {
-        val paper = serverDir.asFile.listFiles { file -> file.name.startsWith("paper-") && file.name.endsWith(".jar") }
-            ?.singleOrNull()
-            ?: throw GradleException("No single paper-*.jar in ${serverDir.asFile}. Set the server folder up as the README describes.")
+        val paper = paperJar()
         // Results left by an earlier run must not be taken for this one's if the server dies early.
         if (results.exists() && !results.delete()) {
             throw GradleException("Could not delete $results. An old result could be taken for this run's.")
@@ -162,7 +209,7 @@ val headlessRun = tasks.register<Exec>("headlessRun") {
         standardOutput = serverLog.get().asFile.outputStream()
         // The repository's tool list file, which loop_tools_list_matches_the_file compares the served list with: the
         // file itself, never the copy in the plugin jar.
-        val asked = mutableListOf(java.get(), "-Xmx2G", "-Dhallonia.spike.mode=checks",
+        val asked = mutableListOf(serverJava.get(), "-Xmx2G", "-Dhallonia.spike.mode=checks",
             "-Dhallonia.loopTools=" + toolList.asFile.absolutePath)
         if (withLongCheck) {
             asked += "-Dhallonia.spike.long=true"
@@ -171,13 +218,25 @@ val headlessRun = tasks.register<Exec>("headlessRun") {
     }
 }
 
+// The demo's own start, which no check inside the server can make. It adds its two rows to the results, and the judge
+// decides: if the script breaks, its rows are missing, the total is short and the run is FAILED. So that the judge
+// still runs then, and records it, the script's exit status is not this build's.
+val demoStartCheck = tasks.register<Exec>("demoStartCheck") {
+    description = "Starts the server twice in demo mode and adds a row for each start to spike-results.tsv."
+    dependsOn(headlessRun)
+    isIgnoreExitValue = true
+    doFirst {
+        commandLine(python, startCheck, serverJava.get(), paperJar(), results, layout.buildDirectory.get().asFile)
+    }
+}
+
 tasks.register<Exec>("headlessChecks") {
     group = "verification"
     description = "Runs every check in a real server and fails unless the results match expected-results.tsv."
-    dependsOn(headlessRun)
+    dependsOn(demoStartCheck)
     // The build's stamp, so the judge records the run against the commit the plugin was built from (decision record 3
     // and its amendment; ../run_record.py).
-    val judge = mutableListOf<Any>("python", file("../check_results.py"), results, file("expected-results.tsv"),
+    val judge = mutableListOf<Any>(python, file("../check_results.py"), results, file("expected-results.tsv"),
         "--stamp=$buildStamp")
     if (withLongCheck) {
         // Asked for by name, so that a long run in which it did not run is not taken for a pass.

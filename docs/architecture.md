@@ -38,22 +38,23 @@ flowchart LR
     headless["paper headless: checks and plugin entry point"]
     neo["NeoForge spike: mod and checks"]
     paperapi --> paper
-    core -->|"implementation project core"| paper
+    core -->|"included build, dev.hallonia:core"| paper
     paper -->|"compiled against main output"| headless
     core -.->|"seen through main compile classpath"| headless
     neoapi --> neo
+    core -->|"included build, dev.hallonia:core, and jar-in-jar"| neo
 ```
 
-The NeoForge spike has no arrow to core: it does not use it. The Paper jar holds all three Paper layers (`jar` takes `headless` and `core` output).
+The core is a build of its own in `core/` that both platform builds include ([the shared core story](shared-core-story.md), section 3). The NeoForge spike's adapters answer the core's `Owner`, `Ground` and body ports (`PlayerOwner`, `LevelGround`, `MannequinBody`, `MannequinMaker`), asked directly by their checks and used by the play start's session, the core's `CompanionSession` with `SessionCompanion`, which the mod drives in its demo mode through its handlers (`DemoEvents`): the session's policy is core, held by the core's unit tests (`CompanionSessionTest`), and the mod's session checks prove it over the real adapters. Beyond those, it uses the core in one place: `CoreRoute` asks the core's way-finding over `LevelTerrain`, the mod's `Terrain` on the server's blocks, for the server check `core_way_finder_finds_a_route`; `LevelTerrain` reads every block shape by the rules of the Paper spike's `BlockTerrain` and is held to the same terrain checks under the same ids (`way_terrain_*`); and `terrain_refuses_an_unloaded_chunk` asks `LevelTerrain` about a chunk that is not loaded, as the Paper spike's check of the same id asks `BlockTerrain`; the core travels inside the mod jar as an embedded jar, and the mod's `build` fails without it. The Paper jar holds all three Paper layers (`jar` takes `headless` output and the core jar's classes).
 
 | Module | Gradle project | Source folder | Package | Classes on main |
 |---|---|---|---|---|
-| core | `:core` of `spikes/body-paper` | [core/src/main](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core) | `dev.hallonia.spike.core` | 33 |
+| core | its own build in `core/`, `dev.hallonia:core`, included by both platform builds | [core/src/main](../core/src/main/java/dev/hallonia/spike/core) | `dev.hallonia.spike.core` | 94 |
 | paper main | `spikes/body-paper` | [src/main](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper) | `dev.hallonia.spike.paper` | 76 |
 | paper headless | same project, source set `headless` | [src/headless](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper) | `dev.hallonia.spike.paper` | 23 |
-| NeoForge spike | `spikes/body-neoforge` | [src/main](../spikes/body-neoforge/src/main/java/dev/hallonia/spike) | `dev.hallonia.spike` | 5 |
+| NeoForge spike | `spikes/body-neoforge` | [src/main](../spikes/body-neoforge/src/main/java/dev/hallonia/spike) | `dev.hallonia.spike` | 9 |
 
-Build files: [paper](../spikes/body-paper/build.gradle.kts), [core](../spikes/body-paper/core/build.gradle.kts), [NeoForge](../spikes/body-neoforge/build.gradle.kts).
+Build files: [paper](../spikes/body-paper/build.gradle.kts), [core](../core/build.gradle.kts), [NeoForge](../spikes/body-neoforge/build.gradle.kts).
 
 **Core holds no game classes.** Decision 0001 moved the rules that need no game into their own Gradle project. It is compiled with nothing on its classpath, so a Bukkit, Paper or Minecraft class in it fails the build. Its tests are plain unit tests under `core/src/test`. The port types (`Owner`, `Worker`, `Errand`) stay in the paper adapter for now and still use Paper types. That is the dispensation in decision 0001, with its revisit trigger. One port already lives in core: `Terrain`, the three questions the way-finding asks of the world, in plain numbers. `BlockTerrain` in the paper adapter answers them from the blocks (see 2.3).
 
@@ -65,23 +66,25 @@ Class names are the names in the code. All paper classes are package-private exc
 
 ### 2.1 Companion body, owner and roster
 
-`DemoCompanion` is the companion. It holds the parts (pack, hunger, fight, errand and so on) and runs one `tick()` per game tick. It knows its owner only as an `Owner`, so the checks can run it with a stand-in. Three parts carry the body. `BodyPresence` owns the one body: making it, losing it with its area, letting it go when it dies, and taking it out, with the place and the health kept from an unload and the time away; it answers the companion's presence. `Appearance` is how the body looks: skin, pose, swing and dressing. `Stance` is follow or hold, and the walking that carries it out. None of the three knows `DemoCompanion`: what a body's coming and going means for the rest of the companion is passed to `BodyPresence` as `BodyPresence.BodyChanges`, and each body is handed to `Appearance` and `Stance` when they act on it. The workload is reached as `companion.workload()`. `CompanionBody` makes the mannequin. `Companions` tags the body so the rules can tell it from other mannequins. `DemoMode` gives each joining player one companion and is the `CompanionRoster` the command and the screens ask. It keeps, in memory only, where each owner's companion stood when the owner left, and hands that place to `DemoCompanion.joining`. `makeFresh(Player)` on the roster ends a player's companion, errand and all, and gives them a new one beside them.
+`DemoCompanion` is the companion. It holds the parts (pack, hunger, fight, errand and so on) and runs one `tick()` per game tick. It knows its owner only as an `Owner`, so the checks can run it with a stand-in. Three parts carry the body. `BodyPresence` owns the one body: making it, losing it with its area, letting it go when it dies, and taking it out, with the place and the health kept from an unload and the time away; it answers the companion's presence. It is the core's, over the body's ports `BodyLife` and `BodyState`; each body is made through `BodyMaker`, and what happens while the companion is dead is passed in as `BodyPresence.DeathReturn` (on Paper: `MannequinBody`, `MannequinMaker` and `Respawn`). `Appearance` is how the body looks: skin, pose, swing and dressing. `Stance` is follow or hold, and the walking that carries it out. None of the three knows `DemoCompanion`: what a body's coming and going means for the rest of the companion is passed to `BodyPresence` as `BodyPresence.BodyChanges`, and each body is handed to `Appearance` and `Stance` when they act on it. The workload is reached as `companion.workload()`. `CompanionBody` makes the mannequin. `Companions` tags the body so the rules can tell it from other mannequins. `DemoMode` gives each joining player one companion and is the `CompanionRoster` the command and the screens ask. It keeps, in memory only, where each owner's companion stood when the owner left and when the owner left; on each join it asks the core's `JoinRule` where the companion is aimed (the Epic 0 design, decision 38) and hands the answer, the places to try in order, to `DemoCompanion.joining`. `makeFresh(Player)` on the roster ends a player's companion, errand and all, and gives them a new one beside them.
 
-The body is put only on ground it can stand on, never in the air. Where it is aimed depends on why it is being put. The owner ruled on 2026-12-05, "Ranger should not be teleporting to me", and, asked which arrivals may still place the companion beside them, "Only on /companion come". On 2026-12-08 the owner said that ruling was about play, and that at login a companion should appear within 1 chunk of them (the Epic 0 design, decision 38); the aim on joining described below is the game as it is today, until that is built. `Arrival` holds the aim and the wait; `StandingPlace` finds the ground; `Home` says where home is.
+The body is put only on ground it can stand on, never in the air. Where it is aimed depends on why it is being put. The owner ruled on 2026-12-05, "Ranger should not be teleporting to me", and, asked which arrivals may still place the companion beside them, "Only on /companion come". On 2026-12-08 the owner said that ruling was about play, and that at login a companion should appear within 1 chunk of them (the Epic 0 design, decision 38): "A, but companions tbh should be at this minion level and cohort level just appearing at login if you are using the mod, within 1 chunk". One rule in the core decides where a joining companion is aimed, `JoinRule.aim`, game-free and with unit tests; the demo asks it on every join, and `Arrival` tries the places it names. `Arrival` holds the aim and the wait; `StandingPlace` finds the ground; `Home` says where home is.
 
 | When | Where the body is put | Aimed by |
 |---|---|---|
 | `/companion come` | Beside its owner, at once. With no ground there the owner is told, each time | `Arrival.placeNow` |
 | `/companion fresh` (an operator's test command) | Beside its owner | `Arrival.aimBesideOwner` |
-| Joining | Where its body last stood when its owner left, or the nearest standing place to it. With no such place, at home | `Arrival.aimAtLastPlace` |
-| After dying | At home | `Arrival.aimHome` |
+| Joining | By `JoinRule` (decision 38): where its body last stood when its owner left, or the nearest standing place to it, only when that place is in the owner's world, within 16 blocks of them straight across and they were away for less than `companion.kept-place-minutes` (30 by default), and the standing place found near it is itself within 16 blocks of the owner at that try; otherwise, and with no place kept (the first join since the server started, or the owner left while it was dead), near the owner: beside them, else the nearest standing place within 16 blocks of them. With none, it waits and the owner is told once | `Arrival.aimOnJoining` |
+| After dying | At home | `HomeArrival.tries` through `Arrival.aimAt` |
 | Its body unloaded with its chunk | Where it stood, once that chunk is loaded again. Nothing is said: it has not gone anywhere | `Arrival.aimWhereItStood` |
+
+The rule's table, first row that holds: (1) no place kept, (2) the kept place in another world, (3) more than 16 blocks from the owner, (4) the owner away for the expiry or longer, or the expiry 0: near the owner; (5) otherwise: the kept place, then near the owner; anything else (a place no row can read): near the owner. "16 blocks" is measured as the work area measures its own 16 blocks, straight across with height not asked (`HorizontalDistance`, in core, which `FollowSteering.horizontalDistance` also calls), exactly 16 counting as within. The time away is wall-clock time from the quit to the join, through the clock `DemoMode` is given; exactly the expiry counts as expired. Every place found, at every try, is taken only if `JoinRule.withinAChunk` says it is within 16 blocks of where the owner is then, so a companion appears within 16 blocks of their owner whatever place is tried. The setting is read once at start-up from the `companion` section of the plugin's settings file into the core's `CompanionSettings` (`DemoMode.withSettingsFile`, which the plugin's start calls), as the loop's are: both readers ask the core's `WholeNumbers` for a whole number in a range, and both clean text from the file with the core's `LogText`. `Home` is now only where a companion comes back after dying.
 
 Home is `Home.of(owner)`: the owner's respawn point (their bed or respawn anchor, a `RespawnPoint` that `Owner.respawnPoint()` gives, empty if they have none) or else the world's spawn. Following never places the body: it walks (see 2.3). `FollowSteering.putAt` moves an existing body for `come` and for lying down in a bed, and tells the way-finding that it was put there.
 
-`StandingPlace` has two ways to find ground. `besideOwner` takes the usual spot in front of the owner or the spot under the owner, whichever of the two has a standing place nearer the usual spot. `nearest` takes a spot of its own, then the cells round it, nearest first (`NearbyCells`, in core), and loads the chunk to look. A standing place is what the way-finding stands a body on (`BlockTerrain`, one rule for walking and for placing): a surface under the body's footprint that holds it, with the body's height above it free of anything it would collide with and of anything that harms. Looking straight down from a spot, the first thing a falling body would land on or in decides: if it is no standing place, or it harms, or it is the void, there is none. Water under its surface is floated in, half a block up, where the body has room. With no standing place `Arrival` tells the owner once, naming the place it tried, and asks again every second. A new companion has no body until there is ground (`presence()` is `NOT_ARRIVED`), and commands to it other than `fresh` and `come` are answered with the wait.
+`StandingPlace`, in core, has two ways to find ground. It sees a world only through `Ground` and `Terrain`; the plugin hands it positions through `Locations` and the server's worlds through `WorldGround`. `besideOwner` takes the usual spot in front of the owner or the spot under the owner, whichever of the two has a standing place nearer the usual spot, and loads nothing. `nearest` takes a spot of its own, then the cells round it, nearest first (`NearbyCells`, in core), and loads the chunk to look, through `Ground`, once the world is found loaded. `withinAChunkOf` takes every cell whose middle is within 16 blocks, straight across, of where the owner stands (the join rule's own measure, from where they are in their block, not from the block's middle) and 2 up or down from the owner's feet, the nearest to them first: 794 to 812 columns, by where in their block they stand, 4,060 cells at most, put in order at each try; it loads nothing, a chunk not loaded being neither stood in nor passed, and it is asked only on joining, when there is no standing place beside the owner. A standing place is what the way-finding stands a body on (`BlockTerrain`, one rule for walking and for placing): a surface under the body's footprint that holds it, with the body's height above it free of anything it would collide with and of anything that harms. Looking straight down from a spot, the first thing a falling body would land on or in decides: if it is no standing place, or it harms, or it is the void, there is none. Water under its surface is floated in, half a block up, where the body has room. With no standing place `Arrival` tells the owner once, naming the place it tried, and asks again every second. A new companion has no body until there is ground (`presence()` is `NOT_ARRIVED`), and commands to it other than `fresh` and `come` are answered with the wait.
 
-Status: Tested headless (twelve checks in `ArrivalChecks` and five in `DemoChecks` for joining, see 2.10). Seen in a client on a played world on 2026-12-05: arrival on ground under an owner in the air, and `/companion fresh`. Seen in a client on a copy of a played world on 2026-12-05 and 2026-12-06: `/companion come` without damage, the first join at the bed, the return at the bed after a death, and a rejoin from where it stood. Not seen in a client: a join with no bed.
+Status: Tested headless (twelve checks in `ArrivalChecks` and fifteen in `DemoChecks` for joining, three of them for the setting, see 2.10; `JoinRuleTest`, `CompanionSettingsTest`, `NearbyCellsTest`, `StandingPlaceTest`, `WholeNumbersTest` and `LogTextTest` in core). Seen in a client on a played world on 2026-12-05: arrival on ground under an owner in the air, and `/companion fresh`. Seen in a client on a copy of a played world on 2026-12-05 and 2026-12-06: `/companion come` without damage, the first join at the bed, the return at the bed after a death, and a rejoin from where it stood. Not seen in a client: a join with no bed. Seen in a client on a copy of a played world on 2026-12-09, on `1e04297`: decision 38's arrival on joining (SES-01, SES-07, SES-08 and SES-12, each Pass).
 
 `tick()` runs in this order, highest priority first: placing a body if it has none, waiting to return while dead, damage taken and hunger, then a fight if something is after it or its owner and the owner is within the leash (`WorkArea.LEASH`; beyond it `attacker` is null and the companion does not fight), otherwise sleep, the errand or following, and a meal. The pose comes last.
 
@@ -126,12 +129,46 @@ classDiagram
         +comeToOwner() boolean
         +workload() Workload
     }
-    class BodyPresence {
+    class BodyPresence~B~ {
         +presence() Presence
+        +lastPlace() Optional~Standing~
         +tick() boolean
-        +comeToOwner(Predicate) boolean
-        +remove(Consumer) void
+        +comeToOwner(Predicate~Standing~) boolean
+        +remove(Consumer~B~) void
+        +letGo(Supplier~Attempt~) void
+        +spawnBody() boolean
     }
+    class BodyLife {
+        <<interface>>
+        +isInTheWorld() boolean
+        +isDead() boolean
+        +health() double
+        +greatestHealth() double
+        +setHealth(double) void
+        +takeOutOfTheWorld() void
+    }
+    class BodyState {
+        <<interface>>
+        +standing() Standing
+    }
+    class BodyMaker~B~ {
+        <<interface>>
+        +make(Standing) B
+    }
+    class DeathReturn {
+        <<interface>>
+        +tick() void
+        +isUnderway() boolean
+        +comeLine() String
+    }
+    note for DeathReturn "BodyPresence.DeathReturn, nested in BodyPresence. Respawn realises it"
+    class MannequinBody {
+        +mannequin() Mannequin
+    }
+    class MannequinMaker {
+        <<record>>
+    }
+    class Respawn
     class Appearance {
         +skin(ResolvableProfile, Mannequin) void
         +pose(Pose) void
@@ -148,11 +185,11 @@ classDiagram
     }
     class BodyChanges {
         <<interface>>
-        +bodyMade(Mannequin, FollowSteering) Worker
-        +leavingWithItsArea(Location, FollowSteering, Mannequin) void
-        +lettingGo(Mannequin) void
+        +bodyMade(B) void
+        +leavingWithItsArea(Standing, B) void
+        +lettingGo(B) void
     }
-    note for BodyChanges "BodyPresence.BodyChanges, nested in BodyPresence. DemoCompanion realises it through its private inner class BodyChangesHere"
+    note for BodyChanges "BodyPresence.BodyChanges, nested in BodyPresence. DemoCompanion realises it through its private inner class BodyChangesHere, which makes the steering and the worker with each body"
     note for CompanionVoice "who speaks, and how their owner is told: given to the refusals in CompanionOrders and to EscalationRoute in place of a name beside a way to tell"
     class Presence {
         <<enumeration>>
@@ -162,23 +199,45 @@ classDiagram
         AWAY
         +answer(boolean, boolean, boolean, boolean) Presence
     }
+    class JoinRule {
+        +aim(Optional~KeptPlace~, Spot) Aim
+        +keep(Spot) KeptPlace
+    }
+    class CompanionSettings {
+        +readSection(Object, Consumer~String~) CompanionSettings
+    }
     class Arrival {
-        +place() Location
-        +placeNow() Location
+        +place() Optional~Standing~
+        +placeNow() Optional~Standing~
         +aimBesideOwner() void
-        +aimAtLastPlace(Location) void
-        +aimHome() void
-        +aimWhereItStood(Location) void
+        +aimOnJoining(List~Place~, Optional~Standing~) void
+        +aimWhereItStood(Standing) void
+        +aimAt(Supplier~Attempt~) void
+    }
+    class HomeArrival {
+        +tries(String, Owner, Ground) Supplier~Attempt~
     }
     class StandingPlace {
-        +besideOwner(Owner) Location
-        +groundBelow(Location) Location
-        +nearest(Location) Location
+        +usualSpot(Position, Facing) Standing
+        +besideOwner(Ground, Owner) Optional~Standing~
+        +groundBelow(Terrain, Standing) Optional~Standing~
+        +nearest(Ground, Standing) Optional~Standing~
+        +withinAChunkOf(Ground, Standing) Optional~Standing~
+    }
+    class Ground {
+        <<interface>>
+        +terrainOf(String) Optional~Terrain~
+        +isChunkLoadedAt(Position) boolean
+        +loadChunkAt(Position) void
+    }
+    class WorldGround
+    class Locations {
+        +standing(Location) Standing
+        +location(Standing) Location
     }
     class BlockTerrain
     class CompanionBody {
         +spawn(Location, ResolvableProfile) Mannequin
-        +besideOwner(Owner) Location
     }
     class Companions {
         +mark(Entity) void
@@ -194,6 +253,7 @@ classDiagram
     DemoMode o-- DemoCompanion
     DemoMode *-- TickGuard
     DemoMode ..> PlayerOwner
+    DemoMode ..> JoinRule
     CompanionRoster ..> DemoCompanion
     DemoCompanion --> Owner
     DemoCompanion ..> Presence
@@ -203,30 +263,42 @@ classDiagram
     CompanionVoice <|.. DemoCompanion
     BodyChanges <|.. DemoCompanion
     BodyPresence --> BodyChanges
+    BodyPresence --> DeathReturn
+    BodyPresence --> BodyMaker
+    BodyPresence ..> BodyLife
+    BodyPresence ..> BodyState
     BodyPresence ..> Presence
-    BodyPresence ..> CompanionBody
-    BodyPresence --> Appearance
     BodyPresence *-- Arrival
+    BodyLife <|.. MannequinBody
+    BodyState <|.. MannequinBody
+    BodyMaker <|.. MannequinMaker
+    DeathReturn <|.. Respawn
+    MannequinMaker ..> CompanionBody
+    MannequinMaker --> Appearance
+    DemoCompanion ..> HomeArrival
     Appearance ..> Skins
     Stance --> Owner
     Arrival --> Owner
     Arrival ..> StandingPlace
-    Arrival ..> Home
+    Arrival --> Ground
+    Arrival ..> JoinRule
+    HomeArrival ..> Home
+    HomeArrival ..> StandingPlace
+    JoinRule ..> CompanionSettings
     Home ..> Owner
     Home ..> RespawnPoint
     PlayerOwner ..> RespawnPoint
     Owner ..> RespawnPoint
-    StandingPlace ..> CompanionBody
     StandingPlace ..> Owner
-    StandingPlace ..> BlockTerrain
-    BlockTerrain ..> StandingPlace
+    StandingPlace ..> Ground
+    Ground <|.. WorldGround
+    WorldGround ..> BlockTerrain
     CompanionBody ..> Companions
-    CompanionBody ..> Owner
 ```
 
-Notice that `DemoCompanion` depends on the `Owner` interface and never on `PlayerOwner`: only `DemoMode` creates the player-backed owner. `Arrival` is the only class that asks `StandingPlace` where to put a body, which keeps the wait-and-retry rule in one place (`WayRound` asks it only for the nearest place a walking body can get to). `StandingPlace` and `BlockTerrain` call each other: the list of what harms is `StandingPlace`'s and the rule for where a body can stand is `BlockTerrain`'s. `Presence` is the core's, the only enum for whether the companion has not arrived, is here, is dead in the return or is away with an unloaded area. `BodyPresence.presence()` works it out on each call from four facts it holds, with the core's `Presence.answer`, away first; `DemoCompanion.presence()` reads it. The commands, the order entry point, the ask rule (`AskRule`, in core) and the AI loop's snapshot read that answer. The snapshot puts it in the loop contract's words with `Snapshot.stateWord`, in core.
+Notice that `DemoCompanion` depends on the `Owner` interface and never on `PlayerOwner`: only `DemoMode` creates the player-backed owner. `Arrival` is the only class that asks `StandingPlace` where to put a body, which keeps the wait-and-retry rule in one place (Paper's `HomeArrival` gives it the try home after a death, and asks `StandingPlace.nearest` for that place) (`WayRound` asks the plugin's `ReachablePlace`, over the core's `StandingPlace.firstAmong`, only for the nearest place a walking body can get to). The list of what harms and the rule for where a body can stand are both `BlockTerrain`'s, which `StandingPlace` asks through `Terrain`. `Presence` is the core's, the only enum for whether the companion has not arrived, is here, is dead in the return or is away with an unloaded area. `BodyPresence.presence()` works it out on each call from four facts it holds, with the core's `Presence.answer`, away first; `DemoCompanion.presence()` reads it. The commands, the order entry point, the ask rule (`AskRule`, in core) and the AI loop's snapshot read that answer. The snapshot puts it in the loop contract's words with `Snapshot.stateWord`, in core.
 
-Code: [Arrival](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Arrival.java), [StandingPlace](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/StandingPlace.java), [Home](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Home.java), [RespawnPoint](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/RespawnPoint.java), [BlockTerrain](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/BlockTerrain.java), [DemoCompanion](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/DemoCompanion.java), [BodyPresence](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/BodyPresence.java), [Appearance](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Appearance.java), [Stance](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Stance.java), [Presence](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/Presence.java), [DemoMode](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/DemoMode.java), [CompanionBody](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CompanionBody.java), [Companions](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Companions.java), [Owner](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Owner.java), [PlayerOwner](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/PlayerOwner.java), [CompanionRoster](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CompanionRoster.java), [Skins](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Skins.java), [TickGuard](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/TickGuard.java).
+Code: [Arrival](../core/src/main/java/dev/hallonia/spike/core/Arrival.java), [HomeArrival](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/HomeArrival.java), [StandingPlace](../core/src/main/java/dev/hallonia/spike/core/StandingPlace.java), [Ground](../core/src/main/java/dev/hallonia/spike/core/Ground.java), [Locations](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Locations.java), [WorldGround](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/WorldGround.java), [Home](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Home.java), [RespawnPoint](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/RespawnPoint.java), [BlockTerrain](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/BlockTerrain.java), [DemoCompanion](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/DemoCompanion.java), [BodyPresence](../core/src/main/java/dev/hallonia/spike/core/BodyPresence.java), [BodyLife](../core/src/main/java/dev/hallonia/spike/core/BodyLife.java), [BodyState](../core/src/main/java/dev/hallonia/spike/core/BodyState.java), [BodyMaker](../core/src/main/java/dev/hallonia/spike/core/BodyMaker.java), [MannequinBody](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/MannequinBody.java), [MannequinMaker](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/MannequinMaker.java), [Respawn](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Respawn.java), [Appearance](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Appearance.java), [Stance](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Stance.java), [Presence](../core/src/main/java/dev/hallonia/spike/core/Presence.java), [DemoMode](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/DemoMode.java), [CompanionBody](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CompanionBody.java), [Companions](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Companions.java), [Owner](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Owner.java), [PlayerOwner](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/PlayerOwner.java), [CompanionRoster](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CompanionRoster.java), [Skins](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Skins.java), [TickGuard](../core/src/main/java/dev/hallonia/spike/core/TickGuard.java).
 
 ### 2.2 Errands and the worker
 
@@ -308,7 +380,7 @@ classDiagram
     class Hunger
     DemoCompanion *-- Workload
     DemoCompanion *-- BodyPresence
-    BodyPresence *-- Worker
+    DemoCompanion *-- Worker
     Workload *-- CurrentErrand
     Workload *-- Backlog
     Workload --> Owner
@@ -317,7 +389,7 @@ classDiagram
     Workload *-- TriageLines
     Workload ..> WaitingJob
     Workload ..> Worker
-    note for Workload "reads the current Worker once as each call begins, through a Supplier that BodyPresence gives (its worker method)"
+    note for Workload "reads the current Worker once as each call begins, through a Supplier that DemoCompanion gives (the worker made with the current body)"
     CurrentErrand ..> Triage
     WaitingJob --> Errand
     WaitingJob ..> Owner
@@ -330,7 +402,7 @@ classDiagram
     DemoCompanion --> Owner
     DemoCompanion *-- CompanionPack
     DemoCompanion *-- Hunger
-    BodyPresence *-- FollowSteering
+    DemoCompanion *-- FollowSteering
     DemoCompanion ..> Errand
     CurrentErrand --> Errand
     Errand ..> Worker
@@ -354,7 +426,7 @@ Notice that every errand type implements the same `Errand` interface, whose only
 
 The errand lifecycle, from the `Errand` comment: a fight, a meal or the owner going to bed pauses the errand and it is picked up again afterwards. A new order is weighed against it (`Workload`): the errand may be set aside on the backlog, as it is, and taken up again later, carrying on from where it was. The companion's death ends it and forgets what waited.
 
-Code: [Errand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Errand.java), [CurrentErrand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CurrentErrand.java), [Workload](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Workload.java), [WaitingJob](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/WaitingJob.java), [TriageLines](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/TriageLines.java), [Triage](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/Triage.java), [Backlog](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/Backlog.java), [Worker](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Worker.java), [Report](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Report.java), [GatherStop](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/GatherStop.java).
+Code: [Errand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Errand.java), [CurrentErrand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CurrentErrand.java), [Workload](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Workload.java), [WaitingJob](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/WaitingJob.java), [TriageLines](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/TriageLines.java), [Triage](../core/src/main/java/dev/hallonia/spike/core/Triage.java), [Backlog](../core/src/main/java/dev/hallonia/spike/core/Backlog.java), [Worker](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Worker.java), [Report](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Report.java), [GatherStop](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/GatherStop.java).
 
 ### 2.3 Movement
 
@@ -431,14 +503,22 @@ classDiagram
         +leftBehind(Location, String) void
     }
     class BlockTerrain
-    class StandingPlace {
+    class ReachablePlace {
         +nearestItCanGetTo(Location) Optional
+    }
+    class StandingPlace {
+        +firstAmong(Terrain, List~Cell~, BiPredicate) Optional
     }
     class Terrain {
         <<interface>>
         +standingHeight(int, int, int) OptionalDouble
         +hasRoom(int, int, int) boolean
         +hasRoomAcross(int, int, int, int, double) boolean
+        +lowestHeight() int
+        +isWater(int, int, int) boolean
+        +isHarmful(int, int, int) boolean
+        +isInTheWay(int, int, int) boolean
+        +hasRoomAt(int, int, double) boolean
     }
     class WayFinder {
         +find(Terrain, Cell, Destination, Set) Route
@@ -486,6 +566,7 @@ classDiagram
     }
     class NearbyCells {
         +around(Cell) List
+        +withinReachOf(double, int, double, int, int) List
     }
     class Walker
     class DemoCompanion
@@ -496,7 +577,7 @@ classDiagram
     }
     DemoCompanion *-- BodyPresence
     DemoCompanion *-- Stance
-    BodyPresence *-- FollowSteering
+    DemoCompanion *-- FollowSteering
     DemoCompanion *-- NoWayNotice
     Stance ..> FollowSteering
     Stance ..> NoWayNotice
@@ -512,7 +593,7 @@ classDiagram
     WayRound *-- LastStanding
     WayRound ..> Stride
     WayRound ..> BlockTerrain
-    WayRound ..> StandingPlace
+    WayRound ..> ReachablePlace
     WayRound ..> WayFinder
     WayRound ..> Steps
     WayRound ..> StraightAhead
@@ -521,10 +602,12 @@ classDiagram
     WayRound o-- Step
     WayRound ..> Cell
     Terrain <|.. BlockTerrain
-    BlockTerrain ..> StandingPlace
-    StandingPlace ..> BlockTerrain
+    ReachablePlace ..> StandingPlace
+    ReachablePlace ..> BlockTerrain
+    ReachablePlace ..> NearbyCells
+    ReachablePlace ..> Steps
+    StandingPlace ..> Terrain
     StandingPlace ..> NearbyCells
-    StandingPlace ..> Steps
     WayFinder ..> Terrain
     WayFinder ..> Steps
     WayFinder ..> Destination
@@ -547,7 +630,7 @@ classDiagram
     StandingPlace ..> Cell
 ```
 
-Notice that the rules are in core and the game is on one side of one port: `WayFinder`, `Steps` and `StraightAhead` see the world only through `Terrain`, and of the way-finding classes only `BlockTerrain` reads blocks (`StandingPlace` reads them too, when it looks for ground below a spot). `WayRound` is the one class that holds the state of a way round, and `FollowSteering` creates and holds it.
+Notice that the rules are in core and the game is on one side of one port: `WayFinder`, `Steps` and `StraightAhead` see the world only through `Terrain`, and of the way-finding classes only `BlockTerrain` reads blocks; `StandingPlace`, in core since it moved, looks for ground below a spot through `Terrain` too. `WayRound` is the one class that holds the state of a way round, and `FollowSteering` creates and holds it.
 
 Walking for work, and lying down:
 
@@ -590,7 +673,7 @@ classDiagram
     }
     class Posture {
         +ask(Pose) void
-        +update(Mannequin, boolean, boolean) void
+        +update(BodyPose, boolean, boolean) void
     }
     class Workplaces
     class Worker {
@@ -618,7 +701,7 @@ classDiagram
 
 Notice that `WalkToSpot` is not an `Approach`: it reports in `Approach`'s states but has its own rule for being there, and the stride (plain steering or `ThroughLeaves`) is passed in.
 
-Code: [FollowSteering](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/FollowSteering.java), [Walker](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Walker.java), [Approach](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Approach.java), [WalkToSpot](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/WalkToSpot.java), [ThroughLeaves](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/ThroughLeaves.java), [Sleep](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Sleep.java), [Posture](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Posture.java), [Workplaces](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Workplaces.java), [WayRound](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/WayRound.java), [BlockTerrain](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/BlockTerrain.java), [NoWayNotice](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/NoWayNotice.java), [StandingPlace](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/StandingPlace.java), [Terrain](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/Terrain.java), [WayFinder](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/WayFinder.java), [Steps](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/Steps.java), [StraightAhead](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/StraightAhead.java), [Destination](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/Destination.java), [Route](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/Route.java), [Step](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/Step.java), [Cell](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/Cell.java), [StuckSteps](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/StuckSteps.java), [SearchBackoff](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/SearchBackoff.java), [LastStanding](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/LastStanding.java), [NearbyCells](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/NearbyCells.java).
+Code: [FollowSteering](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/FollowSteering.java), [Walker](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Walker.java), [Approach](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Approach.java), [WalkToSpot](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/WalkToSpot.java), [ThroughLeaves](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/ThroughLeaves.java), [Sleep](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Sleep.java), [Posture](../core/src/main/java/dev/hallonia/spike/core/Posture.java), [BodyPose](../core/src/main/java/dev/hallonia/spike/core/BodyPose.java), [Pose](../core/src/main/java/dev/hallonia/spike/core/Pose.java), [Workplaces](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Workplaces.java), [WayRound](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/WayRound.java), [BlockTerrain](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/BlockTerrain.java), [NoWayNotice](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/NoWayNotice.java), [StandingPlace](../core/src/main/java/dev/hallonia/spike/core/StandingPlace.java), [Terrain](../core/src/main/java/dev/hallonia/spike/core/Terrain.java), [WayFinder](../core/src/main/java/dev/hallonia/spike/core/WayFinder.java), [Steps](../core/src/main/java/dev/hallonia/spike/core/Steps.java), [StraightAhead](../core/src/main/java/dev/hallonia/spike/core/StraightAhead.java), [Destination](../core/src/main/java/dev/hallonia/spike/core/Destination.java), [Route](../core/src/main/java/dev/hallonia/spike/core/Route.java), [Step](../core/src/main/java/dev/hallonia/spike/core/Step.java), [Cell](../core/src/main/java/dev/hallonia/spike/core/Cell.java), [StuckSteps](../core/src/main/java/dev/hallonia/spike/core/StuckSteps.java), [SearchBackoff](../core/src/main/java/dev/hallonia/spike/core/SearchBackoff.java), [LastStanding](../core/src/main/java/dev/hallonia/spike/core/LastStanding.java), [NearbyCells](../core/src/main/java/dev/hallonia/spike/core/NearbyCells.java).
 
 ### 2.4 Combat and safety
 
@@ -654,6 +737,11 @@ classDiagram
         +noteDamageTaken(Mannequin) void
         +noteHealing(Mannequin) void
     }
+    class DeathReturn {
+        <<interface>>
+        +tick() void
+    }
+    note for DeathReturn "BodyPresence.DeathReturn, the core's"
     class Respawn {
         +tick() void
     }
@@ -670,7 +758,9 @@ classDiagram
     DemoCompanion *-- Fight
     DemoCompanion *-- HealthWatch
     DemoCompanion *-- BodyPresence
-    BodyPresence *-- Respawn
+    DemoCompanion ..> Respawn
+    BodyPresence --> DeathReturn
+    Respawn ..|> DeathReturn
     DemoCompanion ..> ShieldArm
     DemoCompanion ..> CubeMobTouch
     DemoCompanion *-- Hunger
@@ -762,7 +852,7 @@ classDiagram
 
 Notice that the pack is turned into a `Stock` (plain ids and counts) before any rule sees it, so the rules in core never touch a Bukkit item.
 
-Code: [CompanionPack](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CompanionPack.java), [PackStore](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/PackStore.java), [Items](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Items.java), [PackScreens](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/PackScreens.java), [RequestScreens](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/RequestScreens.java), [RequestMenu](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/RequestMenu.java), [Stock](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/Stock.java), [RequestList](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/RequestList.java).
+Code: [CompanionPack](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CompanionPack.java), [PackStore](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/PackStore.java), [Items](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Items.java), [PackScreens](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/PackScreens.java), [RequestScreens](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/RequestScreens.java), [RequestMenu](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/RequestMenu.java), [Stock](../core/src/main/java/dev/hallonia/spike/core/Stock.java), [RequestList](../core/src/main/java/dev/hallonia/spike/core/RequestList.java).
 
 ### 2.6 Crafting and smelting
 
@@ -842,7 +932,7 @@ classDiagram
 
 Notice that `CraftPlanner` is handed a function that returns formulas for an item (`RecipeBook.formulasFor`), so core never reads the server's recipes itself.
 
-Code: [CraftErrand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CraftErrand.java), [SmeltErrand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/SmeltErrand.java), [RecipeBook](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/RecipeBook.java), [PackCrafter](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/PackCrafter.java), [PackFuel](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/PackFuel.java), [CraftPlanner](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/CraftPlanner.java), [CraftPlan](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/CraftPlan.java), [Formula](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/Formula.java), [Smelting](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/Smelting.java), [FuelRule](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/FuelRule.java).
+Code: [CraftErrand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CraftErrand.java), [SmeltErrand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/SmeltErrand.java), [RecipeBook](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/RecipeBook.java), [PackCrafter](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/PackCrafter.java), [PackFuel](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/PackFuel.java), [CraftPlanner](../core/src/main/java/dev/hallonia/spike/core/CraftPlanner.java), [CraftPlan](../core/src/main/java/dev/hallonia/spike/core/CraftPlan.java), [Formula](../core/src/main/java/dev/hallonia/spike/core/Formula.java), [Smelting](../core/src/main/java/dev/hallonia/spike/core/Smelting.java), [FuelRule](../core/src/main/java/dev/hallonia/spike/core/FuelRule.java).
 
 ### 2.7 Gathering wood and crops
 
@@ -1020,7 +1110,7 @@ classDiagram
 
 Notice that `BlockBreaker` is the one place where a block is broken: it asks core `BreakTime` how long it takes, asks `BlockChanges` whether it is allowed, and charges hunger.
 
-Code: [GatherWood](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/GatherWood.java), [HarvestCrops](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/HarvestCrops.java), [Felling](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Felling.java), [Tree](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Tree.java), [TreeChoice](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/TreeChoice.java), [PlayerFixtures](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/PlayerFixtures.java), [TreeHands](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/TreeHands.java), [TreeDrops](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/TreeDrops.java), [BlockBreaker](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/BlockBreaker.java), [Pickup](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Pickup.java), [NearbyDrops](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/NearbyDrops.java), [Planting](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Planting.java), [Crops](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Crops.java), [WorkArea](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/WorkArea.java), [Reach](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/Reach.java), [KeptTrees](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/KeptTrees.java), [BreakTime](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/BreakTime.java).
+Code: [GatherWood](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/GatherWood.java), [HarvestCrops](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/HarvestCrops.java), [Felling](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Felling.java), [Tree](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Tree.java), [TreeChoice](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/TreeChoice.java), [PlayerFixtures](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/PlayerFixtures.java), [TreeHands](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/TreeHands.java), [TreeDrops](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/TreeDrops.java), [BlockBreaker](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/BlockBreaker.java), [Pickup](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Pickup.java), [NearbyDrops](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/NearbyDrops.java), [Planting](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Planting.java), [Crops](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Crops.java), [WorkArea](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/WorkArea.java), [Reach](../core/src/main/java/dev/hallonia/spike/core/Reach.java), [KeptTrees](../core/src/main/java/dev/hallonia/spike/core/KeptTrees.java), [BreakTime](../core/src/main/java/dev/hallonia/spike/core/BreakTime.java).
 
 ### 2.8 Hunger
 
@@ -1093,7 +1183,7 @@ classDiagram
 
 Notice that `Hunger` knows nothing about Minecraft: `HungerUpkeep` maps the world's difficulty to `HungerDifficulty` and applies the returned health change to the body.
 
-Code: [Hunger](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/Hunger.java), [HungerRules](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/HungerRules.java), [HungerExertion](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/HungerExertion.java), [HungerDifficulty](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/HungerDifficulty.java), [HungerAppetite](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/HungerAppetite.java), [HungerUpkeep](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/HungerUpkeep.java), [Meal](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Meal.java), [HungerCommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/HungerCommand.java).
+Code: [Hunger](../core/src/main/java/dev/hallonia/spike/core/Hunger.java), [HungerRules](../core/src/main/java/dev/hallonia/spike/core/HungerRules.java), [HungerExertion](../core/src/main/java/dev/hallonia/spike/core/HungerExertion.java), [HungerDifficulty](../core/src/main/java/dev/hallonia/spike/core/HungerDifficulty.java), [HungerAppetite](../core/src/main/java/dev/hallonia/spike/core/HungerAppetite.java), [HungerUpkeep](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/HungerUpkeep.java), [Meal](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Meal.java), [HungerCommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/HungerCommand.java).
 
 ### 2.9 Commands
 
@@ -1161,7 +1251,7 @@ Code: [CompanionCommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/p
 
 ### 2.10 The headless check harness
 
-The harness lives in `src/headless`. It is compiled after main and holds the plugin entry point. `SpikePlugin` reads the system property `hallonia.spike.mode`. In `demo` mode it registers `ShieldRule` and starts `DemoMode`. In `checks` mode it registers `ShieldRule`, builds a `SpikeRun` over `Checks.all()` and runs it every tick. `SpikeRun` gives each `Check` its own `Arena`, runs all of them at once, writes `spike-results.tsv` and stops the server. A Gradle task (`headlessChecks`) then compares the results with `expected-results.tsv`.
+The harness lives in `src/headless`. It is compiled after main and holds the plugin entry point. `SpikePlugin` reads the system property `hallonia.spike.mode`. In `demo` mode it first takes back the operator rights a stop left (`DemoMode.takeBackRightsLeftFromAStop`, which needs no settings and no demo), then starts the AI loop and `DemoMode` and registers `ShieldRule`. In `checks` mode it registers `ShieldRule`, builds a `SpikeRun` over `Checks.all()` and runs it every tick. `SpikeRun` gives each `Check` its own `Arena`, runs all of them at once, writes `spike-results.tsv` and stops the server. When that server has ended, `demo_start_check.py` starts it twice in `demo` mode, because no check inside a server can call the demo's own start, and adds a row for each start to the results. A Gradle task (`headlessChecks`) then compares the results with `expected-results.tsv`.
 
 ```mermaid
 classDiagram
@@ -1275,7 +1365,7 @@ The other check groups, each a class with a static `all()` that `Checks.all()` a
 | `DemoBodyChecks` | swing, pose, screens, follow over a wall, the worn pack row | [DemoBodyChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/DemoBodyChecks.java) |
 | `ItemUseChecks` | shield and eating | [ItemUseChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/ItemUseChecks.java) |
 | `PluginRuleChecks` | the plugin's own rules: meal, sleep spot, slime touch | [PluginRuleChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/PluginRuleChecks.java) |
-| `DemoChecks` | fight, sleep, safe return, pose, errand runs, and where the body appears on joining (five checks) | [DemoChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/DemoChecks.java) |
+| `DemoChecks` | fight, sleep, safe return, pose, errand runs, and where the body appears on joining (fifteen checks, three of them the setting: read from the file, reaching a join from the file, and passed in) | [DemoChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/DemoChecks.java) |
 | `HungerChecks` | hunger scenarios | [HungerChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/HungerChecks.java) |
 | `CraftChecks` | crafting, smelting, fuel order, the request menu | [CraftChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/CraftChecks.java) |
 | `GatherChecks` | gathering wood and crops | [GatherChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/GatherChecks.java) |
@@ -1287,7 +1377,7 @@ The other check groups, each a class with a static `all()` that `Checks.all()` a
 
 Other files: [Check](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/Check.java), [Checks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/Checks.java), [SpikeRun](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/SpikeRun.java), [Arena](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/Arena.java), [SpikePlugin](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/SpikePlugin.java), [ScriptedCompanionCheck](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/ScriptedCompanionCheck.java), [StandInOwner](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/StandInOwner.java), [StandInPlayer](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/StandInPlayer.java).
 
-The unit tests of core are separate: plain JUnit tests under [core/src/test](../spikes/body-paper/core/src/test/java/dev/hallonia/spike/core), run by `gradlew check` with no server.
+The unit tests of core are separate: plain JUnit tests under [core/src/test](../core/src/test/java/dev/hallonia/spike/core), run by `gradlew check` with no server.
 
 ### 2.11 The NeoForge spike
 
@@ -1318,7 +1408,7 @@ classDiagram
     Checks ..> Check
 ```
 
-Notice that the structure copies the Paper harness (`SpikeMod` plays the part of `SpikePlugin`), but the NeoForge spike holds checks only, with no companion behaviours.
+Notice that the structure copies the Paper harness (`SpikeMod` plays the part of `SpikePlugin`), and the NeoForge spike holds its checks and the play start's handlers, which drive the core's session (`CompanionSession`): a player who joins gets one companion, who stands beside them, or where they stood when their owner left if the owner joins again within 16 blocks of it and within 30 minutes (decision 38, as on Paper), and sneaks with them, with no other companion behaviour yet.
 
 Code: [SpikeMod](../spikes/body-neoforge/src/main/java/dev/hallonia/spike/SpikeMod.java), [SpikeRun](../spikes/body-neoforge/src/main/java/dev/hallonia/spike/SpikeRun.java), [Checks](../spikes/body-neoforge/src/main/java/dev/hallonia/spike/Checks.java), [Check](../spikes/body-neoforge/src/main/java/dev/hallonia/spike/Check.java), [Arena](../spikes/body-neoforge/src/main/java/dev/hallonia/spike/Arena.java).
 
@@ -1328,13 +1418,20 @@ Classes that sit in no diagram of their own, or are used by many:
 
 | Class | Where | What it does |
 |---|---|---|
-| [Plural](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/Plural.java) | core | "1 log", "2 logs" for chat lines (used by `GatherWood`, `HarvestCrops`, `TreeChoice`, `TriageLines`) |
-| [Article](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/Article.java) | core | puts "a" or "an" in front of a noun for chat lines (used by `GatherWood`, `TreeChoice`) |
-| [Compass](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/Compass.java) | core | the way from one place to another as one of eight compass words (used by `GatherWood`, `TriageLines`) |
-| [Cell](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/Cell.java) | core | the block a body's feet are in, by whole-block coordinates; the unit the way-finding works in (used by `WayFinder`, `Steps`, `Terrain`, `Destination`, `Route`, `Step`, `LastStanding`, `NearbyCells`, `WayRound`, `StandingPlace`) |
-| [NearbyCells](../spikes/body-paper/core/src/main/java/dev/hallonia/spike/core/NearbyCells.java) | core | the cells round one, nearest first, for finding the nearest place a body can stand near a spot (used by `StandingPlace`) |
-| [Home](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Home.java) | paper | the owner's respawn point, else the world's spawn: where a body joins with no place of its own and comes back after dying (used by `Arrival`, `Respawn`) |
+| [Plural](../core/src/main/java/dev/hallonia/spike/core/Plural.java) | core | "1 log", "2 logs" for chat lines (used by `GatherWood`, `HarvestCrops`, `TreeChoice`, `TriageLines`, `CompanionOrders`, `DemoMode`) |
+| [FoodWords](../core/src/main/java/dev/hallonia/spike/core/FoodWords.java) | core | a food's id in words after a count: "golden apple", "golden apples" (used by `HungerCommand`, for its give line) |
+| [Article](../core/src/main/java/dev/hallonia/spike/core/Article.java) | core | puts "a" or "an" in front of a noun for chat lines (used by `GatherWood`, `TreeChoice`) |
+| [Compass](../core/src/main/java/dev/hallonia/spike/core/Compass.java) | core | the way from one place to another as one of eight compass words (used by `GatherWood`, `TriageLines`) |
+| [Cell](../core/src/main/java/dev/hallonia/spike/core/Cell.java) | core | the block a body's feet are in, by whole-block coordinates; the unit the way-finding works in (used by `WayFinder`, `Steps`, `Terrain`, `Destination`, `Route`, `Step`, `LastStanding`, `NearbyCells`, `WayRound`, `StandingPlace`) |
+| [NearbyCells](../core/src/main/java/dev/hallonia/spike/core/NearbyCells.java) | core | the cells round a spot, or within a reach of where one stands, nearest first, for finding the nearest place a body can stand (used by `StandingPlace`) |
+| [JoinRule](../core/src/main/java/dev/hallonia/spike/core/JoinRule.java) | core | where a joining companion is aimed: the rule of decision 38, its table and its clock (used by `DemoMode`, `CompanionSession`, `Arrival`) |
+| [CompanionSettings](../core/src/main/java/dev/hallonia/spike/core/CompanionSettings.java) | core | the `companion` section of the settings file: `kept-place-minutes` (used by `JoinRule`) |
+| [HorizontalDistance](../core/src/main/java/dev/hallonia/spike/core/HorizontalDistance.java) | core | distance straight across, which following, the work area's leash, the join rule and `NearbyCells` measure with (`Tree` and `Crops` count columns by the same measure in code of their own) |
+| [WholeNumbers](../core/src/main/java/dev/hallonia/spike/core/WholeNumbers.java) | core | a whole number in a range, for both settings readers |
+| [LogText](../core/src/main/java/dev/hallonia/spike/core/LogText.java) | core | text from outside made safe for the server's log, for both settings readers and the loop's lines |
+| [Home](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Home.java) | paper | the owner's respawn point, else the world's spawn: where a body comes back after dying (used by `HomeArrival`, `Respawn`) |
 | [RespawnPoint](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/RespawnPoint.java) | paper | an owner's bed or respawn anchor, and how the owner is told of it (given by `Owner.respawnPoint()`, used by `Home`) |
+| [CompanionSettingsFile](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CompanionSettingsFile.java) | paper | reads the `companion` section into `CompanionSettings` |
 | [Items](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Items.java) | paper | item and material ids, `Stock` of a slot array |
 | [Skins](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Skins.java) | paper | built-in and player skins for the body |
 | [Workplaces](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Workplaces.java) | paper | finds the nearest crafting table or furnace, and the middle of a block |
@@ -1430,27 +1527,33 @@ Rules, from the [Paper spike README](../spikes/body-paper/README.md#platform-not
 The script [platform_notes.py](../spikes/platform_notes.py) collects the tags and reports a topic that has a note for only one platform. It exits 1 on a malformed tag or a one-sided topic, and CI runs it. Run it as the README says:
 
 ```
-python spikes/platform_notes.py spikes/body-paper/src spikes/body-paper/core/src spikes/body-neoforge/src > platform-notes.md
+python spikes/platform_notes.py spikes/body-paper/src core/src spikes/body-neoforge/src spikes/body-neoforge/paper_world_to_vanilla.py > platform-notes.md
 ```
 
 Where the tags are on main (each cell is the number of lines in the file that carry an `@platform` tag; examples are topics seen in those files):
 
 | File | Tagged lines | Example topics |
 |---|---|---|
-| `CompanionBody`, `Companions` | 3, 2 | `attack-attribute`, `not-saved`, `companion-tag` |
-| `StandingPlace`, `PlayerFixtures` | 6, 2 | `standing-place`, `standing-near`, `standing-reach`, `tree-fixtures` (NeoForge: Not built for all four) |
-| `FollowSteering`, `Walker`, `Posture`, `Sleep` | 10, 1, 2, 3 | `jump-when-blocked`, `way-round`, `keep-up-reach`, `put-body`, `turn`, `sprint`, `walk`, `pose`, `sleep` (NeoForge: `way-round`, `keep-up-reach` and `put-body` Not built) |
-| `WayRound`, `BlockTerrain`, `Home` | 6, 2, 2 | `stuck-clock`, `stuck-world`, `in-the-air`, `way-terrain`, `world-spawn` (NeoForge: Not built for all five) |
+| `CompanionBody`, `Companions` | 4, 1 | `attack-attribute`, `not-saved`, `body-entry`, `hidden-description`, `companion-tag` (NeoForge: built and tested headless, in the mod's `HeldBodies`, `BodyEntry`, `MannequinMaker` and `Companions`: the set of held ids, and the refusal at entry of a tagged mannequin that comes from a save or whose id is not held; Paper: `body-entry` Not built, as a body there is never saved) |
+| `WorldGround`, `HomeArrival`, `Locations`, `ReachablePlace`, `PlayerFixtures` | 3, 1, 1, 2, 2 | `home-world-loaded`, `ground-chunk-loaded`, `standing-near`, `join-world`, `standing-reach`, `tree-fixtures` (NeoForge: `ground-chunk-loaded` and `standing-near` built in `LevelGround`, `join-world` in `Levels`; the other three Not built) |
+| `FollowSteering`, `Walker`, `Sleep` | 10, 1, 3 | `jump-when-blocked`, `way-round`, `keep-up-reach`, `put-body`, `turn`, `sprint`, `walk`, `sleep` (NeoForge: `way-round`, `keep-up-reach` and `put-body` Not built) |
+| `WayRound`, `BlockTerrain`, `Home` | 6, 8, 2 | `stuck-clock`, `stuck-world`, `in-the-air`, `way-terrain`, `way-terrain-chunk`, `standing-place`, `standing-within-a-chunk`, `harmful-blocks`, `water-cell`, `world-spawn` (NeoForge: `way-terrain`, `way-terrain-chunk`, `harmful-blocks` and `water-cell` built, in `LevelTerrain`; `standing-place` and `standing-within-a-chunk` Not built) |
+| `LevelTerrain` (NeoForge) | 4 | `way-terrain`, `way-terrain-chunk`, `harmful-blocks`, `water-cell`, all built |
+| `PlayerOwner`, `LevelGround`, `Levels`, `MannequinBody`, `MannequinMaker`, `Skins`, `Companions`, `HeldBodies`, `BodyEntry`, `MannequinChecks`, `BodyMadeAsItsChunkBecomesFullCheck` (NeoForge) | 1, 2, 1, 6, 3, 1, 1, 1, 1, 1, 1 | `owner`, `ground-chunk-loaded`, `standing-near`, `join-world`, `unloaded-body`, `body-health`, `body-removal`, `body-place`, `pose-asked`, `pose`, `body-made-at`, `name-plate`, `hidden-description`, `skin`, `companion-tag`, `not-saved`, `body-entry`, `chunk-unload-by-scene`, `chunk-full-by-scene`; built, and tested headless but for `owner` against a real player |
 | `ShieldArm`, `ShieldRule` | 3, 2 | `shield-raise`, `shield-wear`, `shield-block` |
 | `HuntCompanionGoal`, `MobHunting`, `CubeMobTouch` | 1, 4, 3 | `mob-targeting`, `mob-enters-world`, `brain-mobs`, `slime-touch` |
-| `BodyPresence`, `Appearance` | 6, 2 | `unloaded-body`, `body-removal`, `body-health`, `arm-swing` (NeoForge: Not built for the first three) |
+| `MannequinBody`, `MannequinMaker`, `Appearance` | 6, 2, 2 | `unloaded-body`, `body-removal`, `body-health`, `body-place`, `pose-asked`, `pose`, `body-made-at`, `name-plate`, `arm-swing` (NeoForge: all but `arm-swing` built, in the mod's `MannequinBody` and `MannequinMaker`) |
 | `Fight` | 2 | `strike` |
 | `Pickup` | 5 | `item-pickup`, `item-thrower` |
 | `BlockBreaker`, `BlockChanges`, `Crops`, `Planting`, `Tree`, `Workplaces` | 7, 2, 2, 4, 4, 2 | `tree-search`, `tree-sight` (Tree; NeoForge: Not built), see the tags in each file |
+| `LoadedColumn` | 2 | `way-terrain-chunk`: the one loaded test for the searches round a companion and for a block found earlier read again (NeoForge: Not built) |
 | `HungerUpkeep`, `Meal`, `PackCrafter`, `PackFuel` | 14, 7, 2, 2 | see the tags in each file |
-| `CompanionPack`, `PlayerOwner`, `RecipeBook`, `RequestMenu`, `RequestScreens`, `Skins`, `SmeltErrand`, `Toolbelt` | 8, 4, 2, 2, 4, 2, 3, 5 | `respawn-point` (in `PlayerOwner`; NeoForge: Not built), see the tags in each file |
-| `SpikePlugin`, `SpikeRun`, `StandInPlayer` (paper headless) | 1, 2, 2 | `per-tick`, `headless-freeze`, `stand-in-player` |
-| `SpikeMod`, `Checks` (NeoForge) | 2, 7 | `attack-attribute`, `per-tick` |
+| `CompanionPack`, `PlayerOwner`, `RecipeBook`, `RequestMenu`, `RequestScreens`, `Skins`, `SmeltErrand`, `Toolbelt` | 8, 3, 2, 2, 4, 1, 3, 5 | `respawn-point` (in `PlayerOwner`; NeoForge: Not built), `owner` and `skin` (NeoForge: built, in the mod's `PlayerOwner` and `Skins`), see the tags in each file |
+| `SpikePlugin`, `SpikeRun`, `StandInPlayer`, `ArrivalChecks`, `BodyMadeAsItsChunkBecomesFullCheck` (paper headless) | 1, 4, 2, 1, 1 | `per-tick`, `headless-freeze`, `check-weather`, `stand-in-player`, `chunk-unload-by-scene`, `chunk-full-by-scene` |
+| `DemoMode`, `Respawn` | 6, 2 | `second-join`, `session-trouble`, `join-operator-rights`, `join-settings`, `session-events`, `running-server`, `death-return`, `home-world-loaded` (NeoForge: the session's join, leave, tick and stop built, the place kept on a leave among them, in the core's `CompanionSession` and `SessionCompanion`, driven by the mod's `DemoEvents` and `RunningServer`, the notes in `DemoEvents`; operator rights, the settings file and the return after a death Not built) |
+| `DemoEvents`, `RunningServer` (NeoForge) | 6, 1 | `second-join`, `session-trouble` (both tested headless), `join-operator-rights`, `join-settings`, `death-return` (Not built), `session-events`, `running-server` (built, not tested headless) |
+| `SpikeMod`, `Checks` (NeoForge) | 14, 10 | `attack-attribute`, `per-tick`, and the `ai-loop-*`, `main-thread-*`, `companion-ask` and `home-world-loaded` notes, Not built |
+| `paper_world_to_vanilla.py` (the NeoForge spike's conversion tool, a Python script) | 2 | `world-data-layout` |
 
-Core has no `@platform` tag: it holds no game class, so it has nothing that differs. At 194f121 the script reported 62 topics and 123 notes, none one-sided. On main at bb5fa51 a count of the tagged lines gives 129 in the two spikes, six more, from `StandingPlace`, `PlayerFixtures` and `Tree`; the script was not re-run for this page, so its topic count at bb5fa51 is Not verified. At 1d2a770 the script reports 77 topics and 153 notes, none one-sided; the per-file counts in the table are the tagged lines in each file. The new topics are the way-finding's (`way-round`, `way-terrain`, `stuck-clock`, `stuck-world`, `in-the-air`, `keep-up-reach`, `put-body`) and where a body is put (`standing-near`, `standing-reach`, `world-spawn`, `respawn-point`, `unloaded-body`). Each has a NeoForge note that says Not built.
+Core has no `@platform` tag, because a note sits beside the platform's own code. The core does hold behaviour that differs from the Paper plugin's: its session, which the mod uses, handles a second join and a tick that throws differently from the plugin's own session (known issue TD-35, issue [#260](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/260)). Those notes sit beside the mod's handlers (`DemoEvents`). At 194f121 the script reported 62 topics and 123 notes, none one-sided. On main at bb5fa51 a count of the tagged lines gives 129 in the two spikes, six more, from `StandingPlace`, `PlayerFixtures` and `Tree`; the script was not re-run for this page, so its topic count at bb5fa51 is Not verified. At 1d2a770 the script reports 77 topics and 153 notes, none one-sided; the per-file counts in the table are the tagged lines in each file. The new topics are the way-finding's (`way-round`, `way-terrain`, `stuck-clock`, `stuck-world`, `in-the-air`, `keep-up-reach`, `put-body`) and where a body is put (`standing-near`, `standing-reach`, `world-spawn`, `respawn-point`, `unloaded-body`). Each has a NeoForge note that says Not built. With the collector reading Python files too, and the conversion tool named on its command line, the script reports 130 topics and 268 notes, none one-sided.
 

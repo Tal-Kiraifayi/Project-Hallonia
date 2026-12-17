@@ -17,6 +17,7 @@ import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.block.Block;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.HandlerList;
@@ -385,11 +386,13 @@ final class AwayOrderChecks {
     }
 
     /**
-     * The true case of "not arrived", pinned before and after the order for a companion away came: their owner stands 40
-     * blocks up in the air over the arena, where no ground is near (as the arrival checks have it), so they have had no body
-     * yet. Each typed {@code follow}, {@code hold}, {@code gather wood} and {@code resume} tells the waiting line, changes
-     * nothing and keeps a waiting request; the AI's {@code follow} is {@code refused_not_arrived} and tells nothing; the
-     * snapshot says {@code arriving}. The companion is not ticked.
+     * The true case of "not arrived", pinned before and after the order for a companion away came: their owner stands
+     * 30 blocks up over a pit of lava beyond the arena's edge, conjured by command and cleared at the end, with no
+     * ground beside them, under them or within 16 blocks (as the arrival checks have it), so they have had no body yet
+     * when their owner joins (the Epic 0 design, decision 38). Each typed {@code follow}, {@code hold}, {@code gather
+     * wood} and {@code resume} tells the waiting line, changes nothing and keeps a waiting request; the AI's {@code
+     * follow} is {@code refused_not_arrived} and tells nothing; the snapshot says {@code arriving}. The companion is
+     * not ticked.
      */
     private static final class TypedOrderBeforeArrival extends AiOrderChecks.AiPlayCheck {
         private AiOrderChecks.TypedScene owner;
@@ -408,7 +411,9 @@ final class AwayOrderChecks {
 
         @Override
         void setUp(Arena arena) {
-            Location inTheAir = arena.at(ScriptedCompanionCheck.OWNER_DX, 0, Arena.FACING_PLUS_X).add(0.0, 40.0, 0.0);
+            List<Block> pit = ArrivalChecks.WaitsForGround.lavaPit(arena);
+            ending.onEnd(() -> pit.forEach(block -> block.setType(Material.AIR)));
+            Location inTheAir = ArrivalChecks.WaitsForGround.highOverThePit(arena);
             StandInPlayer player = new StandInPlayer(inTheAir, StandInPlayer.NAME);
             player.sleptIn(inTheAir, inTheAir);
             own.demo.onJoin(new PlayerJoinEvent(player.asPlayer(), Component.empty()));

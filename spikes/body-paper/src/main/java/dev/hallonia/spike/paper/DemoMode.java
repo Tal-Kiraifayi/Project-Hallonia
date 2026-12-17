@@ -1,13 +1,22 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.CompanionSettings;
+import dev.hallonia.spike.core.JoinLines;
+import dev.hallonia.spike.core.JoinRule;
 import dev.hallonia.spike.core.KeptIdsFile;
+import dev.hallonia.spike.core.Plural;
+import dev.hallonia.spike.core.Standing;
 import dev.hallonia.spike.core.TickGuard;
+import dev.hallonia.spike.core.loop.DecisionLines;
 import dev.hallonia.spike.core.VisitOperatorRights;
 import java.nio.file.Path;
+import java.time.InstantSource;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.regex.Pattern;
 import net.kyori.adventure.text.Component;
@@ -15,6 +24,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Difficulty;
 import org.bukkit.Location;
 import org.bukkit.command.TabExecutor;
+import org.bukkit.configuration.Configuration;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -27,6 +37,19 @@ import org.bukkit.plugin.Plugin;
  * The visual demo: everyone who joins gets one companion to look at. It exists because the headless checks
  * cannot say what an unmodded client draws (legs, arm swing, skin, name, pack and trade screens).
  * Constructing it changes nothing on the server; {@link #start()} wires it in.
+ *
+ * @platform.paper second-join: A join puts the new companion under the player's id in place of any old one, which is
+ *     not taken out (read in this file, not run). {@code /companion fresh} takes the old one out first.
+ * @platform.paper session-trouble: The tick runs each companion through the core's TickGuard; a companion whose tick
+ *     throws is logged once and kept, and ticked again. The join and quit handlers have no containment of their own;
+ *     what the server's event dispatch does with a throw there is not read here.
+ * @platform.paper join-operator-rights: VisitOperatorRights gives a joining tester operator rights for the visit, only
+ *     on a server that listens on this machine only, and takes them back on quit, at the stop and at the next start.
+ * @platform.paper join-settings: The plugin's settings file is read at the start (CompanionSettingsFile), the
+ *     kept-place minutes among them.
+ * @platform.paper session-events: PlayerJoinEvent and PlayerQuitEvent handlers of this listener, a scheduler task
+ *     every tick (per-tick) and the plugin's disable, which ends every companion (removeAll).
+ * @platform.paper running-server: The plugin is enabled once the server exists, so the demo is made with it at hand.
  */
 final class DemoMode implements Listener, CompanionRoster {
     /**
@@ -43,10 +66,11 @@ final class DemoMode implements Listener, CompanionRoster {
 
     private final Map<UUID, DemoCompanion> companions = new HashMap<>();
     /**
-     * Where each owner's companion stood when they left, so that it appears there when they join again. In memory
-     * only: a restart forgets it, and the first join after one is at the owner's respawn point or the world's spawn.
+     * Where each owner's companion stood when they left, and when they left, for the join rule to weigh when they join
+     * again (the Epic 0 design, decision 38). In memory only: a restart forgets it, and the first join after one is
+     * near the owner.
      */
-    private final Map<UUID, Location> lastPlaces = new HashMap<>();
+    private final Map<UUID, JoinRule.Kept> keptPlaces = new HashMap<>();
     /**
      * The players on the server now, by id, from their join to their quit. It only finds the player for an id, so that
      * a right is given and taken back through the player object the join gave. Who holds a right the demo gave is not
@@ -60,6 +84,9 @@ final class DemoMode implements Listener, CompanionRoster {
     private final CompanionCommand command;
     private final boolean testersAreOperators;
     private final LoopCompanions loop;
+    private final CompanionSettings settings;
+    /** The one rule of where a joining companion is aimed (decision 38), with the expiry setting and the clock. */
+    private final JoinRule joinRule;
 
     /** A demo the AI loop is not told of: the checks' own demos, which must not become the loop's candidates. */
     DemoMode(Plugin plugin, Path recordFolder) {
@@ -67,27 +94,64 @@ final class DemoMode implements Listener, CompanionRoster {
     }
 
     /**
-     * A demo that tells the AI loop of every companion it makes and ends. {@code recordFolder} is where it keeps the
-     * record of the operator rights it gives: the plugin's data folder in play, a folder of the check's own in a check.
-     * One record serves one demo on one server: two sharing a folder would take back each other's rights.
+     * A demo that tells the AI loop of every companion it makes and ends, with the default settings and the system
+     * clock. {@code recordFolder} is where it keeps the record of the operator rights it gives: the plugin's data folder
+     * in play, a folder of the check's own in a check. One record serves one demo on one server: two sharing a folder
+     * would take back each other's rights.
      */
     DemoMode(Plugin plugin, LoopCompanions loop, Path recordFolder) {
+        this(plugin, loop, CompanionSettings.DEFAULTS, InstantSource.system(), recordFolder);
+    }
+
+    /**
+     * As above, with the companion's settings and a clock for the time away between a quit and a join (decision 38).
+     */
+    DemoMode(Plugin plugin, LoopCompanions loop, CompanionSettings settings, InstantSource clock, Path recordFolder) {
+        this.settings = settings;
+        this.joinRule = new JoinRule(settings, clock);
         this.plugin = plugin;
         this.loop = loop;
         this.requests = new RequestScreens(plugin, loop);
         this.command = new CompanionCommand(this, requests, loop);
         this.testersAreOperators = listensOnThisMachineOnly(Bukkit.getIp());
-        this.operators = new VisitOperatorRights(testersAreOperators, new KeptIdsFile(recordFolder.resolve(RIGHTS_RECORD)),
-                new OperatorRightsById(playersPresent::get), line -> logOperators(Level.INFO, line),
-                line -> logOperators(Level.WARNING, line));
+        this.operators = new VisitOperatorRights(testersAreOperators, rightsRecord(recordFolder),
+                new OperatorRightsById(playersPresent::get), operatorLines(plugin, Level.INFO),
+                operatorLines(plugin, Level.WARNING));
     }
 
     /**
-     * Takes back the operator rights a stop left behind, then registers the demo's listeners and makes every world
-     * peaceful.
+     * The demo the plugin's start makes: the companion's settings read from the plugin's settings file
+     * ({@link CompanionSettingsFile}), each line about a refused value or an unknown key to {@code log}; its record of
+     * the operator rights it gives in {@code recordFolder}.
+     */
+    static DemoMode withSettingsFile(Plugin plugin, LoopCompanions loop, Configuration settingsFile,
+                                     Consumer<String> log, InstantSource clock, Path recordFolder) {
+        return new DemoMode(plugin, loop, CompanionSettingsFile.read(settingsFile, log), clock, recordFolder);
+    }
+
+    /** The companion's settings this demo was made with. */
+    CompanionSettings settings() {
+        return settings;
+    }
+
+    /**
+     * The line the plugin logs when the demo is ready, saying where a companion appears on joining; with the setting at
+     * 0, that the place they stood is never used.
+     */
+    static String readyLine(CompanionSettings settings) {
+        String start = "SPIKE|demo|ready: join and a companion appears beside you";
+        if (settings.keptPlaceMinutes() == 0) {
+            return start + ", never where they stood when you left (companion.kept-place-minutes is 0)";
+        }
+        return start + ", or where they stood when you left if that is within " + JoinRule.WITHIN_BLOCKS
+                + " blocks and you left less than " + Plural.of(settings.keptPlaceMinutes(), "minute") + " ago";
+    }
+
+    /**
+     * Registers the demo's listeners and makes every world peaceful. The operator rights a stop left behind are taken
+     * back before there is a demo: {@link #takeBackRightsLeftFromAStop}.
      */
     void start() {
-        takeBackRightsLeftFromAStop();
         if (!testersAreOperators) {
             plugin.getLogger().warning("SPIKE|demo|server-ip is not this machine only, so players are not made operators");
         }
@@ -102,12 +166,21 @@ final class DemoMode implements Listener, CompanionRoster {
     /**
      * Reconciling: every id in the record is a right the demo gave and did not take back, because the server was
      * stopped without a quit or the plugin's stop. Each is taken back, whatever the server listens on now, the player
-     * online or not. {@link #start()} calls this before it registers anything: the plugin is enabled while the server
-     * loads its worlds, before its first tick, and a joining player is only handled in a tick (MinecraftServer#loadLevel
-     * and #tickChildren in the game's source), so nobody has joined yet. A check calls it directly.
+     * online or not. The plugin's start calls this before anything else in demo mode, so that nothing which fails after
+     * it can leave a right behind: it needs the record's folder, the log and the game's operator list, and no settings
+     * and no demo. The plugin is enabled while the server loads its worlds, before its first tick, and a joining player
+     * is only handled in a tick (MinecraftServer#loadLevel and #tickChildren in the game's source), so nobody has joined
+     * yet. The rule made here finds nobody present and may give no right, and it is gone before a demo over the same
+     * folder is made: one record has one owner at a time. The headless check of a hard stop calls it directly; that the
+     * start calls it, and first, is shown by demo_start_check.py, which starts a server as the demo.
      */
-    void takeBackRightsLeftFromAStop() {
-        operators.reconcile();
+    static void takeBackRightsLeftFromAStop(Plugin plugin, Path recordFolder) {
+        new VisitOperatorRights(false, rightsRecord(recordFolder), new OperatorRightsById(nobody -> null),
+                operatorLines(plugin, Level.INFO), operatorLines(plugin, Level.WARNING)).reconcile();
+    }
+
+    private static KeptIdsFile rightsRecord(Path recordFolder) {
+        return new KeptIdsFile(recordFolder.resolve(RIGHTS_RECORD));
     }
 
     /** The executor for /companion; the plugin entry point attaches it, because only it can look the command up. */
@@ -118,6 +191,11 @@ final class DemoMode implements Listener, CompanionRoster {
     /** The request screens' listener, which {@link #start()} registers; a check hands it a screen's events itself. */
     RequestScreens requests() {
         return requests;
+    }
+
+    /** For the checks: where this owner's companion stood when the owner last left, if that is kept. */
+    Optional<Location> keptPlaceOf(UUID ownerId) {
+        return Optional.ofNullable(keptPlaces.get(ownerId)).map(kept -> Locations.location(kept.stood()));
     }
 
     @Override
@@ -170,9 +248,9 @@ final class DemoMode implements Listener, CompanionRoster {
         plugin.getLogger().info("SPIKE|demo|" + name + "|" + event);
     }
 
-    /** The rule's lines give counts only, never a player's name or id. */
-    private void logOperators(Level level, String line) {
-        plugin.getLogger().log(level, "SPIKE|demo|operators|" + line);
+    /** Where the rule's lines go. They give counts only, never a player's name or id. */
+    private static Consumer<String> operatorLines(Plugin plugin, Level level) {
+        return line -> plugin.getLogger().log(level, "SPIKE|demo|operators|" + line);
     }
 
     /**
@@ -182,7 +260,7 @@ final class DemoMode implements Listener, CompanionRoster {
      */
     void removeAll() {
         try {
-            companions.keySet().forEach(loop::ended);
+            companions.keySet().forEach(ownerId -> loop.ended(ownerId, DecisionLines.Ended.SERVER_STOP));
             companions.values().forEach(DemoCompanion::remove);
             companions.clear();
         } finally {
@@ -202,10 +280,13 @@ final class DemoMode implements Listener, CompanionRoster {
         operators.joined(player.getUniqueId(), player.isOp());
         PlayerOwner owner = new PlayerOwner(player);
         String name = COMPANION_NAME;
+        Optional<JoinRule.Kept> kept = Optional.ofNullable(keptPlaces.get(player.getUniqueId()));
+        JoinRule.Aim aim = joinRule.aimOnJoining(kept, owner.position());
+        logEvent(name, JoinLines.joining(aim));
         DemoCompanion companion = keep(player, DemoCompanion.joining(name, owner, line -> logEvent(name, line),
-                lastPlaces.get(player.getUniqueId())));
-        loop.made(player.getUniqueId(), player.getName(), companion, owner);
-        player.sendMessage(Component.text(companion.name() + " is your companion. " + CompanionCommand.HELP));
+                aim.tries(), kept.map(JoinRule.Kept::stood)));
+        loop.made(player.getUniqueId(), player.getName(), companion, owner, DecisionLines.Made.JOINED);
+        player.sendMessage(Component.text(JoinLines.welcome(companion.name(), CompanionCommand.HELP)));
     }
 
     /** The old companion's errand ends early and its backlog is forgotten; the new one is made beside its owner. */
@@ -213,13 +294,13 @@ final class DemoMode implements Listener, CompanionRoster {
     public DemoCompanion makeFresh(Player owner) {
         DemoCompanion old = companions.get(owner.getUniqueId());
         if (old != null) {
-            loop.ended(owner.getUniqueId());
+            loop.ended(owner.getUniqueId(), DecisionLines.Ended.FRESH);
             old.remove();
         }
         PlayerOwner freshOwner = new PlayerOwner(owner);
         String name = COMPANION_NAME;
         DemoCompanion fresh = keep(owner, new DemoCompanion(name, freshOwner, line -> logEvent(name, line)));
-        loop.made(owner.getUniqueId(), owner.getName(), fresh, freshOwner);
+        loop.made(owner.getUniqueId(), owner.getName(), fresh, freshOwner, DecisionLines.Made.FRESH);
         logEvent(fresh.name(), "made fresh");
         return fresh;
     }
@@ -238,15 +319,13 @@ final class DemoMode implements Listener, CompanionRoster {
         operators.left(event.getPlayer().getUniqueId());
         playersPresent.remove(event.getPlayer().getUniqueId());
         if (companion != null) {
-            loop.ended(event.getPlayer().getUniqueId());
-            // Dead, or never put anywhere, it stood nowhere this visit: a place from an earlier one is not kept.
-            Location stood = companion.lastPlace();
-            if (stood != null) {
-                lastPlaces.put(event.getPlayer().getUniqueId(), stood);
-            } else {
-                lastPlaces.remove(event.getPlayer().getUniqueId());
-            }
+            loop.ended(event.getPlayer().getUniqueId(), DecisionLines.Ended.LEFT);
+            // Dead, or never put anywhere, they stood nowhere this visit: a place from an earlier one is not kept.
+            Optional<Standing> stood = companion.lastPlace();
+            // The body leaves the world first: working out the place to keep must not leave it standing there.
             companion.remove();
+            joinRule.keep(stood).ifPresentOrElse(kept -> keptPlaces.put(event.getPlayer().getUniqueId(), kept),
+                    () -> keptPlaces.remove(event.getPlayer().getUniqueId()));
         }
     }
 }

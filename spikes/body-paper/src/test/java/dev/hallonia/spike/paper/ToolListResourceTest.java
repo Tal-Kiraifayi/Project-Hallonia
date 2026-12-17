@@ -7,6 +7,8 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import dev.hallonia.spike.core.loop.Effect;
+import dev.hallonia.spike.core.loop.Escalation;
+import dev.hallonia.spike.core.loop.LogLine;
 import dev.hallonia.spike.core.loop.Loop;
 import dev.hallonia.spike.core.loop.LoopGame;
 import dev.hallonia.spike.core.loop.LoopSettings;
@@ -39,7 +41,9 @@ import org.junit.jupiter.api.Test;
  * adapter's Gson and handed to the core as the plugin hands it.
  */
 class ToolListResourceTest {
-    private static final List<String> TOOLS_OF_THIS_STORY = List.of("wait_for_event", "give_order", "get_status");
+    /** The four tools of the loop contract's section 1; {@code stop}, the last, since S0.2.4. */
+    private static final List<String> TOOLS_OF_THIS_STORY =
+            List.of("wait_for_event", "give_order", "get_status", "stop");
 
     /** A game with no companion; tools/list touches none. */
     private static final LoopGame NO_GAME = new LoopGame() {
@@ -64,6 +68,11 @@ class ToolListResourceTest {
         }
 
         @Override
+        public void askOwner(String companionKey, Escalation.Asked.TheOwner asked) {
+            throw new IllegalStateException("not asked in this test");
+        }
+
+        @Override
         public <T> Future<T> onMainThread(Callable<T> work) {
             throw new IllegalStateException("not asked in this test");
         }
@@ -76,6 +85,11 @@ class ToolListResourceTest {
         @Override
         public Instant now() {
             return Instant.EPOCH;
+        }
+
+        @Override
+        public void log(LogLine line) {
+            throw new IllegalStateException("not asked in this test");
         }
     };
 
