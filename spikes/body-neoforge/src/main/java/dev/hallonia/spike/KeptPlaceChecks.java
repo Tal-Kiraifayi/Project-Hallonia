@@ -303,12 +303,13 @@ final class KeptPlaceChecks {
     }
 
     /**
-     * Their body goes with its area in the tick their owner leaves, before the session's tick has seen it go: the place
-     * is kept all the same (read from the rejoin's joining line, the one place the session tells it), and as their
-     * owner joins again 80 blocks off they appear beside them. The owner joins on a floor of the check's own 80 blocks
-     * off, held by a forced chunk, goes back to the arena and the chunk is let go; each tick, before the session's
-     * tick, the check looks for the body gone, and the owner leaves in that tick. The floor is put back on every way
-     * out.
+     * Their body goes with its area in the tick their owner leaves, before the session's tick has seen it go: a place
+     * is kept for them all the same, and as their owner joins again 80 blocks off they appear beside them. That a
+     * place is kept, more than 16 blocks from the owner, is read from the rejoin's joining line, the one place the
+     * session tells it; where the kept place is, is not read here (the core's unit tests hold it). The owner joins on a
+     * floor of the check's own 80 blocks off, held by a forced chunk, goes back to the arena and the chunk is let go;
+     * each tick, before the session's tick, the check looks for the body gone, and the owner leaves in that tick. The
+     * floor is put back on every way out.
      */
     private static final class UnloadedAsTheyLeft extends Rejoin {
         private static final int OFF = 80;
@@ -321,8 +322,8 @@ final class KeptPlaceChecks {
 
         UnloadedAsTheyLeft(HeldBodies held) {
             super(held, "session_join_after_its_area_unloaded_as_its_owner_left", "Their area unloaded in the tick"
-                    + " their owner left, the place the companion stood is kept, and when they join again where they"
-                    + " left, more than 16 blocks off, they appear beside them");
+                    + " their owner left, a place is kept for them (read from the rejoin's joining line), and when"
+                    + " their owner joins again where they left, more than 16 blocks off, they appear beside them");
         }
 
         @Override
