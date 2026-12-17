@@ -139,11 +139,12 @@ Done on 2026-12-04 by changing `neoforge.version` and fixing what no longer comp
 
 ## Moving to 26.4
 
-On the branch `dev/mc-26.4` only, 2026-12-08: `neoforge.version` 26.4.0.0-beta, the beta channel. `./gradlew build` compiles and builds the jar with no change to the code. Run once on 26.4 the same day: the server loaded the mod with these ranges; the run's results are not recorded here yet. Moved to 26.4.0.2-beta, then the newest, on 2026-12-09; the ranges are unchanged, since `[26.4.0.0-beta,26.5)` admits it.
+On the branch `dev/mc-26.4` only, 2026-12-08: `neoforge.version` 26.4.0.0-beta, the beta channel. `./gradlew build` compiles and builds the jar with no change to the code. Run once on 26.4 the same day: the server loaded the mod with these ranges; the run's results are not recorded here yet. Moved to 26.4.0.2-beta, then the newest, on 2026-12-09, and to 26.4.0.34-beta, the newest, on 2026-12-17; the ranges are unchanged, since `[26.4.0.0-beta,26.5)` admits each. 26.4.0.34-beta needed one change to the code, the second row below.
 
 | In 26.3 | In 26.4 | Where the spike uses it |
 |---|---|---|
 | Mod file: `versionRange = "[26.3,26.4)"` for both | Minecraft `"[26.4,26.5)"`; NeoForge `"[26.4.0.0-beta,26.5)"`: the loader reads a range with Maven's `VersionRange`, where `26.4.0.0-beta` sorts below `26.4` (FancyModLoader 13.0.0, `MavenVersionAdapter`; the ordering checked with maven-artifact 3.10.0, and in that run) | The loader refuses the mod otherwise |
+| `ProblemReporter.Collector.isEmpty()` | `hasAnyProblems()`; a new `onlyErrors` flag, false for the no-argument `Collector()`, so warnings are still kept (the game's `ProblemReporter`, read in 26.4.0.34-beta's sources) | `MannequinMaker.load`: a body's saved form that reports any problem is refused, as on 26.3 |
 
 ## The same check on both platforms
 

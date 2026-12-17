@@ -83,7 +83,9 @@ record MannequinMaker(MinecraftServer server, String name, String skin, HeldBodi
         form.putBoolean("hide_description", true);
         ProblemReporter.Collector problems = new ProblemReporter.Collector();
         mannequin.load(TagValueInput.create(problems, level.registryAccess(), form));
-        if (!problems.isEmpty()) {
+        // 26.4 renamed Collector.isEmpty() to hasAnyProblems(). The no-argument Collector still keeps
+        // warnings and errors alike (onlyErrors false), so the test is the same as on 26.3.
+        if (problems.hasAnyProblems()) {
             throw new IllegalStateException("The body's saved form did not load: " + problems.getReport());
         }
     }
