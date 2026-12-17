@@ -2,7 +2,7 @@ package dev.hallonia.spike.core;
 
 import java.util.Locale;
 
-/** The lines of a join, each written once. */
+/** The lines of a join, and the lines a companion's owner is told of a trouble, each written once. */
 public final class JoinLines {
     private JoinLines() {
     }
@@ -15,6 +15,23 @@ public final class JoinLines {
     /** What a joining owner is told: the line above, then the adapter's help for its commands. */
     public static String welcome(String name, String help) {
         return welcome(name) + " " + help;
+    }
+
+    /**
+     * What an owner is told when their companion's tick first throws (the owner's words, 2026-12-17): "Ranger has run
+     * into a problem and may not respond."
+     */
+    public static String inTrouble(String name) {
+        return name + " has run into a problem and may not respond.";
+    }
+
+    /**
+     * What an owner whose join threw is told (the owner's words, 2026-12-17): "Ranger could not join you because of a
+     * problem on the server. Leave and join again to try once more."
+     */
+    public static String couldNotJoin(String name) {
+        return name + " could not join you because of a problem on the server. Leave and join again to try"
+                + " once more.";
     }
 
     /** The log line that names the join rule's answer in words: "joining: ", then the answer, lower case, '_' as ' '. */

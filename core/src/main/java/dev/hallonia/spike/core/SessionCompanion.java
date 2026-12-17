@@ -15,11 +15,18 @@ import java.util.function.Consumer;
 final class SessionCompanion<B extends BodyLife & BodyState & BodyPose> {
     private final BodyPresence<B> presence;
     private final Posture posture;
+    private final Owner owner;
 
     SessionCompanion(String name, Owner owner, Ground ground, BodyMaker<B> maker, Consumer<String> say) {
         this.presence = new BodyPresence<>(name, owner, ground, maker, say, new NoBodyChanges<>(),
                 made -> new NoDeathReturn());
         this.posture = new Posture(owner, () -> false, say);
+        this.owner = owner;
+    }
+
+    /** A line for its owner's chat. */
+    void tell(String line) {
+        owner.tell(line);
     }
 
     /**
