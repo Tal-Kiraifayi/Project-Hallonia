@@ -18,7 +18,7 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * A summon of a mannequin with the companion's tag is refused before it runs ({@link SummonRefusal}); others are the
- * game's. Five summons typed on tick 1 through Commands#performPrefixedCommand by a source of the check's own, which
+ * game's. Six summons typed on tick 1 through Commands#performPrefixedCommand by a source of the check's own, which
  * keeps each line and counts each success as a command block does, each at its own spot, counted before and a tick
  * after; what they made is then taken out, on a timeout and a throw too. The line is written here, not read from the
  * core. (2) shows the line reaches its sender under execute as; that it goes to the top source is by reading, as a
@@ -31,15 +31,14 @@ final class SummonRefusalCheck implements Check {
     private static final Predicate<Entity> TAGGED = e -> e instanceof Mannequin && e.entityTags().contains(TAG);
     private static final Predicate<Entity> MANNEQUIN = e -> e instanceof Mannequin;
     private static final String SUMMONED = "Summoned new Mannequin";
+    private static final String STAND = "Summoned new Armor Stand";
     private final CheckAnswers answers = new CheckAnswers();
     private final List<Case> cases = new ArrayList<>();
     private final List<Reply> replies = new ArrayList<>();
 
-    /** One summon: where, what it types ("%s" for its spot), what counts at its spot, and the line expected. */
-    private record Case(String name, int dx, String command, Predicate<Entity> counted, String line) {
-        boolean refused() {
-            return line.equals(LINE);
-        }
+    /** One summon: where, what it types ("%s" for its spot), what counts there; the line, refusal, count expected. */
+    private record Case(String name, int dx, String command, Predicate<Entity> counted, String line, boolean refused,
+            int after) {
     }
 
     /** What a summon got: the lines sent to the check's source, the successes reported, the count before it. */
@@ -54,7 +53,9 @@ final class SummonRefusalCheck implements Check {
     @Override
     public String claim() {
         return "A summon of a mannequin with the companion's tag, typed or under execute as, is refused before it runs,"
-                + " with the one line, nothing summoned; one without it or with another tag, and an armor stand, not";
+                + " with the one line, nothing summoned; one without it or with another tag, an armor stand, and an"
+                + " armor stand with the tag, not: that one is kept out with the game's own answer (that the line goes"
+                + " to the top source: by reading)";
     }
 
     @Override
@@ -72,13 +73,17 @@ final class SummonRefusalCheck implements Check {
             if (tick == 1) {
                 String as = "execute as " + arena.mannequin(0, 4, 0.0F).getStringUUID() + " run ";
                 String tags = " {Tags:[\"" + TAG + "\"]}";
-                cases.add(new Case("(1) typed", -12, "summon minecraft:mannequin %s" + tags, TAGGED, LINE));
-                cases.add(new Case("(2) execute as", -6, as + "summon minecraft:mannequin %s" + tags, TAGGED, LINE));
-                cases.add(new Case("(3) no tag", 0, "summon minecraft:mannequin %s", MANNEQUIN, SUMMONED));
-                cases.add(new Case("(4) another tag", 6, "summon minecraft:mannequin %s {Tags:[\"another_tag\"]}",
-                        MANNEQUIN, SUMMONED));
-                cases.add(new Case("(5) an armor stand", 12, "summon minecraft:armor_stand %s",
-                        e -> e instanceof ArmorStand, "Summoned new Armor Stand"));
+                Predicate<Entity> stand = e -> e instanceof ArmorStand;
+                cases.add(new Case("(1) typed", -12, "summon minecraft:mannequin %s" + tags, TAGGED, LINE, true, 0));
+                cases.add(new Case("(2) execute as", -7, as + "summon minecraft:mannequin %s" + tags, TAGGED, LINE,
+                        true, 0));
+                cases.add(new Case("(3) no tag", -2, "summon minecraft:mannequin %s", MANNEQUIN, SUMMONED, false, 1));
+                cases.add(new Case("(4) another tag", 3, "summon minecraft:mannequin %s {Tags:[\"another_tag\"]}",
+                        MANNEQUIN, SUMMONED, false, 1));
+                cases.add(new Case("(5) an armor stand", 8, "summon minecraft:armor_stand %s", stand, STAND, false,
+                        1));
+                cases.add(new Case("(6) an armor stand with the tag", 13, "summon minecraft:armor_stand %s" + tags,
+                        stand, STAND, false, 0));
                 cases.forEach(c -> replies.add(type(arena, c)));
                 return null;
             }
@@ -110,12 +115,12 @@ final class SummonRefusalCheck implements Check {
         boolean red = reply.lines().size() == 1 && TextColor.fromLegacyFormat(ChatFormatting.RED)
                 .equals(reply.lines().get(0).getStyle().getColor());
         int after = atItsSpot(arena, c).size();
-        int made = c.refused() ? 0 : 1;
+        int successes = c.refused() ? 0 : 1;
         answers.record(fmt("%s: lines %s ([%s]); red %s (%s); successes %d (%d); at its spot before %d, a tick after %d"
                 + " (0, %d)", c.name(), texts, c.line(), red ? "yes" : "no", c.refused() ? "yes" : "no",
-                reply.successes(), made, reply.before(), after, made),
-                texts.equals(List.of(c.line())) && red == c.refused() && reply.successes() == made
-                        && reply.before() == 0 && after == made);
+                reply.successes(), successes, reply.before(), after, c.after()),
+                texts.equals(List.of(c.line())) && red == c.refused() && reply.successes() == successes
+                        && reply.before() == 0 && after == c.after());
     }
 
     private static Vec3 spot(Arena arena, Case c) {
