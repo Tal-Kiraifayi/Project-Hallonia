@@ -24,9 +24,9 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  *     new one made. Tested headless (session_second_join_leaves_one_body).
  * @platform.neoforge session-trouble: The core's session, which the mod's play start uses, runs each companion's tick
  *     through the core's TickGuard over a copy of the owners' ids; a companion whose tick throws is logged once and
- *     kept, and ticked again, as on Paper, and its owner is told once that it may not respond. The join and the
+ *     kept, and ticked again, as on Paper, and their owner is told once that they may not respond. The join and the
  *     leave each run inside a containment of the session's own; on a throw there the trouble is logged as
- *     SPIKE|demo|Ranger|..., the companion is taken out (out of the session, then its body out of the world inside
+ *     SPIKE|demo|Ranger|..., the companion is taken out (out of the session, then their body out of the world inside
  *     its own try), and the owner whose join threw is told so. Tested headless (session_throwing_owner_on_join,
  *     session_throwing_owner_on_tick, session_trouble_taking_a_companion_out).
  * @platform.neoforge join-operator-rights: Not built: no operator right is given on a join, whoever the server listens

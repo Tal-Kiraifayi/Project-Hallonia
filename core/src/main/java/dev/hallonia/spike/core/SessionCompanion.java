@@ -24,7 +24,7 @@ final class SessionCompanion<B extends BodyLife & BodyState & BodyPose> {
         this.owner = owner;
     }
 
-    /** A line for its owner's chat. */
+    /** A line for their owner's chat. */
     void tell(String line) {
         owner.tell(line);
     }

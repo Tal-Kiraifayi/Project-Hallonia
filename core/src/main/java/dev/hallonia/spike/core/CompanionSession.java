@@ -20,18 +20,18 @@ import java.util.function.Function;
  * join rule with what is kept and gives the arrival the rule's places to try and the kept standing. A join does not
  * remove what is kept; the next leave replaces or forgets it. No other take-out keeps or forgets anything: a trouble on
  * joining or leaving, the old companion at a second join. A leave that throws, while the last place is read or while
- * its body is taken out, keeps nothing from this visit and leaves what was kept before. The stop forgets every kept
+ * the body is taken out, keeps nothing from this visit and leaves what was kept before. The stop forgets every kept
  * place: kept for as long as the server runs, no longer.
  *
  * <p>No {@link RuntimeException} a companion throws reaches the game. The tick runs each companion through the core's
  * {@link TickGuard}, over a copy of the owners' ids: a companion whose tick throws is kept, body and all, and ticked
  * again; the trouble is logged when it starts and their owner told once, not again while it lasts, and once more after
  * a clean tick and a new trouble. A join and a leave each run inside one containment of their own: the trouble is
- * logged and that companion is taken out ({@link #takeOut}): it leaves the session, then its body is taken out of the
- * world, inside a try of its own; the owner whose join threw is told so, a leave's owner nothing. Every telling is
- * contained: an owner who throws as they are told is logged. The server and the other owners carry on. An
- * {@link Error} still passes. A take-out that throws can leave a body in the world that no session refers
- * to, until its area unloads or the server stops.
+ * logged and that companion is taken out ({@link #takeOut}): they leave the session, then their body is taken out of
+ * the world, inside a try of its own; the owner whose join threw is told so, a leave's owner nothing. Every telling is
+ * contained: an owner who throws as they are told is logged. The server and the other owners carry on. An {@link Error}
+ * still passes. The log's consumer is trusted not to throw: a throw from it is not contained. A take-out that throws
+ * can leave a body in the world that no session refers to, until its area unloads or the server stops.
  *
  * @param <B> the body, as the core's rules see it
  */

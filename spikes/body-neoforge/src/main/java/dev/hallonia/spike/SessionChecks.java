@@ -773,7 +773,7 @@ final class SessionChecks {
     /**
      * An owner every ask of whom but being told throws from just after the join, beside an owner who does not throw,
      * over 20 ticks of the session. No tick of the session throws; "its tick threw" is logged once and the thrower told
-     * the trouble line once, the other owner nothing of it; the thrower keeps their companion and its body, in the
+     * the trouble line once, the other owner nothing of it; the thrower keeps their companion, the same body, in the
      * world and held; the other's companion keeps the same body, in the world and held, on every tick. Then, the
      * throwing over and the owner sneaking, one tick poses the body sneaking, and a new trouble is logged and told once
      * more.
@@ -801,9 +801,9 @@ final class SessionChecks {
 
         @Override
         public String claim() {
-            return "A companion whose owner throws on its tick is kept, logged once and its owner told once; the"
-                    + " session's tick does not throw, the other owner's companion carries on; after a clean tick it"
-                    + " ticks again, and a new trouble is logged and told again";
+            return "A companion whose owner throws on their tick is kept, logged once and their owner told once; the"
+                    + " session's tick does not throw, the other owner's companion carries on; after a clean tick they"
+                    + " tick again, and a new trouble is logged and told again";
         }
 
         @Override
@@ -870,7 +870,7 @@ final class SessionChecks {
      * throw, nor any tick of the session; "joining threw", "taking the body out threw" and "telling their owner threw"
      * are logged once each; the thrower has no companion; the other's companion keeps the same body, in the world, on
      * every tick. A later join for the thrower's id, its owner sound, makes one body; that owner's leave then takes the
-     * companion out of the session, its body's throw logged as the take-out's trouble and nothing else logged.
+     * companion out of the session, their body's throw logged as the take-out's trouble and nothing else logged.
      */
     static final class TroubleTakingOut extends SessionCheck {
         private static final int TICKS = 20;

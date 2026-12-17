@@ -18,16 +18,16 @@ public final class JoinLines {
     }
 
     /**
-     * What an owner is told when their companion's tick first throws (the owner's words, 2026-12-17): "Ranger has run
-     * into a problem and may not respond."
+     * What an owner is told when their companion's tick first throws: "Ranger has run into a problem and may not
+     * respond."
      */
     public static String inTrouble(String name) {
         return name + " has run into a problem and may not respond.";
     }
 
     /**
-     * What an owner whose join threw is told (the owner's words, 2026-12-17): "Ranger could not join you because of a
-     * problem on the server. Leave and join again to try once more."
+     * What an owner whose join threw is told: "Ranger could not join you because of a problem on the server. Leave and
+     * join again to try once more."
      */
     public static String couldNotJoin(String name) {
         return name + " could not join you because of a problem on the server. Leave and join again to try"

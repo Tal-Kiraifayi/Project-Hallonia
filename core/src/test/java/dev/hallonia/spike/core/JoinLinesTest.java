@@ -25,13 +25,13 @@ class JoinLinesTest {
         assertEquals("joining: more than a chunk away", JoinLines.joining(JoinRule.Aim.MORE_THAN_A_CHUNK_AWAY));
     }
 
-    /** The owner's words, 2026-12-17, for a companion whose tick first throws. */
+    /** The line for a companion whose tick first throws. */
     @Test
     void theTroubleLineReadsInFull() {
         assertEquals("Ranger has run into a problem and may not respond.", JoinLines.inTrouble("Ranger"));
     }
 
-    /** The owner's words, 2026-12-17, for a join that threw. */
+    /** The line for a join that threw. */
     @Test
     void theCouldNotJoinLineReadsInFull() {
         assertEquals("Ranger could not join you because of a problem on the server. Leave and join again to try once"

@@ -343,6 +343,21 @@ class CompanionSessionTest {
                 () -> assertEquals(List.of(WELCOME, IN_TROUBLE), second.told(), "what the new owner was told"));
     }
 
+    /**
+     * An owner who throws only on the first line they are told, the welcome: the join does not throw, no companion is
+     * left, and the line of a join that threw still reaches them.
+     */
+    @Test
+    void anOwnerWhoThrowsOnTheWelcomeOnlyIsToldTheJoinCouldNotBeMade() {
+        UUID id = idOf("throws on the welcome");
+        SessionOwner owner = ownerAt(0);
+        owner.throwWhenToldOnce();
+        assertDoesNotThrow(() -> session.joined(id, owner), "the join");
+        assertAll(
+                () -> assertEquals(List.of(COULD_NOT_JOIN), owner.told(), "what the owner was told"),
+                () -> assertFalse(session.hasCompanion(id), "the owner has a companion"));
+    }
+
     /** An owner who throws as they are told, too: that throw is logged, and the companion is kept. */
     @Test
     void anOwnerWhoThrowsAsTheyAreToldOfTheTroubleIsLoggedAndTheCompanionKept() {
@@ -759,6 +774,7 @@ class CompanionSessionTest {
         private int positionsBeforeThrowing = Integer.MAX_VALUE;
         private boolean throwing;
         private boolean throwingWhenTold;
+        private boolean throwingWhenToldOnce;
         private Runnable whenTold = () -> {
         };
 
@@ -785,6 +801,11 @@ class CompanionSessionTest {
         /** Every ask from now on throws but being told. */
         void throwOnEveryAskButBeingTold() {
             throwing = true;
+        }
+
+        /** The next line they are told throws; nothing else does. */
+        void throwWhenToldOnce() {
+            throwingWhenToldOnce = true;
         }
 
         /** Being told throws from now on; nothing else does. */
@@ -831,7 +852,8 @@ class CompanionSessionTest {
 
         @Override
         public void tell(String line) {
-            if (throwingWhenTold) {
+            if (throwingWhenTold || throwingWhenToldOnce) {
+                throwingWhenToldOnce = false;
                 throw new IllegalStateException("the test's owner throws when told");
             }
             lines.add(line);
