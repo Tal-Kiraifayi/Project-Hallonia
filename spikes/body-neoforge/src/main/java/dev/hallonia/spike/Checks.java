@@ -92,6 +92,8 @@ final class Checks {
         checks.add(new BodyEntryCheck(held));
         // The join and the leave with the mod's session, each in its own arena, last for the same reason.
         checks.addAll(SessionChecks.all(held));
+        // Where a companion appears when their owner joins again, with the mod's session, last for the same reason.
+        checks.addAll(KeptPlaceChecks.all(held));
         return List.copyOf(checks);
     }
 
