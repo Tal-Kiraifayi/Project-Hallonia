@@ -94,6 +94,8 @@ final class Checks {
         checks.addAll(SessionChecks.all(held));
         // Where a companion appears when their owner joins again, with the mod's session, last for the same reason.
         checks.addAll(KeptPlaceChecks.all(held));
+        // The summon refused before it runs, in its own arena, last for the same reason.
+        checks.add(new SummonRefusalCheck());
         return List.copyOf(checks);
     }
 
