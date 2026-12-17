@@ -29,6 +29,7 @@ final class HeldArea {
     static final int UNLOAD_WITHIN = 200;
     private static final int FLOOR_HALF = 4;
     private final List<Block> built = new ArrayList<>();
+    private final PutBack putBack = new PutBack();
     private final World world;
     private final Location place;
     private final int chunkX;
@@ -58,10 +59,10 @@ final class HeldArea {
         for (int dx = -FLOOR_HALF; dx <= FLOOR_HALF; dx++) {
             for (int dz = -FLOOR_HALF; dz <= FLOOR_HALF; dz++) {
                 Block floor = place.getBlock().getRelative(dx, -1, dz);
-                floor.setType(Material.STONE);
+                putBack.record(floor).setType(Material.STONE);
                 built.add(floor);
                 for (int dy = 0; dy <= 2; dy++) {
-                    floor.getRelative(0, dy + 1, 0).setType(Material.AIR);
+                    putBack.record(floor.getRelative(0, dy + 1, 0)).setType(Material.AIR);
                 }
             }
         }
@@ -97,6 +98,13 @@ final class HeldArea {
     void clear() {
         hold();
         built.forEach(block -> block.setType(Material.AIR));
+        letGo();
+    }
+
+    /** Puts every block it set back to what was there before ({@link PutBack}) and lets the chunk go. */
+    void putBack() {
+        hold();
+        putBack.putBack();
         letGo();
     }
 }
