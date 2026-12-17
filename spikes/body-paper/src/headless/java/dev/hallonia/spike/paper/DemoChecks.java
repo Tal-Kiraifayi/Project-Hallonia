@@ -1435,14 +1435,14 @@ final class DemoChecks {
      * The wider search reads no chunk that is not loaded and loads none: called directly, as the join calls it, for a
      * place 12 blocks off a held floor 400 blocks from the arena (conjured by command), once the floor's chunk has been
      * let go and has unloaded. The floor is the only ground within 16 blocks. The search is given Paper's own ground,
-     * each call passed through, with the cells its terrain is asked and the loads asked of it counted
-     * ({@link CountingGround}). Judged, at that first search: no place found; the cells asked, each of which Paper's
-     * terrain first asks whether its chunk is loaded, as many as the search's reach holds by the rule (every column
-     * whose middle is within 16 blocks straight across of where the owner stands, 5 cells each: 797 columns, 3985
-     * cells, for an owner in the middle of their block), so an empty answer is one the search looked for; the loads
-     * asked of the ground, none; and no chunk of the nine round the owner loaded after. The floor held again and its
-     * chunk loaded, the place is the floor's nearest column. Every block it set is put back as it was, on every way
-     * out: the finish, a timeout, a throw.
+     * each call passed through, with the cells the search asked the terrain about and the loads asked of the ground
+     * counted ({@link CountingGround}). Judged, at that first search: no place found; the cells the search asked the
+     * terrain about, as many as its reach holds by the rule (every column whose middle is within 16 blocks straight
+     * across of where the owner stands, 5 cells each), so an empty answer is one the search looked for: 3985 = 797
+     * columns x 5, which holds for an owner standing at a block's middle, as this one does (the core's search says
+     * 4,060 at most for other standings); the loads asked of the ground, none; and no chunk of the nine round the
+     * owner loaded after. The floor held again and its chunk loaded, the place is the floor's nearest column. Every
+     * block it set is put back as it was, on every way out: the finish, a timeout, a throw.
      */
     private static final class SearchReadsNoUnloadedChunkAndLoadsNone implements Check {
         private static final int OWNER_OFF = 12;
@@ -1504,8 +1504,9 @@ final class DemoChecks {
                     .map(Locations::location).orElse(null);
                 boolean loadedAfter = anyLoaded();
                 int reach = CountingGround.cellsWithinReach(owner.getX(), owner.getZ());
-                firstSearch = Checks.fmt("unloaded %d ticks after it was let go; found %s (none); cells asked %d (%d,"
-                        + " the reach's); loads asked of the ground %d (0); a chunk loaded after: %b (false)",
+                firstSearch = Checks.fmt("unloaded %d ticks after it was let go; found %s (none); cells the search"
+                        + " asked the terrain about %d (%d, the reach's); loads asked of the ground %d (0); a chunk"
+                        + " loaded after: %b (false)",
                         tick - letGoAt, found, ground.cellsAsked(), reach, ground.loads(), loadedAfter);
                 if (found != null || loadedAfter || ground.cellsAsked() != reach || ground.loads() != 0) {
                     wrong.add(firstSearch);
