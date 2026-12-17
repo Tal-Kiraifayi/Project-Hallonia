@@ -82,7 +82,7 @@ record MannequinMaker(MinecraftServer server, String name, String skin, HeldBodi
      */
     static Mannequin madeOrRefused(Mannequin made, String world) {
         if (made == null) {
-            throw new IllegalStateException("The game made no mannequin in " + world);
+            throw new IllegalStateException("The game made no body for the companion in " + world);
         }
         return made;
     }
