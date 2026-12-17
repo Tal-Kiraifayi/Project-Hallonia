@@ -39,8 +39,8 @@ abstract class SessionCheck implements Check {
     /** The session's log lines and every owner's chat lines, in the order they came. */
     final List<String> lines = new ArrayList<>();
     final List<MannequinBody> made = new ArrayList<>();
-    /** The session's clock: it stands still. */
-    final Instant now = Instant.parse("2026-01-01T00:00:00Z");
+    /** The session's clock: it stands still unless a check moves it on. */
+    Instant now = Instant.parse("2026-01-01T00:00:00Z");
 
     SessionCheck(HeldBodies held) {
         this.held = held;
