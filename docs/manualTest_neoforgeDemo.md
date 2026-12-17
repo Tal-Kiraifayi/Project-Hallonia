@@ -2,7 +2,7 @@
 
 What a person has to check by joining the NeoForge server's play start with an unmodded Minecraft client. The headless checks drive the play start's session with owners made by the check, not with a real player, and see nothing a client draws, so this plan covers that part.
 
-- **Covers:** the companion the mod's play start gives each player who joins: the join, the name plate and the welcome, sneaking with its owner, the leave and where they stood when you join again, a second player, the server's stop, and what the companion does not do yet.
+- **Covers:** the companion the mod's play start gives each player who joins: the join, the name plate and the welcome, sneaking with its owner, the leave and where they stood when you join again, a second player, the movement a second player sees (APP-05b), the server's stop, and what the companion does not do yet.
 - **Test rig:** the mod's play start, `runServer` ([how to run](../spikes/body-neoforge/README.md#how-to-run), [the join on the mod](../spikes/body-neoforge/README.md#the-join-on-the-mod)). The companion is called "Ranger".
 - **Does not cover:** Paper ([its own plan](manualTest_companionBody.md)), the client tier, the AI side, or anything the [headless checks](../spikes/body-neoforge/README.md#the-join-on-the-mod) already prove.
 - **Naming:** manual test plans are `docs/manualTest_<testname>.md`, one per area. This one is `neoforgeDemo`.
@@ -19,9 +19,9 @@ No sitting yet: every case is Not run.
 | Fail, open | 0 |
 | Fixed, needs retest | 0 |
 | Known gap | 0 |
-| Not run | 14 |
+| Not run | 15 |
 | Retired | 0 |
-| **Total** | **14** |
+| **Total** | **15** |
 
 ## How to keep this file
 
@@ -69,6 +69,14 @@ Screenshots show the tester's player name, so they stay on the tester's machine 
 | NFD-12 | Where they stood is used nearby | Set-up as above (where they stood is where they appeared). Note where Ranger appears, then walk 8 blocks away from them, straight across (x and z; height does not count). Leave the server there and join again at once | Ranger appears where they stood when you left, facing as they did, not beside you (they stood within 16 blocks of where you joined, and you were away less than 30 minutes). The count is 1. The server log has `SPIKE\|demo\|Ranger\|joining: at the kept place` | B-06 | Not run | | Source: the README, the join on the mod and the kept place on a rejoin; the checks `session_join_where_it_stood` (under 0.75 blocks from where they stood, over 3 from the place beside the owner) and `session_join_where_it_stood_faces_as_it_did` (yaw and pitch within 0.01). Paper's matching cases: SES-01 (joining again), SES-07 (8 blocks away) |
 | NFD-13 | Not where they stood, more than 16 blocks off | Set-up as above. Walk until you are 25 blocks or more from Ranger straight across: by F3, the x and z between you and where they stand (height does not count). Leave the server there and join again at once | Ranger appears beside you, not where they stood (more than 16 blocks off). The server log has `SPIKE\|demo\|Ranger\|joining: more than a chunk away` | | Not run | | Source: the README, the kept place on a rejoin; the check `session_join_more_than_16_blocks_from_where_it_stood_appears_beside_them` (under 0.01 blocks from the place beside the owner). Paper's matching case: SES-07 (25 blocks away) |
 | NFD-14 | Where they stood expires | Set-up as above. Walk 8 blocks away from Ranger, straight across (x and z; height does not count). Leave the server. Wait 31 minutes by a clock (the mod reads no settings file: the core's default, 30 minutes, holds). Join again where you left | Ranger appears beside you, not where they stood. The server log has `SPIKE\|demo\|Ranger\|joining: away for the expiry` | | Not run | | Source: the README, the kept place on a rejoin; the check `session_join_after_the_kept_place_expired_appears_beside_them` (exactly 30 minutes by the session's clock counts as expired; under 0.01 blocks from the place beside the owner). Paper's matching case: SES-12, with the setting at 1 minute; the mod has no setting, so the wait is the default's |
+
+### Seen by a second player
+
+This case keeps the id APP-05b: it is the movement half of [the Paper plan's](manualTest_companionBody.md) APP-05.
+
+| ID | Case | Steps | Expected | Req | Result | Build | Note |
+|---|---|---|---|---|---|---|---|
+| APP-05b | Movement seen by a second player | Set-up: the mod's server in play mode, as the plan's set-up says, in daylight, on open level ground with no drop of two blocks or more and no closed door or gate on the line walked (as MOV-01). The owner is on, with the Ranger that came by joining. A second player joins with an unmodded Minecraft client of the server's version and stands still about 10 blocks to one side of the line the owner will walk, where they can see all of it. The second player says aloud what they see; the owner writes it down. 1. The owner walks about 20 blocks along the line and stops: where the owner's Ranger goes, and how their legs and arms move while they walk and once they stop. 2. The owner sprints about 20 blocks back and stops: the same. 3. The owner stands still for 10 seconds: whether Ranger stands still. The owner says whether they saw the same from where they stood | The second player sees the owner's Ranger follow the owner and come to rest near them. Legs and arms swing while Ranger moves and are still when they stop. Ranger is not seen sliding with still limbs, jumping from one place to another, or snapping back | B-06 | Not run: waits for walking on the mod | | Written down, not judged: whether the owner saw the same. Do not be surprised: the second player has a companion of their own, also called Ranger, with the same skin; the owner's Ranger is the one that follows the owner. A second client must run where it can reach the server's address; write in this note how it did. Three steps, about five minutes |
 
 ### Not there yet
 
