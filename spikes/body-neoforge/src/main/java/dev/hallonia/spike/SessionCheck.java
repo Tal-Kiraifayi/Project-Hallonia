@@ -28,6 +28,9 @@ import net.minecraft.world.phys.Vec3;
  */
 abstract class SessionCheck implements Check {
     static final String OVERWORLD = "minecraft:overworld";
+    /** The companions' name and the log lines' prefix each check gives its session, as the play start does. */
+    static final String NAME = "Ranger";
+    static final String LINE_PREFIX = "SPIKE|demo|";
     static final String LINE = "SPIKE|demo|Ranger|";
     static final String JOINING = LINE + "joining: no kept place";
     static final String SPAWNED = LINE + "body spawned";
@@ -53,7 +56,7 @@ abstract class SessionCheck implements Check {
 
     /** As {@link #session(MinecraftServer)}, on the ground the check gives it. */
     CompanionSession<MannequinBody> session(MinecraftServer server, Ground ground) {
-        return new CompanionSession<>(name -> standing -> {
+        return new CompanionSession<>(NAME, LINE_PREFIX, name -> standing -> {
             MannequinBody body = new MannequinMaker(server, name, Skins.DEFAULT_BUILT_IN, held).make(standing);
             made.add(body);
             return body;
