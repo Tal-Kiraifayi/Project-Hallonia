@@ -17,7 +17,7 @@ Throwaway code. It answers one question: can a vanilla mannequin do what a Hallo
 3. Create `build/moddev/minecraft_assets.properties` with two lines, `assets_root=<path to .minecraft/assets>` and `asset_index=34`, the asset index Minecraft 26.3 names (`assetIndex.id` in the game's version file, `versions/26.3/26.3.json`). A server never reads it, but the run task wants the file. The task that normally writes it needs Java 21.
 4. Run `./gradlew headlessChecks -x downloadAssets`.
 
-That starts the server, which runs the checks, and then judges the run. It ends with `AS EXPECTED` and exit status 0 only if the results match [expected-results.tsv](expected-results.tsv): every check passes except the known gaps listed there, the known gaps still fail, and 69 checks ran. `./gradlew runChecks -x downloadAssets` runs the same checks without the verdict.
+That starts the server, which runs the checks, and then judges the run. It ends with `AS EXPECTED` and exit status 0 only if the results match [expected-results.tsv](expected-results.tsv): every check passes except the known gaps listed there, the known gaps still fail, and 75 checks ran. `./gradlew runChecks -x downloadAssets` runs the same checks without the verdict.
 
 **The mod does nothing until it is told which mode**, as the Paper spike: it reads the system property `hallonia.spike.mode` once, as it loads. `checks` runs the checks and stops the server; `demo` is the play start; anything else, or nothing, does nothing and logs `SPIKE|not started` with the reason, so the checks, which build their arenas in the overworld and stop the server, never run unasked. Which task sets which:
 
