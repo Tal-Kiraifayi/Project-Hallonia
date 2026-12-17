@@ -15,8 +15,14 @@ import java.util.function.Function;
  * the body maker for a name, the ground, the clock and where its log lines go are given, so a check or a test can give
  * its own.
  *
- * <p>No place is kept yet: every join aims the companion as the core's join rule aims it with nothing kept, beside
- * the owner, or failing that at the nearest standing place within 16 blocks of them, and a rejoin finds them there.
+ * <p>Where a companion stood when their owner left is kept, by the owner's id, in memory, as the Paper plugin keeps it
+ * (its {@code onQuit} and {@code onJoin}): a leave reads the companion's last place, takes the companion out, then
+ * keeps that place with the time by the join rule ({@link JoinRule#keep}), or, if they stood nowhere this visit (dead,
+ * or never appeared), forgets what was kept for that owner. A join asks the join rule with what is kept and gives the
+ * arrival the rule's places to try and the kept standing. A join does not remove what is kept; the next leave replaces
+ * or forgets it. No other take-out keeps or forgets anything: a trouble, the old companion at a second join. A leave
+ * that throws, while the last place is read or while its body is taken out, keeps nothing from this visit and leaves
+ * what was kept before. The stop forgets every kept place: kept for as long as the server runs, no longer.
  *
  * <p>No {@link RuntimeException} a companion throws reaches the game. The tick runs each companion through the core's
  * {@link TickGuard}, over a copy of the owners' ids; a join and a leave each run inside one containment of their own.
@@ -34,6 +40,8 @@ public final class CompanionSession<B extends BodyLife & BodyState & BodyPose> {
     /** The one name every companion of the session carries. */
     private static final String NAME = "Ranger";
     private final Map<UUID, SessionCompanion<B>> companions = new HashMap<>();
+    /** Where each owner's companion stood when the owner last left, with the time, as the join rule keeps it. */
+    private final Map<UUID, JoinRule.Kept> kept = new HashMap<>();
     private final TickGuard<UUID> guard = new TickGuard<>(this::troubleInItsTick);
     private final Function<String, ? extends BodyMaker<B>> makerFor;
     private final Ground ground;
@@ -55,9 +63,10 @@ public final class CompanionSession<B extends BodyLife & BodyState & BodyPose> {
     }
 
     /**
-     * An owner has joined: the join rule's answer is logged, the companion is put in the session and made to arrive,
-     * then the owner is told the welcome line. In that order, as on Paper, so that a throw during the arrival leaves
-     * the companion where the containment takes it out.
+     * An owner has joined: the join rule is asked with what is kept for them, its answer is logged, the companion is
+     * put in the session and made to arrive at the rule's places, the kept standing among them, then the owner is told
+     * the welcome line. In that order, as on Paper, so that a throw during the arrival leaves the companion where the
+     * containment takes it out.
      */
     public void joined(UUID id, Owner owner) {
         contain(id, "joining", () -> join(id, owner));
@@ -65,21 +74,37 @@ public final class CompanionSession<B extends BodyLife & BodyState & BodyPose> {
 
     private void join(UUID id, Owner owner) {
         takeOut(id);
-        JoinRule.Aim aim = joinRule.aimOnJoining(Optional.empty(), owner.position());
+        Optional<JoinRule.Kept> keptForThem = Optional.ofNullable(kept.get(id));
+        JoinRule.Aim aim = joinRule.aimOnJoining(keptForThem, owner.position());
         say(JoinLines.joining(aim));
         SessionCompanion<B> companion = new SessionCompanion<>(NAME, owner, ground, makerFor.apply(NAME), this::say);
         companions.put(id, companion);
-        companion.arrive(aim.tries());
+        companion.arrive(aim.tries(), keptForThem.map(JoinRule.Kept::stood));
         owner.tell(JoinLines.welcome(NAME));
     }
 
     /**
-     * An owner has left: their companion leaves the session and its body the world, by the same take-out a trouble
-     * uses, so a body that throws as it is taken out is logged as that and nothing more is tried. Nothing for an owner
-     * with none.
+     * An owner has left: their companion's last place is read, the companion leaves the session and its body the world,
+     * by the same take-out a trouble uses, then the place is kept for the owner, or what was kept is forgotten if they
+     * stood nowhere this visit. In that order, as on Paper: the body leaves the world before the place is worked out. A
+     * body that throws as it is taken out is logged as that, nothing more is tried, and nothing from this visit is
+     * kept; a throw before it, while the last place is read, is the leaving's trouble and keeps nothing either. Nothing
+     * for an owner with no companion: what was kept for them stays.
      */
     public void left(UUID id) {
-        contain(id, "leaving", () -> takeOut(id));
+        contain(id, "leaving", () -> leave(id));
+    }
+
+    private void leave(UUID id) {
+        SessionCompanion<B> companion = companions.get(id);
+        if (companion == null) {
+            takeOut(id);
+            return;
+        }
+        Optional<Standing> stood = companion.lastPlace();
+        if (takeOut(id)) {
+            joinRule.keep(stood).ifPresentOrElse(place -> kept.put(id, place), () -> kept.remove(id));
+        }
     }
 
     /** One server tick for each companion, over a copy of the owners' ids: one taken out meanwhile is not ticked. */
@@ -94,9 +119,11 @@ public final class CompanionSession<B extends BodyLife & BodyState & BodyPose> {
 
     /**
      * The server stops: every companion is taken out, each on its own, so that one that throws does not end the sweep.
-     * Nothing is written anywhere. A leave that comes after it finds no companion and does nothing.
+     * Every kept place is forgotten, and nothing is written anywhere. A leave that comes after it finds no companion
+     * and does nothing.
      */
     public void stopping() {
+        kept.clear();
         for (UUID id : List.copyOf(companions.keySet())) {
             takeOut(id);
         }
@@ -133,17 +160,21 @@ public final class CompanionSession<B extends BodyLife & BodyState & BodyPose> {
     /**
      * The owner's companion, if any, leaves the session and the guard forgets it, always; then its body is taken out of
      * the world, and a throw there is logged and nothing more is tried.
+     *
+     * @return false only if the body threw as it was taken out, so a leave keeps nothing from this visit
      */
-    private void takeOut(UUID id) {
+    private boolean takeOut(UUID id) {
         SessionCompanion<B> companion = companions.remove(id);
         guard.forget(id);
         if (companion == null) {
-            return;
+            return true;
         }
         try {
             companion.remove();
+            return true;
         } catch (RuntimeException trouble) {
             say("taking the body out threw; nothing more is tried: " + trouble);
+            return false;
         }
     }
 

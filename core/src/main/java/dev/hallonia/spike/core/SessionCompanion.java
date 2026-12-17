@@ -22,9 +22,20 @@ final class SessionCompanion<B extends BodyLife & BodyState & BodyPose> {
         this.posture = new Posture(owner, () -> false, say);
     }
 
-    /** The first body, at the first of the join rule's places with ground to stand on; none yet while there is none. */
-    void arrive(List<JoinRule.Place> tries) {
-        presence.arrive(arrival -> arrival.aimOnJoining(tries, Optional.empty()));
+    /**
+     * The first body, at the first of the join rule's places with ground to stand on, the kept place tried at the
+     * nearest standing place to {@code keptPlace}; none yet while there is none.
+     */
+    void arrive(List<JoinRule.Place> tries, Optional<Standing> keptPlace) {
+        presence.arrive(arrival -> arrival.aimOnJoining(tries, keptPlace));
+    }
+
+    /**
+     * Where its body stands now, or stood when its area went, even before its own tick has seen it go; empty while it
+     * is dead or has not appeared ({@link BodyPresence#lastPlace}).
+     */
+    Optional<Standing> lastPlace() {
+        return presence.lastPlace();
     }
 
     /**
