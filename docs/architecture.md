@@ -1408,7 +1408,7 @@ classDiagram
     Checks ..> Check
 ```
 
-Notice that the structure copies the Paper harness (`SpikeMod` plays the part of `SpikePlugin`), and the NeoForge spike holds its checks and the play start's handlers, which drive the core's session (`CompanionSession`): a player who joins gets one companion, who stands beside them and sneaks with them, with no other companion behaviour yet.
+Notice that the structure copies the Paper harness (`SpikeMod` plays the part of `SpikePlugin`), and the NeoForge spike holds its checks and the play start's handlers, which drive the core's session (`CompanionSession`): a player who joins gets one companion, who stands beside them, or where they stood when their owner left if the owner joins again within 16 blocks of it and within 30 minutes (decision 38, as on Paper), and sneaks with them, with no other companion behaviour yet.
 
 Code: [SpikeMod](../spikes/body-neoforge/src/main/java/dev/hallonia/spike/SpikeMod.java), [SpikeRun](../spikes/body-neoforge/src/main/java/dev/hallonia/spike/SpikeRun.java), [Checks](../spikes/body-neoforge/src/main/java/dev/hallonia/spike/Checks.java), [Check](../spikes/body-neoforge/src/main/java/dev/hallonia/spike/Check.java), [Arena](../spikes/body-neoforge/src/main/java/dev/hallonia/spike/Arena.java).
 
@@ -1550,7 +1550,7 @@ Where the tags are on main (each cell is the number of lines in the file that ca
 | `HungerUpkeep`, `Meal`, `PackCrafter`, `PackFuel` | 14, 7, 2, 2 | see the tags in each file |
 | `CompanionPack`, `PlayerOwner`, `RecipeBook`, `RequestMenu`, `RequestScreens`, `Skins`, `SmeltErrand`, `Toolbelt` | 8, 3, 2, 2, 4, 1, 3, 5 | `respawn-point` (in `PlayerOwner`; NeoForge: Not built), `owner` and `skin` (NeoForge: built, in the mod's `PlayerOwner` and `Skins`), see the tags in each file |
 | `SpikePlugin`, `SpikeRun`, `StandInPlayer`, `ArrivalChecks`, `BodyMadeAsItsChunkBecomesFullCheck` (paper headless) | 1, 4, 2, 1, 1 | `per-tick`, `headless-freeze`, `check-weather`, `stand-in-player`, `chunk-unload-by-scene`, `chunk-full-by-scene` |
-| `DemoMode`, `Respawn` | 6, 2 | `second-join`, `session-trouble`, `join-operator-rights`, `join-settings`, `session-events`, `running-server`, `death-return`, `home-world-loaded` (NeoForge: the session's join, leave, tick and stop built, in the core's `CompanionSession` and `SessionCompanion`, driven by the mod's `DemoEvents` and `RunningServer`, the notes in `DemoEvents`; operator rights, the settings file and the return after a death Not built) |
+| `DemoMode`, `Respawn` | 6, 2 | `second-join`, `session-trouble`, `join-operator-rights`, `join-settings`, `session-events`, `running-server`, `death-return`, `home-world-loaded` (NeoForge: the session's join, leave, tick and stop built, the place kept on a leave among them, in the core's `CompanionSession` and `SessionCompanion`, driven by the mod's `DemoEvents` and `RunningServer`, the notes in `DemoEvents`; operator rights, the settings file and the return after a death Not built) |
 | `DemoEvents`, `RunningServer` (NeoForge) | 6, 1 | `second-join`, `session-trouble` (both tested headless), `join-operator-rights`, `join-settings`, `death-return` (Not built), `session-events`, `running-server` (built, not tested headless) |
 | `SpikeMod`, `Checks` (NeoForge) | 14, 10 | `attack-attribute`, `per-tick`, and the `ai-loop-*`, `main-thread-*`, `companion-ask` and `home-world-loaded` notes, Not built |
 
