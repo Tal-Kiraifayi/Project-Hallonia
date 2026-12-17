@@ -84,24 +84,26 @@ public final class SpikeMod {
     }
 
     /**
-     * The entry rule and the session's four handlers, and nothing else: the mannequin attributes that only the checks
-     * register are read by nothing on the session's way (the README says which).
+     * The entry rule, the summon's refusal and the session's four handlers, and nothing else: the mannequin attributes
+     * that only the checks register are read by nothing on the session's way (the README says which).
      */
     private static void startDemo() {
         registerBodyEntry();
+        registerSummonRefusal();
         DemoEvents events = new DemoEvents(new CompanionSession<>(name -> RunningServer.makerFor(name, HELD_BODIES),
                 RunningServer.ground(), InstantSource.system(), LOGGER::info));
         NeoForge.EVENT_BUS.addListener(events::onLogin);
         NeoForge.EVENT_BUS.addListener(events::onLogout);
         NeoForge.EVENT_BUS.addListener(events::onServerTick);
         NeoForge.EVENT_BUS.addListener(events::onServerStopping);
-        LOGGER.info("SPIKE|demo|started: registered entity join level (the companion body's entry rule), player logged"
-                + " in, player logged out, server tick post and server stopping; a player who joins gets one companion,"
-                + " Ranger");
+        LOGGER.info("SPIKE|demo|started: registered entity join level (the companion body's entry rule), command (a"
+                + " summon with the companion's tag refused before it runs), player logged in, player logged out,"
+                + " server tick post and server stopping; a player who joins gets one companion, Ranger");
     }
 
     private static void startChecks(IEventBus modBus) {
         registerBodyEntry();
+        registerSummonRefusal();
         modBus.addListener(SpikeMod::giveMannequinAttributes);
         NeoForge.EVENT_BUS.addListener(SpikeMod::onServerTick);
         NeoForge.EVENT_BUS.addListener(SpikeMod::onEntityJoinLevel);
@@ -111,6 +113,11 @@ public final class SpikeMod {
     private static void registerBodyEntry() {
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGH, EntityJoinLevelEvent.class,
                 new BodyEntry(HELD_BODIES)::onEntityJoinLevel);
+    }
+
+    /** A summon of a mannequin with the companion's tag, refused before it runs ({@link SummonRefusal}). */
+    private static void registerSummonRefusal() {
+        NeoForge.EVENT_BUS.addListener(SummonRefusal::onCommand);
     }
 
     /**
