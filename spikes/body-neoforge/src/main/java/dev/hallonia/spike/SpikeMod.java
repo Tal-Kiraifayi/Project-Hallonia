@@ -67,6 +67,9 @@ public final class SpikeMod {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final String MODE_PROPERTY = "hallonia.spike.mode";
     private static final String DEMO = "demo";
+    /** The play start's companions' name and its session's log line prefix. */
+    private static final String COMPANION_NAME = "Ranger";
+    private static final String DEMO_LINE_PREFIX = "SPIKE|demo|";
     private static final String CHECKS = "checks";
     /** The ids of the companion bodies held on this server: the mod runs on a dedicated server, one per process. */
     private static final HeldBodies HELD_BODIES = new HeldBodies();
@@ -89,8 +92,9 @@ public final class SpikeMod {
      */
     private static void startDemo() {
         registerBodyEntry();
-        DemoEvents events = new DemoEvents(new CompanionSession<>(name -> RunningServer.makerFor(name, HELD_BODIES),
-                RunningServer.ground(), InstantSource.system(), LOGGER::info));
+        DemoEvents events = new DemoEvents(new CompanionSession<>(COMPANION_NAME, DEMO_LINE_PREFIX,
+                name -> RunningServer.makerFor(name, HELD_BODIES), RunningServer.ground(), InstantSource.system(),
+                LOGGER::info));
         NeoForge.EVENT_BUS.addListener(events::onLogin);
         NeoForge.EVENT_BUS.addListener(events::onLogout);
         NeoForge.EVENT_BUS.addListener(events::onServerTick);
