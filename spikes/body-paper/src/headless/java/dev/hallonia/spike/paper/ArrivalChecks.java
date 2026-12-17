@@ -967,20 +967,26 @@ final class ArrivalChecks {
          * of them. Conjured by command; the blocks it set are returned, to be cleared afterwards.
          */
         static List<Block> lavaPit(Arena arena) {
+            return lavaPit(arena, new PutBack());
+        }
+
+        /** As {@link #lavaPit(Arena)}, with what was in each block written down in {@code putBack} before it is set. */
+        static List<Block> lavaPit(Arena arena, PutBack putBack) {
             List<Block> built = new ArrayList<>();
             for (int dx = PIT_FROM_DX - 1; dx <= PIT_TO_DX + 1; dx++) {
                 for (int dz = PIT_DZ - 1; dz <= PIT_DZ + 1; dz++) {
                     boolean inside = dz == PIT_DZ && dx >= PIT_FROM_DX && dx <= PIT_TO_DX;
-                    built.add(build(arena, dx, -1, dz, Material.STONE));
-                    built.add(build(arena, dx, 0, dz, inside ? Material.LAVA : Material.STONE));
+                    built.add(build(arena, dx, -1, dz, Material.STONE, putBack));
+                    built.add(build(arena, dx, 0, dz, inside ? Material.LAVA : Material.STONE, putBack));
                 }
             }
             return built;
         }
 
-        private static Block build(Arena arena, int dx, int dy, int dz, Material material) {
+        private static Block build(Arena arena, int dx, int dy, int dz, Material material, PutBack putBack) {
+            Block block = putBack.record(arena.at(dx, dz, 0.0F).getBlock().getRelative(0, dy - 1, 0));
             arena.block(dx, dy, dz, material);
-            return arena.at(dx, dz, 0.0F).getBlock().getRelative(0, dy - 1, 0);
+            return block;
         }
 
         /** Where an owner stands over the pit, facing along it. */
