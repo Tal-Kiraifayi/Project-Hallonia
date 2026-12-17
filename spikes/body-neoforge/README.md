@@ -98,7 +98,7 @@ Printed after each conversion, each entry with its label, and for each file it n
 
 The spawn and the game time stay in `level.dat`, which the tool copies as it is. **Tests:** [test_paper_world_to_vanilla.py](test_paper_world_to_vanilla.py), over small made-up folder trees. The checks workflow runs the test file on Linux; its Windows-only cases run only on a Windows machine.
 
-**Platform note.** The tool's `@platform.paper` and `@platform.neoforge` pair, topic `world-data-layout`, is beside the moved list. The collector, [platform_notes.py](../platform_notes.py), scans only the Java sources, so the pair is not in its count; a test reads the pair with the collector's own parser.
+**Platform note.** The tool's `@platform.paper` and `@platform.neoforge` pair, topic `world-data-layout`, is beside the moved list. The collector, [platform_notes.py](../platform_notes.py), reads it: CI names this script on the collector's command line, so a one-sided or malformed tag here fails the check.
 
 ### The conversion's proof
 
