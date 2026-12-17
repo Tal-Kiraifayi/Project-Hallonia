@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.BodyPose;
 import dev.hallonia.spike.core.Pose;
 import dev.hallonia.spike.core.Posture;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
@@ -49,8 +50,8 @@ final class Appearance {
     }
 
     /** Once a tick, after the companion has decided what to do: the pose follows from it ({@link Posture#update}). */
-    void updatePose(Mannequin body, boolean fighting, boolean walking) {
-        posture.update(new MannequinBody(body), fighting, walking);
+    void updatePose(BodyPose body, boolean fighting, boolean walking) {
+        posture.update(body, fighting, walking);
     }
 
     /**

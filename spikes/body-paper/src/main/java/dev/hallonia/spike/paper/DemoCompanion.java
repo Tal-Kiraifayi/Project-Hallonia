@@ -4,6 +4,7 @@ import dev.hallonia.spike.core.Arrival;
 import dev.hallonia.spike.core.BodyPresence;
 import dev.hallonia.spike.core.CompanionEvents;
 import dev.hallonia.spike.core.Ground;
+import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.JoinRule;
 import dev.hallonia.spike.core.Posture;
@@ -72,17 +73,20 @@ final class DemoCompanion implements CompanionVoice {
     /** Follow or hold, and the walking that carries it out. */
     private final Stance stance;
 
-    /** A companion made beside its owner, as {@code /companion fresh} makes one, with the name they are given. */
-    DemoCompanion(String name, Owner owner, Consumer<String> events) {
-        this(name, owner, events, Arrival::aimBesideOwner, CompanionEvents.TABLE);
+    /**
+     * A companion made beside its owner, as {@code /companion fresh} makes one, with the name they are given. Their
+     * bodies' ids go in {@code held}, the plugin's one set, which its entry rule asks ({@link BodyEntry}).
+     */
+    DemoCompanion(HeldBodies held, String name, Owner owner, Consumer<String> events) {
+        this(held, name, owner, events, Arrival::aimBesideOwner, CompanionEvents.TABLE);
     }
 
     /**
      * For the checks only: a companion made beside their owner whose events table is the one given, so that a check can
      * show the workload acts on whatever its table answers. In play every companion has the core's own table.
      */
-    DemoCompanion(String name, Owner owner, Consumer<String> events, CompanionEvents.Table table) {
-        this(name, owner, events, Arrival::aimBesideOwner, table);
+    DemoCompanion(HeldBodies held, String name, Owner owner, Consumer<String> events, CompanionEvents.Table table) {
+        this(held, name, owner, events, Arrival::aimBesideOwner, table);
     }
 
     /**
@@ -91,14 +95,14 @@ final class DemoCompanion implements CompanionVoice {
      * {@link JoinRule}); {@code keptPlace} is where their body stood when their owner left, if
      * that is kept. They are a new companion, with their starting kit; only the place is remembered.
      */
-    static DemoCompanion joining(String name, Owner owner, Consumer<String> events, List<JoinRule.Place> tries,
-                                 Optional<Standing> keptPlace) {
-        return new DemoCompanion(name, owner, events, arrival -> arrival.aimOnJoining(tries, keptPlace),
+    static DemoCompanion joining(HeldBodies held, String name, Owner owner, Consumer<String> events,
+                                 List<JoinRule.Place> tries, Optional<Standing> keptPlace) {
+        return new DemoCompanion(held, name, owner, events, arrival -> arrival.aimOnJoining(tries, keptPlace),
                 CompanionEvents.TABLE);
     }
 
-    private DemoCompanion(String name, Owner owner, Consumer<String> events, Consumer<Arrival> firstPlace,
-                          CompanionEvents.Table table) {
+    private DemoCompanion(HeldBodies held, String name, Owner owner, Consumer<String> events,
+                          Consumer<Arrival> firstPlace, CompanionEvents.Table table) {
         this.name = name;
         this.pack = new CompanionPack(name);
         this.meal = new Meal(pack, hunger, this::say);
@@ -108,7 +112,7 @@ final class DemoCompanion implements CompanionVoice {
         this.fight = new Fight(this.owner, hunger, this::say);
         this.healthWatch = new HealthWatch(this::say, hungerUpkeep);
         this.appearance = new Appearance(this.owner, sleep, pack, this::say);
-        this.presence = new BodyPresence<>(name, this.owner, GROUND, new MannequinMaker(name, appearance), this::say,
+        this.presence = new BodyPresence<>(name, this.owner, GROUND, new MannequinMaker(held, name, appearance), this::say,
                 new BodyChangesHere(), made -> new Respawn(name, this.owner, hunger, this::say,
                         () -> made.letGo(HomeArrival.tries(name, this.owner, GROUND)), made::spawnBody));
         this.noWay = new NoWayNotice(name, this.owner, this::say);
@@ -351,7 +355,7 @@ final class DemoCompanion implements CompanionVoice {
             ShieldArm.lower(body);
             restOrFollow(body, steering);
         }
-        appearance.updatePose(body, attacker != null, steering.isWalking());
+        appearance.updatePose(presence.body().orElseThrow(), attacker != null, steering.isWalking());
     }
 
     /**

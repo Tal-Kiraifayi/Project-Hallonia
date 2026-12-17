@@ -59,6 +59,8 @@ final class Checks {
         checks.addAll(WayTerrainRuleChecks.all());
         // The core's presence with Paper's adapters, in a far chunk of its own, last for the same reason.
         checks.addAll(BodyMadeAsItsChunkBecomesFullCheck.all());
+        // After every other check, so that no other check's arena moves.
+        checks.addAll(BodyEntryChecks.all());
         return checks;
     }
 

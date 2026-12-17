@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.BodyLife;
 import dev.hallonia.spike.core.BodyPose;
 import dev.hallonia.spike.core.BodyState;
+import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.Pose;
 import dev.hallonia.spike.core.Standing;
 import org.bukkit.attribute.Attribute;
@@ -15,9 +16,12 @@ import org.bukkit.entity.Mannequin;
  */
 final class MannequinBody implements BodyLife, BodyState, BodyPose {
     private final Mannequin mannequin;
+    /** The plugin's one set of held body ids, which this body's id leaves when it is taken out. */
+    private final HeldBodies held;
 
-    MannequinBody(Mannequin mannequin) {
+    MannequinBody(Mannequin mannequin, HeldBodies held) {
         this.mannequin = mannequin;
+        this.held = held;
     }
 
     Mannequin mannequin() {
@@ -69,7 +73,9 @@ final class MannequinBody implements BodyLife, BodyState, BodyPose {
 
     /**
      * Takes the body out of the world, wherever it is: in a full chunk, or in one below full where it is not valid. A
-     * body the game has already taken out stays as it was, as a removal keeps its first reason.
+     * body the game has already taken out stays as it was, as a removal keeps its first reason. Its id is no longer
+     * held. Every way the plugin takes a body out comes here: the presence's replacement of a body, its loss with its
+     * chunk, and the companion's removal, as at a quit and at the plugin's stop (the core's BodyPresence).
      *
      * @platform.paper body-removal: Entity#remove discards the body (Entity#discard, reason DISCARDED), in a chunk
      *     below full too; Entity#setRemoved keeps the first removal reason. Tested headless.
@@ -77,6 +83,7 @@ final class MannequinBody implements BodyLife, BodyState, BodyPose {
     @Override
     public void takeOutOfTheWorld() {
         mannequin.remove();
+        held.drop(mannequin.getUniqueId());
     }
 
     /**

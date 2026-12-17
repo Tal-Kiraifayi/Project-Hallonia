@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.HeldBodies;
 import java.util.ArrayList;
 import java.util.List;
 import org.bukkit.Location;
@@ -42,11 +43,14 @@ final class Arena {
     private static final int OPEN_SKY_DY = 48;
 
     final World world;
+    /** The plugin's one set of held body ids, which the entry rule asks ({@link BodyEntry}). */
+    final HeldBodies held;
     private final int centerX;
     private final List<Entity> spawned = new ArrayList<>();
 
-    Arena(World world, int index) {
+    Arena(World world, int index, HeldBodies held) {
         this.world = world;
+        this.held = held;
         this.centerX = index * SPACING + 8;
     }
 
@@ -141,9 +145,12 @@ final class Arena {
         return CENTER_Z + 0.5 + dz;
     }
 
+    /** A bare mannequin with the companion's tag, held as the plugin's maker holds its bodies, so it enters. */
     Mannequin mannequin(double dx, double dz) {
-        Mannequin mannequin = world.spawn(at(dx, dz, FACING_PLUS_X), Mannequin.class, false,
-                Companions::mark);
+        Mannequin mannequin = world.spawn(at(dx, dz, FACING_PLUS_X), Mannequin.class, false, fresh -> {
+            held.add(fresh.getUniqueId());
+            Companions.mark(fresh);
+        });
         spawned.add(mannequin);
         return mannequin;
     }
@@ -159,8 +166,10 @@ final class Arena {
         return mob;
     }
 
+    /** Removes what the arena tracked, and drops their ids from the held set. */
     void cleanup() {
         spawned.forEach(Entity::remove);
+        spawned.forEach(entity -> held.drop(entity.getUniqueId()));
         spawned.clear();
     }
 
