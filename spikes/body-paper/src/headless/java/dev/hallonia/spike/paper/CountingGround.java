@@ -1,8 +1,6 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Ground;
-import dev.hallonia.spike.core.JoinRule;
-import dev.hallonia.spike.core.NearbyCells;
 import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.Terrain;
 import java.lang.reflect.InvocationTargetException;
@@ -34,27 +32,6 @@ final class CountingGround implements Ground {
     /** The cells its terrains were asked to stand a body in. */
     int cellsAsked() {
         return cellsAsked;
-    }
-
-    /**
-     * How many cells the 16 blocks' search holds round an owner standing at {@code x} and {@code z}, by the rule
-     * written out here, not by running the search: every column whose middle is within {@link JoinRule#WITHIN_BLOCKS}
-     * blocks, straight across, of where they stand, and in each the cells {@link NearbyCells#UP_OR_DOWN} up and down of
-     * their feet's block and that block. For an owner in the middle of their block: 797 columns, 3985 cells.
-     */
-    static int cellsWithinReach(double x, double z) {
-        int reach = JoinRule.WITHIN_BLOCKS;
-        int blockX = (int) Math.floor(x);
-        int blockZ = (int) Math.floor(z);
-        int columns = 0;
-        for (int dx = -reach; dx <= reach; dx++) {
-            for (int dz = -reach; dz <= reach; dz++) {
-                if (Math.hypot(blockX + dx + 0.5 - x, blockZ + dz + 0.5 - z) <= reach) {
-                    columns++;
-                }
-            }
-        }
-        return columns * (2 * NearbyCells.UP_OR_DOWN + 1);
     }
 
     @Override

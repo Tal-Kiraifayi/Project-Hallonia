@@ -19,14 +19,17 @@ final class PutBack {
     }
 
     /**
-     * Puts back every block written down, the last set first, without block updates, so nothing round it reacts. A
-     * second call puts nothing back.
+     * Puts back every block written down, the last set first, without block updates, so nothing round it reacts. The
+     * list is cleared whatever putting a block back throws, so a second call puts nothing back.
      */
     void putBack() {
-        for (int i = before.size() - 1; i >= 0; i--) {
-            before.get(i).block().setBlockData(before.get(i).data(), false);
+        try {
+            for (int i = before.size() - 1; i >= 0; i--) {
+                before.get(i).block().setBlockData(before.get(i).data(), false);
+            }
+        } finally {
+            before.clear();
         }
-        before.clear();
     }
 
     private record Before(Block block, BlockData data) {

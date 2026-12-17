@@ -759,7 +759,9 @@ final class DemoChecks {
      * block conjured 10 blocks across from them, under the level of their feet, they appear on it within a second. The
      * companion's present body, read in the tick they appear, is in the world (Paper's valid body, as
      * {@link MannequinBody#isInTheWorld} reads it) and on the stone. The pit, the stone round it and the stone conjured
-     * are put back to what was there, on every way out: the finish, a timeout, a throw in its start or its tick.
+     * are put back to what was there on the finish, a timeout and a throw in its start or its tick. Seen: a second run
+     * in a kept world passes after a finish and after a timeout. By reading, not seen: a block other than air put back
+     * (the scene stands in open air), a throw.
      */
     private static final class JoinsWithNoGroundWithinAChunk extends DemoWithStandInPlayer {
         private static final int GROUND_DX = 10;
@@ -852,12 +854,15 @@ final class DemoChecks {
             return outcome;
         }
 
-        /** Takes the demo's bodies out and puts back every block it set. */
+        /** Takes the demo's bodies out and puts back every block it set, whatever taking the bodies out throws. */
         private void leaveNothing() {
-            if (demo != null) {
-                demo.removeAll();
+            try {
+                if (demo != null) {
+                    demo.removeAll();
+                }
+            } finally {
+                putBack.putBack();
             }
-            putBack.putBack();
         }
 
         @Override
@@ -1437,15 +1442,20 @@ final class DemoChecks {
      * let go and has unloaded. The floor is the only ground within 16 blocks. The search is given Paper's own ground,
      * each call passed through, with the cells the search asked the terrain about and the loads asked of the ground
      * counted ({@link CountingGround}). Judged, at that first search: no place found; the cells the search asked the
-     * terrain about, as many as its reach holds by the rule (every column whose middle is within 16 blocks straight
-     * across of where the owner stands, 5 cells each), so an empty answer is one the search looked for: 3985 = 797
-     * columns x 5, which holds for an owner standing at a block's middle, as this one does (the core's search says
-     * 4,060 at most for other standings); the loads asked of the ground, none; and no chunk of the nine round the
-     * owner loaded after. The floor held again and its chunk loaded, the place is the floor's nearest column. Every
-     * block it set is put back as it was, on every way out: the finish, a timeout, a throw.
+     * terrain about against the number written here, {@code CELLS_IN_REACH}, so an empty answer is one the search
+     * looked for; the loads asked of the ground, none; and no chunk of the nine round the owner loaded after. The floor
+     * held again and its chunk loaded, the place is the floor's nearest column. Every block it set is put back as it
+     * was, on the finish, a timeout and a throw. Seen: a second run in a kept world passes after a finish. By reading,
+     * not seen: a block other than air put back (the scene stands in open air), a timeout, a throw.
      */
     private static final class SearchReadsNoUnloadedChunkAndLoadsNone implements Check {
         private static final int OWNER_OFF = 12;
+        /**
+         * The cells the search holds round this owner, who stands at a block's middle: the 797 columns whose middle is
+         * within 16 blocks of them straight across, 5 cells each (their feet's block, 2 up and 2 down), from the rule,
+         * not from running the search. The core's search names 4,060 at most for other standings.
+         */
+        private static final int CELLS_IN_REACH = 3985;
         private final List<String> wrong = new ArrayList<>();
         private HeldArea area;
         private Location owner;
@@ -1503,12 +1513,11 @@ final class DemoChecks {
                 Location found = StandingPlace.withinAChunkOf(ground, Locations.standing(owner))
                     .map(Locations::location).orElse(null);
                 boolean loadedAfter = anyLoaded();
-                int reach = CountingGround.cellsWithinReach(owner.getX(), owner.getZ());
                 firstSearch = Checks.fmt("unloaded %d ticks after it was let go; found %s (none); cells the search"
                         + " asked the terrain about %d (%d, the reach's); loads asked of the ground %d (0); a chunk"
                         + " loaded after: %b (false)",
-                        tick - letGoAt, found, ground.cellsAsked(), reach, ground.loads(), loadedAfter);
-                if (found != null || loadedAfter || ground.cellsAsked() != reach || ground.loads() != 0) {
+                        tick - letGoAt, found, ground.cellsAsked(), CELLS_IN_REACH, ground.loads(), loadedAfter);
+                if (found != null || loadedAfter || ground.cellsAsked() != CELLS_IN_REACH || ground.loads() != 0) {
                     wrong.add(firstSearch);
                 }
                 searchedAt = tick;
