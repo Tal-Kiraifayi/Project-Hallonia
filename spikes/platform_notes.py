@@ -1,10 +1,14 @@
-"""Collects the @platform.* tags from the Java sources into one markdown table, grouped by topic.
+"""Collects the @platform.* tags from the Java and Python sources into one markdown table, grouped by topic.
 
-Usage: python spikes/platform_notes.py spikes/body-paper/src spikes/body-neoforge/src > platform-notes.md
+Usage: python spikes/platform_notes.py <folder or file>... > platform-notes.md
+  for example: spikes/body-paper/src core/src spikes/body-neoforge/src spikes/body-neoforge/paper_world_to_vanilla.py
+A folder is searched for .java and .py files; a file given by name is read as it is, and must be one of those two kinds.
+In Java a tag is a // or * comment line; in Python a # comment line. Either way the same rules hold.
 The tag format is described in spikes/body-paper/README.md under "Platform notes in the code".
 A summary, and any topic that has a note for only one platform, is printed to stderr.
 A line with '@platform.' that is not a well-formed tag is reported with file and line. The exit status is 1 if
-any tag is malformed or any topic has one platform missing, so a check can run this script and fail on either.
+any tag is malformed or any topic has one platform missing, so a check can run this script and fail on either; 2 if a
+file given by name is neither Java nor Python.
 """
 import collections
 import pathlib
@@ -13,14 +17,17 @@ import sys
 
 TAG = re.compile(r'@platform\.(paper|neoforge|both)\s+([a-z0-9-]+):\s*(.*)')
 PLATFORM_MENTION = '@platform.'
-COMMENT_LEAD = re.compile(r'^\s*(\*|//)\s?')
+# Per kind of file: what leads a comment line, and what a continuation line starts with.
+COMMENTS = {'.java': (re.compile(r'^\s*(\*|//)\s?'), ('*', '//')), '.py': (re.compile(r'^\s*#\s?'), ('#',))}
 
 
 def parse(lines, name, notes, malformed):
-    """Adds the notes of one file to notes; adds 'name:line: text' to malformed for each broken tag."""
+    """Adds the notes of one file to notes; adds 'name:line: text' to malformed for each broken tag. The file's kind
+    is its name's ending."""
+    lead, starts = COMMENTS[pathlib.PurePath(name).suffix]
     current = None
     for number, line in enumerate(lines, 1):
-        text = COMMENT_LEAD.sub('', line).rstrip()
+        text = lead.sub('', line).rstrip()
         tag = TAG.search(text)
         if tag:
             side, topic, first = tag.groups()
@@ -29,7 +36,7 @@ def parse(lines, name, notes, malformed):
         elif PLATFORM_MENTION in text:
             malformed.append(f'{name}:{number}: {text.strip()}')
             current = None
-        elif current and is_continuation(line, text):
+        elif current and is_continuation(line, text, starts):
             current[0] += ' ' + text.strip()
         else:
             current = None
@@ -39,8 +46,9 @@ def collect(roots):
     """Returns ({topic: {side: [[text, file name], ...]}}, [malformed tag lines])."""
     notes = collections.defaultdict(lambda: collections.defaultdict(list))
     malformed = []
-    for root in roots:
-        for path in sorted(pathlib.Path(root).rglob('*.java')):
+    for root in map(pathlib.Path, roots):
+        paths = [root] if root.is_file() else sorted(path for kind in COMMENTS for path in root.rglob('*' + kind))
+        for path in paths:
             parse(path.read_text(encoding='utf-8').splitlines(), path.name, notes, malformed)
     return notes, malformed
 
@@ -51,9 +59,9 @@ def one_sided_topics(notes):
             if not notes[topic]['both'] and not (notes[topic]['paper'] and notes[topic]['neoforge'])]
 
 
-def is_continuation(line, text):
+def is_continuation(line, text, starts):
     """A comment line indented four spaces past the tag continues the note above it."""
-    return line.strip().startswith(('*', '//')) and text.startswith('    ') and not text.strip().startswith('@')
+    return line.strip().startswith(starts) and text.startswith('    ') and not text.strip().startswith('@')
 
 
 def cell(items):
@@ -61,6 +69,10 @@ def cell(items):
 
 
 def main(roots):
+    for root in map(pathlib.Path, roots):
+        if root.is_file() and root.suffix not in COMMENTS:
+            print(f'not a Java or Python file: {root.name}', file=sys.stderr)
+            return 2
     notes, malformed = collect(roots)
     print('| Topic | Both platforms | Paper | NeoForge |')
     print('|---|---|---|---|')
