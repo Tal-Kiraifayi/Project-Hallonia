@@ -1,10 +1,11 @@
-"""Tests for platform_notes: how tags are paired, which topics are one-sided, which tags are malformed.
-No Java sources are needed.
+"""Tests for platform_notes: how tags are paired, which topics are one-sided, which tags are malformed, in Java and in
+Python comments. No sources of the project are needed.
 
     python test_platform_notes.py
 """
 
 import collections
+import os
 import subprocess
 import sys
 import tempfile
@@ -115,12 +116,89 @@ class MalformedTagTest(unittest.TestCase):
         self.assertEqual(parsed("// @platform.paper topic: text")[1], [])
 
 
+class PythonCommentTest(unittest.TestCase):
+    """A Python file's tags are # comment lines, read by the same rules as Java's."""
+
+    def test_a_tag_and_its_continuation_are_collected_and_paired(self):
+        notes, malformed = parsed("# @platform.paper layout: first part", "#     second part",
+                                  "# @platform.neoforge layout: the other", name="tool.py")
+        self.assertEqual(notes["layout"]["paper"], [["first part second part", "tool.py"]])
+        self.assertEqual(notes["layout"]["neoforge"], [["the other", "tool.py"]])
+        self.assertEqual(malformed, [])
+
+    def test_a_malformed_tag_is_reported_with_file_and_line_without_the_comment_mark(self):
+        notes, malformed = parsed("# first line", "# @platform.papre layout: text", name="tool.py")
+        self.assertEqual(len(notes), 0)
+        self.assertEqual(malformed, ["tool.py:2: @platform.papre layout: text"])
+
+    def test_a_comment_that_is_not_a_tag_is_ignored(self):
+        notes, malformed = parsed("# Each platform keeps this data elsewhere.", "#     It is moved below.",
+                                  name="tool.py")
+        self.assertEqual((len(notes), malformed), (0, []))
+
+
+class CodeLineTest(unittest.TestCase):
+    """Only a comment line of the file's kind is read: a code line is neither a note nor malformed, and ends a note."""
+    KINDS = (("tool.py", "#", 'x = "@platform.{}"'), ("A.java", "//", 'String s = "@platform.{}";'))
+
+    def test_a_tag_in_a_string_on_a_code_line_is_not_read(self):
+        for name, mark, code in self.KINDS:
+            notes, _ = parsed(f"{mark} @platform.paper t: a", code.format("neoforge t: b"), name=name)
+            self.assertEqual(platform_notes.one_sided_topics(notes), ["t"], name)
+
+    def test_a_malformed_mention_on_a_code_line_is_not_reported(self):
+        for name, _, code in self.KINDS:
+            self.assertEqual(parsed(code.format("papre"), name=name)[1], [], name)
+
+    def test_a_continuation_is_not_glued_across_a_code_line(self):
+        for name, mark, code in self.KINDS:
+            notes, _ = parsed(f"{mark} @platform.paper t: a", code.format("neoforge t: b"), f"{mark}     more", name=name)
+            self.assertEqual(dict(notes["t"]), {"paper": [["a", name]]})
+
+
 class CommandLineTest(unittest.TestCase):
-    def run_on(self, source):
+    def run_on(self, source, name="A.java", give_the_file=False):
         with tempfile.TemporaryDirectory() as folder:
-            (Path(folder) / "A.java").write_text(source, encoding="utf-8")
-            return subprocess.run([sys.executable, str(Path(platform_notes.__file__)), folder],
+            path = Path(folder) / name
+            path.write_text(source, encoding="utf-8")
+            return subprocess.run([sys.executable, str(Path(platform_notes.__file__)),
+                                   str(path) if give_the_file else folder],
                                   capture_output=True, text=True, encoding="utf-8")
+
+    def test_a_python_file_in_a_folder_is_read_and_a_one_sided_topic_in_it_exits_one(self):
+        done = self.run_on("# @platform.paper lonely: a\n", name="tool.py")
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("1 topics, 1 notes; topics with one platform missing: lonely", done.stderr)
+
+    def test_a_python_file_given_by_name_is_read(self):
+        done = self.run_on("# @platform.paper t: a\n# @platform.neoforge t: b\n", name="tool.py", give_the_file=True)
+        self.assertEqual(done.returncode, 0)
+        self.assertIn("1 topics, 2 notes; topics with one platform missing: none", done.stderr)
+
+    def test_a_file_given_by_name_that_is_neither_java_nor_python_exits_two(self):
+        done = self.run_on("// @platform.paper t: a\n", name="notes.txt", give_the_file=True)
+        self.assertEqual((done.returncode, done.stderr.strip()), (2, "not a Java or Python file: notes.txt"))
+
+    def test_a_name_that_is_no_file_or_folder_exits_two(self):
+        with tempfile.TemporaryDirectory() as folder:
+            missing = Path(folder) / "tool.py"
+            done = subprocess.run([sys.executable, str(Path(platform_notes.__file__)), str(missing)],
+                                  capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual((done.returncode, done.stderr.strip()), (2, "no such file or folder: tool.py"))
+
+    def test_a_name_that_is_neither_a_file_nor_a_folder_exits_two(self):
+        # os.devnull is a device on Linux (/dev/null) and on Windows (nul): it exists, but is no file and no folder.
+        done = subprocess.run([sys.executable, str(Path(platform_notes.__file__)), os.devnull],
+                              capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual((done.returncode, done.stderr.strip()), (2, f"not a file or folder: {Path(os.devnull).name}"))
+
+    def test_a_code_line_is_not_read_in_a_folder_or_in_a_file_given_by_name(self):
+        for (name, mark, code), by_name in [(kind, by_name) for kind in CodeLineTest.KINDS for by_name in (False, True)]:
+            source = f"{mark} @platform.paper t: a\n{code.format('neoforge t: b')}\n{mark}     more\n"
+            done = self.run_on(source, name=name, give_the_file=by_name)
+            self.assertEqual((done.returncode, "missing: t" in done.stderr, "more" in done.stdout), (1, True, False))
+            done = self.run_on(code.format("papre") + "\n", name=name, give_the_file=by_name)
+            self.assertEqual((done.returncode, "malformed" in done.stderr), (0, False), (name, by_name))
 
     def test_valid_notes_print_a_table_and_exit_zero(self):
         done = self.run_on("// @platform.paper t: a\n// @platform.neoforge t: b\n")
