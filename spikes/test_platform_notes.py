@@ -5,6 +5,7 @@ Python comments. No sources of the project are needed.
 """
 
 import collections
+import os
 import subprocess
 import sys
 import tempfile
@@ -136,6 +137,25 @@ class PythonCommentTest(unittest.TestCase):
         self.assertEqual((len(notes), malformed), (0, []))
 
 
+class CodeLineTest(unittest.TestCase):
+    """Only a comment line of the file's kind is read: a code line is neither a note nor malformed, and ends a note."""
+    KINDS = (("tool.py", "#", 'x = "@platform.{}"'), ("A.java", "//", 'String s = "@platform.{}";'))
+
+    def test_a_tag_in_a_string_on_a_code_line_is_not_read(self):
+        for name, mark, code in self.KINDS:
+            notes, _ = parsed(f"{mark} @platform.paper t: a", code.format("neoforge t: b"), name=name)
+            self.assertEqual(platform_notes.one_sided_topics(notes), ["t"], name)
+
+    def test_a_malformed_mention_on_a_code_line_is_not_reported(self):
+        for name, _, code in self.KINDS:
+            self.assertEqual(parsed(code.format("papre"), name=name)[1], [], name)
+
+    def test_a_continuation_is_not_glued_across_a_code_line(self):
+        for name, mark, code in self.KINDS:
+            notes, _ = parsed(f"{mark} @platform.paper t: a", code.format("neoforge t: b"), f"{mark}     more", name=name)
+            self.assertEqual(dict(notes["t"]), {"paper": [["a", name]]})
+
+
 class CommandLineTest(unittest.TestCase):
     def run_on(self, source, name="A.java", give_the_file=False):
         with tempfile.TemporaryDirectory() as folder:
@@ -165,6 +185,20 @@ class CommandLineTest(unittest.TestCase):
             done = subprocess.run([sys.executable, str(Path(platform_notes.__file__)), str(missing)],
                                   capture_output=True, text=True, encoding="utf-8")
         self.assertEqual((done.returncode, done.stderr.strip()), (2, "no such file or folder: tool.py"))
+
+    def test_a_name_that_is_neither_a_file_nor_a_folder_exits_two(self):
+        # os.devnull is a device on Linux (/dev/null) and on Windows (nul): it exists, but is no file and no folder.
+        done = subprocess.run([sys.executable, str(Path(platform_notes.__file__)), os.devnull],
+                              capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual((done.returncode, done.stderr.strip()), (2, f"not a file or folder: {Path(os.devnull).name}"))
+
+    def test_a_code_line_is_not_read_in_a_folder_or_in_a_file_given_by_name(self):
+        for (name, mark, code), by_name in [(kind, by_name) for kind in CodeLineTest.KINDS for by_name in (False, True)]:
+            source = f"{mark} @platform.paper t: a\n{code.format('neoforge t: b')}\n{mark}     more\n"
+            done = self.run_on(source, name=name, give_the_file=by_name)
+            self.assertEqual((done.returncode, "missing: t" in done.stderr, "more" in done.stdout), (1, True, False))
+            done = self.run_on(code.format("papre") + "\n", name=name, give_the_file=by_name)
+            self.assertEqual((done.returncode, "malformed" in done.stderr), (0, False), (name, by_name))
 
     def test_valid_notes_print_a_table_and_exit_zero(self):
         done = self.run_on("// @platform.paper t: a\n// @platform.neoforge t: b\n")

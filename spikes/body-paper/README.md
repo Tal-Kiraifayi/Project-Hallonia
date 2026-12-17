@@ -994,7 +994,7 @@ The body is spawned as "not persistent", so it is never saved with the world, an
 
 ## Platform notes in the code
 
-Every place where Paper and NeoForge differ carries a tag in the comment beside the code, in both spikes. In Java the comment is a `//` or `*` line; in a Python script, a `#` line. The tags are written to be collected by a script, so that the per-platform build instructions can be generated from the code and not rewritten from memory.
+Every place where Paper and NeoForge differ carries a tag in the comment beside the code, in both spikes. In Java the comment is a `//` or `*` line; in a Python script, a `#` line. A tag outside a comment line of the file's kind, for example in a string on a line of code, is not read. The tags are written to be collected by a script, so that the per-platform build instructions can be generated from the code and not rewritten from memory.
 
 ```
 @platform.paper <topic>: what the Paper adapter does or needs

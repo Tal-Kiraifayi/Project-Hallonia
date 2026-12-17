@@ -4,6 +4,7 @@ Usage: python spikes/platform_notes.py <folder or file>... > platform-notes.md
   for example: spikes/body-paper/src core/src spikes/body-neoforge/src spikes/body-neoforge/paper_world_to_vanilla.py
 A folder is searched for .java and .py files; a file given by name is read as it is, and must be one of those two kinds.
 In Java a tag is a // or * comment line; in Python a # comment line. Either way the same rules hold.
+A tag outside a comment line of the file's kind is not read: such a line is neither a note nor malformed, and ends a note.
 The tag format is described in spikes/body-paper/README.md under "Platform notes in the code".
 A summary, and any topic that has a note for only one platform, is printed to stderr.
 A line with '@platform.' that is not a well-formed tag is reported with file and line. The exit status is 1 if
@@ -27,6 +28,9 @@ def parse(lines, name, notes, malformed):
     lead, starts = COMMENTS[pathlib.PurePath(name).suffix]
     current = None
     for number, line in enumerate(lines, 1):
+        if not lead.match(line):  # a code line: neither a note nor malformed, and it ends the note above it
+            current = None
+            continue
         text = lead.sub('', line).rstrip()
         tag = TAG.search(text)
         if tag:
@@ -72,6 +76,9 @@ def main(roots):
     for root in map(pathlib.Path, roots):
         if not root.exists():
             print(f'no such file or folder: {root.name}', file=sys.stderr)
+            return 2
+        if not (root.is_file() or root.is_dir()):
+            print(f'not a file or folder: {root.name}', file=sys.stderr)
             return 2
         if root.is_file() and root.suffix not in COMMENTS:
             print(f'not a Java or Python file: {root.name}', file=sys.stderr)
