@@ -5,8 +5,10 @@ import dev.hallonia.spike.core.JoinRule;
 import dev.hallonia.spike.core.NearbyCells;
 import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.Terrain;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.util.Optional;
-import java.util.OptionalDouble;
 
 /**
  * A ground that passes every call through to the one it wraps, and the calls of the terrain it gives, and counts two
@@ -57,7 +59,7 @@ final class CountingGround implements Ground {
 
     @Override
     public Optional<Terrain> terrainOf(String world) {
-        return real.terrainOf(world).map(Counted::new);
+        return real.terrainOf(world).map(this::counted);
     }
 
     @Override
@@ -71,53 +73,26 @@ final class CountingGround implements Ground {
         real.loadChunkAt(at);
     }
 
-    /** The wrapped terrain, every call passed through, the cells asked to stand a body in counted. */
-    private final class Counted implements Terrain {
-        private final Terrain real;
+    /**
+     * The terrain, every call passed through, each ask to stand a body in a cell counted. A proxy over the core's
+     * interface, as the stand-in player is over the game's: a call on it is a call of the search, and the terrain's own
+     * calls to itself are not counted.
+     */
+    private Terrain counted(Terrain terrain) {
+        return (Terrain) Proxy.newProxyInstance(Terrain.class.getClassLoader(), new Class<?>[] {Terrain.class},
+                (proxy, method, args) -> {
+                    if (method.getName().equals("standingHeight")) {
+                        cellsAsked++;
+                    }
+                    return passOn(method, terrain, args);
+                });
+    }
 
-        Counted(Terrain real) {
-            this.real = real;
-        }
-
-        @Override
-        public OptionalDouble standingHeight(int x, int y, int z) {
-            cellsAsked++;
-            return real.standingHeight(x, y, z);
-        }
-
-        @Override
-        public boolean hasRoom(int x, int y, int z) {
-            return real.hasRoom(x, y, z);
-        }
-
-        @Override
-        public boolean hasRoomAcross(int x, int z, int dx, int dz, double feet) {
-            return real.hasRoomAcross(x, z, dx, dz, feet);
-        }
-
-        @Override
-        public int lowestHeight() {
-            return real.lowestHeight();
-        }
-
-        @Override
-        public boolean isWater(int x, int y, int z) {
-            return real.isWater(x, y, z);
-        }
-
-        @Override
-        public boolean isHarmful(int x, int y, int z) {
-            return real.isHarmful(x, y, z);
-        }
-
-        @Override
-        public boolean isInTheWay(int x, int y, int z) {
-            return real.isInTheWay(x, y, z);
-        }
-
-        @Override
-        public boolean hasRoomAt(int x, int z, double feet) {
-            return real.hasRoomAt(x, z, feet);
+    private static Object passOn(Method method, Terrain terrain, Object[] args) throws Throwable {
+        try {
+            return method.invoke(terrain, args);
+        } catch (InvocationTargetException thrown) {
+            throw thrown.getCause();
         }
     }
 }
