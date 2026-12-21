@@ -657,13 +657,20 @@ final class DemoChecks {
 
         private Outcome finish(Outcome outcome) {
             demo.removeAll();
-            area.clear();
+            area.putBack();
             return outcome;
         }
 
         @Override
         public Outcome onTimeout(Arena arena) {
             return finish(Outcome.fail("timed out; wrong so far: " + wrong));
+        }
+
+        @Override
+        public void onThrow(Arena arena) {
+            if (area != null) {
+                area.putBack();
+            }
         }
     }
 

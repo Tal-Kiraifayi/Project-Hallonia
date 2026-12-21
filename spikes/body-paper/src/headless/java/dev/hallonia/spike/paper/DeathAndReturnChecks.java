@@ -601,13 +601,20 @@ final class DeathAndReturnChecks {
 
         private Outcome finish(Outcome outcome) {
             companion.remove();
-            area.clear();
+            area.putBack();
             return outcome;
         }
 
         @Override
         public Outcome onTimeout(Arena arena) {
             return finish(Outcome.fail("timed out; owner told: " + owner.told() + "; log: " + log()));
+        }
+
+        @Override
+        public void onThrow(Arena arena) {
+            if (area != null) {
+                area.putBack();
+            }
         }
     }
 
@@ -699,13 +706,20 @@ final class DeathAndReturnChecks {
 
         private Outcome finish(Outcome outcome) {
             companion.remove();
-            area.clear();
+            area.putBack();
             return outcome;
         }
 
         @Override
         public Outcome onTimeout(Arena arena) {
             return finish(Outcome.fail("timed out; owner told: " + owner.told() + "; log: " + log()));
+        }
+
+        @Override
+        public void onThrow(Arena arena) {
+            if (area != null) {
+                area.putBack();
+            }
         }
     }
 
@@ -847,13 +861,20 @@ final class DeathAndReturnChecks {
 
         private Outcome finish(Outcome outcome) {
             companion.remove();
-            area.clear();
+            area.putBack();
             return outcome;
         }
 
         @Override
         public Outcome onTimeout(Arena arena) {
             return finish(Outcome.fail("timed out; owner told: " + heard.lines() + "; log: " + log()));
+        }
+
+        @Override
+        public void onThrow(Arena arena) {
+            if (area != null) {
+                area.putBack();
+            }
         }
     }
 
@@ -940,13 +961,20 @@ final class DeathAndReturnChecks {
 
         private Outcome finish(Outcome outcome) {
             companion.remove();
-            area.clear();
+            area.putBack();
             return outcome;
         }
 
         @Override
         public Outcome onTimeout(Arena arena) {
             return finish(Outcome.fail("timed out; owner told: " + heard.lines() + "; log: " + log()));
+        }
+
+        @Override
+        public void onThrow(Arena arena) {
+            if (area != null) {
+                area.putBack();
+            }
         }
     }
 
@@ -1029,13 +1057,20 @@ final class DeathAndReturnChecks {
 
         private Outcome finish(Outcome outcome) {
             companion.remove();
-            area.clear();
+            area.putBack();
             return outcome;
         }
 
         @Override
         public Outcome onTimeout(Arena arena) {
             return finish(Outcome.fail("timed out; owner told: " + heard.lines() + "; log: " + log()));
+        }
+
+        @Override
+        public void onThrow(Arena arena) {
+            if (area != null) {
+                area.putBack();
+            }
         }
     }
 

@@ -1224,7 +1224,7 @@ final class ArrivalChecks {
 
         private Outcome finish(Outcome outcome) {
             companion.remove();
-            area.clear();
+            area.putBack();
             return outcome;
         }
 
@@ -1233,6 +1233,13 @@ final class ArrivalChecks {
             return finish(Outcome.fail(Checks.fmt("timed out: let go at tick %d, went at tick %d, held again at tick"
                     + " %d, back at tick %d; owner told: %s; log: %s", LET_GO_AT, wentAt, heldAgainAt, backAt,
                     owner.told(), log())));
+        }
+
+        @Override
+        public void onThrow(Arena arena) {
+            if (area != null) {
+                area.putBack();
+            }
         }
     }
 
