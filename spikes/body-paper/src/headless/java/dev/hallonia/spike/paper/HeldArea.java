@@ -1,7 +1,5 @@
 package dev.hallonia.spike.paper;
 
-import java.util.ArrayList;
-import java.util.List;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
@@ -10,8 +8,8 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 /**
  * A stone floor to the side of an arena, held loaded by the check's own plugin ticket until it lets go, so that a check
- * unloads a companion's area by the scene, never by chance. Conjured by command. {@link #clear} sets its floor to air;
- * {@link #putBack} puts every block it set back to what was there before. Either lets the chunk go.
+ * unloads a companion's area by the scene, never by chance. Conjured by command. {@link #putBack} puts every block it set
+ * back to what was there before and lets the chunk go.
  *
  * @platform.paper chunk-unload-by-scene: World#addPluginChunkTicket loads and holds a chunk at the forced ticket's
  *     level, 31; removePluginChunkTicket lets it go. 80 blocks off, an arena's forced chunks 4 chunks away keep it
@@ -29,7 +27,6 @@ final class HeldArea {
      */
     static final int UNLOAD_WITHIN = 200;
     private static final int FLOOR_HALF = 4;
-    private final List<Block> built = new ArrayList<>();
     private final PutBack putBack = new PutBack();
     private final World world;
     private final Location place;
@@ -69,7 +66,6 @@ final class HeldArea {
             for (int dz = -FLOOR_HALF; dz <= FLOOR_HALF; dz++) {
                 Block floor = place.getBlock().getRelative(dx, -1, dz);
                 putBack.record(floor).setType(Material.STONE);
-                built.add(floor);
                 for (int dy = 0; dy <= 2; dy++) {
                     putBack.record(floor.getRelative(0, dy + 1, 0)).setType(Material.AIR);
                 }
@@ -101,13 +97,6 @@ final class HeldArea {
 
     void letGo() {
         world.removePluginChunkTicket(chunkX, chunkZ, JavaPlugin.getPlugin(SpikePlugin.class));
-    }
-
-    /** Takes the floor away and lets the chunk go. */
-    void clear() {
-        hold();
-        built.forEach(block -> block.setType(Material.AIR));
-        letGo();
     }
 
     /**
