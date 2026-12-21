@@ -1118,7 +1118,9 @@ final class ArrivalChecks {
      * the floor is full again, the only mannequin on it ({@link FloorCount}); and, back before 10 seconds away, their
      * owner is told nothing, watched for 10 seconds and more after the unload (the owner, 2026-12-07: told only once
      * they have been gone 10 seconds; the loop contract, W3). A body taken out of the world without being killed, the
-     * chunk staying loaded, is staged in {@link BodyTakenOutWithoutBeingKilled}.
+     * chunk staying loaded, is staged in {@link BodyTakenOutWithoutBeingKilled}. Noted, not judged (decision 10): on
+     * the tick the companion finds their body gone, after its tick, whether Paper's ground reads the chunk where they
+     * stood as loaded, which would make this real loss a suspect one.
      */
     private static final class UnloadedBodyWaitsWhereItStood extends ScriptedCompanionCheck {
         private static final int LET_GO_AT = 10;
@@ -1136,6 +1138,7 @@ final class ArrivalChecks {
         private int backAt = -1;
         private int madeWhileLetGo;
         private double backFromWhereItStood = -1.0;
+        private String groundWhenFound = "not read";
 
         @Override
         public String id() {
@@ -1182,6 +1185,10 @@ final class ArrivalChecks {
             if (wentAt < 0 && fresh.stream().anyMatch(line -> line.startsWith("unloaded with its chunk"))) {
                 wentAt = tick;
                 stood = lastAt;
+                if (stood != null) {
+                    groundWhenFound = new WorldGround().isChunkLoadedAt(Locations.position(stood)) ? "loaded"
+                            : "not loaded";
+                }
             }
             if (wentAt < 0) {
                 return tick > LET_GO_AT + UNLOAD_WITHIN ? finish(Outcome.fail(Checks.fmt("their body never"
@@ -1211,10 +1218,11 @@ final class ArrivalChecks {
                             + " %b; went with the area at tick %d, %d ticks after the let-go; bodies made while it was"
                             + " let go: %d; held again at tick %d, full at tick %d; back at tick %d, %d ticks after it"
                             + " was full, %.2f blocks from where they stood; on the floor at tick %d: %s; killed: %d;"
-                            + " unloaded: %d; owner told: %s; log: %s", LET_GO_AT, goneSeenAt, fullWhenGone, wentAt,
-                    wentAt - LET_GO_AT, madeWhileLetGo, heldAgainAt, fullAt, backAt, backAt - fullAt,
-                    backFromWhereItStood, tick, bodiesFound(onTheFloor), timesSaid("killed"),
-                    timesSaid("unloaded with its chunk"), owner.told(), log());
+                            + " unloaded: %d; owner told: %s; noted, not judged: on the tick the loss was found, the"
+                            + " ground read the chunk where they stood as %s; log: %s", LET_GO_AT, goneSeenAt,
+                    fullWhenGone, wentAt, wentAt - LET_GO_AT, madeWhileLetGo, heldAgainAt, fullAt, backAt,
+                    backAt - fullAt, backFromWhereItStood, tick, bodiesFound(onTheFloor), timesSaid("killed"),
+                    timesSaid("unloaded with its chunk"), owner.told(), groundWhenFound, log());
             return finish(verdict(goneSeenAt >= 0 && !fullWhenGone && madeWhileLetGo == 0 && fullAt >= 0
                     && backAt >= fullAt && backAt - fullAt <= NEXT_TRY_WITHIN && backFromWhereItStood >= 0.0
                     && backFromWhereItStood < 0.75 && isOnlyItsBody(onTheFloor) && timesSaid("killed") == 0
