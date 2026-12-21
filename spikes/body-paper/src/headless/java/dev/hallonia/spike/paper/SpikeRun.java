@@ -117,6 +117,7 @@ final class SpikeRun {
             } catch (RuntimeException | Error e) {
                 outcome = Check.Outcome.fail("start threw " + e);
                 crashed = true;
+                putBack();
             }
         }
 
@@ -133,6 +134,16 @@ final class SpikeRun {
                 // An Error too: left uncaught, the server's scheduler would swallow it and tick the check again.
                 outcome = Check.Outcome.fail("tick " + checkTick + " threw " + e);
                 crashed = true;
+                putBack();
+            }
+        }
+
+        /** Lets the check that threw put back what it held; a throw from that is added to the first, not instead of it. */
+        private void putBack() {
+            try {
+                check.onThrow(arena);
+            } catch (RuntimeException | Error again) {
+                outcome = Check.Outcome.fail(outcome.detail() + "; putting back threw " + again);
             }
         }
     }
