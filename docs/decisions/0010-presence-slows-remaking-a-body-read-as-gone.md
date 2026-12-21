@@ -26,7 +26,7 @@ What has been seen:
 
 A real loss and a misread differ at the moment the loss is found:
 
-- **Real loss.** The body's chunk has dropped below full. Both platforms' ground reads such a chunk as not loaded (Fact: Paper's `World#isChunkLoaded` and the mod's `LevelGround`, TD-28; Tested on the mod by `ground_chunk_loaded_only_when_full`). So the presence waits.
+- **Real loss.** The body's chunk has dropped below full. Both platforms' ground then reads that chunk as not loaded. Paper's `WorldGround` asks `World#isChunkLoaded` (Fact), which is true only once the chunk is full, as TD-28 says. The mod's `LevelGround` asks `FullChunks.isFull` (Fact), Tested by `ground_chunk_loaded_only_when_full`. So the presence waits.
 - **Misread.** The body reads gone while the chunk where it stood reads loaded. That is the staged fault and the #248 case.
 
 This record calls the second a **suspect loss**: a body found gone with its chunk on a tick when the ground reads that chunk loaded. **Hypothesis:** a real loss is almost never suspect; it would need a chunk to unload and load again between two of the companion's ticks. To be noted in the checks (see "Measured before and after").
@@ -85,7 +85,7 @@ How the lasting-misread numbers follow (per companion, body living one tick each
 
 ### What the owner hears while slowed
 
-The presence is away during each wait (Fact: no body, the place kept). `TimeAway` tells the owner "too far away" once a body has been away 200 ticks without a break, and a body made ends that time away (Fact). So waits of 320 and 400 ticks each give one "too far away": about three a minute at the longest wait. "Cannot keep up" is said once until the body reaches its owner (Fact, `NoWayNotice`), so it is not repeated. **Proposed:** the too-far-away line is told at most once in a run of suspect losses. That is a line a player sees, so it is the owner's call (question 2).
+`TimeAway` tells the owner "too far away" once a time away reaches 200 ticks, and the time away ends only when the presence no longer answers away (Fact). During a wait the presence is away: no body, the place kept (Fact). A body made in the same tick is asked at once, and a body that already reads gone is away too (Fact: `Presence.answer` asks away first). So under the staged fault, the #248 shape and a refused spawn, the time away never ends: the owner is told once, about 10 seconds in, today and under B alike. **Hypothesis:** it repeats only if each new body reads in the world for at least one tick before it reads gone again; then each wait of 200 ticks or more (320 and 400) gives one line, about three a minute at the longest wait. **Proposed:** the too-far-away line is told at most once in a run of suspect losses, for that case. It is a line a player sees, so it is the owner's call (question 2). "Cannot keep up" is said once until the steering resets it (Fact, `NoWayNotice`); whether a run of new bodies resets it was not traced.
 
 ## Measured before and after
 
@@ -115,7 +115,8 @@ The numbers, per companion, over a fixed scene:
 - A death ends a run.
 - `come` during a wait makes a body beside the owner at once; the run is kept.
 - The #248 shape: 15 suspect losses, then a body that stays: the same bodies and lines as today, no notice.
-- If question 2 is answered so: "too far away" told once in a run.
+- Under a lasting misread, "too far away" told once, on the 200th tick away, as today.
+- If question 2 is answered so: told once in a run also when each new body reads in the world for one tick before it reads gone.
 - Every existing core test passes unchanged. None stages more than one suspect loss in a row (Fact, read in `BodyPresenceTest` and `CompanionSessionTest`).
 
 **Headless checks, each platform:**
