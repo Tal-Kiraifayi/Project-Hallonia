@@ -29,6 +29,9 @@ import org.junit.jupiter.api.Test;
 class CompanionSessionTest {
     private static final String WORLD = "world";
     private static final Facing NORTH = new Facing(0.0F, 0.0F);
+    /** The companions' name and the log lines' prefix the tests give the session, as the mod's play start does. */
+    private static final String NAME = "Ranger";
+    private static final String LINE_PREFIX = "SPIKE|demo|";
     private static final String LINE = "SPIKE|demo|Ranger|";
     private static final String JOINING = LINE + "joining: no kept place";
     private static final String SPAWNED = LINE + "body spawned";
@@ -84,7 +87,7 @@ class CompanionSessionTest {
 
     private <B extends BodyLife & BodyState & BodyPose> CompanionSession<B> sessionOn(
             Ground ground, Function<String, ? extends BodyMaker<B>> maker) {
-        return new CompanionSession<>(maker, ground, () -> now, lines::add);
+        return new CompanionSession<>(NAME, LINE_PREFIX, maker, ground, () -> now, lines::add);
     }
 
     private static UUID idOf(String name) {
@@ -112,6 +115,24 @@ class CompanionSessionTest {
                 () -> assertEquals(1, made.size(), "bodies made by the join"),
                 () -> assertSame(made.getFirst(), session.bodyOf(id).orElse(null), "the companion's body"),
                 () -> assertEquals(List.of(JOINING, SPAWNED, WELCOME), lines));
+    }
+
+    /**
+     * A session given another name and another line prefix: the body maker is asked for that name, every line is
+     * logged with that prefix and name, and the welcome tells that name.
+     */
+    @Test
+    void aSessionGivenAnotherNameAndPrefixUsesThemForTheMakerTheLinesAndTheWelcome() {
+        List<String> asked = new ArrayList<>();
+        CompanionSession<FakeBody> wren = new CompanionSession<>("Wren", "CORE|test|", name -> {
+            asked.add(name);
+            return makerFor.apply(name);
+        }, new FakeGround().with(WORLD, blocks), () -> now, lines::add);
+        wren.joined(idOf("another name"), ownerAt(0));
+        assertAll(
+                () -> assertEquals(List.of("Wren"), asked, "the names the body maker was asked for"),
+                () -> assertEquals(List.of("CORE|test|Wren|joining: no kept place", "CORE|test|Wren|body spawned",
+                        "Wren is your companion."), lines));
     }
 
     @Test
