@@ -137,7 +137,7 @@ final class FollowFarChecks {
 
         private Outcome finish(Outcome outcome) {
             companion.remove();
-            area.clear();
+            area.putBack();
             return outcome;
         }
 
@@ -146,6 +146,13 @@ final class FollowFarChecks {
             return finish(Outcome.fail(Checks.fmt("timed out: let go at tick %d, went at tick %d, owner went at tick"
                     + " %d, held again at tick %d, next body at tick %d; owner told: %s; log: %s", LET_GO_AT,
                     unloadedAt, ownerWentAt, heldAgainAt, backAt, owner.told(), log())));
+        }
+
+        @Override
+        public void onThrow(Arena arena) {
+            if (area != null) {
+                area.putBack();
+            }
         }
     }
 
