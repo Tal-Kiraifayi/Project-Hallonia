@@ -88,6 +88,8 @@ final class Checks {
         checks.addAll(MannequinChecks.all(held));
         // The core's presence with the mod's adapters, in a far chunk of its own, last for the same reason.
         checks.add(new BodyMadeAsItsChunkBecomesFullCheck(held));
+        // Decision 10: the presence slows remaking a body read as gone, in a far chunk of its own, last likewise.
+        checks.add(new PresenceSlowsRemakingCheck(held));
         // The entry rule for a companion's body, in far chunks of its own, last for the same reason.
         checks.add(new BodyEntryCheck(held));
         // The join and the leave with the mod's session, each in its own arena, last for the same reason.

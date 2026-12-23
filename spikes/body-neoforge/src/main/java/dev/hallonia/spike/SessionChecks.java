@@ -235,17 +235,19 @@ final class SessionChecks {
 
     /**
      * A join with no ground within 16 blocks waits, then appears once there is ground. The owner stands 300 blocks up
-     * over the arena's middle, every column within 17 blocks of them lower than 296 but for two magma blocks just under
-     * them and under the place beside them, so the first thing under each is harmful. Judged: at the join the lines read
-     * the joining line, the waiting line logged and told, then the welcome; 45 ticks later, after two tries more, the
-     * waiting line was told once and no body was made. A stone is then put 10 blocks across from the owner, below the
-     * height of their feet. After the tick in which a body appears, at most 25 ticks later, the companion's own body is
-     * read from the session ({@code bodyOf}): it is there, in the world, and on the stone. Paper's relative is
-     * {@code demo_join_with_no_ground_within_16_blocks_waits_then_appears}, the same claim by another route: there
-     * the owner is 30 blocks up over a pit of lava, the stone is put 10 blocks across at tick 60, and the body
-     * appears within 20 ticks; here the bound is 25 ticks, so that the bound has room for the tick it was put in.
+     * over the arena's middle, every column within 18 blocks of them lower than 296 but for two magma blocks just under
+     * them and under the place beside them, so the first thing under each is harmful, and a stone 17 blocks across from
+     * them, below the height of their feet: ground beyond 16 blocks, the only ground a search reaching past 16 would
+     * find. Judged: at the join the lines read the joining line, the waiting line logged and told, then the welcome; 45
+     * ticks later, after two tries more, the waiting line was told once and no body was made. A stone is then put 10
+     * blocks across from the owner, below the height of their feet. After the tick in which a body appears, at most 25
+     * ticks later, the companion's own body is read from the session ({@code bodyOf}): it is there, in the world, and
+     * on the stone. Paper's relative is {@code demo_join_with_no_ground_within_16_blocks_waits_then_appears}, the same
+     * claim by another route: there the owner is 30 blocks up over a pit of lava, the stone is put 10 blocks across at
+     * tick 60, and the body appears within 20 ticks; here the bound is 25 ticks, so that the bound has room for the
+     * tick it was put in.
      *
-     * <p>The three blocks it sets, the two magma blocks and the stone, are made air before it stages, so a world an
+     * <p>The four blocks it sets, the two magma blocks and the two stones, are made air before it stages, so a world an
      * earlier run left them in is mended, and again on every way out (the end, "cannot stage", a timeout, a throw),
      * so a second run in the same world finds none of them.
      */
@@ -253,8 +255,13 @@ final class SessionChecks {
         private static final int HIGH = 300;
         private static final int WAIT = 45;
         private static final int BODY_WITHIN = 25;
-        /** The x offsets from the middle, at HIGH - 1, of the blocks it sets: magma, magma, then the stone. */
-        private static final int[] SET_AT = {0, 2, 10};
+        /** How many columns each way from the owner's own are lower than their feet, but for the blocks it sets. */
+        private static final int CLEAR = 18;
+        /**
+         * The x offsets from the middle, at HIGH - 1, of the blocks it sets: magma, magma, the stone put after the wait,
+         * then the stone beyond 16 blocks, put at the join.
+         */
+        private static final int[] SET_AT = {0, 2, 10, 17};
         private static final UUID ID = idOf("no ground");
         private CompanionSession<MannequinBody> session;
         private Arena staged;
@@ -272,8 +279,8 @@ final class SessionChecks {
 
         @Override
         public String claim() {
-            return "A join with no ground within 16 blocks tells the waiting line once and makes no body; ground put 10"
-                    + " blocks off, the companion's body stands on it within 25 ticks";
+            return "A join with no ground within 16 blocks, and a stone 17 blocks off, tells the waiting line once and"
+                    + " makes no body; ground put 10 blocks off, the companion's body stands on it within 25 ticks";
         }
 
         @Override
@@ -318,8 +325,8 @@ final class SessionChecks {
             middle = arena.pos(0, 0, 0);
             staged = arena;
             putAirBack();
-            for (int dx = -17; dx <= 17; dx++) {
-                for (int dz = -17; dz <= 17; dz++) {
+            for (int dx = -CLEAR; dx <= CLEAR; dx++) {
+                for (int dz = -CLEAR; dz <= CLEAR; dz++) {
                     int top = level.getHeight(Heightmap.Types.MOTION_BLOCKING, middle.getX() + dx, middle.getZ() + dz);
                     if (top > HIGH - 4) {
                         answers.cannotStage(fmt("a column %d %d off reaches %d", dx, dz, top));
@@ -329,6 +336,7 @@ final class SessionChecks {
             }
             arena.blockWithoutUpdates(new BlockPos(middle.getX() + SET_AT[0], HIGH - 1, middle.getZ()), MAGMA);
             arena.blockWithoutUpdates(new BlockPos(middle.getX() + SET_AT[1], HIGH - 1, middle.getZ()), MAGMA);
+            arena.blockWithoutUpdates(new BlockPos(middle.getX() + SET_AT[3], HIGH - 1, middle.getZ()), STONE);
             session = session(level.getServer());
             session.joined(ID, new CheckOwner(new Position(OVERWORLD, middle.getX() + 0.5, HIGH,
                     middle.getZ() + 0.5), lines));
@@ -337,7 +345,7 @@ final class SessionChecks {
             return null;
         }
 
-        /** Air at the three places this check sets a block: under the owner, under the place beside them, the stone. */
+        /** Air at the four places this check sets a block: under the owner, under the place beside them, the stones. */
         private void putAirBack() {
             for (int dx : SET_AT) {
                 staged.blockWithoutUpdates(new BlockPos(middle.getX() + dx, HIGH - 1, middle.getZ()), AIR);
@@ -877,7 +885,7 @@ final class SessionChecks {
         @Override
         Outcome step(Arena arena, int tick) {
             if (tick == 1) {
-                session = new CompanionSession<>(name -> standing -> {
+                session = new CompanionSession<>(NAME, LINE_PREFIX, name -> standing -> {
                     MannequinBody body = new MannequinMaker(arena.level.getServer(), name, Skins.DEFAULT_BUILT_IN, held)
                             .make(standing);
                     made.add(body);

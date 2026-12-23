@@ -15,6 +15,13 @@ import java.util.function.Supplier;
  * ({@link Presence#answer}), because the game changes their presence in two ways they do not see until their own tick
  * (the area unloads; the body is killed).
  *
+ * <p>A body found gone with its chunk while the ground reads that chunk loaded is a suspect loss: a real unload almost
+ * never gives one, and a platform that keeps reading a live body as gone gives one every tick. The making of the next
+ * body after a run of them is slowed, never stopped ({@link RemakeBackoff}, decision 10): the first 16 in a row are
+ * remade at once, then each next body waits, 20 ticks doubling to 400; the body that reads gone is still taken out on
+ * the tick it is found. A body that stays 100 ticks, a real loss, a death or a new presence ends the run. The log says
+ * once when a run is first slowed and once when a slowed run ends because a body stayed; neither is told in chat.
+ *
  * <p>Each new body is made by the adapter ({@link BodyMaker}). What a body's coming and going means for the rest of the
  * companion is passed in ({@link BodyChanges}), and so is what happens while they are dead ({@link DeathReturn}); this
  * class knows nothing else of them.
@@ -22,6 +29,13 @@ import java.util.function.Supplier;
  * @param <B> the adapter's handle to one body
  */
 public final class BodyPresence<B extends BodyLife & BodyState> {
+    /** Logged once, on the suspect loss that first slows a run of them (decision 10). */
+    public static final String SLOWED_LINE =
+            "its body keeps reading as gone where it stands: the next body waits, longer each time, until one stays";
+    /** Logged once, when a slowed run ends because a body stayed 100 ticks (decision 10). */
+    public static final String STAYS_AGAIN_LINE =
+            "its body stays again where it stands: the next loss is remade at once";
+
     /** What a body's coming and going means for the rest of the companion, in the order this class asks. */
     public interface BodyChanges<B> {
         /**
@@ -56,6 +70,8 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
     private final String name;
     private final Owner owner;
     private final Consumer<String> say;
+    /** Asked whether the chunk where a body stood is loaded, on the tick it is found gone and at a try in a run. */
+    private final Ground ground;
     private final BodyMaker<B> maker;
     private final BodyChanges<B> changes;
     private final Arrival arrival;
@@ -63,6 +79,8 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
     private final TimeAway timeAway = new TimeAway();
     /** The health its body had when it went with its chunk, for its next body. */
     private final KeptHealth keptHealth = new KeptHealth();
+    /** The run of suspect losses, and how long the next body waits; in memory only, so a new presence has none. */
+    private final RemakeBackoff remakes = new RemakeBackoff();
     private B body;
     /** Where its body stood when its chunk was unloaded with it; null otherwise. */
     private Standing stoodWhenUnloaded;
@@ -76,6 +94,7 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
         this.name = name;
         this.owner = owner;
         this.say = say;
+        this.ground = ground;
         this.maker = maker;
         this.changes = changes;
         this.arrival = new Arrival(name, owner, ground, say);
@@ -127,16 +146,19 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
     }
 
     /**
-     * The body's part of one game tick: one gone with its chunk is noticed, and with no body a new one is tried; then
-     * the time away is counted from what is true after that, so the tick a body is made counts as back
-     * ({@link #tellIfTooFarAway}); then waiting to return while dead. True if there is a live body for the rest of the
-     * tick; false with no body, or a dead one.
+     * The body's part of one game tick: one gone with its chunk is noticed, and a live one still there counts toward
+     * ending a run of suspect losses ({@link RemakeBackoff#stayedATick}); with no body a new one is tried, once any wait
+     * after a suspect loss is over ({@link #mayTryForABody}); then the time away is counted from what is true after
+     * that, so the tick a body is made counts as back ({@link #tellIfTooFarAway}); then waiting to return while dead.
+     * True if there is a live body for the rest of the tick; false with no body, or a dead one.
      */
     public boolean tick() {
         if (body != null && wasUnloaded(body)) {
             lostWithItsChunk();
+        } else if (body != null && !body.isDead() && remakes.stayedATick()) {
+            say.accept(STAYS_AGAIN_LINE);
         }
-        if (body == null) {
+        if (body == null && mayTryForABody()) {
             spawnBody();
         }
         tellIfTooFarAway();
@@ -162,7 +184,8 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
      * done, with no ground there, or while they are dead, in their return: then their owner is told that they are dead
      * and when they come back, or what holds them ({@link DeathReturn#comeLine}). They count as dead when their return
      * is underway, or, in the tick they are killed, before their first tick dead, when their body is still in the world
-     * and dead.
+     * and dead. A body is made at once even while the next body waits after a run of suspect losses; that does not end
+     * the run, so if the platform still misreads, the next loss waits again (decision 10).
      */
     public boolean comeToOwner(Predicate<Standing> moveBody) {
         if (body != null && wasUnloaded(body)) {
@@ -197,9 +220,11 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
     /**
      * On death it drops what it was doing, and forgets what waited: a dead body neither sleeps, eats nor works.
      * It comes back where {@code home} tries: the adapter's home try (the owner's respawn point or the world's spawn).
+     * A death ends any run of suspect losses, with nothing said.
      */
     public void letGo(Supplier<Arrival.Attempt> home) {
         changes.lettingGo(body);
+        remakes.startOver();
         arrival.aimAt(home);
     }
 
@@ -226,9 +251,14 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
      * next body; on NeoForge the game has already removed it, so taking it out changes nothing in the game, and the
      * mod's adapter keeps its saved copy out when the chunk is full again ({@link #wasUnloaded}). Nobody sees it go: a
      * chunk below full is not sent to a player. Its health on this tick is kept for its next body ({@link #makeBody}).
+     *
+     * <p>The ground is asked, on this tick, whether the chunk where it stood is loaded. Not loaded is a real loss: it
+     * ends any run of suspect losses. Loaded is a suspect loss, counted ({@link RemakeBackoff#suspectLoss}); on the one
+     * that first slows a run, after today's lines, the log says so once ({@link #SLOWED_LINE}).
      */
     private void lostWithItsChunk() {
         stoodWhenUnloaded = body.standing();
+        boolean chunkLoaded = ground.isChunkLoadedAt(stoodWhenUnloaded.at());
         Cell stood = stoodWhenUnloaded.at().cell();
         say.accept(String.format(Locale.ROOT, "unloaded with its chunk: waits at %d %d %d until that is loaded again",
                 stood.x(), stood.y(), stood.z()));
@@ -237,6 +267,27 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
         body.takeOutOfTheWorld();
         body = null;
         arrival.aimWhereItStood(stoodWhenUnloaded);
+        if (!chunkLoaded) {
+            remakes.startOver();
+        } else if (remakes.suspectLoss()) {
+            say.accept(SLOWED_LINE);
+        }
+    }
+
+    /**
+     * With no body: whether a new one is tried on this tick. Not while the next body waits after a suspect loss. Once
+     * it may, in a run of suspect losses, the ground is asked whether the chunk where the last body stood is still
+     * loaded: if not, the wait from here on is a real one, and the run ends with nothing said (decision 10: the core has
+     * no chunk-load event and asks the ground at each try). Either way the arrival then tries as before.
+     */
+    private boolean mayTryForABody() {
+        if (!remakes.mayTry()) {
+            return false;
+        }
+        if (remakes.inARun() && stoodWhenUnloaded != null && !ground.isChunkLoadedAt(stoodWhenUnloaded.at())) {
+            remakes.startOver();
+        }
+        return true;
     }
 
     /**
@@ -245,10 +296,12 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
      * owner, 2026-12-07, on when "too far away" is told: only once it has been gone 10 seconds; the loop contract, W3;
      * the counting is {@link TimeAway}'s). A time away ends when a body is back, however that came about: its area
      * loaded again, or {@code /companion come}. It ends with the companion too, when its owner leaves, and nothing is
-     * said then.
+     * said then. In a run of suspect losses it is told at most once, also when each new body reads in the world for a
+     * tick before it reads gone and so starts a new time away (decision 10, question 2, the owner, 2026-12-21: "2
+     * yes").
      */
     private void tellIfTooFarAway() {
-        if (timeAway.tick(presence() == Presence.AWAY)) {
+        if (timeAway.tick(presence() == Presence.AWAY) && remakes.mayTellTooFarAway()) {
             owner.tell(DeathLines.tooFarAwayLine(name));
         }
     }

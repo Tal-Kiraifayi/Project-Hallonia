@@ -1051,13 +1051,20 @@ final class GatherChecks {
         }
 
         private Outcome finish(Outcome outcome) {
-            area.clear();
+            area.putBack();
             return outcome;
         }
 
         @Override
         public Outcome onTimeout(Arena arena) {
             return finish(Outcome.fail("timed out; wrong so far: " + wrong + "; " + firstAnswer));
+        }
+
+        @Override
+        public void onThrow(Arena arena) {
+            if (area != null) {
+                area.putBack();
+            }
         }
     }
 
