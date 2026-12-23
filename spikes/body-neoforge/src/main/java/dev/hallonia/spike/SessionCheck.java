@@ -28,6 +28,9 @@ import net.minecraft.world.phys.Vec3;
  */
 abstract class SessionCheck implements Check {
     static final String OVERWORLD = "minecraft:overworld";
+    /** The companions' name and the log lines' prefix each check gives its session, as the play start does. */
+    static final String NAME = "Ranger";
+    static final String LINE_PREFIX = "SPIKE|demo|";
     static final String LINE = "SPIKE|demo|Ranger|";
     static final String JOINING = LINE + "joining: no kept place";
     static final String SPAWNED = LINE + "body spawned";
@@ -53,7 +56,7 @@ abstract class SessionCheck implements Check {
 
     /** As {@link #session(MinecraftServer)}, on the ground the check gives it. */
     CompanionSession<MannequinBody> session(MinecraftServer server, Ground ground) {
-        return new CompanionSession<>(name -> standing -> {
+        return new CompanionSession<>(NAME, LINE_PREFIX, name -> standing -> {
             MannequinBody body = new MannequinMaker(server, name, Skins.DEFAULT_BUILT_IN, held).make(standing);
             made.add(body);
             return body;
@@ -145,15 +148,17 @@ abstract class SessionCheck implements Check {
 
     /**
      * A check's own owner: where they stand (facing +X unless turned), whether they sneak, and the chat lines they are
-     * told, which go into the check's one list. It can be made to throw: from a given ask of its position on, or on every
-     * ask from now on.
+     * told, which go into the check's one list and their own. It can be made to throw: from a given ask of its position
+     * on, on every ask from now on, on every ask but being told, or only when told.
      */
     static final class CheckOwner implements Owner {
         private final List<String> lines;
         private Position at;
         private boolean sneaking;
+        private final List<String> told = new ArrayList<>();
         private int positionsBeforeThrowing = Integer.MAX_VALUE;
         private boolean throwing;
+        private boolean throwingWhenTold;
 
         CheckOwner(Position at, List<String> lines) {
             this.at = at;
@@ -173,9 +178,30 @@ abstract class SessionCheck implements Check {
             positionsBeforeThrowing = n - 1;
         }
 
-        /** Every ask from now on throws. */
+        /** Every ask from now on throws, being told included. */
         void throwOnEveryAsk() {
             throwing = true;
+            throwingWhenTold = true;
+        }
+
+        /** Every ask from now on throws but being told. */
+        void throwOnEveryAskButBeingTold() {
+            throwing = true;
+        }
+
+        /** Being told throws from now on; nothing else does. */
+        void throwWhenTold() {
+            throwingWhenTold = true;
+        }
+
+        void stopThrowing() {
+            throwing = false;
+            throwingWhenTold = false;
+        }
+
+        /** The lines they were told, in order. */
+        List<String> told() {
+            return List.copyOf(told);
         }
 
         @Override
@@ -202,8 +228,11 @@ abstract class SessionCheck implements Check {
 
         @Override
         public void tell(String line) {
-            ask();
+            if (throwingWhenTold) {
+                throw new IllegalStateException("the check's owner throws when told");
+            }
             lines.add(line);
+            told.add(line);
         }
 
         private void ask() {

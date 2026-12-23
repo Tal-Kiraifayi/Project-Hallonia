@@ -42,7 +42,8 @@ import org.bukkit.plugin.Plugin;
  *     not taken out (read in this file, not run). {@code /companion fresh} takes the old one out first.
  * @platform.paper session-trouble: The tick runs each companion through the core's TickGuard; a companion whose tick
  *     throws is logged once and kept, and ticked again. The join and quit handlers have no containment of their own;
- *     what the server's event dispatch does with a throw there is not read here.
+ *     what the server's event dispatch does with a throw there is not read here. The plugin tells an owner neither
+ *     the trouble line nor the could-not-join line; they arrive with its move onto the core's session.
  * @platform.paper join-operator-rights: VisitOperatorRights gives a joining tester operator rights for the visit, only
  *     on a server that listens on this machine only, and takes them back on quit, at the stop and at the next start.
  * @platform.paper join-settings: The plugin's settings file is read at the start (CompanionSettingsFile), the

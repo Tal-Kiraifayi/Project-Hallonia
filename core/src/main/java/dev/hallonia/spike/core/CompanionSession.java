@@ -10,35 +10,36 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
- * The companions of the players on the server, one for each owner, by the owner's id, in memory: a restart forgets them,
- * as on Paper. One session serves the mod's play start; each of the mod's checks makes its own. It takes no game class:
- * the body maker for a name, the ground, the clock and where its log lines go are given, so a check or a test can give
- * its own.
+ * The companions of the players on the server, one for each owner, by the owner's id, in memory: a restart forgets
+ * them. It takes no game class and names no platform: the companions' name, its log lines' prefix, the body maker for a
+ * name, the ground, the clock and where its log lines go are given, so a check or a test can give its own.
  *
- * <p>Where a companion stood when their owner left is kept, by the owner's id, in memory, as the Paper plugin keeps it
- * (its {@code onQuit} and {@code onJoin}): a leave reads the companion's last place, takes the companion out, then
- * keeps that place with the time by the join rule ({@link JoinRule#keep}), or, if they stood nowhere this visit (dead,
- * or never appeared), forgets what was kept for that owner. A join asks the join rule with what is kept and gives the
- * arrival the rule's places to try and the kept standing. A join does not remove what is kept; the next leave replaces
- * or forgets it. No other take-out keeps or forgets anything: a trouble, the old companion at a second join. A leave
- * that throws, while the last place is read or while its body is taken out, keeps nothing from this visit and leaves
- * what was kept before. The stop forgets every kept place: kept for as long as the server runs, no longer.
+ * <p>Where a companion stood when their owner left is kept, by the owner's id, in memory: a leave reads the companion's
+ * last place, takes the companion out, then keeps that place with the time by the join rule ({@link JoinRule#keep}),
+ * or, if they stood nowhere this visit (dead, or never appeared), forgets what was kept for that owner. A join asks the
+ * join rule with what is kept and gives the arrival the rule's places to try and the kept standing. A join does not
+ * remove what is kept; the next leave replaces or forgets it. No other take-out keeps or forgets anything: a trouble on
+ * joining or leaving, the old companion at a second join. A leave that throws, while the last place is read or while
+ * the body is taken out, keeps nothing from this visit and leaves what was kept before. The stop forgets every kept
+ * place: kept for as long as the server runs, no longer.
  *
  * <p>No {@link RuntimeException} a companion throws reaches the game. The tick runs each companion through the core's
- * {@link TickGuard}, over a copy of the owners' ids; a join and a leave each run inside one containment of their own.
- * Either way the trouble is logged and that companion is taken out ({@link #takeOut}): it leaves the session, then its
- * body is taken out of the world, inside a try of its own. The owner is told nothing; the server and the other owners
- * carry on. An {@link Error} still passes. A take-out that throws can leave a body in the world that no session refers
- * to, until its area unloads or the server stops.
- *
- * <p>Used by the NeoForge mod's play start only; the Paper plugin has a session of its own. The platform notes for what
- * this session does and does not do sit beside the mod's handlers that drive it ({@code DemoEvents}).
+ * {@link TickGuard}, over a copy of the owners' ids: a companion whose tick throws is kept, body and all, and ticked
+ * again; the trouble is logged when it starts and their owner told once, not again while it lasts, and once more after
+ * a clean tick and a new trouble. A join and a leave each run inside one containment of their own: the trouble is
+ * logged and that companion is taken out ({@link #takeOut}): they leave the session, then their body is taken out of
+ * the world, inside a try of its own; the owner whose join threw is told so, a leave's owner nothing. Every telling is
+ * contained: an owner who throws as they are told is logged. The server and the other owners carry on. An {@link Error}
+ * still passes. The log's consumer is trusted not to throw: a throw from it is not contained. A take-out that throws
+ * can leave a body in the world that no session refers to, until its area unloads or the server stops.
  *
  * @param <B> the body, as the core's rules see it
  */
 public final class CompanionSession<B extends BodyLife & BodyState & BodyPose> {
     /** The one name every companion of the session carries. */
-    private static final String NAME = "Ranger";
+    private final String name;
+    /** What each log line starts with, before the name. */
+    private final String linePrefix;
     private final Map<UUID, SessionCompanion<B>> companions = new HashMap<>();
     /** Where each owner's companion stood when the owner last left, with the time, as the join rule keeps it. */
     private final Map<UUID, JoinRule.Kept> kept = new HashMap<>();
@@ -49,13 +50,18 @@ public final class CompanionSession<B extends BodyLife & BodyState & BodyPose> {
     private final Consumer<String> log;
 
     /**
+     * @param name the one name every companion of the session carries, in its lines and given to the body maker
+     * @param linePrefix what each log line starts with, before the name
      * @param makerFor the body maker for a companion of this name
      * @param ground the ground each companion's presence looks for a place on
      * @param clock the join rule's clock
-     * @param log where each line goes, whole: "SPIKE|demo|Ranger|" and the event
+     * @param log where each line goes, whole: the prefix, the name, "|" and the event (for example
+     *     "SPIKE|demo|Ranger|body spawned")
      */
-    public CompanionSession(Function<String, ? extends BodyMaker<B>> makerFor, Ground ground, InstantSource clock,
-                            Consumer<String> log) {
+    public CompanionSession(String name, String linePrefix, Function<String, ? extends BodyMaker<B>> makerFor,
+                            Ground ground, InstantSource clock, Consumer<String> log) {
+        this.name = name;
+        this.linePrefix = linePrefix;
         this.makerFor = makerFor;
         this.ground = ground;
         this.joinRule = new JoinRule(CompanionSettings.DEFAULTS, clock);
@@ -65,11 +71,13 @@ public final class CompanionSession<B extends BodyLife & BodyState & BodyPose> {
     /**
      * An owner has joined: the join rule is asked with what is kept for them, its answer is logged, the companion is
      * put in the session and made to arrive at the rule's places, the kept standing among them, then the owner is told
-     * the welcome line. In that order, as on Paper, so that a throw during the arrival leaves the companion where the
-     * containment takes it out.
+     * the welcome line. In that order, so that a throw during the arrival leaves the companion where the
+     * containment takes it out; the owner whose join threw is then told so.
      */
     public void joined(UUID id, Owner owner) {
-        contain(id, "joining", () -> join(id, owner));
+        if (!contain(id, "joining", () -> join(id, owner))) {
+            tell(owner::tell, JoinLines.couldNotJoin(name));
+        }
     }
 
     private void join(UUID id, Owner owner) {
@@ -77,16 +85,16 @@ public final class CompanionSession<B extends BodyLife & BodyState & BodyPose> {
         Optional<JoinRule.Kept> keptForThem = Optional.ofNullable(kept.get(id));
         JoinRule.Aim aim = joinRule.aimOnJoining(keptForThem, owner.position());
         say(JoinLines.joining(aim));
-        SessionCompanion<B> companion = new SessionCompanion<>(NAME, owner, ground, makerFor.apply(NAME), this::say);
+        SessionCompanion<B> companion = new SessionCompanion<>(name, owner, ground, makerFor.apply(name), this::say);
         companions.put(id, companion);
         companion.arrive(aim.tries(), keptForThem.map(JoinRule.Kept::stood));
-        owner.tell(JoinLines.welcome(NAME));
+        owner.tell(JoinLines.welcome(name));
     }
 
     /**
      * An owner has left: their companion's last place is read, the companion leaves the session and its body the world,
      * by the same take-out a trouble uses, then the place is kept for the owner, or what was kept is forgotten if they
-     * stood nowhere this visit. In that order, as on Paper: the body leaves the world before the place is worked out. A
+     * stood nowhere this visit. In that order: the body leaves the world before the place is worked out. A
      * body that throws as it is taken out is logged as that, nothing more is tried, and nothing from this visit is
      * kept; a throw before it, while the last place is read, is the leaving's trouble and keeps nothing either. Nothing
      * for an owner with no companion: what was kept for them stays.
@@ -107,7 +115,10 @@ public final class CompanionSession<B extends BodyLife & BodyState & BodyPose> {
         }
     }
 
-    /** One server tick for each companion, over a copy of the owners' ids: one taken out meanwhile is not ticked. */
+    /**
+     * One server tick for each companion, over a copy of the owners' ids: one taken out meanwhile is not ticked. A
+     * companion whose tick throws stays ({@link #troubleInItsTick}).
+     */
     public void tick() {
         for (UUID id : List.copyOf(companions.keySet())) {
             SessionCompanion<B> companion = companions.get(id);
@@ -142,18 +153,36 @@ public final class CompanionSession<B extends BodyLife & BodyState & BodyPose> {
         return companions.size();
     }
 
-    /** Called by the guard on the first throw of a companion's tick; it must not throw itself. */
+    /**
+     * Called by the guard on the first throw of a companion's tick: logged, and their owner told; the companion is
+     * kept, to be ticked again. It must not throw itself.
+     */
     private void troubleInItsTick(UUID id, RuntimeException trouble) {
-        say("its tick threw; the companion is taken out: " + trouble);
-        takeOut(id);
+        say("its tick threw; the other companions carry on, and this is not logged again while it lasts: " + trouble);
+        SessionCompanion<B> companion = companions.get(id);
+        if (companion != null) {
+            tell(companion::tell, JoinLines.inTrouble(name));
+        }
     }
 
-    private void contain(UUID id, String doing, Runnable work) {
+    /** True if the work ran through; false if it threw, which is logged and takes that companion out. */
+    private boolean contain(UUID id, String doing, Runnable work) {
         try {
             work.run();
+            return true;
         } catch (RuntimeException trouble) {
             say(doing + " threw; the companion is taken out: " + trouble);
             takeOut(id);
+            return false;
+        }
+    }
+
+    /** A line for an owner; one who throws as they are told is logged, and nothing else changes. */
+    private void tell(Consumer<String> owner, String line) {
+        try {
+            owner.accept(line);
+        } catch (RuntimeException trouble) {
+            say("telling their owner threw: " + trouble);
         }
     }
 
@@ -179,6 +208,6 @@ public final class CompanionSession<B extends BodyLife & BodyState & BodyPose> {
     }
 
     private void say(String event) {
-        log.accept("SPIKE|demo|" + NAME + "|" + event);
+        log.accept(linePrefix + name + "|" + event);
     }
 }

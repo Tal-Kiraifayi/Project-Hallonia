@@ -398,7 +398,8 @@ final class MannequinChecks {
      * missing from its level's lookup on the first tick after, in a run that judged the stage then. The stage asks the
      * level's lookup itself, not {@link MannequinBody#isInTheWorld}, which counts a body just added as in the world at
      * once: the chunk is let go only once the game's entity manager tracks the body, so that the game saves and
-     * removes it with the chunk.
+     * removes it with the chunk. Noted, not judged (decision 10): on the first tick the body reads not in the world,
+     * whether the mod's ground reads its chunk as loaded, which would make this real loss a suspect one.
      *
      * @platform.neoforge chunk-unload-by-scene: ServerLevel#setChunkForced(x, z, true) holds a chunk at level 31 and
      *     loads it (26.3 source); setChunkForced(x, z, false) lets it go, and its level falls on the chunk system's
@@ -490,6 +491,12 @@ final class MannequinChecks {
                     }
                     release = tick - mark;
                     Mannequin mannequin = body.mannequin();
+                    if (!body.isInTheWorld()) {
+                        answers.note(fmt("on the first tick the body reads not in the world, the mod's ground read"
+                                + " its chunk as %s (decision 10: loaded would make this real loss a suspect one)",
+                                new LevelGround(level.getServer()).isChunkLoadedAt(body.standing().at()) ? "loaded"
+                                        : "not loaded"));
+                    }
                     answers.record(fmt("%d ticks after its chunk was let go: chunk full %s, in the world %s, health"
                                     + " %.1f, removed as %s, held %s (no, no, above 0, UNLOADED_TO_CHUNK, yes)",
                             release, yesNo(chunks.getChunkNow(CHUNK_X, CHUNK_Z) != null),

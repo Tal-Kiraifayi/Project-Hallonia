@@ -37,7 +37,12 @@ final class SessionChecks {
             + "waiting: no ground beside their owner or within 16 blocks of them";
     private static final String WAIT_TOLD = "Ranger is waiting: there is no ground under you they can stand on.";
     private static final String JOIN_THREW = SessionCheck.LINE + "joining threw; the companion is taken out: ";
-    private static final String TICK_THREW = SessionCheck.LINE + "its tick threw; the companion is taken out: ";
+    private static final String TICK_THREW = SessionCheck.LINE
+            + "its tick threw; the other companions carry on, and this is not logged again while it lasts: ";
+    private static final String TELL_THREW = SessionCheck.LINE + "telling their owner threw: ";
+    private static final String IN_TROUBLE = "Ranger has run into a problem and may not respond.";
+    private static final String COULD_NOT_JOIN = "Ranger could not join you because of a problem on the server."
+            + " Leave and join again to try once more.";
     private static final String TAKE_OUT_THREW = SessionCheck.LINE
             + "taking the body out threw; nothing more is tried: ";
 
@@ -235,17 +240,19 @@ final class SessionChecks {
 
     /**
      * A join with no ground within 16 blocks waits, then appears once there is ground. The owner stands 300 blocks up
-     * over the arena's middle, every column within 17 blocks of them lower than 296 but for two magma blocks just under
-     * them and under the place beside them, so the first thing under each is harmful. Judged: at the join the lines read
-     * the joining line, the waiting line logged and told, then the welcome; 45 ticks later, after two tries more, the
-     * waiting line was told once and no body was made. A stone is then put 10 blocks across from the owner, below the
-     * height of their feet. After the tick in which a body appears, at most 25 ticks later, the companion's own body is
-     * read from the session ({@code bodyOf}): it is there, in the world, and on the stone. Paper's relative is
-     * {@code demo_join_with_no_ground_within_16_blocks_waits_then_appears}, the same claim by another route: there
-     * the owner is 30 blocks up over a pit of lava, the stone is put 10 blocks across at tick 60, and the body
-     * appears within 20 ticks; here the bound is 25 ticks, so that the bound has room for the tick it was put in.
+     * over the arena's middle, every column within 18 blocks of them lower than 296 but for two magma blocks just under
+     * them and under the place beside them, so the first thing under each is harmful, and a stone 17 blocks across from
+     * them, below the height of their feet: ground beyond 16 blocks, the only ground a search reaching past 16 would
+     * find. Judged: at the join the lines read the joining line, the waiting line logged and told, then the welcome; 45
+     * ticks later, after two tries more, the waiting line was told once and no body was made. A stone is then put 10
+     * blocks across from the owner, below the height of their feet. After the tick in which a body appears, at most 25
+     * ticks later, the companion's own body is read from the session ({@code bodyOf}): it is there, in the world, and
+     * on the stone. Paper's relative is {@code demo_join_with_no_ground_within_16_blocks_waits_then_appears}, the same
+     * claim by another route: there the owner is 30 blocks up over a pit of lava, the stone is put 10 blocks across at
+     * tick 60, and the body appears within 20 ticks; here the bound is 25 ticks, so that the bound has room for the
+     * tick it was put in.
      *
-     * <p>The three blocks it sets, the two magma blocks and the stone, are made air before it stages, so a world an
+     * <p>The four blocks it sets, the two magma blocks and the two stones, are made air before it stages, so a world an
      * earlier run left them in is mended, and again on every way out (the end, "cannot stage", a timeout, a throw),
      * so a second run in the same world finds none of them.
      */
@@ -253,8 +260,13 @@ final class SessionChecks {
         private static final int HIGH = 300;
         private static final int WAIT = 45;
         private static final int BODY_WITHIN = 25;
-        /** The x offsets from the middle, at HIGH - 1, of the blocks it sets: magma, magma, then the stone. */
-        private static final int[] SET_AT = {0, 2, 10};
+        /** How many columns each way from the owner's own are lower than their feet, but for the blocks it sets. */
+        private static final int CLEAR = 18;
+        /**
+         * The x offsets from the middle, at HIGH - 1, of the blocks it sets: magma, magma, the stone put after the wait,
+         * then the stone beyond 16 blocks, put at the join.
+         */
+        private static final int[] SET_AT = {0, 2, 10, 17};
         private static final UUID ID = idOf("no ground");
         private CompanionSession<MannequinBody> session;
         private Arena staged;
@@ -272,8 +284,8 @@ final class SessionChecks {
 
         @Override
         public String claim() {
-            return "A join with no ground within 16 blocks tells the waiting line once and makes no body; ground put 10"
-                    + " blocks off, the companion's body stands on it within 25 ticks";
+            return "A join with no ground within 16 blocks, and a stone 17 blocks off, tells the waiting line once and"
+                    + " makes no body; ground put 10 blocks off, the companion's body stands on it within 25 ticks";
         }
 
         @Override
@@ -318,8 +330,8 @@ final class SessionChecks {
             middle = arena.pos(0, 0, 0);
             staged = arena;
             putAirBack();
-            for (int dx = -17; dx <= 17; dx++) {
-                for (int dz = -17; dz <= 17; dz++) {
+            for (int dx = -CLEAR; dx <= CLEAR; dx++) {
+                for (int dz = -CLEAR; dz <= CLEAR; dz++) {
                     int top = level.getHeight(Heightmap.Types.MOTION_BLOCKING, middle.getX() + dx, middle.getZ() + dz);
                     if (top > HIGH - 4) {
                         answers.cannotStage(fmt("a column %d %d off reaches %d", dx, dz, top));
@@ -329,6 +341,7 @@ final class SessionChecks {
             }
             arena.blockWithoutUpdates(new BlockPos(middle.getX() + SET_AT[0], HIGH - 1, middle.getZ()), MAGMA);
             arena.blockWithoutUpdates(new BlockPos(middle.getX() + SET_AT[1], HIGH - 1, middle.getZ()), MAGMA);
+            arena.blockWithoutUpdates(new BlockPos(middle.getX() + SET_AT[3], HIGH - 1, middle.getZ()), STONE);
             session = session(level.getServer());
             session.joined(ID, new CheckOwner(new Position(OVERWORLD, middle.getX() + 0.5, HIGH,
                     middle.getZ() + 0.5), lines));
@@ -337,7 +350,7 @@ final class SessionChecks {
             return null;
         }
 
-        /** Air at the three places this check sets a block: under the owner, under the place beside them, the stone. */
+        /** Air at the four places this check sets a block: under the owner, under the place beside them, the stones. */
         private void putAirBack() {
             for (int dx : SET_AT) {
                 staged.blockWithoutUpdates(new BlockPos(middle.getX() + dx, HIGH - 1, middle.getZ()), AIR);
@@ -682,7 +695,8 @@ final class SessionChecks {
     /**
      * An owner whose position throws from its second ask, so the join throws after their companion is in the session,
      * joining beside an owner who has a companion. The join does not throw; the thrower has no companion and no body
-     * was made for them; the join's lines are the joining line, then "joining threw". Over the next 20 ticks no tick
+     * was made for them; the join's lines are the joining line, then "joining threw", then the line of a join that
+     * threw, told to the thrower and to no other owner. Over the next 20 ticks no tick
      * of the session throws, and the other's companion keeps the same body, in the world and held. A later join for the
      * thrower's id with an owner who does not throw makes one body.
      */
@@ -706,8 +720,8 @@ final class SessionChecks {
 
         @Override
         public String claim() {
-            return "A join whose owner throws does not throw, leaves no companion or body for them and logs it; the other"
-                    + " owner's companion carries on, and a later sound join makes one body";
+            return "A join whose owner throws does not throw, leaves no companion or body for them, logs it and tells"
+                    + " them so; the other owner's companion carries on, and a later sound join makes one body";
         }
 
         @Override
@@ -719,7 +733,8 @@ final class SessionChecks {
         Outcome step(Arena arena, int tick) {
             if (tick == 1) {
                 session = session(arena.level.getServer());
-                session.joined(other, ownerAt(arena, 6, 0));
+                CheckOwner sound = ownerAt(arena, 6, 0);
+                session.joined(other, sound);
                 othersBody = session.bodyOf(other).orElse(null);
                 if (othersBody == null) {
                     answers.cannotStage("no body was made for the other owner");
@@ -734,9 +749,13 @@ final class SessionChecks {
                         yesNo(session.hasCompanion(thrower)), made.size() - madeBefore),
                         !session.hasCompanion(thrower) && made.size() == madeBefore);
                 List<String> logged = List.copyOf(lines.subList(linesBefore, lines.size()));
-                answers.record(fmt("lines of that join: %s (the joining line, then \"%s\" and the trouble)", logged,
-                        JOIN_THREW), logged.size() == 2 && logged.get(0).equals(JOINING)
-                        && logged.get(1).startsWith(JOIN_THREW));
+                answers.record(fmt("lines of that join: %s (the joining line, then \"%s\" and the trouble, then"
+                        + " \"%s\")", logged, JOIN_THREW, COULD_NOT_JOIN), logged.size() == 3
+                        && logged.get(0).equals(JOINING) && logged.get(1).startsWith(JOIN_THREW)
+                        && logged.get(2).equals(COULD_NOT_JOIN));
+                answers.record(fmt("told: the thrower %s, the other owner %s ([%s], [%s])", throwing.told(),
+                        sound.told(), COULD_NOT_JOIN, WELCOME), throwing.told().equals(List.of(COULD_NOT_JOIN))
+                        && sound.told().equals(List.of(WELCOME)));
                 return null;
             }
             tickThrew(threwAt, tick - 1, thrown(session::tick));
@@ -760,10 +779,12 @@ final class SessionChecks {
     }
 
     /**
-     * An owner every ask of whom throws from just after the join, beside an owner who does not throw, over 20 ticks of
-     * the session. No tick of the session throws; "its tick threw" is logged once; the thrower's body is out of the
-     * world, its id not held, and the thrower has no companion; the other's companion keeps the same body, in the world
-     * and held, on every tick.
+     * An owner every ask of whom but being told throws from just after the join, beside an owner who does not throw,
+     * over 20 ticks of the session. No tick of the session throws; "its tick threw" is logged once and the thrower told
+     * the trouble line once, the other owner nothing of it; the thrower keeps their companion, the same body, in the
+     * world and held; the other's companion keeps the same body, in the world and held, on every tick. Then, the
+     * throwing over and the owner sneaking, one tick poses the body sneaking, and a new trouble is logged and told once
+     * more.
      */
     static final class ThrowingOnTick extends SessionCheck {
         private static final int TICKS = 20;
@@ -772,6 +793,8 @@ final class SessionChecks {
         private final List<String> threwAt = new ArrayList<>();
         private final List<String> notThere = new ArrayList<>();
         private CompanionSession<MannequinBody> session;
+        private CheckOwner throwing;
+        private CheckOwner sound;
         private MannequinBody throwersBody;
         private MannequinBody othersBody;
 
@@ -786,8 +809,9 @@ final class SessionChecks {
 
         @Override
         public String claim() {
-            return "A companion whose owner throws on its tick is taken out and logged once; the session's tick does not"
-                    + " throw, and the other owner's companion carries on";
+            return "A companion whose owner throws on their tick is kept, logged once and their owner told once; the"
+                    + " session's tick does not throw, the other owner's companion carries on; after a clean tick they"
+                    + " tick again, and a new trouble is logged and told again";
         }
 
         @Override
@@ -799,16 +823,17 @@ final class SessionChecks {
         Outcome step(Arena arena, int tick) {
             if (tick == 1) {
                 session = session(arena.level.getServer());
-                CheckOwner throwing = ownerAt(arena, -6, 0);
+                throwing = ownerAt(arena, -6, 0);
+                sound = ownerAt(arena, 6, 0);
                 session.joined(thrower, throwing);
-                session.joined(other, ownerAt(arena, 6, 0));
+                session.joined(other, sound);
                 throwersBody = session.bodyOf(thrower).orElse(null);
                 othersBody = session.bodyOf(other).orElse(null);
                 if (throwersBody == null || othersBody == null) {
                     answers.cannotStage("the two bodies were not both made");
                     return finish(arena.level);
                 }
-                throwing.throwOnEveryAsk();
+                throwing.throwOnEveryAskButBeingTold();
                 return null;
             }
             tickThrew(threwAt, tick - 1, thrown(session::tick));
@@ -822,27 +847,38 @@ final class SessionChecks {
                     threwAt.isEmpty());
             long logged = count(lines, TICK_THREW);
             answers.record(fmt("\"its tick threw\" logged: %d times (1)", logged), logged == 1);
-            answers.record(fmt("the thrower's body in the world: %s (no)", yesNo(throwersBody.isInTheWorld())),
-                    !throwersBody.isInTheWorld());
-            answers.record(fmt("the thrower's body's id held: %s (no)", yesNo(isHeld(throwersBody))),
-                    !isHeld(throwersBody));
-            answers.record(fmt("the thrower has a companion: %s (no)", yesNo(session.hasCompanion(thrower))),
-                    !session.hasCompanion(thrower));
+            answers.record(fmt("the thrower's companion: the same body, in the world and held: %s (yes)",
+                    yesNo(isSameAndThere(session.bodyOf(thrower).orElse(null), throwersBody, held))),
+                    isSameAndThere(session.bodyOf(thrower).orElse(null), throwersBody, held));
+            answers.record(fmt("told: the thrower %s, the other owner %s ([%s, %s], [%s])", throwing.told(),
+                    sound.told(), WELCOME, IN_TROUBLE, WELCOME), throwing.told().equals(List.of(WELCOME, IN_TROUBLE))
+                    && sound.told().equals(List.of(WELCOME)));
             answers.record(fmt("the other's companion, the same body in the world and held, on every tick: %s (yes)",
                     notThere.isEmpty() ? "yes" : "no, " + notThere), notThere.isEmpty());
+            throwing.stopThrowing();
+            throwing.sneak(true);
+            session.tick();
+            Pose afterTheTrouble = throwersBody.pose();
+            throwing.throwOnEveryAskButBeingTold();
+            session.tick();
+            answers.record(fmt("the throwing over and the owner sneaking, the pose after one tick: %s (SNEAKING)",
+                    afterTheTrouble), afterTheTrouble == Pose.SNEAKING);
+            answers.record(fmt("a new trouble after it: \"its tick threw\" logged %d times in all, the thrower told %s"
+                    + " (2, [%s, %s, %s])", count(lines, TICK_THREW), throwing.told(), WELCOME, IN_TROUBLE, IN_TROUBLE),
+                    count(lines, TICK_THREW) == 2 && throwing.told().equals(List.of(WELCOME, IN_TROUBLE, IN_TROUBLE)));
             session.stopping();
             return finish(arena.level);
         }
     }
 
     /**
-     * Trouble taking a companion out: a session of the check's own whose bodies throw when taken out, each a
-     * {@link MannequinBody} that the check takes out itself at the end. An owner every ask of whom throws from just after
-     * the join, beside one who does not, over 20 ticks. No tick of the session throws; both troubles are logged, "its
-     * tick threw" and "taking the body out threw", once each; the thrower has no companion; the other's companion keeps
-     * the same body, in the world, on every tick. A later join for the thrower's id, its owner sound, makes one body;
-     * that owner's leave then takes the companion out of the session, its body's throw logged as the take-out's
-     * trouble and nothing else logged.
+     * Trouble taking a companion out: a session of the check's own whose bodies throw when taken out, each a {@link
+     * MannequinBody} that the check takes out itself at the end. An owner who throws as they are told joins beside one
+     * who does not, so their join throws at the welcome, after their body is made; then 20 ticks. The join does not
+     * throw, nor any tick of the session; "joining threw", "taking the body out threw" and "telling their owner threw"
+     * are logged once each; the thrower has no companion; the other's companion keeps the same body, in the world, on
+     * every tick. A later join for the thrower's id, its owner sound, makes one body; that owner's leave then takes the
+     * companion out of the session, their body's throw logged as the take-out's trouble and nothing else logged.
      */
     static final class TroubleTakingOut extends SessionCheck {
         private static final int TICKS = 20;
@@ -864,7 +900,7 @@ final class SessionChecks {
 
         @Override
         public String claim() {
-            return "A companion whose tick throws and whose body throws as it is taken out is dropped, both troubles"
+            return "A companion whose join throws and whose body throws as it is taken out is dropped, each trouble"
                     + " logged; the session's tick does not throw, the other owner carries on, and a later join makes one"
                     + " body, which a leave takes out of the session with the take-out's own line";
         }
@@ -877,21 +913,22 @@ final class SessionChecks {
         @Override
         Outcome step(Arena arena, int tick) {
             if (tick == 1) {
-                session = new CompanionSession<>(name -> standing -> {
+                session = new CompanionSession<>(NAME, LINE_PREFIX, name -> standing -> {
                     MannequinBody body = new MannequinMaker(arena.level.getServer(), name, Skins.DEFAULT_BUILT_IN, held)
                             .make(standing);
                     made.add(body);
                     return new ThrowingBody(body);
                 }, new LevelGround(arena.level.getServer()), () -> now, lines::add);
-                CheckOwner throwing = ownerAt(arena, -6, 0);
-                session.joined(thrower, throwing);
                 session.joined(other, ownerAt(arena, 6, 0));
                 othersBody = session.bodyOf(other).orElse(null);
-                if (session.bodyOf(thrower).isEmpty() || othersBody == null) {
+                CheckOwner throwing = ownerAt(arena, -6, 0);
+                throwing.throwWhenTold();
+                int madeBefore = made.size();
+                noThrow("the thrower's join", () -> session.joined(thrower, throwing));
+                if (made.size() - madeBefore != 1 || othersBody == null) {
                     answers.cannotStage("the two bodies were not both made");
                     return finish(arena.level);
                 }
-                throwing.throwOnEveryAsk();
                 return null;
             }
             tickThrew(threwAt, tick - 1, thrown(session::tick));
@@ -904,10 +941,12 @@ final class SessionChecks {
             }
             answers.record(fmt("the session's ticks that threw: %s (none)", threwAt.isEmpty() ? "none" : threwAt),
                     threwAt.isEmpty());
-            long tickLines = count(lines, TICK_THREW);
+            long joinLines = count(lines, JOIN_THREW);
             long takeOutLines = count(lines, TAKE_OUT_THREW);
-            answers.record(fmt("logged: \"its tick threw\" %d times, \"taking the body out threw\" %d times (1, 1)",
-                    tickLines, takeOutLines), tickLines == 1 && takeOutLines == 1);
+            long tellLines = count(lines, TELL_THREW);
+            answers.record(fmt("logged: \"joining threw\" %d times, \"taking the body out threw\" %d times, \"telling"
+                    + " their owner threw\" %d times (1, 1, 1)", joinLines, takeOutLines, tellLines), joinLines == 1
+                    && takeOutLines == 1 && tellLines == 1);
             answers.record(fmt("the thrower has a companion: %s (no)", yesNo(session.hasCompanion(thrower))),
                     !session.hasCompanion(thrower));
             answers.record(fmt("the other's companion, the same body in the world, on every tick: %s (yes)",
