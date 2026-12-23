@@ -2,7 +2,7 @@
 
 What a person has to check by joining the NeoForge server's play start with an unmodded Minecraft client. The headless checks drive the play start's session with owners made by the check, not with a real player, and see nothing a client draws, so this plan covers that part.
 
-- **Covers:** the companion the mod's play start gives each player who joins: the join, the name plate and the welcome, sneaking with its owner, the leave and where they stood when you join again, a second player, the movement a second player sees (APP-05b), the server's stop, and what the companion does not do yet.
+- **Covers:** the companion the mod's play start gives each player who joins: the join, the name plate and the welcome, sneaking with its owner, the leave and where they stood when you join again, a second player, the movement a second player sees (APP-05b), the server's stop, what an owner is told when something goes wrong (on a build with a fault put in), and what the companion does not do yet.
 - **Test rig:** the mod's play start, `runServer` ([how to run](../spikes/body-neoforge/README.md#how-to-run), [the join on the mod](../spikes/body-neoforge/README.md#the-join-on-the-mod)). The companion is called "Ranger".
 - **Does not cover:** Paper ([its own plan](manualTest_companionBody.md)), the client tier, the AI side, or anything the [headless checks](../spikes/body-neoforge/README.md#the-join-on-the-mod) already prove.
 - **Naming:** manual test plans are `docs/manualTest_<testname>.md`, one per area. This one is `neoforgeDemo`.
@@ -19,9 +19,9 @@ No sitting yet: every case is Not run.
 | Fail, open | 0 |
 | Fixed, needs retest | 0 |
 | Known gap | 0 |
-| Not run | 15 |
+| Not run | 17 |
 | Retired | 0 |
-| **Total** | **15** |
+| **Total** | **17** |
 
 ## How to keep this file
 
@@ -69,6 +69,22 @@ Screenshots show the tester's player name, so they stay on the tester's machine 
 | NFD-12 | Where they stood is used nearby | Set-up as above (where they stood is where they appeared). Note where Ranger appears, then walk 8 blocks away from them, straight across (x and z; height does not count). Leave the server there and join again at once | Ranger appears where they stood when you left, facing as they did, not beside you (they stood within 16 blocks of where you joined, and you were away less than 30 minutes). The count is 1. The server log has `SPIKE\|demo\|Ranger\|joining: at the kept place` | B-06 | Not run | | Source: the README, the join on the mod and the kept place on a rejoin; the checks `session_join_where_it_stood` (under 0.75 blocks from where they stood, over 3 from the place beside the owner) and `session_join_where_it_stood_faces_as_it_did` (yaw and pitch within 0.01). Paper's matching cases: SES-01 (joining again), SES-07 (8 blocks away) |
 | NFD-13 | Not where they stood, more than 16 blocks off | Set-up as above. Walk until you are 25 blocks or more from Ranger straight across: by F3, the x and z between you and where they stand (height does not count). Leave the server there and join again at once | Ranger appears beside you, not where they stood (more than 16 blocks off). The server log has `SPIKE\|demo\|Ranger\|joining: more than a chunk away` | | Not run | | Source: the README, the kept place on a rejoin; the check `session_join_more_than_16_blocks_from_where_it_stood_appears_beside_them` (under 0.01 blocks from the place beside the owner). Paper's matching case: SES-07 (25 blocks away) |
 | NFD-14 | Where they stood expires | Set-up as above. Walk 8 blocks away from Ranger, straight across (x and z; height does not count). Leave the server. Wait 31 minutes by a clock (the mod reads no settings file: the core's default, 30 minutes, holds). Join again where you left | Ranger appears beside you, not where they stood. The server log has `SPIKE\|demo\|Ranger\|joining: away for the expiry` | | Not run | | Source: the README, the kept place on a rejoin; the check `session_join_after_the_kept_place_expired_appears_beside_them` (exactly 30 minutes by the session's clock counts as expired; under 0.01 blocks from the place beside the owner). Paper's matching case: SES-12, with the setting at 1 minute; the mod has no setting, so the wait is the default's |
+
+### When something goes wrong
+
+These two need a throwaway build with a fault put in on purpose, as nothing in play is known to cause either trouble. Make it in a worktree of its own, never commit it, and delete it after the sitting. Both lines go into [PlayerOwner.java](../spikes/body-neoforge/src/main/java/dev/hallonia/spike/PlayerOwner.java), each as the first line of its method:
+
+| Method | Line to add | What sets it off |
+|---|---|---|
+| `isSneaking()` | `if (player().isShiftKeyDown()) throw new IllegalStateException("staged fault, tick");` | You sneak: Ranger's tick throws until you stand |
+| `position()` | `if (player().isCreative()) throw new IllegalStateException("staged fault, join");` | You join in creative mode: the join throws |
+
+Name the build as the commit it was made from, "with the staged faults". A result here says nothing about any other case, and no other case is played on this build.
+
+| ID | Case | Steps | Expected | Req | Result | Build | Note |
+|---|---|---|---|---|---|---|---|
+| NFD-15 | Ranger's tick fails | On the build with the staged faults, in survival, join and stand near Ranger; if a second player can join, have them on too. 1. Hold sneak for 10 seconds. Note every chat line, and watch Ranger. In the console, count the Rangers while you still sneak. 2. Let go and wait 5 seconds. 3. Sneak again for 5 seconds. The second player notes every chat line of theirs throughout | 1: one chat line, word for word, once and not every tick: "Ranger has run into a problem and may not respond." Ranger stays where they stood, the same one, and does not crouch. The count is 1, or 2 with a second player on. 2: no line. 3: the same line once more. The second player is told nothing about it. The server log has `SPIKE\|demo\|Ranger\|its tick threw; the other companions carry on, and this is not logged again while it lasts: java.lang.IllegalStateException: staged fault, tick` twice, once for each time you sneaked | | Not run | | Source: the README, the join on the mod ("Nothing a companion throws reaches the game"), known issue HAL-DEF-16; the check `session_throwing_owner_on_tick` and `JoinLinesTest`. What only a client shows: that the line reaches a real player's chat, once, and that Ranger is still seen |
+| NFD-16 | Ranger's join fails, then works | On the build with the staged faults, join in survival. In the console type `gamemode creative <your name>`. Leave the server and join again. Note every chat line, and count the Rangers in the console. Then type `gamemode survival <your name>` in the console, leave and join again, note every chat line and count again | After the join in creative: you are on the server and can play. One chat line about Ranger, word for word: "Ranger could not join you because of a problem on the server. Leave and join again to try once more." No "Ranger is your companion." and no Ranger: the count is 0, with nobody else on. The server log has `SPIKE\|demo\|Ranger\|joining threw; the companion is taken out: java.lang.IllegalStateException: staged fault, join`. After the join in survival: "Ranger is your companion.", one Ranger, the count is 1 | | Not run | | Source: as NFD-15; the check `session_throwing_owner_on_join` and `JoinLinesTest`. What only a client shows: that the line reaches a real player's chat as they join, and that doing what it says works |
 
 ### Seen by a second player
 
