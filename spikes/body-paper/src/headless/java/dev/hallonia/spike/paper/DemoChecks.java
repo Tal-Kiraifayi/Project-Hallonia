@@ -2268,7 +2268,8 @@ final class DemoChecks {
             return "Through the demo's own join, command and quit handlers, with a stand-in for the player: joining gives "
                     + "a companion and a greeting, a body whose name plate reads the companion's name, is shown and has no "
                     + "description line under it, wearing the demo's built-in skin, each /companion word does its job or "
-                    + "answers with help, and quitting removes the companion";
+                    + "answers with help, a wrong pose answering \"Poses a companion accepts: \" and the poses (the list "
+                    + "is the plugin's own completion, not newly judged here), and quitting removes the companion";
         }
 
         @Override
@@ -2370,7 +2371,9 @@ final class DemoChecks {
             expect(companion.hunger().foodLevel() == 6 && lastHeard().contains("food 6 of 20"), "hunger 6 did not set and report it");
             run("hunger", "20");
             run("pose", "nonsense");
-            expect(lastHeard().startsWith("Poses a mannequin accepts"), "a wrong pose did not list the poses");
+            // The fixed words are judged; the list after them is the plugin's own completion, not newly judged here.
+            String poses = "Poses a companion accepts: " + String.join(", ", complete("pose", ""));
+            expect(lastHeard().equals(poses), "a wrong pose answered \"" + lastHeard() + "\", not \"" + poses + "\"");
             run("skin");
             expect(lastHeard().startsWith("Skins: "), "skin with no name did not list the skins");
             run("pack");
