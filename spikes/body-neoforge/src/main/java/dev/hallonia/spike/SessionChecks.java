@@ -885,7 +885,7 @@ final class SessionChecks {
         @Override
         Outcome step(Arena arena, int tick) {
             if (tick == 1) {
-                session = new CompanionSession<>(name -> standing -> {
+                session = new CompanionSession<>(NAME, LINE_PREFIX, name -> standing -> {
                     MannequinBody body = new MannequinMaker(arena.level.getServer(), name, Skins.DEFAULT_BUILT_IN, held)
                             .make(standing);
                     made.add(body);
