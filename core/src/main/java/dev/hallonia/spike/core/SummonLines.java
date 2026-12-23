@@ -10,6 +10,6 @@ public final class SummonLines {
      * owner's; the tag is given, so each platform names its own.
      */
     public static String refused(String tag) {
-        return "No companion was summoned: the tag " + tag + " is kept for companions the mod makes.";
+        return "No companion was summoned: the tag " + tag + " is kept for companions Hallonia makes.";
     }
 }
