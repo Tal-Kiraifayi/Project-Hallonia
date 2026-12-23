@@ -35,9 +35,26 @@ class CompanionSessionPortsTest {
     /** What the next member made throws as it arrives, if anything. */
     private boolean nextThrowsAsItArrives;
     private boolean makerThrows;
+    /** Troubles go here as they were thrown, not into the lines, for the one test that asks. */
+    private List<RuntimeException> troubles;
     private final CompanionSession<Login, Member> session = new CompanionSession<>(
             new SessionWords("Wren", "T|", name -> "Hello from " + name + "."), this::make,
-            new JoinRule(new CompanionSettings(1), () -> now), listener, lines::add);
+            new JoinRule(new CompanionSettings(1), () -> now), listener, new SessionLog() {
+                @Override
+                public void line(String line) {
+                    lines.add(line);
+                }
+
+                @Override
+                public void trouble(String line, RuntimeException trouble) {
+                    if (troubles == null) {
+                        SessionLog.super.trouble(line, trouble);
+                    } else {
+                        lines.add(line);
+                        troubles.add(trouble);
+                    }
+                }
+            });
 
     private Member make(OwnerSeat<Login> owner) {
         if (makerThrows) {
@@ -207,6 +224,18 @@ class CompanionSessionPortsTest {
         session.left(ID);
         now = now.plus(Duration.ofSeconds(60));
         assertEquals("T|Wren|joining: away for the expiry", linesOf(() -> session.joined(ID, login("Ann"))).getFirst());
+    }
+
+    @Test
+    void aPlatformThatLogsTroubleItsOwnWayIsGivenWhatWasThrown() {
+        session.joined(ID, login("Ann"));
+        members.getFirst().throwsOnTick = true;
+        troubles = new ArrayList<>();
+        assertEquals("T|Wren|its tick threw; the other companions carry on, and this is not logged again while it"
+                + " lasts", linesOf(session::tick).getFirst());
+        assertAll(
+                () -> assertEquals(1, troubles.size(), "troubles"),
+                () -> assertEquals("member", troubles.getFirst().getMessage()));
     }
 
     @Test

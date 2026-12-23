@@ -7,7 +7,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Consumer;
 
 /**
  * The companions of the players on the server, one for each owner, by the owner's id, in memory: a restart forgets
@@ -36,7 +35,7 @@ import java.util.function.Consumer;
  * logged and that companion is taken out ({@link #takeOut}): they leave the session, then their body is taken out of
  * the world, inside a try of its own; the owner whose join threw is told so, a leave's owner nothing. Every telling is
  * contained: an owner or a listener who throws as they are told is logged. The server and the other owners carry on. An
- * {@link Error} still passes. The log's consumer is trusted not to throw: a throw from it is not contained. A take-out
+ * {@link Error} still passes. The log is trusted not to throw: a throw from it is not contained. A take-out
  * that throws can leave a body in the world that no session refers to, until its area unloads or the server stops.
  *
  * @param <O> the platform's own owner
@@ -51,7 +50,7 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
     private final MemberMaker<O, M> maker;
     private final JoinRule joinRule;
     private final SessionListener<O, M> listener;
-    private final Consumer<String> log;
+    private final SessionLog log;
     private final Map<UUID, Seated<O, M>> companions = new HashMap<>();
     /** The owners whose companion the listener was told of, and not yet told the end of. */
     private final Set<UUID> toldOf = new HashSet<>();
@@ -59,9 +58,8 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
     private final Map<UUID, JoinRule.Kept> kept = new HashMap<>();
     private final TickGuard<UUID> guard = new TickGuard<>(this::troubleInItsTick);
 
-    /** @param log where each line goes, whole ({@link SessionWords#line}) */
     public CompanionSession(SessionWords words, MemberMaker<O, M> maker, JoinRule joinRule,
-                            SessionListener<O, M> listener, Consumer<String> log) {
+                            SessionListener<O, M> listener, SessionLog log) {
         this.words = words;
         this.maker = maker;
         this.joinRule = joinRule;
@@ -214,7 +212,7 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
      * kept, to be ticked again. It must not throw itself.
      */
     private void troubleInItsTick(UUID id, RuntimeException trouble) {
-        say("its tick threw; the other companions carry on, and this is not logged again while it lasts: " + trouble);
+        report("its tick threw; the other companions carry on, and this is not logged again while it lasts", trouble);
         Seated<O, M> companion = companions.get(id);
         if (companion != null) {
             tell(companion.seat(), JoinLines.inTrouble(words.name()));
@@ -227,7 +225,7 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
             work.run();
             return true;
         } catch (RuntimeException trouble) {
-            say(doing + " threw; the companion is taken out: " + trouble);
+            report(doing + " threw; the companion is taken out", trouble);
             takeOut(id, SessionListener.Ended.LEFT);
             return false;
         }
@@ -238,7 +236,7 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
         try {
             owner.tell(line);
         } catch (RuntimeException trouble) {
-            say("telling their owner threw: " + trouble);
+            report("telling their owner threw", trouble);
         }
     }
 
@@ -260,7 +258,7 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
             companion.member().remove();
             return true;
         } catch (RuntimeException trouble) {
-            say("taking the body out threw; nothing more is tried: " + trouble);
+            report("taking the body out threw; nothing more is tried", trouble);
             return false;
         }
     }
@@ -280,11 +278,15 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
         try {
             telling.run();
         } catch (RuntimeException trouble) {
-            say("telling the listener threw: " + trouble);
+            report("telling the listener threw", trouble);
         }
     }
 
     private void say(String event) {
-        log.accept(words.line(event));
+        log.line(words.line(event));
+    }
+
+    private void report(String event, RuntimeException trouble) {
+        log.trouble(words.line(event), trouble);
     }
 }
