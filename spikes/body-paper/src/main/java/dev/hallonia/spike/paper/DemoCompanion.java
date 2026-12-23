@@ -9,6 +9,7 @@ import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.JoinRule;
 import dev.hallonia.spike.core.Posture;
 import dev.hallonia.spike.core.Presence;
+import dev.hallonia.spike.core.SessionMember;
 import dev.hallonia.spike.core.Standing;
 import dev.hallonia.spike.core.Triage;
 import dev.hallonia.spike.core.loop.Effect;
@@ -39,7 +40,7 @@ import org.bukkit.potion.PotionEffectType;
  * beside their owner or, on joining, within 16 blocks of them, a new companion has no body at all, and commands to them
  * are answered with the wait.
  */
-final class DemoCompanion implements CompanionVoice {
+final class DemoCompanion implements CompanionVoice, SessionMember {
     /** The server's loaded worlds, where every place for a body is looked for. */
     private static final Ground GROUND = new WorldGround();
     /** The name they were given when they were made, which every line that names them carries. */
@@ -74,35 +75,19 @@ final class DemoCompanion implements CompanionVoice {
     private final Stance stance;
 
     /**
-     * A companion made beside its owner, as {@code /companion fresh} makes one, with the name they are given. Their
-     * bodies' ids go in {@code held}, the plugin's one set, which its entry rule asks ({@link BodyEntry}).
+     * A companion with the name they are given, and no body until they arrive ({@link #arrive},
+     * {@link #arriveBesideOwner}). Their bodies' ids go in {@code held}, the plugin's one set, which its entry rule
+     * asks ({@link BodyEntry}).
      */
     DemoCompanion(HeldBodies held, String name, Owner owner, Consumer<String> events) {
-        this(held, name, owner, events, Arrival::aimBesideOwner, CompanionEvents.TABLE);
+        this(held, name, owner, events, CompanionEvents.TABLE);
     }
 
     /**
-     * For the checks only: a companion made beside their owner whose events table is the one given, so that a check can
-     * show the workload acts on whatever its table answers. In play every companion has the core's own table.
+     * For the checks only: a companion whose events table is the one given, so that a check can show the workload acts
+     * on whatever its table answers. In play every companion has the core's own table.
      */
     DemoCompanion(HeldBodies held, String name, Owner owner, Consumer<String> events, CompanionEvents.Table table) {
-        this(held, name, owner, events, Arrival::aimBesideOwner, table);
-    }
-
-    /**
-     * A companion for an owner who has just joined: they appear at the first of {@code tries} with ground to stand on,
-     * the places the join rule names (the Epic 0 design, decision 38, the owner, 2026-12-08: within 1 chunk of them;
-     * {@link JoinRule}); {@code keptPlace} is where their body stood when their owner left, if
-     * that is kept. They are a new companion, with their starting kit; only the place is remembered.
-     */
-    static DemoCompanion joining(HeldBodies held, String name, Owner owner, Consumer<String> events,
-                                 List<JoinRule.Place> tries, Optional<Standing> keptPlace) {
-        return new DemoCompanion(held, name, owner, events, arrival -> arrival.aimOnJoining(tries, keptPlace),
-                CompanionEvents.TABLE);
-    }
-
-    private DemoCompanion(HeldBodies held, String name, Owner owner, Consumer<String> events,
-                          Consumer<Arrival> firstPlace, CompanionEvents.Table table) {
         this.name = name;
         this.pack = new CompanionPack(name);
         this.meal = new Meal(pack, hunger, this::say);
@@ -122,7 +107,23 @@ final class DemoCompanion implements CompanionVoice {
         this.fullPack = new FullPackNotice(name, this.owner, InstantSource.system());
         pack.giveIronKit();
         pack.giveRations();
-        presence.arrive(firstPlace);
+    }
+
+    /**
+     * For an owner who has just joined: they appear at the first of {@code tries} with ground to stand on, the places
+     * the join rule names (the Epic 0 design, decision 38, the owner, 2026-12-08: within 1 chunk of them;
+     * {@link JoinRule}); {@code keptPlace} is where their body stood when their owner left, if that is kept. They are a
+     * new companion, with their starting kit; only the place is remembered.
+     */
+    @Override
+    public void arrive(List<JoinRule.Place> tries, Optional<Standing> keptPlace) {
+        presence.arrive(arrival -> arrival.aimOnJoining(tries, keptPlace));
+    }
+
+    /** As {@code /companion fresh} makes one. */
+    @Override
+    public void arriveBesideOwner() {
+        presence.arrive(Arrival::aimBesideOwner);
     }
 
     /**
@@ -130,7 +131,8 @@ final class DemoCompanion implements CompanionVoice {
      * it go; empty while it is dead or has not appeared. Their owner's leaving keeps this, for the join rule to weigh
      * when the owner joins again (the Epic 0 design, decision 38).
      */
-    Optional<Standing> lastPlace() {
+    @Override
+    public Optional<Standing> lastPlace() {
         return presence.lastPlace();
     }
 
@@ -309,7 +311,8 @@ final class DemoCompanion implements CompanionVoice {
     }
 
     /** The companion is gone: its owner left, it was made fresh, or the plugin stopped. Its work goes with it. */
-    void remove() {
+    @Override
+    public void remove() {
         work.forgetAll();
         presence.remove(gone -> sleep.wake(gone.mannequin()));
     }
@@ -326,7 +329,8 @@ final class DemoCompanion implements CompanionVoice {
      * owner, otherwise sleep, their errand or following, and a meal. The pose comes last, from what they ended up
      * doing.
      */
-    void tick() {
+    @Override
+    public void tick() {
         if (!presence.tick()) {
             return;
         }

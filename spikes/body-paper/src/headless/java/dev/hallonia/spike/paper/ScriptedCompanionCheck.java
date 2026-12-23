@@ -45,7 +45,10 @@ abstract class ScriptedCompanionCheck implements Check {
      * the plugin's one held set, which its entry rule asks.
      */
     static DemoCompanion makeCompanion(String name, Owner owner, Consumer<String> events, CompanionEvents.Table table) {
-        return new DemoCompanion(JavaPlugin.getPlugin(SpikePlugin.class).heldBodies(), name, owner, events, table);
+        DemoCompanion made = new DemoCompanion(JavaPlugin.getPlugin(SpikePlugin.class).heldBodies(), name, owner,
+                events, table);
+        made.arriveBesideOwner();
+        return made;
     }
 
     /**
