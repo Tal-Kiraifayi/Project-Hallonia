@@ -263,10 +263,10 @@ def alive(pid):
         return str(pid) in listed
     try:
         os.kill(pid, 0)
-    except OSError:
+        with open(f"/proc/{pid}/stat", encoding="utf-8") as stat:  # A child ended but not yet reaped is not alive.
+            return stat.read().split(") ")[-1][0] != "Z"
+    except OSError:  # Gone, before the signal or between it and the read.
         return False
-    with open(f"/proc/{pid}/stat", encoding="utf-8") as stat:  # A child ended but not yet reaped is not alive.
-        return stat.read().split(") ")[-1][0] != "Z"
 
 
 def end(pid):
