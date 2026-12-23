@@ -724,8 +724,9 @@ final class SessionChecks {
 
         @Override
         public String claim() {
-            return "A leave for a second login keeps the companion and their one body until the limit; a join in time"
-                    + " finds the same ones; at the limit they are taken out";
+            return "The session, told that a leave is for a second login, keeps the companion and their one body until"
+                    + " the limit; a join in time finds the same ones; at the limit they are taken out. That a"
+                    + " logout tells it so is not shown";
         }
 
         @Override
