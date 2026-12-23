@@ -1,6 +1,8 @@
 package dev.hallonia.spike;
 
 import dev.hallonia.spike.core.CompanionSession;
+import dev.hallonia.spike.core.Owner;
+import dev.hallonia.spike.core.SessionCompanion;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
@@ -41,7 +43,7 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  *     stood nowhere, BodyPresence), so the next join is beside the owner, as on Paper; unit tested in the core, not
  *     staged on the mod.
  */
-record DemoEvents(CompanionSession<MannequinBody> session) {
+record DemoEvents(CompanionSession<Owner, SessionCompanion<MannequinBody>> session) {
     void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
         ServerPlayer player = (ServerPlayer) event.getEntity();
         session.joined(player.getUUID(), new PlayerOwner(player.level().getServer(), player.getUUID()));

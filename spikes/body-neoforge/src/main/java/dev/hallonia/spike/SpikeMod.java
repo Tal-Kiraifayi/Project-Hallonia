@@ -2,7 +2,13 @@ package dev.hallonia.spike;
 
 import com.mojang.logging.LogUtils;
 import dev.hallonia.spike.core.CompanionSession;
+import dev.hallonia.spike.core.CompanionSettings;
 import dev.hallonia.spike.core.HeldBodies;
+import dev.hallonia.spike.core.JoinLines;
+import dev.hallonia.spike.core.JoinRule;
+import dev.hallonia.spike.core.SessionCompanion;
+import dev.hallonia.spike.core.SessionListener;
+import dev.hallonia.spike.core.SessionWords;
 import java.time.InstantSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
@@ -94,8 +100,11 @@ public final class SpikeMod {
     private static void startDemo() {
         registerBodyEntry();
         registerSummonRefusal();
-        DemoEvents events = new DemoEvents(new CompanionSession<>(COMPANION_NAME, DEMO_LINE_PREFIX,
-                name -> RunningServer.makerFor(name, HELD_BODIES), RunningServer.ground(), InstantSource.system(),
+        SessionWords words = new SessionWords(COMPANION_NAME, DEMO_LINE_PREFIX, JoinLines::welcome);
+        DemoEvents events = new DemoEvents(new CompanionSession<>(words,
+                SessionCompanion.maker(words, name -> RunningServer.makerFor(name, HELD_BODIES), RunningServer.ground(),
+                        LOGGER::info),
+                new JoinRule(CompanionSettings.DEFAULTS, InstantSource.system()), SessionListener.none(),
                 LOGGER::info));
         NeoForge.EVENT_BUS.addListener(events::onLogin);
         NeoForge.EVENT_BUS.addListener(events::onLogout);

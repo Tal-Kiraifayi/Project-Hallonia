@@ -1,0 +1,28 @@
+package dev.hallonia.spike.core;
+
+import java.util.List;
+import java.util.Optional;
+
+/** What the session ({@link CompanionSession}) asks of one owner's companion; each platform gives its own. */
+public interface SessionMember {
+    /**
+     * The first body, at the first of the join rule's places with ground to stand on, the kept place tried at the
+     * nearest standing place to {@code keptPlace}; none yet while there is none.
+     */
+    void arrive(List<JoinRule.Place> tries, Optional<Standing> keptPlace);
+
+    /** The first body, beside the owner, as a companion made fresh appears; none yet while there is no ground. */
+    void arriveBesideOwner();
+
+    /**
+     * Where its body stands now, or stood when its area went, even before its own tick has seen it go; empty while it
+     * is dead or has not appeared.
+     */
+    Optional<Standing> lastPlace();
+
+    /** Its part of a server tick. */
+    void tick();
+
+    /** Its body, if it has one, out of the world, and whatever else of it must end. It is not used again. */
+    void remove();
+}
