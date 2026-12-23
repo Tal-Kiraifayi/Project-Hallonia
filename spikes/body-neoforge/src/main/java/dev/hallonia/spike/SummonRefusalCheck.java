@@ -26,7 +26,7 @@ import net.minecraft.world.phys.Vec3;
  */
 final class SummonRefusalCheck implements Check {
     private static final String LINE =
-            "No companion was summoned: the tag hallonia_spike_companion is kept for companions the mod makes.";
+            "No companion was summoned: the tag hallonia_spike_companion is kept for companions Hallonia makes.";
     private static final String TAG = "hallonia_spike_companion";
     private static final Predicate<Entity> TAGGED = e -> e instanceof Mannequin && e.entityTags().contains(TAG);
     private static final Predicate<Entity> MANNEQUIN = e -> e instanceof Mannequin;
