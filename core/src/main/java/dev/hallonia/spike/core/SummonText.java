@@ -1,18 +1,18 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.core;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
 /**
- * Reads, from a command's text, whether it is a summon of a mannequin whose data's tags hold a tag. Paper hands a
- * command over as text only, so this follows the game's own grammar (26.3 source: SummonCommand, Identifier,
+ * Reads, from a command's text, whether it is a summon of a mannequin whose data's tags hold a tag, for a platform that
+ * hands a command over as text only. It follows the game's own grammar (26.3 source: SummonCommand, Identifier,
  * SnbtGrammar) as far as the forms people type: the command itself, or the one after {@code execute ... run} or
  * {@code return run}; the last {@code Tags} of the outer data, as the game keeps the last of a repeated key. A text it
  * cannot read to the end is not such a summon, and is left to the game. An escape in a quoted string is stepped over,
  * not decoded, so a tag written with one is missed.
  */
-final class SummonText {
+public final class SummonText {
     private static final Set<String> MANNEQUIN = Set.of("mannequin", "minecraft:mannequin", ":mannequin");
     private static final String RUN = " run ";
     /** The command, the entity, three for the position, and the data. */
@@ -29,7 +29,7 @@ final class SummonText {
     }
 
     /** The text may start with one slash. */
-    static boolean summonsAMannequinTagged(String tag, String typed) {
+    public static boolean summonsAMannequinTagged(String tag, String typed) {
         String command = typed.startsWith("/") ? typed.substring(1) : typed;
         while (startsWith(command, "execute") || startsWith(command, "return")) {
             int run = command.indexOf(RUN);
