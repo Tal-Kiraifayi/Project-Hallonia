@@ -283,7 +283,8 @@ final class AiOrderChecks {
             // The folder first: if it cannot be had, no loop has been started, so no listener is left open.
             Path recordFolder = CheckRecordFolders.fresh();
             AiLoop.Started started = AiLoop.start(JavaPlugin.getPlugin(SpikePlugin.class), file);
-            DemoMode demo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), started.companions(), recordFolder);
+            SpikePlugin plugin = JavaPlugin.getPlugin(SpikePlugin.class);
+            DemoMode demo = new DemoMode(plugin, plugin.heldBodies(), started.companions(), recordFolder);
             ending.onEnd(() -> {
                 demo.removeAll();
                 started.running().ifPresent(AiLoop::stop);
@@ -850,7 +851,7 @@ final class AiOrderChecks {
 
         @Override
         void setUp(Arena arena) {
-            DemoMode typedDemo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), CheckRecordFolders.fresh());
+            DemoMode typedDemo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), arena.held, CheckRecordFolders.fresh());
             ending.onEnd(typedDemo::removeAll);
             typed = TypedScene.joined(arena, typedDemo, StandInPlayer.NAME, 0);
             byAi = TypedScene.joined(arena, own.demo, SECOND_NAME, 4);
@@ -1391,7 +1392,7 @@ final class AiOrderChecks {
             Loop loop = Loop.of(new FirstHandOffsRefused(game, refused), settings);
             game.tell(loop);
             // Ended in the order the plugin ends its own: the companions, then the listener, then the log.
-            DemoMode demo = new DemoMode(plugin, game, recordFolder);
+            DemoMode demo = new DemoMode(plugin, plugin.heldBodies(), game, recordFolder);
             ending.onEnd(demo::removeAll);
             try {
                 List<Tool> tools = Tool.of(loop);

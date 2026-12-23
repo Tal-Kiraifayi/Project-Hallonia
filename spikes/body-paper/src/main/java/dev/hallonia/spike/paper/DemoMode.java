@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.CompanionSettings;
+import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.JoinLines;
 import dev.hallonia.spike.core.JoinRule;
 import dev.hallonia.spike.core.KeptIdsFile;
@@ -62,6 +63,8 @@ final class DemoMode implements Listener, CompanionRoster {
     /** The file, in the record folder, that holds the ids of the players this demo made operators. */
     static final String RIGHTS_RECORD = "operator-rights-given.txt";
     private final Plugin plugin;
+    /** The plugin's one set of held body ids, which every companion this demo makes puts its bodies' ids in. */
+    private final HeldBodies held;
     /** 127.0.0.0 to 127.255.255.255, written out in full: the addresses that never leave the machine. */
     private static final Pattern LOOPBACK_IPV4 = Pattern.compile("127(\\.(25[0-5]|2[0-4]\\d|1?\\d?\\d)){3}");
 
@@ -90,8 +93,8 @@ final class DemoMode implements Listener, CompanionRoster {
     private final JoinRule joinRule;
 
     /** A demo the AI loop is not told of: the checks' own demos, which must not become the loop's candidates. */
-    DemoMode(Plugin plugin, Path recordFolder) {
-        this(plugin, LoopCompanions.NONE, recordFolder);
+    DemoMode(Plugin plugin, HeldBodies held, Path recordFolder) {
+        this(plugin, held, LoopCompanions.NONE, recordFolder);
     }
 
     /**
@@ -100,14 +103,16 @@ final class DemoMode implements Listener, CompanionRoster {
      * in play, a folder of the check's own in a check. One record serves one demo on one server: two sharing a folder
      * would take back each other's rights.
      */
-    DemoMode(Plugin plugin, LoopCompanions loop, Path recordFolder) {
-        this(plugin, loop, CompanionSettings.DEFAULTS, InstantSource.system(), recordFolder);
+    DemoMode(Plugin plugin, HeldBodies held, LoopCompanions loop, Path recordFolder) {
+        this(plugin, held, loop, CompanionSettings.DEFAULTS, InstantSource.system(), recordFolder);
     }
 
     /**
      * As above, with the companion's settings and a clock for the time away between a quit and a join (decision 38).
      */
-    DemoMode(Plugin plugin, LoopCompanions loop, CompanionSettings settings, InstantSource clock, Path recordFolder) {
+    DemoMode(Plugin plugin, HeldBodies held, LoopCompanions loop, CompanionSettings settings, InstantSource clock,
+             Path recordFolder) {
+        this.held = held;
         this.settings = settings;
         this.joinRule = new JoinRule(settings, clock);
         this.plugin = plugin;
@@ -125,9 +130,9 @@ final class DemoMode implements Listener, CompanionRoster {
      * ({@link CompanionSettingsFile}), each line about a refused value or an unknown key to {@code log}; its record of
      * the operator rights it gives in {@code recordFolder}.
      */
-    static DemoMode withSettingsFile(Plugin plugin, LoopCompanions loop, Configuration settingsFile,
+    static DemoMode withSettingsFile(Plugin plugin, HeldBodies held, LoopCompanions loop, Configuration settingsFile,
                                      Consumer<String> log, InstantSource clock, Path recordFolder) {
-        return new DemoMode(plugin, loop, CompanionSettingsFile.read(settingsFile, log), clock, recordFolder);
+        return new DemoMode(plugin, held, loop, CompanionSettingsFile.read(settingsFile, log), clock, recordFolder);
     }
 
     /** The companion's settings this demo was made with. */
@@ -284,7 +289,7 @@ final class DemoMode implements Listener, CompanionRoster {
         Optional<JoinRule.Kept> kept = Optional.ofNullable(keptPlaces.get(player.getUniqueId()));
         JoinRule.Aim aim = joinRule.aimOnJoining(kept, owner.position());
         logEvent(name, JoinLines.joining(aim));
-        DemoCompanion companion = keep(player, DemoCompanion.joining(name, owner, line -> logEvent(name, line),
+        DemoCompanion companion = keep(player, DemoCompanion.joining(held, name, owner, line -> logEvent(name, line),
                 aim.tries(), kept.map(JoinRule.Kept::stood)));
         loop.made(player.getUniqueId(), player.getName(), companion, owner, DecisionLines.Made.JOINED);
         player.sendMessage(Component.text(JoinLines.welcome(companion.name(), CompanionCommand.HELP)));
@@ -300,7 +305,7 @@ final class DemoMode implements Listener, CompanionRoster {
         }
         PlayerOwner freshOwner = new PlayerOwner(owner);
         String name = COMPANION_NAME;
-        DemoCompanion fresh = keep(owner, new DemoCompanion(name, freshOwner, line -> logEvent(name, line)));
+        DemoCompanion fresh = keep(owner, new DemoCompanion(held, name, freshOwner, line -> logEvent(name, line)));
         loop.made(owner.getUniqueId(), owner.getName(), fresh, freshOwner, DecisionLines.Made.FRESH);
         logEvent(fresh.name(), "made fresh");
         return fresh;

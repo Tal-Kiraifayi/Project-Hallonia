@@ -154,7 +154,7 @@ final class PresenceSlowsRemakingCheck implements Check {
         heapAtStart = usedHeapMegabytes();
         owner = new StandInOwner(new Location(world, X + 0.5, world.getHighestBlockYAt(X, Z) + 1, Z + 0.5, 0.0F, 0.0F));
         Appearance appearance = new Appearance(owner, new Sleep(line -> { }), new CompanionPack(NAME), line -> { });
-        MannequinMaker maker = new MannequinMaker(NAME, appearance);
+        MannequinMaker maker = new MannequinMaker(JavaPlugin.getPlugin(SpikePlugin.class).heldBodies(), NAME, appearance);
         presence = new BodyPresence<>(NAME, owner, new WorldGround(), standing -> {
             MannequinBody body = maker.make(standing);
             made.add(body);

@@ -1,16 +1,18 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.BodyMaker;
+import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.Standing;
 
 /**
  * Makes a companion's body on Paper, one mannequin with the companion's name and skin ({@link CompanionBody#spawn}),
  * for the core's presence rule ({@link BodyMaker}).
  *
+ * @param held the plugin's one set of held body ids, which each body's id joins as it is made and leaves as it is taken out
  * @param name the companion's name, on its name plate
  * @param appearance how the companion looks, whose skin each new body wears
  */
-record MannequinMaker(String name, Appearance appearance) implements BodyMaker<MannequinBody> {
+record MannequinMaker(HeldBodies held, String name, Appearance appearance) implements BodyMaker<MannequinBody> {
     /**
      * A new mannequin at the standing place, facing as it says.
      *
@@ -20,6 +22,6 @@ record MannequinMaker(String name, Appearance appearance) implements BodyMaker<M
      */
     @Override
     public MannequinBody make(Standing at) {
-        return new MannequinBody(CompanionBody.spawn(name, Locations.location(at), appearance.skin()));
+        return new MannequinBody(CompanionBody.spawn(held, name, Locations.location(at), appearance.skin()), held);
     }
 }

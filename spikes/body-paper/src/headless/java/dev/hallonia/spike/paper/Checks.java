@@ -61,6 +61,8 @@ final class Checks {
         checks.addAll(BodyMadeAsItsChunkBecomesFullCheck.all());
         // Decision 10: the presence slows remaking a body read as gone, in a far chunk of its own, last likewise.
         checks.addAll(PresenceSlowsRemakingCheck.all());
+        // After every other check, so that no other check's arena moves.
+        checks.addAll(BodyEntryChecks.all());
         return checks;
     }
 

@@ -384,7 +384,7 @@ final class DemoChecks {
 
         @Override
         DemoMode demoOver(Path recordFolder) {
-            return new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), LoopCompanions.NONE,
+            return new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), arena.held, LoopCompanions.NONE,
                     CompanionSettings.DEFAULTS, () -> now, recordFolder);
         }
 
@@ -838,7 +838,7 @@ final class DemoChecks {
                 return finish(Outcome.fail("they were put somewhere and went with their area: "
                         + companion.presence()));
             }
-            boolean inTheWorld = new MannequinBody(companion.body()).isInTheWorld();
+            boolean inTheWorld = new MannequinBody(companion.body(), arena.held).isInTheWorld();
             Location at = companion.body().getLocation();
             Location onTheStone = ground.getLocation().add(0.5, 1.0, 0.5);
             double fromTheStone = FollowSteering.horizontalDistance(at, onTheStone);
@@ -1286,7 +1286,7 @@ final class DemoChecks {
 
         @Override
         DemoMode demoOver(Path recordFolder) {
-            return DemoMode.withSettingsFile(JavaPlugin.getPlugin(SpikePlugin.class), LoopCompanions.NONE,
+            return DemoMode.withSettingsFile(JavaPlugin.getPlugin(SpikePlugin.class), arena.held, LoopCompanions.NONE,
                     yaml("companion:\n  kept-place-minutes: 0\n"), logged::add, () -> now, recordFolder);
         }
 
@@ -1375,8 +1375,8 @@ final class DemoChecks {
 
         @Override
         DemoMode demoOver(Path recordFolder) {
-            return new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), LoopCompanions.NONE, new CompanionSettings(1),
-                    () -> now, recordFolder);
+            return new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), arena.held, LoopCompanions.NONE,
+                    new CompanionSettings(1), () -> now, recordFolder);
         }
 
         @Override
@@ -2181,9 +2181,9 @@ final class DemoChecks {
          * back where they first appeared.
          */
         void join(Arena arena) {
+            this.arena = arena;
             demo = newDemo();
             player = new StandInPlayer(arena.at(ScriptedCompanionCheck.OWNER_DX, 0, Arena.FACING_PLUS_X));
-            this.arena = arena;
             Location bedSide = arena.at(ScriptedCompanionCheck.OWNER_DX + 2, 0, 90.0F);
             player.sleptIn(bedSide, bedSide);
             rejoin();
@@ -2194,7 +2194,7 @@ final class DemoChecks {
          * defaults and the system clock, unless the check has its own.
          */
         DemoMode demoOver(Path recordFolder) {
-            return new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), recordFolder);
+            return new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), arena.held, recordFolder);
         }
 
         /**

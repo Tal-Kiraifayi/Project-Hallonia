@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.HeldBodies;
 import java.nio.file.Path;
 import java.time.InstantSource;
 import java.util.Optional;
@@ -23,6 +24,8 @@ public final class SpikePlugin extends JavaPlugin {
     private static final String DEMO = "demo";
     private static final String CHECKS = "checks";
     private DemoMode demo;
+    /** The ids of the companion bodies made on this server: one set, handed to the maker and to the entry rule. */
+    private final HeldBodies heldBodies = new HeldBodies();
     /** What starting the AI loop left: the running loop, or none. */
     private AiLoop.Started aiLoop = new AiLoop.Started(Optional.empty());
 
@@ -47,6 +50,16 @@ public final class SpikePlugin extends JavaPlugin {
         return aiLoop.running().orElse(null);
     }
 
+    /** The plugin's one set of held body ids. The checks hand it to what they make. */
+    HeldBodies heldBodies() {
+        return heldBodies;
+    }
+
+    /** In both modes: a mannequin with the companion's tag enters only if its id is held ({@link BodyEntry}). */
+    private void refuseUnheldBodies() {
+        Bukkit.getPluginManager().registerEvents(new BodyEntry(heldBodies), this);
+    }
+
     /** The one start of the loop: the plugin hands in its configuration; {@link AiLoop#start} does the rest. */
     private void startAiLoop() {
         aiLoop = AiLoop.start(this, getConfig());
@@ -54,8 +67,9 @@ public final class SpikePlugin extends JavaPlugin {
 
     private void startChecks() {
         startAiLoop();
+        refuseUnheldBodies();
         Bukkit.getPluginManager().registerEvents(new ShieldRule((body, damage) -> { }), this);
-        SpikeRun run = new SpikeRun(getLogger(), Bukkit.getWorlds().getFirst(), Checks.all());
+        SpikeRun run = new SpikeRun(getLogger(), Bukkit.getWorlds().getFirst(), Checks.all(), heldBodies);
         Bukkit.getScheduler().runTaskTimer(this, run::tick, 1L, 1L);
     }
 
@@ -72,7 +86,8 @@ public final class SpikePlugin extends JavaPlugin {
         // First, before anything that can fail: a settings file that refers to itself makes getConfig() throw.
         DemoMode.takeBackRightsLeftFromAStop(this, recordFolder);
         startAiLoop();
-        demo = DemoMode.withSettingsFile(this, aiLoop.companions(), getConfig(), getLogger()::warning,
+        refuseUnheldBodies();
+        demo = DemoMode.withSettingsFile(this, heldBodies, aiLoop.companions(), getConfig(), getLogger()::warning,
                 InstantSource.system(), recordFolder);
         demo.start();
         getCommand("companion").setExecutor(demo.command());
