@@ -19,7 +19,6 @@ import dev.hallonia.spike.core.SessionCompanion;
 import dev.hallonia.spike.core.SessionListener;
 import dev.hallonia.spike.core.SessionWords;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -83,7 +82,7 @@ abstract class SessionCheck implements Check {
         SessionWords words = new SessionWords(NAME, LINE_PREFIX, JoinLines::welcome);
         return new CompanionSession<>(words, SessionCompanion.maker(words, bodies, ground, lines::add),
                 new JoinRule(CompanionSettings.DEFAULTS, () -> now), SessionListener.none(), lines::add,
-                Duration.ZERO, () -> now); // the second-login wait: the adapters come next
+                CompanionSettings.DEFAULTS.secondLoginWait(), () -> now); // only one check leaves for a second login
     }
 
     /** The owner's companion's body, if they have a companion and it has a body. */

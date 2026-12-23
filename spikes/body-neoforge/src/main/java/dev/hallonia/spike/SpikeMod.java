@@ -9,7 +9,6 @@ import dev.hallonia.spike.core.JoinRule;
 import dev.hallonia.spike.core.SessionCompanion;
 import dev.hallonia.spike.core.SessionListener;
 import dev.hallonia.spike.core.SessionWords;
-import java.time.Duration;
 import java.time.InstantSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
@@ -107,7 +106,7 @@ public final class SpikeMod {
                         LOGGER::info),
                 new JoinRule(CompanionSettings.DEFAULTS, InstantSource.system()), SessionListener.none(),
                 LOGGER::info,
-                Duration.ZERO, InstantSource.system())); // the second-login wait: the adapters come next
+                CompanionSettings.DEFAULTS.secondLoginWait(), InstantSource.system()));
         NeoForge.EVENT_BUS.addListener(events::onLogin);
         NeoForge.EVENT_BUS.addListener(events::onLogout);
         NeoForge.EVENT_BUS.addListener(events::onServerTick);
