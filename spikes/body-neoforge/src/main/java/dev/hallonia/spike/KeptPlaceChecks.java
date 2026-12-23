@@ -3,10 +3,11 @@ package dev.hallonia.spike;
 import static dev.hallonia.spike.CheckAnswers.fmt;
 
 import dev.hallonia.spike.core.CompanionSession;
-import dev.hallonia.spike.core.SessionCompanion;
+import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.HorizontalDistance;
 import dev.hallonia.spike.core.Owner;
 import dev.hallonia.spike.core.Position;
+import dev.hallonia.spike.core.SessionCompanion;
 import dev.hallonia.spike.core.Standing;
 import dev.hallonia.spike.core.StandingPlace;
 import java.time.Duration;

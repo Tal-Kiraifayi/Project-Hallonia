@@ -1,6 +1,7 @@
 package dev.hallonia.spike;
 
 import dev.hallonia.spike.core.Ground;
+import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.Terrain;
 import java.util.Optional;
