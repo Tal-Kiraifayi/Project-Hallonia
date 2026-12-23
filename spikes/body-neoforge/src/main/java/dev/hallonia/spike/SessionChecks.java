@@ -641,8 +641,8 @@ final class SessionChecks {
     }
 
     /**
-     * A second join for an owner who has a companion leaves one body: the first is not in the world and its id is not
-     * held; the second is in the world and held.
+     * A second join for an owner whose companion is still there, by a login of its own: the same body, in the world and
+     * held, and no other made; its pose then follows the new login's sneaking, not the old one's.
      */
     static final class SecondJoin extends SessionCheck {
         SecondJoin(HeldBodies held) {
@@ -656,7 +656,8 @@ final class SessionChecks {
 
         @Override
         public String claim() {
-            return "A second join for the same owner takes the first body out and leaves the second";
+            return "A second join for the same owner, with no leave before it, keeps the companion and their one body, and"
+                    + " they then answer the new login";
         }
 
         @Override
@@ -668,20 +669,31 @@ final class SessionChecks {
         Outcome step(Arena arena, int tick) {
             CompanionSession<MannequinBody> session = session(arena.level.getServer());
             UUID id = idOf("second join");
-            CheckOwner owner = ownerAt(arena, 0, 0);
-            session.joined(id, owner);
+            CheckOwner oldLogin = ownerAt(arena, 0, 0);
+            session.joined(id, oldLogin);
             MannequinBody first = session.bodyOf(id).orElse(null);
-            session.joined(id, owner);
-            MannequinBody second = session.bodyOf(id).orElse(null);
-            if (first == null || second == null || first == second) {
-                answers.cannotStage("the two joins did not each make a body of their own");
+            if (first == null) {
+                answers.cannotStage("the first join made no body");
                 return finish(arena.level);
             }
-            answers.record(fmt("the first body in the world: %s (no)", yesNo(first.isInTheWorld())),
-                    !first.isInTheWorld());
-            answers.record(fmt("the first body's id held: %s (no)", yesNo(isHeld(first))), !isHeld(first));
-            answers.record(fmt("the second body in the world %s, its id held %s (yes, yes)",
-                    yesNo(second.isInTheWorld()), yesNo(isHeld(second))), second.isInTheWorld() && isHeld(second));
+            CheckOwner newLogin = ownerAt(arena, 6, 0);
+            session.joined(id, newLogin);
+            MannequinBody now = session.bodyOf(id).orElse(null);
+            answers.record(fmt("bodies made by the two joins: %d (1)", made.size()), made.size() == 1);
+            answers.record(fmt("the companion's body is the first join's, in the world and held: %s (yes)",
+                    yesNo(now == first && isSameAndThere(first, first, held))),
+                    now == first && isSameAndThere(first, first, held));
+            answers.record(fmt("told: the new login %s ([%s])", newLogin.told(), WELCOME),
+                    newLogin.told().equals(List.of(WELCOME)));
+            oldLogin.sneak(true);
+            session.tick();
+            String withTheOld = first.pose().word();
+            oldLogin.sneak(false);
+            newLogin.sneak(true);
+            session.tick();
+            String withTheNew = first.pose().word();
+            answers.record(fmt("the pose as the old login sneaks: %s (standing); as the new one does: %s (sneaking)",
+                    withTheOld, withTheNew), withTheOld.equals("standing") && withTheNew.equals("sneaking"));
             session.stopping();
             return finish(arena.level);
         }

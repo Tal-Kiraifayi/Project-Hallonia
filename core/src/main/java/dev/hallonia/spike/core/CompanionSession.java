@@ -18,10 +18,14 @@ import java.util.function.Function;
  * last place, takes the companion out, then keeps that place with the time by the join rule ({@link JoinRule#keep}),
  * or, if they stood nowhere this visit (dead, or never appeared), forgets what was kept for that owner. A join asks the
  * join rule with what is kept and gives the arrival the rule's places to try and the kept standing. A join does not
- * remove what is kept; the next leave replaces or forgets it. No other take-out keeps or forgets anything: a trouble on
- * joining or leaving, the old companion at a second join. A leave that throws, while the last place is read or while
+ * remove what is kept; the next leave replaces or forgets it. No other take-out, a trouble's, keeps or forgets
+ * anything. A leave that throws, while the last place is read or while
  * the body is taken out, keeps nothing from this visit and leaves what was kept before. The stop forgets every kept
  * place: kept for as long as the server runs, no longer.
+ *
+ * <p>A join that finds the owner's companion still in the session keeps them (the owner's decision, 2026-12-17:
+ * "Re-bind the existing one"): the same companion, body and all, answers the new login from then on. That is a join no
+ * leave came before; after a leave there is no companion to find.
  *
  * <p>No {@link RuntimeException} a companion throws reaches the game. The tick runs each companion through the core's
  * {@link TickGuard}, over a copy of the owners' ids: a companion whose tick throws is kept, body and all, and ticked
@@ -72,16 +76,30 @@ public final class CompanionSession<B extends BodyLife & BodyState & BodyPose> {
      * An owner has joined: the join rule is asked with what is kept for them, its answer is logged, the companion is
      * put in the session and made to arrive at the rule's places, the kept standing among them, then the owner is told
      * the welcome line. In that order, so that a throw during the arrival leaves the companion where the
-     * containment takes it out; the owner whose join threw is then told so.
+     * containment takes it out; the owner whose join threw is then told so. For an owner whose companion is still here,
+     * none of that: see {@link #keep}.
      */
     public void joined(UUID id, Owner owner) {
-        if (!contain(id, "joining", () -> join(id, owner))) {
+        SessionCompanion<B> stillHere = companions.get(id);
+        if (stillHere != null) {
+            keep(stillHere, owner);
+        } else if (!contain(id, "joining", () -> join(id, owner))) {
             tell(owner::tell, JoinLines.couldNotJoin(name));
         }
     }
 
+    /**
+     * The companion answers the new login, who is told the welcome line; a login who throws as they are told is logged.
+     * Nothing else changes: no join rule asked, no body made or moved, what is kept and the guard's memory of a trouble
+     * as they were. Nothing here takes the companion out.
+     */
+    private void keep(SessionCompanion<B> companion, Owner newLogin) {
+        companion.answer(newLogin);
+        say(JoinLines.STILL_HERE);
+        tell(newLogin::tell, JoinLines.welcome(name));
+    }
+
     private void join(UUID id, Owner owner) {
-        takeOut(id);
         Optional<JoinRule.Kept> keptForThem = Optional.ofNullable(kept.get(id));
         JoinRule.Aim aim = joinRule.aimOnJoining(keptForThem, owner.position());
         say(JoinLines.joining(aim));

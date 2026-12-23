@@ -7,26 +7,31 @@ import java.util.function.Consumer;
 /**
  * One owner's companion in the session ({@link CompanionSession}), as far as it goes yet: the core's presence of its
  * body, and the pose that follows its owner's sneaking. It does not walk, follow, fight, carry a pack, answer a command
- * or come back after a death: a dead companion stays gone until their owner joins again, the dead body referenced and
- * its id held until the owner leaves or joins again, a throw takes the companion out, or the server stops.
+ * or come back after a death: a dead companion stays gone until their owner leaves and joins again, the dead body
+ * referenced and its id held until the owner leaves, a throw takes the companion out, or the server stops.
  *
  * @param <B> the body, as the core's rules see it
  */
 final class SessionCompanion<B extends BodyLife & BodyState & BodyPose> {
     private final BodyPresence<B> presence;
     private final Posture posture;
-    private final Owner owner;
+    private final OwnerSeat seat;
 
-    SessionCompanion(String name, Owner owner, Ground ground, BodyMaker<B> maker, Consumer<String> say) {
-        this.presence = new BodyPresence<>(name, owner, ground, maker, say, new NoBodyChanges<>(),
+    SessionCompanion(String name, Owner login, Ground ground, BodyMaker<B> maker, Consumer<String> say) {
+        this.seat = new OwnerSeat(login);
+        this.presence = new BodyPresence<>(name, seat, ground, maker, say, new NoBodyChanges<>(),
                 made -> new NoDeathReturn());
-        this.posture = new Posture(owner, () -> false, say);
-        this.owner = owner;
+        this.posture = new Posture(seat, () -> false, say);
     }
 
     /** A line for their owner's chat. */
     void tell(String line) {
-        owner.tell(line);
+        seat.tell(line);
+    }
+
+    /** From now on this login is their owner; nothing else about them changes. */
+    void answer(Owner newLogin) {
+        seat.take(newLogin);
     }
 
     /**

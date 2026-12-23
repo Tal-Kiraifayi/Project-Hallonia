@@ -4,6 +4,9 @@ import java.util.Locale;
 
 /** The lines of a join, and the lines a companion's owner is told of a trouble, each written once. */
 public final class JoinLines {
+    /** The log line of a join that finds the owner's companion still in the session, and keeps them. */
+    static final String STILL_HERE = "joining: their companion is still here";
+
     private JoinLines() {
     }
 

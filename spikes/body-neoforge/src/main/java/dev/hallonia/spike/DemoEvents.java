@@ -19,9 +19,10 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  *     checks run; the played case comes with the played cases of the join. Through left and joined the core's
  *     session keeps where the companion stood and weighs it on the next join by the core's join rule, as Paper's
  *     quit and join handlers do; tested headless through the session, not the handlers (KeptPlaceChecks).
- * @platform.neoforge second-join: A second join for an owner who already has a companion takes the old one out first,
- *     in the core's session, which the mod's play start uses: its body out of the world and its id dropped, then the
- *     new one made. Tested headless (session_second_join_leaves_one_body).
+ * @platform.neoforge second-join: A join for an owner whose companion is still in the session, no leave having come
+ *     before it, keeps that companion, in the core's session, which the mod's play start uses: the same body, where it
+ *     stands, answering the new login. Unit tested in the core; its check has not run yet
+ *     (session_second_join_leaves_one_body).
  * @platform.neoforge session-trouble: The core's session, which the mod's play start uses, runs each companion's tick
  *     through the core's TickGuard over a copy of the owners' ids; a companion whose tick throws is logged once and
  *     kept, and ticked again, as on Paper, and their owner is told once that they may not respond. The join and the
@@ -35,7 +36,7 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  *     30 (CompanionSettings.DEFAULTS), the expiry of the place the core's session keeps.
  * @platform.neoforge death-return: Not built: the core's session, which the mod's play start uses, gives each
  *     companion a death return that is never under way (NoDeathReturn), so a dead companion stays gone until their
- *     owner joins again. The dead body stays referenced and its id held until the owner leaves or joins again, a throw
+ *     owner leaves and joins again. The dead body stays referenced and its id held until the owner leaves, a throw
  *     takes the companion out, or the server stops. A leave while they are dead keeps no place (a dead companion
  *     stood nowhere, BodyPresence), so the next join is beside the owner, as on Paper; unit tested in the core, not
  *     staged on the mod.
