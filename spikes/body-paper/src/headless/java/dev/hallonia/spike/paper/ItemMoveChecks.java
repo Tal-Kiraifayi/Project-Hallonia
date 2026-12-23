@@ -32,6 +32,16 @@ final class ItemMoveChecks {
         return new Worker("Ranger", body, null, companion.pack(), null, owner, line -> { }, null);
     }
 
+    /** True if the work threw what the check staged. */
+    private static boolean threw(Runnable work) {
+        try {
+            work.run();
+            return false;
+        } catch (IllegalStateException thrown) {
+            return STAGED.equals(thrown.getMessage());
+        }
+    }
+
     private static int inPack(DemoCompanion companion, String id) {
         return PackStore.of(companion.pack()).stock().count(id);
     }
@@ -85,19 +95,14 @@ final class ItemMoveChecks {
             Pickup pickup = new Pickup();
             int packBefore = inPack(companion, "oak_log");
             int groundBefore = onTheGround(real);
-            boolean threw = false;
-            try {
-                pickup.tick(worker);
-            } catch (IllegalStateException thrown) {
-                threw = STAGED.equals(thrown.getMessage());
-            }
+            boolean threw = threw(() -> pickup.tick(worker));
             int packAfter = inPack(companion, "oak_log");
             int groundAfter = onTheGround(real);
-            pickup.tick(worker);
+            boolean threwAgain = threw(() -> pickup.tick(worker));
             int packAgain = inPack(companion, "oak_log");
             int groundAgain = onTheGround(real);
-            boolean pass = threw && packBefore == 0 && groundBefore == LOGS && packAfter == LOGS && groundAfter == 0
-                    && packAgain == LOGS && groundAgain == 0 && pickup.taken(Material.OAK_LOG::equals) == LOGS;
+            boolean pass = threw && !threwAgain && packBefore == 0 && groundBefore == LOGS && packAfter == LOGS
+                    && groundAfter == 0 && packAgain == LOGS && groundAgain == 0 && pickup.taken(Material.OAK_LOG::equals) == LOGS;
             return verdict(pass, Checks.fmt("the error went out: %b; logs in the pack and on the ground: before %d and"
                             + " %d, after the throw %d and %d, after a second tick %d and %d; counted as taken: %d",
                     threw, packBefore, groundBefore, packAfter, groundAfter, packAgain, groundAgain,
@@ -171,15 +176,6 @@ final class ItemMoveChecks {
                             + " result left in the slot %s",
                     decided, loadThrew, logsAfterThrow, LOGS, collectThrew, charcoalAfterThrow, logsAfter,
                     held.get("smelting"), charcoalAfter, held.get("result")));
-        }
-
-        private static boolean threw(Runnable work) {
-            try {
-                work.run();
-                return false;
-            } catch (IllegalStateException thrown) {
-                return STAGED.equals(thrown.getMessage());
-            }
         }
 
         /** A furnace's slots held in a map; setting the smelting or the result slot throws when told to. */

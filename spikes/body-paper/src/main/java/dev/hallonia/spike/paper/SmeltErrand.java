@@ -136,8 +136,10 @@ final class SmeltErrand implements Errand {
         return Objects.requireNonNull(ending, "asked how it ended before it ended");
     }
 
-    /** Refuses at once what cannot be smelted, before any walking. Returns false if it refused. */
-    /** Package-private for the headless check of the slot moves (#269). */
+    /**
+     * Refuses at once what cannot be smelted, before any walking. Returns false if it refused. Not private, as
+     * {@link #collect} and {@link #load} are not, for the headless check of the slot moves (#269).
+     */
     boolean decide(Worker worker) {
         Optional<Smelting> known = book.smeltingInto(wanted);
         if (known.isEmpty()) {
