@@ -28,7 +28,7 @@ final class BodyEntryChecks {
      * How many entities of this type with the companion's tag, or without it, stand within reach of the place. Each one
      * found is tracked, so the arena removes it, whatever the outcome.
      */
-    private static long counted(Arena arena, Location at, Class<? extends Entity> type, boolean tagged) {
+    static long counted(Arena arena, Location at, Class<? extends Entity> type, boolean tagged) {
         List<? extends Entity> found = at.getWorld().getNearbyEntitiesByType(type, at, NEAR).stream()
                 .filter(entity -> Companions.isCompanion(entity) == tagged)
                 .toList();

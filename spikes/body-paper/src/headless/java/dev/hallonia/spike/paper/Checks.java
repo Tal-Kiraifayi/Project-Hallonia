@@ -63,6 +63,7 @@ final class Checks {
         checks.addAll(PresenceSlowsRemakingCheck.all());
         // After every other check, so that no other check's arena moves.
         checks.addAll(BodyEntryChecks.all());
+        checks.addAll(SavedBodyChecks.all());
         return checks;
     }
 

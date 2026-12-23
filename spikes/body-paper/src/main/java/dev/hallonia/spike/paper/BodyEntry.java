@@ -27,8 +27,8 @@ import org.bukkit.event.entity.CreatureSpawnEvent;
  *     tagged_armour_stand_enters, body_taken_out_is_not_held). That the maker's own body is held before its add is
  *     shown by every check that makes one and passes with the rule on. Nothing comes back from a save to refuse: a body
  *     is never saved (not-saved), and an entity read from a save calls no spawn event (ServerLevel#addEntity calls it
- *     only with a spawn reason), so a tagged mannequin saved before this rule comes back with its area, is not removed,
- *     and mobs hunt it: Read (26.3), not run. A body moved to another dimension calls no spawn event either
+ *     only with a spawn reason), so a tagged mannequin saved before this rule comes back with its area: SavedBodies
+ *     removes it (body-entry-saved). A body moved to another dimension calls no spawn event either
  *     (Entity#teleportCrossDimension adds it with no reason), so the rule does not see it: Read (26.3), not run.
  * @platform.neoforge body-entry: The mod refuses at EntityJoinLevelEvent, which a body moved to another dimension also
  *     passes: it re-enters and is admitted by its held id. Read, not run. The mod's own note is on its BodyEntry.

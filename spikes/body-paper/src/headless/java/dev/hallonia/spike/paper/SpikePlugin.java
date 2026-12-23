@@ -3,6 +3,8 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.HeldBodies;
 import java.nio.file.Path;
 import java.time.InstantSource;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -26,6 +28,12 @@ public final class SpikePlugin extends JavaPlugin {
     private DemoMode demo;
     /** The ids of the companion bodies made on this server: one set, handed to the maker and to the entry rule. */
     private final HeldBodies heldBodies = new HeldBodies();
+    /** What the rule for saved bodies has said since the plugin started, for the checks to read. */
+    private final List<String> savedBodyLines = new ArrayList<>();
+    private final SavedBodies savedBodies = new SavedBodies(heldBodies, line -> {
+        savedBodyLines.add(line);
+        getLogger().warning("SPIKE|saved body|" + line);
+    });
     /** What starting the AI loop left: the running loop, or none. */
     private AiLoop.Started aiLoop = new AiLoop.Started(Optional.empty());
 
@@ -55,9 +63,22 @@ public final class SpikePlugin extends JavaPlugin {
         return heldBodies;
     }
 
-    /** In both modes: a mannequin with the companion's tag enters only if its id is held ({@link BodyEntry}). */
+    SavedBodies savedBodies() {
+        return savedBodies;
+    }
+
+    List<String> savedBodyLines() {
+        return savedBodyLines;
+    }
+
+    /**
+     * In both modes: a mannequin with the companion's tag enters only if its id is held ({@link BodyEntry}), and one that
+     * came back from a save is removed and logged ({@link SavedBodies}).
+     */
     private void refuseUnheldBodies() {
         Bukkit.getPluginManager().registerEvents(new BodyEntry(heldBodies), this);
+        Bukkit.getPluginManager().registerEvents(savedBodies, this);
+        savedBodies.atStart(Bukkit.getWorlds());
     }
 
     /** The one start of the loop: the plugin hands in its configuration; {@link AiLoop#start} does the rest. */
