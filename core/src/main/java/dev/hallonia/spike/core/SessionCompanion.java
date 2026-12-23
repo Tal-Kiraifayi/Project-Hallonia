@@ -3,6 +3,7 @@ package dev.hallonia.spike.core;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
  * One owner's companion in the session ({@link CompanionSession}), as far as it goes yet: the core's presence of its
@@ -12,41 +13,42 @@ import java.util.function.Consumer;
  *
  * @param <B> the body, as the core's rules see it
  */
-final class SessionCompanion<B extends BodyLife & BodyState & BodyPose> {
+public final class SessionCompanion<B extends BodyLife & BodyState & BodyPose> implements SessionMember {
     private final BodyPresence<B> presence;
     private final Posture posture;
-    private final OwnerSeat seat;
 
-    SessionCompanion(String name, Owner login, Ground ground, BodyMaker<B> maker, Consumer<String> say) {
-        this.seat = new OwnerSeat(login);
-        this.presence = new BodyPresence<>(name, seat, ground, maker, say, new NoBodyChanges<>(),
+    private SessionCompanion(String name, Owner owner, Ground ground, BodyMaker<B> maker, Consumer<String> say) {
+        this.presence = new BodyPresence<>(name, owner, ground, maker, say, new NoBodyChanges<>(),
                 made -> new NoDeathReturn());
-        this.posture = new Posture(seat, () -> false, say);
-    }
-
-    /** A line for their owner's chat. */
-    void tell(String line) {
-        seat.tell(line);
-    }
-
-    /** From now on this login is their owner; nothing else about them changes. */
-    void answer(Owner newLogin) {
-        seat.take(newLogin);
+        this.posture = new Posture(owner, () -> false, say);
     }
 
     /**
-     * The first body, at the first of the join rule's places with ground to stand on, the kept place tried at the
-     * nearest standing place to {@code keptPlace}; none yet while there is none.
+     * The maker of these companions for a session.
+     *
+     * @param words the session's own
+     * @param bodies the body maker for a companion of this name, asked for once for each companion
+     * @param ground the ground each companion's presence looks for a place on
+     * @param log where each line goes, whole
      */
-    void arrive(List<JoinRule.Place> tries, Optional<Standing> keptPlace) {
+    public static <B extends BodyLife & BodyState & BodyPose> MemberMaker<SessionCompanion<B>> maker(SessionWords words,
+            Function<String, ? extends BodyMaker<B>> bodies, Ground ground, Consumer<String> log) {
+        return owner -> new SessionCompanion<>(words.name(), owner, ground, bodies.apply(words.name()),
+                event -> log.accept(words.line(event)));
+    }
+
+    @Override
+    public void arrive(List<JoinRule.Place> tries, Optional<Standing> keptPlace) {
         presence.arrive(arrival -> arrival.aimOnJoining(tries, keptPlace));
     }
 
-    /**
-     * Where its body stands now, or stood when its area went, even before its own tick has seen it go; empty while it
-     * is dead or has not appeared ({@link BodyPresence#lastPlace}).
-     */
-    Optional<Standing> lastPlace() {
+    @Override
+    public void arriveBesideOwner() {
+        presence.arrive(Arrival::aimBesideOwner);
+    }
+
+    @Override
+    public Optional<Standing> lastPlace() {
         return presence.lastPlace();
     }
 
@@ -54,19 +56,20 @@ final class SessionCompanion<B extends BodyLife & BodyState & BodyPose> {
      * Its part of a server tick: the presence first, every tick; then, only with a live body for the rest of the tick,
      * the pose. A missing or dead body is never posed. Asleep is always false: the session's companion does not sleep.
      */
-    void tick() {
+    @Override
+    public void tick() {
         if (presence.tick()) {
             presence.body().ifPresent(body -> posture.update(body, false, false));
         }
     }
 
-    /** Its body, if it has one, out of the world. */
-    void remove() {
+    @Override
+    public void remove() {
         presence.remove(body -> {
         });
     }
 
-    Optional<B> body() {
+    public Optional<B> body() {
         return presence.body();
     }
 

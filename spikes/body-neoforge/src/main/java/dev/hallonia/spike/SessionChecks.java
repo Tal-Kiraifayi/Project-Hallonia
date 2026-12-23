@@ -6,6 +6,7 @@ import dev.hallonia.spike.core.BodyLife;
 import dev.hallonia.spike.core.BodyPose;
 import dev.hallonia.spike.core.BodyState;
 import dev.hallonia.spike.core.CompanionSession;
+import dev.hallonia.spike.core.SessionCompanion;
 import dev.hallonia.spike.core.Ground;
 import dev.hallonia.spike.core.Pose;
 import dev.hallonia.spike.core.Position;
@@ -96,14 +97,14 @@ final class SessionChecks {
 
         @Override
         Outcome step(Arena arena, int tick) {
-            CompanionSession<MannequinBody> session = session(arena.level.getServer());
+            CompanionSession<SessionCompanion<MannequinBody>> session = session(arena.level.getServer());
             UUID id = idOf("first join");
             BlockPos noFloor = arena.pos(2, 1, 0);
             answers.note(fmt("the place with no floor is the cell %d %d %d", noFloor.getX(), noFloor.getY(),
                     noFloor.getZ()));
             session.joined(id, ownerAt(arena, 0, 0));
             answers.record(fmt("bodies made by the join: %d (1)", made.size()), made.size() == 1);
-            MannequinBody body = session.bodyOf(id).orElse(null);
+            MannequinBody body = bodyOf(session, id).orElse(null);
             if (body == null) {
                 answers.record("the companion's body: none (one)", false);
                 return finish(arena.level);
@@ -189,7 +190,7 @@ final class SessionChecks {
                     return finish(level);
                 }
                 LoadCountingGround ground = new LoadCountingGround(new LevelGround(level.getServer()));
-                CompanionSession<MannequinBody> session = session(level.getServer(), ground);
+                CompanionSession<SessionCompanion<MannequinBody>> session = session(level.getServer(), ground);
                 session.joined(idOf("search"), new CheckOwner(new Position(OVERWORLD, X + 0.5, FEET, Z + 0.5), lines));
                 List<String> expected = List.of(JOINING, WAIT_LOGGED, WAIT_TOLD, WELCOME);
                 answers.record(fmt("lines of the join: %s (%s)", lines, expected), lines.equals(expected));
@@ -268,7 +269,7 @@ final class SessionChecks {
          */
         private static final int[] SET_AT = {0, 2, 10, 17};
         private static final UUID ID = idOf("no ground");
-        private CompanionSession<MannequinBody> session;
+        private CompanionSession<SessionCompanion<MannequinBody>> session;
         private Arena staged;
         private BlockPos middle;
         private int placedAt = -1;
@@ -314,7 +315,7 @@ final class SessionChecks {
             if (made.isEmpty() && tick - placedAt < BODY_WITHIN) {
                 return null;
             }
-            Optional<MannequinBody> body = session.bodyOf(ID);
+            Optional<MannequinBody> body = bodyOf(session, ID);
             boolean inTheWorld = body.isPresent() && body.get().isInTheWorld();
             boolean onIt = body.isPresent()
                     && isAt(body.get(), middle.getX() + SET_AT[2] + 0.5, HIGH, middle.getZ() + 0.5);
@@ -379,7 +380,7 @@ final class SessionChecks {
     static final class HurtBodyRejoin extends SessionCheck {
         private static final int OFF = 80;
         private static final int WAIT = 100;
-        private CompanionSession<MannequinBody> session;
+        private CompanionSession<SessionCompanion<MannequinBody>> session;
         private CheckOwner owner;
         private MannequinBody hurt;
         private ChunkPos floor;
@@ -437,7 +438,7 @@ final class SessionChecks {
                     owner = new CheckOwner(new Position(OVERWORLD, middle.getX() + 0.5, FEET, middle.getZ() + OFF + 0.5),
                             lines);
                     session.joined(id, owner);
-                    hurt = session.bodyOf(id).orElse(null);
+                    hurt = bodyOf(session, id).orElse(null);
                     if (hurt == null) {
                         answers.cannotStage("no body was made on the floor");
                         return finish(level);
@@ -456,7 +457,7 @@ final class SessionChecks {
                 }
                 case 3 -> {
                     session.tick();
-                    boolean gone = session.bodyOf(id).isEmpty();
+                    boolean gone = bodyOf(session, id).isEmpty();
                     boolean full = FullChunks.isFull(level, floor.x(), floor.z());
                     if (!gone || full) {
                         return waitOr(level, waited, fmt("the body gone with its chunk %s, the chunk full %s",
@@ -470,7 +471,7 @@ final class SessionChecks {
                     owner.moveTo(new Position(OVERWORLD, arena.x(0), FEET, arena.z(0)));
                     session.left(id);
                     session.joined(id, owner);
-                    MannequinBody fresh = session.bodyOf(id).orElse(null);
+                    MannequinBody fresh = bodyOf(session, id).orElse(null);
                     double health = fresh == null ? -1.0 : fresh.health();
                     answers.record(fmt("the health of the body made by the join after the leave: %.1f (20.0)", health),
                             health == 20.0);
@@ -533,13 +534,13 @@ final class SessionChecks {
 
         @Override
         Outcome step(Arena arena, int tick) {
-            CompanionSession<MannequinBody> session = session(arena.level.getServer());
+            CompanionSession<SessionCompanion<MannequinBody>> session = session(arena.level.getServer());
             UUID leaving = idOf("leaving");
             UUID staying = idOf("staying");
             session.joined(leaving, ownerAt(arena, -4, 0));
             session.joined(staying, ownerAt(arena, 4, 0));
-            MannequinBody body = session.bodyOf(leaving).orElse(null);
-            MannequinBody other = session.bodyOf(staying).orElse(null);
+            MannequinBody body = bodyOf(session, leaving).orElse(null);
+            MannequinBody other = bodyOf(session, staying).orElse(null);
             if (body == null || other == null || !body.isInTheWorld() || !isHeld(body)) {
                 answers.cannotStage("the two bodies are not both made, the leaving one in the world and held");
                 return finish(arena.level);
@@ -554,7 +555,7 @@ final class SessionChecks {
             int companionsBefore = session.companions();
             noThrow("a leave for an id with no companion", () -> session.left(idOf("never joined")));
             List<String> logged = lines.subList(linesBefore, lines.size());
-            boolean otherThere = session.bodyOf(staying).orElse(null) == other && other.isInTheWorld();
+            boolean otherThere = bodyOf(session, staying).orElse(null) == other && other.isInTheWorld();
             answers.record(fmt("that leave: lines logged %s, companions %d to %d, the other's body there %s"
                             + " (none, 1 to 1, yes)", logged, companionsBefore, session.companions(),
                     yesNo(otherThere)),
@@ -570,7 +571,7 @@ final class SessionChecks {
      * body still stands: a dead body is not posed. Each pose is read right after the session's tick, in the same tick.
      */
     static final class Sneaks extends SessionCheck {
-        private CompanionSession<MannequinBody> session;
+        private CompanionSession<SessionCompanion<MannequinBody>> session;
         private CheckOwner owner;
         private MannequinBody body;
 
@@ -600,7 +601,7 @@ final class SessionChecks {
                     session = session(arena.level.getServer());
                     owner = ownerAt(arena, 0, 0);
                     session.joined(idOf("sneaks"), owner);
-                    body = session.bodyOf(idOf("sneaks")).orElse(null);
+                    body = bodyOf(session, idOf("sneaks")).orElse(null);
                     if (body == null) {
                         answers.cannotStage("no body was made");
                         return finish(arena.level);
@@ -667,18 +668,18 @@ final class SessionChecks {
 
         @Override
         Outcome step(Arena arena, int tick) {
-            CompanionSession<MannequinBody> session = session(arena.level.getServer());
+            CompanionSession<SessionCompanion<MannequinBody>> session = session(arena.level.getServer());
             UUID id = idOf("second join");
             CheckOwner oldLogin = ownerAt(arena, 0, 0);
             session.joined(id, oldLogin);
-            MannequinBody first = session.bodyOf(id).orElse(null);
+            MannequinBody first = bodyOf(session, id).orElse(null);
             if (first == null) {
                 answers.cannotStage("the first join made no body");
                 return finish(arena.level);
             }
             CheckOwner newLogin = ownerAt(arena, 6, 0);
             session.joined(id, newLogin);
-            MannequinBody now = session.bodyOf(id).orElse(null);
+            MannequinBody now = bodyOf(session, id).orElse(null);
             answers.record(fmt("bodies made by the two joins: %d (1)", made.size()), made.size() == 1);
             answers.record(fmt("the companion's body is the first join's, in the world and held: %s (yes)",
                     yesNo(now == first && isSameAndThere(first, first, held))),
@@ -718,7 +719,7 @@ final class SessionChecks {
         private final UUID other = idOf("other");
         private final List<String> threwAt = new ArrayList<>();
         private final List<String> notThere = new ArrayList<>();
-        private CompanionSession<MannequinBody> session;
+        private CompanionSession<SessionCompanion<MannequinBody>> session;
         private MannequinBody othersBody;
 
         ThrowingOnJoin(HeldBodies held) {
@@ -747,7 +748,7 @@ final class SessionChecks {
                 session = session(arena.level.getServer());
                 CheckOwner sound = ownerAt(arena, 6, 0);
                 session.joined(other, sound);
-                othersBody = session.bodyOf(other).orElse(null);
+                othersBody = bodyOf(session, other).orElse(null);
                 if (othersBody == null) {
                     answers.cannotStage("no body was made for the other owner");
                     return finish(arena.level);
@@ -771,7 +772,7 @@ final class SessionChecks {
                 return null;
             }
             tickThrew(threwAt, tick - 1, thrown(session::tick));
-            if (!isSameAndThere(session.bodyOf(other).orElse(null), othersBody, held)) {
+            if (!isSameAndThere(bodyOf(session, other).orElse(null), othersBody, held)) {
                 notThere.add("t" + (tick - 1));
             }
             if (tick <= TICKS) {
@@ -804,7 +805,7 @@ final class SessionChecks {
         private final UUID other = idOf("other");
         private final List<String> threwAt = new ArrayList<>();
         private final List<String> notThere = new ArrayList<>();
-        private CompanionSession<MannequinBody> session;
+        private CompanionSession<SessionCompanion<MannequinBody>> session;
         private CheckOwner throwing;
         private CheckOwner sound;
         private MannequinBody throwersBody;
@@ -839,8 +840,8 @@ final class SessionChecks {
                 sound = ownerAt(arena, 6, 0);
                 session.joined(thrower, throwing);
                 session.joined(other, sound);
-                throwersBody = session.bodyOf(thrower).orElse(null);
-                othersBody = session.bodyOf(other).orElse(null);
+                throwersBody = bodyOf(session, thrower).orElse(null);
+                othersBody = bodyOf(session, other).orElse(null);
                 if (throwersBody == null || othersBody == null) {
                     answers.cannotStage("the two bodies were not both made");
                     return finish(arena.level);
@@ -849,7 +850,7 @@ final class SessionChecks {
                 return null;
             }
             tickThrew(threwAt, tick - 1, thrown(session::tick));
-            if (!isSameAndThere(session.bodyOf(other).orElse(null), othersBody, held)) {
+            if (!isSameAndThere(bodyOf(session, other).orElse(null), othersBody, held)) {
                 notThere.add("t" + (tick - 1));
             }
             if (tick <= TICKS) {
@@ -860,8 +861,8 @@ final class SessionChecks {
             long logged = count(lines, TICK_THREW);
             answers.record(fmt("\"its tick threw\" logged: %d times (1)", logged), logged == 1);
             answers.record(fmt("the thrower's companion: the same body, in the world and held: %s (yes)",
-                    yesNo(isSameAndThere(session.bodyOf(thrower).orElse(null), throwersBody, held))),
-                    isSameAndThere(session.bodyOf(thrower).orElse(null), throwersBody, held));
+                    yesNo(isSameAndThere(bodyOf(session, thrower).orElse(null), throwersBody, held))),
+                    isSameAndThere(bodyOf(session, thrower).orElse(null), throwersBody, held));
             answers.record(fmt("told: the thrower %s, the other owner %s ([%s, %s], [%s])", throwing.told(),
                     sound.told(), WELCOME, IN_TROUBLE, WELCOME), throwing.told().equals(List.of(WELCOME, IN_TROUBLE))
                     && sound.told().equals(List.of(WELCOME)));
@@ -898,7 +899,7 @@ final class SessionChecks {
         private final UUID other = idOf("other");
         private final List<String> threwAt = new ArrayList<>();
         private final List<String> notThere = new ArrayList<>();
-        private CompanionSession<ThrowingBody> session;
+        private CompanionSession<SessionCompanion<ThrowingBody>> session;
         private ThrowingBody othersBody;
 
         TroubleTakingOut(HeldBodies held) {
@@ -925,14 +926,14 @@ final class SessionChecks {
         @Override
         Outcome step(Arena arena, int tick) {
             if (tick == 1) {
-                session = new CompanionSession<>(NAME, LINE_PREFIX, name -> standing -> {
+                session = sessionOn(name -> standing -> {
                     MannequinBody body = new MannequinMaker(arena.level.getServer(), name, Skins.DEFAULT_BUILT_IN, held)
                             .make(standing);
                     made.add(body);
                     return new ThrowingBody(body);
-                }, new LevelGround(arena.level.getServer()), () -> now, lines::add);
+                }, new LevelGround(arena.level.getServer()));
                 session.joined(other, ownerAt(arena, 6, 0));
-                othersBody = session.bodyOf(other).orElse(null);
+                othersBody = bodyOf(session, other).orElse(null);
                 CheckOwner throwing = ownerAt(arena, -6, 0);
                 throwing.throwWhenTold();
                 int madeBefore = made.size();
@@ -944,7 +945,7 @@ final class SessionChecks {
                 return null;
             }
             tickThrew(threwAt, tick - 1, thrown(session::tick));
-            ThrowingBody now = session.bodyOf(other).orElse(null);
+            ThrowingBody now = bodyOf(session, other).orElse(null);
             if (now != othersBody || !now.isInTheWorld()) {
                 notThere.add("t" + (tick - 1));
             }
@@ -1053,14 +1054,14 @@ final class SessionChecks {
 
         @Override
         Outcome step(Arena arena, int tick) {
-            CompanionSession<MannequinBody> session = session(arena.level.getServer());
+            CompanionSession<SessionCompanion<MannequinBody>> session = session(arena.level.getServer());
             UUID first = idOf("first");
             UUID second = idOf("second");
             session.joined(first, ownerAt(arena, -6, 0));
             session.joined(second, ownerAt(arena, 6, 0));
             List<MannequinBody> bodies = new ArrayList<>();
-            session.bodyOf(first).ifPresent(bodies::add);
-            session.bodyOf(second).ifPresent(bodies::add);
+            bodyOf(session, first).ifPresent(bodies::add);
+            bodyOf(session, second).ifPresent(bodies::add);
             if (bodies.size() != 2) {
                 answers.cannotStage("the two bodies were not both made");
                 return finish(arena.level);

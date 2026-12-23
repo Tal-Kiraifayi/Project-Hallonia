@@ -3,6 +3,7 @@ package dev.hallonia.spike;
 import static dev.hallonia.spike.CheckAnswers.fmt;
 
 import dev.hallonia.spike.core.CompanionSession;
+import dev.hallonia.spike.core.SessionCompanion;
 import dev.hallonia.spike.core.HorizontalDistance;
 import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.Standing;
@@ -47,7 +48,7 @@ final class KeptPlaceChecks {
         final UUID id;
         /** Blocks the scene sets, put back on every way out. */
         final SetBlocks blocks = new SetBlocks();
-        CompanionSession<MannequinBody> session;
+        CompanionSession<SessionCompanion<MannequinBody>> session;
         /** Where the body stood, facing as it did, as their owner left. */
         Standing stood;
 
@@ -77,7 +78,7 @@ final class KeptPlaceChecks {
         boolean visit(Arena arena, double dx, double dz) {
             session = session(arena.level.getServer());
             session.joined(id, ownerAt(arena, dx, dz));
-            Optional<MannequinBody> body = session.bodyOf(id);
+            Optional<MannequinBody> body = bodyOf(session, id);
             if (body.isEmpty()) {
                 answers.cannotStage("no body was made at the first join");
                 return false;
@@ -95,7 +96,7 @@ final class KeptPlaceChecks {
         /** The owner joins again; where the new body stands, or null with none. */
         Standing rejoin(CheckOwner owner) {
             session.joined(id, owner);
-            return session.bodyOf(id).map(MannequinBody::standing).orElse(null);
+            return bodyOf(session, id).map(MannequinBody::standing).orElse(null);
         }
 
         Outcome done(ServerLevel level) {
@@ -359,7 +360,7 @@ final class KeptPlaceChecks {
                 session = session(level.getServer());
                 owner = new CheckOwner(new Position(OVERWORLD, arena.x(0), FEET, arena.z(OFF)), lines);
                 session.joined(id, owner);
-                body = session.bodyOf(id).orElse(null);
+                body = bodyOf(session, id).orElse(null);
                 if (body == null) {
                     return cannot(level, "no body was made on the floor");
                 }
