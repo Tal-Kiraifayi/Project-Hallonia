@@ -3,6 +3,7 @@ package dev.hallonia.spike;
 import static dev.hallonia.spike.CheckAnswers.fmt;
 
 import dev.hallonia.spike.core.Facing;
+import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.Pose;
 import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.Standing;

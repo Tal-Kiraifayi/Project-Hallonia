@@ -6,6 +6,7 @@ import dev.hallonia.spike.core.BodyLife;
 import dev.hallonia.spike.core.BodyPresence;
 import dev.hallonia.spike.core.BodyState;
 import dev.hallonia.spike.core.Facing;
+import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.JoinRule;
 import dev.hallonia.spike.core.Owner;
 import dev.hallonia.spike.core.Position;
