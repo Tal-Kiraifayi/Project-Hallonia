@@ -1,6 +1,7 @@
 package dev.hallonia.spike;
 
 import dev.hallonia.spike.core.BodyMaker;
+import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.Standing;
 import net.minecraft.nbt.CompoundTag;
@@ -21,6 +22,17 @@ import net.minecraft.world.level.storage.TagValueInput;
  * @param name the companion's name, on its name plate
  * @param skin the built-in skin each body wears ({@link Skins#builtIn})
  * @param held the server's held body ids, which each body's id joins before the body enters its level
+ *
+ * @platform.neoforge not-saved: No per-entity "not saved" member in 26.3: Entity#shouldBeSaved turns only on the
+ *     removal reason, a passenger and a single-player vehicle, and EntityType#canSerialize is per type (26.3 source); a
+ *     body is saved with its chunk like any mannequin (Tested on 26.3). The mod keeps the ids it holds instead (the
+ *     core's HeldBodies, which this maker fills), and refuses at entry a tagged mannequin that comes from a save or whose id it does not hold (body-entry),
+ *     so the saved copy does not come back. The maker drops a body's id on every way out that does not add the body
+ *     (Read). At an ordinary stop the session takes every body out before the chunks are saved; a crash posts no
+ *     stopping event, so the bodies are then saved with their chunks and refused at the next start (Read, 26.3 and
+ *     NeoForge source, not run). Tested headless for the set (mannequin_taken_out_is_gone_and_not_held,
+ *     mannequin_below_full_is_not_in_the_world) and for the refusal of the saved copy
+ *     (session_tagged_mannequin_does_not_enter_unless_the_maker_added_it).
  */
 record MannequinMaker(MinecraftServer server, String name, String skin, HeldBodies held)
         implements BodyMaker<MannequinBody> {
