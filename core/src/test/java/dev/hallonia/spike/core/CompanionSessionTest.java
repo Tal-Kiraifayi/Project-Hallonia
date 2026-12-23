@@ -513,6 +513,28 @@ class CompanionSessionTest {
                 () -> assertEquals(List.of(AT_THE_KEPT_PLACE, SPAWNED, WELCOME), linesFrom(from)));
     }
 
+    /**
+     * A second leave straight after a leave, as NeoForge posts when a connection drops while the player is switched back
+     * to the configuration phase (issue #274): it throws nothing, logs nothing, and what the first leave kept stays, so
+     * the next join is at that place.
+     */
+    @Test
+    void aSecondLeaveAfterALeaveLogsNothingAndKeepsWhatTheFirstKept() {
+        UUID id = idOf("left twice");
+        visitLeavingAt(session, id, STOOD);
+        int afterFirst = lines.size();
+        assertDoesNotThrow(() -> session.left(id), "the second leave");
+        assertAll(
+                () -> assertEquals(List.of(), linesFrom(afterFirst), "the second leave: lines logged"),
+                () -> assertFalse(session.hasCompanion(id), "after the second leave, the owner has a companion"),
+                () -> assertEquals(0, session.companions(), "after the second leave: companions"));
+        int from = lines.size();
+        session.joined(id, ownerExactlyAt(WORLD, NEAR_STOOD));
+        assertAll(
+                () -> assertEquals(STOOD, standingOf(session, id)),
+                () -> assertEquals(List.of(AT_THE_KEPT_PLACE, SPAWNED, WELCOME), linesFrom(from)));
+    }
+
     /** A second join takes the old companion out and keeps nothing from it: with nothing kept before, row 1. */
     @Test
     void aSecondJoinKeepsNothingFromTheOldCompanion() {
