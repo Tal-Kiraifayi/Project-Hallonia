@@ -31,7 +31,8 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  *     authenticatedProfile (opened by the mod's access transformer, META-INF/accesstransformer.cfg), and the core's
  *     SecondLoginWait decides: the same id in the state WAITING_FOR_DUPE_DISCONNECT, or VERIFYING when the old
  *     connection was already closed and the logout came inside PlayerList#disconnectAllPlayersWithProfile. Found:
- *     the session's leftForSecondLogin; otherwise, or if the reading throws, left. Read, not tested headless: no client in a checks run (the
+ *     the session's leftForSecondLogin; otherwise, or if the reading throws, left. Read, not tested headless: no
+ *     client in a checks run (the
  *     session's side is, session_second_login_keeps_the_companion_until_the_limit); the played case is NFD-18.
  * @platform.neoforge session-trouble: What a companion threw is one line of the server's log at the level of every
  *     other, with the exception's text and no stack trace; what the session does about it is the core's.
