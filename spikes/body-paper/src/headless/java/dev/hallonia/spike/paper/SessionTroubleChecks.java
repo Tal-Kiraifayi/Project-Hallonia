@@ -2,6 +2,10 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.CompanionSettings;
 import dev.hallonia.spike.core.OwnerSeat;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -17,6 +21,7 @@ import org.bukkit.Material;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Pose;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerKickEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -43,7 +48,7 @@ final class SessionTroubleChecks {
 
     static List<Check> all() {
         return List.of(new JoinThatThrows(), new LeaveThatThrows(), new TickThatThrows(), new SecondJoin(),
-                new StopWithOneThatThrows());
+                new StopWithOneThatThrows(), new SecondLoginKeepsTheCompanion());
     }
 
     /** What makes one owner's companions throw; nothing until a check says so. */
@@ -88,10 +93,19 @@ final class SessionTroubleChecks {
             this.arena = arena;
             SpikePlugin plugin = JavaPlugin.getPlugin(SpikePlugin.class);
             plugin.getLogger().addHandler(capture);
-            demo = new DemoMode(plugin, this::make, LoopCompanions.NONE, CompanionSettings.DEFAULTS,
-                    InstantSource.system(),
+            demo = new DemoMode(plugin, this::make, loop(), CompanionSettings.DEFAULTS, clock(),
                     CheckRecordFolders.fresh());
             begin();
+        }
+
+        /** The AI loop's side the demo tells; nobody, unless a check says so. */
+        LoopCompanions loop() {
+            return LoopCompanions.NONE;
+        }
+
+        /** The demo's clock; the system's, unless a check gives its own. */
+        InstantSource clock() {
+            return InstantSource.system();
         }
 
         private DemoCompanion make(OwnerSeat<PlayerOwner> seat) {
@@ -140,6 +154,12 @@ final class SessionTroubleChecks {
 
         final void quit(StandInPlayer player) {
             demo.onQuit(new PlayerQuitEvent(player.asPlayer(), Component.empty()));
+        }
+
+        /** The demo's kick handler, for a kick whose cause is a second login of the same account. */
+        final void kickForASecondLogin(StandInPlayer player) {
+            demo.onKick(new PlayerKickEvent(player.asPlayer(), Component.empty(), Component.empty(),
+                    PlayerKickEvent.Cause.DUPLICATE_LOGIN));
         }
 
         final void expect(boolean holds, String otherwise) {
@@ -446,6 +466,106 @@ final class SessionTroubleChecks {
         @Override
         public Outcome tick(Arena arena, int tick) {
             return finish("the other two bodies gone, 0 operators left; logged " + logged);
+        }
+    }
+
+    private static final class SecondLoginKeepsTheCompanion extends Trouble {
+        private static final Instant START = Instant.parse("2026-01-01T00:00:00Z");
+        private static final Duration LIMIT = CompanionSettings.DEFAULTS.secondLoginWait();
+        private Instant now = START;
+        /** What the AI loop's side was told about the companion, in order: the made, the waits, the back, the ended. */
+        private final List<String> told = new ArrayList<>();
+
+        @Override
+        public String id() {
+            return "demo_second_login_keeps_the_companion_until_the_limit";
+        }
+
+        @Override
+        public String claim() {
+            return "A leave caused by a second login (a kick with that cause, then the quit) keeps the companion:"
+                    + " one body still there and counted once, not ticked, the AI loop's side told that it waits,"
+                    + " the operator right taken back; a join of the same id in time has the same companion, the same"
+                    + " body and its 3 diamonds, the loop told it is back, the right given; a second such leave runs"
+                    + " out at the limit by the check's clock, and then there is no companion and no body";
+        }
+
+        @Override
+        LoopCompanions loop() {
+            return (LoopCompanions) Proxy.newProxyInstance(LoopCompanions.class.getClassLoader(),
+                    new Class<?>[] {LoopCompanions.class}, (proxy, method, args) -> {
+                        switch (method.getName()) {
+                            case "made", "waits", "isBack", "ended" -> told.add(method.getName());
+                            default -> {
+                            }
+                        }
+                        try {
+                            return method.invoke(LoopCompanions.NONE, args);
+                        } catch (InvocationTargetException thrown) {
+                            throw thrown.getCause();
+                        }
+                    });
+        }
+
+        @Override
+        InstantSource clock() {
+            return () -> now;
+        }
+
+        @Override
+        void begin() {
+            StandInPlayer player = playerAt(4.0);
+            DemoCompanion companion = join(player);
+            Mannequin body = companion.body();
+            companion.pack().getInventory().addItem(new ItemStack(Material.DIAMOND, 3));
+            expect(player.isOperator(), "joining did not make the player an operator");
+            expect(told.equals(List.of("made")), "the loop's side was told " + told);
+
+            kickForASecondLogin(player);
+            quit(player);
+            expect(!player.isOperator(), "the leave for a second login left the operator right");
+            expect(demo.of(player.id()) == companion && companion.body() == body && body.isValid()
+                    && bodiesInTheArena() == 1, "not the one body still there; " + bodiesInTheArena() + " in the"
+                    + " arena");
+            int askedBefore = faultOf(player.id()).asked;
+            noThrow("a tick while it waits", demo::tick);
+            expect(faultOf(player.id()).asked == askedBefore, "the companion was ticked while it waits");
+            expect(told.equals(List.of("made", "waits")), "the loop's side was told " + told);
+
+            now = START.plusSeconds(60);
+            StandInPlayer again = new StandInPlayer(arena.at(4.0, 0, Arena.FACING_PLUS_X), StandInPlayer.NAME,
+                    player.id());
+            noThrow("the second login's join", () -> join(again));
+            expect(again.isOperator(), "the second login was not made an operator");
+            expect(demo.of(again.id()) == companion && companion.body() == body && body.isValid()
+                    && bodiesInTheArena() == 1, "not the same companion and body; " + bodiesInTheArena() + " in the"
+                    + " arena");
+            expect(companion.pack().getInventory().contains(Material.DIAMOND, 3), "the 3 diamonds are not in its"
+                    + " pack");
+            expect(told.equals(List.of("made", "waits", "isBack")), "the loop's side was told " + told);
+            noThrow("a tick after the join", demo::tick);
+            expect(faultOf(player.id()).asked > askedBefore, "the companion is not ticked after the join");
+
+            kickForASecondLogin(again);
+            quit(again);
+            expect(!again.isOperator(), "the second leave for a second login left the operator right");
+            now = START.plusSeconds(60).plus(LIMIT).minusSeconds(1);
+            noThrow("a tick a second short of the limit", demo::tick);
+            expect(demo.of(player.id()) == companion && body.isValid(), "ended a second short of the limit, or"
+                    + " by the first wait's time");
+            now = START.plusSeconds(60).plus(LIMIT);
+            noThrow("the tick at the limit", demo::tick);
+            expect(demo.of(player.id()) == null, "the companion is still the player's at the limit");
+            expect(!body.isValid() && bodiesInTheArena() == 0, "a body is left; " + bodiesInTheArena() + " in the"
+                    + " arena");
+            expect(told.equals(List.of("made", "waits", "isBack", "waits", "ended")), "the loop's side was told "
+                    + told);
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            return finish("one body kept and counted once, not ticked while it waited, its 3 diamonds kept; the"
+                    + " loop told " + told + "; gone at the limit");
         }
     }
 }

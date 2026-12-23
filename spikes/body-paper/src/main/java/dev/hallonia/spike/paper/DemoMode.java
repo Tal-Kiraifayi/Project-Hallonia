@@ -9,13 +9,13 @@ import dev.hallonia.spike.core.KeptIdsFile;
 import dev.hallonia.spike.core.MemberMaker;
 import dev.hallonia.spike.core.OwnerSeat;
 import dev.hallonia.spike.core.Plural;
+import dev.hallonia.spike.core.SecondLoginNotes;
 import dev.hallonia.spike.core.SessionListener;
 import dev.hallonia.spike.core.SessionLog;
 import dev.hallonia.spike.core.SessionWords;
 import dev.hallonia.spike.core.loop.DecisionLines;
 import dev.hallonia.spike.core.VisitOperatorRights;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.time.InstantSource;
 import java.util.Collection;
 import java.util.HashMap;
@@ -34,7 +34,9 @@ import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerKickEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.Plugin;
 
@@ -53,6 +55,15 @@ import org.bukkit.plugin.Plugin;
  *     on a server that listens on this machine only, and takes them back on quit, at the stop and at the next start.
  * @platform.paper join-settings: The plugin's settings file is read at the start (CompanionSettingsFile), the
  *     kept-place minutes among them.
+ * @platform.paper second-login-cause: A leave caused by a second login of the same account is told by a
+ *     PlayerKickEvent handler (onKick) at MONITOR priority, cancelled events ignored, whose cause is
+ *     PlayerKickEvent.Cause.DUPLICATE_LOGIN: the player's id is noted (SecondLoginNotes) and the quit that follows is
+ *     the session's leftForSecondLogin; the note goes at that quit and at the id's next join. Read: the cause is in the
+ *     Paper API (26.3 build 273, PlayerKickEvent$Cause), and the game's PlayerList#disconnectAllPlayersWithProfile
+ *     disconnects each earlier login of the id, then ServerLoginPacketListenerImpl#tick keeps the new login in the
+ *     state WAITING_FOR_DUPE_DISCONNECT until none is in the world, so the old login's quit comes before the new join.
+ *     Not confirmed: that Paper's patched disconnect fires the kick event with that cause before the quit event; its
+ *     server sources were not in the Gradle cache. Not tested headless (no client); a manual case.
  * @platform.paper session-events: PlayerJoinEvent and PlayerQuitEvent handlers of this listener, a scheduler task
  *     every tick (per-tick) and the plugin's disable, which ends every companion (removeAll).
  * @platform.paper running-server: The plugin is enabled once the server exists, so the demo is made with it at hand.
@@ -89,6 +100,8 @@ final class DemoMode implements Listener, CompanionRoster {
     private final CompanionCommand command;
     private final boolean testersAreOperators;
     private final CompanionSettings settings;
+    /** Who was kicked for a second login and has not quit or joined since: how their leave is told apart. */
+    private final SecondLoginNotes kicked = new SecondLoginNotes();
 
     /** A demo the AI loop is not told of: the checks' own demos, which must not become the loop's candidates. */
     DemoMode(Plugin plugin, HeldBodies held, Path recordFolder) {
@@ -119,7 +132,7 @@ final class DemoMode implements Listener, CompanionRoster {
         this.settings = settings;
         this.plugin = plugin;
         this.session = new CompanionSession<>(WORDS, maker, new JoinRule(settings, clock), telling(loop),
-                logOf(plugin), Duration.ZERO, clock); // the second-login wait: the adapters come next
+                logOf(plugin), settings.secondLoginWait(), clock);
         this.requests = new RequestScreens(plugin, loop);
         this.command = new CompanionCommand(this, requests, loop);
         this.testersAreOperators = listensOnThisMachineOnly(Bukkit.getIp());
@@ -166,6 +179,16 @@ final class DemoMode implements Listener, CompanionRoster {
                     case SERVER_STOP -> DecisionLines.Ended.SERVER_STOP;
                 });
             }
+
+            @Override
+            public void waits(UUID ownerId) {
+                loop.waits(ownerId);
+            }
+
+            @Override
+            public void isBack(UUID ownerId) {
+                loop.isBack(ownerId);
+            }
         };
     }
 
@@ -200,6 +223,19 @@ final class DemoMode implements Listener, CompanionRoster {
         }
         return start + ", or where they stood when you left if that is within " + JoinRule.WITHIN_BLOCKS
                 + " blocks and you left less than " + Plural.of(settings.keptPlaceMinutes(), "minute") + " ago";
+    }
+
+    /**
+     * The line the plugin logs after the ready line, saying what a leave caused by a second login does; with the
+     * setting at 0, that it is an ordinary leave.
+     */
+    static String secondLoginLine(CompanionSettings settings) {
+        String start = "SPIKE|demo|second-login: a leave caused by a second login of the same account ";
+        if (settings.secondLoginWaitSeconds() == 0) {
+            return start + "is an ordinary leave (companion.second-login-wait-seconds is 0)";
+        }
+        return start + "keeps the companion for up to " + Plural.of(settings.secondLoginWaitSeconds(), "second")
+                + " (companion.second-login-wait-seconds)";
     }
 
     /**
@@ -310,6 +346,7 @@ final class DemoMode implements Listener, CompanionRoster {
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
+        kicked.joined(player.getUniqueId());
         playersPresent.put(player.getUniqueId(), player);
         // Operator rights let the tester use /time, /gamemode and /summon. Only on a server nobody else can
         // reach, and only for the visit: they are taken back on quit, when the plugin stops, and at the next start
@@ -324,11 +361,27 @@ final class DemoMode implements Listener, CompanionRoster {
         return session.fresh(owner.getUniqueId(), new PlayerOwner(owner));
     }
 
+    /**
+     * The last word on a kick, so a cancelled one is ignored: a kick for a second login is noted, and the quit that
+     * follows is that kind of leave. Nothing else is done here.
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onKick(PlayerKickEvent event) {
+        if (event.getCause() == PlayerKickEvent.Cause.DUPLICATE_LOGIN) {
+            kicked.kickedForSecondLogin(event.getPlayer().getUniqueId());
+        }
+    }
+
+    /** The operator rights are taken back and the player forgotten first, for both kinds of leave. */
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         UUID ownerId = event.getPlayer().getUniqueId();
         operators.left(ownerId);
         playersPresent.remove(ownerId);
-        session.left(ownerId);
+        if (kicked.takeAtQuit(ownerId)) {
+            session.leftForSecondLogin(ownerId);
+        } else {
+            session.left(ownerId);
+        }
     }
 }

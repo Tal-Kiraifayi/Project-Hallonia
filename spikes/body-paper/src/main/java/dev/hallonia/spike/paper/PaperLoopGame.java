@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.CompanionEvents;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.Triage;
+import dev.hallonia.spike.core.WaitingCompanions;
 import dev.hallonia.spike.core.loop.AskRule;
 import dev.hallonia.spike.core.loop.DecisionLines;
 import dev.hallonia.spike.core.loop.DecisionLogFile;
@@ -41,6 +42,8 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
     private final LoopSettings settings;
     private final DecisionLogFile logFile;
     private final Map<String, Known> companions = new ConcurrentHashMap<>();
+    /** The companions whose owner left for a second login: known, but not online, so no candidates. */
+    private final WaitingCompanions waiting = new WaitingCompanions();
     private Loop loop;
 
     PaperLoopGame(Plugin plugin, LoopSettings settings, DecisionLogFile logFile) {
@@ -65,6 +68,18 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
     public void ended(UUID ownerId, DecisionLines.Ended why) {
         loop.companionEnded(ownerId.toString(), why);
         companions.remove(ownerId.toString());
+        waiting.ended(ownerId.toString());
+    }
+
+    /** Known still, with all it was told, but not a candidate until the owner is back. */
+    @Override
+    public void waits(UUID ownerId) {
+        waiting.waits(ownerId.toString());
+    }
+
+    @Override
+    public void isBack(UUID ownerId) {
+        waiting.isBack(ownerId.toString());
     }
 
     @Override
@@ -161,10 +176,15 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
         return known;
     }
 
-    /** A companion exists only while its owner is online (the demo ends it on quit), so every known one is online. */
+    /**
+     * The contract allows only companions of players who are online ("Which companion a call acts on"). The demo ends a
+     * companion on its owner's quit, except one that waits for a second login's owner ({@link #waits}): that one is
+     * known but not a candidate, until the owner is back ({@link #isBack}) or it ends.
+     */
     @Override
     public List<String> candidates() {
         return companions.entrySet().stream()
+                .filter(known -> !waiting.isWaiting(known.getKey()))
                 .filter(known -> settings.drives(known.getValue().ownerName()))
                 .map(Map.Entry::getKey)
                 .toList();

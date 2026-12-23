@@ -21,6 +21,8 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  *     checks run; the played case comes with the played cases of the join. Through left and joined the core's
  *     session keeps where the companion stood and weighs it on the next join by the core's join rule, as Paper's
  *     quit and join handlers do; tested headless through the session, not the handlers (KeptPlaceChecks).
+ * @platform.neoforge second-login-cause: Not built: a second login's leave is an ordinary leave (onLogout calls left
+ *     whatever the cause); the next task finds the waiting login, the way the cause is told here.
  * @platform.neoforge session-trouble: What a companion threw is one line of the server's log at the level of every
  *     other, with the exception's text and no stack trace; what the session does about it is the core's.
  * @platform.neoforge join-operator-rights: Not built: no operator right is given on a join, whoever the server listens
