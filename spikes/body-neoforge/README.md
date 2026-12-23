@@ -139,7 +139,7 @@ Done on 2026-12-04 by changing `neoforge.version` and fixing what no longer comp
 
 ## Moving to 26.4
 
-On the branch `dev/mc-26.4` only, 2026-12-08: `neoforge.version` 26.4.0.0-beta, the beta channel. `./gradlew build` compiles and builds the jar with no change to the code. Run once on 26.4 the same day: the server loaded the mod with these ranges; the run's results are not recorded here yet. Moved to 26.4.0.2-beta, then the newest, on 2026-12-09, and to 26.4.0.34-beta, the newest, on 2026-12-17; the ranges are unchanged, since `[26.4.0.0-beta,26.5)` admits each. 26.4.0.34-beta needed one change to the code, the second row below.
+On the branch `dev/mc-26.4` only, 2026-12-08: `neoforge.version` 26.4.0.0-beta, the beta channel. `./gradlew build` compiles and builds the jar with no change to the code. Run once on 26.4 the same day: the server loaded the mod with these ranges; the run's results are not recorded here yet. Moved to 26.4.0.2-beta, then the newest, on 2026-12-09, and to 26.4.0.34-beta on 2026-12-17, and to 26.4.1.5-beta (Minecraft 26.4.1), the newest, on 2026-12-22; the ranges are unchanged, since `[26.4.0.0-beta,26.5)` admits each, and `[26.4,26.5)` for Minecraft admits 26.4.1. 26.4.0.34-beta needed one change to the code, the second row below.
 
 | In 26.3 | In 26.4 | Where the spike uses it |
 |---|---|---|
