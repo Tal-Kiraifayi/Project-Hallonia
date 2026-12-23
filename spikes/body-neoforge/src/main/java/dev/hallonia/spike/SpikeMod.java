@@ -2,6 +2,7 @@ package dev.hallonia.spike;
 
 import com.mojang.logging.LogUtils;
 import dev.hallonia.spike.core.CompanionSession;
+import dev.hallonia.spike.core.HeldBodies;
 import java.time.InstantSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;

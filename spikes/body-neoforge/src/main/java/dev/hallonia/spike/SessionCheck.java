@@ -5,6 +5,7 @@ import static dev.hallonia.spike.CheckAnswers.fmt;
 import dev.hallonia.spike.core.CompanionSession;
 import dev.hallonia.spike.core.Facing;
 import dev.hallonia.spike.core.Ground;
+import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.Owner;
 import dev.hallonia.spike.core.Position;
 import java.nio.charset.StandardCharsets;

@@ -1,5 +1,7 @@
 package dev.hallonia.spike;
 
+import dev.hallonia.spike.core.HeldBodies;
+
 import net.minecraft.world.entity.Entity;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 
