@@ -26,8 +26,8 @@ import org.bukkit.event.world.EntitiesLoadEvent;
  *     (LevelChunk#loadCallback, ChunkEntitySlices#getAllEntities). An entity with setPersistent(false) is never written
  *     to a save (Entity#saveAsPassenger returns before it writes), and one read from a save is persistent unless its
  *     data says otherwise. Read in Paper's 26.3 source. Chunks full before the plugin started had their event already,
- *     so the loaded worlds are looked through once as it starts. Three headless
- *     checks, not run yet (saved_tagged_mannequin_is_removed_and_logged, companion_stays_as_its_chunk_loads_again,
+ *     so the loaded worlds are looked through once as it starts. Tested headless
+ *     (saved_tagged_mannequin_is_removed_and_logged, companion_stays_as_its_chunk_loads_again,
  *     saved_tagged_mannequin_is_removed_at_the_start).
  * @platform.neoforge body-entry-saved: Nothing is removed, as none gets in: the mod's entry rule refuses a tagged entity
  *     as it is read from a save (BodyEntry), and says nothing.
