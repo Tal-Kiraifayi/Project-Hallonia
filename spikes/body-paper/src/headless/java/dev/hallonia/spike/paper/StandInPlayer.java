@@ -140,7 +140,7 @@ final class StandInPlayer implements InvocationHandler {
                 return respawnBlock == null ? null : respawnBlock.clone();
             case "isSneaking":
                 return sneaking;
-            case "isOp":
+            case "isOp", "hasPermission":
                 return operator;
             case "setOp":
                 operator = (Boolean) args[0];

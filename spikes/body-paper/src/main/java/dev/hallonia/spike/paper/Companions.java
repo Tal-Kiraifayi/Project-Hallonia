@@ -14,6 +14,11 @@ final class Companions {
     private Companions() {
     }
 
+    /** The tag itself, for the refusal's line ({@link SummonRefusal}). */
+    static String tag() {
+        return BODY_TAG;
+    }
+
     static void mark(Entity body) {
         body.addScoreboardTag(BODY_TAG);
     }

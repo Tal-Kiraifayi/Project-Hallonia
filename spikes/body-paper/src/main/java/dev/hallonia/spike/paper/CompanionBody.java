@@ -23,8 +23,6 @@ final class CompanionBody {
      * @platform.paper attack-attribute: registerAttribute(ATTACK_DAMAGE) on each body as it spawns. Tested.
      * @platform.paper not-saved: setPersistent(false) keeps the body out of the world save. Tested for the flag;
      *     a restart with a body out has not been tried.
-     * @platform.paper summon-refusal: Not built: a summon of a mannequin with the companion's tag runs as the game runs
-     *     it, with nothing refused before it and no line of the plugin's (issue #277). Read, not tried.
      * @platform.paper hidden-description: Mannequin#setDescription(null) as the body spawns; the game then sends the
      *     description line empty, and getDescription() reads null. Tested headless (demo_join_commands_quit); seen in a
      *     client (manual case APP-03).
