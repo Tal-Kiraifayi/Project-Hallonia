@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -34,6 +33,7 @@ class CompanionSessionTest {
     private static final String LINE_PREFIX = "SPIKE|demo|";
     private static final String LINE = "SPIKE|demo|Ranger|";
     private static final String JOINING = LINE + "joining: no kept place";
+    private static final String STILL_HERE = LINE + "joining: their companion is still here";
     private static final String SPAWNED = LINE + "body spawned";
     private static final String WELCOME = "Ranger is your companion.";
     private static final String WAIT_LOGGED = LINE
@@ -217,19 +217,73 @@ class CompanionSessionTest {
         assertEquals(Pose.STANDING, body.pose(), "dead, the owner sneaks; after the next tick the pose");
     }
 
+    /**
+     * A join that finds the companion still there keeps them: the same body, where it stood, and from the next tick
+     * they answer the new login, not the old one.
+     */
     @Test
-    void aSecondJoinTakesTheFirstBodyOutAndLeavesTheSecond() {
+    void aSecondJoinKeepsTheCompanionWhoThenAnswersTheNewLogin() {
         UUID id = idOf("second join");
-        SessionOwner owner = ownerAt(0);
-        session.joined(id, owner);
-        FakeBody first = session.bodyOf(id).orElseThrow();
-        session.joined(id, owner);
-        FakeBody second = session.bodyOf(id).orElseThrow();
+        SessionOwner first = ownerAt(0);
+        session.joined(id, first);
+        FakeBody body = session.bodyOf(id).orElseThrow();
+        body.moveTo(STOOD);
+        SessionOwner second = ownerAt(6);
+        int from = lines.size();
+        session.joined(id, second);
         assertAll(
-                () -> assertNotSame(first, second, "each join made a body of its own"),
-                () -> assertFalse(first.isInTheWorld(), "the first body in the world"),
-                () -> assertTrue(second.isInTheWorld(), "the second body in the world"),
-                () -> assertEquals(1, session.companions(), "companions"));
+                () -> assertEquals(1, made.size(), "bodies made by the two joins"),
+                () -> assertSame(body, session.bodyOf(id).orElse(null), "the companion's body"),
+                () -> assertTrue(body.isInTheWorld(), "the body in the world"),
+                () -> assertEquals(STOOD, body.standing(), "where they stand"),
+                () -> assertEquals(1, session.companions(), "companions"),
+                () -> assertEquals(List.of(STILL_HERE, WELCOME), linesFrom(from), "lines of the second join"),
+                () -> assertEquals(List.of(WELCOME), second.told(), "what the new login was told"));
+        first.sneak(true);
+        session.tick();
+        assertEquals(Pose.STANDING, session.bodyOf(id).orElseThrow().pose(), "the old login sneaks; the pose");
+        first.sneak(false);
+        second.sneak(true);
+        session.tick();
+        assertEquals(Pose.SNEAKING, session.bodyOf(id).orElseThrow().pose(), "the new login sneaks; the pose");
+    }
+
+    /** A new login who throws as they are welcomed is logged, and the companion stays. */
+    @Test
+    void aSecondJoinWhoseOwnerThrowsOnTheWelcomeIsLoggedAndTheCompanionStays() {
+        UUID id = idOf("second join throws");
+        session.joined(id, ownerAt(0));
+        FakeBody body = session.bodyOf(id).orElseThrow();
+        SessionOwner second = ownerAt(0);
+        second.throwWhenToldOnce();
+        int from = lines.size();
+        assertDoesNotThrow(() -> session.joined(id, second), "the second join");
+        List<String> logged = linesFrom(from);
+        assertAll(
+                () -> assertSame(body, session.bodyOf(id).orElse(null), "the companion's body"),
+                () -> assertTrue(body.isInTheWorld(), "the body in the world"),
+                () -> assertEquals(2, logged.size(), "lines of the second join: " + logged),
+                () -> assertEquals(STILL_HERE, logged.getFirst()),
+                () -> assertTrue(logged.getLast().startsWith(TELL_THREW), "the last line: " + logged),
+                () -> assertEquals(List.of(), second.told(), "what the new login was told"));
+    }
+
+    /** A trouble that lasts over a second join is not logged or told again: it is the same companion's. */
+    @Test
+    void aTroubleThatLastsOverASecondJoinIsNotToldAgain() {
+        UUID id = idOf("second join in trouble");
+        SessionOwner first = ownerAt(0);
+        session.joined(id, first);
+        first.throwOnEveryAskButBeingTold();
+        session.tick();
+        SessionOwner second = ownerAt(0);
+        second.throwOnEveryAskButBeingTold();
+        session.joined(id, second);
+        session.tick();
+        assertAll(
+                () -> assertEquals(1, count(TICK_THREW), "\"its tick threw\" logged"),
+                () -> assertEquals(List.of(WELCOME, IN_TROUBLE), first.told(), "what the old login was told"),
+                () -> assertEquals(List.of(WELCOME), second.told(), "what the new login was told"));
     }
 
     @Test
@@ -633,19 +687,22 @@ class CompanionSessionTest {
     }
 
     /**
-     * A second join takes the old companion out and keeps nothing from it: with nothing kept before, the join rule's
-     * row 1.
+     * A second join leaves what was kept as it was: with the companion then taken out by a leave whose body throws,
+     * which keeps nothing, the next join is at the first visit's place.
      */
     @Test
-    void aSecondJoinKeepsNothingFromTheOldCompanion() {
-        UUID id = idOf("second join keeps nothing");
-        session.joined(id, ownerAt(0));
-        session.bodyOf(id).orElseThrow().moveTo(STOOD);
-        int from = lines.size();
-        session.joined(id, ownerExactlyAt(WORLD, NEAR_STOOD));
-        assertAll(
-                () -> assertEquals(besideAnOwnerAt(WORLD, NEAR_STOOD), standingOf(session, id)),
-                () -> assertEquals(List.of(JOINING, SPAWNED, WELCOME), linesFrom(from)));
+    void aSecondJoinLeavesWhatWasKept() {
+        CompanionSession<ToggledBody> toggled = toggledSession(new ArrayList<>());
+        UUID id = idOf("second join and the kept place");
+        visitLeavingAt(toggled, id, STOOD, ToggledBody::moveTo, ownerAt(0));
+        toggled.joined(id, ownerExactlyAt(WORLD, NEAR_STOOD));
+        toggled.bodyOf(id).orElseThrow().moveTo(ELSEWHERE);
+        toggled.joined(id, ownerExactlyAt(WORLD, NEAR_STOOD));
+        assertEquals(ELSEWHERE, standingOf(toggled, id), "after the second join, where they stand");
+        toggled.bodyOf(id).orElseThrow().throwWhenTakenOut();
+        toggled.left(id);
+        toggled.joined(id, ownerExactlyAt(WORLD, NEAR_STOOD));
+        assertEquals(STOOD, standingOf(toggled, id), "the next join, at the first visit's place");
     }
 
     /** The stop forgets every kept place: a join after it is the join rule's row 1. */
