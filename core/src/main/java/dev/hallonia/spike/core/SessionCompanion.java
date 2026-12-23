@@ -84,10 +84,10 @@ final class SessionCompanion<B extends BodyLife & BodyState & BodyPose> {
             return false;
         }
 
-        /** Nothing in the session asks it: there is no {@code /companion come} there yet. */
+        /** Nothing in the session asks it: the session has no come command. */
         @Override
         public String comeLine() {
-            throw new IllegalStateException("Nothing asks for the come line on NeoForge yet: there is no come command");
+            throw new IllegalStateException("Nothing asks this session for the come line: it has no come command");
         }
     }
 }

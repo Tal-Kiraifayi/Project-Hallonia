@@ -10,7 +10,7 @@ import java.util.UUID;
  * body out drops it, whatever the game then does with the body. The entry rule of each platform lets a mannequin with
  * the companion's tag into a world only while this set holds its id. Asked and changed on the server thread only.
  *
- * <p>The mod still has its own copy of this class until issue #283 (TD-37).
+ * <p>The mod still has its own copy of this class until issue #283 (TD-38).
  */
 public final class HeldBodies {
     private final Set<UUID> ids = new HashSet<>();

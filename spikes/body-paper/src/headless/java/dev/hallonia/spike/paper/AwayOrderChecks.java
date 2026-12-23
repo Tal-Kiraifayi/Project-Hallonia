@@ -45,7 +45,7 @@ import org.bukkit.plugin.java.JavaPlugin;
  *
  * <p>How each set-up came to be: each check starts a loop of its own, as the checks of the AI's orders do ({@link AiOrderChecks}),
  * and a stand-in player joins its demo, which makes the companion. For the away scenes the companion is brought onto a
- * floor held loaded by the check's own chunk ticket ({@link HeldArea}, conjured by command, cleared when the check ends)
+ * floor held loaded by the check's own chunk ticket ({@link HeldArea}, conjured by command, put back to what was there when the check ends, on a finish, a timeout and a throw, by {@code CheckEnd})
  * by a typed {@code come}, and set to hold there by a typed {@code hold}; their owner goes back to the arena and the check
  * lets the ticket go, so the area unloads by the scene, never by chance. Orders are typed through the command a player
  * types; the AI's orders go over HTTP; the requests the AI answers are put on the queue through the core, directly, as the
@@ -111,7 +111,7 @@ final class AwayOrderChecks {
         @Override
         void setUp(Arena arena) {
             area = HeldArea.besideArena(arena);
-            ending.onEnd(area::clear);
+            ending.onEnd(area::putBack);
             owner = AiOrderChecks.TypedScene.joined(arena, own.demo, StandInPlayer.NAME);
             owner.player.moveTo(area.place());
             owner.type("come");
