@@ -10,6 +10,7 @@
 //
 // The mod reads the system property hallonia.spike.mode once as it loads (SpikeMod), as the Paper spike does: demo
 // plays, checks runs the checks and stops the server, anything else or nothing does nothing.
+import java.time.Duration
 import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
 
@@ -239,4 +240,36 @@ tasks.register<Exec>("startFromBuiltJar") {
     description = "Starts a server that loads the mod from the built jar alone, runs every check and judges the results."
     dependsOn("runServerWithBuiltJar", removeJarRunFolder)
     commandLine("python", file("../check_results.py"), jarStartResults.get().asFile, file("expected-results.tsv"))
+}
+
+// ---- the run's own limit (TD-31) ----
+
+// Gradle's task timeout ends a check run that passes it, the server's process with it (Gradle user manual, "Task
+// timeouts"). Whole minutes; -PcheckRunLimitMinutes=<minutes> gives another. Not on the play starts.
+val runLimitMinutes = 5L
+val checkRunLimitMinutes: Long = providers.gradleProperty("checkRunLimitMinutes").orNull?.let { asked ->
+    asked.toLongOrNull()?.takeIf { it > 0 }
+        ?: throw GradleException("-PcheckRunLimitMinutes takes a whole number of minutes above 0, not \"$asked\".")
+} ?: runLimitMinutes
+val checkRuns = setOf("runChecks", "runServerWithBuiltJar")
+
+// Gradle fails a task its timeout ended with exactly this, and no task with it otherwise (TimeoutStep, Gradle 9.8.2).
+fun endedByTheLimit(task: Task) = generateSequence(task.state.failure) { it.cause }
+    .any { it.javaClass == GradleException::class.java && it.message == "Timeout has been exceeded" }
+
+val reportRunLimit = tasks.register("reportRunLimit") {
+    description = "Prints one line when a check run was ended by its time limit, and nothing otherwise."
+    doLast {
+        if (gradle.taskGraph.allTasks.any { it.name in checkRuns && endedByTheLimit(it) }) {
+            val limit = if (checkRunLimitMinutes == 1L) "1 minute" else "$checkRunLimitMinutes minutes"
+            logger.error("The check run passed its limit of $limit and was ended, its server with it " +
+                "(-PcheckRunLimitMinutes overrides the limit).")
+        }
+    }
+}
+checkRuns.forEach { name ->
+    tasks.named(name) {
+        timeout.set(Duration.ofMinutes(checkRunLimitMinutes))
+        finalizedBy(reportRunLimit)
+    }
 }
