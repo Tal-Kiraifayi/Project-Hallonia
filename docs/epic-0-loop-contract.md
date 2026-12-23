@@ -26,7 +26,7 @@ Four tools, on one MCP server named `hallonia` (section 7). Every answer is one 
 
 **How the proof's companion is started.** As on `main` today: the game makes one when its owner joins, in demo mode (`DemoMode.onJoin`); `/companion fresh` makes a new one for an operator. The AI does not start or end a companion (N10).
 
-**Which companion a call acts on.** The candidates are the companions of the players online; the demo gives each player one (`DemoMode`, a map from player to companion). If the setting `ai-loop.owner` names a player (N2, option b, confirmed), only that player's companion is a candidate, whoever else is online; with that player offline there is none. With exactly one candidate, every call acts on it. With none, `wait_for_event` waits its full timer and answers `nothing_yet` with `"companion": "none"`; `get_status` answers `{"refused": "no_companion"}`; `give_order` gives the outcome `refused_no_companion`. With more than one, nothing is guessed: what happens is as N2 proposes.
+**Which companion a call acts on.** The candidates are the companions of the players online; the demo gives each player one (`DemoMode`, through the core's `CompanionSession`). If the setting `ai-loop.owner` names a player (N2, option b, confirmed), only that player's companion is a candidate, whoever else is online; with that player offline there is none. With exactly one candidate, every call acts on it. With none, `wait_for_event` waits its full timer and answers `nothing_yet` with `"companion": "none"`; `get_status` answers `{"refused": "no_companion"}`; `give_order` gives the outcome `refused_no_companion`. With more than one, nothing is guessed: what happens is as N2 proposes.
 
 ## 2. The snapshot
 

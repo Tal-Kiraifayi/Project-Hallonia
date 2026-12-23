@@ -53,6 +53,8 @@ final class SessionTroubleChecks {
         /** Every question the companion asks its owner throws. */
         private boolean onEveryAsk;
         private int thrown;
+        /** How often the companion asked its owner anything: it grows only while the companion is ticked. */
+        private int asked;
     }
 
     private abstract static class Trouble implements Check {
@@ -98,6 +100,7 @@ final class SessionTroubleChecks {
             Owner owner = new PassingOwner() {
                 @Override
                 Owner owner() {
+                    fault.asked++;
                     if (fault.onEveryAsk) {
                         throw staged(fault);
                     }
@@ -217,7 +220,9 @@ final class SessionTroubleChecks {
                     && othersBody.isValid(),
                     "the other player's companion is not as it was");
             quit(player);
-            expect(join(player) != null, "joining again gave no companion");
+            DemoCompanion again = join(player);
+            expect(again != null && again.body() != null && again.body().isValid(),
+                    "joining again gave no companion and body");
         }
 
         @Override
@@ -250,7 +255,9 @@ final class SessionTroubleChecks {
             quit(player);
             Location before = demo.keptPlaceOf(player.id()).orElseThrow();
             DemoCompanion companion = join(player);
-            companion.body().teleport(before.clone().add(3.0, 0.0, 0.0));
+            Location elsewhere = before.clone().add(3.0, 0.0, 0.0);
+            expect(companion.body().teleport(elsewhere) && companion.body().getLocation().distance(elsewhere) < 0.01,
+                    "the body was not moved, so the two places are the same");
             expect(companion.start(new LoopChecks.Chores("chores")), "the errand was not taken on");
             faultOf(player.id()).onEvent = AS_IT_IS_TAKEN_OUT;
             noThrow("the leave", () -> quit(player));
@@ -280,6 +287,9 @@ final class SessionTroubleChecks {
         private DemoCompanion companion;
         private DemoCompanion othersCompanion;
         private Mannequin body;
+        /** What the other companion had asked as the trouble began, and as it ended. */
+        private int othersAskedBefore;
+        private int othersAskedAfter;
 
         @Override
         public String id() {
@@ -307,7 +317,13 @@ final class SessionTroubleChecks {
         public Outcome tick(Arena arena, int tick) {
             Fault fault = faultOf(player.id());
             fault.onEveryAsk = tick >= THROWS_FROM && tick < THROWS_UNTIL;
+            if (tick == THROWS_FROM) {
+                othersAskedBefore = faultOf(other.id()).asked;
+            }
             noThrow("tick " + tick, demo::tick);
+            if (tick == THROWS_UNTIL - 1) {
+                othersAskedAfter = faultOf(other.id()).asked;
+            }
             if (tick < VERDICT_AT) {
                 return null;
             }
@@ -317,6 +333,8 @@ final class SessionTroubleChecks {
                     "the companion or its body is not the one from before");
             expect(player.heard().size() == 2 && player.heard().getLast().equals(IN_TROUBLE),
                     "the player heard " + player.heard());
+            expect(othersAskedAfter >= othersAskedBefore + THROWS_UNTIL - THROWS_FROM,
+                    "the other companion was not ticked in each of the 10");
             expect(other.heard().size() == 1, "the other player heard " + other.heard());
             expect(demo.of(other.id()) == othersCompanion && othersCompanion.body().isValid(),
                     "the other player's companion is not as it was");
@@ -381,7 +399,6 @@ final class SessionTroubleChecks {
                     "not the one body of the first join; " + bodiesInTheArena() + " in the arena");
             expect(companion.pack().getInventory().contains(Material.DIAMOND, 3), "the 3 diamonds are not in its"
                     + " pack");
-            expect(logged.isEmpty(), "the log");
             return finish("the same companion and body, 1 in the arena, its 3 diamonds kept, its pose the new"
                     + " login's");
         }

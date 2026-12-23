@@ -46,6 +46,8 @@ import org.bukkit.plugin.Plugin;
  * NeoForge mod uses. This is Paper's side of it: the handlers, the companions' maker, the server's log and the AI loop
  * told of each companion; and what is the plugin's alone, the operator rights, the settings, the command and screens.
  *
+ * @platform.paper session-trouble: What a companion threw is one severe line of the server's log, with its stack trace;
+ *     what the session does about it is the core's.
  * @platform.paper join-operator-rights: VisitOperatorRights gives a joining tester operator rights for the visit, only
  *     on a server that listens on this machine only, and takes them back on quit, at the stop and at the next start.
  * @platform.paper join-settings: The plugin's settings file is read at the start (CompanionSettingsFile), the
