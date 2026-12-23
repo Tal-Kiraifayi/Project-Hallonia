@@ -637,6 +637,16 @@ final class RimReadChecks {
             return finish("timed out; log: " + log());
         }
 
+        @Override
+        public void onThrow(Arena arena) {
+            if (treesArea != null) {
+                treesArea.putBack();
+            }
+            if (ownersArea != null) {
+                ownersArea.putBack();
+            }
+        }
+
         /** True if the body is valid and its chunk loaded, which {@code World#isChunkLoaded} says only at full load. */
         private boolean bodyAtFullLoad() {
             Location at = body() == null ? null : body().getLocation();
@@ -651,15 +661,19 @@ final class RimReadChecks {
             return finish(failure, failure);
         }
 
-        /** Clears the tree and both floors, with the tree's chunk held, and gives the verdict: a pass if no failure. */
+        /**
+         * Takes the tree down, puts both floors back to what was there, with the tree's chunk held, and gives the
+         * verdict: a pass if no failure. The tree's blocks are set to air, not put back: its trunk and leaf stand in open
+         * air, so air is what was there; by reading, not seen.
+         */
         private Outcome finish(String failure, String detail) {
             treesArea.hold();
             for (int dy = 0; dy <= LOGS; dy++) {
                 foot.getRelative(0, dy, 0).setType(Material.AIR, false);
             }
             foot.getRelative(1, LOGS, 0).setType(Material.AIR, false);
-            treesArea.clear();
-            ownersArea.clear();
+            treesArea.putBack();
+            ownersArea.putBack();
             return failure == null ? Outcome.pass(detail) : Outcome.fail(detail);
         }
     }
@@ -780,6 +794,16 @@ final class RimReadChecks {
             return finish("timed out; log: " + log());
         }
 
+        @Override
+        public void onThrow(Arena arena) {
+            if (tablesArea != null) {
+                tablesArea.putBack();
+            }
+            if (ownersArea != null) {
+                ownersArea.putBack();
+            }
+        }
+
         /** True if the body is valid and its chunk loaded, which {@code World#isChunkLoaded} says only at full load. */
         private boolean bodyAtFullLoad() {
             Location at = body() == null ? null : body().getLocation();
@@ -794,12 +818,16 @@ final class RimReadChecks {
             return finish(failure, failure);
         }
 
-        /** Clears the table and both floors, with the table's chunk held, and gives the verdict: a pass if no failure. */
+        /**
+         * Takes the table away, puts both floors back to what was there, with the table's chunk held, and gives the
+         * verdict: a pass if no failure. The table is set to air, not put back: it stands in open air, so air is what
+         * was there; by reading, not seen.
+         */
         private Outcome finish(String failure, String detail) {
             tablesArea.hold();
             table.setType(Material.AIR, false);
-            tablesArea.clear();
-            ownersArea.clear();
+            tablesArea.putBack();
+            ownersArea.putBack();
             return failure == null ? Outcome.pass(detail) : Outcome.fail(detail);
         }
     }
