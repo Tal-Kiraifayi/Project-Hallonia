@@ -52,6 +52,7 @@ public final class SummonText {
         try {
             next('{');
             List<?> tags = compound();
+            skipSpaces();
             return at == text.length() ? tags : List.of();
         } catch (Unreadable e) {
             return List.of();

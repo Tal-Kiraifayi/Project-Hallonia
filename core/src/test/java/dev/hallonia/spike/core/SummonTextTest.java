@@ -47,6 +47,7 @@ class SummonTextTest {
         "{UUID:uuid(\"00000000-0000-0000-0000-000000000001\"),Invulnerable:bool(1),Tags:[\"TAG\"]}",
         "{Tags:[\"other\"],Tags:[\"TAG\"]}",
         "{equipment:{},active_effects:[],Tags:[\"TAG\"]}",
+        "{Tags:[\"TAG\"]} ",
     })
     void aTagInTheDataHoweverItIsWritten(String data) {
         assertTrue(refused("summon mannequin ~ ~ ~ " + data));
