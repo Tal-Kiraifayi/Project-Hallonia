@@ -4,9 +4,10 @@ import java.util.UUID;
 
 /**
  * Told when an owner has a companion and when that companion ends: each made is followed by one ended, and no ended
- * comes without a made. A throw from it is logged by the session, and the companion carries on.
+ * comes without a made. One made fresh whose arrival throws is not told of, though it stays in the session
+ * ({@link CompanionSession#fresh}). A throw from it is logged by the session, and the companion carries on.
  */
-public interface SessionListener<M extends SessionMember> {
+public interface SessionListener<O extends Owner, M extends SessionMember> {
     /** How a companion came. */
     enum Made { JOINED, FRESH }
 
@@ -14,16 +15,19 @@ public interface SessionListener<M extends SessionMember> {
     enum Ended { LEFT, FRESH, SERVER_STOP }
 
     /** They have arrived, or wait for ground; their owner has not been told the welcome line yet. */
-    void made(UUID id, M member, Owner owner, Made how);
+    void made(UUID id, M member, OwnerSeat<O> owner, Made how);
 
-    /** They are no longer the owner's companion, or are about to be replaced; their body is still in the world. */
+    /**
+     * They end now; their body is still in the world. On a leave and at the stop they have left the session already;
+     * one about to be replaced is still in it.
+     */
     void ended(UUID id, Ended how);
 
     /** For a platform with nobody to tell. */
-    static <M extends SessionMember> SessionListener<M> none() {
+    static <O extends Owner, M extends SessionMember> SessionListener<O, M> none() {
         return new SessionListener<>() {
             @Override
-            public void made(UUID id, M member, Owner owner, Made how) {
+            public void made(UUID id, M member, OwnerSeat<O> owner, Made how) {
             }
 
             @Override

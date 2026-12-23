@@ -5,7 +5,7 @@ package dev.hallonia.spike.core;
  * it arrive, so a throw during the arrival leaves it where the session can take it out.
  */
 @FunctionalInterface
-public interface MemberMaker<M extends SessionMember> {
+public interface MemberMaker<O extends Owner, M extends SessionMember> {
     /** @param owner the owner the companion answers for as long as it is in the session, whichever login that is */
-    M make(Owner owner);
+    M make(OwnerSeat<O> owner);
 }

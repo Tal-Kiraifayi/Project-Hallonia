@@ -91,22 +91,22 @@ class CompanionSessionTest {
         made.add(body);
         return body;
     };
-    private final CompanionSession<SessionCompanion<FakeBody>> session = sessionOn(new FakeGround().with(WORLD, blocks),
-            makerFor);
+    private final CompanionSession<Owner, SessionCompanion<FakeBody>> session = sessionOn(
+            new FakeGround().with(WORLD, blocks), makerFor);
 
-    private <B extends BodyLife & BodyState & BodyPose> CompanionSession<SessionCompanion<B>> sessionOn(Ground ground,
-            Function<String, ? extends BodyMaker<B>> maker) {
+    private <B extends BodyLife & BodyState & BodyPose> CompanionSession<Owner, SessionCompanion<B>> sessionOn(
+            Ground ground, Function<String, ? extends BodyMaker<B>> maker) {
         return sessionOn(new SessionWords(NAME, LINE_PREFIX, JoinLines::welcome), ground, maker);
     }
 
-    private <B extends BodyLife & BodyState & BodyPose> CompanionSession<SessionCompanion<B>> sessionOn(
+    private <B extends BodyLife & BodyState & BodyPose> CompanionSession<Owner, SessionCompanion<B>> sessionOn(
             SessionWords words, Ground ground, Function<String, ? extends BodyMaker<B>> maker) {
         return new CompanionSession<>(words, SessionCompanion.maker(words, maker, ground, lines::add),
                 new JoinRule(CompanionSettings.DEFAULTS, () -> now), SessionListener.none(), lines::add);
     }
 
     private static <B extends BodyLife & BodyState & BodyPose> Optional<B> bodyOf(
-            CompanionSession<SessionCompanion<B>> on, UUID id) {
+            CompanionSession<Owner, SessionCompanion<B>> on, UUID id) {
         return on.companionOf(id).flatMap(SessionCompanion::body);
     }
 
@@ -144,7 +144,7 @@ class CompanionSessionTest {
     @Test
     void aSessionGivenAnotherNameAndPrefixUsesThemForTheMakerTheLinesAndTheWelcome() {
         List<String> asked = new ArrayList<>();
-        CompanionSession<SessionCompanion<FakeBody>> wren = sessionOn(new SessionWords("Wren", "CORE|test|",
+        CompanionSession<Owner, SessionCompanion<FakeBody>> wren = sessionOn(new SessionWords("Wren", "CORE|test|",
                 JoinLines::welcome), new FakeGround().with(WORLD, blocks), name -> {
             asked.add(name);
             return makerFor.apply(name);
@@ -159,7 +159,8 @@ class CompanionSessionTest {
     @Test
     void aJoinWithNoGroundTellsTheWaitOnceThenAppearsOnceThereIsGround() {
         BlockWorld empty = new BlockWorld();
-        CompanionSession<SessionCompanion<FakeBody>> high = sessionOn(new FakeGround().with(WORLD, empty), makerFor);
+        CompanionSession<Owner, SessionCompanion<FakeBody>> high = sessionOn(
+                new FakeGround().with(WORLD, empty), makerFor);
         high.joined(idOf("no ground"), new SessionOwner(new Position(WORLD, 0.5, 64.0, 0.5), lines));
         assertEquals(List.of(JOINING, WAIT_LOGGED, WAIT_TOLD, WELCOME), lines, "lines at the join");
         for (int tick = 1; tick <= WAIT; tick++) {
@@ -443,7 +444,7 @@ class CompanionSessionTest {
     @Test
     void aBodyThatThrowsAsItIsTakenOutIsLoggedAndALaterLeaveLogsOnlyThat() {
         List<ThrowingBody> bodies = new ArrayList<>();
-        CompanionSession<SessionCompanion<ThrowingBody>> throwingBodies = sessionOn(
+        CompanionSession<Owner, SessionCompanion<ThrowingBody>> throwingBodies = sessionOn(
                 new FakeGround().with(WORLD, blocks),
                 name -> standing -> {
                     ThrowingBody body = new ThrowingBody(makerFor.apply(name).make(standing));
@@ -592,7 +593,7 @@ class CompanionSessionTest {
     /** The join rule's row 2: the kept place in another world than the owner is in now, near the owner. */
     @Test
     void aRejoinInAnotherWorldThanTheKeptPlaceIsBesideTheOwner() {
-        CompanionSession<SessionCompanion<FakeBody>> twoWorlds = sessionOn(new FakeGround().with(WORLD, blocks)
+        CompanionSession<Owner, SessionCompanion<FakeBody>> twoWorlds = sessionOn(new FakeGround().with(WORLD, blocks)
                 .with(OTHER_WORLD, new BlockWorld().floor(-20, -20, 20, 20)), makerFor);
         UUID id = idOf("other world");
         visitLeavingAt(twoWorlds, id, STOOD);
@@ -707,7 +708,7 @@ class CompanionSessionTest {
      */
     @Test
     void aSecondJoinLeavesWhatWasKept() {
-        CompanionSession<SessionCompanion<ToggledBody>> toggled = toggledSession(new ArrayList<>());
+        CompanionSession<Owner, SessionCompanion<ToggledBody>> toggled = toggledSession(new ArrayList<>());
         UUID id = idOf("second join and the kept place");
         visitLeavingAt(toggled, id, STOOD, ToggledBody::moveTo, ownerAt(0));
         toggled.joined(id, ownerExactlyAt(WORLD, NEAR_STOOD));
@@ -740,7 +741,7 @@ class CompanionSessionTest {
     @Test
     void aThrowWhileTheLastPlaceIsReadKeepsNothingFromThatVisit() {
         List<ToggledBody> bodies = new ArrayList<>();
-        CompanionSession<SessionCompanion<ToggledBody>> toggled = toggledSession(bodies);
+        CompanionSession<Owner, SessionCompanion<ToggledBody>> toggled = toggledSession(bodies);
         UUID id = idOf("throws as its place is read");
         UUID other = idOf("other");
         toggled.joined(other, ownerAt(10));
@@ -774,7 +775,7 @@ class CompanionSessionTest {
     @Test
     void aRejoinAfterAHurtBodyWentWithItsAreaHasFullHealth() {
         FakeGround ground = new FakeGround().with(WORLD, blocks);
-        CompanionSession<SessionCompanion<FakeBody>> hurtSession = sessionOn(ground, makerFor);
+        CompanionSession<Owner, SessionCompanion<FakeBody>> hurtSession = sessionOn(ground, makerFor);
         UUID id = idOf("hurt body");
         hurtSession.joined(id, ownerAt(0));
         FakeBody hurt = bodyOf(hurtSession, id).orElseThrow();
@@ -796,7 +797,7 @@ class CompanionSessionTest {
     @Test
     void aLeaveWhoseBodyThrowsAsItIsTakenOutKeepsNothingFromThatVisit() {
         List<ToggledBody> bodies = new ArrayList<>();
-        CompanionSession<SessionCompanion<ToggledBody>> toggled = toggledSession(bodies);
+        CompanionSession<Owner, SessionCompanion<ToggledBody>> toggled = toggledSession(bodies);
         UUID id = idOf("throws as it is taken out");
         visitLeavingAt(toggled, id, STOOD, ToggledBody::moveTo, ownerAt(0));
         toggled.joined(id, ownerExactlyAt(WORLD, NEAR_STOOD));
@@ -820,19 +821,19 @@ class CompanionSessionTest {
      * leave, so that place is kept, at the time {@link #LEFT}.
      */
     private static <B extends BodyLife & BodyState & BodyPose> void visitLeavingAt(
-            CompanionSession<SessionCompanion<B>> on, UUID id, Standing stood, BiConsumer<B, Standing> move,
+            CompanionSession<Owner, SessionCompanion<B>> on, UUID id, Standing stood, BiConsumer<B, Standing> move,
             SessionOwner owner) {
         on.joined(id, owner);
         move.accept(bodyOf(on, id).orElseThrow(), stood);
         on.left(id);
     }
 
-    private void visitLeavingAt(CompanionSession<SessionCompanion<FakeBody>> on, UUID id, Standing stood) {
+    private void visitLeavingAt(CompanionSession<Owner, SessionCompanion<FakeBody>> on, UUID id, Standing stood) {
         visitLeavingAt(on, id, stood, FakeBody::moveTo, ownerAt(0));
     }
 
     private static <B extends BodyLife & BodyState & BodyPose> Standing standingOf(
-            CompanionSession<SessionCompanion<B>> on, UUID id) {
+            CompanionSession<Owner, SessionCompanion<B>> on, UUID id) {
         return bodyOf(on, id).map(BodyState::standing).orElse(null);
     }
 
@@ -849,7 +850,7 @@ class CompanionSessionTest {
         return new Standing(new Position(world, Math.floor(x) + 0.5, 1.0, 2.5), new Facing(180.0F, 0.0F));
     }
 
-    private CompanionSession<SessionCompanion<ToggledBody>> toggledSession(List<ToggledBody> bodies) {
+    private CompanionSession<Owner, SessionCompanion<ToggledBody>> toggledSession(List<ToggledBody> bodies) {
         return sessionOn(new FakeGround().with(WORLD, blocks), name -> standing -> {
             ToggledBody body = new ToggledBody(makerFor.apply(name).make(standing));
             bodies.add(body);
@@ -858,7 +859,7 @@ class CompanionSessionTest {
     }
 
     /** One tick of the session; a throw is noted as "t" and the tick, then the trouble, and not passed on. */
-    private static void tickNoting(CompanionSession<?> session, int tick, List<String> threwAt) {
+    private static void tickNoting(CompanionSession<?, ?> session, int tick, List<String> threwAt) {
         try {
             session.tick();
         } catch (RuntimeException trouble) {

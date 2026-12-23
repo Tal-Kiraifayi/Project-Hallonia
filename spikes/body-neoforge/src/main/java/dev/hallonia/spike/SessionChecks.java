@@ -8,6 +8,7 @@ import dev.hallonia.spike.core.BodyState;
 import dev.hallonia.spike.core.CompanionSession;
 import dev.hallonia.spike.core.SessionCompanion;
 import dev.hallonia.spike.core.Ground;
+import dev.hallonia.spike.core.Owner;
 import dev.hallonia.spike.core.Pose;
 import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.Standing;
@@ -97,7 +98,7 @@ final class SessionChecks {
 
         @Override
         Outcome step(Arena arena, int tick) {
-            CompanionSession<SessionCompanion<MannequinBody>> session = session(arena.level.getServer());
+            CompanionSession<Owner, SessionCompanion<MannequinBody>> session = session(arena.level.getServer());
             UUID id = idOf("first join");
             BlockPos noFloor = arena.pos(2, 1, 0);
             answers.note(fmt("the place with no floor is the cell %d %d %d", noFloor.getX(), noFloor.getY(),
@@ -190,7 +191,7 @@ final class SessionChecks {
                     return finish(level);
                 }
                 LoadCountingGround ground = new LoadCountingGround(new LevelGround(level.getServer()));
-                CompanionSession<SessionCompanion<MannequinBody>> session = session(level.getServer(), ground);
+                CompanionSession<Owner, SessionCompanion<MannequinBody>> session = session(level.getServer(), ground);
                 session.joined(idOf("search"), new CheckOwner(new Position(OVERWORLD, X + 0.5, FEET, Z + 0.5), lines));
                 List<String> expected = List.of(JOINING, WAIT_LOGGED, WAIT_TOLD, WELCOME);
                 answers.record(fmt("lines of the join: %s (%s)", lines, expected), lines.equals(expected));
@@ -269,7 +270,7 @@ final class SessionChecks {
          */
         private static final int[] SET_AT = {0, 2, 10, 17};
         private static final UUID ID = idOf("no ground");
-        private CompanionSession<SessionCompanion<MannequinBody>> session;
+        private CompanionSession<Owner, SessionCompanion<MannequinBody>> session;
         private Arena staged;
         private BlockPos middle;
         private int placedAt = -1;
@@ -380,7 +381,7 @@ final class SessionChecks {
     static final class HurtBodyRejoin extends SessionCheck {
         private static final int OFF = 80;
         private static final int WAIT = 100;
-        private CompanionSession<SessionCompanion<MannequinBody>> session;
+        private CompanionSession<Owner, SessionCompanion<MannequinBody>> session;
         private CheckOwner owner;
         private MannequinBody hurt;
         private ChunkPos floor;
@@ -534,7 +535,7 @@ final class SessionChecks {
 
         @Override
         Outcome step(Arena arena, int tick) {
-            CompanionSession<SessionCompanion<MannequinBody>> session = session(arena.level.getServer());
+            CompanionSession<Owner, SessionCompanion<MannequinBody>> session = session(arena.level.getServer());
             UUID leaving = idOf("leaving");
             UUID staying = idOf("staying");
             session.joined(leaving, ownerAt(arena, -4, 0));
@@ -571,7 +572,7 @@ final class SessionChecks {
      * body still stands: a dead body is not posed. Each pose is read right after the session's tick, in the same tick.
      */
     static final class Sneaks extends SessionCheck {
-        private CompanionSession<SessionCompanion<MannequinBody>> session;
+        private CompanionSession<Owner, SessionCompanion<MannequinBody>> session;
         private CheckOwner owner;
         private MannequinBody body;
 
@@ -668,7 +669,7 @@ final class SessionChecks {
 
         @Override
         Outcome step(Arena arena, int tick) {
-            CompanionSession<SessionCompanion<MannequinBody>> session = session(arena.level.getServer());
+            CompanionSession<Owner, SessionCompanion<MannequinBody>> session = session(arena.level.getServer());
             UUID id = idOf("second join");
             CheckOwner oldLogin = ownerAt(arena, 0, 0);
             session.joined(id, oldLogin);
@@ -719,7 +720,7 @@ final class SessionChecks {
         private final UUID other = idOf("other");
         private final List<String> threwAt = new ArrayList<>();
         private final List<String> notThere = new ArrayList<>();
-        private CompanionSession<SessionCompanion<MannequinBody>> session;
+        private CompanionSession<Owner, SessionCompanion<MannequinBody>> session;
         private MannequinBody othersBody;
 
         ThrowingOnJoin(HeldBodies held) {
@@ -805,7 +806,7 @@ final class SessionChecks {
         private final UUID other = idOf("other");
         private final List<String> threwAt = new ArrayList<>();
         private final List<String> notThere = new ArrayList<>();
-        private CompanionSession<SessionCompanion<MannequinBody>> session;
+        private CompanionSession<Owner, SessionCompanion<MannequinBody>> session;
         private CheckOwner throwing;
         private CheckOwner sound;
         private MannequinBody throwersBody;
@@ -899,7 +900,7 @@ final class SessionChecks {
         private final UUID other = idOf("other");
         private final List<String> threwAt = new ArrayList<>();
         private final List<String> notThere = new ArrayList<>();
-        private CompanionSession<SessionCompanion<ThrowingBody>> session;
+        private CompanionSession<Owner, SessionCompanion<ThrowingBody>> session;
         private ThrowingBody othersBody;
 
         TroubleTakingOut(HeldBodies held) {
@@ -1054,7 +1055,7 @@ final class SessionChecks {
 
         @Override
         Outcome step(Arena arena, int tick) {
-            CompanionSession<SessionCompanion<MannequinBody>> session = session(arena.level.getServer());
+            CompanionSession<Owner, SessionCompanion<MannequinBody>> session = session(arena.level.getServer());
             UUID first = idOf("first");
             UUID second = idOf("second");
             session.joined(first, ownerAt(arena, -6, 0));

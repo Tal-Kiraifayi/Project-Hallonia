@@ -31,7 +31,8 @@ public final class SessionCompanion<B extends BodyLife & BodyState & BodyPose> i
      * @param ground the ground each companion's presence looks for a place on
      * @param log where each line goes, whole
      */
-    public static <B extends BodyLife & BodyState & BodyPose> MemberMaker<SessionCompanion<B>> maker(SessionWords words,
+    public static <O extends Owner, B extends BodyLife & BodyState & BodyPose>
+            MemberMaker<O, SessionCompanion<B>> maker(SessionWords words,
             Function<String, ? extends BodyMaker<B>> bodies, Ground ground, Consumer<String> log) {
         return owner -> new SessionCompanion<>(words.name(), owner, ground, bodies.apply(words.name()),
                 event -> log.accept(words.line(event)));

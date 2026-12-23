@@ -1,7 +1,6 @@
 package dev.hallonia.spike.core;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -35,11 +34,15 @@ class CompanionSessionPortsTest {
     private Instant now = START;
     /** What the next member made throws as it arrives, if anything. */
     private boolean nextThrowsAsItArrives;
-    private final CompanionSession<Member> session = new CompanionSession<>(
+    private boolean makerThrows;
+    private final CompanionSession<Login, Member> session = new CompanionSession<>(
             new SessionWords("Wren", "T|", name -> "Hello from " + name + "."), this::make,
             new JoinRule(new CompanionSettings(1), () -> now), listener, lines::add);
 
-    private Member make(Owner owner) {
+    private Member make(OwnerSeat<Login> owner) {
+        if (makerThrows) {
+            throw new IllegalStateException("maker");
+        }
         Member member = new Member(owner, nextThrowsAsItArrives);
         nextThrowsAsItArrives = false;
         members.add(member);
@@ -71,6 +74,7 @@ class CompanionSessionPortsTest {
                 linesOf(() -> session.joined(ID, login("Ann again"))));
         assertAll(
                 () -> assertEquals(List.of("Ann again hears: hi"), linesOf(() -> listener.owner.tell("hi"))),
+                () -> assertEquals("Ann again", listener.owner.login().name, "what only the platform's owner answers"),
                 () -> assertSame(listener.owner, members.getFirst().owner, "the maker's owner and the listener's"));
     }
 
@@ -110,6 +114,7 @@ class CompanionSessionPortsTest {
         assertAll(
                 () -> assertTrue(join.indexOf("made 1 JOINED") >= 0, join.toString()),
                 () -> assertTrue(join.indexOf("ended 1 LEFT") > join.indexOf("made 1 JOINED"), join.toString()),
+                () -> assertTrue(join.indexOf("removed") > join.indexOf("ended 1 LEFT"), join.toString()),
                 () -> assertFalse(session.hasCompanion(ID), "a companion"));
     }
 
@@ -180,6 +185,18 @@ class CompanionSessionPortsTest {
         assertEquals(List.of("removed"), linesOf(() -> session.left(ID)), "never told of, so no end is told");
     }
 
+    /** The old one is out and no new one came: a companion already removed must not answer the next join. */
+    @Test
+    void madeFreshAMakerThatThrowsLeavesNoCompanionAndTheNextJoinMakesOne() {
+        session.joined(ID, login("Ann"));
+        makerThrows = true;
+        assertThrows(IllegalStateException.class, () -> session.fresh(ID, login("Ann")));
+        assertFalse(session.hasCompanion(ID), "a companion");
+        makerThrows = false;
+        assertEquals(List.of(JOINING, ARRIVES, "made 1 JOINED", "Ann hears: Hello from Wren."),
+                linesOf(() -> session.joined(ID, login("Ann"))));
+    }
+
     /** The settings given count: a kept place is used within their minute, not after it. */
     @Test
     void theJoinRuleGivenIsTheOneAsked() {
@@ -203,7 +220,11 @@ class CompanionSessionPortsTest {
         assertAll(
                 () -> assertEquals(2, session.all().size()),
                 () -> assertTrue(session.all().containsAll(members)));
-        assertDoesNotThrow(() -> session.all().forEach(member -> session.stopping()), "a companion ended meanwhile");
+        List<Member> before = session.all();
+        session.left(ID);
+        assertAll(
+                () -> assertEquals(2, before.size(), "a list read before the leave"),
+                () -> assertEquals(1, session.all().size(), "one read after it"));
     }
 
     /** A companion that writes down what it is asked. It always stood at the same place. */
@@ -253,12 +274,12 @@ class CompanionSessionPortsTest {
         }
     }
 
-    private final class Listener implements SessionListener<Member> {
-        private Owner owner;
+    private final class Listener implements SessionListener<Login, Member> {
+        private OwnerSeat<Login> owner;
         private boolean throwing;
 
         @Override
-        public void made(UUID id, Member member, Owner owner, Made how) {
+        public void made(UUID id, Member member, OwnerSeat<Login> owner, Made how) {
             tell("made " + id.getLeastSignificantBits() + " " + how);
             this.owner = owner;
             assertSame(members.getLast(), member, "the companion told of");

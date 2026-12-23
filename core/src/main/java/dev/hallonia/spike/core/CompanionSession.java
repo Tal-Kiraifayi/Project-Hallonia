@@ -39,19 +39,20 @@ import java.util.function.Consumer;
  * {@link Error} still passes. The log's consumer is trusted not to throw: a throw from it is not contained. A take-out
  * that throws can leave a body in the world that no session refers to, until its area unloads or the server stops.
  *
+ * @param <O> the platform's own owner
  * @param <M> the companion, as the platform makes it
  */
-public final class CompanionSession<M extends SessionMember> {
+public final class CompanionSession<O extends Owner, M extends SessionMember> {
     /** An owner's companion, and the seat its owner's present login sits in. */
-    private record Seated<M>(M member, OwnerSeat seat) {
+    private record Seated<O extends Owner, M>(M member, OwnerSeat<O> seat) {
     }
 
     private final SessionWords words;
-    private final MemberMaker<M> maker;
+    private final MemberMaker<O, M> maker;
     private final JoinRule joinRule;
-    private final SessionListener<M> listener;
+    private final SessionListener<O, M> listener;
     private final Consumer<String> log;
-    private final Map<UUID, Seated<M>> companions = new HashMap<>();
+    private final Map<UUID, Seated<O, M>> companions = new HashMap<>();
     /** The owners whose companion the listener was told of, and not yet told the end of. */
     private final Set<UUID> toldOf = new HashSet<>();
     /** Where each owner's companion stood when the owner last left, with the time, as the join rule keeps it. */
@@ -59,8 +60,8 @@ public final class CompanionSession<M extends SessionMember> {
     private final TickGuard<UUID> guard = new TickGuard<>(this::troubleInItsTick);
 
     /** @param log where each line goes, whole ({@link SessionWords#line}) */
-    public CompanionSession(SessionWords words, MemberMaker<M> maker, JoinRule joinRule, SessionListener<M> listener,
-                            Consumer<String> log) {
+    public CompanionSession(SessionWords words, MemberMaker<O, M> maker, JoinRule joinRule,
+                            SessionListener<O, M> listener, Consumer<String> log) {
         this.words = words;
         this.maker = maker;
         this.joinRule = joinRule;
@@ -75,8 +76,8 @@ public final class CompanionSession<M extends SessionMember> {
      * companion where the containment takes it out; the owner whose join threw is then told so. For an owner whose
      * companion is still here, none of that: see {@link #keep}.
      */
-    public void joined(UUID id, Owner owner) {
-        Seated<M> stillHere = companions.get(id);
+    public void joined(UUID id, O owner) {
+        Seated<O, M> stillHere = companions.get(id);
         if (stillHere != null) {
             keep(stillHere, owner);
         } else if (!contain(id, "joining", () -> join(id, owner))) {
@@ -89,26 +90,26 @@ public final class CompanionSession<M extends SessionMember> {
      * Nothing else changes: no join rule asked, no body made or moved, what is kept and the guard's memory of a trouble
      * as they were. Nothing here takes the companion out.
      */
-    private void keep(Seated<M> companion, Owner newLogin) {
+    private void keep(Seated<O, M> companion, O newLogin) {
         companion.seat().take(newLogin);
         say(JoinLines.STILL_HERE);
         tell(newLogin, words.welcome().apply(words.name()));
     }
 
-    private void join(UUID id, Owner owner) {
+    private void join(UUID id, O owner) {
         Optional<JoinRule.Kept> keptForThem = Optional.ofNullable(kept.get(id));
         JoinRule.Aim aim = joinRule.aimOnJoining(keptForThem, owner.position());
         say(JoinLines.joining(aim));
-        Seated<M> companion = seat(id, owner);
+        Seated<O, M> companion = seat(id, owner);
         companion.member().arrive(aim.tries(), keptForThem.map(JoinRule.Kept::stood));
         tellMade(id, companion, SessionListener.Made.JOINED);
         owner.tell(words.welcome().apply(words.name()));
     }
 
     /** A new companion for this owner, in the session and not arrived yet. */
-    private Seated<M> seat(UUID id, Owner owner) {
-        OwnerSeat seat = new OwnerSeat(owner);
-        Seated<M> companion = new Seated<>(maker.make(seat), seat);
+    private Seated<O, M> seat(UUID id, O owner) {
+        OwnerSeat<O> seat = new OwnerSeat<>(owner);
+        Seated<O, M> companion = new Seated<>(maker.make(seat), seat);
         companions.put(id, companion);
         return companion;
     }
@@ -116,19 +117,21 @@ public final class CompanionSession<M extends SessionMember> {
     /**
      * The owner's companion, if any, is replaced by a new one, made beside the owner: the old one ended and removed,
      * then the new one put in the session, arrived and told of. No join rule is asked, and what is kept for the owner
-     * stays as it is. A throw goes to the caller: one from the old companion as it is removed leaves it in the session,
-     * and one from the new one's arrival leaves the new one there.
+     * stays as it is. A throw goes to the caller. One from the old companion as it is removed leaves it in the session,
+     * its end told; one from the maker leaves the owner with no companion, so that their next join makes one; and one
+     * from the new one's arrival leaves the new one in the session, not told of.
      *
      * @return the new companion
      */
-    public M fresh(UUID id, Owner owner) {
-        Seated<M> old = companions.get(id);
+    public M fresh(UUID id, O owner) {
+        Seated<O, M> old = companions.get(id);
         if (old != null) {
             tellEnded(id, SessionListener.Ended.FRESH);
             old.member().remove();
+            companions.remove(id);
         }
         guard.forget(id);
-        Seated<M> companion = seat(id, owner);
+        Seated<O, M> companion = seat(id, owner);
         companion.member().arriveBesideOwner();
         tellMade(id, companion, SessionListener.Made.FRESH);
         say("made fresh");
@@ -148,7 +151,7 @@ public final class CompanionSession<M extends SessionMember> {
     }
 
     private void leave(UUID id) {
-        Seated<M> companion = companions.get(id);
+        Seated<O, M> companion = companions.get(id);
         if (companion == null) {
             return;
         }
@@ -164,7 +167,7 @@ public final class CompanionSession<M extends SessionMember> {
      */
     public void tick() {
         for (UUID id : List.copyOf(companions.keySet())) {
-            Seated<M> companion = companions.get(id);
+            Seated<O, M> companion = companions.get(id);
             if (companion != null) {
                 guard.tick(id, companion.member()::tick);
             }
@@ -212,7 +215,7 @@ public final class CompanionSession<M extends SessionMember> {
      */
     private void troubleInItsTick(UUID id, RuntimeException trouble) {
         say("its tick threw; the other companions carry on, and this is not logged again while it lasts: " + trouble);
-        Seated<M> companion = companions.get(id);
+        Seated<O, M> companion = companions.get(id);
         if (companion != null) {
             tell(companion.seat(), JoinLines.inTrouble(words.name()));
         }
@@ -247,7 +250,7 @@ public final class CompanionSession<M extends SessionMember> {
      * @return false only if the body threw as it was taken out, so a leave keeps nothing from this visit
      */
     private boolean takeOut(UUID id, SessionListener.Ended how) {
-        Seated<M> companion = companions.remove(id);
+        Seated<O, M> companion = companions.remove(id);
         guard.forget(id);
         tellEnded(id, how);
         if (companion == null) {
@@ -262,7 +265,7 @@ public final class CompanionSession<M extends SessionMember> {
         }
     }
 
-    private void tellMade(UUID id, Seated<M> companion, SessionListener.Made how) {
+    private void tellMade(UUID id, Seated<O, M> companion, SessionListener.Made how) {
         toldOf.add(id);
         tellListener(() -> listener.made(id, companion.member(), companion.seat(), how));
     }

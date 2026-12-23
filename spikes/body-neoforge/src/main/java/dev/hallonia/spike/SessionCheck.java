@@ -62,12 +62,12 @@ abstract class SessionCheck implements Check {
     }
 
     /** A session of the check's own on the mod's maker and ground, each body made kept for the check. */
-    CompanionSession<SessionCompanion<MannequinBody>> session(MinecraftServer server) {
+    CompanionSession<Owner, SessionCompanion<MannequinBody>> session(MinecraftServer server) {
         return session(server, new LevelGround(server));
     }
 
     /** As {@link #session(MinecraftServer)}, on the ground the check gives it. */
-    CompanionSession<SessionCompanion<MannequinBody>> session(MinecraftServer server, Ground ground) {
+    CompanionSession<Owner, SessionCompanion<MannequinBody>> session(MinecraftServer server, Ground ground) {
         return sessionOn(name -> standing -> {
             MannequinBody body = new MannequinMaker(server, name, Skins.DEFAULT_BUILT_IN, held).make(standing);
             made.add(body);
@@ -76,7 +76,7 @@ abstract class SessionCheck implements Check {
     }
 
     /** A session as the play start makes it, on this body maker and ground, with the check's clock and log. */
-    <B extends BodyLife & BodyState & BodyPose> CompanionSession<SessionCompanion<B>> sessionOn(
+    <B extends BodyLife & BodyState & BodyPose> CompanionSession<Owner, SessionCompanion<B>> sessionOn(
             Function<String, BodyMaker<B>> bodies, Ground ground) {
         SessionWords words = new SessionWords(NAME, LINE_PREFIX, JoinLines::welcome);
         return new CompanionSession<>(words, SessionCompanion.maker(words, bodies, ground, lines::add),
@@ -84,8 +84,8 @@ abstract class SessionCheck implements Check {
     }
 
     /** The owner's companion's body, if they have a companion and it has a body. */
-    static <B extends BodyLife & BodyState & BodyPose> Optional<B> bodyOf(CompanionSession<SessionCompanion<B>> session,
-            UUID id) {
+    static <B extends BodyLife & BodyState & BodyPose> Optional<B> bodyOf(
+            CompanionSession<Owner, SessionCompanion<B>> session, UUID id) {
         return session.companionOf(id).flatMap(SessionCompanion::body);
     }
 
