@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import org.junit.jupiter.api.Test;
 
-/** The join's lines, written out in full. */
+/** The join's lines and the trouble lines, written out in full. */
 class JoinLinesTest {
     /** The welcome: the companion's name, then the adapter's help, as given. */
     @Test
@@ -23,6 +23,19 @@ class JoinLinesTest {
     @Test
     void theJoiningLineNamesTheAimInWords() {
         assertEquals("joining: more than a chunk away", JoinLines.joining(JoinRule.Aim.MORE_THAN_A_CHUNK_AWAY));
+    }
+
+    /** The line for a companion whose tick first throws. */
+    @Test
+    void theTroubleLineReadsInFull() {
+        assertEquals("Ranger has run into a problem and may not respond.", JoinLines.inTrouble("Ranger"));
+    }
+
+    /** The line for a join that threw. */
+    @Test
+    void theCouldNotJoinLineReadsInFull() {
+        assertEquals("Ranger could not join you because of a problem on the server. Leave and join again to try once"
+                + " more.", JoinLines.couldNotJoin("Ranger"));
     }
 
     /** Each answer of the rule reads as its own words. */
