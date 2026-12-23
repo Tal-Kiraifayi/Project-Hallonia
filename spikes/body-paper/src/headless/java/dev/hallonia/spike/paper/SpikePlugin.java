@@ -73,11 +73,13 @@ public final class SpikePlugin extends JavaPlugin {
 
     /**
      * In both modes: a mannequin with the companion's tag enters only if its id is held ({@link BodyEntry}), and one that
-     * came back from a save is removed and logged ({@link SavedBodies}).
+     * came back from a save is removed and logged ({@link SavedBodies}). A command that would summon one is refused
+     * before it runs, with a line ({@link SummonRefusal}).
      */
     private void refuseUnheldBodies() {
         Bukkit.getPluginManager().registerEvents(new BodyEntry(heldBodies), this);
         Bukkit.getPluginManager().registerEvents(savedBodies, this);
+        Bukkit.getPluginManager().registerEvents(new SummonRefusal(), this);
         savedBodies.atStart(Bukkit.getWorlds());
     }
 
