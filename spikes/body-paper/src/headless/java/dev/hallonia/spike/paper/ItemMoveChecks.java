@@ -102,7 +102,8 @@ final class ItemMoveChecks {
             int packAgain = inPack(companion, "oak_log");
             int groundAgain = onTheGround(real);
             boolean pass = threw && !threwAgain && packBefore == 0 && groundBefore == LOGS && packAfter == LOGS
-                    && groundAfter == 0 && packAgain == LOGS && groundAgain == 0 && pickup.taken(Material.OAK_LOG::equals) == LOGS;
+                    && groundAfter == 0 && packAgain == LOGS && groundAgain == 0
+                    && pickup.taken(Material.OAK_LOG::equals) == LOGS;
             return verdict(pass, Checks.fmt("the error went out: %b; logs in the pack and on the ground: before %d and"
                             + " %d, after the throw %d and %d, after a second tick %d and %d; counted as taken: %d",
                     threw, packBefore, groundBefore, packAfter, groundAfter, packAgain, groundAgain,
