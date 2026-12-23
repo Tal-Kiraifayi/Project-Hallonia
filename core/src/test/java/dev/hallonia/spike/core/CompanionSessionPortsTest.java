@@ -26,6 +26,11 @@ class CompanionSessionPortsTest {
     private static final Standing STOOD = new Standing(new Position("world", 5.5, 1.0, 0.5), new Facing(37.0F, 20.0F));
     private static final Instant START = Instant.parse("2026-01-01T00:00:00Z");
     private static final String JOINING = "T|Wren|joining: no kept place";
+    private static final String WAITS = "T|Wren|left for a second login: the companion waits";
+    private static final String TOO_LATE = "T|Wren|their owner did not come back in time";
+    private static final String REFUSED = "T|Wren|left for a second login refused: no companion, or one already waiting;"
+            + " nothing changes";
+    private static final Duration LIMIT = Duration.ofSeconds(120);
     private static final String ARRIVES = "arrives by [BESIDE_THE_OWNER, WITHIN_A_CHUNK_OF_THE_OWNER]";
 
     private final List<String> lines = new ArrayList<>();
@@ -37,7 +42,10 @@ class CompanionSessionPortsTest {
     private boolean makerThrows;
     /** Troubles go here as they were thrown, not into the lines, for the one test that asks. */
     private List<RuntimeException> troubles;
-    private final CompanionSession<Login, Member> session = new CompanionSession<>(
+    private final CompanionSession<Login, Member> session = sessionWith(LIMIT);
+
+    private CompanionSession<Login, Member> sessionWith(Duration secondLoginWait) {
+        return new CompanionSession<>(
             new SessionWords("Wren", "T|", name -> "Hello from " + name + "."), this::make,
             new JoinRule(new CompanionSettings(1), () -> now), listener, new SessionLog() {
                 @Override
@@ -54,7 +62,8 @@ class CompanionSessionPortsTest {
                         troubles.add(trouble);
                     }
                 }
-            });
+            }, secondLoginWait, () -> now);
+    }
 
     private Member make(OwnerSeat<Login> owner) {
         if (makerThrows) {
@@ -261,6 +270,7 @@ class CompanionSessionPortsTest {
         private final Owner owner;
         private final boolean throwsAsItArrives;
         private boolean throwsOnTick;
+        private int ticks;
         private boolean throwsAsItIsRemoved;
 
         Member(Owner owner, boolean throwsAsItArrives) {
@@ -287,6 +297,8 @@ class CompanionSessionPortsTest {
 
         @Override
         public void tick() {
+            ticks++;
+            owner.position();
             throwIf(throwsOnTick);
         }
 
@@ -330,6 +342,7 @@ class CompanionSessionPortsTest {
     private final class Login implements Owner {
         private final String name;
         private boolean throwsWhenToldOnce;
+        private boolean throwsWhenAsked;
 
         Login(String name) {
             this.name = name;
@@ -337,6 +350,9 @@ class CompanionSessionPortsTest {
 
         @Override
         public Position position() {
+            if (throwsWhenAsked) {
+                throw new IllegalStateException("asked");
+            }
             return STOOD.at();
         }
 
@@ -358,5 +374,173 @@ class CompanionSessionPortsTest {
             }
             lines.add(name + " hears: " + line);
         }
+    }
+
+    /** R1: the body stays, nothing is kept or forgotten, the listener hears nothing, one line is logged. */
+    @Test
+    void aLeaveForASecondLoginKeepsTheCompanionAndTheBodyAndTellsTheListenerNothing() {
+        session.joined(ID, login("Ann"));
+        assertEquals(List.of(WAITS), linesOf(() -> session.leftForSecondLogin(ID)));
+        assertAll(
+                () -> assertTrue(session.hasCompanion(ID), "a companion"),
+                () -> assertEquals(1, session.companions(), "companions"),
+                () -> assertEquals(Optional.empty(), session.keptPlaceOf(ID), "a place kept by it"));
+    }
+
+    /** R1: what an earlier leave kept stays as it is. */
+    @Test
+    void aLeaveForASecondLoginForgetsNothingThatWasKept() {
+        session.joined(ID, login("Ann"));
+        session.left(ID);
+        session.joined(ID, login("Ann"));
+        session.leftForSecondLogin(ID);
+        assertEquals(Optional.of(STOOD), session.keptPlaceOf(ID), "the place kept by the earlier leave");
+    }
+
+    /** R4: at 119.999 s the companion still waits; at 120 s it is an ordinary leave, the place kept at that time. */
+    @Test
+    void theWaitRunsOutAtTheLimitExactlyAndThenIsAnOrdinaryLeaveWithThePlaceKept() {
+        session.joined(ID, login("Ann"));
+        session.leftForSecondLogin(ID);
+        now = START.plus(LIMIT).minusMillis(1);
+        assertEquals(List.of(), linesOf(session::tick), "the tick at 119.999 s");
+        assertTrue(session.hasCompanion(ID), "a companion at 119.999 s");
+        now = START.plus(LIMIT);
+        assertEquals(List.of(TOO_LATE, "ended 1 LEFT", "removed"), linesOf(session::tick), "the tick at 120 s");
+        assertAll(
+                () -> assertFalse(session.hasCompanion(ID), "a companion at 120 s"),
+                () -> assertEquals(Optional.of(STOOD), session.keptPlaceOf(ID), "the place kept"));
+        now = now.plusSeconds(30);
+        assertEquals("T|Wren|joining: at the kept place", linesOf(() -> session.joined(ID, login("Ann"))).getFirst(),
+                "the place was kept at 120 s, not at the start of the wait");
+    }
+
+    /** R4: a body that throws as it is taken out at the limit is contained as in any leave. */
+    @Test
+    void aThrowWhenTheWaitRunsOutIsContainedAsInALeaveThatThrows() {
+        session.joined(ID, login("Ann"));
+        members.getFirst().throwsAsItIsRemoved = true;
+        session.leftForSecondLogin(ID);
+        now = START.plus(LIMIT);
+        List<String> tick = linesOf(session::tick);
+        assertAll(
+                () -> assertEquals(List.of(TOO_LATE, "ended 1 LEFT"), tick.subList(0, 2), tick.toString()),
+                () -> assertTrue(tick.getLast().startsWith(
+                        "T|Wren|taking the body out threw; nothing more is tried: "), tick.toString()),
+                () -> assertFalse(session.hasCompanion(ID), "a companion"),
+                () -> assertEquals(Optional.empty(), session.keptPlaceOf(ID), "a place kept"));
+    }
+
+    /** R5: the stop during a wait is as any stop. */
+    @Test
+    void theStopDuringAWaitIsAsAnyStop() {
+        session.joined(ID, login("Ann"));
+        session.leftForSecondLogin(ID);
+        assertEquals(List.of("ended 1 SERVER_STOP", "removed"), linesOf(session::stopping));
+        assertAll(
+                () -> assertFalse(session.hasCompanion(ID), "a companion"),
+                () -> assertEquals(Optional.empty(), session.keptPlaceOf(ID), "a place kept"));
+        now = START.plus(LIMIT);
+        assertEquals(List.of(), linesOf(session::tick), "a tick after the stop");
+    }
+
+    /** R5: nothing of a wait outlives the companion: one made after the stop is ticked. */
+    @Test
+    void aWaitDoesNotOutliveItsCompanionPastTheStop() {
+        session.joined(ID, login("Ann"));
+        session.leftForSecondLogin(ID);
+        session.stopping();
+        session.joined(ID, login("Ann"));
+        session.tick();
+        assertEquals(1, members.getLast().ticks, "ticks of the companion made after the stop");
+    }
+
+    /** R6: a second call for one already waiting is refused loudly, and the wait keeps its first time. */
+    @Test
+    void aSecondCallForOneAlreadyWaitingIsRefusedAndKeepsTheFirstTime() {
+        troubles = new ArrayList<>();
+        session.joined(ID, login("Ann"));
+        session.leftForSecondLogin(ID);
+        now = START.plusSeconds(60);
+        assertEquals(List.of(REFUSED), linesOf(() -> session.leftForSecondLogin(ID)));
+        assertEquals(1, troubles.size(), "troubles logged");
+        now = START.plus(LIMIT);
+        assertEquals(List.of(TOO_LATE, "ended 1 LEFT", "removed"), linesOf(session::tick),
+                "the tick 60 s after the second call, 120 s after the first");
+    }
+
+    /** R6: for an id with no companion it is refused loudly and nothing changes. */
+    @Test
+    void aLeaveForASecondLoginForAnIdWithNoCompanionIsRefusedAndChangesNothing() {
+        troubles = new ArrayList<>();
+        session.joined(OTHER, login("Bo"));
+        assertEquals(List.of(REFUSED), linesOf(() -> session.leftForSecondLogin(ID)));
+        assertAll(
+                () -> assertEquals(1, troubles.size(), "troubles logged"),
+                () -> assertFalse(session.hasCompanion(ID), "a companion for that id"),
+                () -> assertTrue(session.hasCompanion(OTHER), "the other's companion"),
+                () -> assertEquals(1, session.companions(), "companions"));
+    }
+
+    /** R2: while waiting nothing is ticked and the owner is not asked; it is never asked, whatever the time. */
+    @Test
+    void whileWaitingTheCompanionIsNotTickedAndItsOwnerIsNeverAsked() {
+        Login ann = login("Ann");
+        session.joined(ID, ann);
+        session.leftForSecondLogin(ID);
+        ann.throwsWhenAsked = true;
+        List<String> ticks = linesOf(() -> {
+            for (int second : new int[] {0, 30, 60, 119}) {
+                now = START.plusSeconds(second);
+                session.tick();
+            }
+        });
+        assertAll(
+                () -> assertEquals(List.of(), ticks, "what the ticks logged"),
+                () -> assertEquals(0, members.getFirst().ticks, "ticks of the companion"));
+    }
+
+    /** R2: the tick guard forgets the companion at the leave, as on every way out: a trouble is told again. */
+    @Test
+    void theTickGuardForgetsTheCompanionAtTheLeaveForASecondLogin() {
+        session.joined(ID, login("Ann"));
+        members.getFirst().throwsOnTick = true;
+        session.tick();
+        session.tick();
+        assertEquals(1, lines.stream().filter(line -> line.contains("its tick threw")).count(), "before the leave");
+        session.leftForSecondLogin(ID);
+        session.joined(ID, login("Ann again"));
+        session.tick();
+        assertEquals(2, lines.stream().filter(line -> line.contains("its tick threw")).count(), "after the join");
+    }
+
+    /** R3: a join while waiting is part 1's path: the same companion, the welcome, and ticking goes on. */
+    @Test
+    void aJoinWhileWaitingKeepsTheSameCompanionAndTicksGoOnPastTheLimit() {
+        session.joined(ID, login("Ann"));
+        Member member = members.getFirst();
+        session.leftForSecondLogin(ID);
+        now = START.plusSeconds(60);
+        assertEquals(List.of("T|Wren|joining: their companion is still here", "Ann again hears: Hello from Wren."),
+                linesOf(() -> session.joined(ID, login("Ann again"))));
+        now = START.plus(LIMIT).plusSeconds(600);
+        assertEquals(List.of(), linesOf(session::tick), "the tick long after the limit");
+        assertAll(
+                () -> assertSame(member, session.companionOf(ID).orElse(null), "the companion"),
+                () -> assertEquals(1, members.size(), "members made"),
+                () -> assertEquals(1, member.ticks, "ticks of the companion"),
+                () -> assertEquals("Ann again", listener.owner.login().name, "the login in the seat"));
+    }
+
+    /** A limit of 0 is the rule off: the call is an ordinary leave. */
+    @Test
+    void aLimitOfZeroMakesTheCallAnOrdinaryLeave() {
+        CompanionSession<Login, Member> off = sessionWith(Duration.ZERO);
+        off.joined(ID, login("Ann"));
+        assertEquals(List.of("ended 1 LEFT", "removed"), linesOf(() -> off.leftForSecondLogin(ID)));
+        assertAll(
+                () -> assertFalse(off.hasCompanion(ID), "a companion"),
+                () -> assertEquals(Optional.of(STOOD), off.keptPlaceOf(ID), "the place kept"),
+                () -> assertEquals(List.of(), linesOf(() -> off.leftForSecondLogin(ID)), "a call for no one"));
     }
 }

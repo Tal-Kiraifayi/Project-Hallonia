@@ -15,6 +15,7 @@ import dev.hallonia.spike.core.SessionWords;
 import dev.hallonia.spike.core.loop.DecisionLines;
 import dev.hallonia.spike.core.VisitOperatorRights;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.InstantSource;
 import java.util.Collection;
 import java.util.HashMap;
@@ -118,7 +119,7 @@ final class DemoMode implements Listener, CompanionRoster {
         this.settings = settings;
         this.plugin = plugin;
         this.session = new CompanionSession<>(WORDS, maker, new JoinRule(settings, clock), telling(loop),
-                logOf(plugin));
+                logOf(plugin), Duration.ZERO, clock); // the second-login wait: the adapters come next
         this.requests = new RequestScreens(plugin, loop);
         this.command = new CompanionCommand(this, requests, loop);
         this.testersAreOperators = listensOnThisMachineOnly(Bukkit.getIp());
