@@ -10,6 +10,7 @@ import dev.hallonia.spike.core.CompanionSession;
 import dev.hallonia.spike.core.CompanionSettings;
 import dev.hallonia.spike.core.Facing;
 import dev.hallonia.spike.core.Ground;
+import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.JoinLines;
 import dev.hallonia.spike.core.JoinRule;
 import dev.hallonia.spike.core.Owner;

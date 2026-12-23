@@ -23,7 +23,7 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  *     quit and join handlers do; tested headless through the session, not the handlers (KeptPlaceChecks).
  * @platform.neoforge second-join: A join for an owner whose companion is still in the session, no leave having come
  *     before it, keeps that companion, in the core's session, which the mod's play start uses: the same body, where it
- *     stands, answering the new login. Unit tested in the core; its check has not run yet
+ *     stands, answering the new login. Unit tested in the core and tested headless
  *     (session_second_join_leaves_one_body).
  * @platform.neoforge session-trouble: The core's session, which the mod's play start uses, runs each companion's tick
  *     through the core's TickGuard over a copy of the owners' ids; a companion whose tick throws is logged once and
