@@ -24,11 +24,17 @@ final class SavedBodyChecks {
     }
 
     /**
-     * The look at the start comes first: it goes through the whole world, and the checks all start on one tick in this
-     * order, so the other two have not put their tagged mannequins yet.
+     * The look at the start goes through the whole world, and the checks all start on one tick in the list's order. So
+     * this one is listed before every check that puts a tagged mannequin the plugin did not make ({@link BodyEntryChecks}
+     * and {@link #all}): after them, it would remove theirs before they judge, and they would pass with the entry rule
+     * broken.
      */
+    static Check atTheStart() {
+        return new RemovedAtTheStart();
+    }
+
     static List<Check> all() {
-        return List.of(new RemovedAtTheStart(), new RemovedAndLogged(), new CompanionStays());
+        return List.of(new RemovedAndLogged(), new CompanionStays());
     }
 
     private static SpikePlugin plugin() {
