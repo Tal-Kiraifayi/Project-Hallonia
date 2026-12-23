@@ -2181,9 +2181,9 @@ final class DemoChecks {
          * back where they first appeared.
          */
         void join(Arena arena) {
+            this.arena = arena;
             demo = newDemo();
             player = new StandInPlayer(arena.at(ScriptedCompanionCheck.OWNER_DX, 0, Arena.FACING_PLUS_X));
-            this.arena = arena;
             Location bedSide = arena.at(ScriptedCompanionCheck.OWNER_DX + 2, 0, 90.0F);
             player.sleptIn(bedSide, bedSide);
             rejoin();
