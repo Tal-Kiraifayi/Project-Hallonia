@@ -708,8 +708,9 @@ final class SessionChecks {
      * A leave for a second login keeps the companion until the limit (#270), through the session over the mod's own
      * body adapter and the check's clock, with the session's default wait: the body stays in the world, held and
      * counted once, and is not made again; a join in time finds the same companion and body; the next such leave, the
-     * clock at the limit and one tick later, takes both out. The mod's reader of the login that tells the cause is not
-     * reached: a checks run has no client, and no login connection exists.
+     * clock at the limit and one tick later, takes both out. The mod's reader of the logins is asked once: with no
+     * client it finds none, but it names the login's states, which only the access transformer makes readable, so a
+     * server that runs without the transformer applied fails here. A login found is not shown: no client, no login.
      */
     static final class SecondLoginKeeps extends SessionCheck {
         SecondLoginKeeps(HeldBodies held) {
@@ -743,6 +744,9 @@ final class SessionChecks {
                 return finish(arena.level);
             }
             SessionCompanion<MannequinBody> companion = session.companionOf(id).orElseThrow();
+            boolean loginInHand = SecondLoginReader.isSecondLogin(arena.level.getServer(), id);
+            answers.record(fmt("the mod's reader of the logins, with no client: a second login in hand %s (no)",
+                    yesNo(loginInHand)), !loginInHand);
             session.leftForSecondLogin(id);
             answers.record(fmt("after the leave for a second login: body in the world %s (yes), held %s (yes),"
                             + " companions %d (1), bodies made %d (1)", yesNo(body.isInTheWorld()), yesNo(isHeld(body)),
