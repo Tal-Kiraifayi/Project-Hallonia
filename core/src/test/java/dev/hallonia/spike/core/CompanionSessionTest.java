@@ -472,7 +472,10 @@ class CompanionSessionTest {
                 () -> assertEquals(List.of(AT_THE_KEPT_PLACE, SPAWNED, WELCOME), linesFrom(from)));
     }
 
-    /** Row 3: more than 16 blocks from where it stood, near the owner; exactly 16 counts as within, row 5. */
+    /**
+     * The join rule's row 3: more than 16 blocks from where it stood, near the owner; exactly 16 counts as within, the
+     * join rule's row 5.
+     */
     @Test
     void aRejoinMoreThan16BlocksFromWhereItStoodIsBesideTheOwnerAndExactly16IsWithin() {
         UUID far = idOf("more than 16 blocks");
@@ -493,7 +496,10 @@ class CompanionSessionTest {
                 () -> assertEquals(List.of(AT_THE_KEPT_PLACE, SPAWNED, WELCOME), linesFrom(fromSixteen)));
     }
 
-    /** Row 4: exactly 30 minutes away by the session's clock counts as expired, near the owner; 29:59 does not. */
+    /**
+     * The join rule's row 4: exactly 30 minutes away by the session's clock counts as expired, near the owner; 29:59
+     * does not.
+     */
     @Test
     void aRejoinAfterTheExpiryIsBesideTheOwnerAndOneSecondBeforeItIsAtTheKeptPlace() {
         UUID expired = idOf("expired");
@@ -514,7 +520,7 @@ class CompanionSessionTest {
                 () -> assertEquals(List.of(AWAY_FOR_THE_EXPIRY, SPAWNED, WELCOME), linesFrom(from)));
     }
 
-    /** Row 2: the kept place in another world than the owner is in now, near the owner. */
+    /** The join rule's row 2: the kept place in another world than the owner is in now, near the owner. */
     @Test
     void aRejoinInAnotherWorldThanTheKeptPlaceIsBesideTheOwner() {
         CompanionSession<FakeBody> twoWorlds = sessionOn(new FakeGround().with(WORLD, blocks)
@@ -529,8 +535,9 @@ class CompanionSessionTest {
     }
 
     /**
-     * Row 5, its last clause: the kept place 15.5 blocks from the owner, but walled over on the owner's side (4 columns
-     * along x, 7 along z, 4 blocks high), so its nearest standing place is the column beyond, 16.5 off: near the owner.
+     * The join rule's row 5, its last clause: the kept place 15.5 blocks from the owner, but walled over on the owner's
+     * side (4 columns along x, 7 along z, 4 blocks high), so its nearest standing place is the column beyond, 16.5 off:
+     * near the owner.
      */
     @Test
     void aKeptPlaceWhoseGroundIsBeyond16BlocksOfTheOwnerGivesThePlaceBesideThem() {
@@ -566,7 +573,7 @@ class CompanionSessionTest {
 
     /**
      * A visit in which the companion never appeared (their owner off the floor, no ground within 16 blocks): the leave
-     * forgets what the visit before kept, so the next join is row 1.
+     * forgets what the visit before kept, so the next join is the join rule's row 1.
      */
     @Test
     void aLeaveWhileTheCompanionNeverAppearedForgetsWhatWasKept() {
@@ -603,7 +610,10 @@ class CompanionSessionTest {
                 () -> assertEquals(List.of(AT_THE_KEPT_PLACE, SPAWNED, WELCOME), linesFrom(from)));
     }
 
-    /** A second join takes the old companion out and keeps nothing from it: with nothing kept before, row 1. */
+    /**
+     * A second join takes the old companion out and keeps nothing from it: with nothing kept before, the join rule's
+     * row 1.
+     */
     @Test
     void aSecondJoinKeepsNothingFromTheOldCompanion() {
         UUID id = idOf("second join keeps nothing");
@@ -616,7 +626,7 @@ class CompanionSessionTest {
                 () -> assertEquals(List.of(JOINING, SPAWNED, WELCOME), linesFrom(from)));
     }
 
-    /** The stop forgets every kept place: a join after it is row 1. */
+    /** The stop forgets every kept place: a join after it is the join rule's row 1. */
     @Test
     void theStopForgetsWhatWasKept() {
         UUID id = idOf("stop forgets");
