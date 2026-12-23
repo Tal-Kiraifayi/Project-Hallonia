@@ -28,8 +28,7 @@ class CompanionSessionPortsTest {
     private static final String JOINING = "T|Wren|joining: no kept place";
     private static final String WAITS = "T|Wren|left for a second login: the companion waits";
     private static final String TOO_LATE = "T|Wren|their owner did not come back in time";
-    private static final String REFUSED = "T|Wren|left for a second login refused: no companion, or one already waiting;"
-            + " nothing changes";
+    private static final String REFUSED = "T|Wren|left for a second login refused: already waiting; nothing changes";
     private static final Duration LIMIT = Duration.ofSeconds(120);
     private static final String ARRIVES = "arrives by [BESIDE_THE_OWNER, WITHIN_A_CHUNK_OF_THE_OWNER]";
 
@@ -469,14 +468,14 @@ class CompanionSessionPortsTest {
                 "the tick 60 s after the second call, 120 s after the first");
     }
 
-    /** R6: for an id with no companion it is refused loudly and nothing changes. */
+    /** An owner whose join threw has no companion: their leave for a second login does nothing. */
     @Test
-    void aLeaveForASecondLoginForAnIdWithNoCompanionIsRefusedAndChangesNothing() {
+    void aLeaveForASecondLoginForAnIdWithNoCompanionDoesNothing() {
         troubles = new ArrayList<>();
         session.joined(OTHER, login("Bo"));
-        assertEquals(List.of(REFUSED), linesOf(() -> session.leftForSecondLogin(ID)));
+        assertEquals(List.of(), linesOf(() -> session.leftForSecondLogin(ID)));
         assertAll(
-                () -> assertEquals(1, troubles.size(), "troubles logged"),
+                () -> assertEquals(0, troubles.size(), "troubles logged"),
                 () -> assertFalse(session.hasCompanion(ID), "a companion for that id"),
                 () -> assertTrue(session.hasCompanion(OTHER), "the other's companion"),
                 () -> assertEquals(1, session.companions(), "companions"));

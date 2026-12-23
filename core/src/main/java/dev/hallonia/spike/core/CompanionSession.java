@@ -176,14 +176,15 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
      * the companion is not ticked and their owner is asked nothing, until the owner's new login joins ({@link #keep})
      * or the wait reaches the limit given to the session: at the first tick at or over it the companion has an
      * ordinary leave ({@link #left}), after one log line. A limit of zero is the rule off: this is an ordinary leave.
-     * For an id with no companion, or one already waiting, which no adapter should ask, a programming error is logged
-     * and nothing changes: a wait keeps its first time.
+     * Nothing for an owner with no companion, such as one whose join threw, as with an ordinary leave. For one already
+     * waiting, which no adapter should ask, a programming error is logged and nothing changes: a wait keeps its first
+     * time.
      */
     public void leftForSecondLogin(UUID id) {
-        if (secondLoginWait.isZero()) {
+        if (secondLoginWait.isZero() || !companions.containsKey(id)) {
             left(id);
-        } else if (!companions.containsKey(id) || waiting.containsKey(id)) {
-            report("left for a second login refused: no companion, or one already waiting; nothing changes",
+        } else if (waiting.containsKey(id)) {
+            report("left for a second login refused: already waiting; nothing changes",
                     new IllegalStateException("a programming error"));
         } else {
             waiting.put(id, clock.instant());
