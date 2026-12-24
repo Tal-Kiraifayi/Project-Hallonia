@@ -37,8 +37,8 @@ import org.bukkit.plugin.java.JavaPlugin;
 final class SessionTroubleChecks {
     private static final String COULD_NOT_JOIN = "Ranger could not join you because of a problem on the server."
             + " Leave and join again to try once more.";
-    private static final String IN_TROUBLE = "Ranger has run into a problem and may not respond.";
-    private static final String LINE = "SPIKE|demo|Ranger|";
+    static final String IN_TROUBLE = "Ranger has run into a problem and may not respond.";
+    static final String LINE = "SPIKE|demo|Ranger|";
     private static final String TAKE_OUT_THREW = LINE + "taking the body out threw; nothing more is tried";
     /** The event line of a companion whose errand ends with it, as it is taken out and before its body is. */
     private static final String AS_IT_IS_TAKEN_OUT = "errand ended early: chores";
@@ -52,17 +52,19 @@ final class SessionTroubleChecks {
     }
 
     /** What makes one owner's companions throw; nothing until a check says so. */
-    private static final class Fault {
+    static final class Fault {
         /** The companion's own event line that throws, once. */
         private String onEvent;
         /** Every question the companion asks its owner throws. */
         private boolean onEveryAsk;
-        private int thrown;
+        /** Every event line of the companion that starts so throws, so that a part of its tick fails on every tick. */
+        String onEveryEventStarting;
+        int thrown;
         /** How often the companion asked its owner anything: it grows only while the companion is ticked. */
         private int asked;
     }
 
-    private abstract static class Trouble implements Check {
+    abstract static class Trouble implements Check {
         final List<String> wrong = new ArrayList<>();
         /** The plugin's log lines that carry a throw this check staged, each with its level, in order. */
         final List<String> logged = new ArrayList<>();
@@ -124,6 +126,9 @@ final class SessionTroubleChecks {
             return new DemoCompanion(arena.held, DemoMode.COMPANION_NAME, owner, event -> {
                 if (event.equals(fault.onEvent)) {
                     fault.onEvent = null;
+                    throw staged(fault);
+                }
+                if (fault.onEveryEventStarting != null && event.startsWith(fault.onEveryEventStarting)) {
                     throw staged(fault);
                 }
             });
@@ -310,6 +315,8 @@ final class SessionTroubleChecks {
         /** What the other companion had asked as the trouble began, and as it ended. */
         private int othersAskedBefore;
         private int othersAskedAfter;
+        /** The ticks in which something threw. One tick can throw more than once, as each part of it is run. */
+        private int ticksThatThrew;
 
         @Override
         public String id() {
@@ -340,15 +347,19 @@ final class SessionTroubleChecks {
             if (tick == THROWS_FROM) {
                 othersAskedBefore = faultOf(other.id()).asked;
             }
+            int thrownBefore = fault.thrown;
             noThrow("tick " + tick, demo::tick);
+            if (fault.thrown > thrownBefore) {
+                ticksThatThrew++;
+            }
             if (tick == THROWS_UNTIL - 1) {
                 othersAskedAfter = faultOf(other.id()).asked;
             }
             if (tick < VERDICT_AT) {
                 return null;
             }
-            expect(fault.thrown == THROWS_UNTIL - THROWS_FROM, "threw " + fault.thrown + " times, not once in"
-                    + " each of 10");
+            expect(ticksThatThrew == THROWS_UNTIL - THROWS_FROM, "threw in " + ticksThatThrew
+                    + " ticks, not in each of 10");
             expect(demo.of(player.id()) == companion && companion.body() == body && body.isValid(),
                     "the companion or its body is not the one from before");
             expect(player.heard().size() == 2 && player.heard().getLast().equals(IN_TROUBLE),
@@ -360,7 +371,8 @@ final class SessionTroubleChecks {
                     "the other player's companion is not as it was");
             expect(logged.equals(List.of("SEVERE " + LINE + "its tick threw; the other companions carry on, and"
                     + " this is not logged again while it lasts")), "the log");
-            return finish("threw in " + fault.thrown + " ticks; the owner heard \"" + player.heard().getLast()
+            return finish("threw in " + ticksThatThrew + " ticks, " + fault.thrown + " times in all;"
+                    + " the owner heard \"" + player.heard().getLast()
                     + "\" once;"
                     + " logged " + logged);
         }

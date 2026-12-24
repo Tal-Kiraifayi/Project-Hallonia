@@ -79,8 +79,9 @@ final class Sleep {
         if (spot.bed != null) {
             setOccupied(spot.bed, false);
         }
+        // Also when not asleep: lying down that threw half way has already taken the gravity away.
+        body.setGravity(true);
         if (asleep) {
-            body.setGravity(true);
             say.accept("woke up");
         }
         spot = null;

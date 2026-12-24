@@ -11,6 +11,7 @@ import dev.hallonia.spike.core.Posture;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.SessionMember;
 import dev.hallonia.spike.core.Standing;
+import dev.hallonia.spike.core.TickParts;
 import dev.hallonia.spike.core.Triage;
 import dev.hallonia.spike.core.loop.Effect;
 import dev.hallonia.spike.core.loop.Escalation;
@@ -39,6 +40,11 @@ import org.bukkit.potion.PotionEffectType;
  * <p>Their body is put only on ground they can stand on ({@link Arrival}). Until there is some where they are aimed,
  * beside their owner or, on joining, within 16 blocks of them, a new companion has no body at all, and commands to them
  * are answered with the wait.
+ *
+ * @platform.paper tick-parts: Each part of a tick runs on its own (the core's TickParts): one that throws does not stop
+ *     the others, and the first throw goes on at the tick's end, to be logged and told as any other; an errand that
+ *     has thrown on 100 tries in a row (5 seconds) is stopped for good, its owner told once. Staged in headless
+ *     checks (TickPartsChecks); the played case is SES-17.
  */
 final class DemoCompanion implements CompanionVoice, SessionMember {
     /** The server's loaded worlds, where every place for a body is looked for. */
@@ -348,38 +354,63 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      * then waiting to return while dead. Then damage taken and hunger, then a fight if something is after them or their
      * owner, otherwise sleep, their errand or following, and a meal. The pose comes last, from what they ended up
      * doing.
+     *
+     * <p>Each of those is a part ({@link TickParts}): one that throws does not stop the others, and the tick ends by
+     * throwing the first thing a part threw, so that it is reported once. The body's presence is not a part: if it
+     * throws, the tick ends there, for there may be no body. A part that throws on every tick is reported once while it
+     * lasts; an errand that throws is not worked while the companion eats, so it is reported again after each meal.
      */
     @Override
     public void tick() {
         if (!presence.tick()) {
             return;
         }
+        TickParts parts = new TickParts();
+        try {
+            tickParts(parts);
+        } catch (RuntimeException outsideTheParts) {
+            // Not a finally: finish() would then hide this throw. What a part threw before it goes along with it.
+            parts.suppressInto(outsideTheParts);
+            throw outsideTheParts;
+        }
+        parts.finish();
+    }
+
+    private void tickParts(TickParts parts) {
         // Only a new body, or one lost with its chunk, changes these, and neither comes in the rest of this tick.
         Mannequin body = body();
         FollowSteering steering = this.steering;
-        fight.coolDown();
-        healthWatch.noteDamageTaken(body);
-        tickHunger(body, steering);
+        parts.run(fight::coolDown);
+        parts.run(() -> healthWatch.noteDamageTaken(body));
+        parts.run(() -> tickHunger(body, steering));
         if (body.isDead()) {
             return;
         }
-        CubeMobTouch.tick(body);
+        parts.run(() -> CubeMobTouch.tick(body));
         if (body.isDead()) {
             // A slime's touch can be the last hit. A dead body does no work; the next tick starts its return.
             return;
         }
-        Mob attacker = stance.ownerWithinLeash(body) ? fight.nearestAttacker(body) : null;
-        fight.noteOpponent(attacker, body);
+        // Looking that throws counts as no attacker; one that was found is fought even if noting it throws.
+        Mob attacker = parts.ask(() -> stance.ownerWithinLeash(body) ? fight.nearestAttacker(body) : null, null);
+        parts.run(() -> fight.noteOpponent(attacker, body));
         if (attacker != null) {
-            work.pause();
-            meal.interrupt(body);
-            sleep.wake(body);
-            fight.engage(body, steering, attacker, stance.isFollowing());
+            boolean fought = parts.ask(() -> {
+                work.pause();
+                meal.interrupt(body);
+                sleep.wake(body);
+                fight.engage(body, steering, attacker, stance.isFollowing());
+                return true;
+            }, false);
+            if (!fought) {
+                // No errand and no meal this tick: it follows or holds.
+                parts.run(() -> stance.followOrHold(body, steering, noWay));
+            }
         } else {
-            ShieldArm.lower(body);
-            restOrFollow(body, steering);
+            parts.run(() -> ShieldArm.lower(body));
+            restOrFollow(parts, body, steering);
         }
-        appearance.updatePose(presence.body().orElseThrow(), attacker != null, steering.isWalking());
+        parts.run(() -> appearance.updatePose(presence.body().orElseThrow(), attacker != null, steering.isWalking()));
     }
 
     /**
@@ -395,32 +426,50 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     /**
      * With nothing to fight: while its owner is in bed and it is following, it goes to sleep too.
      * Otherwise it works on its errand if it has one, or takes up a waiting one, or follows or holds, and eats
-     * if it is hungry. On hold it stays at its post, awake.
+     * if it is hungry. On hold it stays at its post, awake. Sleep that throws is as if there were nothing to sleep
+     * for; an errand that throws leaves the companion to follow or hold that tick, and the meal still runs, and the
+     * errand is kept for the next tick.
      */
-    private void restOrFollow(Mannequin body, FollowSteering steering) {
-        Block ownerBed = owner.location().getBlock();
-        // The block is read last, and only of an owner asleep within the leash: the block they lie in, and a real
-        // player's own chunk is kept loaded by the game's ticket for that player (general knowledge, not tested here).
-        if (stance.isFollowing() && owner.isSleeping() && stance.ownerWithinLeash(body)
-                && Tag.BEDS.isTagged(ownerBed.getType())) {
-            work.pause();
-            sleep.tick(body, steering, ownerBed);
+    private void restOrFollow(TickParts parts, Mannequin body, FollowSteering steering) {
+        boolean asleep = parts.ask(() -> {
+            Block ownerBed = owner.location().getBlock();
+            // The block is read last, and only of an owner asleep within the leash: the block they lie in, and a
+            // real player's own chunk is kept loaded by the game's ticket for that player (general knowledge, not
+            // tested here).
+            if (stance.isFollowing() && owner.isSleeping() && stance.ownerWithinLeash(body)
+                    && Tag.BEDS.isTagged(ownerBed.getType())) {
+                work.pause();
+                sleep.tick(body, steering, ownerBed);
+                return true;
+            }
+            return false;
+        }, false);
+        if (asleep) {
             return;
         }
-        sleep.wake(body);
-        if (!work.hasErrand()) {
-            work.idle();
+        parts.run(() -> sleep.wake(body));
+        boolean follows = parts.ask(() -> {
+            if (!work.hasErrand()) {
+                work.idle();
+            }
+            return !work.hasErrand();
+        }, true);
+        if (!follows) {
+            follows = !parts.ask(() -> {
+                if (meal.isEating()) {
+                    // An errand waits while the companion eats: its hands are full.
+                    work.pause();
+                    steering.stop();
+                } else {
+                    work.work();
+                }
+                return true;
+            }, false);
         }
-        if (!work.hasErrand()) {
-            stance.followOrHold(body, steering, noWay);
-        } else if (meal.isEating()) {
-            // An errand waits while the companion eats: its hands are full.
-            work.pause();
-            steering.stop();
-        } else {
-            work.work();
+        if (follows) {
+            parts.run(() -> stance.followOrHold(body, steering, noWay));
         }
-        meal.tick(body);
+        parts.run(() -> meal.tick(body));
     }
 
     /**
