@@ -191,6 +191,8 @@ abstract class SessionCheck implements Check {
         private int positionsBeforeThrowing = Integer.MAX_VALUE;
         private boolean throwing;
         private boolean throwingWhenTold;
+        private boolean throwingWhenAskedIfSneaking;
+        private int sneakingThrows;
 
         CheckOwner(Position at, List<String> lines) {
             this.at = at;
@@ -226,9 +228,20 @@ abstract class SessionCheck implements Check {
             throwingWhenTold = true;
         }
 
+        /** Only the ask whether they sneak throws from now on, the one that reaches a companion's pose and no more. */
+        void throwWhenAskedIfSneaking() {
+            throwingWhenAskedIfSneaking = true;
+        }
+
+        /** How many times the ask whether they sneak has thrown. */
+        int sneakingThrows() {
+            return sneakingThrows;
+        }
+
         void stopThrowing() {
             throwing = false;
             throwingWhenTold = false;
+            throwingWhenAskedIfSneaking = false;
         }
 
         /** The lines they were told, in order. */
@@ -255,6 +268,10 @@ abstract class SessionCheck implements Check {
         @Override
         public boolean isSneaking() {
             ask();
+            if (throwingWhenAskedIfSneaking) {
+                sneakingThrows++;
+                throw new IllegalStateException("the check's owner throws when asked if they sneak");
+            }
             return sneaking;
         }
 

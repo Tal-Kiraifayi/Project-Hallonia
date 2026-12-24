@@ -102,6 +102,8 @@ final class Checks {
         checks.add(new SummonRefusalCheck());
         // A leave for a second login keeps the companion until the limit, in its own arena, last for the same reason.
         checks.add(new SessionChecks.SecondLoginKeeps(held));
+        // A companion whose tick keeps failing gets a new body, in its own arena, last so that no arena before moves.
+        checks.add(new BodyResetCheck(held));
         return List.copyOf(checks);
     }
 

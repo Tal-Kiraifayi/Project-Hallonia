@@ -159,13 +159,23 @@ final class IronKitCheck extends SessionCheck {
 
     /** Writes what the body wears, the six slots in order, against the six expected; and its attack damage, as read. */
     private void judge(String which, MannequinBody body) {
-        String read = String.join(", ", EXPECTED.stream().map(worn -> describe(worn.slot(), body)).toList());
-        String expected = String.join(", ", EXPECTED.stream().map(Worn::text).toList());
+        String read = kitRead(body);
+        String expected = kitExpected();
         answers.record(fmt("%s wears: %s (%s)", which, read, expected), read.equals(expected));
         boolean has = body.mannequin().getAttributes().hasAttribute(Attributes.ATTACK_DAMAGE);
         String damage = has ? String.valueOf(body.mannequin().getAttributeValue(Attributes.ATTACK_DAMAGE))
                 : "no such attribute";
         answers.note(fmt("attack damage of %s, as read: %s", which, damage));
+    }
+
+    /** What the body wears, the six slots in order, as read: for the checks that judge a new body's kit. */
+    static String kitRead(MannequinBody body) {
+        return String.join(", ", EXPECTED.stream().map(worn -> describe(worn.slot(), body)).toList());
+    }
+
+    /** What the six slots are to read, as written here. */
+    static String kitExpected() {
+        return String.join(", ", EXPECTED.stream().map(Worn::text).toList());
     }
 
     private static String describe(EquipmentSlot slot, MannequinBody body) {
