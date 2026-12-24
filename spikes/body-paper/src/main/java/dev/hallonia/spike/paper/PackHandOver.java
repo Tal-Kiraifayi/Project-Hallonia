@@ -4,13 +4,15 @@ import dev.hallonia.spike.core.SlotHandOver;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.bukkit.Location;
+import org.bukkit.entity.Item;
 import org.bukkit.inventory.ItemStack;
 
 /**
  * The old companion's pack, handed to the new one's slot by slot ({@link SlotHandOver}), with Paper's own reads and
- * writes: every carried and worn slot, each at the same slot; a marker is not an item and is passed over. The old pack
- * is never worn out by this: what it holds is read from the pack, not from the body, so a tool an errand shows in hand
- * (a copy of the pack's own) is not handed over a second time.
+ * writes: every carried and worn slot, each at the same slot; a marker is not an item and is passed over. What the old
+ * companion has is read from its pack, not from its body, so a tool an errand shows in hand (a copy of the pack's own)
+ * is not handed over a second time. A piece its owner had just put in the wrong worn slot goes over as it lies, and is
+ * put right the next time the new pack is used ({@link CompanionPack#tidy}).
  */
 final class PackHandOver {
     /** How the new pack's slot is written: the checks give one that refuses a slot. */
@@ -46,7 +48,15 @@ final class PackHandOver {
                 log));
     }
 
+    /**
+     * Throws if the item did not come into the world, as when another plugin refuses it: it would else count as saved.
+     * It is taken out first, so that the next place it is dropped at cannot double it.
+     */
     private static void drop(Location at, ItemStack item) {
-        at.getWorld().dropItem(at, item.clone());
+        Item dropped = at.getWorld().dropItem(at, item.clone());
+        if (!dropped.isValid()) {
+            dropped.remove();
+            throw new IllegalStateException("the dropped item did not come into the world");
+        }
     }
 }

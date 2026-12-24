@@ -60,7 +60,10 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
     private record Seated<O extends Owner, M>(M member, OwnerSeat<O> seat) {
     }
 
-    /** Logged when a replacement was due and did not work; what threw follows, if something did. */
+    /**
+     * Logged when a replacement was due and did not work; what threw follows, if something did. The companion stays as
+     * it was, and is not replaced later in the same trouble: a clean minute or a death must end that first.
+     */
     public static final String NOT_REPLACED_LINE = "its tick kept throwing: a new companion in its place did not work";
     /** Logged when a new companion took the place of one that could not recover. */
     public static final String REPLACED_LINE = "its tick kept throwing: a new companion has taken its place";

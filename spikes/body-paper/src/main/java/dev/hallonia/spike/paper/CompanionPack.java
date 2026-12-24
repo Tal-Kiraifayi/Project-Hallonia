@@ -95,7 +95,7 @@ final class CompanionPack implements InventoryHolder {
 
     private final Inventory inventory;
     private GaugeReading gaugeShown;
-    /** True once its companion has been replaced and its items are the new one's: nothing is written to it again. */
+    /** True once its items are a new companion's: no screen or tidying writes to it again. */
     private boolean handedOver;
 
     CompanionPack(String companionName) {
@@ -121,7 +121,7 @@ final class CompanionPack implements InventoryHolder {
                 && item.getItemMeta().getPersistentDataContainer().has(MARKER, PersistentDataType.BYTE);
     }
 
-    /** Its companion was replaced and everything in it went to the new one's: it is never written to again. */
+    /** Its companion is replaced and what it holds goes to the new one's: no screen or tidying writes to it again. */
     void handedOver() {
         handedOver = true;
     }

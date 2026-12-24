@@ -76,11 +76,12 @@ final class HungerUpkeep {
     }
 
     /**
-     * Call when the hunger was set by another's ({@link Hunger#takeOver}): what it last read is what it reads now, so
-     * that the first tick does not report a drop in food that never happened, nor tell the owner of one.
+     * Call when the hunger was set by another's ({@link Hunger#takeOver}): what it last read is what it reads now, and
+     * its state is the other's, so that the first tick reports no change that never happened, nor tells the owner so.
      */
-    void adopted() {
+    void adopted(HungerUpkeep old) {
         lastFoodLevel = hunger.foodLevel();
+        lastState = old.lastState;
     }
 
     /** Call when the body's health has dropped: a hit costs what its damage type says (0.1 for most, 0 for a fall). */

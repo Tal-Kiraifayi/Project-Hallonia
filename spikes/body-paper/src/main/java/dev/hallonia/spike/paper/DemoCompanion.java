@@ -61,9 +61,9 @@ import org.bukkit.potion.PotionEffectType;
  *     worn and held ones too; the food level, saturation, exhaustion and the hunger's timers; place, facing and health;
  *     follow or hold; the skin. It is not handed the errand or the backlog (either may be the fault), an asked pose,
  *     absorption, effects or fire. It gets no starting kit and no rations. Every open screen of the old pack and the
- *     owner's request screen for it are closed first, and the old pack is never written to again. What the new pack
- *     does not take is dropped on the ground beside the owner, and the owner is told. Staged in headless checks
- *     (TickPartsChecks); the played case is SES-20.
+ *     owner's request screen for it are closed first, and no screen or tidying writes to the old pack again. What the
+ *     new pack does not take is dropped on the ground beside the owner, and the owner is told. Staged in headless
+ *     checks (TickPartsChecks); the played case is SES-20.
  */
 final class DemoCompanion implements CompanionVoice, SessionMember {
     /** The server's loaded worlds, where every place for a body is looked for. */
@@ -195,7 +195,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
                 () -> body().getLocation(), this::say, write));
         parts.run(() -> {
             hunger.takeOver(old.hunger);
-            hungerUpkeep.adopted();
+            hungerUpkeep.adopted(old.hungerUpkeep);
         });
         parts.run(() -> stance.obeyed(old.stance.order()));
         try {
