@@ -90,10 +90,7 @@ final class CompanionPack implements InventoryHolder {
     private record GaugeReading(int foodLevel, int saturationTenths, boolean hungerEffect) {
     }
 
-    /**
-     *  The slots that hold what the companion has: the carried rows and the worn row, but not the fillers or the
-     * gauge.
-     */
+    /** The slots that hold what the companion has: the carried rows and the worn row, not the fillers or the gauge. */
     static final List<Integer> CARRIED_SLOTS = IntStream.range(0, Worn.OFF_HAND.index + 1).boxed().toList();
 
     private final Inventory inventory;

@@ -78,8 +78,8 @@ final class RequestScreens implements Listener {
 
     /**
      * Before a companion is replaced: every request screen that was opened for it is forgotten and closed for its
-     * player,
-     * each on its own, so that a hand-over clicked there afterwards cannot put the owner's items in a pack nobody has.
+     * player, each on its own, so that a hand-over clicked there afterwards cannot put the owner's items in a pack
+     * nobody has.
      * The first throw goes on, after the rest were closed.
      */
     void closeScreensOf(DemoCompanion old) {

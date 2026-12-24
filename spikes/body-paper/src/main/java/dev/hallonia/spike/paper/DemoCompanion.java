@@ -63,7 +63,7 @@ import org.bukkit.potion.PotionEffectType;
  *     absorption, effects or fire. It gets no starting kit and no rations. Every open screen of the old pack and the
  *     owner's request screen for it are closed first, and the old pack is never written to again. What the new pack
  *     does not take is dropped on the ground beside the owner, and the owner is told. Staged in headless checks
- *     (TickPartsChecks); the played case is SES-19.
+ *     (TickPartsChecks); the played case is SES-20.
  */
 final class DemoCompanion implements CompanionVoice, SessionMember {
     /** The server's loaded worlds, where every place for a body is looked for. */

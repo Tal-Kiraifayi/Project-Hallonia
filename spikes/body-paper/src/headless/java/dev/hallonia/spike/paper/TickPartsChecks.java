@@ -440,14 +440,11 @@ final class TickPartsChecks {
 
     /**
      * What both checks of a replacement share. A companion whose noting of damage taken throws on every tick it is
-     * hurt,
-     * with a pack that a mix-up would show: a renamed and half-worn axe, two stacks of cobblestone in chosen slots, a
-     * diamond helmet where the iron one was, an empty off hand and no bread. It holds its post. The first reset
-     * comes at
-     * the 100th throw and the replacement at the 200th: the checks judge at throw counts, never at server ticks. The
-     * throws come one a tick, so the tick before the 200th throw is the one that follows the 199th: the old one's
-     * values
-     * are recorded then, and read again once the replacement stands.
+     * hurt, with a pack that a mix-up would show: a renamed and half-worn axe, two stacks of cobblestone in chosen
+     * slots, a diamond helmet where the iron one was, an empty off hand and no bread. It holds its post. The first
+     * reset comes at the 100th throw and the replacement at the 200th: the checks judge at throw counts, never at
+     * server ticks. The throws come one a tick, so the old one's values are recorded once it has thrown 199 times,
+     * just before the tick of the 200th throw, and read again once the replacement stands.
      *
      * <p>Why no compared value can change between the recording and the reading, the one tick between them included:
      * <ul>
@@ -476,6 +473,7 @@ final class TickPartsChecks {
         static final int BIG_STACK_SLOT = 5;
         static final int SMALL_STACK_SLOT = 17;
         static final int HELMET_SLOT = 36;
+        /** The last slot that holds an item: written out here, so that a wrong list in the pack's code shows. */
         static final int OFF_HAND_SLOT = 41;
         static final String RESET_LINE = NewBodyCheck.RESET_LINE;
         static final String REPLACEMENT_LINE = "Ranger could not recover, so a new Ranger has taken their place."
@@ -567,12 +565,13 @@ final class TickPartsChecks {
 
         private void record() {
             recorded = true;
-            placeBefore = oldBody.getLocation().clone();
-            healthBefore = oldBody.getHealth();
+            // The body it has now, made at the 100th throw: the first one is gone.
+            placeBefore = old.body().getLocation().clone();
+            healthBefore = old.body().getHealth();
             foodBefore = old.hunger().foodLevel();
             saturationBefore = old.hunger().saturation();
             exhaustionBefore = old.hunger().exhaustion();
-            for (int slot : CompanionPack.CARRIED_SLOTS) {
+            for (int slot = 0; slot <= OFF_HAND_SLOT; slot++) {
                 ItemStack item = old.pack().getInventory().getItem(slot);
                 if (item != null && !CompanionPack.isMarker(item) && !item.isEmpty()) {
                     packBefore.put(slot, item.clone());
@@ -595,7 +594,7 @@ final class TickPartsChecks {
         /** What the new pack holds in each carried slot, the markers left out. */
         private static Map<Integer, ItemStack> carriedIn(CompanionPack pack) {
             Map<Integer, ItemStack> carried = new TreeMap<>();
-            for (int slot : CompanionPack.CARRIED_SLOTS) {
+            for (int slot = 0; slot <= OFF_HAND_SLOT; slot++) {
                 ItemStack item = pack.getInventory().getItem(slot);
                 if (item != null && !CompanionPack.isMarker(item) && !item.isEmpty()) {
                     carried.put(slot, item.clone());
@@ -653,10 +652,7 @@ final class TickPartsChecks {
             return player.heard().subList(heardBefore, player.heard().size()).stream().filter(line::equals).count();
         }
 
-        /**
-         *  Every worn and held slot of the body shows what the pack's slot holds, or nothing where it holds a
-         * marker.
-         */
+        /** Every worn and held slot of the body shows what the pack's slot holds; nothing where that is a marker. */
         private static boolean wearsWhatThePackSays(Mannequin body, CompanionPack pack) {
             EquipmentSlot[] slots = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET,
                     EquipmentSlot.HAND, EquipmentSlot.OFF_HAND};
