@@ -255,9 +255,14 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
 
     /**
      * Right after a companion's guarded tick, also when it threw: asked once whether it asks to be replaced
-     * ({@link SessionMember#asksToBeReplaced}); a throw is logged and it is not replaced.
+     * ({@link SessionMember#asksToBeReplaced}); a throw is logged and it is not replaced. Nothing is done if it is no
+     * longer the owner's companion in the session, as when it left during its own tick.
      */
     private void replaceIfAsked(UUID id, Seated<O, M> old) {
+        if (companions.get(id) != old) {
+            // It left the session during its own tick, or was taken out: it must not come back.
+            return;
+        }
         boolean asks;
         try {
             asks = old.member().asksToBeReplaced();

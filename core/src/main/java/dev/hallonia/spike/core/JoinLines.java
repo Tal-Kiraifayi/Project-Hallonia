@@ -43,8 +43,30 @@ public final class JoinLines {
      * carried." The wording is Proposed.
      */
     public static String replaced(String name) {
-        return name + " could not recover, so a new " + name + " has taken their place."
-                + " They have everything the old one carried.";
+        return replaced(name, false, 0, 0);
+    }
+
+    /**
+     * As {@link #replaced(String)}, and what was not handed over. If the old one had an errand or a backlog: " Their
+     * work is forgotten, so ask them again." If something was dropped: " Some of it is on the ground beside you." If
+     * something was lost, the second sentence does not say they have everything: "Not everything the old one carried
+     * could be saved." The wording is Proposed.
+     *
+     * @param workForgotten the old one had an errand or a backlog
+     * @param dropped how many stacks were dropped on the ground
+     * @param lost how many stacks could not be saved at all
+     */
+    public static String replaced(String name, boolean workForgotten, int dropped, int lost) {
+        StringBuilder line = new StringBuilder(name + " could not recover, so a new " + name + " has taken their place.");
+        line.append(lost > 0 ? " Not everything the old one carried could be saved."
+                : " They have everything the old one carried.");
+        if (workForgotten) {
+            line.append(" Their work is forgotten, so ask them again.");
+        }
+        if (dropped > 0) {
+            line.append(" Some of it is on the ground beside you.");
+        }
+        return line.toString();
     }
 
     /**

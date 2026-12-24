@@ -578,6 +578,127 @@ class CompanionSessionReplacementTest {
     }
 
     /** A test owner: where they stand, whether they sneak, and what throws. */
+    /** A member that asks to be replaced and, in its own tick, does what the test says. */
+    private static final class Leaver implements SessionMember {
+        Runnable inItsTick = () -> {
+        };
+        int removed;
+
+        @Override
+        public void arrive(List<JoinRule.Place> tries, Optional<Standing> keptPlace) {
+        }
+
+        @Override
+        public void arriveBesideOwner() {
+        }
+
+        @Override
+        public Optional<Standing> lastPlace() {
+            return Optional.empty();
+        }
+
+        @Override
+        public void tick() {
+            inItsTick.run();
+        }
+
+        @Override
+        public void pause() {
+        }
+
+        @Override
+        public boolean asksToBeReplaced() {
+            return true;
+        }
+
+        @Override
+        public void remove() {
+            removed++;
+        }
+    }
+
+    @Test
+    void aCompanionThatLeavesTheSessionDuringItsOwnTickIsNotReplacedAndDoesNotComeBack() {
+        Leaver leaver = new Leaver();
+        List<Leaver> replacements = new ArrayList<>();
+        int[] asked = new int[1];
+        MemberMaker<Owner, Leaver> maker = new MemberMaker<>() {
+            @Override
+            public Leaver make(OwnerSeat<Owner> seat) {
+                return leaver;
+            }
+
+            @Override
+            public Optional<Replacement<Leaver>> makeInPlaceOf(OwnerSeat<Owner> seat, Leaver old) {
+                asked[0]++;
+                Leaver next = new Leaver();
+                replacements.add(next);
+                return Optional.of(new Replacement<>(next, "replaced"));
+            }
+        };
+        CompanionSession<Owner, Leaver> own = new CompanionSession<>(words, maker,
+                new JoinRule(CompanionSettings.DEFAULTS, () -> Instant.EPOCH), new SessionListener<>() {
+                    @Override
+                    public void made(UUID id, Leaver member, OwnerSeat<Owner> seat, Made how) {
+                        heard.add("made " + how);
+                    }
+
+                    @Override
+                    public void ended(UUID id, Ended how) {
+                        heard.add("ended " + how);
+                    }
+                }, lines::add, Duration.ZERO, () -> Instant.EPOCH);
+        own.joined(ID, owner);
+        leaver.inItsTick = () -> own.left(ID);
+        own.tick();
+        assertAll(
+                () -> assertEquals(0, asked[0], "the maker was asked to replace it"),
+                () -> assertEquals(List.of(), replacements, "replacements made"),
+                () -> assertTrue(own.companionOf(ID).isEmpty(), "a companion is in the session for the owner"),
+                () -> assertEquals(0, own.companions(), "companions in the session"),
+                () -> assertEquals(1, leaver.removed, "times it was removed"),
+                () -> assertEquals(List.of("made JOINED", "ended LEFT"), heard, "what the listener heard"),
+                () -> assertEquals(0, owner.told(REPLACED_TOLD), "the replacement line told"));
+    }
+
+    @Test
+    void aCompanionThatWasTakenOutAndMadeAgainDuringItsOwnTickIsNotReplacedInPlaceOfTheNewOne() {
+        Leaver first = new Leaver();
+        Leaver second = new Leaver();
+        List<Leaver> queue = new ArrayList<>(List.of(first, second));
+        int[] asked = new int[1];
+        MemberMaker<Owner, Leaver> maker = new MemberMaker<>() {
+            @Override
+            public Leaver make(OwnerSeat<Owner> seat) {
+                return queue.remove(0);
+            }
+
+            @Override
+            public Optional<Replacement<Leaver>> makeInPlaceOf(OwnerSeat<Owner> seat, Leaver old) {
+                asked[0]++;
+                return Optional.empty();
+            }
+        };
+        CompanionSession<Owner, Leaver> own = new CompanionSession<>(words, maker,
+                new JoinRule(CompanionSettings.DEFAULTS, () -> Instant.EPOCH), new SessionListener<>() {
+                    @Override
+                    public void made(UUID id, Leaver member, OwnerSeat<Owner> seat, Made how) {
+                    }
+
+                    @Override
+                    public void ended(UUID id, Ended how) {
+                    }
+                }, lines::add, Duration.ZERO, () -> Instant.EPOCH);
+        own.joined(ID, owner);
+        second.inItsTick = () -> {
+        };
+        first.inItsTick = () -> own.fresh(ID, owner);
+        own.tick();
+        assertAll(
+                () -> assertEquals(0, asked[0], "the maker was asked to replace"),
+                () -> assertSame(second, own.companionOf(ID).orElseThrow(), "the companion in the session"));
+    }
+
     private static final class SessionOwner implements Owner {
         private final List<String> told = new ArrayList<>();
         boolean sneaking;
