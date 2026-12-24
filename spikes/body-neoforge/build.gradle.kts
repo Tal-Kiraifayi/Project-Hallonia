@@ -166,6 +166,56 @@ tasks.named("runChecks") {
     }
 }
 
+// The checks run puts a player with no client on the server's list, so the game's login path writes usercache.json and
+// NeoForge's login handler usernamecache.json in run/. Each is kept aside before the run and put back after it, in a
+// finalizer, so also when the run fails or hits its time limit; a file that was absent is deleted again. A kept copy
+// found at the start is from a killed run (no finalizer ran): it is put back first. Bytes are copied, never read.
+// Never on a play start: there those files hold real players' names and are the server's own. Not needed for the start
+// from the built jar: its run-from-jar/ is made fresh and removed whole.
+val nameFiles = listOf("usercache.json", "usernamecache.json")
+val runFolder = layout.projectDirectory.dir("run").asFile
+val nameFilesKept = layout.buildDirectory.dir("name-files-kept").get().asFile
+
+// Puts each kept file back, or deletes the file where it was kept as absent; nothing kept for a file leaves it alone.
+fun putNameFilesBack() {
+    nameFiles.forEach { name ->
+        val kept = nameFilesKept.resolve(name)
+        val absent = nameFilesKept.resolve("$name.absent")
+        if (kept.exists()) {
+            runFolder.mkdirs()
+            kept.copyTo(runFolder.resolve(name), overwrite = true)
+        } else if (absent.exists()) {
+            runFolder.resolve(name).delete()
+        }
+        kept.delete()
+        absent.delete()
+    }
+    nameFilesKept.delete()
+}
+
+val keepNameFiles = tasks.register("keepNameFiles") {
+    description = "Keeps usercache.json and usernamecache.json of run/ aside, or notes each as absent."
+    doLast {
+        putNameFilesBack()
+        nameFilesKept.mkdirs()
+        nameFiles.forEach { name ->
+            val file = runFolder.resolve(name)
+            if (file.exists()) file.copyTo(nameFilesKept.resolve(name), overwrite = true)
+            else nameFilesKept.resolve("$name.absent").writeBytes(ByteArray(0))
+        }
+    }
+}
+
+val restoreNameFiles = tasks.register("restoreNameFiles") {
+    description = "Puts back the two name files the checks run's server wrote over, and removes the kept copies."
+    doLast { putNameFilesBack() }
+}
+
+tasks.named("runChecks") {
+    dependsOn(keepNameFiles)
+    finalizedBy(restoreNameFiles)
+}
+
 tasks.register<Exec>("headlessChecks") {
     group = "verification"
     description = "Runs every check in a real server and fails unless the results match expected-results.tsv."
