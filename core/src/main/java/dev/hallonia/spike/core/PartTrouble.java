@@ -7,7 +7,7 @@ package dev.hallonia.spike.core;
  * errand that waits during a meal keeps its count. One is kept for one part, and forgotten whenever what it counts
  * is replaced.
  *
- * <p>No game types, so it can move into the core as it is.
+ * <p>No game types.
  */
 public final class PartTrouble {
     /**

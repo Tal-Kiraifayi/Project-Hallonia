@@ -208,15 +208,11 @@ final class Workload {
      */
     private void stopForGoingWrong(Worker worker, RuntimeException original) {
         CurrentErrand.Stopped stopped = current.stopForGood(worker, original);
-        try {
-            owner.tell(lines.stoppedForGoingWrong(stopped.doing(), stopped.unfinished()));
-            errandEnded(worker, new EventDetail.GoalFinished(stopped.name(), EventDetail.ReasonCode.OTHER,
-                    "it kept going wrong", ""));
-        } catch (RuntimeException alsoBroken) {
-            if (alsoBroken != original) {
-                original.addSuppressed(alsoBroken);
-            }
-        }
+        // Each on its own: an owner who cannot be told must not keep the job that waits from starting.
+        CurrentErrand.contained(original, () -> owner.tell(
+                lines.stoppedForGoingWrong(stopped.doing(), stopped.unfinished())));
+        CurrentErrand.contained(original, () -> errandEnded(worker, new EventDetail.GoalFinished(stopped.name(),
+                EventDetail.ReasonCode.OTHER, "it kept going wrong", "")));
     }
 
     /**

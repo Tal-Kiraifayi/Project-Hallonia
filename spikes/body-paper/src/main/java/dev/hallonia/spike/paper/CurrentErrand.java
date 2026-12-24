@@ -5,6 +5,7 @@ import dev.hallonia.spike.core.Triage;
 import dev.hallonia.spike.core.loop.EventDetail;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * The one errand a companion has in hand, if any, and its lifecycle: started, paused, set aside, taken up
@@ -118,15 +119,20 @@ final class CurrentErrand {
         String name = asked(original, broken::name, "errand");
         String doing = asked(original, broken::doing, null);
         Optional<Errand.PartDone> unfinished = asked(original, broken::partDone, Optional.empty());
-        asked(original, () -> {
-            broken.pause(worker);
-            return null;
-        }, null);
+        contained(original, () -> broken.pause(worker));
         say.accept("errand stopped, it kept throwing: " + name);
         return new Stopped(name, doing, unfinished);
     }
 
-    private static <T> T asked(RuntimeException original, java.util.function.Supplier<T> ask, T ifItThrows) {
+    /** Does one thing of a stop; what it throws is added to {@code original} as suppressed, and the stop goes on. */
+    static void contained(RuntimeException original, Runnable step) {
+        asked(original, () -> {
+            step.run();
+            return null;
+        }, null);
+    }
+
+    private static <T> T asked(RuntimeException original, Supplier<T> ask, T ifItThrows) {
         try {
             return ask.get();
         } catch (RuntimeException alsoBroken) {
