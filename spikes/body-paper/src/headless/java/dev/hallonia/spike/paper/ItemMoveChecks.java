@@ -3,14 +3,17 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.FuelRule;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Material;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.inventory.FurnaceInventory;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.util.Vector;
 
 /**
@@ -121,6 +124,8 @@ final class ItemMoveChecks {
     private static final class FurnaceSlotThatThrows extends ScriptedCompanionCheck {
         private static final int LOGS = 5;
         private static final int CHARCOAL = 3;
+        /** Named items that sit in the first slots of their kind, before the plain ones. */
+        private static final int NAMED = 2;
         private static final int FURNACE_DX = 0;
         private static final int FURNACE_DZ = 2;
 
@@ -132,8 +137,9 @@ final class ItemMoveChecks {
         @Override
         public String claim() {
             return "A furnace slot that throws as it is set, when the companion loads it or takes the result out: the"
-                    + " error goes out and the pack is as it was; with a slot that works the same move then does all"
-                    + " of it";
+                    + " error goes out and every slot of the pack is as it was, named items included (a named log in"
+                    + " the first slot when it loads, a named charcoal in an earlier slot than the plain when it"
+                    + " collects); with a slot that works the same move then does all of it";
         }
 
         @Override
@@ -144,7 +150,10 @@ final class ItemMoveChecks {
         @Override
         public void start(Arena arena) {
             startCompanion(arena, OWNER_DX, 0);
-            PackStore.of(companion.pack()).add(Material.OAK_LOG, LOGS);
+            PackStore store = PackStore.of(companion.pack());
+            store.add(named(Material.OAK_LOG));
+            store.add(named(Material.CHARCOAL));
+            store.add(Material.OAK_LOG, LOGS);
             arena.block(FURNACE_DX, 1, FURNACE_DZ, Material.FURNACE);
         }
 
@@ -160,23 +169,42 @@ final class ItemMoveChecks {
             boolean decided = errand.decide(worker);
             Map<String, ItemStack> held = new HashMap<>();
             held.put("result", new ItemStack(Material.CHARCOAL, CHARCOAL));
+            List<ItemStack> before = slotsOf(companion);
             boolean loadThrew = threw(() -> errand.load(worker, slots(held, true), store));
-            int logsAfterThrow = inPack(companion, "oak_log");
+            boolean loadUndone = slotsOf(companion).equals(before);
             boolean collectThrew = threw(() -> errand.collect(worker, slots(held, true), store));
-            int charcoalAfterThrow = inPack(companion, "charcoal");
+            boolean collectUndone = slotsOf(companion).equals(before);
             errand.load(worker, slots(held, false), store);
             errand.collect(worker, slots(held, false), store);
             int logsAfter = inPack(companion, "oak_log");
             int charcoalAfter = inPack(companion, "charcoal");
-            boolean pass = decided && loadThrew && collectThrew && logsAfterThrow == LOGS && charcoalAfterThrow == 0
-                    && logsAfter == 0 && held.get("smelting").getAmount() == LOGS && charcoalAfter == CHARCOAL
-                    && held.get("result") == null;
-            return verdict(pass, Checks.fmt("decided %b; a slot that throws on load: error out %b, logs in the pack %d"
-                            + " (had %d); on taking the result: error out %b, charcoal in the pack %d (had 0); then"
-                            + " with a working slot: logs in the pack %d, in the slot %s, charcoal in the pack %d,"
-                            + " result left in the slot %s",
-                    decided, loadThrew, logsAfterThrow, LOGS, collectThrew, charcoalAfterThrow, logsAfter,
-                    held.get("smelting"), charcoalAfter, held.get("result")));
+            boolean pass = decided && loadThrew && loadUndone && collectThrew && collectUndone
+                    && logsAfter == 0 && held.get("smelting").getAmount() == LOGS + NAMED
+                    && charcoalAfter == CHARCOAL + NAMED && held.get("result") == null;
+            return verdict(pass, Checks.fmt("decided %b; a slot that throws on load: error out %b, every pack"
+                            + " slot as it was %b; on taking the result: error out %b, every pack slot as it was %b;"
+                            + " then with a working slot: logs in the pack %d, in the slot %s, charcoal in the pack %d"
+                            + " (had %d named), result left in the slot %s",
+                    decided, loadThrew, loadUndone, collectThrew, collectUndone, logsAfter, held.get("smelting"),
+                    charcoalAfter, NAMED, held.get("result")));
+        }
+
+        private static ItemStack named(Material type) {
+            ItemStack item = new ItemStack(type, NAMED);
+            ItemMeta meta = item.getItemMeta();
+            meta.displayName(Component.text("Keepsake"));
+            item.setItemMeta(meta);
+            return item;
+        }
+
+        /** Every carried slot of the pack as a copy, so that a name or an amount that moved shows. */
+        private static List<ItemStack> slotsOf(DemoCompanion companion) {
+            List<ItemStack> all = new ArrayList<>();
+            for (int slot = 0; slot < CompanionPack.STORAGE_SLOTS; slot++) {
+                ItemStack item = companion.pack().getInventory().getItem(slot);
+                all.add(Items.isNothing(item) ? null : item.clone());
+            }
+            return all;
         }
 
         /** A furnace's slots held in a map; setting the smelting or the result slot throws when told to. */

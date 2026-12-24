@@ -33,8 +33,9 @@ import org.bukkit.inventory.ItemStack;
  *
  * @platform.paper furnace: The block's state as org.bukkit.block.Furnace: getInventory() for the three live
  *     slots and getBurnTime() for how long the fire has left. Tested. Every move between the pack and a slot is
- *     two writes, the pack's and the slot's; the pack's is undone if the slot's throws ({@link GiveBack}), so an
- *     item is in one place. Read in the code and staged with a stand-in slot; never seen in play.
+ *     two writes, the pack's and the slot's; if either throws, the pack is put back slot for slot as it was
+ *     ({@link PackStore#snapshot}, run by {@link GiveBack}), names included, so an item is in one place.
+ *     Read in the code and staged with a stand-in slot; never seen in play.
  * @platform.neoforge furnace: The AbstractFurnaceBlockEntity at the block: getItem and setItem on slots 0 to
  *     2. Its remaining burn time is not public, so it needs an access transformer or the menu's data. Not built.
  * @platform.both furnace-experience: Taking the result out through the block's inventory gives no
@@ -202,13 +203,14 @@ final class SmeltErrand implements Errand {
         if (Items.isNothing(done) || !Items.id(done.getType()).equals(wanted)) {
             return true;
         }
-        int noRoomFor = store.add(done.clone());
-        int moved = done.getAmount() - noRoomFor;
-        GiveBack.run(() -> slots.setResult(noRoomFor == 0 ? null : done.asQuantity(noRoomFor)),
-                () -> store.take(done.getType(), moved));
-        smelted += moved;
+        int[] noRoomFor = new int[1];
+        GiveBack.run(() -> {
+            noRoomFor[0] = store.add(done.clone());
+            slots.setResult(noRoomFor[0] == 0 ? null : done.asQuantity(noRoomFor[0]));
+        }, store.snapshot());
+        smelted += done.getAmount() - noRoomFor[0];
         worker.body().swingMainHand();
-        return noRoomFor == 0;
+        return noRoomFor[0] == 0;
     }
 
     /**
@@ -227,8 +229,10 @@ final class SmeltErrand implements Errand {
             pick = rule.next(PackFuel.kindsIn(store.stock()));
         }
         Material fuel = PackFuel.firstOf(store.stock(), pick.get());
-        store.take(fuel, 1);
-        GiveBack.run(() -> slots.setFuel(new ItemStack(fuel)), () -> store.add(fuel, 1));
+        GiveBack.run(() -> {
+            store.take(fuel, 1);
+            slots.setFuel(new ItemStack(fuel));
+        }, store.snapshot());
         fuelUsed.add(Items.id(fuel));
         worker.say().accept("fuel: 1 " + Items.id(fuel));
         worker.body().swingMainHand();
@@ -237,14 +241,18 @@ final class SmeltErrand implements Errand {
 
     private static boolean takeBackOneToBurn(FurnaceInventory slots, PackStore store) {
         ItemStack cooking = slots.getSmelting();
-        if (Items.isNothing(cooking) || PackFuel.kindOf(cooking.getType()).isEmpty()
-                || store.add(cooking.getType(), 1) > 0) {
+        if (Items.isNothing(cooking) || PackFuel.kindOf(cooking.getType()).isEmpty()) {
             return false;
         }
         int left = cooking.getAmount() - 1;
-        GiveBack.run(() -> slots.setSmelting(left == 0 ? null : cooking.asQuantity(left)),
-                () -> store.take(cooking.getType(), 1));
-        return true;
+        boolean[] room = new boolean[1];
+        GiveBack.run(() -> {
+            room[0] = store.add(cooking.getType(), 1) == 0;
+            if (room[0]) {
+                slots.setSmelting(left == 0 ? null : cooking.asQuantity(left));
+            }
+        }, store.snapshot());
+        return room[0];
     }
 
     /** One log cannot be both the fuel and the charcoal: burning the last thing to cook would cook nothing. */
@@ -276,13 +284,18 @@ final class SmeltErrand implements Errand {
             return;
         }
         int already = Items.isNothing(cooking) ? 0 : cooking.getAmount();
-        int moved = store.take(type, Math.min(toLoad, type.getMaxStackSize() - already));
-        if (moved == 0) {
+        int[] moved = new int[1];
+        GiveBack.run(() -> {
+            moved[0] = store.take(type, Math.min(toLoad, type.getMaxStackSize() - already));
+            if (moved[0] > 0) {
+                slots.setSmelting(new ItemStack(type, already + moved[0]));
+            }
+        }, store.snapshot());
+        if (moved[0] == 0) {
             return;
         }
-        GiveBack.run(() -> slots.setSmelting(new ItemStack(type, already + moved)), () -> store.add(type, moved));
-        toLoad -= moved;
-        worker.say().accept("put " + moved + " " + Items.id(type) + " in the furnace");
+        toLoad -= moved[0];
+        worker.say().accept("put " + moved[0] + " " + Items.id(type) + " in the furnace");
         worker.body().swingMainHand();
     }
 
@@ -296,10 +309,10 @@ final class SmeltErrand implements Errand {
     private boolean runOutOfFuel(Worker worker, FurnaceInventory slots, PackStore store) {
         ItemStack uncooked = slots.getSmelting();
         if (!Items.isNothing(uncooked)) {
-            int noRoomFor = store.add(uncooked.clone());
-            int moved = uncooked.getAmount() - noRoomFor;
-            GiveBack.run(() -> slots.setSmelting(noRoomFor == 0 ? null : uncooked.asQuantity(noRoomFor)),
-                    () -> store.take(uncooked.getType(), moved));
+            GiveBack.run(() -> {
+                int noRoomFor = store.add(uncooked.clone());
+                slots.setSmelting(noRoomFor == 0 ? null : uncooked.asQuantity(noRoomFor));
+            }, store.snapshot());
         }
         return refuse(worker, Ending.NO_FUEL,
                 "they have no fuel left after " + smelted + " (they burn charcoal, saplings, leaf litter, planks and logs)");
