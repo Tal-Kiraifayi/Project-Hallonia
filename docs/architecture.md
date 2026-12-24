@@ -255,6 +255,11 @@ classDiagram
         +tick(K, Runnable) void
         +forget(K) void
     }
+    class TickParts {
+        +run(Runnable) void
+        +ask(Supplier, T) T
+        +finish() void
+    }
     class CompanionSession {
         +joined(UUID, Owner) void
         +left(UUID) void
@@ -278,6 +283,7 @@ classDiagram
     DemoMode ..> PlayerOwner
     CompanionSession ..> JoinRule
     CompanionSession *-- TickGuard
+    DemoCompanion ..> TickParts
     DemoCompanion ..|> SessionMember
     CompanionRoster ..> DemoCompanion
     DemoCompanion --> Owner
@@ -1493,7 +1499,7 @@ sequenceDiagram
     GC->>Player: sendMessage "Ranger will gather 8 logs"
     loop every server tick
         DM->>DC: tick() through TickGuard
-        DC->>DC: restOrFollow()
+        DC->>DC: each part through TickParts; restOrFollow()
         DC->>W: work()
         W->>CE: work(worker)
         CE->>GW: tick(worker)
@@ -1526,7 +1532,7 @@ Methods and lines, from the code:
 | Command is looked up | `CompanionCommand.runBehaviourCommand` calls `subcommand.run` | [CompanionCommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CompanionCommand.java) |
 | Errand is started | `GatherCommand.run` calls `companion.start(new GatherWood(count))` | [GatherCommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/GatherCommand.java) |
 | Errand is weighed and held | `DemoCompanion.start` calls `Workload.schedule`, which asks `Triage` and, for a free hand, calls `CurrentErrand.start` | [DemoCompanion](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/DemoCompanion.java), [Workload](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Workload.java), [CurrentErrand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CurrentErrand.java) |
-| Per tick | `DemoMode.tick` calls the core's `CompanionSession.tick`, which runs each companion's tick inside its `TickGuard` | [DemoMode](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/DemoMode.java) |
+| Per tick | `DemoMode.tick` calls the core's `CompanionSession.tick`, which runs each companion's tick inside its `TickGuard`; on Paper the companion's tick runs its parts through `TickParts`, so a part that throws does not stop the others and the first throw leaves at the end of the tick (#269, step 1; the mod does not yet) | [DemoMode](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/DemoMode.java) |
 | Per tick | `SpikePlugin.startDemo` schedules `demo::tick` every tick | [SpikePlugin](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/SpikePlugin.java) |
 | Tree choice | `GatherWood.seek` calls `TreeChoice.refusal` before it walks to a tree | [TreeChoice](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/TreeChoice.java) |
 | Work step | `GatherWood.tick` switches on SEEK, APPROACH, WORK, COLLECT | [GatherWood](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/GatherWood.java) |
