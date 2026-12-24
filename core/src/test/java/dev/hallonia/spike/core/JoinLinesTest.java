@@ -31,6 +31,13 @@ class JoinLinesTest {
         assertEquals("Ranger has run into a problem and may not respond.", JoinLines.inTrouble("Ranger"));
     }
 
+    /** The line for a companion given a new body where it stands. */
+    @Test
+    void theResetLineReadsInFull() {
+        assertEquals("Ranger kept running into a problem and was reset on the spot. They still have everything they"
+                + " carry.", JoinLines.reset("Ranger"));
+    }
+
     /** The line for a join that threw. */
     @Test
     void theCouldNotJoinLineReadsInFull() {

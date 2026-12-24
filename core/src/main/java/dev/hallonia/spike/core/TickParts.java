@@ -12,6 +12,7 @@ import java.util.function.Supplier;
  */
 public final class TickParts {
     private RuntimeException first;
+    private boolean counted;
 
     /** Runs a part; what it throws is kept for {@link #finish}. */
     public void run(Runnable part) {
@@ -46,7 +47,39 @@ public final class TickParts {
         }
     }
 
+    /**
+     * As {@link #run}, for a part with a limit of its own (the errand, the meal): what it throws is kept for
+     * {@link #finish} but does not make {@link #countedPartThrew} true.
+     */
+    public void runUncounted(Runnable part) {
+        try {
+            part.run();
+        } catch (RuntimeException trouble) {
+            keep(trouble, false);
+        }
+    }
+
+    /** As {@link #ask}, for a part with a limit of its own: what it throws is kept but not counted. */
+    public <T> T askUncounted(Supplier<T> part, T ifItThrows) {
+        try {
+            return part.get();
+        } catch (RuntimeException trouble) {
+            keep(trouble, false);
+            return ifItThrows;
+        }
+    }
+
+    /** True if a part run with {@link #run} or {@link #ask} threw: one run uncounted does not make it true. */
+    public boolean countedPartThrew() {
+        return counted;
+    }
+
     private void keep(RuntimeException trouble) {
+        keep(trouble, true);
+    }
+
+    private void keep(RuntimeException trouble, boolean countsToo) {
+        counted |= countsToo;
         if (first == null) {
             first = trouble;
         } else if (trouble != first) {

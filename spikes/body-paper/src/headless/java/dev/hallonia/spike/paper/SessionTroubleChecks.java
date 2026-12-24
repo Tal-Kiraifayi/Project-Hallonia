@@ -60,6 +60,8 @@ final class SessionTroubleChecks {
         /** Every event line of the companion that starts so throws, so that a part of its tick fails on every tick. */
         String onEveryEventStarting;
         int thrown;
+        /** Every event line the companion said, in order, whether it threw or not. */
+        final List<String> seen = new ArrayList<>();
         /** How often the companion asked its owner anything: it grows only while the companion is ticked. */
         private int asked;
     }
@@ -124,6 +126,7 @@ final class SessionTroubleChecks {
                 }
             };
             return new DemoCompanion(arena.held, DemoMode.COMPANION_NAME, owner, event -> {
+                fault.seen.add(event);
                 if (event.equals(fault.onEvent)) {
                     fault.onEvent = null;
                     throw staged(fault);

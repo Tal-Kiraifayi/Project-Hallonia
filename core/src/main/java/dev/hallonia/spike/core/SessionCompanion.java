@@ -103,6 +103,10 @@ public final class SessionCompanion<B extends BodyLife & BodyState & BodyPose> i
         }
 
         @Override
+        public void remaking(B body) {
+        }
+
+        @Override
         public void leavingWithItsArea(Standing stood, B body) {
         }
 

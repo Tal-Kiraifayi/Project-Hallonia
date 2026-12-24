@@ -44,6 +44,14 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
          */
         void bodyMade(B body);
 
+        /**
+         * The body is being made again where it stands, before it is taken out: what it was doing stops, and what it
+         * holds goes back, as for a body going with its area. It is called because something is failing, so a part of
+         * the companion that throws here must not stop the new body from being made. The companion's health is kept
+         * by this class; the rest of the companion carries on.
+         */
+        void remaking(B body);
+
         /** The body is going with its area, before it is taken out: what it was doing stops, as at {@code stood}. */
         void leavingWithItsArea(Standing stood, B body);
 
@@ -218,6 +226,49 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
     }
 
     /**
+     * A new body where the body stands, facing as it faces, at the health it has, for a companion whose tick keeps
+     * failing ({@link BodyTrouble}). True if one was made. False, and nothing done, with no body, a body gone from the
+     * world (its own tick finds it gone, {@link #tick}), a dead body, or a return after death underway: a dead
+     * companion is never brought back by this, only by their return. The rest of the companion is told first
+     * ({@link BodyChanges#remaking}). Then the new body is made at that standing, not through {@link Arrival}, at the
+     * old one's health and never more than its own greatest, and only then is the old one taken out, all in one tick:
+     * whatever throws before that takes the new one out again and leaves the companion the body they had. So
+     * does a new body the world did not take (on Paper another plugin may refuse its spawn, which throws nothing): then
+     * the answer is false. It is no loss: {@link RemakeBackoff} is not touched, no time away is counted, and nothing
+     * is said to the owner here. What
+     * is on the body itself and is not its health, absorption, potion effects, fire and movement, is not kept: the next
+     * body starts without them, as a body that went with its chunk does.
+     */
+    public boolean remakeInPlace() {
+        if (body == null || !body.isInTheWorld() || body.isDead() || body.health() <= 0.0
+                || deathReturn.isUnderway()) {
+            return false;
+        }
+        B old = body;
+        Standing place = old.standing();
+        double health = old.health();
+        changes.remaking(old);
+        B next = maker.make(place);
+        try {
+            if (!next.isInTheWorld()) {
+                next.takeOutOfTheWorld();
+                return false;
+            }
+            next.setHealth(Math.min(health, next.greatestHealth()));
+            old.takeOutOfTheWorld();
+        } catch (RuntimeException notReplaced) {
+            TickParts undo = new TickParts();
+            undo.run(next::takeOutOfTheWorld);
+            undo.suppressInto(notReplaced);
+            throw notReplaced;
+        }
+        body = next;
+        changes.bodyMade(body);
+        say.accept("body spawned");
+        return true;
+    }
+
+    /**
      * On death it drops what it was doing, and forgets what waited: a dead body neither sleeps, eats nor works.
      * It comes back where {@code home} tries: the adapter's home try (the owner's respawn point or the world's spawn).
      * A death ends any run of suspect losses, with nothing said.
@@ -320,7 +371,8 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
     }
 
     /**
-     * The one way the companion gets a body: any body it had before is taken out of the world first, so it never has
+     * The way the companion gets a body, but for {@link #remakeInPlace}: any body it had before is taken out of the
+     * world first, so it never has
      * two (the return after death reaches this, while the companion still refers to its dead body).
      *
      * <p>Its health: a body that comes after one that went with its chunk starts at the health that body had on the

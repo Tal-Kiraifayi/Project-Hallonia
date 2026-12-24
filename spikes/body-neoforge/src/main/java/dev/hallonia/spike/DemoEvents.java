@@ -38,6 +38,9 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  *     other, with the exception's text and no stack trace; what the session does about it is the core's.
  * @platform.neoforge tick-parts: Not built: a throw ends that companion's tick there. The core's SessionCompanion has
  *     only a presence and a pose, so no errand, meal or fight is stopped by it.
+ * @platform.neoforge body-reset: Not built: the mod does not give a companion whose tick keeps throwing a new body. The
+ *     core's BodyPresence#remakeInPlace is there, and the session's companion tells nothing of it (an empty
+ *     BodyChanges#remaking), for nothing in the session counts a throw yet.
  * @platform.neoforge join-operator-rights: Not built: no operator right is given on a join, whoever the server listens
  *     to.
  * @platform.neoforge join-settings: Not built: no settings file is read; the kept-place minutes are the core's default,

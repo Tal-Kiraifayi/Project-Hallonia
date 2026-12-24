@@ -29,6 +29,15 @@ public final class JoinLines {
     }
 
     /**
+     * What an owner is told when their companion's tick has kept failing and it was given a new body where it stood:
+     * "Ranger kept running into a problem and was reset on the spot. They still have everything they carry." The
+     * wording is Proposed.
+     */
+    public static String reset(String name) {
+        return name + " kept running into a problem and was reset on the spot. They still have everything they carry.";
+    }
+
+    /**
      * What an owner whose join threw is told: "Ranger could not join you because of a problem on the server. Leave and
      * join again to try once more."
      */
