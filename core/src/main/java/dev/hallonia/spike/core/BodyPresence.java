@@ -44,6 +44,14 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
          */
         void bodyMade(B body);
 
+        /**
+         * The body is being made again where it stands, before it is taken out: what it was doing stops, and what it
+         * holds goes back, as for a body going with its area. It is called because something is failing, so a part of
+         * the companion that throws here must not stop the new body from being made. The companion's health is kept
+         * by this class; the rest of the companion carries on.
+         */
+        void remaking(B body);
+
         /** The body is going with its area, before it is taken out: what it was doing stops, as at {@code stood}. */
         void leavingWithItsArea(Standing stood, B body);
 
@@ -215,6 +223,32 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
             beforeTakingOut.accept(body);
             body.takeOutOfTheWorld();
         }
+    }
+
+    /**
+     * A new body where the body stands, facing as it faces, at the health it has, for a companion whose tick keeps
+     * failing ({@link BodyTrouble}). True if one was made. False, and nothing done, with no body, a body gone from the
+     * world (its own tick finds it gone, {@link #tick}), a dead body, or a return after death underway: a dead
+     * companion is never brought back by this, only by their return. The place and health are read first; the rest of
+     * the companion is told ({@link BodyChanges#remaking}), the health is kept as for a body gone with its chunk, and
+     * the body is made at that standing ({@link #makeBody}), not through {@link Arrival}: it is no loss, so the next
+     * body does not wait ({@link RemakeBackoff} is not touched), no time away is counted, and nothing is said to the
+     * owner here. If making the new body throws after the old one is out, the old one reads gone from the world and
+     * the next tick finds it so, and makes the next body at the same place with the health kept
+     * ({@link #lostWithItsChunk}). What is on the body itself and is not its health, absorption, potion effects, fire
+     * and movement, is not kept: the next body starts without them, as a body that went with its chunk does.
+     */
+    public boolean remakeInPlace() {
+        if (body == null || !body.isInTheWorld() || body.isDead() || body.health() <= 0.0
+                || deathReturn.isUnderway()) {
+            return false;
+        }
+        Standing place = body.standing();
+        double health = body.health();
+        changes.remaking(body);
+        keptHealth.keep(health);
+        makeBody(place);
+        return true;
     }
 
     /**

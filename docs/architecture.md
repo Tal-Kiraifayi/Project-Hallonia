@@ -137,6 +137,7 @@ classDiagram
         +remove(Consumer~B~) void
         +letGo(Supplier~Attempt~) void
         +spawnBody() boolean
+        +remakeInPlace() boolean
     }
     class RemakeBackoff {
         +suspectLoss() boolean
@@ -193,10 +194,11 @@ classDiagram
     class BodyChanges {
         <<interface>>
         +bodyMade(B) void
+        +remaking(B) void
         +leavingWithItsArea(Standing, B) void
         +lettingGo(B) void
     }
-    note for BodyChanges "BodyPresence.BodyChanges, nested in BodyPresence. DemoCompanion realises it through its private inner class BodyChangesHere, which makes the steering and the worker with each body"
+    note for BodyChanges "BodyPresence.BodyChanges, nested in BodyPresence. DemoCompanion realises it through its private inner class BodyChangesHere, which makes the steering and the worker with each body, and which, as a body is remade where it stands, ends its sleep and meal and pauses its errand, each on its own"
     note for CompanionVoice "who speaks, and how their owner is told: given to the refusals in CompanionOrders and to EscalationRoute in place of a name beside a way to tell"
     class Presence {
         <<enumeration>>
@@ -259,6 +261,9 @@ classDiagram
     class TickParts {
         +run(Runnable) void
         +ask(Supplier, T) T
+        +runUncounted(Runnable) void
+        +askUncounted(Supplier, T) T
+        +countedPartThrew() boolean
         +finish() void
         +suppressInto(RuntimeException) void
     }
@@ -271,6 +276,11 @@ classDiagram
         +mayTry() boolean
         +threw() Answer
         +eaten() void
+    }
+    class BodyTrouble {
+        +threw() Answer
+        +ranClean() void
+        +startOver() void
     }
     class CompanionSession {
         +joined(UUID, Owner) void
@@ -437,6 +447,8 @@ classDiagram
     CurrentErrand ..> Triage
     CurrentErrand *-- PartTrouble
     MealTrouble *-- PartTrouble
+    BodyTrouble *-- PartTrouble
+    DemoCompanion *-- BodyTrouble
     WaitingJob --> Errand
     WaitingJob ..> Owner
     TriageLines ..> Errand
@@ -1597,11 +1609,11 @@ Where the tags are on main (each cell is the number of lines in the file that ca
 | `CompanionPack`, `PlayerOwner`, `RecipeBook`, `RequestMenu`, `RequestScreens`, `Skins`, `SmeltErrand`, `Toolbelt` | 8, 3, 2, 2, 4, 1, 3, 5 | `respawn-point` (in `PlayerOwner`; NeoForge: Not built), `owner` and `skin` (NeoForge: built, in the mod's `PlayerOwner` and `Skins`), see the tags in each file |
 | `SpikePlugin`, `SpikeRun`, `StandInPlayer`, `ArrivalChecks`, `BodyMadeAsItsChunkBecomesFullCheck`, `PresenceSlowsRemakingCheck` (paper headless) | 1, 5, 2, 1, 1, 1 | `per-tick`, `headless-freeze`, `check-weather`, `name-cache`, `stand-in-player`, `chunk-unload-by-scene`, `chunk-full-by-scene` |
 | `DemoMode`, `Respawn` | 6, 2 | `session-trouble`, `join-operator-rights`, `join-settings`, `second-login-cause`, `session-events`, `running-server`, `death-return`, `home-world-loaded` (NeoForge: the session's join, leave, tick and stop built, the place kept on a leave among them, in the core's `CompanionSession` and `SessionCompanion`, driven by the mod's `DemoEvents` and `RunningServer`, the notes in `DemoEvents`; operator rights, the settings file and the return after a death Not built) |
-| `DemoEvents`, `RunningServer` (NeoForge) | 6, 1 | `session-trouble` (tested headless), `join-operator-rights`, `join-settings`, `second-login-cause` (Read, not tested headless), `death-return` (Not built), `session-events`, `running-server` (built, not tested headless) |
+| `DemoEvents`, `RunningServer` (NeoForge) | 7, 1 | `body-reset` (Not built), `session-trouble` (tested headless), `join-operator-rights`, `join-settings`, `second-login-cause` (Read, not tested headless), `death-return` (Not built), `session-events`, `running-server` (built, not tested headless) |
 | `IronKit` (NeoForge) | 2 | `equipment` (the pair's NeoForge side, moved here from `CompanionPack`, whose Paper side stays), `starting-kit` (Paper: `CompanionPack`) |
 | `SessionChecks` (NeoForge) | 1 | `name-cache` (the pair's Paper side is in `SpikeRun`, paper headless): the stand-in player's two name files, put back by the checks run |
 | `SpikeMod`, `Checks` (NeoForge) | 14, 10 | `attack-attribute`, `per-tick`, and the `ai-loop-*`, `main-thread-*`, `companion-ask` and `home-world-loaded` notes, Not built |
 | `paper_world_to_vanilla.py` (the NeoForge spike's conversion tool, a Python script) | 2 | `world-data-layout` |
 
-Core has no `@platform` tag, because a note sits beside the platform's own code. Both platforms' play starts use the core's one session (`CompanionSession`, issue [#260](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/260)), so what a second join or a throw does has no note of its own; only how the trouble is logged differs (`session-trouble`). At 194f121 the script reported 62 topics and 123 notes, none one-sided. On main at bb5fa51 a count of the tagged lines gives 129 in the two spikes, six more, from `StandingPlace`, `PlayerFixtures` and `Tree`; the script was not re-run for this page, so its topic count at bb5fa51 is Not verified. At 1d2a770 the script reports 77 topics and 153 notes, none one-sided; the per-file counts in the table are the tagged lines in each file. The new topics are the way-finding's (`way-round`, `way-terrain`, `stuck-clock`, `stuck-world`, `in-the-air`, `keep-up-reach`, `put-body`) and where a body is put (`standing-near`, `standing-reach`, `world-spawn`, `respawn-point`, `unloaded-body`). Each has a NeoForge note that says Not built. With the collector reading Python files too, and the conversion tool named on its command line, the script reported 132 topics and 275 notes, none one-sided. With the plugin on the core's session, and the pair `second-join` withdrawn, as both platforms now do the same, it reports 131 topics and 273 notes, none one-sided. With the pairs `second-login-cause` and `tick-parts`, 133 topics and 277 notes, none one-sided. With the companion's starting kit (`starting-kit`, a new pair, and the `equipment` pair's NeoForge side moved to `IronKit`), 134 topics and 279 notes, none one-sided. With the pair `name-cache` (a stand-in player on the NeoForge server's list for one check; none on Paper), 135 topics and 281 notes, none one-sided.
+Core has no `@platform` tag, because a note sits beside the platform's own code. Both platforms' play starts use the core's one session (`CompanionSession`, issue [#260](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/260)), so what a second join or a throw does has no note of its own; only how the trouble is logged differs (`session-trouble`). At 194f121 the script reported 62 topics and 123 notes, none one-sided. On main at bb5fa51 a count of the tagged lines gives 129 in the two spikes, six more, from `StandingPlace`, `PlayerFixtures` and `Tree`; the script was not re-run for this page, so its topic count at bb5fa51 is Not verified. At 1d2a770 the script reports 77 topics and 153 notes, none one-sided; the per-file counts in the table are the tagged lines in each file. The new topics are the way-finding's (`way-round`, `way-terrain`, `stuck-clock`, `stuck-world`, `in-the-air`, `keep-up-reach`, `put-body`) and where a body is put (`standing-near`, `standing-reach`, `world-spawn`, `respawn-point`, `unloaded-body`). Each has a NeoForge note that says Not built. With the collector reading Python files too, and the conversion tool named on its command line, the script reported 132 topics and 275 notes, none one-sided. With the plugin on the core's session, and the pair `second-join` withdrawn, as both platforms now do the same, it reports 131 topics and 273 notes, none one-sided. With the pairs `second-login-cause` and `tick-parts`, 133 topics and 277 notes, none one-sided. With the companion's starting kit (`starting-kit`, a new pair, and the `equipment` pair's NeoForge side moved to `IronKit`), 134 topics and 279 notes, none one-sided. With the pair `name-cache` (a stand-in player on the NeoForge server's list for one check; none on Paper), 135 topics and 281 notes, none one-sided. With the pair `body-reset` (Paper: `DemoCompanion`; NeoForge: `DemoEvents`, Not built), 136 topics and 283 notes, none one-sided.
 

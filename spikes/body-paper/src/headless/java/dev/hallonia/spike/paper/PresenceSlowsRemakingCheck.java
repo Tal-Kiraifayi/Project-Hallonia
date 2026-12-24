@@ -333,6 +333,10 @@ final class PresenceSlowsRemakingCheck implements Check {
         }
 
         @Override
+        public void remaking(ReadAsGone body) {
+        }
+
+        @Override
         public void leavingWithItsArea(Standing stood, ReadAsGone body) {
         }
 

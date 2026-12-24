@@ -215,6 +215,10 @@ final class BodyMadeAsItsChunkBecomesFullCheck implements Check {
         }
 
         @Override
+        public void remaking(MannequinBody body) {
+        }
+
+        @Override
         public void leavingWithItsArea(Standing stood, MannequinBody body) {
         }
 

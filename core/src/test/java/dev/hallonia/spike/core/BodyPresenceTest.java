@@ -2,6 +2,7 @@ package dev.hallonia.spike.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -38,8 +39,13 @@ class BodyPresenceTest {
     private final FakeReturn deathReturn = new FakeReturn();
     /** While true each body is made reading gone with its chunk at once, as a platform that misreads it would. */
     private boolean madeGone;
+    /** While true the maker throws, before it makes anything. */
+    private boolean makerThrows;
 
     private final BodyMaker<FakeBody> maker = at -> {
+        if (makerThrows) {
+            throw new IllegalStateException("staged: no body can be made");
+        }
         FakeBody body = new FakeBody("body " + (made.size() + 1), at, done);
         made.add(body);
         Cell cell = at.at().cell();
@@ -54,6 +60,11 @@ class BodyPresenceTest {
         @Override
         public void bodyMade(FakeBody body) {
             done.add("told: " + body + " made");
+        }
+
+        @Override
+        public void remaking(FakeBody body) {
+            done.add("told: " + body + " remaking");
         }
 
         @Override
@@ -665,5 +676,155 @@ class BodyPresenceTest {
         }
         assertEquals(List.of(540), toldOn);
         assertEquals(List.of("Wren is too far away"), owner.told());
+    }
+
+    /** What a remake in place of body {@code n} does to a body at the first place, in order, at the health kept. */
+    private static List<String> remadeHere(int n, String health) {
+        return List.of("told: body " + n + " remaking", "body " + n + " taken out",
+                "body " + (n + 1) + " made at 0 1 2", "body " + (n + 1) + " health set to " + health,
+                "told: body " + (n + 1) + " made", "log: body spawned");
+    }
+
+    @Test
+    void remakeInPlaceMakesANewBodyWhereTheOldOneStoodFacingAsItDidAndTellsTheOldBodyFirst() {
+        BodyPresence<FakeBody> presence = arrived();
+        assertTrue(presence.remakeInPlace());
+        assertEquals(remadeHere(1, "20.0"), done, "told, old body out, new body made, health set, told, logged");
+        assertEquals(2, made.size());
+        assertEquals(Optional.of(made.get(1)), presence.body());
+        assertEquals(BESIDE_THE_OWNER, made.get(1).standing());
+        assertEquals(Presence.HERE, presence.presence());
+    }
+
+    @Test
+    void remakeInPlaceStandsWhereTheBodyStandsNowWithoutAskingTheGroundForAPlace() {
+        BodyPresence<FakeBody> presence = arrived();
+        made.getFirst().moveTo(FAR_OFF);
+        assertTrue(presence.remakeInPlace(), "there is no ground at that place in the fake ground");
+        assertEquals(FAR_OFF, made.get(1).standing());
+        assertEquals(Optional.of(FAR_OFF), presence.lastPlace());
+        assertEquals(List.of(), owner.told());
+    }
+
+    @Test
+    void remakeInPlaceKeepsTheHealthTheBodyHadWhenItWasRemade() {
+        BodyPresence<FakeBody> presence = arrived();
+        made.getFirst().hurtTo(7.5);
+        assertTrue(presence.remakeInPlace());
+        assertEquals(remadeHere(1, "7.5"), done);
+        assertEquals(7.5, made.get(1).health());
+    }
+
+    @Test
+    void remakeInPlaceNeverStartsAboveTheNewBodysMaximum() {
+        BodyPresence<FakeBody> presence = arrived();
+        made.getFirst().hurtTo(35.0);
+        assertTrue(presence.remakeInPlace());
+        assertEquals(FakeBody.GREATEST_HEALTH, made.get(1).health());
+    }
+
+    @Test
+    void theHealthKeptByARemakeIsUsedOnceAndThenForgotten() {
+        BodyPresence<FakeBody> presence = arrived();
+        made.getFirst().hurtTo(9.0);
+        assertTrue(presence.remakeInPlace());
+        made.get(1).goneWithItsChunk();
+        presence.tick();
+        assertEquals(9.0, made.get(2).health(), "the loss after it keeps the health that body had, which was 9");
+        made.get(2).hurtTo(15.0);
+        assertTrue(presence.remakeInPlace());
+        assertEquals(15.0, made.get(3).health(), "each remake keeps the health of its own body");
+    }
+
+    @Test
+    void remakeInPlaceWithNoBodyDoesNothing() {
+        BodyPresence<FakeBody> presence = presence();
+        assertFalse(presence.remakeInPlace());
+        assertEquals(List.of(), done);
+        assertEquals(Optional.empty(), presence.body());
+    }
+
+    @Test
+    void remakeInPlaceOfABodyGoneFromTheWorldDoesNothing() {
+        BodyPresence<FakeBody> presence = arrived();
+        made.getFirst().goneWithItsChunk();
+        assertFalse(presence.remakeInPlace());
+        assertEquals(List.of(), done, "it is the tick's to find it gone, not the remake's");
+        assertEquals(1, made.size());
+    }
+
+    @Test
+    void remakeInPlaceOfADeadBodyDoesNothingAndNeverBringsThemBack() {
+        BodyPresence<FakeBody> presence = arrived();
+        made.getFirst().killed();
+        assertFalse(presence.remakeInPlace());
+        assertEquals(List.of(), done);
+        assertEquals(1, made.size());
+        assertEquals(Presence.DEAD, presence.presence());
+        assertEquals(Optional.of(made.getFirst()), presence.body(), "the dead body is still the one they have");
+    }
+
+    @Test
+    void remakeInPlaceOfABodyAtNoHealthDoesNothing() {
+        BodyPresence<FakeBody> presence = arrived();
+        made.getFirst().hurtTo(0.0);
+        assertFalse(presence.remakeInPlace());
+        assertEquals(List.of(), done);
+    }
+
+    @Test
+    void remakeInPlaceWhileTheReturnIsUnderwayDoesNothing() {
+        BodyPresence<FakeBody> presence = arrived();
+        deathReturn.underway = true;
+        assertFalse(presence.remakeInPlace());
+        assertEquals(List.of(), done);
+        assertEquals(1, made.size());
+    }
+
+    @Test
+    void remakeInPlaceIsNotALossItLeavesTheTimeAwayAndTheOwnerAlone() {
+        BodyPresence<FakeBody> presence = arrived();
+        assertTrue(presence.remakeInPlace());
+        run(presence, 300);
+        assertEquals(List.of(), owner.told(), "it was never away, so it is never too far away");
+        assertEquals(Presence.HERE, presence.presence());
+        assertEquals(2, made.size());
+    }
+
+    @Test
+    void aRemakeThatThrowsAfterTheOldBodyIsOutIsRecoveredOnTheNextTickAsABodyGoneFromTheWorldWithItsHealth() {
+        BodyPresence<FakeBody> presence = arrived();
+        made.getFirst().hurtTo(12.0);
+        makerThrows = true;
+        assertThrows(IllegalStateException.class, presence::remakeInPlace);
+        assertEquals(List.of("told: body 1 remaking", "body 1 taken out"), done, "the old body is out");
+        assertEquals(1, made.size());
+        assertEquals(Presence.AWAY, presence.presence(), "it reads as gone from the world");
+        makerThrows = false;
+        done.clear();
+        assertTrue(presence.tick());
+        assertEquals(both(lossOf(1), List.of("body 2 made at 0 1 2", "body 2 health set to 12.0", "told: body 2 made",
+                "log: body spawned")), done);
+        assertEquals(Presence.HERE, presence.presence());
+        assertEquals(12.0, made.get(1).health(), "the health kept");
+    }
+
+    @Test
+    void aRemakeLeavesARunOfSuspectLossesAsItWas() {
+        BodyPresence<FakeBody> presence = arrived();
+        madeGone = true;
+        made.getFirst().goneWithItsChunk();
+        run(presence, 15);
+        madeGone = false;
+        run(presence, 1);
+        assertEquals(17, made.size(), "16 losses, each remade at once; body 17 stays");
+        assertTrue(presence.remakeInPlace());
+        assertEquals(18, made.size());
+        done.clear();
+        made.getLast().goneWithItsChunk();
+        assertEquals(both(lossOf(18), List.of(SLOWED)), run(presence, 1).getFirst(),
+                "the 17th loss of the run is slowed: the remake did not end the run");
+        assertEquals(18, made.size());
+        assertEquals(List.of(), run(presence, 19).stream().flatMap(List::stream).toList(), "it waits as before");
     }
 }

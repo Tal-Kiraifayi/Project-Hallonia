@@ -3,8 +3,10 @@ package dev.hallonia.spike.core;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -126,6 +128,85 @@ class TickPartsTest {
         assertThrows(StackOverflowError.class, () -> parts.ask(() -> {
             throw new StackOverflowError();
         }, 0));
+    }
+
+    @Test
+    void noPartThrewMeansNoCountedPartThrew() {
+        parts.run(() -> { });
+        parts.runUncounted(() -> { });
+        assertFalse(parts.countedPartThrew());
+    }
+
+    @Test
+    void aRunPartThatThrowsIsCounted() {
+        parts.run(() -> {
+            throw new IllegalStateException("broken");
+        });
+        assertTrue(parts.countedPartThrew());
+    }
+
+    @Test
+    void anAskingPartThatThrowsIsCounted() {
+        parts.ask(() -> {
+            throw new IllegalStateException("broken");
+        }, 0);
+        assertTrue(parts.countedPartThrew());
+    }
+
+    @Test
+    void anUncountedRunPartThatThrowsIsKeptForFinishButNotCounted() {
+        IllegalStateException broken = new IllegalStateException("broken");
+        List<String> ran = new ArrayList<>();
+        parts.runUncounted(() -> {
+            throw broken;
+        });
+        parts.run(() -> ran.add("next"));
+        assertFalse(parts.countedPartThrew());
+        assertEquals(List.of("next"), ran, "the next part still ran");
+        assertSame(broken, assertThrows(IllegalStateException.class, parts::finish));
+    }
+
+    @Test
+    void anUncountedAskingPartThatThrowsGivesItsFallbackIsKeptButNotCounted() {
+        IllegalStateException broken = new IllegalStateException("broken");
+        assertEquals("fallback", parts.askUncounted(() -> {
+            throw broken;
+        }, "fallback"));
+        assertFalse(parts.countedPartThrew());
+        assertSame(broken, assertThrows(IllegalStateException.class, parts::finish));
+    }
+
+    @Test
+    void anUncountedAskingPartThatDoesNotThrowGivesItsOwnAnswer() {
+        assertEquals("own", parts.askUncounted(() -> "own", "fallback"));
+        assertFalse(parts.countedPartThrew());
+    }
+
+    @Test
+    void aCountedThrowAfterAnUncountedOneIsStillCounted() {
+        IllegalStateException first = new IllegalStateException("uncounted");
+        IllegalStateException second = new IllegalStateException("counted");
+        parts.runUncounted(() -> {
+            throw first;
+        });
+        parts.run(() -> {
+            throw second;
+        });
+        assertTrue(parts.countedPartThrew());
+        IllegalStateException finished = assertThrows(IllegalStateException.class, parts::finish);
+        assertSame(first, finished);
+        assertArrayEquals(new Throwable[] {second}, finished.getSuppressed());
+    }
+
+    @Test
+    void anUncountedThrowAfterACountedOneDoesNotUncountIt() {
+        parts.run(() -> {
+            throw new IllegalStateException("counted");
+        });
+        parts.runUncounted(() -> {
+            throw new IllegalStateException("uncounted");
+        });
+        assertTrue(parts.countedPartThrew());
     }
 
     @Test

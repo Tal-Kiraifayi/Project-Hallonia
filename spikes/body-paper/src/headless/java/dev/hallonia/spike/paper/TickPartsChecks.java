@@ -1,7 +1,9 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.loop.EventDetail;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.entity.Mannequin;
@@ -20,7 +22,8 @@ final class TickPartsChecks {
 
     static List<Check> all() {
         return List.of(new ErrandThatThrows(), new EarlyPartThatThrows(),
-                new ErrandThatKeepsThrowing());
+                new ErrandThatKeepsThrowing(), new PartThatKeepsThrowingGetsANewBody(),
+                new PartThatThrowsAfterItsNewBody());
     }
 
     /** An errand that is never finished: it counts how often it was asked to work, and throws each time if told to. */
@@ -273,6 +276,194 @@ final class TickPartsChecks {
                     + "its tick threw"), "the log " + logged);
             return finish("the errand worked " + errand.tried + " times in " + VERDICT_AT + " ticks of " + thrown
                     + " throws; the owner heard \"" + player.heard().getLast() + "\" once; logged " + logged);
+        }
+    }
+
+    /** The pack's contents counted by what they are, for comparing before and after. */
+    private static Map<Material, Integer> packCounts(DemoCompanion companion) {
+        Map<Material, Integer> counts = new EnumMap<>(Material.class);
+        for (ItemStack stack : companion.pack().getInventory().getContents()) {
+            if (stack != null) {
+                counts.merge(stack.getType(), stack.getAmount(), Integer::sum);
+            }
+        }
+        return counts;
+    }
+
+    /**
+     * What both checks of a new body share: a hurt companion with a known food level and a known item in the pack, no
+     * food to eat, and a part of its tick that throws on each tick it stays hurt. Noting the damage taken is that
+     * part: it logs what it noticed before it keeps what it read, so while the health is below that it throws on each
+     * tick.
+     */
+    private abstract static class NewBodyCheck extends SessionTroubleChecks.Trouble {
+        static final double HURT_HEALTH = 10.0;
+        static final int FOOD_LEVEL = 17;
+        static final int COBBLESTONE = 7;
+        static final String RESET_LINE = "Ranger kept running into a problem and was reset on the spot. They still"
+                + " have everything they carry.";
+        StandInPlayer player;
+        DemoCompanion companion;
+        Mannequin body;
+        int idBefore;
+        Map<Material, Integer> packBefore;
+        int heardBefore;
+
+        long resetLinesHeard() {
+            return player.heard().subList(heardBefore, player.heard().size()).stream().filter(RESET_LINE::equals)
+                    .count();
+        }
+
+        @Override
+        void begin() {
+            player = playerAt(4.0);
+            companion = join(player);
+            body = companion.body();
+            idBefore = body.getEntityId();
+            // No food to eat: a hurt companion with bread would eat, and its pack would change.
+            companion.pack().getInventory().remove(Material.BREAD);
+            companion.pack().getInventory().addItem(new ItemStack(Material.COBBLESTONE, COBBLESTONE));
+            companion.hunger().set(FOOD_LEVEL, 0.0F);
+            packBefore = packCounts(companion);
+            expect(packBefore.get(Material.COBBLESTONE) == COBBLESTONE && !packBefore.containsKey(Material.BREAD),
+                    "the pack is not as staged: " + packBefore);
+            heardBefore = player.heard().size();
+            // Health below what it last read throws at the line "took ..." each tick.
+            faultOf(player.id()).onEveryEventStarting = "took ";
+            body.setHealth(HURT_HEALTH);
+        }
+
+        /** The new body is another entity, where the old one stood, with the health, pack and food it had. */
+        void expectTheSameCompanionInANewBody(Location oldAt) {
+            Mannequin now = companion.body();
+            expect(now != null && now != body && now.getEntityId() != idBefore, "the body is not a new one");
+            if (now == null) {
+                return;
+            }
+            Location at = now.getLocation();
+            expect(at.getWorld() == oldAt.getWorld() && Math.abs(at.getX() - oldAt.getX()) < 1e-6
+                    && Math.abs(at.getY() - oldAt.getY()) < 1e-6 && Math.abs(at.getZ() - oldAt.getZ()) < 1e-6
+                    && Math.abs(at.getYaw() - oldAt.getYaw()) < 0.01
+                    && Math.abs(at.getPitch() - oldAt.getPitch()) < 0.01,
+                    "the new body stands at " + at + ", the old one stood at " + oldAt);
+            expect(Math.abs(now.getHealth() - HURT_HEALTH) < 1e-6, "the new body has " + now.getHealth() + " health");
+            expect(packCounts(companion).equals(packBefore), "the pack is " + packCounts(companion));
+            expect(companion.hunger().foodLevel() == FOOD_LEVEL, "the food level is " + companion.hunger().foodLevel());
+            expect(!body.isValid() && now.isValid(), "the old body is valid or the new one is not");
+            expect(bodiesInTheArena() == 1, bodiesInTheArena() + " bodies in the arena");
+            expect(demo.of(player.id()) == companion, "the companion is not the one from before");
+        }
+    }
+
+    private static final class PartThatKeepsThrowingGetsANewBody extends NewBodyCheck {
+        private boolean at99Seen;
+
+        @Override
+        public String id() {
+            return "demo_tick_part_that_keeps_throwing_gets_a_new_body";
+        }
+
+        @Override
+        public String claim() {
+            return "A hurt companion whose noting of damage taken throws on every tick is not given a new body at the"
+                    + " 99th throw, and at the 100th is: another entity, at the same place and facing, with the same"
+                    + " health, pack and food level, and exactly one body of that companion in the world; its owner"
+                    + " hears \"" + RESET_LINE + "\" once, the companion is the one from before, and the log says"
+                    + " it was given a new body";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 200;
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            noThrow("tick " + tick, demo::tick);
+            int thrown = faultOf(player.id()).thrown;
+            if (thrown < 99) {
+                return null;
+            }
+            if (thrown == 99) {
+                at99Seen = true;
+                expect(companion.body() == body && body.isValid(), "a new body before the 100th throw");
+                expect(resetLinesHeard() == 0, "the owner was told before the 100th throw");
+                return null;
+            }
+            expect(at99Seen && thrown == 100, "the 100th throw came as throw " + thrown);
+            expectTheSameCompanionInANewBody(body.getLocation());
+            expect(resetLinesHeard() == 1, "the player heard " + player.heard());
+            expect(faultOf(player.id()).seen.stream().filter(DemoCompanion.RESET_LINE::equals).count() == 1,
+                    "the companion's lines were " + faultOf(player.id()).seen);
+            return finish("the 99th throw left the body " + idBefore + " in place; the 100th gave body "
+                    + companion.body().getEntityId() + " at " + companion.body().getLocation() + ", health "
+                    + companion.body().getHealth() + ", food " + companion.hunger().foodLevel() + ", pack "
+                    + packCounts(companion) + "; the owner heard \"" + RESET_LINE + "\" once");
+        }
+    }
+
+    private static final class PartThatThrowsAfterItsNewBody extends NewBodyCheck {
+        private static final int TICKS = 350;
+        private static final String STILL = DemoCompanion.STILL_THROWING_LINE;
+        private StagedErrand errand;
+        private Mannequin first;
+        private boolean hurtAgain;
+
+        @Override
+        public String id() {
+            return "demo_tick_part_that_throws_after_its_new_body_is_not_reset_again";
+        }
+
+        @Override
+        public String claim() {
+            return "A companion whose noting of damage taken never stops throwing, over 350 ticks, is given a new body"
+                    + " once, at the 100th throw; its owner hears the reset line once, the log says once that its tick"
+                    + " still throws with the new body, no third body is made, the errand it holds is still worked on"
+                    + " nearly every tick, and it is the same companion";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 500;
+        }
+
+        @Override
+        void begin() {
+            super.begin();
+            errand = new StagedErrand(null);
+            expect(companion.start(errand), "the errand was not taken on");
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            Mannequin now = companion.body();
+            if (first == null && now != body) {
+                first = now;
+            }
+            if (first != null && !hurtAgain && now == first) {
+                // The new body starts at the health kept and is watched at it; hurt again, it throws on each tick too.
+                first.setHealth(HURT_HEALTH / 2);
+                hurtAgain = true;
+            }
+            noThrow("tick " + tick, demo::tick);
+            if (faultOf(player.id()).thrown < TICKS) {
+                return null;
+            }
+            List<String> seen = faultOf(player.id()).seen;
+            expect(companion.body() == first && first != null && first.isValid(),
+                    "the body now is not the one made at the first reset");
+            expect(resetLinesHeard() == 1, "the player heard " + player.heard());
+            expect(seen.stream().filter(DemoCompanion.RESET_LINE::equals).count() == 1,
+                    "it said it was given a new body " + seen.stream().filter(DemoCompanion.RESET_LINE::equals).count()
+                            + " times");
+            expect(seen.stream().filter(STILL::equals).count() == 1, "it said it still throws "
+                    + seen.stream().filter(STILL::equals).count() + " times");
+            expect(companion.workload().inHand().orElse(null) == errand, "the errand is not in hand");
+            expect(errand.tried >= TICKS - 10, "the errand was worked only " + errand.tried + " times");
+            expect(bodiesInTheArena() == 1, bodiesInTheArena() + " bodies in the arena");
+            expect(demo.of(player.id()) == companion, "the companion is not the one from before");
+            return finish("350 throws: one reset and one owner's line, one line that it still throws, the errand"
+                    + " worked " + errand.tried + " times, " + bodiesInTheArena() + " body in the arena");
         }
     }
 }
