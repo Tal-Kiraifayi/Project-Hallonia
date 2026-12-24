@@ -61,7 +61,7 @@ final class PluginRuleChecks {
             pack.giveRations();
             pack.dress(body);
             hunger.set(FOOD_AT_START, 0.0F);
-            meal = new Meal(pack, hunger, said::add);
+            meal = new Meal(pack, hunger, said::add, "Ranger", said::add);
             body.setHealth(HEALTH_AT_START);
         }
 
