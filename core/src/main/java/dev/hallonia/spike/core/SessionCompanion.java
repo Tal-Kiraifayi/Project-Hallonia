@@ -19,7 +19,7 @@ public final class SessionCompanion<B extends BodyLife & BodyState & BodyPose> i
 
     private SessionCompanion(String name, Owner owner, Ground ground, BodyMaker<B> maker, Consumer<B> onBodyMade,
             Consumer<String> say) {
-        this.presence = new BodyPresence<>(name, owner, ground, maker, say, new NoBodyChanges<>(onBodyMade),
+        this.presence = new BodyPresence<>(name, owner, ground, maker, say, new PlatformBodyChanges<>(onBodyMade),
                 made -> new NoDeathReturn());
         this.posture = new Posture(owner, () -> false, say);
     }
@@ -90,10 +90,10 @@ public final class SessionCompanion<B extends BodyLife & BodyState & BodyPose> i
      * What the platform does with each new body, and nothing more of the companion changes with its body yet: it has no
      * pack, steering or fight in the session. A throw from the platform's part is not caught here.
      */
-    private static final class NoBodyChanges<B> implements BodyPresence.BodyChanges<B> {
+    private static final class PlatformBodyChanges<B> implements BodyPresence.BodyChanges<B> {
         private final Consumer<B> onBodyMade;
 
-        NoBodyChanges(Consumer<B> onBodyMade) {
+        PlatformBodyChanges(Consumer<B> onBodyMade) {
             this.onBodyMade = onBodyMade;
         }
 
