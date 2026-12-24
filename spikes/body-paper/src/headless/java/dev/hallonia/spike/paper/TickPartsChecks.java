@@ -145,9 +145,9 @@ final class TickPartsChecks {
 
         @Override
         public String claim() {
-            return "A companion whose noting of damage taken throws on every tick, which comes before its hunger and its"
-                    + " errand in the tick, still works its errand in each tick; its owner is told the warning line"
-                    + " once, word for word, and it is logged once";
+            return "A companion whose noting of damage taken throws on every tick, which comes before its hunger and"
+                    + " its errand in the tick, still works its errand in each tick; its owner is told the warning"
+                    + " line once, word for word, and it is logged once";
         }
 
         @Override
