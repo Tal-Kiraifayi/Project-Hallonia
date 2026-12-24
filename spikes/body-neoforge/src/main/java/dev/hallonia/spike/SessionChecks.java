@@ -2,6 +2,7 @@ package dev.hallonia.spike;
 
 import static dev.hallonia.spike.CheckAnswers.fmt;
 
+import com.mojang.authlib.GameProfile;
 import dev.hallonia.spike.core.BodyLife;
 import dev.hallonia.spike.core.BodyPose;
 import dev.hallonia.spike.core.BodyState;
@@ -15,16 +16,24 @@ import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.SessionCompanion;
 import dev.hallonia.spike.core.Standing;
 import dev.hallonia.spike.core.Terrain;
+import io.netty.channel.embedded.EmbeddedChannel;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.Connection;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.TicketType;
+import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.server.players.PlayerList;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -57,7 +66,8 @@ final class SessionChecks {
     static List<Check> all(HeldBodies held) {
         return List.of(new FirstJoin(held), new SearchLoadsNoChunk(held), new NoGround(held), new HurtBodyRejoin(held),
                 new Leave(held), new Sneaks(held), new SecondJoin(held), new ThrowingOnJoin(held),
-                new ThrowingOnTick(held), new TroubleTakingOut(held), new Stopping(held), new IronKitCheck(held));
+                new ThrowingOnTick(held), new TroubleTakingOut(held), new Stopping(held),
+                new CompanionIdIsNotAPlayers(held), new IronKitCheck(held));
     }
 
     private static long count(List<String> lines, String start) {
@@ -1102,6 +1112,148 @@ final class SessionChecks {
         @Override
         public void setPose(Pose pose) {
             body.setPose(pose);
+        }
+    }
+
+    /**
+     * A player named as the companion is on the server's list: the companion and that player have different ids, and
+     * the player keeps their own. All of it happens within one call of this check, so that no other check ever sees a
+     * player online: nothing on the list; the player put on; their id read; the session makes the companion Ranger for
+     * the check's own owner; read; the body taken out through the session's leave; read again; the player taken off in
+     * a {@code finally}. Judged: the list's size before and after, 0; the body's id is not the player's; the player's
+     * id is the written one before the body, with it and after it is taken out, the list finding that same player by
+     * their id and by the name Ranger each time; the body's id is held while the body is in the world. The body's name
+     * plate with the player on is written as read, not judged. Cannot stage: a player is already online, or no body is
+     * made.
+     *
+     * <p>The player is a stand-in with no client, allowed for this one check only. It is made here, privately
+     * ({@link NoClientPlayer}), as the game's own {@code GameTestHelper#makeMockServerPlayerInLevel} makes one, and
+     * nothing else may use it. It stands at 0, 0, 0 of the overworld in creative mode, 100 blocks under the first
+     * arena's floor, and is on the list only within this call. Nothing else reacts to it: the mod's login and logout
+     * handlers are not registered in a checks run; no mob ticks while it is on, as this check and the session's tick
+     * both come after the levels' ticks; and of the running checks' {@code entityJoined}, which is handed the player as
+     * an entity that joined, only the hunt checks read an entity, and act on a projectile alone.
+     *
+     * @platform.neoforge name-cache: The game's login path (PlayerList#placeNewPlayer) writes usercache.json, and
+     *     NeoForge's own login handler writes usernamecache.json, for the stand-in player. The checks run puts both
+     *     files in the run folder back as they were (the build script's keepNameFiles and restoreNameFiles). Read
+     *     (26.3 source and NeoForge's), not run.
+     */
+    static final class CompanionIdIsNotAPlayers extends SessionCheck {
+        /**
+         * The stand-in player's id, written here: the one the game gives a player named Ranger on a server that checks
+         * no accounts (the version 3 id of "OfflinePlayer:Ranger"), so an id made from the companion's name fails.
+         */
+        private static final UUID PLAYER_ID = UUID.fromString("9d925811-1c3a-348c-9939-c8e0b6f48244");
+
+        CompanionIdIsNotAPlayers(HeldBodies held) {
+            super(held);
+        }
+
+        @Override
+        public String id() {
+            return "session_companions_id_is_not_a_players";
+        }
+
+        @Override
+        public String claim() {
+            return "With a player named as the companion on the server, the companion and that player have different"
+                    + " ids, and the player keeps their own.";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 5;
+        }
+
+        @Override
+        Outcome step(Arena arena, int tick) {
+            ServerLevel level = arena.level;
+            PlayerList list = level.getServer().getPlayerList();
+            answers.record(fmt("players on the list before: %d (0)", list.getPlayerCount()),
+                    list.getPlayerCount() == 0);
+            if (list.getPlayerCount() != 0) {
+                answers.cannotStage("a player is already online");
+                return finish(level);
+            }
+            NoClientPlayer player = new NoClientPlayer(level);
+            try {
+                putOn(list, player);
+                judgeWithPlayerOn(arena, list, player);
+            } finally {
+                player.takeOff(list);
+            }
+            answers.record(fmt("players on the list after: %d (0)", list.getPlayerCount()),
+                    list.getPlayerCount() == 0);
+            return finish(level);
+        }
+
+        /** On the list through a connection that goes nowhere, as the game's own mock player is. */
+        private static void putOn(PlayerList list, NoClientPlayer player) {
+            Connection connection = new Connection(PacketFlow.SERVERBOUND);
+            new EmbeddedChannel(connection);
+            list.placeNewPlayer(connection, player, player.cookie);
+        }
+
+        private void judgeWithPlayerOn(Arena arena, PlayerList list, NoClientPlayer player) {
+            judgePlayer("before the body", list, player);
+            CompanionSession<Owner, SessionCompanion<MannequinBody>> session = session(arena.level.getServer());
+            UUID owner = idOf("owner of the companion beside a player");
+            session.joined(owner, ownerAt(arena, 0, 0));
+            MannequinBody body = bodyOf(session, owner).orElse(null);
+            if (body == null || !body.isInTheWorld()) {
+                answers.cannotStage("the join made no body in the world");
+                return;
+            }
+            UUID bodyId = body.mannequin().getUUID();
+            answers.record(fmt("the body's id %s, the player's %s: different (yes)", bodyId, player.getUUID()),
+                    !bodyId.equals(player.getUUID()));
+            answers.record(fmt("the body's id held while it is in the world: %s (yes)", yesNo(isHeld(body))),
+                    isHeld(body));
+            judgePlayer("with the body", list, player);
+            Component plate = body.mannequin().getCustomName();
+            answers.note(fmt("the body's name plate with the player on: \"%s\"", plate == null ? "none"
+                    : plate.getString()));
+            session.left(owner);
+            judgePlayer("after the body is taken out", list, player);
+        }
+
+        /** The player's id is the written one, and the list finds that same player by it and by the name Ranger. */
+        private void judgePlayer(String when, PlayerList list, NoClientPlayer player) {
+            boolean written = player.getUUID().equals(PLAYER_ID);
+            boolean byId = list.getPlayer(PLAYER_ID) == player;
+            boolean byName = list.getPlayer(NAME) == player;
+            answers.record(fmt("the player %s: id %s (%s), found by it %s (yes), found by the name %s %s (yes)", when,
+                    player.getUUID(), PLAYER_ID, yesNo(byId), NAME, yesNo(byName)), written && byId && byName);
+        }
+
+        /**
+         * A player with no client: a real server player on a connection that goes nowhere, named as the companion.
+         * Only this check makes one.
+         */
+        private static final class NoClientPlayer extends ServerPlayer {
+            private final CommonListenerCookie cookie;
+
+            NoClientPlayer(ServerLevel level) {
+                this(level, CommonListenerCookie.createInitial(new GameProfile(PLAYER_ID, NAME), false));
+            }
+
+            private NoClientPlayer(ServerLevel level, CommonListenerCookie cookie) {
+                super(level.getServer(), level, cookie.gameProfile(), cookie.clientInformation());
+                this.cookie = cookie;
+            }
+
+            @Override
+            public GameType gameMode() {
+                return GameType.CREATIVE;
+            }
+
+            /** Off the list and out of the level, if the player got on. */
+            void takeOff(PlayerList list) {
+                if (list.getPlayers().contains(this)) {
+                    list.remove(this);
+                }
+            }
         }
     }
 
