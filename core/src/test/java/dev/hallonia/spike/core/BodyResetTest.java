@@ -199,7 +199,7 @@ class BodyResetTest {
         cleanTimes(5 * CLEAN);
         assertEquals(1, made.size(), "bodies made");
         assertEquals(List.of(), owner.told(), "the owner told");
-        assertEquals(0, logged(RESET), "the reset line logged");
+        assertEquals(0, logged(RESET) + logged(NOT_RESET) + logged(STILL), "any line about a new body");
     }
 
     @Test
@@ -210,6 +210,7 @@ class BodyResetTest {
         throwTimes(5 * TRIES);
         assertEquals(1, made.size(), "bodies made");
         assertEquals(List.of(), owner.told(), "the owner told");
+        assertEquals(0, logged(RESET) + logged(NOT_RESET) + logged(STILL), "any line about a new body");
     }
 
     @Test
@@ -223,9 +224,14 @@ class BodyResetTest {
     @Test
     void aTickThatEndsWithNoBodyDoesNotUseUpTheOneNewBodyOfATrouble() {
         FakeBody first = arrived();
-        first.killed();
+        first.goneWithItsChunk();
         throwTimes(TRIES);
-        assertEquals(0, logged(RESET) + logged(NOT_RESET) + logged(STILL), "any line about a new body");
+        assertEquals(0, logged(RESET) + logged(NOT_RESET) + logged(STILL), "any line while the body was gone");
+        FakeBody next = arrived();
+        throwTimes(TRIES);
+        assertNotSame(next, presence.body().orElseThrow(), "the body after 100 throws with a body in the world");
+        assertEquals(1, logged(RESET), "the reset line logged");
+        assertEquals(1, told(), "the owner told");
     }
 
     @Test

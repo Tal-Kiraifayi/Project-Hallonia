@@ -277,6 +277,10 @@ classDiagram
         +threw() Answer
         +eaten() void
     }
+    class BodyReset {
+        +count(boolean) void
+        +startOver() void
+    }
     class BodyTrouble {
         +threw() Answer
         +ranClean() void
@@ -448,7 +452,9 @@ classDiagram
     CurrentErrand *-- PartTrouble
     MealTrouble *-- PartTrouble
     BodyTrouble *-- PartTrouble
-    DemoCompanion *-- BodyTrouble
+    DemoCompanion *-- BodyReset
+    BodyReset *-- BodyTrouble
+    BodyReset --> BodyPresence
     WaitingJob --> Errand
     WaitingJob ..> Owner
     TriageLines ..> Errand
