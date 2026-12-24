@@ -203,12 +203,13 @@ final class SmeltErrand implements Errand {
         if (Items.isNothing(done) || !Items.id(done.getType()).equals(wanted)) {
             return true;
         }
+        int made = done.getAmount();
         int[] noRoomFor = new int[1];
         GiveBack.run(() -> {
             noRoomFor[0] = store.add(done.clone());
             slots.setResult(noRoomFor[0] == 0 ? null : done.asQuantity(noRoomFor[0]));
         }, store.snapshot());
-        smelted += done.getAmount() - noRoomFor[0];
+        smelted += made - noRoomFor[0];
         worker.body().swingMainHand();
         return noRoomFor[0] == 0;
     }
