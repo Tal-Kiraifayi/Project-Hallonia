@@ -407,10 +407,11 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      * The end of a tick, counted: clean, or one that threw. The tick that reaches the limit for the first time in a
      * trouble gives the companion a new body where it stands, logs it and tells their owner once; if that could not be
      * done, or threw, the owner is not told and the log says so. The next time it is reached the log says the tick
-     * still throws, and nothing else is done. A tick that ends with a dead body, or none, is not counted.
+     * still throws, and nothing else is done. A tick that ends with no body, a dead one or one gone from the world is
+     * not counted, so the one new body of a trouble is not used up on a tick that can't be given one.
      */
     private void countTheTick(boolean threw) {
-        if (presence.body().map(MannequinBody::isDead).orElse(true)) {
+        if (presence.body().filter(body -> body.isInTheWorld() && !body.isDead()).isEmpty()) {
             return;
         }
         if (!threw) {
@@ -557,9 +558,9 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     /** What a body's coming and going means for the rest of this companion, as their body's owner asks. */
     private final class BodyChangesHere implements BodyPresence.BodyChanges<MannequinBody> {
         /**
-         * A new steering, and the worker the errands use, made with this body and its steering; what the last body moved
-         * is forgotten, the last opponent is forgotten, and the new body's health is watched; then it is dressed from
-         * the pack.
+         * A new steering, and the worker the errands use, made with this body and its steering; what the last body
+         * moved is forgotten, the last opponent is forgotten, and the new body's health is watched; then it is dressed
+         * from the pack.
          */
         @Override
         public void bodyMade(MannequinBody made) {
@@ -584,7 +585,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             try {
                 parts.finish();
             } catch (RuntimeException wouldNotStop) {
-                new TickParts().run(() -> say("something it was doing would not stop for its new body: " + wouldNotStop));
+                new TickParts().run(() -> say("for its new body, something would not stop: " + wouldNotStop));
             }
         }
 

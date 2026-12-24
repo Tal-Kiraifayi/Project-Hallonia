@@ -41,6 +41,8 @@ class BodyPresenceTest {
     private boolean madeGone;
     /** While true the maker throws, before it makes anything. */
     private boolean makerThrows;
+    /** While true the companion throws when it is told of a new body, which is in the world by then. */
+    private boolean tellingThrows;
 
     private final BodyMaker<FakeBody> maker = at -> {
         if (makerThrows) {
@@ -59,6 +61,9 @@ class BodyPresenceTest {
     private final BodyPresence.BodyChanges<FakeBody> changes = new BodyPresence.BodyChanges<>() {
         @Override
         public void bodyMade(FakeBody body) {
+            if (tellingThrows) {
+                throw new IllegalStateException("staged: the new body can not be taken on");
+            }
             done.add("told: " + body + " made");
         }
 
@@ -792,21 +797,38 @@ class BodyPresenceTest {
     }
 
     @Test
-    void aRemakeThatThrowsAfterTheOldBodyIsOutIsRecoveredOnTheNextTickAsABodyGoneFromTheWorldWithItsHealth() {
+    void aRemakeWhoseMakerThrowsIsMadeUpForOnTheNextTickAtTheSamePlaceWithTheHealthAndIsNoLoss() {
         BodyPresence<FakeBody> presence = arrived();
         made.getFirst().hurtTo(12.0);
         makerThrows = true;
         assertThrows(IllegalStateException.class, presence::remakeInPlace);
         assertEquals(List.of("told: body 1 remaking", "body 1 taken out"), done, "the old body is out");
         assertEquals(1, made.size());
-        assertEquals(Presence.AWAY, presence.presence(), "it reads as gone from the world");
+        assertEquals(Presence.AWAY, presence.presence(), "it has no body and waits for one");
         makerThrows = false;
         done.clear();
         assertTrue(presence.tick());
-        assertEquals(both(lossOf(1), List.of("body 2 made at 0 1 2", "body 2 health set to 12.0", "told: body 2 made",
-                "log: body spawned")), done);
+        assertEquals(List.of("body 2 made at 0 1 2", "body 2 health set to 12.0", "told: body 2 made",
+                "log: body spawned"), done, "no line or call of a loss");
         assertEquals(Presence.HERE, presence.presence());
         assertEquals(12.0, made.get(1).health(), "the health kept");
+        assertEquals(List.of(), owner.told());
+    }
+
+    @Test
+    void aRemakeThatThrowsWithTheNewBodyInTheWorldTakesItOutAndIsMadeUpForOnTheNextTick() {
+        BodyPresence<FakeBody> presence = arrived();
+        made.getFirst().hurtTo(12.0);
+        tellingThrows = true;
+        assertThrows(IllegalStateException.class, presence::remakeInPlace);
+        assertEquals(List.of("told: body 1 remaking", "body 1 taken out", "body 2 made at 0 1 2",
+                "body 2 health set to 12.0", "body 2 taken out"), done, "never two bodies, and none half made");
+        tellingThrows = false;
+        done.clear();
+        assertTrue(presence.tick());
+        assertEquals(List.of("body 3 made at 0 1 2", "body 3 health set to 12.0", "told: body 3 made",
+                "log: body spawned"), done);
+        assertEquals(12.0, made.get(2).health(), "the health kept");
     }
 
     @Test

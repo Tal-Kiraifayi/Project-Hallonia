@@ -233,9 +233,8 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
      * the companion is told ({@link BodyChanges#remaking}), the health is kept as for a body gone with its chunk, and
      * the body is made at that standing ({@link #makeBody}), not through {@link Arrival}: it is no loss, so the next
      * body does not wait ({@link RemakeBackoff} is not touched), no time away is counted, and nothing is said to the
-     * owner here. If making the new body throws after the old one is out, the old one reads gone from the world and
-     * the next tick finds it so, and makes the next body at the same place with the health kept
-     * ({@link #lostWithItsChunk}). What is on the body itself and is not its health, absorption, potion effects, fire
+     * owner here. If anything throws once the old body is out, a new one already in the world is taken out too, and the
+     * next tick makes one where the old one stood, with the health kept: that is no loss either. What is on the body itself and is not its health, absorption, potion effects, fire
      * and movement, is not kept: the next body starts without them, as a body that went with its chunk does.
      */
     public boolean remakeInPlace() {
@@ -246,9 +245,33 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
         Standing place = body.standing();
         double health = body.health();
         changes.remaking(body);
+        body.takeOutOfTheWorld();
+        body = null;
+        stoodWhenUnloaded = place;
+        arrival.aimWhereItStood(place);
         keptHealth.keep(health);
-        makeBody(place);
+        try {
+            makeBody(place);
+        } catch (RuntimeException notMade) {
+            takeOutHalfMade(notMade);
+            keptHealth.keep(health);
+            throw notMade;
+        }
+        stoodWhenUnloaded = null;
         return true;
+    }
+
+    /** The new body, if it got as far as the world; one that will not go stays the companion's, so there are not two. */
+    private void takeOutHalfMade(RuntimeException notMade) {
+        if (body == null) {
+            return;
+        }
+        try {
+            body.takeOutOfTheWorld();
+            body = null;
+        } catch (RuntimeException stays) {
+            notMade.addSuppressed(stays);
+        }
     }
 
     /**
