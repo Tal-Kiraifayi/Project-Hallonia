@@ -55,9 +55,9 @@ Then the grammar of four lines in chat and a fifth in the server's log (known is
 | Fail, open | 0 |
 | Fixed, needs retest | 6 |
 | Known gap | 1 |
-| Not run | 53 |
+| Not run | 54 |
 | Retired | 5 |
-| **Total** | **108** |
+| **Total** | **109** |
 
 ## How to keep this file
 

@@ -57,8 +57,8 @@ import org.bukkit.potion.PotionEffectType;
 final class DemoCompanion implements CompanionVoice, SessionMember {
     /** Logged when a companion whose tick kept throwing is given a new body where it stood. */
     static final String RESET_LINE = "its tick kept throwing: it was given a new body where it stood";
-    /** Logged when a new body was due and could not be made where it stood (no body, one gone, dead, or a return). */
-    static final String NOT_RESET_LINE = "its tick kept throwing: it could not be given a new body where it stands";
+    /** Logged when a new body was due and was refused, or making it threw; what threw follows on the same line. */
+    static final String NOT_RESET_LINE = "its tick kept throwing: giving it a new body where it stands did not work";
     /** Logged when the tick still throws 100 ticks in a row after its new body; nothing more is done. */
     static final String STILL_THROWING_LINE = "its tick still throws with its new body: nothing more is done about it";
     /** The server's loaded worlds, where every place for a body is looked for. */
@@ -388,24 +388,18 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             return;
         }
         TickParts parts = new TickParts();
-        RuntimeException outsideTheParts = null;
         try {
             tickParts(parts);
-        } catch (RuntimeException outside) {
+        } catch (RuntimeException outsideTheParts) {
             // Not a finally: finish() would then hide this throw. What a part threw before it goes along with it.
-            parts.suppressInto(outside);
-            outsideTheParts = outside;
-        }
-        boolean threw = outsideTheParts != null || parts.countedPartThrew();
-        if (outsideTheParts != null) {
-            try {
-                countTheTick(threw);
-            } catch (RuntimeException remakeThrew) {
-                outsideTheParts.addSuppressed(remakeThrew);
-            }
+            parts.suppressInto(outsideTheParts);
+            TickParts end = new TickParts();
+            end.run(() -> countTheTick(true));
+            end.suppressInto(outsideTheParts);
             throw outsideTheParts;
         }
-        parts.runUncounted(() -> countTheTick(threw));
+        boolean threw = parts.countedPartThrew();
+        parts.run(() -> countTheTick(threw));
         parts.finish();
     }
 
@@ -432,7 +426,8 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
                 try {
                     remade = presence.remakeInPlace();
                 } catch (RuntimeException failed) {
-                    say(NOT_RESET_LINE);
+                    // Said here too: the tick is in trouble already, so what it throws now is not logged again.
+                    say(NOT_RESET_LINE + ": " + failed);
                     throw failed;
                 }
                 if (remade) {
@@ -562,21 +557,20 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     /** What a body's coming and going means for the rest of this companion, as their body's owner asks. */
     private final class BodyChangesHere implements BodyPresence.BodyChanges<MannequinBody> {
         /**
-         * A new steering, and the worker the errands use, made with this body and its steering; then dressed from the
-         * pack; what the last body moved is forgotten, the last opponent is forgotten, and the new body's health is
-         * watched.
+         * A new steering, and the worker the errands use, made with this body and its steering; what the last body moved
+         * is forgotten, the last opponent is forgotten, and the new body's health is watched; then it is dressed from
+         * the pack.
          */
         @Override
         public void bodyMade(MannequinBody made) {
             Mannequin body = made.mannequin();
-            // The steering and the worker first, so that a dressing that throws leaves a companion that can walk and
-            // work.
             steering = new FollowSteering(body, hunger::canSprint);
             worker = new Worker(name, body, steering, pack, hunger, owner, DemoCompanion.this::say, fullPack);
-            appearance.dress(body);
             hungerUpkeep.forgetMovement();
             fight.forgetOpponent();
             healthWatch.watch(body);
+            // Last, so that a dressing that throws leaves a companion that can walk and work.
+            appearance.dress(body);
         }
 
         @Override
@@ -587,8 +581,10 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             parts.run(() -> sleep.wake(body));
             parts.run(() -> meal.interrupt(body));
             parts.run(work::pause);
-            if (parts.countedPartThrew()) {
-                parts.runUncounted(() -> say("remaking: something it was doing would not stop; the new body is made"));
+            try {
+                parts.finish();
+            } catch (RuntimeException wouldNotStop) {
+                new TickParts().run(() -> say("something it was doing would not stop for its new body: " + wouldNotStop));
             }
         }
 
@@ -604,11 +600,12 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
 
         @Override
         public void lettingGo(MannequinBody gone) {
+            // First: a death ends the trouble also if something below throws.
+            bodyTrouble.startOver();
             Mannequin body = gone.mannequin();
             sleep.wake(body);
             meal.interrupt(body);
             work.forgetAll();
-            bodyTrouble.startOver();
         }
     }
 }
