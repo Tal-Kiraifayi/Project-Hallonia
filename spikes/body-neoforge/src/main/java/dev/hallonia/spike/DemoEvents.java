@@ -36,11 +36,15 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  *     played case is NFD-18.
  * @platform.neoforge session-trouble: What a companion threw is one line of the server's log at the level of every
  *     other, with the exception's text and no stack trace; what the session does about it is the core's.
- * @platform.neoforge tick-parts: Not built: a throw ends that companion's tick there. The core's SessionCompanion has
- *     only a presence and a pose, so no errand, meal or fight is stopped by it.
- * @platform.neoforge body-reset: Not built: the mod does not give a companion whose tick keeps throwing a new body. The
- *     core's BodyPresence#remakeInPlace is there, and the session's companion tells nothing of it (an empty
- *     BodyChanges#remaking), for nothing in the session counts a throw yet.
+ * @platform.neoforge tick-parts: The session's companion has one part to its tick, the pose (the core's TickParts):
+ *     what it throws is kept to the end of the tick and leaves it, to be logged and told once by the session, as any
+ *     other. It has no errand, meal or fight to stop. Written and compiled, not run
+ *     (session_companion_that_keeps_failing_gets_a_new_body); the core's unit tests hold the rule.
+ * @platform.neoforge body-reset: A tick in which the pose threw counts one toward the core's BodyReset, the same rule
+ *     Paper runs. At 100 in a row the companion is given a new body where it stands (BodyPresence#remakeInPlace): the
+ *     same place, facing and health, the iron kit put on by the same onBodyMade as for any new body, its owner told
+ *     once and the log saying so; 100 more only log. The presence's own tick is not counted. Written and compiled, not
+ *     run (session_companion_that_keeps_failing_gets_a_new_body); the played case needs a staged build, as SES-19.
  * @platform.neoforge join-operator-rights: Not built: no operator right is given on a join, whoever the server listens
  *     to.
  * @platform.neoforge join-settings: Not built: no settings file is read; the kept-place minutes are the core's default,
