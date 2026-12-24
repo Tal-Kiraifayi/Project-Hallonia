@@ -103,7 +103,7 @@ public final class SpikeMod {
         SessionWords words = new SessionWords(COMPANION_NAME, DEMO_LINE_PREFIX, JoinLines::welcome);
         DemoEvents events = new DemoEvents(new CompanionSession<>(words,
                 SessionCompanion.maker(words, name -> RunningServer.makerFor(name, HELD_BODIES), RunningServer.ground(),
-                        LOGGER::info),
+                        IronKit::putOn, LOGGER::info),
                 new JoinRule(CompanionSettings.DEFAULTS, InstantSource.system()), SessionListener.none(),
                 LOGGER::info,
                 CompanionSettings.DEFAULTS.secondLoginWait(), InstantSource.system()), LOGGER::info);
