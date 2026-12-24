@@ -283,11 +283,14 @@ final class TickPartsChecks {
         }
     }
 
-    /** The pack's contents counted by what they are, for comparing before and after. */
+    /**
+     * The pack's real items counted by what they are, for comparing before and after. The row's markers and the hunger
+     * gauge are left out: the gauge shows the food level as its count, and is brought up to date only by a tick.
+     */
     private static Map<Material, Integer> packCounts(DemoCompanion companion) {
         Map<Material, Integer> counts = new EnumMap<>(Material.class);
         for (ItemStack stack : companion.pack().getInventory().getContents()) {
-            if (stack != null) {
+            if (stack != null && !CompanionPack.isMarker(stack)) {
                 counts.merge(stack.getType(), stack.getAmount(), Integer::sum);
             }
         }
@@ -353,7 +356,8 @@ final class TickPartsChecks {
                     && Math.abs(at.getPitch() - oldAt.getPitch()) < 0.01,
                     "the new body stands at " + at + ", the old one stood at " + oldAt);
             expect(Math.abs(now.getHealth() - HURT_HEALTH) < 1e-6, "the new body has " + now.getHealth() + " health");
-            expect(packCounts(companion).equals(packBefore), "the pack is " + packCounts(companion));
+            expect(packCounts(companion).equals(packBefore),
+                    "the pack is " + packCounts(companion) + ", it was " + packBefore);
             expect(companion.hunger().foodLevel() == FOOD_LEVEL, "the food level is " + companion.hunger().foodLevel());
             expect(!body.isValid() && now.isValid(), "the old body is valid or the new one is not");
             expect(MealThatThrowsChecks.handsAsThePackSays(now, companion.pack()),
