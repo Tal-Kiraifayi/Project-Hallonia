@@ -6,8 +6,10 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 import org.bukkit.Material;
 import org.bukkit.entity.Mannequin;
+import org.bukkit.inventory.EntityEquipment;
 import org.bukkit.inventory.ItemStack;
 
 /**
@@ -25,11 +27,29 @@ final class MealThatThrowsChecks {
     }
 
     static List<Check> all() {
-        return List.of(new EndThatThrows(), new StartThatKeepsThrowing());
+        return List.of(new EndThatThrows(), new StartThatKeepsThrowing(), new PieceGivenBack());
     }
 
     private static boolean isStaged(RuntimeException thrown) {
         return STAGED.equals(thrown.getMessage());
+    }
+
+    /** The real one in everything but one method, which answers as given. */
+    private static <T> T with(Class<T> type, T real, String methodName, Supplier<Object> answer) {
+        return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type}, (proxy, method, args) -> {
+            if (method.getName().equals(methodName)) {
+                return answer.get();
+            }
+            try {
+                return method.invoke(real, args);
+            } catch (InvocationTargetException wrapped) {
+                throw wrapped.getCause();
+            }
+        }));
+    }
+
+    private static Object staged() {
+        throw new IllegalStateException(STAGED);
     }
 
     private static int inPack(CompanionPack pack, Material type) {
@@ -168,19 +188,10 @@ final class MealThatThrowsChecks {
         @Override
         public void start(Arena arena) {
             real = arena.mannequin(0, 0);
-            // A body that throws when told to start a meal, and is the real one in everything else.
-            throwing = (Mannequin) Proxy.newProxyInstance(Mannequin.class.getClassLoader(),
-                    new Class<?>[] {Mannequin.class}, (proxy, method, args) -> {
-                        if (method.getName().equals("startUsingItem")) {
-                            starts++;
-                            throw new IllegalStateException(STAGED);
-                        }
-                        try {
-                            return method.invoke(real, args);
-                        } catch (InvocationTargetException wrapped) {
-                            throw wrapped.getCause();
-                        }
-                    });
+            throwing = with(Mannequin.class, real, "startUsingItem", () -> {
+                starts++;
+                throw new IllegalStateException(STAGED);
+            });
             pack = new CompanionPack("Ranger");
             pack.getInventory().addItem(new ItemStack(Material.BREAD, BREAD));
             hunger = new Hunger();
@@ -268,6 +279,87 @@ final class MealThatThrowsChecks {
         public Outcome onTimeout(Arena arena) {
             return Outcome.fail("no meal was eaten once the fault was gone; " + detailOfTheRest + "; log: "
                     + lastOf(said));
+        }
+    }
+    /** A piece whose meal cannot start, or cannot be read when it is cut short, goes back to the pack at once. */
+    private static final class PieceGivenBack implements Check {
+        private final List<String> said = new ArrayList<>();
+        private Mannequin body;
+        private CompanionPack pack;
+        private Hunger hunger;
+        private Meal meal;
+
+        @Override
+        public String id() {
+            return "meal_that_cannot_start_or_be_read_gives_the_piece_back";
+        }
+
+        @Override
+        public String claim() {
+            return "One bread. A start whose hand cannot be filled, and a meal cut short on a body that cannot say"
+                    + " whether it is eating: each time the error goes out once, the bread is in the pack, no food"
+                    + " points are added, the companion is not eating and the hands are as the pack says";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 20;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            body = arena.mannequin(0, 0);
+            pack = new CompanionPack("Ranger");
+            pack.getInventory().addItem(new ItemStack(Material.BREAD, 1));
+            hunger = new Hunger();
+            hunger.set(FOOD_AT_START, 0.0F);
+            meal = new Meal(pack, hunger, said::add, "Ranger", said::add);
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            if (tick < START_AT) {
+                return null;
+            }
+            EntityEquipment noHand = with(EntityEquipment.class, body.getEquipment(), "setItemInMainHand",
+                    MealThatThrowsChecks::staged);
+            Mannequin cannotHold = with(Mannequin.class, body, "getEquipment", () -> noHand);
+            Mannequin cannotSay = with(Mannequin.class, body, "hasActiveItem", MealThatThrowsChecks::staged);
+            boolean startThrew = threw(() -> meal.tick(cannotHold));
+            boolean afterStart = pieceIsBack();
+            String detail = "after the start that threw (" + startThrew + "): " + state();
+            meal.tick(body);
+            boolean underWay = meal.isEating() && body.hasActiveItem();
+            boolean cutThrew = threw(() -> meal.interrupt(cannotSay));
+            boolean afterCut = pieceIsBack();
+            detail += "; a meal under way " + underWay + ", after it was cut short (" + cutThrew + "): " + state();
+            boolean quiet = !threw(() -> meal.interrupt(cannotSay));
+            detail += "; cut short again, no error " + quiet + "; log: " + lastOf(said);
+            boolean pass = startThrew && afterStart && underWay && cutThrew && afterCut && quiet;
+            return pass ? Outcome.pass(detail) : Outcome.fail(detail);
+        }
+
+        private boolean pieceIsBack() {
+            return inPack(pack, Material.BREAD) == 1 && hunger.foodLevel() == FOOD_AT_START && !meal.isEating()
+                    && !body.hasActiveItem() && handsAsThePackSays(body, pack);
+        }
+
+        private String state() {
+            return Checks.fmt("%d bread in the pack (1), food %d (%d), eating %b, body using an item %b, hands as the"
+                            + " pack says %b", inPack(pack, Material.BREAD), hunger.foodLevel(), FOOD_AT_START,
+                    meal.isEating(), body.hasActiveItem(), handsAsThePackSays(body, pack));
+        }
+
+        private static boolean threw(Runnable step) {
+            try {
+                step.run();
+                return false;
+            } catch (IllegalStateException thrown) {
+                if (!isStaged(thrown)) {
+                    throw thrown;
+                }
+                return true;
+            }
         }
     }
 }

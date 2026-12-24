@@ -32,10 +32,10 @@ import org.bukkit.potion.PotionEffectType;
  * <p>An error never costs the companion its things or stops it for good. Whenever a meal ends (eaten, cut short, or
  * given up) the meal is taken out of hand first, and then each step runs on its own: the leftover or the piece into
  * the pack (dropped at its feet if the pack has no room or throws), the food points, the line, the hands dressed from
- * the pack. The first throw goes on to the caller, later ones added to it as suppressed. If reading whether the meal
- * was eaten throws, the meal stays in hand and is read again. A meal that throws on {@link MealTrouble#MEAL_TRIES}
- * tries in a row gives its piece back and rests ({@link MealTrouble#MEAL_REST_TICKS} asks), and the owner is told
- * once.
+ * the pack. The first throw goes on to the caller, later ones added to it as suppressed. A start that throws gives the
+ * piece back at once. If reading whether the meal was eaten throws on a tick, the meal stays in hand and is read again.
+ * After {@link MealTrouble#MEAL_TRIES} tries that threw, with no meal eaten between them, a piece in hand goes back and
+ * the meal rests ({@link MealTrouble#MEAL_REST_TICKS} asks), and the owner is told once.
  *
  * @platform.both eating: The game runs a meal for any living entity and feeds only players, so the food
  *     level and saturation a meal gives a companion are Hallonia's to add on both platforms. Tested on Paper.
@@ -95,21 +95,18 @@ final class Meal {
 
     /**
      * Call when something more urgent than eating comes up. A meal the game has already finished counts as
-     * eaten: its effects are on the body by then, so the piece is used up and the food is added.
+     * eaten: its effects are on the body by then, so the piece is used up and the food is added. The meal is over after
+     * this whatever throws: one that cannot be read was not seen to be eaten, so its piece goes back.
      */
     void interrupt(Mannequin body) {
         if (food == null) {
             return;
         }
-        if (!body.hasActiveItem()) {
-            // The game has ended the meal already. Whether it was eaten is read off the hand, dead or alive.
-            finish(body, wasEaten(body));
-            return;
-        }
-        ItemStack piece = takeOutOfHand();
         TickParts steps = new TickParts();
-        steps.run(body::clearActiveItem);
-        settle(piece, false, body, steps);
+        // The game may have ended the meal already. Whether it was eaten is read off the hand, dead or alive.
+        boolean ended = steps.ask(() -> !body.hasActiveItem(), false);
+        boolean eaten = ended && steps.ask(() -> wasEaten(body), false);
+        end(body, eaten, steps);
         steps.finish();
     }
 
@@ -123,8 +120,16 @@ final class Meal {
             return;
         }
         food = choice;
-        body.getEquipment().setItemInMainHand(food);
-        body.startUsingItem(EquipmentSlot.HAND);
+        try {
+            body.getEquipment().setItemInMainHand(food);
+            body.startUsingItem(EquipmentSlot.HAND);
+        } catch (RuntimeException notStarted) {
+            // Given back at once: a hand that was never filled would read as a piece eaten.
+            TickParts steps = new TickParts();
+            end(body, false, steps);
+            steps.suppressInto(notStarted);
+            throw notStarted;
+        }
         say.accept("eating " + name(food));
     }
 
@@ -154,13 +159,23 @@ final class Meal {
     }
 
     private void finish(Mannequin body, boolean eaten) {
+        TickParts steps = new TickParts();
+        end(body, eaten, steps);
+        steps.finish();
+    }
+
+    /**
+     * The one way a meal ends: it is taken out of hand, then settled. The game is told to stop using a piece that was
+     * not eaten, so that it cannot finish it after the piece has gone back.
+     */
+    private void end(Mannequin body, boolean eaten, TickParts steps) {
+        ItemStack piece = takeOutOfHand();
         if (eaten) {
             trouble.eaten();
+        } else {
+            steps.run(body::clearActiveItem);
         }
-        ItemStack piece = takeOutOfHand();
-        TickParts steps = new TickParts();
         settle(piece, eaten, body, steps);
-        steps.finish();
     }
 
     /** The meal is no longer in hand, before anything is put anywhere or said, so that nothing after can repeat it. */
@@ -192,9 +207,9 @@ final class Meal {
     }
 
     /**
-     * A try threw. Under the limit that is all; on the throw that reaches it the piece in hand goes back by the steps
-     * of an ended meal, the hands are dressed, the rest is logged and the owner told if this is the first rest. What those
-     * throw is added to {@code threw} as suppressed. Returns {@code threw}, for the caller to throw.
+     * A try threw. Under the limit that is all; on the throw that reaches it a piece in hand goes back by the steps
+     * of an ended meal, the hands are dressed, the rest is logged and the owner told if this is the first rest. What
+     * those throw is added to {@code threw} as suppressed. Returns {@code threw}, for the caller to throw.
      */
     private RuntimeException troubled(Mannequin body, RuntimeException threw) {
         MealTrouble.Answer answer = trouble.threw();
@@ -206,10 +221,9 @@ final class Meal {
             steps.run(() -> pack.dress(body));
         } else {
             // A hand that cannot be read gives the piece back: the meal was not seen to be eaten.
-            boolean eaten = steps.ask(() -> wasEaten(body), false);
-            settle(takeOutOfHand(), eaten, body, steps);
+            end(body, steps.ask(() -> wasEaten(body), false), steps);
         }
-        steps.run(() -> say.accept("meal resting: it threw " + MealTrouble.MEAL_TRIES + " tries in a row, no meal for "
+        steps.run(() -> say.accept("meal resting: it threw " + MealTrouble.MEAL_TRIES + " tries with no meal eaten, no meal for "
                 + MealTrouble.MEAL_REST_TICKS + " ticks"));
         // The wording of the line is Proposed.
         if (answer == MealTrouble.Answer.REST_AND_TELL) {
