@@ -43,7 +43,9 @@ import java.util.UUID;
  * which goes to the caller ({@link #fresh}). The tick runs each companion through the core's {@link TickGuard}, over a
  * copy of the owners' ids: a companion whose tick throws is kept, body and all, and ticked again; the
  * trouble is logged when it starts and their owner told once, not again while it lasts, and once more after a clean
- * tick and a new trouble. A join and a leave each run inside one containment of their own: the trouble is
+ * tick and a new trouble. A companion that asks to be replaced ({@link SessionMember#asksToBeReplaced}), right after
+ * its tick, is replaced by a new one that takes its place and its seat, if the maker can make one. A join and a
+ * leave each run inside one containment of their own: the trouble is
  * logged and that companion is taken out ({@link #takeOut}): they leave the session, then their body is taken out of
  * the world, inside a try of its own; the owner whose join threw is told so, a leave's owner nothing. Every telling is
  * contained: an owner or a listener who throws as they are told is logged. The server and the other owners carry on. An
@@ -57,6 +59,11 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
     /** An owner's companion, and the seat its owner's present login sits in. */
     private record Seated<O extends Owner, M>(M member, OwnerSeat<O> seat) {
     }
+
+    /** Logged when a replacement was due and did not work; what threw follows, if something did. */
+    static final String NOT_REPLACED = "its tick kept throwing: a new companion in its place did not work";
+    /** Logged when a new companion took the place of one that could not recover. */
+    static final String REPLACED = "its tick kept throwing: a new companion has taken its place";
 
     private final SessionWords words;
     private final MemberMaker<O, M> maker;
@@ -241,8 +248,59 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
                 }
             } else if (companion != null) {
                 guard.tick(id, companion.member()::tick);
+                replaceIfAsked(id, companion);
             }
         }
+    }
+
+    /**
+     * Right after a companion's guarded tick, also when it threw: asked once whether it asks to be replaced
+     * ({@link SessionMember#asksToBeReplaced}); a throw is logged and it is not replaced.
+     */
+    private void replaceIfAsked(UUID id, Seated<O, M> old) {
+        boolean asks;
+        try {
+            asks = old.member().asksToBeReplaced();
+        } catch (RuntimeException trouble) {
+            report("asking whether it asks to be replaced threw; it is not replaced", trouble);
+            return;
+        }
+        if (asks) {
+            replace(id, old);
+        }
+    }
+
+    /**
+     * A new companion takes the place of one that could not recover ({@link MemberMaker#makeInPlaceOf}). Empty or a
+     * throw: the old one stays as it is, still ticked, the log says once that it did not work, the owner is told
+     * nothing. Otherwise the listener is told the old one ended, the new one sits in the old one's seat, the listener is
+     * told it was made, the old one is removed on its own (a throw is logged), and one line is logged and the owner told
+     * theirs. What is kept and the guard's memory of the trouble stay as they are, so the owner is not told of the
+     * trouble again.
+     */
+    private void replace(UUID id, Seated<O, M> old) {
+        Optional<MemberMaker.Replacement<M>> replacement;
+        try {
+            replacement = maker.makeInPlaceOf(old.seat(), old.member());
+        } catch (RuntimeException trouble) {
+            report(NOT_REPLACED, trouble);
+            return;
+        }
+        if (replacement.isEmpty()) {
+            say(NOT_REPLACED + ": nothing took its place");
+            return;
+        }
+        tellEnded(id, SessionListener.Ended.REPLACED);
+        Seated<O, M> next = new Seated<>(replacement.get().member(), old.seat());
+        companions.put(id, next);
+        tellMade(id, next, SessionListener.Made.REPLACED);
+        try {
+            old.member().remove();
+        } catch (RuntimeException trouble) {
+            report("taking the old companion out after replacing it threw; nothing more is tried", trouble);
+        }
+        say(REPLACED);
+        tell(next.seat(), replacement.get().ownerLine());
     }
 
     /**

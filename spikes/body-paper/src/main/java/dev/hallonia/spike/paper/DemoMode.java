@@ -168,6 +168,7 @@ final class DemoMode implements Listener, CompanionRoster {
                 loop.made(ownerId, seat.login().player().getName(), companion, new SeatedOwner(seat), switch (how) {
                     case JOINED -> DecisionLines.Made.JOINED;
                     case FRESH -> DecisionLines.Made.FRESH;
+                    case REPLACED -> DecisionLines.Made.REPLACED;
                 });
             }
 
@@ -176,6 +177,7 @@ final class DemoMode implements Listener, CompanionRoster {
                 loop.ended(ownerId, switch (how) {
                     case LEFT -> DecisionLines.Ended.LEFT;
                     case FRESH -> DecisionLines.Ended.FRESH;
+                    case REPLACED -> DecisionLines.Ended.REPLACED;
                     case SERVER_STOP -> DecisionLines.Ended.SERVER_STOP;
                 });
             }

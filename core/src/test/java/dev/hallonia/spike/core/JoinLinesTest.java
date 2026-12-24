@@ -33,6 +33,12 @@ class JoinLinesTest {
 
     /** The line for a companion given a new body where it stands. */
     @Test
+    void theReplacementLineReadsInFull() {
+        assertEquals("Ranger could not recover, so a new Ranger has taken their place. They have everything the old"
+                + " one carried.", JoinLines.replaced("Ranger"));
+    }
+
+    @Test
     void theResetLineReadsInFull() {
         assertEquals("Ranger kept running into a problem and was reset on the spot. They still have everything they"
                 + " carry.", JoinLines.reset("Ranger"));

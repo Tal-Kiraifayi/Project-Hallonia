@@ -10,7 +10,8 @@ import java.util.function.Function;
  * body, and the pose that follows its owner's sneaking. It does not walk, follow, fight, carry a pack, answer a command
  * or come back after a death: a dead companion stays gone until their owner leaves and joins again, the dead body
  * referenced and its id held until the owner leaves, a throw takes the companion out, or the server stops. A companion
- * whose tick keeps throwing is given a new body where it stands ({@link BodyReset}).
+ * whose tick keeps throwing is given a new body where it stands, and if that does not help, a new companion takes its
+ * place ({@link BodyReset}).
  *
  * @param <B> the body, as the core's rules see it
  */
@@ -18,13 +19,17 @@ public final class SessionCompanion<B extends BodyLife & BodyState & BodyPose> i
     private final BodyPresence<B> presence;
     private final Posture posture;
     private final BodyReset<B> reset;
+    /** The trouble of its tick: a replacement goes on with its old companion's, so that nothing loops. */
+    private final BodyTrouble trouble;
+    private boolean asksToBeReplaced;
 
     private SessionCompanion(String name, Owner owner, Ground ground, BodyMaker<B> maker, Consumer<B> onBodyMade,
-            Consumer<String> say) {
+            Consumer<String> say, BodyTrouble trouble) {
         this.presence = new BodyPresence<>(name, owner, ground, maker, say, new PlatformBodyChanges<>(onBodyMade),
                 made -> new NoDeathReturn());
         this.posture = new Posture(owner, () -> false, say);
-        this.reset = new BodyReset<>(name, presence, owner, say);
+        this.trouble = trouble;
+        this.reset = new BodyReset<>(name, presence, owner, say, trouble, () -> asksToBeReplaced = true);
     }
 
     /**
@@ -36,13 +41,34 @@ public final class SessionCompanion<B extends BodyLife & BodyState & BodyPose> i
      * @param onBodyMade what the platform does with each new body, called once for each body made, with that body: the
      *     first, one at a kept place, and one made again after a body went with its chunk
      * @param log where each line goes, whole
+     * @return a maker that can also replace a companion ({@link MemberMaker#makeInPlaceOf}): the new one stands where
+     *     the old one stood, with its health, goes on with its trouble, and has what the platform does with a new body
+     *     done for it ({@code onBodyMade}), which for this companion is all there is to hand over
      */
     public static <O extends Owner, B extends BodyLife & BodyState & BodyPose>
             MemberMaker<O, SessionCompanion<B>> maker(SessionWords words,
             Function<String, ? extends BodyMaker<B>> bodies, Ground ground, Consumer<B> onBodyMade,
             Consumer<String> log) {
-        return owner -> new SessionCompanion<>(words.name(), owner, ground, bodies.apply(words.name()), onBodyMade,
-                event -> log.accept(words.line(event)));
+        Consumer<String> say = event -> log.accept(words.line(event));
+        return new MemberMaker<>() {
+            @Override
+            public SessionCompanion<B> make(OwnerSeat<O> owner) {
+                return new SessionCompanion<>(words.name(), owner, ground, bodies.apply(words.name()), onBodyMade,
+                        say, new BodyTrouble());
+            }
+
+            @Override
+            public Optional<Replacement<SessionCompanion<B>>> makeInPlaceOf(OwnerSeat<O> owner,
+                    SessionCompanion<B> old) {
+                SessionCompanion<B> next = new SessionCompanion<>(words.name(), owner, ground,
+                        bodies.apply(words.name()), onBodyMade, say, old.trouble);
+                if (!next.presence.takeThePlaceOf(old.presence, () -> {
+                })) {
+                    return Optional.empty();
+                }
+                return Optional.of(new Replacement<>(next, JoinLines.replaced(words.name())));
+            }
+        };
     }
 
     @Override
@@ -77,6 +103,13 @@ public final class SessionCompanion<B extends BodyLife & BodyState & BodyPose> i
         boolean threw = parts.countedPartThrew();
         parts.run(() -> reset.count(threw));
         parts.finish();
+    }
+
+    @Override
+    public boolean asksToBeReplaced() {
+        boolean asks = asksToBeReplaced;
+        asksToBeReplaced = false;
+        return asks;
     }
 
     /**

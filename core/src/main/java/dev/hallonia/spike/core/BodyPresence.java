@@ -269,6 +269,64 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
     }
 
     /**
+     * Takes the place of another presence's body, for a companion that takes the place of one whose tick keeps failing
+     * even with a new body ({@link BodyTrouble}). This presence has no body yet. True if it has one now, the old
+     * presence none. False, and nothing done, in the cases {@link #remakeInPlace} answers false for, for the old
+     * presence. In this order, as {@link #remakeInPlace}: the old side is told ({@link BodyChanges#remaking}); the new
+     * body is made at the old one's standing; it must be in the world, else it is taken out again and the answer is
+     * false; it is given the old one's health, never more than its own greatest; the old body is taken out of the
+     * world. A throw up to here takes the new body out again, leaves the old presence its body, and goes to the
+     * caller. After that nothing is undone: this presence holds the new body and the old one holds none, so that
+     * ending the old companion cannot take the new body out. Then {@code handOver} runs, then this side is told
+     * ({@link BodyChanges#bodyMade}), each on its own: a throw from either is logged and the other still runs. The new
+     * body is the companion's body all the same. What is on the body itself and is not its health is not kept.
+     *
+     * @param handOver what the caller hands over from the old companion to the new one once the new body stands
+     */
+    public boolean takeThePlaceOf(BodyPresence<B> old, Runnable handOver) {
+        if (body != null) {
+            throw new IllegalStateException("a presence that has a body cannot take the place of another");
+        }
+        B oldBody = old.body;
+        if (oldBody == null || !oldBody.isInTheWorld() || oldBody.isDead() || oldBody.health() <= 0.0
+                || old.deathReturn.isUnderway()) {
+            return false;
+        }
+        Standing place = oldBody.standing();
+        double health = oldBody.health();
+        old.changes.remaking(oldBody);
+        B next = maker.make(place);
+        try {
+            if (!next.isInTheWorld()) {
+                next.takeOutOfTheWorld();
+                return false;
+            }
+            next.setHealth(Math.min(health, next.greatestHealth()));
+            oldBody.takeOutOfTheWorld();
+        } catch (RuntimeException notReplaced) {
+            TickParts undo = new TickParts();
+            undo.run(next::takeOutOfTheWorld);
+            undo.suppressInto(notReplaced);
+            throw notReplaced;
+        }
+        old.body = null;
+        body = next;
+        say.accept("body spawned");
+        afterTakingThePlace("handing over", handOver);
+        afterTakingThePlace("telling the new body's companion", () -> changes.bodyMade(next));
+        return true;
+    }
+
+    /** A step after the new body stands: a throw is logged and nothing is undone. */
+    private void afterTakingThePlace(String step, Runnable work) {
+        try {
+            work.run();
+        } catch (RuntimeException trouble) {
+            say.accept(step + " after taking the place of the old body threw; nothing is undone: " + trouble);
+        }
+    }
+
+    /**
      * On death it drops what it was doing, and forgets what waited: a dead body neither sleeps, eats nor works.
      * It comes back where {@code home} tries: the adapter's home try (the owner's respawn point or the world's spawn).
      * A death ends any run of suspect losses, with nothing said.

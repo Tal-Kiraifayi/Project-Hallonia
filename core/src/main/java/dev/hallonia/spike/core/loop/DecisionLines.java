@@ -16,9 +16,12 @@ import java.util.Map;
  * secret: decision 6 creates none.
  */
 public final class DecisionLines {
-    /** {@code companion_made}'s {@code why}: their owner joined, or {@code /companion fresh}. */
+    /**
+     * {@code companion_made}'s {@code why}: their owner joined, {@code /companion fresh}, or a new companion took the
+     * place of one that could not recover.
+     */
     public enum Made {
-        JOINED, FRESH;
+        JOINED, FRESH, REPLACED;
 
         String wire() {
             return name().toLowerCase(Locale.ROOT);
@@ -26,11 +29,11 @@ public final class DecisionLines {
     }
 
     /**
-     * {@code companion_ended}'s {@code why}: their owner left, {@code /companion fresh} replaced them, or the server
-     * stopped.
+     * {@code companion_ended}'s {@code why}: their owner left, {@code /companion fresh} replaced them, a new companion
+     * took their place because they could not recover, or the server stopped.
      */
     public enum Ended {
-        LEFT, FRESH, SERVER_STOP;
+        LEFT, FRESH, REPLACED, SERVER_STOP;
 
         String wire() {
             return name().toLowerCase(Locale.ROOT);

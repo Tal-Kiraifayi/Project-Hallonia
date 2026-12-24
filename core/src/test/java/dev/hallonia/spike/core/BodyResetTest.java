@@ -135,6 +135,83 @@ class BodyResetTest {
         assertEquals(2, made.size(), "bodies made in all");
     }
 
+    /** A reset for a companion that can be replaced, with a count of how often it asked. */
+    private int asked;
+    private final BodyReset<FakeBody> replaceable = new BodyReset<>(NAME, presence, owner, log::add,
+            new BodyTrouble(), () -> asked++);
+
+    @Test
+    void forACompanionThatCanBeReplacedTheSecondHundredThrowsAskOnceAndLogNothing() {
+        arrived();
+        for (int i = 0; i < TRIES; i++) {
+            replaceable.count(true);
+        }
+        assertEquals(0, asked, "asked after the reset");
+        for (int i = 0; i < TRIES - 1; i++) {
+            replaceable.count(true);
+        }
+        assertEquals(0, asked, "asked after 99 more");
+        replaceable.count(true);
+        assertEquals(1, asked, "asked after 100 more");
+        assertEquals(0, logged(STILL), "still throwing logged at the second limit");
+        assertEquals(2, made.size(), "bodies made: the replacement is not this class's doing");
+    }
+
+    @Test
+    void forACompanionThatCanBeReplacedTheThirdHundredThrowsLogStillThrowingOnceAndAskNothing() {
+        arrived();
+        for (int i = 0; i < 3 * TRIES - 1; i++) {
+            replaceable.count(true);
+        }
+        assertEquals(0, logged(STILL), "still throwing logged after 299");
+        replaceable.count(true);
+        assertEquals(1, logged(STILL), "still throwing logged after 300");
+        for (int i = 0; i < 5 * TRIES; i++) {
+            replaceable.count(true);
+        }
+        assertEquals(1, logged(STILL), "still throwing logged after 800");
+        assertEquals(1, asked, "asked in all");
+    }
+
+    @Test
+    void forACompanionThatCanBeReplacedAskingStartsAgainAfterTwelveHundredCleanTicks() {
+        arrived();
+        for (int i = 0; i < 2 * TRIES; i++) {
+            replaceable.count(true);
+        }
+        for (int i = 0; i < CLEAN; i++) {
+            replaceable.count(false);
+        }
+        for (int i = 0; i < 2 * TRIES; i++) {
+            replaceable.count(true);
+        }
+        assertEquals(2, asked, "asked in all");
+    }
+
+    @Test
+    void forACompanionThatCanBeReplacedStartOverAtEachStageStartsTheLadderAgain() {
+        arrived();
+        for (int i = 0; i < TRIES + TRIES / 2; i++) {
+            replaceable.count(true);
+        }
+        replaceable.startOver();
+        for (int i = 0; i < TRIES; i++) {
+            replaceable.count(true);
+        }
+        assertEquals(0, asked, "asked after a start over in the first stage and 100 throws");
+        assertEquals(3, made.size(), "bodies made: one reset in each run of 100");
+        for (int i = 0; i < 2 * TRIES; i++) {
+            replaceable.count(true);
+        }
+        assertEquals(1, asked, "asked after the second limit");
+        replaceable.startOver();
+        for (int i = 0; i < TRIES; i++) {
+            replaceable.count(true);
+        }
+        assertEquals(1, asked, "asked after a start over in the second stage and 100 throws");
+        assertEquals(4, made.size(), "bodies made");
+    }
+
     @Test
     void aCleanTickInBetweenStartsTheCountOfThrowsAgainButNotTheTrouble() {
         arrived();

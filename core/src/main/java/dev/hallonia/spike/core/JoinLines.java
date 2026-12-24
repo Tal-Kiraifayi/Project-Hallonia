@@ -38,6 +38,16 @@ public final class JoinLines {
     }
 
     /**
+     * What an owner is told when their companion kept failing even with a new body and a new companion has taken its
+     * place: "Ranger could not recover, so a new Ranger has taken their place. They have everything the old one
+     * carried." The wording is Proposed.
+     */
+    public static String replaced(String name) {
+        return name + " could not recover, so a new " + name + " has taken their place."
+                + " They have everything the old one carried.";
+    }
+
+    /**
      * What an owner whose join threw is told: "Ranger could not join you because of a problem on the server. Leave and
      * join again to try once more."
      */

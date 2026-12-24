@@ -291,18 +291,23 @@ class CompanionSessionTest {
     }
 
     @Test
-    void aSecondHundredPoseThrowsLogStillThrowingOnceAndKeepTheBody() {
+    void aSecondHundredPoseThrowsGiveANewCompanionAndAThirdHundredLogStillThrowingOnce() {
         SessionOwner owner = ownerAt(0);
         session.joined(idOf("fails"), owner);
         owner.throwWhenAskedIfSneaking();
         tickTimes(100);
+        SessionCompanion<FakeBody> first = session.companionOf(idOf("fails")).orElseThrow();
         FakeBody second = bodyOf(session, idOf("fails")).orElseThrow();
         tickTimes(100);
         assertAll(
-                () -> assertSame(second, bodyOf(session, idOf("fails")).orElse(null), "the body after 200 throws"),
-                () -> assertEquals(1, count(STILL_THROWING), "still throwing logged"),
+                () -> assertNotSame(first, session.companionOf(idOf("fails")).orElseThrow(), "the companion after 200"),
+                () -> assertNotSame(second, bodyOf(session, idOf("fails")).orElse(null), "the body after 200 throws"),
+                () -> assertEquals(0, count(STILL_THROWING), "still throwing logged"),
                 () -> assertEquals(1, told(owner, RESET_TOLD), "the reset line told"),
-                () -> assertEquals(2, made.size(), "bodies made"));
+                () -> assertEquals(1, told(owner, JoinLines.replaced(NAME)), "the replacement line told"),
+                () -> assertEquals(3, made.size(), "bodies made"));
+        tickTimes(100);
+        assertEquals(1, count(STILL_THROWING), "still throwing logged after 300");
     }
 
     @Test
@@ -357,7 +362,7 @@ class CompanionSessionTest {
         assertAll(
                 () -> assertSame(soundBody, bodyOf(session, idOf("sound")).orElse(null), "the other's body"),
                 () -> assertTrue(soundBody.isInTheWorld(), "the other's body in the world"),
-                () -> assertEquals(3, made.size(), "bodies made in all: two for the failing one, one for the other"),
+                () -> assertEquals(4, made.size(), "bodies made in all: three for the failing one, one for the other"),
                 () -> assertEquals(List.of("Ranger is your companion."), sound.told(), "the other owner told"),
                 () -> assertEquals(1, count(LINE + BodyReset.RESET_LINE), "the reset line logged"));
     }
