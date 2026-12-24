@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -228,6 +229,149 @@ class CompanionSessionTest {
         owner.sneak(false);
         session.tick();
         assertEquals(Pose.STANDING, body.pose(), "the owner stands; after the next tick the pose");
+    }
+
+    private static final String STILL_THROWING = LINE + BodyReset.STILL_THROWING_LINE;
+    private static final String RESET_TOLD = JoinLines.reset(NAME);
+
+    private void tickTimes(int times) {
+        for (int i = 0; i < times; i++) {
+            session.tick();
+        }
+    }
+
+    private static long told(SessionOwner owner, String line) {
+        return owner.told().stream().filter(line::equals).count();
+    }
+
+    @Test
+    void ninetyNinePoseThrowsKeepTheBody() {
+        SessionOwner owner = ownerAt(0);
+        session.joined(idOf("fails"), owner);
+        FakeBody first = bodyOf(session, idOf("fails")).orElseThrow();
+        owner.throwWhenAskedIfSneaking();
+        tickTimes(99);
+        assertAll(
+                () -> assertSame(first, bodyOf(session, idOf("fails")).orElse(null), "the body after 99 throws"),
+                () -> assertEquals(1, made.size(), "bodies made"),
+                () -> assertEquals(0, told(owner, RESET_TOLD), "the reset line told"));
+    }
+
+    @Test
+    void theHundredthPoseThrowGivesAnotherBodyAtTheSameStandingAndHealthAndTheOwnerIsToldOnce() {
+        SessionOwner owner = ownerAt(0);
+        session.joined(idOf("fails"), owner);
+        FakeBody first = bodyOf(session, idOf("fails")).orElseThrow();
+        first.hurtTo(9.0);
+        owner.throwWhenAskedIfSneaking();
+        tickTimes(100);
+        FakeBody now = bodyOf(session, idOf("fails")).orElseThrow();
+        assertAll(
+                () -> assertNotSame(first, now, "the body after 100 throws"),
+                () -> assertEquals(first.standing(), now.standing(), "where it stands"),
+                () -> assertEquals(9.0, now.health(), "its health"),
+                () -> assertFalse(first.isInTheWorld(), "the old body in the world"),
+                () -> assertEquals(1, told(owner, RESET_TOLD), "the reset line told"),
+                () -> assertEquals(1, count(LINE + BodyReset.RESET_LINE), "the reset line logged"));
+    }
+
+    @Test
+    void theNewBodyIsMadeThroughTheMakersOwnWayOfTakingOnABody() {
+        List<FakeBody> taken = new ArrayList<>();
+        CompanionSession<Owner, SessionCompanion<FakeBody>> own = sessionOn(
+                new SessionWords(NAME, LINE_PREFIX, JoinLines::welcome), new FakeGround().with(WORLD, blocks),
+                makerFor, taken::add);
+        SessionOwner owner = ownerAt(0);
+        own.joined(idOf("fails"), owner);
+        owner.throwWhenAskedIfSneaking();
+        for (int i = 0; i < 100; i++) {
+            own.tick();
+        }
+        assertEquals(made, taken, "the bodies taken on, one for each made, the new one last");
+    }
+
+    @Test
+    void aSecondHundredPoseThrowsLogStillThrowingOnceAndKeepTheBody() {
+        SessionOwner owner = ownerAt(0);
+        session.joined(idOf("fails"), owner);
+        owner.throwWhenAskedIfSneaking();
+        tickTimes(100);
+        FakeBody second = bodyOf(session, idOf("fails")).orElseThrow();
+        tickTimes(100);
+        assertAll(
+                () -> assertSame(second, bodyOf(session, idOf("fails")).orElse(null), "the body after 200 throws"),
+                () -> assertEquals(1, count(STILL_THROWING), "still throwing logged"),
+                () -> assertEquals(1, told(owner, RESET_TOLD), "the reset line told"),
+                () -> assertEquals(2, made.size(), "bodies made"));
+    }
+
+    @Test
+    void twelveHundredCleanTicksEndTheTroubleSoAnotherHundredThrowsGiveAnotherBody() {
+        SessionOwner owner = ownerAt(0);
+        session.joined(idOf("fails"), owner);
+        owner.throwWhenAskedIfSneaking();
+        tickTimes(100);
+        owner.stopThrowing();
+        tickTimes(1200);
+        owner.throwWhenAskedIfSneaking();
+        tickTimes(100);
+        assertAll(
+                () -> assertEquals(3, made.size(), "bodies made"),
+                () -> assertEquals(2, told(owner, RESET_TOLD), "the reset line told"),
+                () -> assertEquals(0, count(STILL_THROWING), "still throwing logged"));
+    }
+
+    @Test
+    void aDeadBodyIsNotCountedAndItsOwnerIsToldNothingOfAReset() {
+        SessionOwner owner = ownerAt(0);
+        session.joined(idOf("fails"), owner);
+        bodyOf(session, idOf("fails")).orElseThrow().killed();
+        owner.throwWhenAskedIfSneaking();
+        tickTimes(300);
+        assertAll(
+                () -> assertEquals(1, made.size(), "bodies made"),
+                () -> assertEquals(0, told(owner, RESET_TOLD), "the reset line told"));
+    }
+
+    @Test
+    void whatThePoseThrewStillReachesTheSessionsGuardOnceAndTheOwnerIsToldOfTheTrouble() {
+        SessionOwner owner = ownerAt(0);
+        session.joined(idOf("fails"), owner);
+        owner.throwWhenAskedIfSneaking();
+        tickTimes(100);
+        assertAll(
+                () -> assertEquals(1, count(TICK_THREW), "the trouble logged"),
+                () -> assertEquals(1, told(owner, IN_TROUBLE), "the owner told of the trouble"),
+                () -> assertTrue(session.hasCompanion(idOf("fails")), "the companion kept"));
+    }
+
+    @Test
+    void anotherOwnersCompanionIsUntouchedByAResetOfTheFirst() {
+        SessionOwner failing = ownerAt(-6);
+        SessionOwner sound = ownerAt(6);
+        session.joined(idOf("fails"), failing);
+        session.joined(idOf("sound"), sound);
+        FakeBody soundBody = bodyOf(session, idOf("sound")).orElseThrow();
+        failing.throwWhenAskedIfSneaking();
+        tickTimes(200);
+        assertAll(
+                () -> assertSame(soundBody, bodyOf(session, idOf("sound")).orElse(null), "the other's body"),
+                () -> assertTrue(soundBody.isInTheWorld(), "the other's body in the world"),
+                () -> assertEquals(3, made.size(), "bodies made in all: two for the failing one, one for the other"),
+                () -> assertEquals(List.of("Ranger is your companion."), sound.told(), "the other owner told"),
+                () -> assertEquals(1, count(LINE + BodyReset.RESET_LINE), "the reset line logged"));
+    }
+
+    @Test
+    void afterTheThrowingStopsTheNewBodyIsPosedSneakingWhenItsOwnerSneaks() {
+        SessionOwner owner = ownerAt(0);
+        session.joined(idOf("fails"), owner);
+        owner.throwWhenAskedIfSneaking();
+        tickTimes(100);
+        owner.stopThrowing();
+        owner.sneak(true);
+        session.tick();
+        assertEquals(Pose.SNEAKING, bodyOf(session, idOf("fails")).orElseThrow().pose(), "the new body's pose");
     }
 
     @Test
@@ -920,6 +1064,7 @@ class CompanionSessionTest {
         private boolean throwing;
         private boolean throwingWhenTold;
         private boolean throwingWhenToldOnce;
+        private boolean throwingWhenAskedIfSneaking;
         private Runnable whenTold = () -> {
         };
 
@@ -958,9 +1103,15 @@ class CompanionSessionTest {
             throwingWhenTold = true;
         }
 
+        /** Only the ask whether they sneak throws from now on, the one that reaches the pose and no more. */
+        void throwWhenAskedIfSneaking() {
+            throwingWhenAskedIfSneaking = true;
+        }
+
         void stopThrowing() {
             throwing = false;
             throwingWhenTold = false;
+            throwingWhenAskedIfSneaking = false;
         }
 
         /** Run after each line they are told. */
@@ -992,6 +1143,9 @@ class CompanionSessionTest {
         @Override
         public boolean isSneaking() {
             ask();
+            if (throwingWhenAskedIfSneaking) {
+                throw new IllegalStateException("the test's owner throws when asked if they sneak");
+            }
             return sneaking;
         }
 

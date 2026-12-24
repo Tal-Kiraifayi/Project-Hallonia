@@ -9,19 +9,22 @@ import java.util.function.Function;
  * One owner's companion in the session ({@link CompanionSession}), as far as it goes yet: the core's presence of its
  * body, and the pose that follows its owner's sneaking. It does not walk, follow, fight, carry a pack, answer a command
  * or come back after a death: a dead companion stays gone until their owner leaves and joins again, the dead body
- * referenced and its id held until the owner leaves, a throw takes the companion out, or the server stops.
+ * referenced and its id held until the owner leaves, a throw takes the companion out, or the server stops. A companion
+ * whose tick keeps throwing is given a new body where it stands ({@link BodyReset}).
  *
  * @param <B> the body, as the core's rules see it
  */
 public final class SessionCompanion<B extends BodyLife & BodyState & BodyPose> implements SessionMember {
     private final BodyPresence<B> presence;
     private final Posture posture;
+    private final BodyReset<B> reset;
 
     private SessionCompanion(String name, Owner owner, Ground ground, BodyMaker<B> maker, Consumer<B> onBodyMade,
             Consumer<String> say) {
         this.presence = new BodyPresence<>(name, owner, ground, maker, say, new PlatformBodyChanges<>(onBodyMade),
                 made -> new NoDeathReturn());
         this.posture = new Posture(owner, () -> false, say);
+        this.reset = new BodyReset<>(name, presence, owner, say);
     }
 
     /**
@@ -59,13 +62,21 @@ public final class SessionCompanion<B extends BodyLife & BodyState & BodyPose> i
 
     /**
      * Its part of a server tick: the presence first, every tick; then, only with a live body for the rest of the tick,
-     * the pose. A missing or dead body is never posed. Asleep is always false: the session's companion does not sleep.
+     * the pose, as a part ({@link TickParts}). A missing or dead body is never posed. Asleep is always false: the
+     * session's companion does not sleep. The presence is not counted, as on Paper: there may be no body. A tick in
+     * which the pose threw counts one toward a new body, a clean one counts clean ({@link BodyReset}); what the pose
+     * threw leaves the tick all the same, for the session to report, and a throw from the reset is added to it.
      */
     @Override
     public void tick() {
-        if (presence.tick()) {
-            presence.body().ifPresent(body -> posture.update(body, false, false));
+        if (!presence.tick()) {
+            return;
         }
+        TickParts parts = new TickParts();
+        parts.run(() -> presence.body().ifPresent(body -> posture.update(body, false, false)));
+        boolean threw = parts.countedPartThrew();
+        parts.run(() -> reset.count(threw));
+        parts.finish();
     }
 
     /**
