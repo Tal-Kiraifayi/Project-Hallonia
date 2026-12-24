@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.BodyReset;
 import dev.hallonia.spike.core.loop.EventDetail;
 import java.util.EnumMap;
 import java.util.List;
@@ -419,7 +420,7 @@ final class TickPartsChecks {
             expect(at99Seen && thrown == 100, "the 100th throw came as throw " + thrown);
             expectTheSameCompanionInANewBody(body.getLocation());
             expect(resetLinesHeard() == 1, "the player heard " + player.heard());
-            expect(faultOf(player.id()).seen.stream().filter(DemoCompanion.RESET_LINE::equals).count() == 1,
+            expect(faultOf(player.id()).seen.stream().filter(BodyReset.RESET_LINE::equals).count() == 1,
                     "the companion's lines were " + faultOf(player.id()).seen);
             first = companion.body();
             detail = "the 99th throw left the body " + idBefore + " in place; the 100th gave body "
@@ -433,7 +434,7 @@ final class TickPartsChecks {
 
     private static final class PartThatThrowsAfterItsNewBody extends NewBodyCheck {
         private static final int TICKS = 350;
-        private static final String STILL = DemoCompanion.STILL_THROWING_LINE;
+        private static final String STILL = BodyReset.STILL_THROWING_LINE;
         private StagedErrand errand;
         private Mannequin first;
         private boolean hurtAgain;
@@ -482,8 +483,8 @@ final class TickPartsChecks {
             expect(companion.body() == first && first != null && first.isValid(),
                     "the body now is not the one made at the first reset");
             expect(resetLinesHeard() == 1, "the player heard " + player.heard());
-            expect(seen.stream().filter(DemoCompanion.RESET_LINE::equals).count() == 1,
-                    "it said it was given a new body " + seen.stream().filter(DemoCompanion.RESET_LINE::equals).count()
+            expect(seen.stream().filter(BodyReset.RESET_LINE::equals).count() == 1,
+                    "it said it was given a new body " + seen.stream().filter(BodyReset.RESET_LINE::equals).count()
                             + " times");
             expect(seen.stream().filter(STILL::equals).count() == 1, "it said it still throws "
                     + seen.stream().filter(STILL::equals).count() + " times");

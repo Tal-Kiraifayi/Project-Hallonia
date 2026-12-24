@@ -2,12 +2,11 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Arrival;
 import dev.hallonia.spike.core.BodyPresence;
-import dev.hallonia.spike.core.BodyTrouble;
+import dev.hallonia.spike.core.BodyReset;
 import dev.hallonia.spike.core.CompanionEvents;
 import dev.hallonia.spike.core.Ground;
 import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.Hunger;
-import dev.hallonia.spike.core.JoinLines;
 import dev.hallonia.spike.core.JoinRule;
 import dev.hallonia.spike.core.Posture;
 import dev.hallonia.spike.core.Presence;
@@ -48,19 +47,13 @@ import org.bukkit.potion.PotionEffectType;
  *     has thrown on 100 tries in a row (5 seconds) is stopped for good, its owner told once. Staged in headless
  *     checks (TickPartsChecks); the played case is SES-17.
  * @platform.paper body-reset: A tick in which a part threw, outside the errand and the meal, which have their own
- *     limits, counts one toward the core's BodyTrouble. At 100 in a row the companion is given a new body where it
+ *     limits, counts one toward the core's BodyReset. At 100 in a row the companion is given a new body where it
  *     stands (BodyPresence#remakeInPlace): the same place and facing, the health it had, and its pack, hunger, orders
  *     and backlog; its owner is told once, and the log says so. Absorption, potion effects, fire and movement are not
  *     kept, as when a body goes with its chunk. Staged in headless checks (TickPartsChecks); the played case is
  *     SES-19. A throw from the presence's own tick (BodyPresence#tick) is not counted: there may be no body.
  */
 final class DemoCompanion implements CompanionVoice, SessionMember {
-    /** Logged when a companion whose tick kept throwing is given a new body where it stood. */
-    static final String RESET_LINE = "its tick kept throwing: it was given a new body where it stood";
-    /** Logged when a new body was due and was refused, or making it threw; what threw follows on the same line. */
-    static final String NOT_RESET_LINE = "its tick kept throwing: giving it a new body where it stands did not work";
-    /** Logged when the tick still throws 100 ticks in a row after its new body; nothing more is done. */
-    static final String STILL_THROWING_LINE = "its tick still throws with its new body: nothing more is done about it";
     /** The server's loaded worlds, where every place for a body is looked for. */
     private static final Ground GROUND = new WorldGround();
     /** The name they were given when they were made, which every line that names them carries. */
@@ -94,7 +87,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     /** Follow or hold, and the walking that carries it out. */
     private final Stance stance;
     /** How long the tick has kept throwing outside the errand and the meal; this companion's, not a body's. */
-    private final BodyTrouble bodyTrouble = new BodyTrouble();
+    private final BodyReset<MannequinBody> bodyReset;
 
     /**
      * A companion with the name they are given, and no body until they arrive ({@link #arrive},
@@ -122,6 +115,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         this.presence = new BodyPresence<>(name, this.owner, GROUND, new MannequinMaker(held, name, appearance), this::say,
                 new BodyChangesHere(), made -> new Respawn(name, this.owner, hunger, this::say,
                         () -> made.letGo(HomeArrival.tries(name, this.owner, GROUND)), made::spawnBody));
+        this.bodyReset = new BodyReset<>(name, presence, this.owner, this::say);
         this.noWay = new NoWayNotice(name, this.owner, this::say);
         this.stance = new Stance(this.owner);
         this.work = new Workload(new TriageLines(name), this.owner, this::say, this::escalated, tableAnswers(), table,
@@ -376,11 +370,11 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      * throws, the tick ends there, for there may be no body. A part that throws on every tick is reported once while it
      * lasts; an errand that throws is not worked while the companion eats, so it is reported again after each meal.
      *
-     * <p>A tick in which a part threw, or something threw outside the parts, counts one toward {@link BodyTrouble},
+     * <p>A tick in which a part threw, or something threw outside the parts, counts one toward {@link BodyReset},
      * except what the errand and the meal threw, which have limits of their own; a tick with no body or a dead one
      * counts neither way, and nor does a throw from the presence's own tick, for there may be no body then. At the
      * end of the tick that reaches the limit the companion is given a new body where it stands, once for one trouble
-     * ({@link #countTheTick}); a throw from that is added to what the tick throws.
+     * ({@link BodyReset#count}); a throw from that is added to what the tick throws.
      */
     @Override
     public void tick() {
@@ -394,51 +388,13 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             // Not a finally: finish() would then hide this throw. What a part threw before it goes along with it.
             parts.suppressInto(outsideTheParts);
             TickParts end = new TickParts();
-            end.run(() -> countTheTick(true));
+            end.run(() -> bodyReset.count(true));
             end.suppressInto(outsideTheParts);
             throw outsideTheParts;
         }
         boolean threw = parts.countedPartThrew();
-        parts.run(() -> countTheTick(threw));
+        parts.run(() -> bodyReset.count(threw));
         parts.finish();
-    }
-
-    /**
-     * The end of a tick, counted: clean, or one that threw. The tick that reaches the limit for the first time in a
-     * trouble gives the companion a new body where it stands, logs it and tells their owner once; if that could not be
-     * done, or threw, the owner is not told and the log says so. The next time it is reached the log says the tick
-     * still throws, and nothing else is done. A tick that ends with no body, a dead one or one gone from the world is
-     * not counted, so the one new body of a trouble is not used up on a tick that can't be given one.
-     */
-    private void countTheTick(boolean threw) {
-        if (presence.body().filter(body -> body.isInTheWorld() && !body.isDead()).isEmpty()) {
-            return;
-        }
-        if (!threw) {
-            bodyTrouble.ranClean();
-            return;
-        }
-        switch (bodyTrouble.threw()) {
-            case NOTHING -> {
-            }
-            case STILL_THROWING -> say(STILL_THROWING_LINE);
-            case RESET -> {
-                boolean remade;
-                try {
-                    remade = presence.remakeInPlace();
-                } catch (RuntimeException failed) {
-                    // Said here too: the tick is in trouble already, so what it throws now is not logged again.
-                    say(NOT_RESET_LINE + ": " + failed);
-                    throw failed;
-                }
-                if (remade) {
-                    say(RESET_LINE);
-                    owner.tell(JoinLines.reset(name));
-                } else {
-                    say(NOT_RESET_LINE);
-                }
-            }
-        }
     }
 
     private void tickParts(TickParts parts) {
@@ -602,7 +558,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         @Override
         public void lettingGo(MannequinBody gone) {
             // First: a death ends the trouble also if something below throws.
-            bodyTrouble.startOver();
+            bodyReset.startOver();
             Mannequin body = gone.mannequin();
             sleep.wake(body);
             meal.interrupt(body);
