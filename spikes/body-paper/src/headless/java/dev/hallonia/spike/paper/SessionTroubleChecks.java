@@ -32,8 +32,8 @@ import org.bukkit.plugin.java.JavaPlugin;
 final class SessionTroubleChecks {
     private static final String COULD_NOT_JOIN = "Ranger could not join you because of a problem on the server."
             + " Leave and join again to try once more.";
-    private static final String IN_TROUBLE = "Ranger has run into a problem and may not respond.";
-    private static final String LINE = "SPIKE|demo|Ranger|";
+    static final String IN_TROUBLE = "Ranger has run into a problem and may not respond.";
+    static final String LINE = "SPIKE|demo|Ranger|";
     private static final String TAKE_OUT_THREW = LINE + "taking the body out threw; nothing more is tried";
     /** The event line of a companion whose errand ends with it, as it is taken out and before its body is. */
     private static final String AS_IT_IS_TAKEN_OUT = "errand ended early: chores";
@@ -47,17 +47,19 @@ final class SessionTroubleChecks {
     }
 
     /** What makes one owner's companions throw; nothing until a check says so. */
-    private static final class Fault {
+    static final class Fault {
         /** The companion's own event line that throws, once. */
         private String onEvent;
         /** Every question the companion asks its owner throws. */
         private boolean onEveryAsk;
-        private int thrown;
+        /** Every event line of the companion that starts so throws: a part of the tick that then fails on every tick. */
+        String onEveryEventStarting;
+        int thrown;
         /** How often the companion asked its owner anything: it grows only while the companion is ticked. */
         private int asked;
     }
 
-    private abstract static class Trouble implements Check {
+    abstract static class Trouble implements Check {
         final List<String> wrong = new ArrayList<>();
         /** The plugin's log lines that carry a throw this check staged, each with its level, in order. */
         final List<String> logged = new ArrayList<>();
@@ -110,6 +112,9 @@ final class SessionTroubleChecks {
             return new DemoCompanion(arena.held, DemoMode.COMPANION_NAME, owner, event -> {
                 if (event.equals(fault.onEvent)) {
                     fault.onEvent = null;
+                    throw staged(fault);
+                }
+                if (fault.onEveryEventStarting != null && event.startsWith(fault.onEveryEventStarting)) {
                     throw staged(fault);
                 }
             });
