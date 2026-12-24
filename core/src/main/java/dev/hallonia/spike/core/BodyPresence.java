@@ -232,8 +232,9 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
      * companion is never brought back by this, only by their return. The rest of the companion is told first
      * ({@link BodyChanges#remaking}). Then the new body is made at that standing, not through {@link Arrival}, at the
      * old one's health and never more than its own greatest, and only then is the old one taken out, all in one tick:
-     * whatever throws before that takes the new one out again and leaves the companion the body they had. It is no
-     * loss: {@link RemakeBackoff} is not touched, no time away is counted, and nothing is said to the owner here. What
+     * whatever throws before that takes the new one out again and leaves the companion the body they had. So
+     * does a new body the world did not take (on Paper another plugin may refuse its spawn, which throws nothing): then
+     * the answer is false. It is no loss: {@link RemakeBackoff} is not touched, no time away is counted, and nothing is said to the owner here. What
      * is on the body itself and is not its health, absorption, potion effects, fire and movement, is not kept: the next
      * body starts without them, as a body that went with its chunk does.
      */
@@ -248,6 +249,10 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
         changes.remaking(old);
         B next = maker.make(place);
         try {
+            if (!next.isInTheWorld()) {
+                next.takeOutOfTheWorld();
+                return false;
+            }
             next.setHealth(Math.min(health, next.greatestHealth()));
             old.takeOutOfTheWorld();
         } catch (RuntimeException notReplaced) {

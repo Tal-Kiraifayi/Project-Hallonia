@@ -819,6 +819,16 @@ class BodyPresenceTest {
         theFirstBodyIsStillTheirs(presence);
     }
 
+    @Test
+    void aRemakeWhoseNewBodyIsRefusedByTheWorldTakesItOutAndLeavesTheBodyTheyHad() {
+        BodyPresence<FakeBody> presence = arrived();
+        made.getFirst().hurtTo(12.0);
+        madeGone = true;
+        assertFalse(presence.remakeInPlace(), "a body the world did not take is no new body");
+        assertEquals(List.of("told: body 1 remaking", "body 2 made at 0 1 2", "body 2 taken out"), done);
+        theFirstBodyIsStillTheirs(presence);
+    }
+
     private void theFirstBodyIsStillTheirs(BodyPresence<FakeBody> presence) {
         assertEquals(Optional.of(made.getFirst()), presence.body());
         assertTrue(made.getFirst().isInTheWorld());
