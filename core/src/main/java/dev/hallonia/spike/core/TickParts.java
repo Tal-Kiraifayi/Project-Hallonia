@@ -39,6 +39,13 @@ public final class TickParts {
         }
     }
 
+    /** For a throw out of the tick from outside the parts: adds to it what a part threw before, so that it shows too. */
+    public void suppressInto(RuntimeException outsideTheParts) {
+        if (first != null && first != outsideTheParts) {
+            outsideTheParts.addSuppressed(first);
+        }
+    }
+
     private void keep(RuntimeException trouble) {
         if (first == null) {
             first = trouble;

@@ -40,6 +40,10 @@ import org.bukkit.potion.PotionEffectType;
  * <p>Their body is put only on ground they can stand on ({@link Arrival}). Until there is some where they are aimed,
  * beside their owner or, on joining, within 16 blocks of them, a new companion has no body at all, and commands to them
  * are answered with the wait.
+ *
+ * @platform.paper tick-parts: Each part of a tick runs on its own (the core's TickParts): one that throws does not stop
+ *     the others, and the first throw goes on at the tick's end, to be logged and told as any other. Staged in headless
+ *     checks (TickPartsChecks), not run yet; the played case is SES-17.
  */
 final class DemoCompanion implements CompanionVoice, SessionMember {
     /** The server's loaded worlds, where every place for a body is looked for. */
@@ -341,8 +345,13 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             return;
         }
         TickParts parts = new TickParts();
-        // Not a try with a finally: finish() would then hide what an uncontained throw out of the parts was.
-        tickParts(parts);
+        try {
+            tickParts(parts);
+        } catch (RuntimeException outsideTheParts) {
+            // Not a finally: finish() would then hide this throw. What a part threw before it goes along with it.
+            parts.suppressInto(outsideTheParts);
+            throw outsideTheParts;
+        }
         parts.finish();
     }
 
@@ -361,11 +370,9 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             // A slime's touch can be the last hit. A dead body does no work; the next tick starts its return.
             return;
         }
-        Mob attacker = parts.ask(() -> {
-            Mob found = stance.ownerWithinLeash(body) ? fight.nearestAttacker(body) : null;
-            fight.noteOpponent(found, body);
-            return found;
-        }, null);
+        // Looking that throws counts as no attacker; one that was found is fought even if noting it throws.
+        Mob attacker = parts.ask(() -> stance.ownerWithinLeash(body) ? fight.nearestAttacker(body) : null, null);
+        parts.run(() -> fight.noteOpponent(attacker, body));
         if (attacker != null) {
             boolean fought = parts.ask(() -> {
                 work.pause();

@@ -89,6 +89,29 @@ class TickPartsTest {
     }
 
     @Test
+    void aThrowFromOutsideThePartsCarriesWhatAPartThrewBefore() {
+        IllegalStateException one = new IllegalStateException("one");
+        IllegalStateException outside = new IllegalStateException("outside");
+        parts.run(() -> {
+            throw one;
+        });
+        parts.suppressInto(outside);
+        assertArrayEquals(new Throwable[] {one}, outside.getSuppressed());
+    }
+
+    @Test
+    void aThrowFromOutsideThePartsCarriesNothingWhenNoPartThrewOrItIsTheSame() {
+        IllegalStateException outside = new IllegalStateException("outside");
+        parts.suppressInto(outside);
+        assertEquals(0, outside.getSuppressed().length);
+        parts.run(() -> {
+            throw outside;
+        });
+        parts.suppressInto(outside);
+        assertEquals(0, outside.getSuppressed().length);
+    }
+
+    @Test
     void finishReturnsWhenNothingThrew() {
         parts.run(() -> { });
         parts.ask(() -> "own", "fallback");
