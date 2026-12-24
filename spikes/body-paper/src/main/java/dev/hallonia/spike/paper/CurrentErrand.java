@@ -120,7 +120,7 @@ final class CurrentErrand {
         String doing = asked(original, broken::doing, null);
         Optional<Errand.PartDone> unfinished = asked(original, broken::partDone, Optional.empty());
         contained(original, () -> broken.pause(worker));
-        say.accept("errand stopped, it kept throwing: " + name);
+        contained(original, () -> say.accept("errand stopped, it kept throwing: " + name));
         return new Stopped(name, doing, unfinished);
     }
 
