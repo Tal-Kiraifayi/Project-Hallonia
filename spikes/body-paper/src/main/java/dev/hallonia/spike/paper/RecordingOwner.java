@@ -2,11 +2,7 @@ package dev.hallonia.spike.paper;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
-import java.util.UUID;
 import java.util.function.Supplier;
-import org.bukkit.Location;
-import org.bukkit.entity.Mob;
 
 /**
  * A companion's owner, as every part of the companion sees it, which can also write down the chat lines it is told
@@ -14,7 +10,7 @@ import org.bukkit.entity.Mob;
  * was applied (loop contract, section 3, {@code said_to_owner}); the order is applied on the main server thread in one
  * go, so no line told by anything else comes in between.
  */
-final class RecordingOwner implements Owner {
+final class RecordingOwner extends PassingOwner {
     /** What the work returned, and the lines told while it ran, in the order sent. */
     record Recorded<T>(T result, List<String> told) {
     }
@@ -24,6 +20,11 @@ final class RecordingOwner implements Owner {
 
     RecordingOwner(Owner owner) {
         this.owner = owner;
+    }
+
+    @Override
+    Owner owner() {
+        return owner;
     }
 
     /** Runs the work, writing down every line the owner is told meanwhile. Not to be nested. */
@@ -42,41 +43,6 @@ final class RecordingOwner implements Owner {
         if (recording != null) {
             recording.add(message);
         }
-        owner.tell(message);
-    }
-
-    @Override
-    public Location location() {
-        return owner.location();
-    }
-
-    @Override
-    public boolean isSleeping() {
-        return owner.isSleeping();
-    }
-
-    @Override
-    public boolean isSneaking() {
-        return owner.isSneaking();
-    }
-
-    @Override
-    public boolean isDead() {
-        return owner.isDead();
-    }
-
-    @Override
-    public Optional<RespawnPoint> respawnPoint() {
-        return owner.respawnPoint();
-    }
-
-    @Override
-    public boolean hasId(UUID entityId) {
-        return owner.hasId(entityId);
-    }
-
-    @Override
-    public boolean isTargetOf(Mob mob) {
-        return owner.isTargetOf(mob);
+        super.tell(message);
     }
 }

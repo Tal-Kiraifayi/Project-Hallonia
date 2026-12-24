@@ -66,6 +66,7 @@ final class Checks {
         checks.addAll(BodyEntryChecks.all());
         checks.addAll(SavedBodyChecks.all());
         checks.addAll(SummonRefusalChecks.all());
+        checks.addAll(SessionTroubleChecks.all());
         return checks;
     }
 

@@ -21,17 +21,8 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  *     checks run; the played case comes with the played cases of the join. Through left and joined the core's
  *     session keeps where the companion stood and weighs it on the next join by the core's join rule, as Paper's
  *     quit and join handlers do; tested headless through the session, not the handlers (KeptPlaceChecks).
- * @platform.neoforge second-join: A join for an owner whose companion is still in the session, no leave having come
- *     before it, keeps that companion, in the core's session, which the mod's play start uses: the same body, where it
- *     stands, answering the new login. Unit tested in the core and tested headless
- *     (session_second_join_leaves_one_body).
- * @platform.neoforge session-trouble: The core's session, which the mod's play start uses, runs each companion's tick
- *     through the core's TickGuard over a copy of the owners' ids; a companion whose tick throws is logged once and
- *     kept, and ticked again, as on Paper, and their owner is told once that they may not respond. The join and the
- *     leave each run inside a containment of the session's own; on a throw there the trouble is logged as
- *     SPIKE|demo|Ranger|..., the companion is taken out (out of the session, then their body out of the world inside
- *     its own try), and the owner whose join threw is told so. Tested headless (session_throwing_owner_on_join,
- *     session_throwing_owner_on_tick, session_trouble_taking_a_companion_out).
+ * @platform.neoforge session-trouble: What a companion threw is one line of the server's log at the level of every
+ *     other, with the exception's text and no stack trace; what the session does about it is the core's.
  * @platform.neoforge join-operator-rights: Not built: no operator right is given on a join, whoever the server listens
  *     to.
  * @platform.neoforge join-settings: Not built: no settings file is read; the kept-place minutes are the core's default,

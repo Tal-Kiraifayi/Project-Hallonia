@@ -1,0 +1,451 @@
+package dev.hallonia.spike.paper;
+
+import dev.hallonia.spike.core.CompanionSettings;
+import dev.hallonia.spike.core.OwnerSeat;
+import java.time.InstantSource;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import net.kyori.adventure.text.Component;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.entity.Mannequin;
+import org.bukkit.entity.Pose;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.plugin.java.JavaPlugin;
+
+/**
+ * The plugin on the core's session, through the demo's own join and quit handlers, tick and stop, with stand-ins for
+ * the
+ * players (#260): a companion who throws on a join, on a leave, on a tick and at the stop, and a second join with no
+ * quit before it. The session's rules have the core's unit tests; these hold them over the plugin's own companion and
+ * body. Each companion is play's own; it throws through what the check gives it, its owner or where its event lines
+ * go.
+ */
+final class SessionTroubleChecks {
+    private static final String COULD_NOT_JOIN = "Ranger could not join you because of a problem on the server."
+            + " Leave and join again to try once more.";
+    private static final String IN_TROUBLE = "Ranger has run into a problem and may not respond.";
+    private static final String LINE = "SPIKE|demo|Ranger|";
+    private static final String TAKE_OUT_THREW = LINE + "taking the body out threw; nothing more is tried";
+    /** The event line of a companion whose errand ends with it, as it is taken out and before its body is. */
+    private static final String AS_IT_IS_TAKEN_OUT = "errand ended early: chores";
+
+    private SessionTroubleChecks() {
+    }
+
+    static List<Check> all() {
+        return List.of(new JoinThatThrows(), new LeaveThatThrows(), new TickThatThrows(), new SecondJoin(),
+                new StopWithOneThatThrows());
+    }
+
+    /** What makes one owner's companions throw; nothing until a check says so. */
+    private static final class Fault {
+        /** The companion's own event line that throws, once. */
+        private String onEvent;
+        /** Every question the companion asks its owner throws. */
+        private boolean onEveryAsk;
+        private int thrown;
+        /** How often the companion asked its owner anything: it grows only while the companion is ticked. */
+        private int asked;
+    }
+
+    private abstract static class Trouble implements Check {
+        final List<String> wrong = new ArrayList<>();
+        /** The plugin's log lines that carry a throw this check staged, each with its level, in order. */
+        final List<String> logged = new ArrayList<>();
+        private final Map<UUID, Fault> faults = new HashMap<>();
+        private final Handler capture = new Handler() {
+            @Override
+            public void publish(LogRecord entry) {
+                if (entry.getThrown() != null && id().equals(entry.getThrown().getMessage())) {
+                    logged.add(entry.getLevel() + " " + entry.getMessage());
+                }
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        Arena arena;
+        DemoMode demo;
+
+        abstract void begin();
+
+        @Override
+        public final void start(Arena arena) {
+            this.arena = arena;
+            SpikePlugin plugin = JavaPlugin.getPlugin(SpikePlugin.class);
+            plugin.getLogger().addHandler(capture);
+            demo = new DemoMode(plugin, this::make, LoopCompanions.NONE, CompanionSettings.DEFAULTS,
+                    InstantSource.system(),
+                    CheckRecordFolders.fresh());
+            begin();
+        }
+
+        private DemoCompanion make(OwnerSeat<PlayerOwner> seat) {
+            Fault fault = faultOf(seat.login().player().getUniqueId());
+            Owner seated = new SeatedOwner(seat);
+            Owner owner = new PassingOwner() {
+                @Override
+                Owner owner() {
+                    fault.asked++;
+                    if (fault.onEveryAsk) {
+                        throw staged(fault);
+                    }
+                    return seated;
+                }
+            };
+            return new DemoCompanion(arena.held, DemoMode.COMPANION_NAME, owner, event -> {
+                if (event.equals(fault.onEvent)) {
+                    fault.onEvent = null;
+                    throw staged(fault);
+                }
+            });
+        }
+
+        private IllegalStateException staged(Fault fault) {
+            fault.thrown++;
+            return new IllegalStateException(id());
+        }
+
+        final Fault faultOf(UUID owner) {
+            return faults.computeIfAbsent(owner, anyone -> new Fault());
+        }
+
+        final StandInPlayer playerAt(double dx) {
+            return new StandInPlayer(arena.at(dx, 0, Arena.FACING_PLUS_X));
+        }
+
+        /** The demo's join handler; the body made, if any, is tracked, so that it is gone after the check. */
+        final DemoCompanion join(StandInPlayer player) {
+            demo.onJoin(new PlayerJoinEvent(player.asPlayer(), Component.empty()));
+            DemoCompanion companion = demo.of(player.id());
+            if (companion != null && companion.body() != null) {
+                arena.track(companion.body());
+            }
+            return companion;
+        }
+
+        final void quit(StandInPlayer player) {
+            demo.onQuit(new PlayerQuitEvent(player.asPlayer(), Component.empty()));
+        }
+
+        final void expect(boolean holds, String otherwise) {
+            if (!holds) {
+                wrong.add(otherwise);
+            }
+        }
+
+        /** As {@link #expect}, for work that must not let a throw out. */
+        final void noThrow(String doing, Runnable work) {
+            try {
+                work.run();
+            } catch (RuntimeException thrown) {
+                wrong.add(doing + " threw out of the demo: " + thrown);
+            }
+        }
+
+        final int bodiesInTheArena() {
+            return arena.world.getNearbyEntitiesByType(Mannequin.class, arena.at(0, 0, 0.0F), 20.0).size();
+        }
+
+        final Outcome finish(String whatWasDone) {
+            end();
+            return wrong.isEmpty() ? Outcome.pass(whatWasDone) : Outcome.fail("wrong: " + String.join("; ", wrong)
+                    + "; logged " + logged);
+        }
+
+        @Override
+        public final Outcome onTimeout(Arena arena) {
+            end();
+            return Outcome.fail("timed out; wrong so far: " + wrong);
+        }
+
+        @Override
+        public final void onThrow(Arena arena) {
+            end();
+        }
+
+        private void end() {
+            JavaPlugin.getPlugin(SpikePlugin.class).getLogger().removeHandler(capture);
+            demo.removeAll();
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 60;
+        }
+    }
+
+    private static final class JoinThatThrows extends Trouble {
+        @Override
+        public String id() {
+            return "demo_join_that_throws_is_contained";
+        }
+
+        @Override
+        public String claim() {
+            return "A join whose companion throws as it arrives, its body just made: logged once, no companion"
+                    + " and no body"
+                    + " left for that player, who is told the approved line and nothing else; the other player's"
+                    + " companion is untouched; joining again gives a companion";
+        }
+
+        @Override
+        void begin() {
+            StandInPlayer other = playerAt(-10.0);
+            DemoCompanion othersCompanion = join(other);
+            Mannequin othersBody = othersCompanion.body();
+            StandInPlayer player = playerAt(4.0);
+            faultOf(player.id()).onEvent = "body spawned";
+            noThrow("the join", () -> join(player));
+            expect(faultOf(player.id()).thrown == 1, "the throw was not staged");
+            expect(demo.of(player.id()) == null, "a companion is left");
+            expect(bodiesInTheArena() == 1, bodiesInTheArena() + " bodies in the arena, not the other player's 1");
+            expect(player.heard().equals(List.of(COULD_NOT_JOIN)), "the player heard " + player.heard());
+            expect(logged.equals(List.of("SEVERE " + LINE + "joining threw; the companion is taken out")), "the log");
+            expect(demo.of(other.id()) == othersCompanion && othersCompanion.body() == othersBody
+                    && othersBody.isValid(),
+                    "the other player's companion is not as it was");
+            quit(player);
+            DemoCompanion again = join(player);
+            expect(again != null && again.body() != null && again.body().isValid(),
+                    "joining again gave no companion and body");
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            return finish("the player heard only the approved line, 0 bodies left; logged " + logged);
+        }
+    }
+
+    private static final class LeaveThatThrows extends Trouble {
+        @Override
+        public String id() {
+            return "demo_leave_that_throws_keeps_nothing_of_the_visit";
+        }
+
+        @Override
+        public String claim() {
+            return "A leave whose companion throws as it is taken out: logged once, the companion no longer the"
+                    + " player's,"
+                    + " nothing kept from that visit (the place kept before it stays), the other player's companion"
+                    + " untouched";
+        }
+
+        @Override
+        void begin() {
+            StandInPlayer other = playerAt(-10.0);
+            DemoCompanion othersCompanion = join(other);
+            Mannequin othersBody = othersCompanion.body();
+            StandInPlayer player = playerAt(4.0);
+            join(player);
+            quit(player);
+            Location before = demo.keptPlaceOf(player.id()).orElseThrow();
+            DemoCompanion companion = join(player);
+            Location elsewhere = before.clone().add(3.0, 0.0, 0.0);
+            expect(companion.body().teleport(elsewhere) && companion.body().getLocation().distance(elsewhere) < 0.01,
+                    "the body was not moved, so the two places are the same");
+            expect(companion.start(new LoopChecks.Chores("chores")), "the errand was not taken on");
+            faultOf(player.id()).onEvent = AS_IT_IS_TAKEN_OUT;
+            noThrow("the leave", () -> quit(player));
+            expect(faultOf(player.id()).thrown == 1, "the throw was not staged");
+            expect(demo.of(player.id()) == null, "the companion is still the player's");
+            Location after = demo.keptPlaceOf(player.id()).orElse(null);
+            expect(after != null && after.distance(before) < 0.01, "kept " + after + ", not the visit before's "
+                    + before);
+            expect(logged.equals(List.of("SEVERE " + TAKE_OUT_THREW)), "the log");
+            expect(demo.of(other.id()) == othersCompanion && othersCompanion.body() == othersBody
+                    && othersBody.isValid(),
+                    "the other player's companion is not as it was");
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            return finish("the place kept is the visit before's; logged " + logged);
+        }
+    }
+
+    private static final class TickThatThrows extends Trouble {
+        private static final int THROWS_FROM = 5;
+        private static final int THROWS_UNTIL = 15;
+        private static final int VERDICT_AT = 25;
+        private StandInPlayer player;
+        private StandInPlayer other;
+        private DemoCompanion companion;
+        private DemoCompanion othersCompanion;
+        private Mannequin body;
+        /** What the other companion had asked as the trouble began, and as it ended. */
+        private int othersAskedBefore;
+        private int othersAskedAfter;
+
+        @Override
+        public String id() {
+            return "demo_tick_that_throws_is_told_once_and_the_companion_kept";
+        }
+
+        @Override
+        public String claim() {
+            return "A companion whose tick throws for 10 ticks is kept, body and all, and ticked again in each;"
+                    + " logged once;"
+                    + " its owner is told the warning line once, word for word, and nothing more while it lasts"
+                    + " or after; the other player's companion carries on and its owner is told nothing";
+        }
+
+        @Override
+        void begin() {
+            player = playerAt(4.0);
+            other = playerAt(-10.0);
+            companion = join(player);
+            othersCompanion = join(other);
+            body = companion.body();
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            Fault fault = faultOf(player.id());
+            fault.onEveryAsk = tick >= THROWS_FROM && tick < THROWS_UNTIL;
+            if (tick == THROWS_FROM) {
+                othersAskedBefore = faultOf(other.id()).asked;
+            }
+            noThrow("tick " + tick, demo::tick);
+            if (tick == THROWS_UNTIL - 1) {
+                othersAskedAfter = faultOf(other.id()).asked;
+            }
+            if (tick < VERDICT_AT) {
+                return null;
+            }
+            expect(fault.thrown == THROWS_UNTIL - THROWS_FROM, "threw " + fault.thrown + " times, not once in"
+                    + " each of 10");
+            expect(demo.of(player.id()) == companion && companion.body() == body && body.isValid(),
+                    "the companion or its body is not the one from before");
+            expect(player.heard().size() == 2 && player.heard().getLast().equals(IN_TROUBLE),
+                    "the player heard " + player.heard());
+            expect(othersAskedAfter >= othersAskedBefore + THROWS_UNTIL - THROWS_FROM,
+                    "the other companion was not ticked in each of the 10");
+            expect(other.heard().size() == 1, "the other player heard " + other.heard());
+            expect(demo.of(other.id()) == othersCompanion && othersCompanion.body().isValid(),
+                    "the other player's companion is not as it was");
+            expect(logged.equals(List.of("SEVERE " + LINE + "its tick threw; the other companions carry on, and"
+                    + " this is not logged again while it lasts")), "the log");
+            return finish("threw in " + fault.thrown + " ticks; the owner heard \"" + player.heard().getLast()
+                    + "\" once;"
+                    + " logged " + logged);
+        }
+    }
+
+    private static final class SecondJoin extends Trouble {
+        private static final int NEW_LOGIN_SNEAKS_AT = 5;
+        private static final int OLD_LOGIN_SNEAKS_AT = 10;
+        private static final int VERDICT_AT = 15;
+        private StandInPlayer oldLogin;
+        private StandInPlayer newLogin;
+        private DemoCompanion companion;
+        private Mannequin body;
+
+        @Override
+        public String id() {
+            return "demo_second_join_keeps_the_companion";
+        }
+
+        @Override
+        public String claim() {
+            return "A second join of the same player with no quit before it keeps the companion: the same one,"
+                    + " the same one"
+                    + " body, what it carried still in its pack; it answers the new login, whose sneaking it"
+                    + " follows and not the old one's; the new login is told the greeting";
+        }
+
+        @Override
+        void begin() {
+            oldLogin = playerAt(0.0);
+            newLogin = new StandInPlayer(arena.at(0.0, 0, Arena.FACING_PLUS_X), StandInPlayer.NAME, oldLogin.id());
+            companion = join(oldLogin);
+            body = companion.body();
+            companion.pack().getInventory().addItem(new ItemStack(Material.DIAMOND, 3));
+            noThrow("the second join", () -> join(newLogin));
+            expect(demo.of(newLogin.id()) == companion, "the companion is not the first join's");
+            expect(newLogin.heardLineStarting("Ranger is your companion. /companion follow"), "no greeting: "
+                    + newLogin.heard());
+            expect(oldLogin.heard().size() == 1, "the old login heard " + oldLogin.heard());
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            newLogin.sneak(tick >= NEW_LOGIN_SNEAKS_AT && tick < OLD_LOGIN_SNEAKS_AT);
+            oldLogin.sneak(tick >= OLD_LOGIN_SNEAKS_AT);
+            demo.tick();
+            Pose pose = demo.of(newLogin.id()).body().getPose();
+            if (tick == OLD_LOGIN_SNEAKS_AT - 1) {
+                expect(pose == Pose.SNEAKING, "with the new login sneaking the pose was " + pose);
+            }
+            if (tick < VERDICT_AT) {
+                return null;
+            }
+            expect(pose == Pose.STANDING, "with only the old login sneaking the pose was " + pose);
+            expect(companion.body() == body && body.isValid() && bodiesInTheArena() == 1,
+                    "not the one body of the first join; " + bodiesInTheArena() + " in the arena");
+            expect(companion.pack().getInventory().contains(Material.DIAMOND, 3), "the 3 diamonds are not in its"
+                    + " pack");
+            return finish("the same companion and body, 1 in the arena, its 3 diamonds kept, its pose the new"
+                    + " login's");
+        }
+    }
+
+    private static final class StopWithOneThatThrows extends Trouble {
+        @Override
+        public String id() {
+            return "demo_stop_with_one_that_throws_ends_the_others";
+        }
+
+        @Override
+        public String claim() {
+            return "At the stop, with three companions, the first of them throwing as it is taken out: logged"
+                    + " once, the"
+                    + " other two bodies gone, no companion left, and the operator rights of all three players"
+                    + " taken back";
+        }
+
+        /** The ids are the check's own, 1 to 3, so that the companion that throws is the first the stop comes to. */
+        @Override
+        void begin() {
+            List<StandInPlayer> players = new ArrayList<>();
+            List<Mannequin> bodies = new ArrayList<>();
+            for (int number = 1; number <= 3; number++) {
+                StandInPlayer player = new StandInPlayer(arena.at(-14.0 + 6.0 * number, 0, Arena.FACING_PLUS_X),
+                        StandInPlayer.NAME, new UUID(0L, number));
+                players.add(player);
+                bodies.add(join(player).body());
+                expect(player.isOperator(), "player " + number + " was not made an operator");
+            }
+            UUID first = players.getFirst().id();
+            expect(demo.all().iterator().next() == demo.of(first), "the one that throws is not the first");
+            expect(demo.of(first).start(new LoopChecks.Chores("chores")), "the errand was not taken on");
+            faultOf(first).onEvent = AS_IT_IS_TAKEN_OUT;
+            noThrow("the stop", demo::removeAll);
+            expect(faultOf(first).thrown == 1, "the throw was not staged");
+            expect(!bodies.get(1).isValid() && !bodies.get(2).isValid(), "a body of the other two is still in"
+                    + " the world");
+            expect(demo.all().isEmpty(), demo.all().size() + " companions left");
+            expect(players.stream().noneMatch(StandInPlayer::isOperator), "a player is still an operator");
+            expect(logged.equals(List.of("SEVERE " + TAKE_OUT_THREW)), "the log");
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            return finish("the other two bodies gone, 0 operators left; logged " + logged);
+        }
+    }
+}
