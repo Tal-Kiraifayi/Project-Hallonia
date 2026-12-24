@@ -52,7 +52,7 @@ final class SessionTroubleChecks {
         private String onEvent;
         /** Every question the companion asks its owner throws. */
         private boolean onEveryAsk;
-        /** Every event line of the companion that starts so throws, so that a part of its tick can fail on every tick. */
+        /** Every event line of the companion that starts so throws, so that a part of its tick fails on every tick. */
         String onEveryEventStarting;
         int thrown;
         /** How often the companion asked its owner anything: it grows only while the companion is ticked. */
