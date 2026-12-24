@@ -117,6 +117,7 @@ public final class SpikePlugin extends JavaPlugin {
         Bukkit.getPluginManager().registerEvents(new ShieldRule(demo::noteBlocked), this);
         Bukkit.getScheduler().runTaskTimer(this, demo::tick, 1L, 1L);
         getLogger().info(DemoMode.readyLine(demo.settings()));
+        getLogger().info(DemoMode.secondLoginLine(demo.settings()));
         Bukkit.getWorlds().forEach(world ->
                 getLogger().info("SPIKE|demo|difficulty|" + world.getName() + "|" + world.getDifficulty()));
     }

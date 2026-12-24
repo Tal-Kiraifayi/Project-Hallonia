@@ -43,7 +43,7 @@ import org.bukkit.potion.PotionEffectType;
  *
  * @platform.paper tick-parts: Each part of a tick runs on its own (the core's TickParts): one that throws does not stop
  *     the others, and the first throw goes on at the tick's end, to be logged and told as any other. Staged in headless
- *     checks (TickPartsChecks), not run yet; the played case is SES-17.
+ *     checks (TickPartsChecks); the played case is SES-17.
  */
 final class DemoCompanion implements CompanionVoice, SessionMember {
     /** The server's loaded worlds, where every place for a body is looked for. */
@@ -320,6 +320,26 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     public void remove() {
         work.forgetAll();
         presence.remove(gone -> sleep.wake(gone.mannequin()));
+    }
+
+    /**
+     * Its owner left for a second login and it waits ({@link SessionMember#pause}): nothing ticks it meanwhile, so what
+     * its body is doing is ended here, once, and everything it has is kept. With a living body it stops walking and
+     * jumping (in water it keeps swimming up, as {@link FollowSteering#stop} does), the meal is interrupted and the
+     * food goes back into the pack, the errand is paused and kept, the shield is lowered and it wakes from sleep. With
+     * no body, or a dead one, nothing. The next tick after the new login joins carries on as after any pause.
+     */
+    @Override
+    public void pause() {
+        Mannequin body = body();
+        if (body == null || body.isDead() || !body.isValid()) {
+            return;
+        }
+        steering.stop();
+        meal.interrupt(body);
+        work.pause();
+        ShieldArm.lower(body);
+        sleep.wake(body);
     }
 
     /** A blocked hit takes no health, so the shield rule reports it. */

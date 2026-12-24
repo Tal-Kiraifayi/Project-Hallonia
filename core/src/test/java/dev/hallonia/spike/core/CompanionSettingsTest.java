@@ -173,4 +173,80 @@ class CompanionSettingsTest {
         assertEquals(0, new CompanionSettings(0).keptPlaceMinutes());
         assertEquals(1440, new CompanionSettings(1440).keptPlaceMinutes());
     }
+
+    private static final String WAIT_ACCEPTED = "(a whole number from 0 to 600; 0 turns the rule off)";
+
+    private CompanionSettings readBoth(Object minutes, Object seconds) {
+        Map<String, Object> section = new HashMap<>();
+        section.put("kept-place-minutes", minutes);
+        section.put("second-login-wait-seconds", seconds);
+        return read(section);
+    }
+
+    private static String waitNotAccepted(String shown) {
+        return "SPIKE|demo|setting|companion.second-login-wait-seconds|" + shown + " is not accepted " + WAIT_ACCEPTED
+                + "; using 120";
+    }
+
+    /** The owner, 2026-12-17: "120 seconds"; the range is Hallonia's own, as the kept-place minutes' is. */
+    @Test
+    void theSecondLoginWaitDefaultsTo120Seconds() {
+        assertEquals(120, CompanionSettings.DEFAULTS.secondLoginWaitSeconds());
+        assertEquals(Duration.ofSeconds(120), CompanionSettings.DEFAULTS.secondLoginWait());
+        assertEquals(new CompanionSettings(30, 120), CompanionSettings.DEFAULTS);
+        assertEquals(120, readOne(7).secondLoginWaitSeconds());
+        assertEquals(List.of(), lines);
+    }
+
+    @Test
+    void eachEdgeOfTheSecondLoginWaitsRangeIsAcceptedWithNoLine() {
+        assertEquals(new CompanionSettings(30, 0), readBoth(30, 0));
+        assertEquals(new CompanionSettings(30, 1), readBoth(30, 1));
+        assertEquals(new CompanionSettings(30, 600), readBoth(30, 600));
+        assertEquals(Duration.ZERO, readBoth(30, 0).secondLoginWait());
+        assertEquals(List.of(), lines);
+    }
+
+    /** A bad value in one key must leave the other key's good value in force. */
+    @Test
+    void aBadSecondLoginWaitLeavesAGoodKeptPlaceMinutesInForce() {
+        assertEquals(new CompanionSettings(45, 120), readBoth(45, 601));
+        assertEquals(List.of(waitNotAccepted("601")), lines);
+    }
+
+    @Test
+    void aBadKeptPlaceMinutesLeavesAGoodSecondLoginWaitInForce() {
+        assertEquals(new CompanionSettings(30, 45), readBoth(1441, 45));
+        assertEquals(List.of(notAccepted("1441")), lines);
+    }
+
+    @Test
+    void eachBadSecondLoginWaitGivesTheDefaultWithOneLine() {
+        assertEquals(120, readBoth(30, -1).secondLoginWaitSeconds());
+        assertEquals(120, readBoth(30, "two minutes").secondLoginWaitSeconds());
+        assertEquals(120, readBoth(30, 2.5).secondLoginWaitSeconds());
+        assertEquals(120, readBoth(30, true).secondLoginWaitSeconds());
+        assertEquals(120, readBoth(30, List.of(5)).secondLoginWaitSeconds());
+        assertEquals(List.of(waitNotAccepted("-1"), waitNotAccepted("a text"),
+                waitNotAccepted("a number with a fraction"), waitNotAccepted("true"), waitNotAccepted("a list")),
+                lines);
+    }
+
+    @Test
+    void aSecondLoginWaitWithNoValueGivesTheDefaultAndNoLine() {
+        assertEquals(new CompanionSettings(45, 120), readBoth(45, null));
+        assertEquals(List.of(), lines);
+    }
+
+    @Test
+    void bothKeysBadGiveBothDefaultsAndOneLineEach() {
+        assertEquals(CompanionSettings.DEFAULTS, readBoth("x", 601));
+        assertEquals(List.of(notAccepted("a text"), waitNotAccepted("601")), lines);
+    }
+
+    @Test
+    void theSecondLoginWaitsRangeHoldsWhenTheSettingsAreMade() {
+        assertThrows(IllegalArgumentException.class, () -> new CompanionSettings(30, -1));
+        assertThrows(IllegalArgumentException.class, () -> new CompanionSettings(30, 601));
+    }
 }

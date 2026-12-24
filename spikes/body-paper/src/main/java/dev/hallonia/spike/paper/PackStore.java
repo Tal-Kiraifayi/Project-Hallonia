@@ -13,6 +13,8 @@ import org.bukkit.inventory.ItemStack;
  * add to them and to no others, so a companion never crafts with its sword or stacks bread into its hand.
  *
  * <p>Items are taken by kind and handed on as plain items, so a custom name on an ingredient is lost.
+ * To undo a move exactly, take {@link #snapshot()} before the first write and run it if a later write throws:
+ * undoing by kind would take or put back the wrong stack when a named item and a plain one share a material.
  */
 final class PackStore {
     private final Inventory inventory;
@@ -35,6 +37,28 @@ final class PackStore {
             scratch.setItem(slot, item == null ? null : item.clone());
         }
         return new PackStore(scratch, slots);
+    }
+
+    /**
+     * Remembers every slot as it is now (copies) and returns what puts exactly those slots back, names and all.
+     * A slot that has not changed since is not written.
+     */
+    Runnable snapshot() {
+        ItemStack[] before = new ItemStack[slots];
+        for (int slot = 0; slot < slots; slot++) {
+            ItemStack item = inventory.getItem(slot);
+            before[slot] = Items.isNothing(item) ? null : item.clone();
+        }
+        return () -> {
+            for (int slot = 0; slot < slots; slot++) {
+                ItemStack now = inventory.getItem(slot);
+                boolean unchanged = Items.isNothing(before[slot]) ? Items.isNothing(now)
+                        : !Items.isNothing(now) && now.equals(before[slot]);
+                if (!unchanged) {
+                    inventory.setItem(slot, before[slot] == null ? null : before[slot].clone());
+                }
+            }
+        };
     }
 
     Stock stock() {

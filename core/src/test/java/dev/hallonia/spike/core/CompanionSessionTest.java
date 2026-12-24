@@ -102,7 +102,8 @@ class CompanionSessionTest {
     private <B extends BodyLife & BodyState & BodyPose> CompanionSession<Owner, SessionCompanion<B>> sessionOn(
             SessionWords words, Ground ground, Function<String, ? extends BodyMaker<B>> maker) {
         return new CompanionSession<>(words, SessionCompanion.maker(words, maker, ground, lines::add),
-                new JoinRule(CompanionSettings.DEFAULTS, () -> now), SessionListener.none(), lines::add);
+                new JoinRule(CompanionSettings.DEFAULTS, () -> now), SessionListener.none(), lines::add,
+                Duration.ZERO, () -> now);
     }
 
     private static <B extends BodyLife & BodyState & BodyPose> Optional<B> bodyOf(

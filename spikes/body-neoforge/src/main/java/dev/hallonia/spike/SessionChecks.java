@@ -6,6 +6,7 @@ import dev.hallonia.spike.core.BodyLife;
 import dev.hallonia.spike.core.BodyPose;
 import dev.hallonia.spike.core.BodyState;
 import dev.hallonia.spike.core.CompanionSession;
+import dev.hallonia.spike.core.CompanionSettings;
 import dev.hallonia.spike.core.Ground;
 import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.Owner;
@@ -14,6 +15,7 @@ import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.SessionCompanion;
 import dev.hallonia.spike.core.Standing;
 import dev.hallonia.spike.core.Terrain;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -697,6 +699,79 @@ final class SessionChecks {
             String withTheNew = first.pose().word();
             answers.record(fmt("the pose as the old login sneaks: %s (standing); as the new one does: %s (sneaking)",
                     withTheOld, withTheNew), withTheOld.equals("standing") && withTheNew.equals("sneaking"));
+            session.stopping();
+            return finish(arena.level);
+        }
+    }
+
+    /**
+     * A leave for a second login keeps the companion until the limit (#270), through the session over the mod's own
+     * body adapter and the check's clock, with the session's default wait: the body stays in the world, held and
+     * counted once, and is not made again; a join in time finds the same companion and body; the next such leave, the
+     * clock at the limit and one tick later, takes both out. The mod's reader of the logins is asked once: with no
+     * client it finds none, but it names the login's states, which only the access transformer makes readable, so a
+     * server that runs without the transformer applied fails here. A login found is not shown: no client, no login.
+     */
+    static final class SecondLoginKeeps extends SessionCheck {
+        SecondLoginKeeps(HeldBodies held) {
+            super(held);
+        }
+
+        @Override
+        public String id() {
+            return "session_second_login_keeps_the_companion_until_the_limit";
+        }
+
+        @Override
+        public String claim() {
+            return "The session, told that a leave is for a second login, keeps the companion and their one body until"
+                    + " the limit; a join in time finds the same ones; at the limit they are taken out. That a"
+                    + " logout tells it so is not shown";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 5;
+        }
+
+        @Override
+        Outcome step(Arena arena, int tick) {
+            CompanionSession<Owner, SessionCompanion<MannequinBody>> session = session(arena.level.getServer());
+            UUID id = idOf("second login");
+            session.joined(id, ownerAt(arena, 0, 0));
+            MannequinBody body = bodyOf(session, id).orElse(null);
+            if (body == null || !body.isInTheWorld() || !isHeld(body)) {
+                answers.cannotStage("the join made no body, in the world and held");
+                return finish(arena.level);
+            }
+            SessionCompanion<MannequinBody> companion = session.companionOf(id).orElseThrow();
+            boolean loginInHand = SecondLoginReader.isSecondLogin(arena.level.getServer(), id);
+            answers.record(fmt("the mod's reader of the logins, with no client: a second login in hand %s (no)",
+                    yesNo(loginInHand)), !loginInHand);
+            session.leftForSecondLogin(id);
+            answers.record(fmt("after the leave for a second login: body in the world %s (yes), held %s (yes),"
+                            + " companions %d (1), bodies made %d (1)", yesNo(body.isInTheWorld()), yesNo(isHeld(body)),
+                    session.companions(), made.size()),
+                    body.isInTheWorld() && isHeld(body) && session.companions() == 1 && made.size() == 1);
+            CheckOwner back = ownerAt(arena, 6, 0);
+            session.joined(id, back);
+            boolean same = session.companionOf(id).orElse(null) == companion
+                    && bodyOf(session, id).orElse(null) == body;
+            answers.record(fmt("a join in time: the same companion and body %s (yes), in the world and held %s (yes),"
+                            + " bodies made %d (1)", yesNo(same), yesNo(isSameAndThere(body, body, held)), made.size()),
+                    same && isSameAndThere(body, body, held) && made.size() == 1);
+            session.leftForSecondLogin(id);
+            Duration limit = CompanionSettings.DEFAULTS.secondLoginWait();
+            now = now.plus(limit).minusMillis(1);
+            session.tick();
+            answers.record(fmt("one tick 1 ms before the limit (%s): body in the world %s (yes), companion %s (yes)",
+                    limit, yesNo(body.isInTheWorld()), yesNo(session.hasCompanion(id))),
+                    body.isInTheWorld() && session.hasCompanion(id));
+            now = now.plusMillis(1);
+            session.tick();
+            answers.record(fmt("one tick at the limit: companion %s (no), body in the world %s (no), held %s (no)",
+                    yesNo(session.hasCompanion(id)), yesNo(body.isInTheWorld()), yesNo(isHeld(body))),
+                    !session.hasCompanion(id) && !body.isInTheWorld() && !isHeld(body));
             session.stopping();
             return finish(arena.level);
         }

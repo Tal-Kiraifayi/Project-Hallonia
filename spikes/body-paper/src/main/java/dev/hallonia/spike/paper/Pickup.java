@@ -38,7 +38,10 @@ import org.bukkit.util.BoundingBox;
  *     mob, so a companion's pickup is Hallonia's code on both platforms.
  * @platform.paper item-pickup: Inventory#addItem, then LivingEntity#playPickupItemAnimation(item, count) for
  *     the fly-to-the-body animation, then the item entity is removed or shrunk. Tested for the pack and the
- *     item entity; the animation is untested, no client has looked. No EntityPickupItemEvent is raised: not built.
+ *     item entity; the animation is untested, no client has looked. The animation needs the item entity still
+ *     there, so the order stays; the removal is in a finally, so an animation that throws leaves the item in the
+ *     pack only, not on the ground as well. Read in the code and staged with a stand-in body; never seen in play.
+ *     No EntityPickupItemEvent is raised: not built.
  * @platform.paper item-thrower: Item#getThrower is the id of the player who threw the item, and null for a
  *     block's or a mob's drop. Tested with a thrower set by a check, not with an item a client threw.
  * @platform.neoforge item-thrower: ItemEntity.getOwner() is the entity that threw it; the target a drop is
@@ -134,14 +137,17 @@ final class Pickup {
         if (picked == 0) {
             return;
         }
-        worker.body().playPickupItemAnimation(item, picked);
-        if (left == 0) {
-            item.remove();
-        } else {
-            lying.setAmount(left);
-            item.setItemStack(lying);
-        }
         taken.merge(lying.getType(), picked, Integer::sum);
+        try {
+            worker.body().playPickupItemAnimation(item, picked);
+        } finally {
+            if (left == 0) {
+                item.remove();
+            } else {
+                lying.setAmount(left);
+                item.setItemStack(lying);
+            }
+        }
         worker.say().accept("picked up " + picked + " " + Toolbelt.name(lying));
     }
 }

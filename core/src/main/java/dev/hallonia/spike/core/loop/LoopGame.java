@@ -13,7 +13,7 @@ import java.util.concurrent.Future;
  * later stories add to it: S0.2.2 adds applying an order and telling the owner a line that is not an order's own; S0.2.3
  * reads E-06 row 13's interval by {@link #now}; S0.2.5 adds where the decision log's lines go ({@link #log}). The game,
  * for its part, tells the core when a companion is made or ends ({@link Loop#companionMade}, {@link
- * Loop#companionEnded}), when its owner asks ({@link Loop#request}), when an order the owner typed raised the version
+ * Loop#companionEnded}) or is a candidate again ({@link Loop#companionIsBack}), when its owner asks ({@link Loop#request}), when an order the owner typed raised the version
  * ({@link Loop#typedOrderRaisedVersion}), what the table escalated ({@link Loop#raiseIfDriven}, once
  * {@link Escalation#whoIsAsked} has said the AI is asked), what the events table and the triage table answered
  * ({@link Loop#tableAnswered}, {@link Loop#triaged}) and, once a second, asks whether row 13's interval has run out
