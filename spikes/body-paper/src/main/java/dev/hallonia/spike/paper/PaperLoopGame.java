@@ -190,8 +190,15 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
                 .toList();
     }
 
+    /**
+     * Empty for a companion that waits for a second login's owner ({@link #waits}), as for one not known: a snapshot
+     * the loop asked for just before the wait began, run just after, hands an offline owner's companion to no one.
+     */
     @Override
     public Optional<Snapshot> snapshot(String companionKey) {
+        if (waiting.isWaiting(companionKey)) {
+            return Optional.empty();
+        }
         return Optional.ofNullable(companions.get(companionKey))
                 .map(known -> CompanionSnapshot.of(known.companion(), known.owner()));
     }
