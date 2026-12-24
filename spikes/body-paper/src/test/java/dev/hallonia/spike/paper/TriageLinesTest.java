@@ -15,6 +15,19 @@ class TriageLinesTest {
     /** 20 blocks to the west of the oak, so the oak is 20 blocks to the east of its owner. */
     private static final Location OWNER_WEST_OF_THE_OAK = new Location(null, -17, 101, 8);
 
+    /** The line for an errand stopped for going wrong, in both forms, written out in full. */
+    @Test
+    void anErrandStoppedForGoingWrongIsToldInBothForms() {
+        Errand.PartDone unit = new Errand.PartDone("the oak at 3 101 8", "is part cut", AT_THE_OAK);
+        assertEquals("Ranger has stopped gathering wood for good: it kept going wrong.",
+                new TriageLines("Ranger").stoppedForGoingWrong("gathering wood", Optional.empty()));
+        assertEquals("Ranger has stopped gathering wood for good: it kept going wrong, and nothing will finish the oak"
+                + " at 3 101 8, which is part cut.",
+                new TriageLines("Ranger").stoppedForGoingWrong("gathering wood", Optional.of(unit)));
+        assertEquals("Ranger has stopped their errand for good: it kept going wrong.",
+                new TriageLines("Ranger").stoppedForGoingWrong(null, Optional.empty()));
+    }
+
     /** The backlog's next line is a message of its own, so it names the companion first. */
     @Test
     void theNextLineNamesTheCompanion() {
