@@ -26,9 +26,10 @@ import net.minecraft.world.level.block.state.BlockState;
  * and joins again: that body is read at once. The session is then ticked each tick until the level finds that body, the
  * chunk is let go, and the session is ticked until the body is gone with its chunk and the chunk is not full; the chunk
  * is forced again and the session ticked until it makes a body again, which is read. Each wait is bounded, and a bound
- * passed is "cannot stage". The six expected are written here as slot, item and count, never read from the kit. The
- * body's attack damage is written as read in each stage, and not judged. On every way out, a timeout and a throw
- * included, each body made is taken out and the chunk is let go.
+ * passed is "cannot stage". The six expected are written here as slot, item and count, never read from the kit, and
+ * each is to be as the game makes it new: a stack with any value of its own (wear, a name, an enchantment) reads "not
+ * as new". The body's attack damage is written as read in each stage, and not judged. On every way out, a timeout and a
+ * throw included, each body made is taken out and the chunk is let go.
  */
 final class IronKitCheck extends SessionCheck {
     private static final int OFF = 80;
@@ -169,7 +170,8 @@ final class IronKitCheck extends SessionCheck {
 
     private static String describe(EquipmentSlot slot, MannequinBody body) {
         ItemStack stack = body.mannequin().getItemBySlot(slot);
-        return new Worn(slot, BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(), stack.getCount()).text();
+        String worn = new Worn(slot, BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(), stack.getCount()).text();
+        return stack.getComponentsPatch().isEmpty() ? worn : worn + " (not as new)";
     }
 
     private Outcome waitOr(ServerLevel level, int waited, String conditions) {

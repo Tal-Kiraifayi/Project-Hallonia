@@ -12,8 +12,9 @@ import net.minecraft.world.item.Items;
  * given it again.
  *
  * @platform.neoforge equipment: LivingEntity#setItemSlot(EquipmentSlot, ItemStack) puts worn and held items on the
- *     mannequin, all six slots. A mannequin's worn items are not dropped on its death. Read (26.3 source); the check
- *     is session_companion_wears_the_iron_kit, not run yet.
+ *     mannequin. Tested headless on 26.3 for the four armour slots and the main hand (armour_reduces_damage,
+ *     attack_damage_attribute); all six on a companion's body: session_companion_wears_the_iron_kit, not run yet. A
+ *     mannequin's worn items are not dropped on its death (Read, 26.3 source).
  * @platform.neoforge starting-kit: The six items are written here a second time, until the pack moves into the core
  *     (TD-29): the Paper plugin's pack gives them and puts them on the body from it. Held to these values by
  *     session_companion_wears_the_iron_kit, which writes its own six.
