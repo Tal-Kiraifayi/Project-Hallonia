@@ -317,6 +317,26 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         presence.remove(gone -> sleep.wake(gone.mannequin()));
     }
 
+    /**
+     * Its owner left for a second login and it waits ({@link SessionMember#pause}): nothing ticks it meanwhile, so what
+     * its body is doing is ended here, once, and everything it has is kept. With a living body it stops walking and
+     * jumping (in water it keeps swimming up, as {@link FollowSteering#stop} does), the meal is interrupted and the
+     * food goes back into the pack, the errand is paused and kept, the shield is lowered and it wakes from sleep. With
+     * no body, or a dead one, nothing. The next tick after the new login joins carries on as after any pause.
+     */
+    @Override
+    public void pause() {
+        Mannequin body = body();
+        if (body == null || body.isDead() || !body.isValid()) {
+            return;
+        }
+        steering.stop();
+        meal.interrupt(body);
+        work.pause();
+        ShieldArm.lower(body);
+        sleep.wake(body);
+    }
+
     /** A blocked hit takes no health, so the shield rule reports it. */
     void noteBlocked(double damage) {
         say(String.format(Locale.ROOT, "blocked %.1f damage with its shield", damage));

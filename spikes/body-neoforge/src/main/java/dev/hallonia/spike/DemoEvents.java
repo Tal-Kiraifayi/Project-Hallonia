@@ -1,8 +1,11 @@
 package dev.hallonia.spike;
 
 import dev.hallonia.spike.core.CompanionSession;
+import dev.hallonia.spike.core.SessionLog;
 import dev.hallonia.spike.core.Owner;
 import dev.hallonia.spike.core.SessionCompanion;
+import java.util.UUID;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
@@ -21,6 +24,16 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  *     checks run; the played case comes with the played cases of the join. Through left and joined the core's
  *     session keeps where the companion stood and weighs it on the next join by the core's join rule, as Paper's
  *     quit and join handlers do; tested headless through the session, not the handlers (KeptPlaceChecks).
+ * @platform.neoforge second-login-cause: onLogout asks SecondLoginReader, on the server thread (PlayerLoggedOutEvent
+ *     is posted first in PlayerList#remove, from ServerConnectionListener#tick), whether a login of the same account
+ *     is in hand: inside synchronized on MinecraftServer#getConnection().getConnections() it looks at each
+ *     Connection#getPacketListener() that is a ServerLoginPacketListenerImpl, reads its state and
+ *     authenticatedProfile (opened by the mod's access transformer, META-INF/accesstransformer.cfg), and the core's
+ *     SecondLoginWait decides: the same id in the state WAITING_FOR_DUPE_DISCONNECT, or VERIFYING when the old
+ *     connection was already closed and the logout came inside PlayerList#disconnectAllPlayersWithProfile. Found:
+ *     the session's leftForSecondLogin; otherwise, or if the reading throws, left. Read, not tested headless: no
+ *     client in a checks run (the session's side is, session_second_login_keeps_the_companion_until_the_limit); the
+ *     played case is NFD-18.
  * @platform.neoforge session-trouble: What a companion threw is one line of the server's log at the level of every
  *     other, with the exception's text and no stack trace; what the session does about it is the core's.
  * @platform.neoforge join-operator-rights: Not built: no operator right is given on a join, whoever the server listens
@@ -34,14 +47,29 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  *     stood nowhere, BodyPresence), so the next join is beside the owner, as on Paper; unit tested in the core, not
  *     staged on the mod.
  */
-record DemoEvents(CompanionSession<Owner, SessionCompanion<MannequinBody>> session) {
+record DemoEvents(CompanionSession<Owner, SessionCompanion<MannequinBody>> session, SessionLog log) {
     void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
         ServerPlayer player = (ServerPlayer) event.getEntity();
         session.joined(player.getUUID(), new PlayerOwner(player.level().getServer(), player.getUUID()));
     }
 
     void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
-        session.left(event.getEntity().getUUID());
+        UUID id = event.getEntity().getUUID();
+        if (isSecondLogin(event.getEntity().level().getServer(), id)) {
+            session.leftForSecondLogin(id);
+        } else {
+            session.left(id);
+        }
+    }
+
+    /** False, with one line, if reading the logins throws: the leave is then an ordinary one, and never no leave. */
+    private boolean isSecondLogin(MinecraftServer server, UUID leaving) {
+        try {
+            return SecondLoginReader.isSecondLogin(server, leaving);
+        } catch (RuntimeException thrown) {
+            log.trouble("SPIKE|demo|the logins could not be read, so this is an ordinary leave", thrown);
+            return false;
+        }
     }
 
     void onServerTick(ServerTickEvent.Post event) {

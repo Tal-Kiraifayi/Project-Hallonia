@@ -83,6 +83,18 @@ interface LoopCompanions {
     /** What the companion's events table answered, each time it is asked; the core says which answers write a line. */
     void tableAnswered(DemoCompanion companion, CompanionEvents.Decision answer);
 
+    /**
+     * Their owner left for a second login and they wait: the owner is not online, so they are not a companion a call
+     * may act on (contract, "Which companion a call acts on"). Nothing else about them is forgotten. By default
+     * nothing is done.
+     */
+    default void waits(UUID ownerId) {
+    }
+
+    /** Their owner's new login joined in time: they are a companion of an online player again. */
+    default void isBack(UUID ownerId) {
+    }
+
     /** What the triage table answered for a new order to the companion (E-06 row 1). */
     void triaged(DemoCompanion companion, Triage.Decision answer);
 
