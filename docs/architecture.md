@@ -261,6 +261,11 @@ classDiagram
         +finish() void
         +suppressInto(RuntimeException) void
     }
+    class PartTrouble {
+        +threw() boolean
+        +ranClean() void
+        +forget() void
+    }
     class CompanionSession {
         +joined(UUID, Owner) void
         +left(UUID) void
@@ -424,6 +429,7 @@ classDiagram
     Workload ..> Worker
     note for Workload "reads the current Worker once as each call begins, through a Supplier that DemoCompanion gives (the worker made with the current body)"
     CurrentErrand ..> Triage
+    CurrentErrand *-- PartTrouble
     WaitingJob --> Errand
     WaitingJob ..> Owner
     TriageLines ..> Errand

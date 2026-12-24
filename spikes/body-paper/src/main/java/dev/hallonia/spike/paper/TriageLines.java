@@ -6,6 +6,7 @@ import dev.hallonia.spike.core.Plural;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import org.bukkit.Location;
 
 /**
@@ -59,6 +60,17 @@ final class TriageLines {
         String unfinished = stopped.partDone().map(unit -> ": nothing will finish " + unit.described()).orElse("");
         return name + " already has " + Backlog.MOST_WAITING + " jobs waiting, so they have stopped "
                 + stopped.doing() + " for good" + unfinished + ".";
+    }
+
+    /**
+     * An errand that threw on every try for 5 seconds is stopped for good. {@code doing} is empty (null) if the errand
+     * could not say what it was doing. "Ranger has stopped gathering wood for good: it kept going wrong, and nothing
+     * will finish the oak at 3 101 8, which is part cut."
+     */
+    String stoppedForGoingWrong(String doing, Optional<Errand.PartDone> unfinished) {
+        String what = doing == null ? "their errand" : doing;
+        String left = unfinished.map(unit -> ", and nothing will finish " + unit.described()).orElse("");
+        return name + " has stopped " + what + " for good: it kept going wrong" + left + ".";
     }
 
     String backlogFull() {

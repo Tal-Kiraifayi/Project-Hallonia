@@ -42,7 +42,8 @@ import org.bukkit.potion.PotionEffectType;
  * are answered with the wait.
  *
  * @platform.paper tick-parts: Each part of a tick runs on its own (the core's TickParts): one that throws does not stop
- *     the others, and the first throw goes on at the tick's end, to be logged and told as any other. Staged in headless
+ *     the others, and the first throw goes on at the tick's end, to be logged and told as any other; an errand that
+ *     has thrown on 100 tries in a row (5 seconds) is stopped for good, its owner told once. Staged in headless
  *     checks (TickPartsChecks), not run yet; the played case is SES-17.
  */
 final class DemoCompanion implements CompanionVoice, SessionMember {

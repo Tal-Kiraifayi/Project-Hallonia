@@ -179,13 +179,43 @@ final class Workload {
         if (WorkArea.ownerIsFar(worker) && jobSetAsideForOwnerFar(worker)) {
             return;
         }
-        Optional<EventDetail.GoalFinished> ended = current.work(worker);
+        Optional<EventDetail.GoalFinished> ended;
+        try {
+            ended = current.work(worker);
+        } catch (RuntimeException broken) {
+            if (current.threw()) {
+                stopForGoingWrong(worker, broken);
+            }
+            throw broken;
+        }
+        current.ranClean();
         if (ended.isPresent()) {
             errandEnded(worker, ended.get());
         } else if (next != null && current.jobInHand() != JobInHand.MID_UNIT) {
             // The unit is finished: the triage table's FINISH_UNIT_THEN_START (E-06 row 1) is carried out to its end.
             setAsideOrStop(worker, lines::setAsideForAnErrand);
             startNext(worker);
+        }
+    }
+
+    /**
+     * The errand's own tick has thrown on {@link dev.hallonia.spike.core.PartTrouble#ERRAND_TRIES} tries in a row: it
+     * is stopped for good. It is taken out of hand first; the owner is told once; then it goes the way of any errand
+     * that ended, so that the next job or the waiting jobs follow and an AI hears of it. It is not put on the backlog
+     * ({@code /companion resume} would bring the same failure back) and no item is moved: what a smelting errand
+     * left in a furnace stays there, as when an errand is dropped. Whatever this asks of the broken errand or of what
+     * follows may throw too; that is added to {@code original} as suppressed, and the caller throws {@code original}.
+     */
+    private void stopForGoingWrong(Worker worker, RuntimeException original) {
+        CurrentErrand.Stopped stopped = current.stopForGood(worker, original);
+        try {
+            owner.tell(lines.stoppedForGoingWrong(stopped.doing(), stopped.unfinished()));
+            errandEnded(worker, new EventDetail.GoalFinished(stopped.name(), EventDetail.ReasonCode.OTHER,
+                    "it kept going wrong", ""));
+        } catch (RuntimeException alsoBroken) {
+            if (alsoBroken != original) {
+                original.addSuppressed(alsoBroken);
+            }
         }
     }
 
