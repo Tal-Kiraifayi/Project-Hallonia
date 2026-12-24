@@ -709,8 +709,8 @@ final class TickPartsChecks {
                     + " off hand), nothing in the old pack and no item on the ground; the same food level and"
                     + " saturation, holding its post, no errand and no backlog, wearing what its pack says; the owner"
                     + " heard the reset line once, the replacement line once with the sentence that its work is"
-                    + " forgotten, and the trouble line once. At the 300th the log says once that its tick still throws, and nothing"
-                    + " else is done";
+                    + " forgotten, and the trouble line once. At the 300th the log says once that its tick still"
+                    + " throws, and nothing else is done";
         }
 
         @Override
