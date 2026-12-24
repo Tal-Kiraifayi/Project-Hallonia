@@ -1140,8 +1140,11 @@ final class SessionChecks {
      *     (26.3 source and NeoForge's), not run.
      */
     static final class CompanionIdIsNotAPlayers extends SessionCheck {
-        /** The stand-in player's id, written here and never made by the game. */
-        private static final UUID PLAYER_ID = UUID.fromString("00000000-0000-4000-8000-0000000000c5");
+        /**
+         * The stand-in player's id, written here: the one the game gives a player named Ranger on a server that checks
+         * no accounts (the version 3 id of "OfflinePlayer:Ranger"), so an id made from the companion's name fails.
+         */
+        private static final UUID PLAYER_ID = UUID.fromString("9d925811-1c3a-348c-9939-c8e0b6f48244");
 
         CompanionIdIsNotAPlayers(HeldBodies held) {
             super(held);

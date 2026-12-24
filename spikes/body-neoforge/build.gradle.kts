@@ -169,12 +169,17 @@ tasks.named("runChecks") {
 // The checks run puts a player with no client on the server's list, so the game's login path writes usercache.json and
 // NeoForge's login handler usernamecache.json in run/. Each is kept aside before the run and put back after it, in a
 // finalizer, so also when the run fails or hits its time limit; a file that was absent is deleted again. A kept copy
-// found at the start is from a killed run (no finalizer ran): it is put back first. Bytes are copied, never read.
-// Never on a play start: there those files hold real players' names and are the server's own. Not needed for the start
-// from the built jar: its run-from-jar/ is made fresh and removed whole.
+// found at the start is from a killed run (no finalizer ran): it is put back first, before the next checks run and
+// before a play start, so it never overwrites what a play start wrote later. Bytes are copied, never read. What a play
+// start writes is never kept or put back: those are real players' names, and the server's own. Not needed for the
+// start from the built jar: its run-from-jar/ is made fresh and removed whole.
 val nameFiles = listOf("usercache.json", "usernamecache.json")
 val runFolder = layout.projectDirectory.dir("run").asFile
 val nameFilesKept = layout.buildDirectory.dir("name-files-kept").get().asFile
+
+fun deleteOrFail(file: File) {
+    if (file.exists() && !file.delete()) throw GradleException("Could not delete $file.")
+}
 
 // Puts each kept file back, or deletes the file where it was kept as absent; nothing kept for a file leaves it alone.
 fun putNameFilesBack() {
@@ -185,10 +190,11 @@ fun putNameFilesBack() {
             runFolder.mkdirs()
             kept.copyTo(runFolder.resolve(name), overwrite = true)
         } else if (absent.exists()) {
-            runFolder.resolve(name).delete()
+            deleteOrFail(runFolder.resolve(name))
         }
-        kept.delete()
-        absent.delete()
+        deleteOrFail(kept)
+        deleteOrFail(absent)
+        deleteOrFail(nameFilesKept.resolve("$name.part"))
     }
     nameFilesKept.delete()
 }
@@ -200,8 +206,11 @@ val keepNameFiles = tasks.register("keepNameFiles") {
         nameFilesKept.mkdirs()
         nameFiles.forEach { name ->
             val file = runFolder.resolve(name)
-            if (file.exists()) file.copyTo(nameFilesKept.resolve(name), overwrite = true)
-            else nameFilesKept.resolve("$name.absent").writeBytes(ByteArray(0))
+            if (file.exists()) {
+                // Under its own name only once it is whole, so a run killed here leaves no half copy to put back.
+                val part = file.copyTo(nameFilesKept.resolve("$name.part"), overwrite = true)
+                if (!part.renameTo(nameFilesKept.resolve(name))) throw GradleException("Could not keep $name aside.")
+            } else nameFilesKept.resolve("$name.absent").writeBytes(ByteArray(0))
         }
     }
 }
@@ -214,6 +223,9 @@ val restoreNameFiles = tasks.register("restoreNameFiles") {
 tasks.named("runChecks") {
     dependsOn(keepNameFiles)
     finalizedBy(restoreNameFiles)
+}
+listOf("runServer", "runServerModOff").forEach { playStart ->
+    tasks.named(playStart) { dependsOn(restoreNameFiles) }
 }
 
 tasks.register<Exec>("headlessChecks") {
