@@ -1,5 +1,8 @@
 package dev.hallonia.spike.core;
 
+import java.time.Duration;
+import java.time.Instant;
+import java.time.InstantSource;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -11,8 +14,8 @@ import java.util.UUID;
 /**
  * The companions of the players on the server, one for each owner, by the owner's id, in memory: a restart forgets
  * them. It takes no game class and names no platform: the companions themselves ({@link MemberMaker}), its words, the
- * join rule with its settings and clock, who is told of a companion made or ended, and where its log lines go are
- * given, so a check or a test can give its own.
+ * join rule with its settings and clock, how long a second login's wait lasts and by which clock, who is told of a
+ * companion made or ended, and where its log lines go are given, so a check or a test can give its own.
  *
  * <p>Where a companion stood when their owner left is kept, by the owner's id, in memory: a leave reads the companion's
  * last place, takes the companion out, then keeps that place with the time by the join rule ({@link JoinRule#keep}),
@@ -26,6 +29,15 @@ import java.util.UUID;
  * <p>A join that finds the owner's companion still in the session keeps them (the owner's decision, 2026-12-17:
  * "Re-bind the existing one"): the same companion, body and all, answers the new login from then on. That is a join no
  * leave came before; after a leave there is no companion to find.
+ *
+ * <p>A second way out, a leave caused by a second login of the same account ({@link #leftForSecondLogin}), keeps the
+ * companion where it stands for up to the limit the session is given, by the clock it is given: the companion is
+ * paused once as the wait begins ({@link SessionMember#pause}), so that what its body is doing, which no tick ends now,
+ * stops; it is not ticked or asked anything meanwhile, the listener is told that it waits
+ * ({@link SessionListener#waits}) and not that it ended, and nothing is kept or forgotten. A join for that owner in
+ * time is the join above, and the next tick carries on as after any pause. At or over the limit,
+ * at a tick, the companion has an ordinary leave. A limit of zero turns this off: that way out is then an ordinary
+ * leave. The stop takes a waiting companion out as any other.
  *
  * <p>No {@link RuntimeException} a companion throws reaches the game, but for one thrown as a companion is made fresh,
  * which goes to the caller ({@link #fresh}). The tick runs each companion through the core's {@link TickGuard}, over a
@@ -56,10 +68,20 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
     private final Set<UUID> toldOf = new HashSet<>();
     /** Where each owner's companion stood when the owner last left, with the time, as the join rule keeps it. */
     private final Map<UUID, JoinRule.Kept> kept = new HashMap<>();
+    private final Duration secondLoginWait;
+    private final InstantSource clock;
+    /** The owners whose companion waits for a second login's owner to come back, with when each wait began. */
+    private final Map<UUID, Instant> waiting = new HashMap<>();
     private final TickGuard<UUID> guard = new TickGuard<>(this::troubleInItsTick);
 
     public CompanionSession(SessionWords words, MemberMaker<O, M> maker, JoinRule joinRule,
-                            SessionListener<O, M> listener, SessionLog log) {
+                            SessionListener<O, M> listener, SessionLog log, Duration secondLoginWait,
+                            InstantSource clock) {
+        if (secondLoginWait.isNegative()) {
+            throw new IllegalArgumentException("secondLoginWait is negative: " + secondLoginWait);
+        }
+        this.secondLoginWait = secondLoginWait;
+        this.clock = clock;
         this.words = words;
         this.maker = maker;
         this.joinRule = joinRule;
@@ -77,7 +99,7 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
     public void joined(UUID id, O owner) {
         Seated<O, M> stillHere = companions.get(id);
         if (stillHere != null) {
-            keep(stillHere, owner);
+            keep(id, stillHere, owner);
         } else if (!contain(id, "joining", () -> join(id, owner))) {
             tell(owner, JoinLines.couldNotJoin(words.name()));
         }
@@ -86,9 +108,12 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
     /**
      * The companion answers the new login, who is told the welcome line; a login who throws as they are told is logged.
      * Nothing else changes: no join rule asked, no body made or moved, what is kept and the guard's memory of a trouble
-     * as they were. Nothing here takes the companion out.
+     * as they were. Nothing here takes the companion out. One that waited for a second login's owner waits no longer.
      */
-    private void keep(Seated<O, M> companion, O newLogin) {
+    private void keep(UUID id, Seated<O, M> companion, O newLogin) {
+        if (waiting.remove(id) != null && toldOf.contains(id)) {
+            tellListener(() -> listener.isBack(id));
+        }
         companion.seat().take(newLogin);
         say(JoinLines.STILL_HERE);
         tell(newLogin, words.welcome().apply(words.name()));
@@ -128,6 +153,7 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
             old.member().remove();
             companions.remove(id);
         }
+        waiting.remove(id);
         guard.forget(id);
         Seated<O, M> companion = seat(id, owner);
         companion.member().arriveBesideOwner();
@@ -148,6 +174,45 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
         contain(id, "leaving", () -> leave(id));
     }
 
+    /**
+     * An owner has left because a second login of the same account took their place: their companion is not taken out.
+     * The body stays in the world where it stands, with all it carries; nothing is kept or forgotten, the listener is
+     * told that it waits and not that it ended (the companion has not), and the guard forgets the companion as on
+     * every way out. The companion is paused once, after the wait is recorded and the guard has forgotten it and
+     * before the listener is told ({@link SessionMember#pause}): whatever its body is doing that no tick would end
+     * stops, and a throw is logged as a trouble, the companion waiting all the same. From now on the companion is not
+     * ticked and their owner is asked nothing, until the owner's new login joins ({@link #keep}) or the wait reaches
+     * the limit given to the session: at the first tick at or over it the companion has an ordinary leave
+     * ({@link #left}), after one log line. A limit of zero is the rule off: this is an ordinary leave. Nothing for an
+     * owner with no companion, such as one whose join threw, as with an ordinary leave. For one already waiting,
+     * which no adapter should ask, a programming error is logged and nothing changes: a wait keeps its first time.
+     */
+    public void leftForSecondLogin(UUID id) {
+        if (secondLoginWait.isZero() || !companions.containsKey(id)) {
+            left(id);
+        } else if (waiting.containsKey(id)) {
+            report("left for a second login refused: already waiting; nothing changes",
+                    new IllegalStateException("a programming error"));
+        } else {
+            waiting.put(id, clock.instant());
+            guard.forget(id);
+            say("left for a second login: the companion waits");
+            pause(companions.get(id).member());
+            if (toldOf.contains(id)) {
+                tellListener(() -> listener.waits(id));
+            }
+        }
+    }
+
+    /** The companion stops what its body is doing; a throw is logged as a trouble and it waits all the same. */
+    private void pause(M member) {
+        try {
+            member.pause();
+        } catch (RuntimeException trouble) {
+            report("pausing it as the wait begins threw; the companion waits all the same", trouble);
+        }
+    }
+
     private void leave(UUID id) {
         Seated<O, M> companion = companions.get(id);
         if (companion == null) {
@@ -161,12 +226,20 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
 
     /**
      * One server tick for each companion, over a copy of the owners' ids: one taken out meanwhile is not ticked. A
-     * companion whose tick throws stays ({@link #troubleInItsTick}).
+     * companion whose tick throws stays ({@link #troubleInItsTick}). One waiting for a second login's owner is not
+     * ticked: it is left to wait, or, at or over the limit by the session's clock, has its ordinary leave.
      */
     public void tick() {
+        Instant now = clock.instant();
         for (UUID id : List.copyOf(companions.keySet())) {
             Seated<O, M> companion = companions.get(id);
-            if (companion != null) {
+            Instant since = waiting.get(id);
+            if (since != null) {
+                if (!now.isBefore(since.plus(secondLoginWait))) {
+                    say("their owner did not come back in time");
+                    left(id);
+                }
+            } else if (companion != null) {
                 guard.tick(id, companion.member()::tick);
             }
         }
@@ -249,6 +322,7 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
      */
     private boolean takeOut(UUID id, SessionListener.Ended how) {
         Seated<O, M> companion = companions.remove(id);
+        waiting.remove(id);
         guard.forget(id);
         tellEnded(id, how);
         if (companion == null) {

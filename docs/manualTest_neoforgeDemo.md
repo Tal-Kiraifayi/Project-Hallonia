@@ -19,9 +19,9 @@ No sitting yet: every case is Not run.
 | Fail, open | 0 |
 | Fixed, needs retest | 0 |
 | Known gap | 0 |
-| Not run | 18 |
+| Not run | 19 |
 | Retired | 0 |
-| **Total** | **18** |
+| **Total** | **19** |
 
 ## How to keep this file
 
@@ -94,6 +94,7 @@ This case keeps the id APP-05b: it is the movement half of [the Paper plan's](ma
 | ID | Case | Steps | Expected | Req | Result | Build | Note |
 |---|---|---|---|---|---|---|---|
 | APP-05b | Movement seen by a second player | Set-up: the mod's play start, as the plan's set-up says, in daylight, on open level ground found in the world, not made by command, with no drop of two blocks or more and no closed door or gate on the line walked. The owner is on, with the Ranger that came by joining. A second player joins with an unmodded Minecraft client of the server's version and stands still about 10 blocks to one side of the line the owner will walk, where they can see all of it. The second player says aloud what they see; the owner writes it down. 1. The owner walks about 20 blocks along the line and stops: where the owner's Ranger goes, and how their legs and arms move while they walk and once they stop. 2. The owner sprints about 20 blocks back and stops: the same. 3. The owner stands still for 10 seconds: whether Ranger stands still. The owner says whether they saw the same from where they stood | The second player sees the owner's Ranger follow the owner and come to rest near them. Legs and arms swing while Ranger moves and are still when they stop. Ranger is not seen sliding with still limbs, jumping from one place to another, or snapping back | B-06 | Not run: waits for walking on the mod | | Written down, not judged: whether the owner saw the same. Do not be surprised: the second player has a companion of their own, also called Ranger, with the same skin; the owner's Ranger is the one that follows the owner. A second client must run where it can reach the server's address; write in this note how it did. Three steps, about five minutes |
+| NFD-18 | A second login of the same account keeps Ranger | Set-up: the mod's play start, as the plan's set-up says, on a copy of a played world; one account on two clients of the server's version, A and B (the case needs one account on two clients). A is on with Ranger out; note where Ranger stands and count the Rangers in the console. Log in from B with the same account. Note what A shows, where Ranger stands in B, every chat line B sees, and count the Rangers again (the server's log has one `left for a second login: the companion waits` line and one `joining: their companion is still here`) | A is disconnected with the game's duplicate-login message. In B the same Ranger stands where they stood; one welcome line; exactly one Ranger. The log has no `taking the body out` line and no new Ranger made | #270 | Not run | | The expected values are the owner's rule of 2026-12-17 ("A leave caused by a second login keeps the companion and what it carries"). That the mod's reader finds the waiting login at the logout (the README's access transformer and platform note `second-login-cause`) is Read in the source and is seen here only; the limit (120 seconds) is not played: it is shown by `session_second_login_keeps_the_companion_until_the_limit`, with the check's clock. The mod's companion has no pack, so the case says body and place only. The twin of SES-16 in [the Paper plan](manualTest_companionBody.md) |
 
 ### Not there yet
 
