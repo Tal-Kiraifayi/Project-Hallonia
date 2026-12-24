@@ -66,7 +66,11 @@ final class TickPartsChecks {
     }
 
     private static final class ErrandThatThrows extends SessionTroubleChecks.Trouble {
-        private static final int VERDICT_AT = 110;
+        /**
+         * The verdict comes at this try of the errand, not at a tick: a meal on a server that is behind ends early, by
+         * the wall clock (HAL-CHK-5), and the errand is stopped at its 100th try.
+         */
+        private static final int VERDICT_AT_TRY = 90;
         private static final double FOLLOWS_WITHIN = 4.5;
         private StandInPlayer player;
         private DemoCompanion companion;
@@ -115,7 +119,7 @@ final class TickPartsChecks {
         @Override
         public Outcome tick(Arena arena, int tick) {
             noThrow("tick " + tick, demo::tick);
-            if (tick < VERDICT_AT) {
+            if (errand.tried < VERDICT_AT_TRY) {
                 return null;
             }
             double apart = FollowSteering.horizontalDistance(body.getLocation(), ownerAt);
@@ -124,7 +128,7 @@ final class TickPartsChecks {
                     "it did not eat: food " + companion.hunger().foodLevel() + ", bread " + breadIn(companion)
                             + " of " + breadBefore);
             expect(companion.workload().inHand().orElse(null) == errand, "the errand is not in hand");
-            expect(errand.tried >= 10 && errand.threw == errand.tried,
+            expect(errand.tried == VERDICT_AT_TRY && errand.threw == errand.tried,
                     "the errand was asked " + errand.tried + " times and threw " + errand.threw);
             expect(demo.of(player.id()) == companion && companion.body() == body && body.isValid(),
                     "the companion or its body is not the one from before");
