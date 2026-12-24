@@ -458,6 +458,111 @@ class CompanionSessionReplacementTest {
         assertEquals(Optional.empty(), plain.makeInPlaceOf(seat, null), "what a maker without the way answers");
     }
 
+    /** A companion that is only a name, to see what the session does with the old one as it is replaced. */
+    private static final class Plain implements SessionMember {
+        private final String called;
+        private final List<String> calls;
+        boolean asks;
+        boolean removeThrows;
+
+        Plain(String called, List<String> calls) {
+            this.called = called;
+            this.calls = calls;
+        }
+
+        @Override
+        public void arrive(List<JoinRule.Place> tries, Optional<Standing> keptPlace) {
+        }
+
+        @Override
+        public void arriveBesideOwner() {
+        }
+
+        @Override
+        public Optional<Standing> lastPlace() {
+            return Optional.empty();
+        }
+
+        @Override
+        public void tick() {
+            calls.add(called + " ticked");
+        }
+
+        @Override
+        public void pause() {
+        }
+
+        @Override
+        public boolean asksToBeReplaced() {
+            boolean now = asks;
+            asks = false;
+            return now;
+        }
+
+        @Override
+        public void remove() {
+            calls.add(called + " removed");
+            if (removeThrows) {
+                throw new IllegalStateException("staged: remove throws");
+            }
+        }
+    }
+
+    private List<String> plainCalls(boolean removeThrows) {
+        List<String> calls = new ArrayList<>();
+        List<Plain> companions = new ArrayList<>();
+        MemberMaker<Owner, Plain> plainMaker = new MemberMaker<>() {
+            @Override
+            public Plain make(OwnerSeat<Owner> seat) {
+                Plain plain = new Plain("old", calls);
+                plain.removeThrows = removeThrows;
+                companions.add(plain);
+                return plain;
+            }
+
+            @Override
+            public Optional<Replacement<Plain>> makeInPlaceOf(OwnerSeat<Owner> seat, Plain old) {
+                Plain next = new Plain("new", calls);
+                companions.add(next);
+                return Optional.of(new Replacement<>(next, "the line"));
+            }
+        };
+        CompanionSession<Owner, Plain> plains = new CompanionSession<>(words, plainMaker,
+                new JoinRule(CompanionSettings.DEFAULTS, () -> Instant.EPOCH), new SessionListener<>() {
+                    @Override
+                    public void made(UUID id, Plain member, OwnerSeat<Owner> seat, Made how) {
+                        calls.add("made " + how);
+                    }
+
+                    @Override
+                    public void ended(UUID id, Ended how) {
+                        calls.add("ended " + how);
+                    }
+                }, lines::add, Duration.ZERO, () -> Instant.EPOCH);
+        plains.joined(ID, owner);
+        calls.clear();
+        companions.getFirst().asks = true;
+        plains.tick();
+        plains.tick();
+        return calls;
+    }
+
+    @Test
+    void theOldCompanionIsRemovedOnItsOwnAfterTheNewOneIsMadeAndThenOnlyTheNewOneIsTicked() {
+        assertEquals(List.of("old ticked", "ended REPLACED", "made REPLACED", "old removed", "new ticked"),
+                plainCalls(false));
+        assertEquals(1, owner.told("the line"), "the owner told the maker's line");
+    }
+
+    @Test
+    void anOldCompanionThatThrowsAsItIsRemovedIsLoggedAndTheReplacementStands() {
+        assertEquals(List.of("old ticked", "ended REPLACED", "made REPLACED", "old removed", "new ticked"),
+                plainCalls(true));
+        assertEquals(1, logged(LINE + "taking the old companion out after replacing it threw; nothing more is tried: "
+                + "java.lang.IllegalStateException: staged: remove throws"), "the throw logged");
+        assertEquals(1, owner.told("the line"), "the owner told the maker's line");
+    }
+
     /** A test owner: where they stand, whether they sneak, and what throws. */
     private static final class SessionOwner implements Owner {
         private final List<String> told = new ArrayList<>();
