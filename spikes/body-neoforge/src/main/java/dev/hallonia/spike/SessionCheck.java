@@ -24,6 +24,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -73,14 +74,17 @@ abstract class SessionCheck implements Check {
             MannequinBody body = new MannequinMaker(server, name, Skins.DEFAULT_BUILT_IN, held).make(standing);
             made.add(body);
             return body;
-        }, ground);
+        }, ground, IronKit::putOn);
     }
 
-    /** A session as the play start makes it, on this body maker and ground, with the check's clock and log. */
+    /**
+     * A session as the play start makes it, on this body maker and ground, with the check's clock and log, and what is
+     * done with each body made.
+     */
     <B extends BodyLife & BodyState & BodyPose> CompanionSession<Owner, SessionCompanion<B>> sessionOn(
-            Function<String, BodyMaker<B>> bodies, Ground ground) {
+            Function<String, BodyMaker<B>> bodies, Ground ground, Consumer<B> onBodyMade) {
         SessionWords words = new SessionWords(NAME, LINE_PREFIX, JoinLines::welcome);
-        return new CompanionSession<>(words, SessionCompanion.maker(words, bodies, ground, lines::add),
+        return new CompanionSession<>(words, SessionCompanion.maker(words, bodies, ground, onBodyMade, lines::add),
                 new JoinRule(CompanionSettings.DEFAULTS, () -> now), SessionListener.none(), lines::add,
                 CompanionSettings.DEFAULTS.secondLoginWait(), () -> now); // only one check leaves for a second login
     }

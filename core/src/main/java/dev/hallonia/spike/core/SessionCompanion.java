@@ -17,8 +17,9 @@ public final class SessionCompanion<B extends BodyLife & BodyState & BodyPose> i
     private final BodyPresence<B> presence;
     private final Posture posture;
 
-    private SessionCompanion(String name, Owner owner, Ground ground, BodyMaker<B> maker, Consumer<String> say) {
-        this.presence = new BodyPresence<>(name, owner, ground, maker, say, new NoBodyChanges<>(),
+    private SessionCompanion(String name, Owner owner, Ground ground, BodyMaker<B> maker, Consumer<B> onBodyMade,
+            Consumer<String> say) {
+        this.presence = new BodyPresence<>(name, owner, ground, maker, say, new NoBodyChanges<>(onBodyMade),
                 made -> new NoDeathReturn());
         this.posture = new Posture(owner, () -> false, say);
     }
@@ -29,12 +30,15 @@ public final class SessionCompanion<B extends BodyLife & BodyState & BodyPose> i
      * @param words the session's own
      * @param bodies the body maker for a companion of this name, asked for once for each companion
      * @param ground the ground each companion's presence looks for a place on
+     * @param onBodyMade what the platform does with each new body, called once for each body made, with that body: the
+     *     first, one at a kept place, and one made again after a body went with its chunk
      * @param log where each line goes, whole
      */
     public static <O extends Owner, B extends BodyLife & BodyState & BodyPose>
             MemberMaker<O, SessionCompanion<B>> maker(SessionWords words,
-            Function<String, ? extends BodyMaker<B>> bodies, Ground ground, Consumer<String> log) {
-        return owner -> new SessionCompanion<>(words.name(), owner, ground, bodies.apply(words.name()),
+            Function<String, ? extends BodyMaker<B>> bodies, Ground ground, Consumer<B> onBodyMade,
+            Consumer<String> log) {
+        return owner -> new SessionCompanion<>(words.name(), owner, ground, bodies.apply(words.name()), onBodyMade,
                 event -> log.accept(words.line(event)));
     }
 
@@ -82,10 +86,20 @@ public final class SessionCompanion<B extends BodyLife & BodyState & BodyPose> i
         return presence.body();
     }
 
-    /** Nothing more of the companion changes with its body yet: it has no pack, steering or fight in the session. */
+    /**
+     * What the platform does with each new body, and nothing more of the companion changes with its body yet: it has no
+     * pack, steering or fight in the session. A throw from the platform's part is not caught here.
+     */
     private static final class NoBodyChanges<B> implements BodyPresence.BodyChanges<B> {
+        private final Consumer<B> onBodyMade;
+
+        NoBodyChanges(Consumer<B> onBodyMade) {
+            this.onBodyMade = onBodyMade;
+        }
+
         @Override
         public void bodyMade(B body) {
+            onBodyMade.accept(body);
         }
 
         @Override

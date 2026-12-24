@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 
@@ -101,7 +102,14 @@ class CompanionSessionTest {
 
     private <B extends BodyLife & BodyState & BodyPose> CompanionSession<Owner, SessionCompanion<B>> sessionOn(
             SessionWords words, Ground ground, Function<String, ? extends BodyMaker<B>> maker) {
-        return new CompanionSession<>(words, SessionCompanion.maker(words, maker, ground, lines::add),
+        return sessionOn(words, ground, maker, body -> {
+        });
+    }
+
+    private <B extends BodyLife & BodyState & BodyPose> CompanionSession<Owner, SessionCompanion<B>> sessionOn(
+            SessionWords words, Ground ground, Function<String, ? extends BodyMaker<B>> maker,
+            Consumer<B> onBodyMade) {
+        return new CompanionSession<>(words, SessionCompanion.maker(words, maker, ground, onBodyMade, lines::add),
                 new JoinRule(CompanionSettings.DEFAULTS, () -> now), SessionListener.none(), lines::add,
                 Duration.ZERO, () -> now);
     }
@@ -789,6 +797,35 @@ class CompanionSessionTest {
         hurtSession.left(id);
         hurtSession.joined(id, ownerExactlyAt(WORLD, NEAR_STOOD));
         assertEquals(20.0, bodyOf(hurtSession, id).orElseThrow().health(), "the new body's health");
+    }
+
+    /**
+     * What the platform does with each new body is called once for each body made, with that body, in the order they
+     * were made: the first body, and one made again after the first went with its area.
+     */
+    @Test
+    void theBodyConsumerIsCalledOnceForEachBodyMadeWithThatBody() {
+        FakeGround ground = new FakeGround().with(WORLD, blocks);
+        List<FakeBody> dressed = new ArrayList<>();
+        CompanionSession<Owner, SessionCompanion<FakeBody>> dressing = sessionOn(
+                new SessionWords(NAME, LINE_PREFIX, JoinLines::welcome), ground, makerFor, dressed::add);
+        UUID id = idOf("dressed body");
+        dressing.joined(id, ownerAt(0));
+        FakeBody first = bodyOf(dressing, id).orElseThrow();
+        assertEquals(List.of(first), dressed, "after the first body: called once, with it");
+        first.moveTo(IN_ANOTHER_CHUNK);
+        first.goneWithItsChunk();
+        ground.notLoaded(WORLD, -1, 0);
+        dressing.tick();
+        assertTrue(bodyOf(dressing, id).isEmpty(), "the scene: no body while its area is not loaded");
+        assertEquals(List.of(first), dressed, "no body made: not called again");
+        ground.loadedMeanwhile(WORLD, -1, 0);
+        for (int tick = 0; tick < 25 && bodyOf(dressing, id).isEmpty(); tick++) { // the arrival retries 20 ticks on
+            dressing.tick();
+        }
+        FakeBody again = bodyOf(dressing, id).orElseThrow();
+        assertEquals(2, made.size(), "the scene: two bodies made");
+        assertEquals(List.of(first, again), dressed, "after the body made again: called once more, with it");
     }
 
     /**
