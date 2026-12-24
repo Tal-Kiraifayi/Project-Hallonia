@@ -19,6 +19,9 @@ import org.bukkit.World;
  * @platform.paper headless-freeze: With nobody online Paper treats every entity as inactive, so headless runs
  *     set the entity activation ranges in spigot.yml to 0. Not needed in play: a companion is near its owner.
  * @platform.neoforge headless-freeze: No such setting was needed for the headless run on 26.1.2.
+ * @platform.paper name-cache: No check puts a player on the server's list: the checks' players are
+ *     {@link StandInPlayer}s, proxies the server never sees, so the game writes no usercache.json and the headless run
+ *     puts no name file back. Read (grep of the plugin and its checks for a real player made or added), not run.
  */
 final class SpikeRun {
     private static final int SETTLE_TICKS = 60;

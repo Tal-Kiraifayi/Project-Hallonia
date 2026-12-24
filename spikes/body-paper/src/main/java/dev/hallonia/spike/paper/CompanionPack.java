@@ -38,7 +38,8 @@ import org.bukkit.persistence.PersistentDataType;
  * @platform.neoforge pack-screen: A SimpleContainer shown through one of the game's chest menus, with the
  *     click rules in the menu. Not built.
  * @platform.paper equipment: getEquipment().setItem(slot, item) puts worn and held items on the body. Seen in a client.
- * @platform.neoforge equipment: setItemSlot(slot, stack). Tested for armour on 26.1.2.
+ * @platform.paper starting-kit: The pack gives the six items (giveIronKit) and the body wears them from the pack: one
+ *     helmet, chestplate, leggings, boots, sword and shield, as the game makes them new.
  */
 final class CompanionPack implements InventoryHolder {
     /** The worn and held slots, in the order they sit in the bottom row. */
