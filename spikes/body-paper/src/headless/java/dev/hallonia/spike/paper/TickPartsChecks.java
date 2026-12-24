@@ -306,6 +306,7 @@ final class TickPartsChecks {
         DemoCompanion companion;
         Mannequin body;
         int idBefore;
+        FollowSteering steeringBefore;
         Map<Material, Integer> packBefore;
         int heardBefore;
 
@@ -320,6 +321,7 @@ final class TickPartsChecks {
             companion = join(player);
             body = companion.body();
             idBefore = body.getEntityId();
+            steeringBefore = companion.steering();
             // No food to eat: a hurt companion with bread would eat, and its pack would change.
             companion.pack().getInventory().remove(Material.BREAD);
             companion.pack().getInventory().addItem(new ItemStack(Material.COBBLESTONE, COBBLESTONE));
@@ -343,20 +345,27 @@ final class TickPartsChecks {
             Location at = now.getLocation();
             expect(at.getWorld() == oldAt.getWorld() && Math.abs(at.getX() - oldAt.getX()) < 1e-6
                     && Math.abs(at.getY() - oldAt.getY()) < 1e-6 && Math.abs(at.getZ() - oldAt.getZ()) < 1e-6
-                    && Math.abs(at.getYaw() - oldAt.getYaw()) < 0.01
+                    && Math.abs(Math.IEEEremainder(at.getYaw() - oldAt.getYaw(), 360.0)) < 0.01
                     && Math.abs(at.getPitch() - oldAt.getPitch()) < 0.01,
                     "the new body stands at " + at + ", the old one stood at " + oldAt);
             expect(Math.abs(now.getHealth() - HURT_HEALTH) < 1e-6, "the new body has " + now.getHealth() + " health");
             expect(packCounts(companion).equals(packBefore), "the pack is " + packCounts(companion));
             expect(companion.hunger().foodLevel() == FOOD_LEVEL, "the food level is " + companion.hunger().foodLevel());
             expect(!body.isValid() && now.isValid(), "the old body is valid or the new one is not");
+            expect(MealThatThrowsChecks.handsAsThePackSays(now, companion.pack()),
+                    "the hands are not as the pack says");
+            expect(companion.steering() != steeringBefore, "the steering is still the old body's");
             expect(bodiesInTheArena() == 1, bodiesInTheArena() + " bodies in the arena");
             expect(demo.of(player.id()) == companion, "the companion is not the one from before");
         }
     }
 
     private static final class PartThatKeepsThrowingGetsANewBody extends NewBodyCheck {
+        private static final int TICKS_AFTER = 20;
         private boolean at99Seen;
+        private Mannequin first;
+        private int after;
+        private String detail;
 
         @Override
         public String id() {
@@ -369,7 +378,7 @@ final class TickPartsChecks {
                     + " 99th throw, and at the 100th is: another entity, at the same place and facing, with the same"
                     + " health, pack and food level, and exactly one body of that companion in the world; its owner"
                     + " hears \"" + RESET_LINE + "\" once, the companion is the one from before, and the log says"
-                    + " it was given a new body";
+                    + " it was given a new body; over the next 20 ticks nothing throws and it keeps that body";
         }
 
         @Override
@@ -381,6 +390,15 @@ final class TickPartsChecks {
         public Outcome tick(Arena arena, int tick) {
             noThrow("tick " + tick, demo::tick);
             int thrown = faultOf(player.id()).thrown;
+            if (first != null) {
+                if (++after < TICKS_AFTER) {
+                    return null;
+                }
+                expect(thrown == 100, "it threw again with its new body: " + thrown);
+                expect(companion.body() == first && first.isValid(), "it did not keep its new body");
+                expect(resetLinesHeard() == 1, "the player heard " + player.heard());
+                return finish(detail);
+            }
             if (thrown < 99) {
                 return null;
             }
@@ -395,10 +413,13 @@ final class TickPartsChecks {
             expect(resetLinesHeard() == 1, "the player heard " + player.heard());
             expect(faultOf(player.id()).seen.stream().filter(DemoCompanion.RESET_LINE::equals).count() == 1,
                     "the companion's lines were " + faultOf(player.id()).seen);
-            return finish("the 99th throw left the body " + idBefore + " in place; the 100th gave body "
+            first = companion.body();
+            detail = "the 99th throw left the body " + idBefore + " in place; the 100th gave body "
                     + companion.body().getEntityId() + " at " + companion.body().getLocation() + ", health "
                     + companion.body().getHealth() + ", food " + companion.hunger().foodLevel() + ", pack "
-                    + packCounts(companion) + "; the owner heard \"" + RESET_LINE + "\" once");
+                    + packCounts(companion) + "; the owner heard \"" + RESET_LINE + "\" once; " + TICKS_AFTER
+                    + " ticks later the same body, no throw";
+            return null;
         }
     }
 

@@ -229,49 +229,37 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
      * A new body where the body stands, facing as it faces, at the health it has, for a companion whose tick keeps
      * failing ({@link BodyTrouble}). True if one was made. False, and nothing done, with no body, a body gone from the
      * world (its own tick finds it gone, {@link #tick}), a dead body, or a return after death underway: a dead
-     * companion is never brought back by this, only by their return. The place and health are read first; the rest of
-     * the companion is told ({@link BodyChanges#remaking}), the health is kept as for a body gone with its chunk, and
-     * the body is made at that standing ({@link #makeBody}), not through {@link Arrival}: it is no loss, so the next
-     * body does not wait ({@link RemakeBackoff} is not touched), no time away is counted, and nothing is said to the
-     * owner here. If anything throws once the old body is out, a new one already in the world is taken out too, and the
-     * next tick makes one where the old one stood, with the health kept: that is no loss either. What is on the body itself and is not its health, absorption, potion effects, fire
-     * and movement, is not kept: the next body starts without them, as a body that went with its chunk does.
+     * companion is never brought back by this, only by their return. The rest of the companion is told first
+     * ({@link BodyChanges#remaking}). Then the new body is made at that standing, not through {@link Arrival}, at the
+     * old one's health and never more than its own greatest, and only then is the old one taken out, all in one tick:
+     * whatever throws before that takes the new one out again and leaves the companion the body they had. It is no
+     * loss: {@link RemakeBackoff} is not touched, no time away is counted, and nothing is said to the owner here. What
+     * is on the body itself and is not its health, absorption, potion effects, fire and movement, is not kept: the next
+     * body starts without them, as a body that went with its chunk does.
      */
     public boolean remakeInPlace() {
         if (body == null || !body.isInTheWorld() || body.isDead() || body.health() <= 0.0
                 || deathReturn.isUnderway()) {
             return false;
         }
-        Standing place = body.standing();
-        double health = body.health();
-        changes.remaking(body);
-        body.takeOutOfTheWorld();
-        body = null;
-        stoodWhenUnloaded = place;
-        arrival.aimWhereItStood(place);
-        keptHealth.keep(health);
+        B old = body;
+        Standing place = old.standing();
+        double health = old.health();
+        changes.remaking(old);
+        B next = maker.make(place);
         try {
-            makeBody(place);
-        } catch (RuntimeException notMade) {
-            takeOutHalfMade(notMade);
-            keptHealth.keep(health);
-            throw notMade;
+            next.setHealth(Math.min(health, next.greatestHealth()));
+            old.takeOutOfTheWorld();
+        } catch (RuntimeException notReplaced) {
+            TickParts undo = new TickParts();
+            undo.run(next::takeOutOfTheWorld);
+            undo.suppressInto(notReplaced);
+            throw notReplaced;
         }
-        stoodWhenUnloaded = null;
+        body = next;
+        changes.bodyMade(body);
+        say.accept("body spawned");
         return true;
-    }
-
-    /** The new body, if it got as far as the world; one that will not go stays the companion's, so there are not two. */
-    private void takeOutHalfMade(RuntimeException notMade) {
-        if (body == null) {
-            return;
-        }
-        try {
-            body.takeOutOfTheWorld();
-            body = null;
-        } catch (RuntimeException stays) {
-            notMade.addSuppressed(stays);
-        }
     }
 
     /**
@@ -377,7 +365,8 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
     }
 
     /**
-     * The one way the companion gets a body: any body it had before is taken out of the world first, so it never has
+     * The way the companion gets a body, but for {@link #remakeInPlace}: any body it had before is taken out of the
+     * world first, so it never has
      * two (the return after death reaches this, while the companion still refers to its dead body).
      *
      * <p>Its health: a body that comes after one that went with its chunk starts at the health that body had on the

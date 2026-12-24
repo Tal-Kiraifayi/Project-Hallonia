@@ -62,7 +62,7 @@ final class MealThatThrowsChecks {
     }
 
     /** True if the hands show what the pack says they hold: an empty slot, or a marker, is an empty hand. */
-    private static boolean handsAsThePackSays(Mannequin body, CompanionPack pack) {
+    static boolean handsAsThePackSays(Mannequin body, CompanionPack pack) {
         ItemStack said = pack.getInventory().getItem(MAIN_HAND_SLOT);
         ItemStack held = body.getEquipment().getItemInMainHand();
         if (said == null || CompanionPack.isMarker(said)) {
