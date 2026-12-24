@@ -75,6 +75,14 @@ final class HungerUpkeep {
         lastPosition = null;
     }
 
+    /**
+     * Call when the hunger was set by another's ({@link Hunger#takeOver}): what it last read is what it reads now, so
+     * that the first tick does not report a drop in food that never happened, nor tell the owner of one.
+     */
+    void adopted() {
+        lastFoodLevel = hunger.foodLevel();
+    }
+
     /** Call when the body's health has dropped: a hit costs what its damage type says (0.1 for most, 0 for a fall). */
     void chargeHit(Mannequin body) {
         EntityDamageEvent hit = body.getLastDamageCause();

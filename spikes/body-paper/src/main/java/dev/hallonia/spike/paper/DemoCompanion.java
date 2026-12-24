@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.Arrival;
 import dev.hallonia.spike.core.BodyPresence;
 import dev.hallonia.spike.core.BodyReset;
+import dev.hallonia.spike.core.BodyTrouble;
 import dev.hallonia.spike.core.CompanionEvents;
 import dev.hallonia.spike.core.Ground;
 import dev.hallonia.spike.core.HeldBodies;
@@ -11,6 +12,7 @@ import dev.hallonia.spike.core.JoinRule;
 import dev.hallonia.spike.core.Posture;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.SessionMember;
+import dev.hallonia.spike.core.SlotHandOver;
 import dev.hallonia.spike.core.Standing;
 import dev.hallonia.spike.core.TickParts;
 import dev.hallonia.spike.core.Triage;
@@ -26,6 +28,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.bukkit.Tag;
 import org.bukkit.block.Block;
+import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Mob;
 import org.bukkit.entity.Pose;
@@ -51,9 +54,16 @@ import org.bukkit.potion.PotionEffectType;
  *     stands (BodyPresence#remakeInPlace): the same place and facing, the health it had, and its pack, hunger, orders
  *     and backlog; its owner is told once, and the log says so. Absorption, potion effects, fire and movement are not
  *     kept, as when a body goes with its chunk. Staged in headless checks (TickPartsChecks); the played case is
- *     SES-19. A throw from the presence's own tick (BodyPresence#tick) is not counted: there may be no body. The
- *     replacement companion the mod has after 100 more throws is not built on Paper yet: this class does not ask to
- *     be replaced (SessionMember#asksToBeReplaced), so the second 100 throws only log; stage B builds it.
+ *     SES-19. A throw from the presence's own tick (BodyPresence#tick) is not counted: there may be no body.
+ * @platform.paper companion-replacement: After 100 more throws the companion asks to be replaced
+ *     (SessionMember#asksToBeReplaced) and the session makes a new one in its place (CompanionReplacement). The new
+ *     companion is handed everything the old one has that the owner owns: the whole pack, each item at the same slot,
+ *     worn and held ones too; the food level, saturation, exhaustion and the hunger's timers; place, facing and health;
+ *     follow or hold; the skin. It is not handed the errand or the backlog (either may be the fault), an asked pose,
+ *     absorption, effects or fire. It gets no starting kit and no rations. Every open screen of the old pack and the
+ *     owner's request screen for it are closed first, and the old pack is never written to again. What the new pack
+ *     does not take is dropped on the ground beside the owner, and the owner is told. Staged in headless checks
+ *     (TickPartsChecks); the played case is SES-19.
  */
 final class DemoCompanion implements CompanionVoice, SessionMember {
     /** The server's loaded worlds, where every place for a body is looked for. */
@@ -90,6 +100,11 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     private final Stance stance;
     /** How long the tick has kept throwing outside the errand and the meal; this companion's, not a body's. */
     private final BodyReset<MannequinBody> bodyReset;
+    /** The trouble of its tick: a replacement goes on with its old companion's, so that nothing loops. */
+    private final BodyTrouble trouble;
+    private boolean asksToBeReplaced;
+    /** What the hand-over of the old companion's pack came to, once a replacement has had it. */
+    private SlotHandOver.Result handedOver;
 
     /**
      * A companion with the name they are given, and no body until they arrive ({@link #arrive},
@@ -105,7 +120,26 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      * on whatever its table answers. In play every companion has the core's own table.
      */
     DemoCompanion(HeldBodies held, String name, Owner owner, Consumer<String> events, CompanionEvents.Table table) {
+        this(held, name, owner, events, table, new BodyTrouble(), true);
+    }
+
+    /**
+     * A companion that takes the place of {@code old} ({@link CompanionReplacement}): it goes on with the old one's
+     * trouble, has its skin, and gets no starting kit and no rations; what it has is handed over
+     * ({@link #takeThePlaceOf}).
+     */
+    static DemoCompanion replacing(HeldBodies held, String name, Owner owner, Consumer<String> events,
+                                   DemoCompanion old) {
+        DemoCompanion next = new DemoCompanion(held, name, owner, events, CompanionEvents.TABLE, old.trouble, false);
+        // Before its first body is made, which wears it.
+        next.appearance.skinOf(old.appearance);
+        return next;
+    }
+
+    private DemoCompanion(HeldBodies held, String name, Owner owner, Consumer<String> events,
+                          CompanionEvents.Table table, BodyTrouble trouble, boolean startingKit) {
         this.name = name;
+        this.trouble = trouble;
         this.pack = new CompanionPack(name);
         this.owner = new RecordingOwner(owner);
         this.meal = new Meal(pack, hunger, this::say, name, this.owner::tell);
@@ -117,15 +151,76 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         this.presence = new BodyPresence<>(name, this.owner, GROUND, new MannequinMaker(held, name, appearance), this::say,
                 new BodyChangesHere(), made -> new Respawn(name, this.owner, hunger, this::say,
                         () -> made.letGo(HomeArrival.tries(name, this.owner, GROUND)), made::spawnBody));
-        // The constructor for a companion that cannot be replaced, until its stage B.
-        this.bodyReset = new BodyReset<>(name, presence, this.owner, this::say);
+        this.bodyReset = new BodyReset<>(name, presence, this.owner, this::say, trouble, () -> asksToBeReplaced = true);
         this.noWay = new NoWayNotice(name, this.owner, this::say);
         this.stance = new Stance(this.owner);
         this.work = new Workload(new TriageLines(name), this.owner, this::say, this::escalated, tableAnswers(), table,
                 () -> worker);
         this.fullPack = new FullPackNotice(name, this.owner, InstantSource.system());
-        pack.giveIronKit();
-        pack.giveRations();
+        if (startingKit) {
+            pack.giveIronKit();
+            pack.giveRations();
+        }
+    }
+
+    /** True once, from the moment its tick finds that it cannot recover ({@link BodyReset}) until it is asked. */
+    @Override
+    public boolean asksToBeReplaced() {
+        boolean asks = asksToBeReplaced;
+        asksToBeReplaced = false;
+        return asks;
+    }
+
+    /**
+     * Takes the place of {@code old}: this companion has no body yet, and gets the old one's place, facing and health
+     * ({@link BodyPresence#takeThePlaceOf}), then what the old one has ({@link #takeOver}), then is dressed from its
+     * own pack. True if it has the body now.
+     */
+    boolean takeThePlaceOf(DemoCompanion old, PackHandOver.PackWrite write) {
+        return presence.takeThePlaceOf(old.presence, () -> takeOver(old, write));
+    }
+
+    /** What the pack's hand-over came to; empty if it did not run to its end. */
+    Optional<SlotHandOver.Result> handedOver() {
+        return Optional.ofNullable(handedOver);
+    }
+
+    /**
+     * Everything of the old companion's that goes to this one, each part on its own: a throw in one is logged and the
+     * rest still go over, the pack first. Its errand and backlog do not.
+     */
+    private void takeOver(DemoCompanion old, PackHandOver.PackWrite write) {
+        TickParts parts = new TickParts();
+        parts.run(() -> handedOver = PackHandOver.carry(old.pack, pack, owner::location,
+                () -> body().getLocation(), this::say, write));
+        parts.run(() -> {
+            hunger.takeOver(old.hunger);
+            hungerUpkeep.adopted();
+        });
+        parts.run(() -> stance.obeyed(old.stance.order()));
+        try {
+            parts.finish();
+        } catch (RuntimeException failed) {
+            say("handing over from the old companion threw; the rest was still handed over: " + failed);
+        }
+    }
+
+    /**
+     * Before a replacement moves anything: every screen of this companion's pack, whoever has it open, and the
+     * owner's request screen for it, are closed, each on its own. A throw is logged and stops nothing. A screen left
+     * open would write to a pack nobody has.
+     */
+    void closeScreens(RequestScreens requests) {
+        TickParts parts = new TickParts();
+        for (HumanEntity viewer : List.copyOf(pack.getInventory().getViewers())) {
+            parts.run(viewer::closeInventory);
+        }
+        parts.run(() -> requests.closeScreensOf(this));
+        try {
+            parts.finish();
+        } catch (RuntimeException failed) {
+            say("closing its screens before its replacement threw; nothing is stopped: " + failed);
+        }
     }
 
     /**

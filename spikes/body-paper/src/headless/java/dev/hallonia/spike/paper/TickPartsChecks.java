@@ -5,10 +5,16 @@ import dev.hallonia.spike.core.loop.EventDetail;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.entity.Item;
 import org.bukkit.entity.Mannequin;
+import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.Damageable;
 
 /**
  * A part of the companion's tick that throws does not stop the others (#269, step 1; {@code TickParts}). Each runs the
@@ -24,7 +30,7 @@ final class TickPartsChecks {
     static List<Check> all() {
         return List.of(new ErrandThatThrows(), new EarlyPartThatThrows(),
                 new ErrandThatKeepsThrowing(), new PartThatKeepsThrowingGetsANewBody(),
-                new PartThatThrowsAfterItsNewBody());
+                new PartThatThrowsAfterItsNewBody(), new ReplacementThatCannotTakeAnItem());
     }
 
     /** An errand that is never finished: it counts how often it was asked to work, and throws each time if told to. */
@@ -432,25 +438,72 @@ final class TickPartsChecks {
         }
     }
 
-    private static final class PartThatThrowsAfterItsNewBody extends NewBodyCheck {
-        private static final int TICKS = 350;
-        private static final String STILL = BodyReset.STILL_THROWING_LINE;
-        private StagedErrand errand;
-        private Mannequin first;
-        private boolean hurtAgain;
+    /**
+     * What both checks of a replacement share. A companion whose noting of damage taken throws on every tick it is
+     * hurt,
+     * with a pack that a mix-up would show: a renamed and half-worn axe, two stacks of cobblestone in chosen slots, a
+     * diamond helmet where the iron one was, an empty off hand and no bread. It holds its post. The first reset
+     * comes at
+     * the 100th throw and the replacement at the 200th: the checks judge at throw counts, never at server ticks. The
+     * throws come one a tick, so the tick before the 200th throw is the one that follows the 199th: the old one's
+     * values
+     * are recorded then, and read again once the replacement stands.
+     *
+     * <p>Why no compared value can change between the recording and the reading, the one tick between them included:
+     * <ul>
+     *   <li>The pack's items: the errand is a stand-in that never touches the pack or the ground, no food is in the
+     *       pack to be eaten, nobody has a screen open, and no other part of the tick writes to the pack. The hunger
+     *       gauge and the markers are not compared.
+     *   <li>Food level, saturation, exhaustion: the world is on normal (SpikeRun), where peaceful's refill does not
+     *       act; the food level 17 is below the 18 that natural healing needs, so no healing spends saturation or
+     *       exhaustion; the exhaustion is spent only above 4 and nothing charges it: the companion holds its post, so
+     *       it neither sprints, swims nor jumps, no hit is taken, no Hunger effect is on it, and no food level
+     *       reaches 0.
+     *   <li>Health: the same hunger does not heal it, nothing hits it, and a mannequin does not heal by itself.
+     *   <li>Place and facing: it holds its post, on the floor of a roofed arena, with nobody to push it.
+     *   <li>Hold and the errand: nothing orders the companion in between.
+     *   <li>No item lies on the ground: nothing is dropped except by a hand-over that could not put an item in the new
+     *       pack, which only the second check stages; the arena has none at the start (checked).
+     * </ul>
+     * A recording that the throw count did not reach, or a replacement before the recording, fails the check.
+     */
+    private abstract static class ReplacedCheck extends SessionTroubleChecks.Trouble {
+        static final int FOOD_LEVEL = 17;
+        static final float SATURATION = 3.0F;
+        static final double HEALTH = 13.0;
+        static final double HEALTH_AFTER_THE_FIRST_RESET = 14.0;
+        static final int AXE_SLOT = 3;
+        static final int BIG_STACK_SLOT = 5;
+        static final int SMALL_STACK_SLOT = 17;
+        static final int HELMET_SLOT = 36;
+        static final int OFF_HAND_SLOT = 41;
+        static final String RESET_LINE = NewBodyCheck.RESET_LINE;
+        static final String REPLACEMENT_LINE = "Ranger could not recover, so a new Ranger has taken their place."
+                + " They have everything the old one carried.";
+        static final String WORK_SENTENCE = " Their work is forgotten, so ask them again.";
+        StandInPlayer player;
+        DemoCompanion old;
+        Mannequin oldBody;
+        Mannequin firstReset;
+        int heardBefore;
+        private int itemsOnTheGroundAtTheStart;
+        private final Map<Integer, ItemStack> packBefore = new TreeMap<>();
+        private Location placeBefore;
+        private double healthBefore = Double.NaN;
+        private int foodBefore;
+        private float saturationBefore;
+        private float exhaustionBefore;
+        private boolean recorded;
+        boolean replaced;
 
-        @Override
-        public String id() {
-            return "demo_tick_part_that_throws_after_its_new_body_is_not_reset_again";
-        }
+        /** What the pack is given besides the iron kit. */
+        abstract void stagePack();
 
-        @Override
-        public String claim() {
-            return "A companion whose noting of damage taken never stops throwing, over 350 ticks, is given a new body"
-                    + " once, at the 100th throw; its owner hears the reset line once, the log says once that its tick"
-                    + " still throws with the new body, no third body is made, the errand it holds is still worked on"
-                    + " nearly every tick, and it is the same companion";
-        }
+        /** True if the errand in hand is staged, so that the owner's line has the work sentence. */
+        abstract boolean hasAnErrand();
+
+        /** Called once the replacement stands and has been read; may end the check. */
+        abstract Outcome afterTheReplacement();
 
         @Override
         public int timeoutTicks() {
@@ -459,41 +512,317 @@ final class TickPartsChecks {
 
         @Override
         void begin() {
-            super.begin();
-            errand = new StagedErrand(null);
-            expect(companion.start(errand), "the errand was not taken on");
+            player = playerAt(4.0);
+            old = join(player);
+            oldBody = old.body();
+            // The post is held before the errand is given: an order to hold would set an errand in hand aside.
+            expect(old.order(Stance.Order.HOLD).isPresent(), "the order to hold was not obeyed");
+            stagePack();
+            old.pack().tidy();
+            old.hunger().set(FOOD_LEVEL, SATURATION);
+            itemsOnTheGroundAtTheStart = itemsOnTheGround().size();
+            expect(itemsOnTheGroundAtTheStart == 0,
+                    itemsOnTheGroundAtTheStart + " items lie in the arena at the start");
+            heardBefore = player.heard().size();
+            // Health below what it last read throws at the line "took ..." each tick.
+            faultOf(player.id()).onEveryEventStarting = "took ";
+            oldBody.setHealth(HEALTH_AFTER_THE_FIRST_RESET);
+        }
+
+        List<Item> itemsOnTheGround() {
+            return List.copyOf(arena.world.getNearbyEntitiesByType(Item.class, arena.at(0, 0, 0.0F), 20.0));
         }
 
         @Override
         public Outcome tick(Arena arena, int tick) {
-            Mannequin now = companion.body();
-            if (first == null && now != body) {
-                first = now;
-            }
-            if (first != null && !hurtAgain && now == first) {
-                // The new body starts at the health kept and is watched at it; hurt again, it throws on each tick too.
-                first.setHealth(HURT_HEALTH / 2);
-                hurtAgain = true;
+            int thrownBefore = faultOf(player.id()).thrown;
+            DemoCompanion current = demo.of(player.id());
+            if (!recorded && thrownBefore == 199 && current == old && firstReset != null) {
+                record();
             }
             noThrow("tick " + tick, demo::tick);
-            if (faultOf(player.id()).thrown < TICKS) {
+            current = demo.of(player.id());
+            int thrown = faultOf(player.id()).thrown;
+            if (!replaced && current == old && firstReset == null && old.body() != oldBody) {
+                // The new body starts at the health kept and is watched at it; hurt again, it throws on each tick too.
+                firstReset = old.body();
+                expect(thrown == 100, "the first reset came at throw " + thrown);
+                firstReset.setHealth(HEALTH);
                 return null;
             }
-            List<String> seen = faultOf(player.id()).seen;
-            expect(companion.body() == first && first != null && first.isValid(),
-                    "the body now is not the one made at the first reset");
-            expect(resetLinesHeard() == 1, "the player heard " + player.heard());
-            expect(seen.stream().filter(BodyReset.RESET_LINE::equals).count() == 1,
-                    "it said it was given a new body " + seen.stream().filter(BodyReset.RESET_LINE::equals).count()
-                            + " times");
-            expect(seen.stream().filter(STILL::equals).count() == 1, "it said it still throws "
-                    + seen.stream().filter(STILL::equals).count() + " times");
-            expect(companion.workload().inHand().orElse(null) == errand, "the errand is not in hand");
-            expect(errand.tried >= TICKS - 10, "the errand was worked only " + errand.tried + " times");
+            if (!replaced && current != old) {
+                expect(thrown == 200, "the replacement came at throw " + thrown);
+                expect(recorded, "the replacement came before the old companion's values were recorded");
+                replaced = true;
+                verifyTheReplacement(current);
+                return afterTheReplacement();
+            }
+            return afterTheReplacementTick(current, thrown);
+        }
+
+        /** Ticks after the replacement; none until the check that goes on asks for them. */
+        Outcome afterTheReplacementTick(DemoCompanion current, int thrown) {
+            return null;
+        }
+
+        private void record() {
+            recorded = true;
+            placeBefore = oldBody.getLocation().clone();
+            healthBefore = oldBody.getHealth();
+            foodBefore = old.hunger().foodLevel();
+            saturationBefore = old.hunger().saturation();
+            exhaustionBefore = old.hunger().exhaustion();
+            for (int slot : CompanionPack.CARRIED_SLOTS) {
+                ItemStack item = old.pack().getInventory().getItem(slot);
+                if (item != null && !CompanionPack.isMarker(item) && !item.isEmpty()) {
+                    packBefore.put(slot, item.clone());
+                }
+            }
+            expect(old.workload().hasErrand() == hasAnErrand(), "the errand is not as staged");
+            expect(healthBefore == HEALTH, "the old body's health is " + healthBefore);
+            expect(foodBefore == FOOD_LEVEL && saturationBefore == SATURATION,
+                    "the old one's food is " + foodBefore + ", saturation " + saturationBefore);
+            expect(old.pack().getInventory().getItem(OFF_HAND_SLOT) != null
+                    && CompanionPack.isMarker(old.pack().getInventory().getItem(OFF_HAND_SLOT)),
+                    "the old one's off hand is not empty");
+        }
+
+        /** The pack as the old one's was just before: every slot but the markers and the gauge, by whole item. */
+        Map<Integer, ItemStack> packBefore() {
+            return packBefore;
+        }
+
+        /** What the new pack holds in each carried slot, the markers left out. */
+        private static Map<Integer, ItemStack> carriedIn(CompanionPack pack) {
+            Map<Integer, ItemStack> carried = new TreeMap<>();
+            for (int slot : CompanionPack.CARRIED_SLOTS) {
+                ItemStack item = pack.getInventory().getItem(slot);
+                if (item != null && !CompanionPack.isMarker(item) && !item.isEmpty()) {
+                    carried.put(slot, item.clone());
+                }
+            }
+            return carried;
+        }
+
+        /** What is read of the new companion at the replacement, against what was recorded just before. */
+        private void verifyTheReplacement(DemoCompanion next) {
+            Mannequin body = next.body();
+            expect(next != old && demo.of(player.id()) == next, "the companion is not another one");
+            expect(body != null && body != oldBody && body != firstReset && body.isValid(),
+                    "the body is not a new one");
+            expect(!oldBody.isValid() && !firstReset.isValid(), "an old body is still valid");
             expect(bodiesInTheArena() == 1, bodiesInTheArena() + " bodies in the arena");
-            expect(demo.of(player.id()) == companion, "the companion is not the one from before");
-            return finish("350 throws: one reset and one owner's line, one line that it still throws, the errand"
-                    + " worked " + errand.tried + " times, " + bodiesInTheArena() + " body in the arena");
+            if (body == null) {
+                return;
+            }
+            Location at = body.getLocation();
+            expect(at.getWorld() == placeBefore.getWorld() && Math.abs(at.getX() - placeBefore.getX()) < 1e-6
+                    && Math.abs(at.getY() - placeBefore.getY()) < 1e-6
+                    && Math.abs(at.getZ() - placeBefore.getZ()) < 1e-6
+                    && Math.abs(Math.IEEEremainder(at.getYaw() - placeBefore.getYaw(), 360.0)) < 0.01
+                    && Math.abs(at.getPitch() - placeBefore.getPitch()) < 0.01,
+                    "the new body stands at " + at + ", the old one stood at " + placeBefore);
+            expect(Math.abs(body.getHealth() - healthBefore) < 1e-6, "the new body has " + body.getHealth()
+                    + " health, the old one had " + healthBefore);
+            expect(next.hunger().foodLevel() == foodBefore && next.hunger().saturation() == saturationBefore
+                    && next.hunger().exhaustion() == exhaustionBefore, "its hunger is food "
+                    + next.hunger().foodLevel() + ", saturation " + next.hunger().saturation() + ", exhaustion "
+                    + next.hunger().exhaustion() + ", it was " + foodBefore + ", " + saturationBefore + ", "
+                    + exhaustionBefore);
+            expect(next.order() == Stance.Order.HOLD, "it does not hold its post");
+            expect(!next.workload().hasErrand() && next.workload().waitingJobs() == 0,
+                    "it has an errand or a backlog");
+            expect(wearsWhatThePackSays(body, next.pack()), "the body does not wear what its pack says");
+            expect(carriedIn(old.pack()).isEmpty(), "the old pack still holds " + carriedIn(old.pack()));
+            expect(packBefore.get(AXE_SLOT) != null && packBefore.size() >= 7, "the staged pack was not recorded: "
+                    + packBefore);
+            expect(next.steering() != null && old.steering() != next.steering(), "the steering is the old one's");
+        }
+
+        /** Whether the new pack holds every recorded slot as it was, whole items, and nothing else. */
+        Map<Integer, ItemStack> carriedByTheNewCompanion() {
+            return carriedIn(demo.of(player.id()).pack());
+        }
+
+        void expectTheNewPackIs(Map<Integer, ItemStack> expected) {
+            Map<Integer, ItemStack> carried = carriedByTheNewCompanion();
+            expect(carried.equals(expected), "the new pack holds " + carried + ", expected " + expected);
+        }
+
+        long heardOnce(String line) {
+            return player.heard().subList(heardBefore, player.heard().size()).stream().filter(line::equals).count();
+        }
+
+        /**
+         *  Every worn and held slot of the body shows what the pack's slot holds, or nothing where it holds a
+         * marker.
+         */
+        private static boolean wearsWhatThePackSays(Mannequin body, CompanionPack pack) {
+            EquipmentSlot[] slots = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET,
+                    EquipmentSlot.HAND, EquipmentSlot.OFF_HAND};
+            for (int i = 0; i < slots.length; i++) {
+                ItemStack said = pack.getInventory().getItem(HELMET_SLOT + i);
+                ItemStack worn = body.getEquipment().getItem(slots[i]);
+                boolean none = said == null || CompanionPack.isMarker(said) || said.isEmpty();
+                if (none ? !worn.isEmpty() : !said.isSimilar(worn)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /** A renamed axe worn down by half, which a pack that gave a new axe in its place would show. */
+        static ItemStack halfWornRenamedAxe() {
+            ItemStack axe = new ItemStack(Material.IRON_AXE);
+            axe.editMeta(Damageable.class, meta -> meta.setDamage(Material.IRON_AXE.getMaxDurability() / 2));
+            axe.editMeta(meta -> meta.displayName(Component.text("Old Faithful")));
+            return axe;
+        }
+
+        void stageTheMixUpPack() {
+            Inventory pack = old.pack().getInventory();
+            pack.remove(Material.BREAD);
+            pack.setItem(AXE_SLOT, halfWornRenamedAxe());
+            pack.setItem(BIG_STACK_SLOT, new ItemStack(Material.COBBLESTONE, 64));
+            pack.setItem(SMALL_STACK_SLOT, new ItemStack(Material.COBBLESTONE, 23));
+            pack.setItem(HELMET_SLOT, new ItemStack(Material.DIAMOND_HELMET));
+            pack.setItem(OFF_HAND_SLOT, null);
+        }
+    }
+
+    private static final class PartThatThrowsAfterItsNewBody extends ReplacedCheck {
+        private StagedErrand errand;
+        private int thrownAtTheEnd;
+
+        @Override
+        public String id() {
+            return "demo_tick_part_that_throws_after_its_new_body_is_not_reset_again";
+        }
+
+        @Override
+        public String claim() {
+            return "A companion whose noting of damage taken never stops throwing is given a new body at the 100th"
+                    + " throw, a replacement companion at the 200th, and at the 300th only the log speaks. At the"
+                    + " 200th: another companion and another body, one companion body in the arena, at the same place,"
+                    + " facing and health; every slot of the new pack equal to the old one's just before, whole items"
+                    + " (a renamed half-worn axe, two stacks of cobblestone in their slots, a diamond helmet, an empty"
+                    + " off hand), nothing in the old pack and no item on the ground; the same food level and"
+                    + " saturation, holding its post, no errand and no backlog, wearing what its pack says; the owner"
+                    + " heard the reset line once, the replacement line once with the sentence that its work is"
+                    + " forgotten, and the trouble line once. At the 300th the log says once that its tick still throws, and nothing"
+                    + " else is done";
+        }
+
+        @Override
+        void stagePack() {
+            stageTheMixUpPack();
+            errand = new StagedErrand(null);
+            expect(old.start(errand), "the errand was not taken on");
+        }
+
+        @Override
+        boolean hasAnErrand() {
+            return true;
+        }
+
+        @Override
+        Outcome afterTheReplacement() {
+            Map<Integer, ItemStack> before = packBefore();
+            expectTheNewPackIs(before);
+            expect(itemsOnTheGround().isEmpty(), itemsOnTheGround().size() + " items lie in the arena");
+            expect(heardOnce(RESET_LINE) == 1, "the player heard " + player.heard());
+            expect(heardOnce(REPLACEMENT_LINE + WORK_SENTENCE) == 1, "the player heard " + player.heard());
+            expect(heardOnce(SessionTroubleChecks.IN_TROUBLE) == 1, "the player heard " + player.heard());
+            expect(errand.tried > 100, "the errand was worked only " + errand.tried + " times");
+            // The replacement's body is hurt again, so that it throws on each tick too.
+            demo.of(player.id()).body().setHealth(HEALTH - 1.0);
+            return null;
+        }
+
+        @Override
+        Outcome afterTheReplacementTick(DemoCompanion current, int thrown) {
+            if (thrown < 300) {
+                return null;
+            }
+            thrownAtTheEnd = thrown;
+            List<String> seen = faultOf(player.id()).seen;
+            expect(thrownAtTheEnd == 300, "the check ended at throw " + thrownAtTheEnd);
+            expect(demo.of(player.id()) == current && current != old, "the companion at the 300th is not the new one");
+            expect(seen.stream().filter(BodyReset.STILL_THROWING_LINE::equals).count() == 1,
+                    "it said it still throws " + seen.stream().filter(BodyReset.STILL_THROWING_LINE::equals).count()
+                            + " times");
+            expect(seen.stream().filter(BodyReset.RESET_LINE::equals).count() == 1,
+                    "it said it was given a new body "
+                            + seen.stream().filter(BodyReset.RESET_LINE::equals).count() + " times");
+            expect(bodiesInTheArena() == 1, bodiesInTheArena() + " bodies in the arena at the 300th throw");
+            expect(heardOnce(REPLACEMENT_LINE + WORK_SENTENCE) == 1 && heardOnce(RESET_LINE) == 1,
+                    "the player heard " + player.heard());
+            expect(itemsOnTheGround().isEmpty(), "items lie in the arena at the 300th throw");
+            expectTheNewPackIs(packBefore());
+            return finish("throws 100, 200 and 300: a new body, a replacement with its " + packBefore().size()
+                    + " stacks, food " + current.hunger().foodLevel() + ", saturation " + current.hunger().saturation()
+                    + ", holding, and then only the log; the owner heard the reset, replacement and trouble lines"
+                    + " once each");
+        }
+    }
+
+    private static final class ReplacementThatCannotTakeAnItem extends ReplacedCheck {
+        private static final int REFUSED_SLOT = 9;
+        private static final String SLOT_REFUSES = "staged: the new pack's slot refuses";
+        private ItemStack refused;
+
+        @Override
+        public String id() {
+            return "demo_replacement_that_cannot_take_an_item_drops_it_beside_the_owner";
+        }
+
+        @Override
+        public String claim() {
+            return "When one slot of the new pack refuses an item at a replacement, that item lies on the ground beside"
+                    + " the owner exactly once, with nothing else on the ground; every other slot of the new pack is"
+                    + " the old one's, the refused slot is empty, the old pack is empty; the owner is told that some of"
+                    + " it is on the ground beside them, and that everything else is carried";
+        }
+
+        @Override
+        void stagePack() {
+            stageTheMixUpPack();
+            refused = new ItemStack(Material.DIAMOND, 3);
+            old.pack().getInventory().setItem(REFUSED_SLOT, refused);
+            packWrite = (pack, slot, item) -> {
+                if (slot == REFUSED_SLOT) {
+                    throw new IllegalStateException(SLOT_REFUSES);
+                }
+                PackHandOver.PLAIN.put(pack, slot, item);
+            };
+        }
+
+        @Override
+        boolean hasAnErrand() {
+            return false;
+        }
+
+        @Override
+        Outcome afterTheReplacement() {
+            Map<Integer, ItemStack> expected = new TreeMap<>(packBefore());
+            expect(expected.remove(REFUSED_SLOT) != null, "the staged item was not recorded");
+            expectTheNewPackIs(expected);
+            List<Item> lying = itemsOnTheGround();
+            expect(lying.size() == 1 && lying.getFirst().getItemStack().equals(refused),
+                    "the items on the ground are " + lying.stream().map(Item::getItemStack).toList());
+            if (!lying.isEmpty()) {
+                Item item = lying.getFirst();
+                double apart = item.getLocation().distance(player.asPlayer().getLocation());
+                expect(apart < 1.5, "the item lies " + apart + " blocks from the owner");
+                arena.track(item);
+                item.remove();
+            }
+            expect(heardOnce(REPLACEMENT_LINE + " Some of it is on the ground beside you.") == 1,
+                    "the player heard " + player.heard());
+            expect(heardOnce(RESET_LINE) == 1 && heardOnce(SessionTroubleChecks.IN_TROUBLE) == 1,
+                    "the player heard " + player.heard());
+            return finish("the diamonds the new pack's slot " + REFUSED_SLOT + " refused lay beside the owner once;"
+                    + " the other " + expected.size() + " stacks are in the new pack; the owner was told");
         }
     }
 }
