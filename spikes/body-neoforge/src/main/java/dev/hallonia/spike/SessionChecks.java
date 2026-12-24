@@ -66,8 +66,8 @@ final class SessionChecks {
     static List<Check> all(HeldBodies held) {
         return List.of(new FirstJoin(held), new SearchLoadsNoChunk(held), new NoGround(held), new HurtBodyRejoin(held),
                 new Leave(held), new Sneaks(held), new SecondJoin(held), new ThrowingOnJoin(held),
-                new ThrowingOnTick(held), new TroubleTakingOut(held), new Stopping(held), new CompanionIdIsNotAPlayers(held),
-                new IronKitCheck(held));
+                new ThrowingOnTick(held), new TroubleTakingOut(held), new Stopping(held),
+                new CompanionIdIsNotAPlayers(held), new IronKitCheck(held));
     }
 
     private static long count(List<String> lines, String start) {
