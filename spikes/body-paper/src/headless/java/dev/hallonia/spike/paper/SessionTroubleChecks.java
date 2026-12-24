@@ -484,8 +484,9 @@ final class SessionTroubleChecks {
         @Override
         public String claim() {
             return "A leave caused by a second login (a kick with that cause, then the quit) keeps the companion:"
-                    + " one body still there and counted once, not ticked, the AI loop's side told that it waits,"
-                    + " the operator right taken back; a join of the same id in time has the same companion, the same"
+                    + " one body still there and counted once, not ticked, a meal under way given up with the food back"
+                    + " in the pack, uneaten, and nothing in use, the AI loop's side told that it waits, the operator"
+                    + " right taken back; a join of the same id in time has the same companion, the same"
                     + " body and its 3 diamonds, the loop told it is back, the right given; a second such leave runs"
                     + " out at the limit by the check's clock, and then there is no companion and no body";
         }
@@ -512,6 +513,16 @@ final class SessionTroubleChecks {
             return () -> now;
         }
 
+        private static int applesIn(DemoCompanion companion) {
+            int count = 0;
+            for (ItemStack stack : companion.pack().getInventory().getContents()) {
+                if (stack != null && stack.getType() == Material.GOLDEN_APPLE) {
+                    count += stack.getAmount();
+                }
+            }
+            return count;
+        }
+
         @Override
         void begin() {
             StandInPlayer player = playerAt(4.0);
@@ -520,10 +531,22 @@ final class SessionTroubleChecks {
             companion.pack().getInventory().addItem(new ItemStack(Material.DIAMOND, 3));
             expect(player.isOperator(), "joining did not make the player an operator");
             expect(told.equals(List.of("made")), "the loop's side was told " + told);
+            // Hurt to under half its health, it wants a golden apple, and is eating one as the wait begins.
+            body.setHealth(8.0);
+            companion.pack().getInventory().addItem(new ItemStack(Material.GOLDEN_APPLE, 1));
+            int apples = applesIn(companion);
+            for (int tries = 0; tries < 5 && !body.hasActiveItem(); tries++) {
+                noThrow("a tick before the leave", demo::tick);
+            }
+            expect(body.hasActiveItem() && applesIn(companion) == apples - 1, "cannot stage: it is not eating an"
+                    + " apple taken from the pack; apples " + applesIn(companion) + " of " + apples);
 
             kickForASecondLogin(player);
             quit(player);
             expect(!player.isOperator(), "the leave for a second login left the operator right");
+            expect(!body.hasActiveItem(), "the body is still using an item while it waits");
+            expect(applesIn(companion) == apples, "the apple is not back in the pack, or was eaten; apples "
+                    + applesIn(companion) + " of " + apples);
             expect(demo.of(player.id()) == companion && companion.body() == body && body.isValid()
                     && bodiesInTheArena() == 1, "not the one body still there; " + bodiesInTheArena() + " in the"
                     + " arena");
@@ -564,7 +587,8 @@ final class SessionTroubleChecks {
 
         @Override
         public Outcome tick(Arena arena, int tick) {
-            return finish("one body kept and counted once, not ticked while it waited, its 3 diamonds kept; the"
+            return finish("one body kept and counted once, not ticked while it waited, its meal given up and the apple"
+                    + " back in the pack, its 3 diamonds kept; the"
                     + " loop told " + told + "; gone at the limit");
         }
     }

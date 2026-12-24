@@ -271,6 +271,9 @@ class CompanionSessionPortsTest {
         private boolean throwsOnTick;
         private int ticks;
         private boolean throwsAsItIsRemoved;
+        private boolean throwsAsItPauses;
+        /** What the test does as the member is paused, before it answers. */
+        private Runnable duringPause = () -> { };
 
         Member(Owner owner, boolean throwsAsItArrives) {
             this.owner = owner;
@@ -299,6 +302,13 @@ class CompanionSessionPortsTest {
             ticks++;
             owner.position();
             throwIf(throwsOnTick);
+        }
+
+        @Override
+        public void pause() {
+            lines.add("pauses");
+            duringPause.run();
+            throwIf(throwsAsItPauses);
         }
 
         @Override
@@ -392,11 +402,63 @@ class CompanionSessionPortsTest {
     @Test
     void aLeaveForASecondLoginKeepsTheCompanionAndTheBodyAndTellsTheListenerOnlyThatItWaits() {
         session.joined(ID, login("Ann"));
-        assertEquals(List.of(WAITS, "waits 1"), linesOf(() -> session.leftForSecondLogin(ID)));
+        assertEquals(List.of(WAITS, "pauses", "waits 1"), linesOf(() -> session.leftForSecondLogin(ID)));
         assertAll(
                 () -> assertTrue(session.hasCompanion(ID), "a companion"),
                 () -> assertEquals(1, session.companions(), "companions"),
                 () -> assertEquals(Optional.empty(), session.keptPlaceOf(ID), "a place kept by it"));
+    }
+
+    /**
+     * The wait is recorded and the guard has forgotten the companion before the pause, and the listener is told only
+     * after it: the pause comes between the wait's log line and the listener's telling, once.
+     */
+    @Test
+    void theCompanionIsPausedOnceAsTheWaitBeginsAfterItIsRecordedAndBeforeTheListenerIsTold() {
+        session.joined(ID, login("Ann"));
+        Member member = members.getFirst();
+        List<String> seen = new ArrayList<>();
+        member.duringPause = () -> {
+            session.tick();
+            seen.add("ticks " + member.ticks + ", companion " + session.hasCompanion(ID));
+        };
+        assertEquals(List.of(WAITS, "pauses", "waits 1"), linesOf(() -> session.leftForSecondLogin(ID)));
+        assertEquals(List.of("ticks 0, companion true"), seen, "a tick inside the pause already skips it");
+    }
+
+    /** The pause throws: that is a trouble in the session's usual way, and the companion waits all the same. */
+    @Test
+    void aPauseThatThrowsIsLoggedAsATroubleAndTheCompanionStillWaits() {
+        troubles = new ArrayList<>();
+        session.joined(ID, login("Ann"));
+        members.getFirst().throwsAsItPauses = true;
+        assertEquals(List.of(WAITS, "pauses",
+                "T|Wren|pausing it as the wait begins threw; the companion waits all the same", "waits 1"),
+                linesOf(() -> session.leftForSecondLogin(ID)));
+        assertEquals(1, troubles.size(), "troubles");
+        assertEquals("member", troubles.getFirst().getMessage());
+        assertEquals(List.of(), linesOf(session::tick), "a tick while it waits");
+        assertEquals(0, members.getFirst().ticks, "ticks");
+        now = START.plus(LIMIT);
+        assertEquals(List.of("T|Wren|their owner did not come back in time", "ended 1 LEFT", "removed"),
+                linesOf(session::tick), "the end of the wait");
+    }
+
+    /** An ordinary leave, a limit of zero, an owner with no companion and a refused second call pause nobody. */
+    @Test
+    void onlyTheStartOfAWaitPausesTheCompanion() {
+        session.joined(ID, login("Ann"));
+        session.left(ID);
+        session.leftForSecondLogin(OTHER);
+        assertFalse(lines.contains("pauses"), "paused by a leave, or for no one: " + lines);
+        session.joined(ID, login("Ann"));
+        session.leftForSecondLogin(ID);
+        session.leftForSecondLogin(ID);
+        assertEquals(1, lines.stream().filter("pauses"::equals).count(), "paused once for one wait");
+        CompanionSession<Login, Member> off = sessionWith(Duration.ZERO);
+        off.joined(OTHER, login("Bo"));
+        off.leftForSecondLogin(OTHER);
+        assertEquals(1, lines.stream().filter("pauses"::equals).count(), "a limit of zero pauses nobody");
     }
 
     /** R1: what an earlier leave kept stays as it is. */
@@ -569,7 +631,7 @@ class CompanionSessionPortsTest {
         session.leftForSecondLogin(ID);
         assertEquals(List.of(REFUSED), linesOf(() -> session.leftForSecondLogin(ID)), "the refused second call");
         session.joined(ID, login("Ann again"));
-        assertEquals(List.of(WAITS, "waits 1"), linesOf(() -> session.leftForSecondLogin(ID)), "a new wait");
+        assertEquals(List.of(WAITS, "pauses", "waits 1"), linesOf(() -> session.leftForSecondLogin(ID)), "a new wait");
     }
 
     /** Only for a companion the listener was told of: one made fresh whose arrival threw is not. */
@@ -578,7 +640,8 @@ class CompanionSessionPortsTest {
         nextThrowsAsItArrives = true;
         assertThrows(IllegalStateException.class, () -> session.fresh(ID, login("Ann")));
         assertTrue(session.hasCompanion(ID), "a companion that stays in the session");
-        assertEquals(List.of(WAITS), linesOf(() -> session.leftForSecondLogin(ID)), "a wait, told to no one");
+        assertEquals(List.of(WAITS, "pauses"), linesOf(() -> session.leftForSecondLogin(ID)),
+                "a wait, told to no one");
         nextThrowsAsItArrives = false;
         assertEquals(List.of("T|Wren|joining: their companion is still here", "Ann again hears: Hello from Wren."),
                 linesOf(() -> session.joined(ID, login("Ann again"))), "a return, told to no one");
@@ -589,7 +652,8 @@ class CompanionSessionPortsTest {
     void aListenerThatThrowsAsItIsToldOfAWaitOrAReturnIsContained() {
         session.joined(ID, login("Ann"));
         listener.throwing = true;
-        assertEquals(List.of(WAITS, "T|Wren|telling the listener threw: java.lang.IllegalStateException: listener"),
+        assertEquals(List.of(WAITS, "pauses",
+                "T|Wren|telling the listener threw: java.lang.IllegalStateException: listener"),
                 linesOf(() -> session.leftForSecondLogin(ID)), "the wait");
         assertTrue(session.hasCompanion(ID), "the companion after the wait");
         assertEquals(List.of("T|Wren|telling the listener threw: java.lang.IllegalStateException: listener",

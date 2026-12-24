@@ -23,6 +23,13 @@ public interface SessionMember {
     /** Its part of a server tick. */
     void tick();
 
+    /**
+     * Its owner left for a second login and it waits for the new one ({@link CompanionSession#leftForSecondLogin}): it
+     * stops what its body is doing, which no tick will end now, and keeps everything it has. Called once, when the wait
+     * begins; the next tick after the new login joins carries on as after any pause.
+     */
+    void pause();
+
     /** Its body, if it has one, out of the world, and whatever else of it must end. It is not used again. */
     void remove();
 }

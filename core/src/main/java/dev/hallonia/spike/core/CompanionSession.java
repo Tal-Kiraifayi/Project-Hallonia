@@ -31,9 +31,11 @@ import java.util.UUID;
  * leave came before; after a leave there is no companion to find.
  *
  * <p>A second way out, a leave caused by a second login of the same account ({@link #leftForSecondLogin}), keeps the
- * companion where it stands for up to the limit the session is given, by the clock it is given: the companion is not
- * ticked or asked anything meanwhile, the listener is told that it waits ({@link SessionListener#waits}) and not that
- * it ended, and nothing is kept or forgotten. A join for that owner in time is the join above. At or over the limit,
+ * companion where it stands for up to the limit the session is given, by the clock it is given: the companion is
+ * paused once as the wait begins ({@link SessionMember#pause}), so that what its body is doing, which no tick ends now,
+ * stops; it is not ticked or asked anything meanwhile, the listener is told that it waits
+ * ({@link SessionListener#waits}) and not that it ended, and nothing is kept or forgotten. A join for that owner in
+ * time is the join above, and the next tick carries on as after any pause. At or over the limit,
  * at a tick, the companion has an ordinary leave. A limit of zero turns this off: that way out is then an ordinary
  * leave. The stop takes a waiting companion out as any other.
  *
@@ -176,12 +178,14 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
      * An owner has left because a second login of the same account took their place: their companion is not taken out.
      * The body stays in the world where it stands, with all it carries; nothing is kept or forgotten, the listener is
      * told that it waits and not that it ended (the companion has not), and the guard forgets the companion as on
-     * every way out. From now on the companion is not ticked and their owner is asked nothing, until the owner's new
-     * login joins ({@link #keep}) or the wait reaches the limit given to the session: at the first tick at or over it
-     * the companion has an ordinary leave ({@link #left}), after one log line. A limit of zero is the rule off: this is
-     * an ordinary leave. Nothing for an owner with no companion, such as one whose join threw, as with an ordinary
-     * leave. For one already waiting, which no adapter should ask, a programming error is logged and nothing changes:
-     * a wait keeps its first time.
+     * every way out. The companion is paused once, after the wait is recorded and the guard has forgotten it and
+     * before the listener is told ({@link SessionMember#pause}): whatever its body is doing that no tick would end
+     * stops, and a throw is logged as a trouble, the companion waiting all the same. From now on the companion is not
+     * ticked and their owner is asked nothing, until the owner's new login joins ({@link #keep}) or the wait reaches
+     * the limit given to the session: at the first tick at or over it the companion has an ordinary leave
+     * ({@link #left}), after one log line. A limit of zero is the rule off: this is an ordinary leave. Nothing for an
+     * owner with no companion, such as one whose join threw, as with an ordinary leave. For one already waiting,
+     * which no adapter should ask, a programming error is logged and nothing changes: a wait keeps its first time.
      */
     public void leftForSecondLogin(UUID id) {
         if (secondLoginWait.isZero() || !companions.containsKey(id)) {
@@ -193,9 +197,19 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
             waiting.put(id, clock.instant());
             guard.forget(id);
             say("left for a second login: the companion waits");
+            pause(companions.get(id).member());
             if (toldOf.contains(id)) {
                 tellListener(() -> listener.waits(id));
             }
+        }
+    }
+
+    /** The companion stops what its body is doing; a throw is logged as a trouble and it waits all the same. */
+    private void pause(M member) {
+        try {
+            member.pause();
+        } catch (RuntimeException trouble) {
+            report("pausing it as the wait begins threw; the companion waits all the same", trouble);
         }
     }
 
