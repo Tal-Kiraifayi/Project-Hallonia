@@ -256,6 +256,12 @@ classDiagram
         +tick(K, Runnable) void
         +forget(K) void
     }
+    class TickParts {
+        +run(Runnable) void
+        +ask(Supplier, T) T
+        +finish() void
+        +suppressInto(RuntimeException) void
+    }
     class CompanionSession {
         +joined(UUID, Owner) void
         +left(UUID) void
@@ -279,6 +285,7 @@ classDiagram
     DemoMode ..> PlayerOwner
     CompanionSession ..> JoinRule
     CompanionSession *-- TickGuard
+    DemoCompanion ..> TickParts
     DemoCompanion ..|> SessionMember
     CompanionRoster ..> DemoCompanion
     DemoCompanion --> Owner
@@ -1494,7 +1501,7 @@ sequenceDiagram
     GC->>Player: sendMessage "Ranger will gather 8 logs"
     loop every server tick
         DM->>DC: tick() through TickGuard
-        DC->>DC: restOrFollow()
+        DC->>DC: each part through TickParts; restOrFollow()
         DC->>W: work()
         W->>CE: work(worker)
         CE->>GW: tick(worker)
@@ -1527,7 +1534,7 @@ Methods and lines, from the code:
 | Command is looked up | `CompanionCommand.runBehaviourCommand` calls `subcommand.run` | [CompanionCommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CompanionCommand.java) |
 | Errand is started | `GatherCommand.run` calls `companion.start(new GatherWood(count))` | [GatherCommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/GatherCommand.java) |
 | Errand is weighed and held | `DemoCompanion.start` calls `Workload.schedule`, which asks `Triage` and, for a free hand, calls `CurrentErrand.start` | [DemoCompanion](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/DemoCompanion.java), [Workload](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Workload.java), [CurrentErrand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CurrentErrand.java) |
-| Per tick | `DemoMode.tick` calls the core's `CompanionSession.tick`, which runs each companion's tick inside its `TickGuard` | [DemoMode](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/DemoMode.java) |
+| Per tick | `DemoMode.tick` calls the core's `CompanionSession.tick`, which runs each companion's tick inside its `TickGuard`; on Paper the companion's tick runs its parts through `TickParts`, so a part that throws does not stop the others and the first throw leaves at the end of the tick (#269, step 1; the mod does not yet) | [DemoMode](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/DemoMode.java) |
 | Per tick | `SpikePlugin.startDemo` schedules `demo::tick` every tick | [SpikePlugin](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/SpikePlugin.java) |
 | Tree choice | `GatherWood.seek` calls `TreeChoice.refusal` before it walks to a tree | [TreeChoice](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/TreeChoice.java) |
 | Work step | `GatherWood.tick` switches on SEEK, APPROACH, WORK, COLLECT | [GatherWood](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/GatherWood.java) |
@@ -1582,5 +1589,5 @@ Where the tags are on main (each cell is the number of lines in the file that ca
 | `SpikeMod`, `Checks` (NeoForge) | 14, 10 | `attack-attribute`, `per-tick`, and the `ai-loop-*`, `main-thread-*`, `companion-ask` and `home-world-loaded` notes, Not built |
 | `paper_world_to_vanilla.py` (the NeoForge spike's conversion tool, a Python script) | 2 | `world-data-layout` |
 
-Core has no `@platform` tag, because a note sits beside the platform's own code. Both platforms' play starts use the core's one session (`CompanionSession`, issue [#260](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/260)), so what a second join or a throw does has no note of its own; only how the trouble is logged differs (`session-trouble`). At 194f121 the script reported 62 topics and 123 notes, none one-sided. On main at bb5fa51 a count of the tagged lines gives 129 in the two spikes, six more, from `StandingPlace`, `PlayerFixtures` and `Tree`; the script was not re-run for this page, so its topic count at bb5fa51 is Not verified. At 1d2a770 the script reports 77 topics and 153 notes, none one-sided; the per-file counts in the table are the tagged lines in each file. The new topics are the way-finding's (`way-round`, `way-terrain`, `stuck-clock`, `stuck-world`, `in-the-air`, `keep-up-reach`, `put-body`) and where a body is put (`standing-near`, `standing-reach`, `world-spawn`, `respawn-point`, `unloaded-body`). Each has a NeoForge note that says Not built. With the collector reading Python files too, and the conversion tool named on its command line, the script reported 132 topics and 275 notes, none one-sided. With the plugin on the core's session, and the pair `second-join` withdrawn, as both platforms now do the same, it reports 131 topics and 273 notes, none one-sided.
+Core has no `@platform` tag, because a note sits beside the platform's own code. Both platforms' play starts use the core's one session (`CompanionSession`, issue [#260](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/260)), so what a second join or a throw does has no note of its own; only how the trouble is logged differs (`session-trouble`). At 194f121 the script reported 62 topics and 123 notes, none one-sided. On main at bb5fa51 a count of the tagged lines gives 129 in the two spikes, six more, from `StandingPlace`, `PlayerFixtures` and `Tree`; the script was not re-run for this page, so its topic count at bb5fa51 is Not verified. At 1d2a770 the script reports 77 topics and 153 notes, none one-sided; the per-file counts in the table are the tagged lines in each file. The new topics are the way-finding's (`way-round`, `way-terrain`, `stuck-clock`, `stuck-world`, `in-the-air`, `keep-up-reach`, `put-body`) and where a body is put (`standing-near`, `standing-reach`, `world-spawn`, `respawn-point`, `unloaded-body`). Each has a NeoForge note that says Not built. With the collector reading Python files too, and the conversion tool named on its command line, the script reported 132 topics and 275 notes, none one-sided. With the plugin on the core's session, and the pair `second-join` withdrawn, as both platforms now do the same, it reports 131 topics and 273 notes, none one-sided. With the pairs `second-login-cause` and `tick-parts`, 133 topics and 277 notes, none one-sided.
 
