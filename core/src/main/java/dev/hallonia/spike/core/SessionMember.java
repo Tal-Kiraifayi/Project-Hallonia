@@ -30,6 +30,16 @@ public interface SessionMember {
      */
     void pause();
 
+    /**
+     * True if it asks to be replaced by a new companion that takes its place: from the moment its tick finds that it
+     * cannot recover ({@link BodyTrouble.Answer#REPLACE}) until it is asked once, so that the answer is true once. The
+     * session asks right after the guarded tick of this companion, also when that tick threw. Default: false, for a
+     * companion that cannot be replaced.
+     */
+    default boolean asksToBeReplaced() {
+        return false;
+    }
+
     /** Its body, if it has one, out of the world, and whatever else of it must end. It is not used again. */
     void remove();
 }

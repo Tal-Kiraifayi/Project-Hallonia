@@ -534,4 +534,52 @@ class HungerTest {
         run(hunger, HungerDifficulty.PEACEFUL, FULL_HEALTH, 100);
         assertEquals(20.0F, hunger.saturation(), TOLERANCE);
     }
+
+    @Test
+    void takingOverCopiesFoodSaturationAndExhaustionAndLeavesTheOtherAsItWas() {
+        Hunger old = new Hunger();
+        old.set(17, 3.0F);
+        old.exhaust(2.5F);
+        Hunger next = new Hunger();
+        next.takeOver(old);
+        assertEquals(17, next.foodLevel(), "food level");
+        assertEquals(3.0F, next.saturation(), TOLERANCE);
+        assertEquals(2.5F, next.exhaustion(), TOLERANCE);
+        assertEquals(17, old.foodLevel(), "the old one's food level");
+        assertEquals(3.0F, old.saturation(), TOLERANCE);
+        assertEquals(2.5F, old.exhaustion(), TOLERANCE);
+    }
+
+    @Test
+    void takingOverCopiesTheHealthTimerSoTheNextHealComesWhenTheOldOnesWouldHave() {
+        Hunger old = new Hunger();
+        old.set(19, 0.0F);
+        // Hurt, fed enough to heal slowly: the timer counts 30 of its 80 ticks.
+        for (int i = 0; i < 30; i++) {
+            old.tick(HungerDifficulty.NORMAL, true, 10.0F, FULL_HEALTH);
+        }
+        Hunger next = new Hunger();
+        next.takeOver(old);
+        for (int i = 0; i < 49; i++) {
+            assertEquals(0.0F, next.tick(HungerDifficulty.NORMAL, true, 10.0F, FULL_HEALTH).healed(), TOLERANCE,
+                    "healed at tick " + (i + 1));
+        }
+        assertEquals(1.0F, next.tick(HungerDifficulty.NORMAL, true, 10.0F, FULL_HEALTH).healed(), TOLERANCE,
+                "healed at the 50th tick, the 80th in all");
+    }
+
+    @Test
+    void takingOverCopiesThePeacefulClockSoFoodComesBackWhenTheOldOnesWouldHave() {
+        Hunger old = new Hunger();
+        old.set(10, 0.0F);
+        run(old, HungerDifficulty.PEACEFUL, FULL_HEALTH, 15);
+        assertEquals(11, old.foodLevel(), "one point back at the 10th tick");
+        Hunger next = new Hunger();
+        next.takeOver(old);
+        run(next, HungerDifficulty.PEACEFUL, FULL_HEALTH, 4);
+        assertEquals(11, next.foodLevel(), "food after the 19th tick in all");
+        run(next, HungerDifficulty.PEACEFUL, FULL_HEALTH, 1);
+        assertEquals(12, next.foodLevel(), "food at the 20th tick in all");
+        assertEquals(1.0F, next.saturation(), TOLERANCE, "a point of saturation at the 20th tick");
+    }
 }

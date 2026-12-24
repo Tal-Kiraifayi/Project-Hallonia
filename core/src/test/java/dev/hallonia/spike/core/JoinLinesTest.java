@@ -33,6 +33,51 @@ class JoinLinesTest {
 
     /** The line for a companion given a new body where it stands. */
     @Test
+    void theReplacementLineReadsInFull() {
+        assertEquals("Ranger could not recover, so a new Ranger has taken their place. They have everything the old"
+                + " one carried.", JoinLines.replaced("Ranger"));
+    }
+
+    @Test
+    void theReplacementLineWithNothingElseIsTheShortOne() {
+        assertEquals(JoinLines.replaced("Ranger"), JoinLines.replaced("Ranger", false, 0, 0));
+    }
+
+    @Test
+    void theReplacementLineSaysTheWorkIsForgottenWhenTheOldOneHadAnErrandOrABacklog() {
+        assertEquals("Ranger could not recover, so a new Ranger has taken their place. They have everything the old"
+                + " one carried. Their work is forgotten, so ask them again.",
+                JoinLines.replaced("Ranger", true, 0, 0));
+    }
+
+    @Test
+    void theReplacementLineSaysSomeIsOnTheGroundWhenSomethingWasDropped() {
+        assertEquals("Ranger could not recover, so a new Ranger has taken their place. They have everything the old"
+                + " one carried. Some of it is on the ground beside you.",
+                JoinLines.replaced("Ranger", false, 2, 0));
+    }
+
+    @Test
+    void theReplacementLineWithWorkAndDropsHasTheWorkSentenceFirst() {
+        assertEquals("Ranger could not recover, so a new Ranger has taken their place. They have everything the old"
+                + " one carried. Their work is forgotten, so ask them again. Some of it is on the ground beside you.",
+                JoinLines.replaced("Ranger", true, 1, 0));
+    }
+
+    @Test
+    void theReplacementLineDoesNotClaimEverythingWasCarriedWhenSomethingWasLost() {
+        assertEquals("Ranger could not recover, so a new Ranger has taken their place. Not everything the old one"
+                + " carried could be saved.", JoinLines.replaced("Ranger", false, 0, 1));
+    }
+
+    @Test
+    void theReplacementLineWithEverythingThatCanHappenKeepsTheOrder() {
+        assertEquals("Ranger could not recover, so a new Ranger has taken their place. Not everything the old one"
+                + " carried could be saved. Their work is forgotten, so ask them again. Some of it is on the ground"
+                + " beside you.", JoinLines.replaced("Ranger", true, 3, 2));
+    }
+
+    @Test
     void theResetLineReadsInFull() {
         assertEquals("Ranger kept running into a problem and was reset on the spot. They still have everything they"
                 + " carry.", JoinLines.reset("Ranger"));

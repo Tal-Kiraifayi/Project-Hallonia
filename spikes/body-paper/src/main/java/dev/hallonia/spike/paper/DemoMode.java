@@ -131,9 +131,10 @@ final class DemoMode implements Listener, CompanionRoster {
              CompanionSettings settings, InstantSource clock, Path recordFolder) {
         this.settings = settings;
         this.plugin = plugin;
-        this.session = new CompanionSession<>(WORDS, maker, new JoinRule(settings, clock), telling(loop),
-                logOf(plugin), settings.secondLoginWait(), clock);
         this.requests = new RequestScreens(plugin, loop);
+        this.session = new CompanionSession<>(WORDS, closingScreensFirst(maker), new JoinRule(settings, clock),
+                telling(loop),
+                logOf(plugin), settings.secondLoginWait(), clock);
         this.command = new CompanionCommand(this, requests, loop);
         this.testersAreOperators = listensOnThisMachineOnly(Bukkit.getIp());
         this.operators = new VisitOperatorRights(testersAreOperators, rightsRecord(recordFolder),
@@ -156,8 +157,28 @@ final class DemoMode implements Listener, CompanionRoster {
      * companion does is a line of the server's log.
      */
     private static MemberMaker<PlayerOwner, DemoCompanion> companionsOf(Plugin plugin, HeldBodies held) {
-        return seat -> new DemoCompanion(held, COMPANION_NAME, new SeatedOwner(seat),
-                event -> plugin.getLogger().info(WORDS.line(event)));
+        return new CompanionMaker(held, COMPANION_NAME, event -> plugin.getLogger().info(WORDS.line(event)));
+    }
+
+    /**
+     * The maker, but a companion is replaced only after its screens are closed: every open screen of its pack and the
+     * owner's request screen for it. That is before anything moves and before its body goes, so that a click on a
+     * screen cannot put the owner's items in a pack nobody has.
+     */
+    private MemberMaker<PlayerOwner, DemoCompanion> closingScreensFirst(MemberMaker<PlayerOwner, DemoCompanion> maker) {
+        return new MemberMaker<>() {
+            @Override
+            public DemoCompanion make(OwnerSeat<PlayerOwner> seat) {
+                return maker.make(seat);
+            }
+
+            @Override
+            public Optional<Replacement<DemoCompanion>> makeInPlaceOf(OwnerSeat<PlayerOwner> seat,
+                                                                      DemoCompanion old) {
+                old.closeScreens(requests);
+                return maker.makeInPlaceOf(seat, old);
+            }
+        };
     }
 
     /** The AI loop, told of each companion made and ended. */
@@ -168,6 +189,7 @@ final class DemoMode implements Listener, CompanionRoster {
                 loop.made(ownerId, seat.login().player().getName(), companion, new SeatedOwner(seat), switch (how) {
                     case JOINED -> DecisionLines.Made.JOINED;
                     case FRESH -> DecisionLines.Made.FRESH;
+                    case REPLACED -> DecisionLines.Made.REPLACED;
                 });
             }
 
@@ -176,6 +198,7 @@ final class DemoMode implements Listener, CompanionRoster {
                 loop.ended(ownerId, switch (how) {
                     case LEFT -> DecisionLines.Ended.LEFT;
                     case FRESH -> DecisionLines.Ended.FRESH;
+                    case REPLACED -> DecisionLines.Ended.REPLACED;
                     case SERVER_STOP -> DecisionLines.Ended.SERVER_STOP;
                 });
             }

@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.CompanionSettings;
+import dev.hallonia.spike.core.MemberMaker;
 import dev.hallonia.spike.core.OwnerSeat;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
@@ -11,7 +12,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
@@ -97,7 +100,7 @@ final class SessionTroubleChecks {
             this.arena = arena;
             SpikePlugin plugin = JavaPlugin.getPlugin(SpikePlugin.class);
             plugin.getLogger().addHandler(capture);
-            demo = new DemoMode(plugin, this::make, loop(), CompanionSettings.DEFAULTS, clock(),
+            demo = new DemoMode(plugin, makers(), loop(), CompanionSettings.DEFAULTS, clock(),
                     CheckRecordFolders.fresh());
             begin();
         }
@@ -112,7 +115,31 @@ final class SessionTroubleChecks {
             return InstantSource.system();
         }
 
-        private DemoCompanion make(OwnerSeat<PlayerOwner> seat) {
+        /**
+         * How each pack slot of a replacement is written: plain, unless a check says a slot refuses. The staged fault
+         * of an owner reaches a replacement too: its event lines go through the same {@link Fault} as the old one's.
+         */
+        PackHandOver.PackWrite packWrite = PackHandOver.PLAIN;
+
+        private MemberMaker<PlayerOwner, DemoCompanion> makers() {
+            return new MemberMaker<>() {
+                @Override
+                public DemoCompanion make(OwnerSeat<PlayerOwner> seat) {
+                    return companionFor(seat, null);
+                }
+
+                @Override
+                public Optional<Replacement<DemoCompanion>> makeInPlaceOf(OwnerSeat<PlayerOwner> seat,
+                                                                          DemoCompanion old) {
+                    Optional<Replacement<DemoCompanion>> made =
+                            CompanionReplacement.make(old, companionFor(seat, old), packWrite);
+                    made.map(Replacement::member).map(DemoCompanion::body).ifPresent(arena::track);
+                    return made;
+                }
+            };
+        }
+
+        private DemoCompanion companionFor(OwnerSeat<PlayerOwner> seat, DemoCompanion replaced) {
             Fault fault = faultOf(seat.login().player().getUniqueId());
             Owner seated = new SeatedOwner(seat);
             Owner owner = new PassingOwner() {
@@ -125,7 +152,7 @@ final class SessionTroubleChecks {
                     return seated;
                 }
             };
-            return new DemoCompanion(arena.held, DemoMode.COMPANION_NAME, owner, event -> {
+            Consumer<String> events = event -> {
                 fault.seen.add(event);
                 if (event.equals(fault.onEvent)) {
                     fault.onEvent = null;
@@ -134,7 +161,9 @@ final class SessionTroubleChecks {
                 if (fault.onEveryEventStarting != null && event.startsWith(fault.onEveryEventStarting)) {
                     throw staged(fault);
                 }
-            });
+            };
+            return replaced == null ? new DemoCompanion(arena.held, DemoMode.COMPANION_NAME, owner, events)
+                    : DemoCompanion.replacing(arena.held, DemoMode.COMPANION_NAME, owner, events, replaced);
         }
 
         private IllegalStateException staged(Fault fault) {

@@ -7,6 +7,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Predicate;
+import java.util.stream.IntStream;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -39,7 +40,8 @@ import org.bukkit.persistence.PersistentDataType;
  *     click rules in the menu. Not built.
  * @platform.paper equipment: getEquipment().setItem(slot, item) puts worn and held items on the body. Seen in a client.
  * @platform.paper starting-kit: The pack gives the six items (giveIronKit) and the body wears them from the pack: one
- *     helmet, chestplate, leggings, boots, sword and shield, as the game makes them new.
+ *     helmet, chestplate, leggings, boots, sword and shield, as the game makes them new. Only a new companion gets
+ *     them, with its rations: one that takes the place of another has only what the other had.
  */
 final class CompanionPack implements InventoryHolder {
     /** The worn and held slots, in the order they sit in the bottom row. */
@@ -88,8 +90,13 @@ final class CompanionPack implements InventoryHolder {
     private record GaugeReading(int foodLevel, int saturationTenths, boolean hungerEffect) {
     }
 
+    /** The slots that hold what the companion has: the carried rows and the worn row, not the fillers or the gauge. */
+    static final List<Integer> CARRIED_SLOTS = IntStream.range(0, Worn.OFF_HAND.index + 1).boxed().toList();
+
     private final Inventory inventory;
     private GaugeReading gaugeShown;
+    /** True once its items are a new companion's: no screen or tidying writes to it again. */
+    private boolean handedOver;
 
     CompanionPack(String companionName) {
         inventory = Bukkit.createInventory(this, SIZE, Component.text(companionName + "'s pack"));
@@ -112,6 +119,15 @@ final class CompanionPack implements InventoryHolder {
     static boolean isMarker(ItemStack item) {
         return item != null && item.hasItemMeta()
                 && item.getItemMeta().getPersistentDataContainer().has(MARKER, PersistentDataType.BYTE);
+    }
+
+    /** Its companion is replaced and what it holds goes to the new one's: no screen or tidying writes to it again. */
+    void handedOver() {
+        handedOver = true;
+    }
+
+    boolean isHandedOver() {
+        return handedOver;
     }
 
     /** Puts an item into the worn slot at this index if it belongs there. Returns false if it does not. */
@@ -139,6 +155,9 @@ final class CompanionPack implements InventoryHolder {
      * pack, and empty worn slots get their marker back. Returns what did not fit anywhere.
      */
     List<ItemStack> tidy() {
+        if (handedOver) {
+            return List.of();
+        }
         List<ItemStack> homeless = new ArrayList<>();
         for (Worn worn : Worn.values()) {
             ItemStack item = inventory.getItem(worn.index);

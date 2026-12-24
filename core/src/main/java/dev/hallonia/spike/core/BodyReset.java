@@ -7,8 +7,9 @@ import java.util.function.Consumer;
  * The end of a companion's tick, counted: clean, or one in which a counted part threw ({@link BodyTrouble}). The tick
  * that reaches the limit for the first time in a trouble gives the companion a new body where it stands
  * ({@link BodyPresence#remakeInPlace}), logs it and tells their owner once ({@link JoinLines#reset}); if that could not
- * be done, or threw, the owner is not told and the log says so. The next time the limit is reached the log says the
- * tick still throws, and nothing else is done. A tick that ends with no body, a dead one or one gone from the world is
+ * be done, or threw, the owner is not told and the log says so. The next time the limit is reached the companion asks
+ * to be replaced ({@link SessionMember#asksToBeReplaced}); the session does it. The time after that, the log says the
+ * tick still throws, once, and nothing else is done. A tick that ends with no body, a dead one or one gone from the world is
  * not counted, so the one new body of a trouble is not used up on a tick that can't be given one.
  *
  * <p>One is kept for one companion, not for a body: a new body does not end the trouble. No game types.
@@ -30,18 +31,21 @@ public final class BodyReset<B extends BodyLife & BodyState> {
     private final Owner owner;
     private final Consumer<String> say;
     private final BodyTrouble trouble;
+    /** What is done when a replacement is due. */
+    private final Runnable askToBeReplaced;
 
-    public BodyReset(String name, BodyPresence<B> presence, Owner owner, Consumer<String> say) {
-        this(name, presence, owner, say, new BodyTrouble());
-    }
-
-    /** For tests, with a smaller limit and run of clean ticks. */
-    BodyReset(String name, BodyPresence<B> presence, Owner owner, Consumer<String> say, BodyTrouble trouble) {
+    /**
+     * @param trouble the trouble of the companion this one replaces, or a new one for a first companion
+     * @param askToBeReplaced called once, on the throw that reaches the limit for the second time in a trouble
+     */
+    public BodyReset(String name, BodyPresence<B> presence, Owner owner, Consumer<String> say, BodyTrouble trouble,
+                     Runnable askToBeReplaced) {
         this.name = Objects.requireNonNull(name);
         this.presence = presence;
         this.owner = owner;
         this.say = say;
         this.trouble = trouble;
+        this.askToBeReplaced = Objects.requireNonNull(askToBeReplaced);
     }
 
     /**
@@ -59,8 +63,9 @@ public final class BodyReset<B extends BodyLife & BodyState> {
         switch (trouble.threw()) {
             case NOTHING -> {
             }
-            case STILL_THROWING -> say.accept(STILL_THROWING_LINE);
             case RESET -> remake();
+            case REPLACE -> askToBeReplaced.run();
+            case STILL_THROWING -> say.accept(STILL_THROWING_LINE);
         }
     }
 

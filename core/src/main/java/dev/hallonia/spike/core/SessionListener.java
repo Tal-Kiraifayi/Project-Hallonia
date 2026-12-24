@@ -9,10 +9,13 @@ import java.util.UUID;
  */
 public interface SessionListener<O extends Owner, M extends SessionMember> {
     /** How a companion came. */
-    enum Made { JOINED, FRESH }
+    enum Made { JOINED, FRESH, REPLACED }
 
-    /** How a companion ended; a companion taken out by a trouble on joining or leaving counts as left. */
-    enum Ended { LEFT, FRESH, SERVER_STOP }
+    /**
+     * How a companion ended; a companion taken out by a trouble on joining or leaving counts as left. A replaced one is
+     * ended with {@code REPLACED} and its replacement made with {@code REPLACED}, in that order.
+     */
+    enum Ended { LEFT, FRESH, REPLACED, SERVER_STOP }
 
     /** They have arrived, or wait for ground; their owner has not been told the welcome line yet. */
     void made(UUID id, M member, OwnerSeat<O> owner, Made how);

@@ -114,14 +114,17 @@ class DecisionLogTest {
         game.logged.clear();
         loop.companionEnded(KEY, DecisionLines.Ended.FRESH);
         loop.companionMade(KEY, DecisionLines.Made.FRESH);
+        loop.companionEnded(KEY, DecisionLines.Ended.REPLACED);
+        loop.companionMade(KEY, DecisionLines.Made.REPLACED);
         loop.companionEnded(KEY, DecisionLines.Ended.LEFT);
         loop.companionMade(KEY, DecisionLines.Made.JOINED);
         loop.companionEnded(KEY, DecisionLines.Ended.SERVER_STOP);
         List<Map<String, Object>> found = lines();
-        assertEquals(List.of("fresh", "fresh", "left", "joined", "server_stop"),
+        assertEquals(List.of("fresh", "fresh", "replaced", "replaced", "left", "joined", "server_stop"),
                 found.stream().map(line -> line.get("why")).toList());
         List<String> expected =
-                List.of("companion_ended", "companion_made", "companion_ended", "companion_made", "companion_ended");
+                List.of("companion_ended", "companion_made", "companion_ended", "companion_made", "companion_ended",
+                        "companion_made", "companion_ended");
         assertEquals(expected, kinds());
         for (Map<String, Object> line : found) {
             assertKeys(line, "why");

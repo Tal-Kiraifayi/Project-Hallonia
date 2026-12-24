@@ -34,6 +34,20 @@ class BodyTroubleTest {
         throwTimes(TRIES - 1, BodyTrouble.Answer.NOTHING);
     }
 
+    /** The throw that reaches the limit for the second time in a trouble. */
+    private void reachReplace() {
+        reachReset();
+        throwTimes(TRIES - 1, BodyTrouble.Answer.NOTHING);
+        assertEquals(BodyTrouble.Answer.REPLACE, trouble.threw());
+    }
+
+    /** The throw that reaches the limit for the third time in a trouble. */
+    private void reachStillThrowing() {
+        reachReplace();
+        throwTimes(TRIES - 1, BodyTrouble.Answer.NOTHING);
+        assertEquals(BodyTrouble.Answer.STILL_THROWING, trouble.threw());
+    }
+
     @Test
     void theThrowThatReachesTheLimitFirstAnswersReset() {
         reachReset();
@@ -47,18 +61,24 @@ class BodyTroubleTest {
     }
 
     @Test
-    void afterAResetTheCountStartsFromZeroAndTheNextLimitAnswersStillThrowing() {
-        reachReset();
+    void afterAResetTheCountStartsFromZeroAndTheNextLimitAnswersReplace() {
+        reachReplace();
+    }
+
+    @Test
+    void afterAReplaceTheCountStartsFromZeroAndTheNextLimitAnswersStillThrowing() {
+        reachStillThrowing();
+    }
+
+    private void reachStillThrowingAfterReplace() {
         throwTimes(TRIES - 1, BodyTrouble.Answer.NOTHING);
         assertEquals(BodyTrouble.Answer.STILL_THROWING, trouble.threw());
     }
 
     @Test
-    void stillThrowingIsAnsweredOnceInATrouble() {
-        reachReset();
-        throwTimes(TRIES - 1, BodyTrouble.Answer.NOTHING);
-        assertEquals(BodyTrouble.Answer.STILL_THROWING, trouble.threw());
-        throwTimes(3 * TRIES, BodyTrouble.Answer.NOTHING);
+    void stillThrowingIsAnsweredOnceInATroubleAndThenNothingMore() {
+        reachStillThrowing();
+        throwTimes(5 * TRIES, BodyTrouble.Answer.NOTHING);
     }
 
     @Test
@@ -67,7 +87,7 @@ class BodyTroubleTest {
         throwTimes(TRIES - 1, BodyTrouble.Answer.NOTHING);
         trouble.ranClean();
         throwTimes(TRIES - 1, BodyTrouble.Answer.NOTHING);
-        assertEquals(BodyTrouble.Answer.STILL_THROWING, trouble.threw(), "the same trouble, not a new one");
+        assertEquals(BodyTrouble.Answer.REPLACE, trouble.threw(), "the same trouble, not a new one");
     }
 
     @Test
@@ -78,12 +98,44 @@ class BodyTroubleTest {
     }
 
     @Test
-    void cleanTicksInARowToTheLimitEndAStillThrowingTroubleToo() {
-        reachReset();
-        throwTimes(TRIES - 1, BodyTrouble.Answer.NOTHING);
-        assertEquals(BodyTrouble.Answer.STILL_THROWING, trouble.threw());
+    void cleanTicksInARowToTheLimitEndTheTroubleAtEachStageOfTheLadder() {
+        reachReplace();
+        cleanTimes(CLEAN);
+        reachReplace();
+        cleanTimes(CLEAN);
+        reachStillThrowing();
         cleanTimes(CLEAN);
         reachReset();
+    }
+
+    @Test
+    void oneCleanTickFewerEndsNothingAtTheLaterStages() {
+        reachReplace();
+        cleanTimes(CLEAN - 1);
+        throwTimes(TRIES - 1, BodyTrouble.Answer.NOTHING);
+        assertEquals(BodyTrouble.Answer.STILL_THROWING, trouble.threw());
+        cleanTimes(CLEAN - 1);
+        throwTimes(TRIES - 1, BodyTrouble.Answer.NOTHING);
+        assertEquals(BodyTrouble.Answer.NOTHING, trouble.threw(), "the ladder is done");
+    }
+
+    @Test
+    void startOverAtEachStageStartsTheLadderAgain() {
+        reachReset();
+        trouble.startOver();
+        reachReset();
+        reachReplaceAfterReset();
+        trouble.startOver();
+        reachReset();
+        reachReplaceAfterReset();
+        reachStillThrowingAfterReplace();
+        trouble.startOver();
+        reachReset();
+    }
+
+    private void reachReplaceAfterReset() {
+        throwTimes(TRIES - 1, BodyTrouble.Answer.NOTHING);
+        assertEquals(BodyTrouble.Answer.REPLACE, trouble.threw());
     }
 
     @Test
@@ -91,7 +143,7 @@ class BodyTroubleTest {
         reachReset();
         cleanTimes(CLEAN - 1);
         throwTimes(TRIES - 1, BodyTrouble.Answer.NOTHING);
-        assertEquals(BodyTrouble.Answer.STILL_THROWING, trouble.threw());
+        assertEquals(BodyTrouble.Answer.REPLACE, trouble.threw());
     }
 
     @Test
@@ -101,7 +153,7 @@ class BodyTroubleTest {
         assertEquals(BodyTrouble.Answer.NOTHING, trouble.threw());
         cleanTimes(CLEAN - 1);
         throwTimes(TRIES - 1, BodyTrouble.Answer.NOTHING);
-        assertEquals(BodyTrouble.Answer.STILL_THROWING, trouble.threw(), "two short runs of clean ticks end nothing");
+        assertEquals(BodyTrouble.Answer.REPLACE, trouble.threw(), "two short runs of clean ticks end nothing");
     }
 
     @Test
@@ -126,7 +178,14 @@ class BodyTroubleTest {
         for (int i = 1; i < BodyTrouble.BODY_TRIES; i++) {
             assertEquals(BodyTrouble.Answer.NOTHING, standard.threw());
         }
-        assertEquals(BodyTrouble.Answer.STILL_THROWING, standard.threw(), "1199 clean ticks end nothing");
+        assertEquals(BodyTrouble.Answer.REPLACE, standard.threw(), "1199 clean ticks end nothing");
+        for (int i = 1; i < BodyTrouble.BODY_TRIES; i++) {
+            assertEquals(BodyTrouble.Answer.NOTHING, standard.threw());
+        }
+        assertEquals(BodyTrouble.Answer.STILL_THROWING, standard.threw());
+        for (int i = 0; i < 3 * BodyTrouble.BODY_TRIES; i++) {
+            assertEquals(BodyTrouble.Answer.NOTHING, standard.threw());
+        }
         assertEquals(100, BodyTrouble.BODY_TRIES);
         assertEquals(1200, BodyTrouble.CLEAN_TICKS);
     }

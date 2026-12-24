@@ -176,8 +176,8 @@ Criterion 5: "The decision log: its fields, place, line form and how long it is 
 
 | `line` | When | Its other fields | `tier` |
 |---|---|---|---|
-| `companion_made` | A companion is made: its owner joined, or `/companion fresh` | `why`: `joined` or `fresh` | 0 |
-| `companion_ended` | A companion ends: its owner left, `/companion fresh` replaced it, or the server stopped | `why`: `left`, `fresh` or `server_stop` | 0 |
+| `companion_made` | A companion is made: its owner joined, or `/companion fresh`. Proposed, added after the contract was confirmed: or a new companion took the place of one that could not recover | `why`: `joined` or `fresh`. Proposed, added after the contract was confirmed: or `replaced` | 0 |
+| `companion_ended` | A companion ends: its owner left, `/companion fresh` replaced it, or the server stopped. Proposed, added after the contract was confirmed: or a new companion took its place because it could not recover | `why`: `left`, `fresh` or `server_stop`. Proposed, added after the contract was confirmed: or `replaced` | 0 |
 | `client_connected` | The app sends `initialize` (it connects or reconnects its tool server) | `client` (the app's name and version, from `initialize`) | 0 |
 | `attached` | Section 4 | `client` (the last connected) | `ai` |
 | `gone` | Section 4 | `why`: `stop` or `no_call` | `ai` |
@@ -219,7 +219,7 @@ Criterion 6: "The event queue: the order events are delivered in; its longest le
 
 Proposed, added after the contract was confirmed, as S0.2.2 built it, and qualifying the paragraph above, where "applied" is to be read as taken on: the version rises when an order is taken on, by one rule for a typed word and the AI's order: it rises for the outcomes `done`, `started`, `starts_after_unit`, `resumed`, `busy` and `waiting_out_of_range` (the last two put a resume in force for later), and not for `no_change`, `nothing_waiting`, `refused_backlog_full` or any other refusal. Of the typed words the AI does not have: `come` raises it only when the companion was brought, so not with no ground beside the owner and not while its body is dead; `drop` only when a waiting job was forgotten; `craft` and `smelt` when taken on. An order the owner gives through the request screen counts as the typed word it stands for. `fresh` and `ask` do not raise it. So a waiting request is dropped (N11) only by an owner's order that took effect.
 
-**Events belong to one companion.** An `event_id` names the companion it was made for, so an order for an event of an earlier companion (one that ended, or one replaced by `/companion fresh`) is `refused_unknown_event`, even though the new companion's version starts again at 0. When a companion ends, its queued events are dropped (`event_dropped` lines), a `no_row_matches` included, since what it asked about ended with the companion; an open wait call answers `session_ended`.
+**Events belong to one companion.** An `event_id` names the companion it was made for, so an order for an event of an earlier companion (one that ended, or one replaced by `/companion fresh`; Proposed, added after the contract was confirmed: or one replaced because it could not recover) is `refused_unknown_event`, even though the new companion's version starts again at 0. When a companion ends, its queued events are dropped (`event_dropped` lines), a `no_row_matches` included, since what it asked about ended with the companion; an open wait call answers `session_ended`.
 
 | Question | The contract's answer | Why |
 |---|---|---|

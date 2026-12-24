@@ -28,6 +28,11 @@ final class Appearance {
         return skin;
     }
 
+    /** The skin another companion has, for a companion that takes its place; set before its first body is made. */
+    void skinOf(Appearance other) {
+        skin = other.skin;
+    }
+
     /** The skin from now on, on this body and every body after it. */
     void skin(ResolvableProfile newSkin, Mannequin body) {
         skin = newSkin;
