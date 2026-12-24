@@ -72,7 +72,7 @@ final class Meal {
         if (!trouble.mayTry()) {
             return;
         }
-        boolean eaten;
+        boolean eaten = false;
         try {
             if (food == null) {
                 begin(body);
@@ -82,10 +82,11 @@ final class Meal {
                 return;
             }
             eaten = wasEaten(body);
+            finish(body, eaten);
         } catch (RuntimeException threw) {
-            throw troubled(body, threw);
+            // A meal that was eaten is no failed try, whatever threw after it.
+            throw eaten ? threw : troubled(body, threw);
         }
-        finish(body, eaten);
     }
 
     boolean isEating() {
@@ -146,7 +147,7 @@ final class Meal {
         return (float) body.getAttribute(Attribute.MAX_HEALTH).getValue();
     }
 
-    /** The meal has ended. If the game used the piece up it was eaten; otherwise something cut it short. */
+    /** Of a meal that has ended: if the game used the piece up it was eaten; otherwise something cut it short. */
     private boolean wasEaten(Mannequin body) {
         ItemStack inHand = body.getEquipment().getItemInMainHand();
         return inHand.isEmpty() || inHand.isSimilar(remainderOf(food));
@@ -191,8 +192,8 @@ final class Meal {
     }
 
     /**
-     * A try threw. Under the limit that is all; on the throw that reaches it the piece in hand goes back by the steps of
-     * an ended meal, the hands are dressed, the rest is logged and the owner told if this is the first rest. What those
+     * A try threw. Under the limit that is all; on the throw that reaches it the piece in hand goes back by the steps
+     * of an ended meal, the hands are dressed, the rest is logged and the owner told if this is the first rest. What those
      * throw is added to {@code threw} as suppressed. Returns {@code threw}, for the caller to throw.
      */
     private RuntimeException troubled(Mannequin body, RuntimeException threw) {

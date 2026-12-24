@@ -12,7 +12,10 @@ package dev.hallonia.spike.core;
  * <p>No game types.
  */
 public final class MealTrouble {
-    /** How many tries in a row a meal may throw before it rests: 5 seconds at 20 ticks a second. Proposed. */
+    /**
+     * How many tries may throw with no meal eaten between them before the meal rests: 5 seconds at 20 ticks a second if
+     * every tick throws, 10 if each throw is followed by a tick that puts the piece back. Proposed.
+     */
     public static final int MEAL_TRIES = 100;
     /** How many asks a resting meal lets by before it is tried again: a minute at 20 ticks a second. Proposed. */
     public static final int MEAL_REST_TICKS = 1200;

@@ -36,6 +36,11 @@ final class MealThatThrowsChecks {
         return pack.getInventory().all(type).values().stream().mapToInt(ItemStack::getAmount).sum();
     }
 
+    /** The end of the log, for a result line: a trouble that lasts writes a hundred lines. */
+    private static String lastOf(List<String> said) {
+        return String.join(" / ", said.subList(Math.max(0, said.size() - 6), said.size()));
+    }
+
     /** True if the hands show what the pack says they hold: an empty slot, or a marker, is an empty hand. */
     private static boolean handsAsThePackSays(Mannequin body, CompanionPack pack) {
         ItemStack said = pack.getInventory().getItem(MAIN_HAND_SLOT);
@@ -115,7 +120,7 @@ final class MealThatThrowsChecks {
                             + " in the pack, stew in the hand %b, food %d (was %d, a stew gives 6), still eating %b,"
                             + " hands as the pack says %b; 'ate' lines %d; log: %s",
                     threw, tick - threwAt, bowls, stews, stewInHand, hunger.foodLevel(), FOOD_AT_START, meal.isEating(),
-                    handsRight, ateLines, String.join(" / ", said));
+                    handsRight, ateLines, lastOf(said));
             boolean pass = threw == 1 && bowls == 1 && stews == 0 && !stewInHand
                     && hunger.foodLevel() == FOOD_AT_START + 6 && !meal.isEating() && handsRight && ateLines == 1;
             return pass ? Outcome.pass(detail) : Outcome.fail(detail);
@@ -123,7 +128,7 @@ final class MealThatThrowsChecks {
 
         @Override
         public Outcome onTimeout(Arena arena) {
-            return Outcome.fail("the meal never reached its end; log: " + String.join(" / ", said));
+            return Outcome.fail("the meal never reached its end; log: " + lastOf(said));
         }
     }
 
@@ -214,7 +219,7 @@ final class MealThatThrowsChecks {
             String detail = Checks.fmt("%s; later with the fault gone: ate bread, %d in the pack (had %d), food %d"
                             + " (was %d, bread gives %d), the owner was told %d time(s): %s; log: %s",
                     detailOfTheRest, inPack(pack, Material.BREAD), BREAD, hunger.foodLevel(), FOOD_AT_START,
-                    FOOD_OF_BREAD, toldLines, told, String.join(" / ", said));
+                    FOOD_OF_BREAD, toldLines, told, lastOf(said));
             boolean pass = restHeld && inPack(pack, Material.BREAD) == BREAD - 1
                     && hunger.foodLevel() == FOOD_AT_START + FOOD_OF_BREAD && toldLines == 1;
             return pass ? Outcome.pass(detail) : Outcome.fail(detail);
@@ -254,7 +259,7 @@ final class MealThatThrowsChecks {
                             "Ranger could not eat: it kept going wrong. They will try again in a minute.")
                     && restLines == 1;
             if (!atTheLimit || !restHeld) {
-                return Outcome.fail(detailOfTheRest + "; log: " + String.join(" / ", said));
+                return Outcome.fail(detailOfTheRest + "; log: " + lastOf(said));
             }
             return null;
         }
@@ -262,7 +267,7 @@ final class MealThatThrowsChecks {
         @Override
         public Outcome onTimeout(Arena arena) {
             return Outcome.fail("no meal was eaten once the fault was gone; " + detailOfTheRest + "; log: "
-                    + String.join(" / ", said));
+                    + lastOf(said));
         }
     }
 }
