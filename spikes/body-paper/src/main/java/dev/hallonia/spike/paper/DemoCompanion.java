@@ -96,8 +96,8 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     DemoCompanion(HeldBodies held, String name, Owner owner, Consumer<String> events, CompanionEvents.Table table) {
         this.name = name;
         this.pack = new CompanionPack(name);
-        this.meal = new Meal(pack, hunger, this::say);
         this.owner = new RecordingOwner(owner);
+        this.meal = new Meal(pack, hunger, this::say, name, this.owner::tell);
         this.events = events;
         this.hungerUpkeep = new HungerUpkeep(name, hunger, this::say, this.owner::tell);
         this.fight = new Fight(this.owner, hunger, this::say);

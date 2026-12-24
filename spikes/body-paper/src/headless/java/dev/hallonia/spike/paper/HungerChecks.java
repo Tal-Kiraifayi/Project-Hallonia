@@ -1571,7 +1571,7 @@ final class HungerChecks {
             pack.getInventory().addItem(new ItemStack(Material.GOLDEN_APPLE, APPLES));
             hunger = new Hunger();
             hunger.set(FOOD_AT_START, 0.0F);
-            meal = new Meal(pack, hunger, said::add);
+            meal = new Meal(pack, hunger, said::add, "Ranger", said::add);
         }
 
         @Override

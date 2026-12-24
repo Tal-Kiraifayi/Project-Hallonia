@@ -267,6 +267,11 @@ classDiagram
         +ranClean() void
         +forget() void
     }
+    class MealTrouble {
+        +mayTry() boolean
+        +threw() Answer
+        +eaten() void
+    }
     class CompanionSession {
         +joined(UUID, Owner) void
         +left(UUID) void
@@ -431,6 +436,7 @@ classDiagram
     note for Workload "reads the current Worker once as each call begins, through a Supplier that DemoCompanion gives (the worker made with the current body)"
     CurrentErrand ..> Triage
     CurrentErrand *-- PartTrouble
+    MealTrouble *-- PartTrouble
     WaitingJob --> Errand
     WaitingJob ..> Owner
     TriageLines ..> Errand

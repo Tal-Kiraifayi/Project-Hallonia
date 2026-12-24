@@ -3,11 +3,14 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.HungerAppetite;
 import dev.hallonia.spike.core.HungerRules;
+import dev.hallonia.spike.core.MealTrouble;
+import dev.hallonia.spike.core.TickParts;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import io.papermc.paper.datacomponent.item.Consumable;
 import io.papermc.paper.datacomponent.item.FoodProperties;
 import io.papermc.paper.datacomponent.item.UseRemainder;
 import io.papermc.paper.datacomponent.item.consumable.ConsumeEffect;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
@@ -26,6 +29,14 @@ import org.bukkit.potion.PotionEffectType;
  * companion's {@link Hunger} here. When it chooses to eat is in {@link HungerAppetite}. Eating gives no
  * health by itself: healing comes from being well fed.
  *
+ * <p>An error never costs the companion its things or stops it for good. Whenever a meal ends (eaten, cut short, or
+ * given up) the meal is taken out of hand first, and then each step runs on its own: the leftover or the piece into
+ * the pack (dropped at its feet if the pack has no room or throws), the food points, the line, the hands dressed from
+ * the pack. The first throw goes on to the caller, later ones added to it as suppressed. If reading whether the meal
+ * was eaten throws, the meal stays in hand and is read again. A meal that throws on {@link MealTrouble#MEAL_TRIES}
+ * tries in a row gives its piece back and rests ({@link MealTrouble#MEAL_REST_TICKS} asks), and the owner is told
+ * once.
+ *
  * @platform.both eating: The game runs a meal for any living entity and feeds only players, so the food
  *     level and saturation a meal gives a companion are Hallonia's to add on both platforms. Tested on Paper.
  * @platform.paper eating: startUsingItem(EquipmentSlot.HAND) starts the meal; hasActiveItem turning false ends it. Tested.
@@ -42,21 +53,39 @@ final class Meal {
     private final CompanionPack pack;
     private final Hunger hunger;
     private final Consumer<String> say;
+    private final String name;
+    private final Consumer<String> tellOwner;
+    /** The count and the rest belong to this meal, so a new body does not reset them. */
+    private final MealTrouble trouble = new MealTrouble();
     private ItemStack food;
 
-    Meal(CompanionPack pack, Hunger hunger, Consumer<String> say) {
+    Meal(CompanionPack pack, Hunger hunger, Consumer<String> say, String name, Consumer<String> tellOwner) {
         this.pack = pack;
         this.hunger = hunger;
         this.say = say;
+        this.name = name;
+        this.tellOwner = tellOwner;
     }
 
-    /** Call every tick the companion is free to eat. */
+    /** Call every tick the companion is free to eat. Not tried while the meal rests after too many throws. */
     void tick(Mannequin body) {
-        if (food == null) {
-            begin(body);
-        } else if (!body.hasActiveItem()) {
-            finish(body);
+        if (!trouble.mayTry()) {
+            return;
         }
+        boolean eaten;
+        try {
+            if (food == null) {
+                begin(body);
+                return;
+            }
+            if (body.hasActiveItem()) {
+                return;
+            }
+            eaten = wasEaten(body);
+        } catch (RuntimeException threw) {
+            throw troubled(body, threw);
+        }
+        finish(body, eaten);
     }
 
     boolean isEating() {
@@ -73,13 +102,14 @@ final class Meal {
         }
         if (!body.hasActiveItem()) {
             // The game has ended the meal already. Whether it was eaten is read off the hand, dead or alive.
-            finish(body);
+            finish(body, wasEaten(body));
             return;
         }
-        body.clearActiveItem();
-        say.accept("stopped eating");
-        keep(food, body);
-        putAway(body);
+        ItemStack piece = takeOutOfHand();
+        TickParts steps = new TickParts();
+        steps.run(body::clearActiveItem);
+        settle(piece, false, body, steps);
+        steps.finish();
     }
 
     /** Medicine comes before food: a companion in trouble takes the golden apple, not the bread in front of it. */
@@ -117,38 +147,105 @@ final class Meal {
     }
 
     /** The meal has ended. If the game used the piece up it was eaten; otherwise something cut it short. */
-    private void finish(Mannequin body) {
+    private boolean wasEaten(Mannequin body) {
         ItemStack inHand = body.getEquipment().getItemInMainHand();
-        ItemStack remainder = remainderOf(food);
-        if (inHand.isEmpty() || inHand.isSimilar(remainder)) {
-            keep(remainder, body);
-            FoodProperties eaten = food.getData(DataComponentTypes.FOOD);
-            hunger.eat(eaten.nutrition(), eaten.saturation());
-            say.accept(String.format(Locale.ROOT, "ate %s: food %d of %d, saturation %.1f%s", name(food),
-                    hunger.foodLevel(), HungerRules.MAX_FOOD, hunger.saturation(), effectsNowOn(body, food)));
-        } else {
-            say.accept("stopped eating");
-            keep(food, body);
-        }
-        putAway(body);
+        return inHand.isEmpty() || inHand.isSimilar(remainderOf(food));
     }
 
-    /** Puts back in its hands what the pack says it holds. */
-    private void putAway(Mannequin body) {
+    private void finish(Mannequin body, boolean eaten) {
+        if (eaten) {
+            trouble.eaten();
+        }
+        ItemStack piece = takeOutOfHand();
+        TickParts steps = new TickParts();
+        settle(piece, eaten, body, steps);
+        steps.finish();
+    }
+
+    /** The meal is no longer in hand, before anything is put anywhere or said, so that nothing after can repeat it. */
+    private ItemStack takeOutOfHand() {
+        ItemStack piece = food;
         food = null;
-        pack.dress(body);
+        return piece;
     }
 
     /**
-     * A bowl or bottle, or a piece it did not eat after all, goes into the pack; with no room there it is
-     * dropped at the companion's feet.
+     * Each step of the end of a meal runs on its own, so that one that throws does not stop the next: what the pack
+     * is given, the food points, the line, then the hands dressed from the pack.
+     */
+    private void settle(ItemStack piece, boolean eaten, Mannequin body, TickParts steps) {
+        if (eaten) {
+            steps.run(() -> keep(remainderOf(piece), body));
+            steps.run(() -> {
+                FoodProperties props = piece.getData(DataComponentTypes.FOOD);
+                hunger.eat(props.nutrition(), props.saturation());
+            });
+            steps.run(() -> say.accept(String.format(Locale.ROOT, "ate %s: food %d of %d, saturation %.1f%s",
+                    name(piece), hunger.foodLevel(), HungerRules.MAX_FOOD, hunger.saturation(),
+                    effectsNowOn(body, piece))));
+        } else {
+            steps.run(() -> keep(piece, body));
+            steps.run(() -> say.accept("stopped eating"));
+        }
+        steps.run(() -> pack.dress(body));
+    }
+
+    /**
+     * A try threw. Under the limit that is all; on the throw that reaches it the piece in hand goes back by the steps of
+     * an ended meal, the hands are dressed, the rest is logged and the owner told if this is the first rest. What those
+     * throw is added to {@code threw} as suppressed. Returns {@code threw}, for the caller to throw.
+     */
+    private RuntimeException troubled(Mannequin body, RuntimeException threw) {
+        MealTrouble.Answer answer = trouble.threw();
+        if (answer == MealTrouble.Answer.GO_ON) {
+            return threw;
+        }
+        TickParts steps = new TickParts();
+        if (food == null) {
+            steps.run(() -> pack.dress(body));
+        } else {
+            // A hand that cannot be read gives the piece back: the meal was not seen to be eaten.
+            boolean eaten = steps.ask(() -> wasEaten(body), false);
+            settle(takeOutOfHand(), eaten, body, steps);
+        }
+        steps.run(() -> say.accept("meal resting: it threw " + MealTrouble.MEAL_TRIES + " tries in a row, no meal for "
+                + MealTrouble.MEAL_REST_TICKS + " ticks"));
+        // The wording of the line is Proposed.
+        if (answer == MealTrouble.Answer.REST_AND_TELL) {
+            steps.run(() -> tellOwner.accept(
+                    name + " could not eat: it kept going wrong. They will try again in a minute."));
+        }
+        steps.suppressInto(threw);
+        return threw;
+    }
+
+    /**
+     * A bowl or bottle, or a piece it did not eat after all, goes into the pack; with no room there, or if the pack
+     * throws, it is dropped at the companion's feet. A pack that throws is then still reported.
      */
     private void keep(ItemStack remainder, Mannequin body) {
         if (remainder == null) {
             return;
         }
-        pack.getInventory().addItem(remainder.clone()).values()
-                .forEach(dropped -> body.getWorld().dropItem(body.getLocation(), dropped));
+        ItemStack item = remainder.clone();
+        Collection<ItemStack> noRoom;
+        try {
+            noRoom = pack.getInventory().addItem(item).values();
+        } catch (RuntimeException packThrew) {
+            try {
+                drop(item, body);
+            } catch (RuntimeException dropThrew) {
+                packThrew.addSuppressed(dropThrew);
+            }
+            throw packThrew;
+        }
+        TickParts dropping = new TickParts();
+        noRoom.forEach(left -> dropping.run(() -> drop(left, body)));
+        dropping.finish();
+    }
+
+    private static void drop(ItemStack item, Mannequin body) {
+        body.getWorld().dropItem(body.getLocation(), item);
     }
 
     private static ItemStack remainderOf(ItemStack item) {

@@ -1,0 +1,268 @@
+package dev.hallonia.spike.paper;
+
+import dev.hallonia.spike.core.Hunger;
+import dev.hallonia.spike.core.MealTrouble;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.List;
+import org.bukkit.Material;
+import org.bukkit.entity.Mannequin;
+import org.bukkit.inventory.ItemStack;
+
+/**
+ * An error in a meal never costs the companion its things or stops it for good (#269). Each is staged on a meal of its
+ * own, run by the check, with a line consumer or a stand-in body that throws; the code reads so, and no play has shown
+ * it.
+ */
+final class MealThatThrowsChecks {
+    private static final String STAGED = "staged for the meal checks";
+    private static final int MAIN_HAND_SLOT = 40;
+    private static final int START_AT = 2;
+    private static final int FOOD_AT_START = 10;
+
+    private MealThatThrowsChecks() {
+    }
+
+    static List<Check> all() {
+        return List.of(new EndThatThrows(), new StartThatKeepsThrowing());
+    }
+
+    private static boolean isStaged(RuntimeException thrown) {
+        return STAGED.equals(thrown.getMessage());
+    }
+
+    private static int inPack(CompanionPack pack, Material type) {
+        return pack.getInventory().all(type).values().stream().mapToInt(ItemStack::getAmount).sum();
+    }
+
+    /** True if the hands show what the pack says they hold: an empty slot, or a marker, is an empty hand. */
+    private static boolean handsAsThePackSays(Mannequin body, CompanionPack pack) {
+        ItemStack said = pack.getInventory().getItem(MAIN_HAND_SLOT);
+        ItemStack held = body.getEquipment().getItemInMainHand();
+        if (said == null || CompanionPack.isMarker(said)) {
+            return held.isEmpty();
+        }
+        return said.isSimilar(held);
+    }
+
+    private static final class EndThatThrows implements Check {
+        private static final int TICKS_AFTER = 6;
+        private final List<String> said = new ArrayList<>();
+        private Mannequin body;
+        private CompanionPack pack;
+        private Hunger hunger;
+        private Meal meal;
+        private int threw;
+        private int threwAt = -1;
+
+        @Override
+        public String id() {
+            return "meal_end_that_throws_gives_the_leftover_and_food_once";
+        }
+
+        @Override
+        public String claim() {
+            return "A stew eaten to its end whose events line throws: the error goes out, and over the next ticks the"
+                    + " pack holds exactly one bowl, the food points were added once, no stew is left, and the hands"
+                    + " are as the pack says";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 120;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            body = arena.mannequin(0, 0);
+            pack = new CompanionPack("Ranger");
+            pack.getInventory().addItem(new ItemStack(Material.MUSHROOM_STEW, 1));
+            hunger = new Hunger();
+            hunger.set(FOOD_AT_START, 0.0F);
+            // The line a meal says when it ends throws, once.
+            meal = new Meal(pack, hunger, line -> {
+                said.add(line);
+                if (line.startsWith("ate ") && threw == 0) {
+                    throw new IllegalStateException(STAGED);
+                }
+            }, "Ranger", said::add);
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            if (tick < START_AT) {
+                return null;
+            }
+            try {
+                meal.tick(body);
+            } catch (IllegalStateException thrown) {
+                if (!isStaged(thrown)) {
+                    throw thrown;
+                }
+                threw++;
+                threwAt = tick;
+            }
+            if (threwAt < 0 || tick < threwAt + TICKS_AFTER) {
+                return null;
+            }
+            int bowls = inPack(pack, Material.BOWL);
+            int stews = inPack(pack, Material.MUSHROOM_STEW);
+            boolean handsRight = handsAsThePackSays(body, pack);
+            boolean stewInHand = body.getEquipment().getItemInMainHand().getType() == Material.MUSHROOM_STEW;
+            long ateLines = said.stream().filter(line -> line.startsWith("ate ")).count();
+            String detail = Checks.fmt("the end threw %d time(s); %d ticks later: %d bowl(s) in the pack, %d stew(s)"
+                            + " in the pack, stew in the hand %b, food %d (was %d, a stew gives 6), still eating %b,"
+                            + " hands as the pack says %b; 'ate' lines %d; log: %s",
+                    threw, tick - threwAt, bowls, stews, stewInHand, hunger.foodLevel(), FOOD_AT_START, meal.isEating(),
+                    handsRight, ateLines, String.join(" / ", said));
+            boolean pass = threw == 1 && bowls == 1 && stews == 0 && !stewInHand
+                    && hunger.foodLevel() == FOOD_AT_START + 6 && !meal.isEating() && handsRight && ateLines == 1;
+            return pass ? Outcome.pass(detail) : Outcome.fail(detail);
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return Outcome.fail("the meal never reached its end; log: " + String.join(" / ", said));
+        }
+    }
+
+    private static final class StartThatKeepsThrowing implements Check {
+        private static final int BREAD = 3;
+        private static final int FOOD_OF_BREAD = 5;
+        private final List<String> said = new ArrayList<>();
+        private final List<String> told = new ArrayList<>();
+        private Mannequin real;
+        private Mannequin throwing;
+        private CompanionPack pack;
+        private Hunger hunger;
+        private Meal meal;
+        private int starts;
+        private int threw;
+        private boolean staged;
+        private String detailOfTheRest = "";
+        private boolean restHeld;
+
+        @Override
+        public String id() {
+            return "meal_that_keeps_throwing_rests_and_keeps_the_food";
+        }
+
+        @Override
+        public String claim() {
+            return "A meal whose start throws on every try: after 100 throws the pack holds as many pieces as before,"
+                    + " the hands are as the pack says, the companion is not eating, the owner is told once, no try is"
+                    + " made for the next 1200 asks, the 1201st is tried, and with the fault gone a meal is eaten";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 200;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            real = arena.mannequin(0, 0);
+            // A body that throws when told to start a meal, and is the real one in everything else.
+            throwing = (Mannequin) Proxy.newProxyInstance(Mannequin.class.getClassLoader(),
+                    new Class<?>[] {Mannequin.class}, (proxy, method, args) -> {
+                        if (method.getName().equals("startUsingItem")) {
+                            starts++;
+                            throw new IllegalStateException(STAGED);
+                        }
+                        try {
+                            return method.invoke(real, args);
+                        } catch (InvocationTargetException wrapped) {
+                            throw wrapped.getCause();
+                        }
+                    });
+            pack = new CompanionPack("Ranger");
+            pack.getInventory().addItem(new ItemStack(Material.BREAD, BREAD));
+            hunger = new Hunger();
+            hunger.set(FOOD_AT_START, 0.0F);
+            meal = new Meal(pack, hunger, said::add, "Ranger", told::add);
+        }
+
+        /** One ask of the meal; true if it threw what the check staged. */
+        private boolean ask(Mannequin body) {
+            try {
+                meal.tick(body);
+                return false;
+            } catch (IllegalStateException thrown) {
+                if (!isStaged(thrown)) {
+                    throw thrown;
+                }
+                threw++;
+                return true;
+            }
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            if (tick < START_AT) {
+                return null;
+            }
+            if (!staged) {
+                staged = true;
+                return stageTheTrouble();
+            }
+            ask(real);
+            if (said.stream().noneMatch(line -> line.startsWith("ate bread"))) {
+                return null;
+            }
+            long toldLines = told.size();
+            String detail = Checks.fmt("%s; later with the fault gone: ate bread, %d in the pack (had %d), food %d"
+                            + " (was %d, bread gives %d), the owner was told %d time(s): %s; log: %s",
+                    detailOfTheRest, inPack(pack, Material.BREAD), BREAD, hunger.foodLevel(), FOOD_AT_START,
+                    FOOD_OF_BREAD, toldLines, told, String.join(" / ", said));
+            boolean pass = restHeld && inPack(pack, Material.BREAD) == BREAD - 1
+                    && hunger.foodLevel() == FOOD_AT_START + FOOD_OF_BREAD && toldLines == 1;
+            return pass ? Outcome.pass(detail) : Outcome.fail(detail);
+        }
+
+        /**
+         * Asks until the 100th throw, judges that, then asks through the rest with the same failing body: none of those
+         * asks tries anything, and the one after them does.
+         */
+        private Outcome stageTheTrouble() {
+            int asks = 0;
+            while (threw < MealTrouble.MEAL_TRIES && asks < 4 * MealTrouble.MEAL_TRIES) {
+                ask(throwing);
+                asks++;
+            }
+            int breadAfter = inPack(pack, Material.BREAD);
+            boolean handsRight = handsAsThePackSays(real, pack);
+            boolean eating = meal.isEating();
+            int startsAtTheLimit = starts;
+            long restLines = said.stream().filter(line -> line.startsWith("meal resting")).count();
+            int toldAtTheLimit = told.size();
+            boolean quiet = true;
+            for (int rest = 0; rest < MealTrouble.MEAL_REST_TICKS; rest++) {
+                quiet &= !ask(throwing) && !meal.isEating();
+            }
+            int startsInTheRest = starts - startsAtTheLimit;
+            boolean triedAfter = ask(throwing);
+            boolean tried = starts == startsAtTheLimit + 1;
+            restHeld = quiet && startsInTheRest == 0 && triedAfter && tried;
+            detailOfTheRest = Checks.fmt("after %d throws in %d asks: %d bread in the pack (had %d), hands as the pack"
+                            + " says %b, eating %b, owner told %d time(s): %s, %d rest line(s) in the log; during"
+                            + " %d asks of rest %d starts were made and no throw (quiet %b); the next ask tried %b",
+                    threw - (triedAfter ? 1 : 0), asks, breadAfter, BREAD, handsRight, eating, toldAtTheLimit, told,
+                    restLines, MealTrouble.MEAL_REST_TICKS, startsInTheRest, quiet, tried);
+            boolean atTheLimit = startsAtTheLimit == MealTrouble.MEAL_TRIES && breadAfter == BREAD && handsRight
+                    && !eating && toldAtTheLimit == 1 && told.get(0).equals(
+                            "Ranger could not eat: it kept going wrong. They will try again in a minute.")
+                    && restLines == 1;
+            if (!atTheLimit || !restHeld) {
+                return Outcome.fail(detailOfTheRest + "; log: " + String.join(" / ", said));
+            }
+            return null;
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return Outcome.fail("no meal was eaten once the fault was gone; " + detailOfTheRest + "; log: "
+                    + String.join(" / ", said));
+        }
+    }
+}
