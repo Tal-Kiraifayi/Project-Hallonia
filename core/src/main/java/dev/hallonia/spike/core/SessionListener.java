@@ -23,6 +23,18 @@ public interface SessionListener<O extends Owner, M extends SessionMember> {
      */
     void ended(UUID id, Ended how);
 
+    /**
+     * Their owner left because a second login of the same account took their place: they stay, body and all, and wait
+     * for the owner's new login ({@link CompanionSession#leftForSecondLogin}). Told only for a companion this listener
+     * was told of, and not ended: not {@link #ended}, not {@link #made}. By default nothing is done.
+     */
+    default void waits(UUID id) {
+    }
+
+    /** Their owner's new login joined in time: they wait no more. Told only after {@link #waits}. Default: nothing. */
+    default void isBack(UUID id) {
+    }
+
     /** For a platform with nobody to tell. */
     static <O extends Owner, M extends SessionMember> SessionListener<O, M> none() {
         return new SessionListener<>() {

@@ -100,6 +100,8 @@ final class Checks {
         checks.addAll(KeptPlaceChecks.all(held));
         // The summon refused before it runs, in its own arena, last for the same reason.
         checks.add(new SummonRefusalCheck());
+        // A leave for a second login keeps the companion until the limit, in its own arena, last for the same reason.
+        checks.add(new SessionChecks.SecondLoginKeeps(held));
         return List.copyOf(checks);
     }
 

@@ -64,6 +64,14 @@ public final class SessionCompanion<B extends BodyLife & BodyState & BodyPose> i
         }
     }
 
+    /**
+     * Nothing: the session's companion does not walk, jump, eat, work, raise a shield or sleep, so there is nothing its
+     * body is doing that no tick would end. Its pose follows its owner's sneaking and is set by a tick only.
+     */
+    @Override
+    public void pause() {
+    }
+
     @Override
     public void remove() {
         presence.remove(body -> {

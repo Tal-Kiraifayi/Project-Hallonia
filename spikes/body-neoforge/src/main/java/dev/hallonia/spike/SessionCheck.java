@@ -81,7 +81,8 @@ abstract class SessionCheck implements Check {
             Function<String, BodyMaker<B>> bodies, Ground ground) {
         SessionWords words = new SessionWords(NAME, LINE_PREFIX, JoinLines::welcome);
         return new CompanionSession<>(words, SessionCompanion.maker(words, bodies, ground, lines::add),
-                new JoinRule(CompanionSettings.DEFAULTS, () -> now), SessionListener.none(), lines::add);
+                new JoinRule(CompanionSettings.DEFAULTS, () -> now), SessionListener.none(), lines::add,
+                CompanionSettings.DEFAULTS.secondLoginWait(), () -> now); // only one check leaves for a second login
     }
 
     /** The owner's companion's body, if they have a companion and it has a body. */
