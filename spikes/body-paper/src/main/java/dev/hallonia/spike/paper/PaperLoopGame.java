@@ -77,9 +77,11 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
         waiting.waits(ownerId.toString());
     }
 
+    /** A candidate again first, then the loop is told, so that an open wait call finds them when it looks. */
     @Override
     public void isBack(UUID ownerId) {
         waiting.isBack(ownerId.toString());
+        loop.companionIsBack();
     }
 
     @Override

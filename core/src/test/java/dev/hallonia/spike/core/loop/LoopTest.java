@@ -133,6 +133,16 @@ class LoopTest {
         assertEquals(Map.of("nothing_yet", true, "companion", "none"), loop.waitForEvent());
     }
 
+    @Test
+    void aWaitingCallIsGivenWhatIsQueuedOnceTheOwnerIsBack() throws Exception {
+        longWait.companionMade(KEY, DecisionLines.Made.JOINED);
+        longWait.raise(KEY, new EventDetail.Request(PersonText.byOwner("asked before the second login")));
+        Future<Map<String, Object>> call = waitInTheBackground();
+        game.candidates.add(KEY);
+        longWait.companionIsBack();
+        assertEquals("request", eventIn(call.get(5, TimeUnit.SECONDS)).get("kind"));
+    }
+
     // ---- criterion 3 and section 6: the companion ends, a second call ----
 
     @Test
