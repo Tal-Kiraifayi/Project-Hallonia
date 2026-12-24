@@ -176,8 +176,8 @@ Criterion 5: "The decision log: its fields, place, line form and how long it is 
 
 | `line` | When | Its other fields | `tier` |
 |---|---|---|---|
-| `companion_made` | A companion is made: its owner joined, or `/companion fresh` | `why`: `joined` or `fresh` | 0 |
-| `companion_ended` | A companion ends: its owner left, `/companion fresh` replaced it, or the server stopped | `why`: `left`, `fresh` or `server_stop` | 0 |
+| `companion_made` | A companion is made: its owner joined, or `/companion fresh`. Proposed, added after the contract was confirmed: or a new companion took the place of one that could not recover | `why`: `joined` or `fresh`. Proposed, added after the contract was confirmed: or `replaced` | 0 |
+| `companion_ended` | A companion ends: its owner left, `/companion fresh` replaced it, or the server stopped. Proposed, added after the contract was confirmed: or a new companion took its place because it could not recover | `why`: `left`, `fresh` or `server_stop`. Proposed, added after the contract was confirmed: or `replaced` | 0 |
 | `client_connected` | The app sends `initialize` (it connects or reconnects its tool server) | `client` (the app's name and version, from `initialize`) | 0 |
 | `attached` | Section 4 | `client` (the last connected) | `ai` |
 | `gone` | Section 4 | `why`: `stop` or `no_call` | `ai` |

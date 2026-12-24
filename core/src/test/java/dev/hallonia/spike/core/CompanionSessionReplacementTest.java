@@ -442,6 +442,20 @@ class CompanionSessionReplacementTest {
     }
 
     @Test
+    void theKeptPlaceAndTheOwnersLoginAreAsTheyWereAfterAReplacement() {
+        session.joined(ID, owner);
+        FakeBody before = body();
+        before.moveTo(MOVED);
+        session.left(ID);
+        Optional<Standing> kept = session.keptPlaceOf(ID);
+        assertTrue(kept.isPresent(), "a place kept at the leave");
+        session.joined(ID, owner);
+        owner.throwWhenAskedIfSneaking = true;
+        tickTimes(200);
+        assertEquals(kept, session.keptPlaceOf(ID), "the kept place after the replacement");
+    }
+
+    @Test
     void aCompanionAsksOnceUntilItIsAskedAndAMakerWithoutTheWayAnswersEmpty() {
         OwnerSeat<Owner> seat = new OwnerSeat<>(owner);
         SessionCompanion<FakeBody> companion = real.make(seat);

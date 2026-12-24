@@ -138,6 +138,7 @@ classDiagram
         +letGo(Supplier~Attempt~) void
         +spawnBody() boolean
         +remakeInPlace() boolean
+        +takeThePlaceOf(BodyPresence, Runnable) boolean
     }
     class RemakeBackoff {
         +suspectLoss() boolean
@@ -281,6 +282,11 @@ classDiagram
         +count(boolean) void
         +startOver() void
     }
+    class MemberMaker {
+        <<interface>>
+        +make(OwnerSeat) SessionMember
+        +makeInPlaceOf(OwnerSeat, SessionMember) Optional
+    }
     class BodyTrouble {
         +threw() Answer
         +ranClean() void
@@ -299,11 +305,14 @@ classDiagram
         +arriveBesideOwner() void
         +lastPlace() Optional
         +tick() void
+        +asksToBeReplaced() boolean
         +remove() void
     }
     PlayerOwner ..|> Owner
     DemoMode ..|> CompanionRoster
     CompanionSession o-- SessionMember
+    CompanionSession --> MemberMaker : asks to replace
+    MemberMaker ..> BodyPresence : takeThePlaceOf
     DemoMode *-- CompanionSession
     DemoMode ..> DemoCompanion : makes
     DemoMode ..> PlayerOwner
@@ -1615,7 +1624,7 @@ Where the tags are on main (each cell is the number of lines in the file that ca
 | `CompanionPack`, `PlayerOwner`, `RecipeBook`, `RequestMenu`, `RequestScreens`, `Skins`, `SmeltErrand`, `Toolbelt` | 8, 3, 2, 2, 4, 1, 3, 5 | `respawn-point` (in `PlayerOwner`; NeoForge: Not built), `owner` and `skin` (NeoForge: built, in the mod's `PlayerOwner` and `Skins`), see the tags in each file |
 | `SpikePlugin`, `SpikeRun`, `StandInPlayer`, `ArrivalChecks`, `BodyMadeAsItsChunkBecomesFullCheck`, `PresenceSlowsRemakingCheck` (paper headless) | 1, 5, 2, 1, 1, 1 | `per-tick`, `headless-freeze`, `check-weather`, `name-cache`, `stand-in-player`, `chunk-unload-by-scene`, `chunk-full-by-scene` |
 | `DemoMode`, `Respawn` | 6, 2 | `session-trouble`, `join-operator-rights`, `join-settings`, `second-login-cause`, `session-events`, `running-server`, `death-return`, `home-world-loaded` (NeoForge: the session's join, leave, tick and stop built, the place kept on a leave among them, in the core's `CompanionSession` and `SessionCompanion`, driven by the mod's `DemoEvents` and `RunningServer`, the notes in `DemoEvents`; operator rights, the settings file and the return after a death Not built) |
-| `DemoEvents`, `RunningServer` (NeoForge) | 7, 1 | `body-reset` and `tick-parts` (built, compiled, Not run), `session-trouble` (tested headless), `join-operator-rights`, `join-settings`, `second-login-cause` (Read, not tested headless), `death-return` (Not built), `session-events`, `running-server` (built, not tested headless) |
+| `DemoEvents`, `RunningServer` (NeoForge) | 7, 1 | `body-reset` and `tick-parts` (built, compiled, Not run; `body-reset` now also holds the replacement companion), `session-trouble` (tested headless), `join-operator-rights`, `join-settings`, `second-login-cause` (Read, not tested headless), `death-return` (Not built), `session-events`, `running-server` (built, not tested headless) |
 | `IronKit` (NeoForge) | 2 | `equipment` (the pair's NeoForge side, moved here from `CompanionPack`, whose Paper side stays), `starting-kit` (Paper: `CompanionPack`) |
 | `SessionChecks` (NeoForge) | 1 | `name-cache` (the pair's Paper side is in `SpikeRun`, paper headless): the stand-in player's two name files, put back by the checks run |
 | `SpikeMod`, `Checks` (NeoForge) | 14, 10 | `attack-attribute`, `per-tick`, and the `ai-loop-*`, `main-thread-*`, `companion-ask` and `home-world-loaded` notes, Not built |

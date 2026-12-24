@@ -51,7 +51,9 @@ import org.bukkit.potion.PotionEffectType;
  *     stands (BodyPresence#remakeInPlace): the same place and facing, the health it had, and its pack, hunger, orders
  *     and backlog; its owner is told once, and the log says so. Absorption, potion effects, fire and movement are not
  *     kept, as when a body goes with its chunk. Staged in headless checks (TickPartsChecks); the played case is
- *     SES-19. A throw from the presence's own tick (BodyPresence#tick) is not counted: there may be no body.
+ *     SES-19. A throw from the presence's own tick (BodyPresence#tick) is not counted: there may be no body. The
+ *     replacement companion the mod has after 100 more throws is not built on Paper yet: this class does not ask to
+ *     be replaced (SessionMember#asksToBeReplaced), so the second 100 throws only log; stage B builds it.
  */
 final class DemoCompanion implements CompanionVoice, SessionMember {
     /** The server's loaded worlds, where every place for a body is looked for. */
@@ -115,6 +117,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         this.presence = new BodyPresence<>(name, this.owner, GROUND, new MannequinMaker(held, name, appearance), this::say,
                 new BodyChangesHere(), made -> new Respawn(name, this.owner, hunger, this::say,
                         () -> made.letGo(HomeArrival.tries(name, this.owner, GROUND)), made::spawnBody));
+        // The constructor for a companion that cannot be replaced, until its stage B.
         this.bodyReset = new BodyReset<>(name, presence, this.owner, this::say);
         this.noWay = new NoWayNotice(name, this.owner, this::say);
         this.stance = new Stance(this.owner);

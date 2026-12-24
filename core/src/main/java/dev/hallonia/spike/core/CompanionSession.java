@@ -61,9 +61,9 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
     }
 
     /** Logged when a replacement was due and did not work; what threw follows, if something did. */
-    static final String NOT_REPLACED = "its tick kept throwing: a new companion in its place did not work";
+    public static final String NOT_REPLACED_LINE = "its tick kept throwing: a new companion in its place did not work";
     /** Logged when a new companion took the place of one that could not recover. */
-    static final String REPLACED = "its tick kept throwing: a new companion has taken its place";
+    public static final String REPLACED_LINE = "its tick kept throwing: a new companion has taken its place";
 
     private final SessionWords words;
     private final MemberMaker<O, M> maker;
@@ -283,11 +283,11 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
         try {
             replacement = maker.makeInPlaceOf(old.seat(), old.member());
         } catch (RuntimeException trouble) {
-            report(NOT_REPLACED, trouble);
+            report(NOT_REPLACED_LINE, trouble);
             return;
         }
         if (replacement.isEmpty()) {
-            say(NOT_REPLACED + ": nothing took its place");
+            say(NOT_REPLACED_LINE + ": nothing took its place");
             return;
         }
         tellEnded(id, SessionListener.Ended.REPLACED);
@@ -299,7 +299,7 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
         } catch (RuntimeException trouble) {
             report("taking the old companion out after replacing it threw; nothing more is tried", trouble);
         }
-        say(REPLACED);
+        say(REPLACED_LINE);
         tell(next.seat(), replacement.get().ownerLine());
     }
 

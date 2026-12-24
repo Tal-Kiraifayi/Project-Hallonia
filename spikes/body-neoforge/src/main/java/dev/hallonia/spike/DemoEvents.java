@@ -43,7 +43,7 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  * @platform.neoforge body-reset: A tick in which the pose threw counts one toward the core's BodyReset, the same rule
  *     Paper runs. At 100 in a row the companion is given a new body where it stands (BodyPresence#remakeInPlace): the
  *     same place, facing and health, the iron kit put on by the same onBodyMade as for any new body, its owner told
- *     once and the log saying so; 100 more only log. The presence's own tick is not counted. Written and compiled, not
+ *     once and the log saying so; 100 more ask for a replacement (the core's SessionMember#asksToBeReplaced): the session has the mod's maker make a new companion that takes its place (MemberMaker#makeInPlaceOf, BodyPresence#takeThePlaceOf), with the same place, facing and health, the iron kit through the same onBodyMade, its owner told once; 100 more only log. Paper has no replacement yet. The presence's own tick is not counted. Written and compiled, not
  *     run (session_companion_that_keeps_failing_gets_a_new_body); the played case is NFD-20.
  * @platform.neoforge join-operator-rights: Not built: no operator right is given on a join, whoever the server listens
  *     to.
