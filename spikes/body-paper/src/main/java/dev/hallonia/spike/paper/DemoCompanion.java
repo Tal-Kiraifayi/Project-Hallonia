@@ -332,7 +332,8 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      *
      * <p>Each of those is a part ({@link TickParts}): one that throws does not stop the others, and the tick ends by
      * throwing the first thing a part threw, so that it is reported once. The body's presence is not a part: if it
-     * throws, the tick ends there, for there may be no body.
+     * throws, the tick ends there, for there may be no body. A part that throws on every tick is reported once while it
+     * lasts; an errand that throws is not worked while the companion eats, so it is reported again after each meal.
      */
     @Override
     public void tick() {

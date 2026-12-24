@@ -26,6 +26,7 @@ final class TickPartsChecks {
     private static final class StagedErrand implements Errand {
         private final String thrownMessage;
         int tried;
+        int threw;
 
         /** With a message, it throws that on every tick; with none, it only counts. */
         StagedErrand(String thrownMessage) {
@@ -51,6 +52,7 @@ final class TickPartsChecks {
         public boolean tick(Worker worker) {
             tried++;
             if (thrownMessage != null) {
+                threw++;
                 throw new IllegalStateException(thrownMessage);
             }
             return true;
@@ -71,6 +73,8 @@ final class TickPartsChecks {
         private StagedErrand errand;
         private Location ownerAt;
         private int breadBefore;
+        /** What the owner had heard before the first tick: the greeting, and whatever taking the errand on said. */
+        private int heardBefore;
 
         @Override
         public String id() {
@@ -80,8 +84,10 @@ final class TickPartsChecks {
         @Override
         public String claim() {
             return "A companion whose errand throws on every tick it works is kept with that errand in hand and asked"
-                    + " again; it still follows its owner to where they stand and eats when it is hungry; its owner is"
-                    + " told the warning line once, word for word, and it is logged once";
+                    + " again; it still follows its owner to where they stand and eats one meal when it is hungry;"
+                    + " while it eats the errand is not worked, so that tick is clean and the trouble is told and"
+                    + " logged again at the first throw after the meal: its owner hears the warning line twice, word"
+                    + " for word, and two lines are logged";
         }
 
         @Override
@@ -98,6 +104,7 @@ final class TickPartsChecks {
             expect(companion.start(errand), "the errand was not taken on");
             companion.hunger().set(15, 0.0F);
             breadBefore = breadIn(companion);
+            heardBefore = player.heard().size();
             ownerAt = arena.at(12.0, 0, Arena.FACING_PLUS_X);
             player.moveTo(ownerAt);
             expect(FollowSteering.horizontalDistance(body.getLocation(), ownerAt) > FOLLOWS_WITHIN + 1.0,
@@ -112,21 +119,23 @@ final class TickPartsChecks {
             }
             double apart = FollowSteering.horizontalDistance(body.getLocation(), ownerAt);
             expect(apart <= FOLLOWS_WITHIN, "the companion stands " + apart + " blocks from its owner");
-            expect(companion.hunger().foodLevel() > 15 && breadIn(companion) < breadBefore,
+            expect(companion.hunger().foodLevel() == 20 && breadIn(companion) == breadBefore - 1,
                     "it did not eat: food " + companion.hunger().foodLevel() + ", bread " + breadIn(companion)
                             + " of " + breadBefore);
             expect(companion.workload().inHand().orElse(null) == errand, "the errand is not in hand");
-            expect(errand.tried >= 10 && faultOf(player.id()).thrown == errand.tried,
-                    "the errand was asked " + errand.tried + " times and threw " + faultOf(player.id()).thrown);
+            expect(errand.tried >= 10 && errand.threw == errand.tried,
+                    "the errand was asked " + errand.tried + " times and threw " + errand.threw);
             expect(demo.of(player.id()) == companion && companion.body() == body && body.isValid(),
                     "the companion or its body is not the one from before");
-            expect(player.heard().size() == 2 && player.heard().getLast().equals(SessionTroubleChecks.IN_TROUBLE),
+            expect(player.heard().subList(heardBefore, player.heard().size())
+                    .equals(List.of(SessionTroubleChecks.IN_TROUBLE, SessionTroubleChecks.IN_TROUBLE)),
                     "the player heard " + player.heard());
-            expect(logged.size() == 1 && logged.getFirst().startsWith("SEVERE " + SessionTroubleChecks.LINE
-                    + "its tick threw"), "the log " + logged);
+            expect(logged.size() == 2 && logged.stream().allMatch(line -> line.startsWith("SEVERE "
+                    + SessionTroubleChecks.LINE + "its tick threw")), "the log " + logged);
             return finish("stood " + apart + " blocks from its owner, food " + companion.hunger().foodLevel()
                     + ", bread " + breadIn(companion) + " of " + breadBefore + ", the errand asked " + errand.tried
-                    + " times; the owner heard \"" + player.heard().getLast() + "\" once; logged " + logged);
+                    + " times; the owner heard \"" + player.heard().getLast() + "\" twice, once either side of the"
+                    + " meal; logged " + logged);
         }
     }
 
@@ -137,6 +146,7 @@ final class TickPartsChecks {
         private DemoCompanion companion;
         private Mannequin body;
         private StagedErrand errand;
+        private int heardBefore;
 
         @Override
         public String id() {
@@ -161,6 +171,7 @@ final class TickPartsChecks {
             expect(companion.start(errand), "the errand was not taken on");
             // Health below what it last read throws at the line "took ..." each tick, as that is kept only after it.
             faultOf(player.id()).onEveryEventStarting = "took ";
+            heardBefore = player.heard().size();
         }
 
         @Override
@@ -176,8 +187,8 @@ final class TickPartsChecks {
             expect(companion.workload().inHand().orElse(null) == errand, "the errand is not in hand");
             expect(demo.of(player.id()) == companion && companion.body() == body && body.isValid(),
                     "the companion or its body is not the one from before");
-            expect(player.heard().size() == 2 && player.heard().getLast().equals(SessionTroubleChecks.IN_TROUBLE),
-                    "the player heard " + player.heard());
+            expect(player.heard().subList(heardBefore, player.heard().size())
+                    .equals(List.of(SessionTroubleChecks.IN_TROUBLE)), "the player heard " + player.heard());
             expect(logged.size() == 1 && logged.getFirst().startsWith("SEVERE " + SessionTroubleChecks.LINE
                     + "its tick threw"), "the log " + logged);
             return finish("the errand worked " + errand.tried + " times in " + VERDICT_AT + " ticks of " + thrown
