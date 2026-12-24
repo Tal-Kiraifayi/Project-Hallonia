@@ -295,6 +295,8 @@ final class SessionTroubleChecks {
         /** What the other companion had asked as the trouble began, and as it ended. */
         private int othersAskedBefore;
         private int othersAskedAfter;
+        /** The ticks in which something threw. One tick can throw more than once, as each part of it is run. */
+        private int ticksThatThrew;
 
         @Override
         public String id() {
@@ -325,15 +327,19 @@ final class SessionTroubleChecks {
             if (tick == THROWS_FROM) {
                 othersAskedBefore = faultOf(other.id()).asked;
             }
+            int thrownBefore = fault.thrown;
             noThrow("tick " + tick, demo::tick);
+            if (fault.thrown > thrownBefore) {
+                ticksThatThrew++;
+            }
             if (tick == THROWS_UNTIL - 1) {
                 othersAskedAfter = faultOf(other.id()).asked;
             }
             if (tick < VERDICT_AT) {
                 return null;
             }
-            expect(fault.thrown == THROWS_UNTIL - THROWS_FROM, "threw " + fault.thrown + " times, not once in"
-                    + " each of 10");
+            expect(ticksThatThrew == THROWS_UNTIL - THROWS_FROM, "threw in " + ticksThatThrew
+                    + " ticks, not in each of 10");
             expect(demo.of(player.id()) == companion && companion.body() == body && body.isValid(),
                     "the companion or its body is not the one from before");
             expect(player.heard().size() == 2 && player.heard().getLast().equals(IN_TROUBLE),
@@ -345,7 +351,8 @@ final class SessionTroubleChecks {
                     "the other player's companion is not as it was");
             expect(logged.equals(List.of("SEVERE " + LINE + "its tick threw; the other companions carry on, and"
                     + " this is not logged again while it lasts")), "the log");
-            return finish("threw in " + fault.thrown + " ticks; the owner heard \"" + player.heard().getLast()
+            return finish("threw in " + ticksThatThrew + " ticks, " + fault.thrown + " times in all;"
+                    + " the owner heard \"" + player.heard().getLast()
                     + "\" once;"
                     + " logged " + logged);
         }
