@@ -36,6 +36,7 @@ jobs:
           python3 spikes/test_platform_notes.py
           python3 spikes/body-paper/test-world/test_town_report.py
           python3 spikes/body-paper/test-world/test_town_datapack.py
+          python3 spikes/body-paper/test-world/test_make_test_world_guard.py
           python3 spikes/body-paper/test_copy_scripts.py
           python3 spikes/body-paper/test_demo_start_check.py
           python3 spikes/body-paper/test_check_server.py
