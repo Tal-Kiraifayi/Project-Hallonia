@@ -37,8 +37,11 @@ final class SecondLoginReader {
         synchronized (connections) {
             for (Connection connection : connections) {
                 if (connection.getPacketListener() instanceof ServerLoginPacketListenerImpl login) {
+                    // 26.4.1 renamed authenticatedProfile to resolvedUserProfile. As on 26.3, an online-mode server
+                    // sets it only from the session server's confirmed profile (applyConnectionEncryption, after
+                    // hasJoinedServer), never from the name the client sent; offline it is the name's offline id.
                     logins.add(new Login(login.state.name(),
-                            Optional.ofNullable(login.authenticatedProfile).map(profile -> profile.id())));
+                            Optional.ofNullable(login.resolvedUserProfile).map(profile -> profile.id())));
                 }
             }
         }
