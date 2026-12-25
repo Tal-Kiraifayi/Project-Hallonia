@@ -71,9 +71,22 @@ public final class DecisionLogFile {
     /**
      * Appends the line to its day's file. A line that cannot be written whole is not in the file: the file is cut back
      * to its length before it. The first such line since the last one written warns, once; the next line tries again.
-     * After {@link #close}, a late line is still written, and its file let go at once.
+     * After {@link #close}, a late line is still written, and its file let go at once. A thread that is interrupted
+     * when it calls has its interrupt status held aside for the append, so the interrupt cannot close the channel
+     * (java.nio.channels.InterruptibleChannel), and set again after.
      */
     public synchronized void append(LogLine line) {
+        boolean interrupted = Thread.interrupted();
+        try {
+            appendWithoutInterruptStatus(line);
+        } finally {
+            if (interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    private void appendWithoutInterruptStatus(LogLine line) {
         String name = LogKeeping.fileName(line.t());
         try {
             byte[] bytes = (json.write(line.toMap()) + "\n").getBytes(StandardCharsets.UTF_8);
@@ -85,13 +98,17 @@ public final class DecisionLogFile {
                     channel.write(buffer);
                 }
             } catch (IOException | RuntimeException partly) {
-                cutBack(channel, folder.resolve(name), before);
+                try {
+                    cutBack(channel, folder.resolve(name), before);
+                } catch (IOException | RuntimeException cutFailed) {
+                    partly.addSuppressed(cutFailed);
+                }
                 throw partly;
             }
             warnedSinceLastWrite = false;
         } catch (IOException | RuntimeException failed) {
             if (!warnedSinceLastWrite) {
-                warn.accept(LoopLines.decisionLogLineNotWritten(line.kind().wire(), name, String.valueOf(failed)));
+                warn.accept(LoopLines.decisionLogLineNotWritten(line.kind().wire(), name, causeOf(failed)));
                 warnedSinceLastWrite = true;
             }
             letGo();
@@ -163,6 +180,15 @@ public final class DecisionLogFile {
                 }
             }
         }
+    }
+
+    /** The failure, then each failure suppressed under it (a cut-back that failed too), so none is lost. */
+    private static String causeOf(Throwable failed) {
+        StringBuilder cause = new StringBuilder(String.valueOf(failed));
+        for (Throwable also : failed.getSuppressed()) {
+            cause.append("; then ").append(also);
+        }
+        return cause.toString();
     }
 
     private void letGo() {
