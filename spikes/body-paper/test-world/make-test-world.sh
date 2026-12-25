@@ -6,6 +6,8 @@
 #
 # The server must be stopped. A world of that name already in the folder is moved aside, never deleted.
 # server.properties is put back as it was afterwards: the seed and the flat ground are kept by the world.
+# It writes in the folder it is given, so it first asks ../check_server.py (known issue TD-24, TD-25): only a folder
+# marked as a check server is let through, never one that holds the copy of a played world. One line says why not.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -19,6 +21,8 @@ PACK=hallonia_test_town
 LOG=test-world-build.log
 REPORT=test-world-report.txt
 READY_TIMEOUT=180
+
+python "$HERE/../check_server.py" "$SERVER" || exit 1
 
 cd "$SERVER"
 JAR=$(ls paper-*.jar | head -1)

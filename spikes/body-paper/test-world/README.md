@@ -9,6 +9,7 @@ The owner asked for it on 2026-12-04: "testing world should be standardized. Mak
 - **Built by:** `make-test-world.sh`, from the tables in `town_datapack.py`. Nothing is built by hand.
 - **Made of:** the game's own plains village buildings, placed by the game's own commands. No game files are in this repository.
 - **Checked by:** the same script, every time it builds. It fails if a profession has no building, no job block on its lot or no villager, if the town has no bell, bed or iron golem or fewer villagers than professions, if anything is missing from the yard, or if the console did not answer every question it was asked. Each test's result is stored under a name of its own and read back by that name, so an answer cannot be taken for another test's.
+- **Only in a check server:** it moves a world aside and edits the settings file in the folder it is given, so it first asks [check_server.py](../check_server.py), as a full run of the checks does (known issue TD-25): a folder without `.hallonia-check-server`, or one that holds `town/`, is refused with one line and nothing in it is touched. Tested by `test_make_test_world_guard.py`.
 - **Not checked:** how it looks. Nobody has walked through it in a client yet.
 
 ## What the standard is
