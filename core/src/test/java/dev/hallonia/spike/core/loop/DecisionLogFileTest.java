@@ -115,6 +115,47 @@ class DecisionLogFileTest {
                 linesOf("2026-12-08.jsonl"));
     }
 
+    /**
+     * A thread that is interrupted before it appends would have its channel closed by the first channel call: the line
+     * is written all the same, and the interrupt status is kept for the caller.
+     */
+    @Test
+    void aLineAppendedByAnAlreadyInterruptedThreadIsInTheFile_andTheThreadStaysInterrupted() throws IOException {
+        DecisionLogFile file = DecisionLogFile.in(data, LINE_TEXT, warnings::add);
+        Thread.currentThread().interrupt();
+        try {
+            file.append(line("2026-12-08T10:00:00.000Z"));
+            assertTrue(Thread.currentThread().isInterrupted(), "the thread's interrupt was not kept");
+        } finally {
+            Thread.interrupted();
+        }
+        file.append(line("2026-12-08T10:00:01.000Z"));
+        file.close();
+        assertEquals(List.of("2026-12-08T10:00:00.000Z companion_made", "2026-12-08T10:00:01.000Z companion_made"),
+                linesOf("2026-12-08.jsonl"));
+        assertEquals(List.of(), warnings);
+    }
+
+    /** When the cut-back fails after a failed write, the warning names both failures, the write's first. */
+    @Test
+    void aFailedCutBackAfterAFailedWriteWarnsWithBothFailures() throws IOException {
+        AtomicInteger bytesBeforeFailing = new AtomicInteger(5);
+        DecisionLogFile file = new DecisionLogFile(folder(), LINE_TEXT, warnings::add,
+                path -> new FailingChannel(realChannel(path), bytesBeforeFailing) {
+                    @Override
+                    public FileChannel truncate(long size) throws IOException {
+                        throw new IOException("the cut failed");
+                    }
+                }, Files::list);
+        file.append(line("2026-12-08T10:00:00.000Z"));
+        file.close();
+        assertEquals(1, warnings.size(), warnings.toString());
+        String warning = warnings.getFirst();
+        assertTrue(warning.contains("no space left after 5 bytes"), warning);
+        assertTrue(warning.contains("the cut failed"), warning);
+        assertTrue(warning.indexOf("no space left") < warning.indexOf("the cut failed"), warning);
+    }
+
     @Test
     void aFailingWriteWarnsOnceAndTheNextLineTriesAgain() throws IOException {
         AtomicInteger opensToFail = new AtomicInteger(3);
