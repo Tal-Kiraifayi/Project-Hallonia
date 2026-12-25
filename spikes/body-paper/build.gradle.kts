@@ -44,8 +44,8 @@ val coreJar: Configuration = configurations.create("coreJar") {
 }
 
 // The API only, never the server jar, so any use of server internals fails the build.
-// The version is the server's own: server/paper-26.4.1-83.jar (alpha channel).
-val paperApi = "io.papermc.paper:paper-api:26.4.1.build.83-alpha"
+// The version is the server's own: server/paper-26.4.1-90.jar (beta channel).
+val paperApi = "io.papermc.paper:paper-api:26.4.1.build.90-beta"
 
 val headless: SourceSet = sourceSets.create("headless") {
     compileClasspath += sourceSets.main.get().output + sourceSets.main.get().compileClasspath

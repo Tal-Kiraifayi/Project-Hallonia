@@ -11,8 +11,8 @@ Throwaway code. It repeats the [NeoForge body spike](../body-neoforge/README.md)
 
 ## How to run
 
-1. Put `paper-26.4.1-83.jar` in `server/` (from papermc.io, build 83 of 26.4.1, alpha channel; sha256 `ae8dee266402b69e05b4487ad6ffc184353ff190856be009f80e39af1892143e`, as Paper's download service lists it, read 2026-12-22). On `main`, `paper-26.3-273.jar` (sha256 `2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364`).
-2. In `server/`, run `java -Dpaperclip.patchonly=true -jar paper-26.4.1-83.jar` once. Paper downloads Mojang's 26.4 server jar and unpacks its libraries.
+1. Put `paper-26.4.1-90.jar` in `server/` (from papermc.io, build 90 of 26.4.1, beta channel; sha256 `4fe63c65668d856c61fb827bdeaaad4388b3ef42a5ee7be0b49bf7aebe0dc52d`, as Paper's download service lists it, read 2026-12-25). On `main`, `paper-26.3-273.jar` (sha256 `2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364`).
+2. In `server/`, run `java -Dpaperclip.patchonly=true -jar paper-26.4.1-90.jar` once. Paper downloads Mojang's 26.4.1 server jar and unpacks its libraries.
 3. Accept the Minecraft EULA: `eula=true` in `server/eula.txt`.
 4. Add the settings files listed below to `server/`.
 5. Mark it as a check server: an empty file named `.hallonia-check-server` in `server/`. A full run refuses a folder without it (below). `copy-server.sh` marks the copies it makes. A check server made before the marker existed gets the same empty file.
@@ -820,7 +820,7 @@ A second mode of the same plugin. Everyone who joins gets one companion, "Ranger
 ### How to run
 
 1. With the server stopped, `./gradlew jar installPlugin` (or the full `./gradlew check headlessChecks` in a second checkout first). Set `white-list=false` in `server/server.properties`. The server only listens on this machine.
-2. In `server/`, from PowerShell: `java -Xmx2G '-Dhallonia.spike.mode=demo' -jar paper-26.4.1-83.jar --nogui --world demo`. The quotes matter in PowerShell. `--world demo` keeps the demo out of the world the checks build their arenas in.
+2. In `server/`, from PowerShell: `java -Xmx2G '-Dhallonia.spike.mode=demo' -jar paper-26.4.1-90.jar --nogui --world demo`. The quotes matter in PowerShell. `--world demo` keeps the demo out of the world the checks build their arenas in.
 3. In an unmodded Minecraft 26.4 client: Multiplayer, Direct Connection, `localhost:` and that server's own port (the test server's is 25598).
 
 **Which build is running.** The plugin's version ends in the commit it was built from, for example `0.0.1+e328fa1`, with `-dirty` added if files had been changed since that commit. The server log has it at start as `SPIKE|build|0.0.1+<commit>`, and in game `/version HalloniaBodySpike` shows it. The test server on `localhost:25598` runs `main` and is redeployed after every merge into it, so give that commit with a test result and do not rely on a build named in a document.
