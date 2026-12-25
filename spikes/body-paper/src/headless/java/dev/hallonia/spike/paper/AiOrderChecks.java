@@ -525,6 +525,8 @@ final class AiOrderChecks {
         private TypedScene scene;
         private Mannequin deadBody;
         private CompletableFuture<Map<String, Object>> waiting;
+        /** When the wait call was started, by the clock; main thread only. */
+        private long waitAskedAt;
         private CompletableFuture<Map<String, Object>> aiHold;
         private long requestVersion;
         private int ordersTypedAt = -1;
@@ -570,13 +572,24 @@ final class AiOrderChecks {
                 if (tick < KILL_AT || companion.body() == null) {
                     return null;
                 }
+                // The AI's wait call is opened first and the body killed once it is open, so whether it is open does not
+                // depend on how many ticks a thread's connection took.
+                if (waiting == null) {
+                    int waitPort = own.port();
+                    waiting = LoopHttp.inTheBackground(() -> callTool(waitPort, "wait_for_event", Map.of(), busy));
+                    waitAskedAt = System.nanoTime();
+                }
+                if (!own.loop().loop().hasOpenWait()) {
+                    long limit = AiPlayCheck.WAIT_OPEN_LIMIT_SECONDS;
+                    return System.nanoTime() - waitAskedAt > TimeUnit.SECONDS.toNanos(limit)
+                            ? end(Outcome.fail("no wait call was open within " + limit + " seconds"))
+                            : null;
+                }
                 companion.start(new LoopChecks.Chores("chores set aside"));
                 companion.order(Stance.Order.FOLLOW);
                 companion.start(new LoopChecks.Chores("chores in hand"));
                 deadBody = companion.body();
                 deadBody.setHealth(0.0);
-                int port = own.port();
-                waiting = LoopHttp.inTheBackground(() -> callTool(port, "wait_for_event", Map.of(), busy));
                 return null;
             }
             if (aiHold == null) {
@@ -613,9 +626,7 @@ final class AiOrderChecks {
             if (!deadBody.isDead()) {
                 return end(Outcome.fail("the body was not dead after it was killed"));
             }
-            if (!own.loop().loop().hasOpenWait()) {
-                return tick - KILL_AT > 40 ? end(Outcome.fail("the AI's wait call was not open 40 ticks after the kill")) : null;
-            }
+            expect(own.loop().loop().hasOpenWait(), "the AI's wait call was no longer open once the body was dead");
             expect(!companion.workload().hasErrand() && companion.workload().waitingJobs() == 0,
                     "after its first dead tick it still had an errand (" + companion.workload().hasErrand() + ") or "
                             + companion.workload().waitingJobs() + " waiting jobs");
@@ -1773,8 +1784,9 @@ final class AiOrderChecks {
      * resurrectTimer. The time in it is fixed by the tick the {@code come} is typed on: the body is killed between two
      * ticks of the check, after tick {@code k}; the companion's tick {@code k + 1} starts its countdown at 100, so after
      * its tick {@code k + 41} 60 ticks are left, 3 seconds, "00:03". The {@code come} is typed on the main thread right
-     * after that tick, once the scene before it is done; a scene not done by then fails the check rather than move the
-     * time. The stand-in's respawn point has no bed or anchor block, so it is called "your respawn point".
+     * after that tick, once the scene before it is done. The companion's ticks are counted, not the server's: after its
+     * first dead tick the check holds them (the demo is not ticked) until the scene is done, so a scene that is late, by a
+     * stall or a slow machine, makes the check wait and never moves the time. The stand-in's respawn point has no bed or anchor block, so it is called "your respawn point".
      */
     private static final class TypedComeWhileDeadKeepsRequest extends AiPlayCheck {
         /** Ticks of the companion from the kill to the typed come: the first starts the countdown, 40 more take it to 60. */
@@ -1786,6 +1798,8 @@ final class AiOrderChecks {
         private int lastTick;
         /** The tick after which the body was killed, or -1; main thread only. */
         private int killedAfter = -1;
+        /** The companion's ticks run since the kill; main thread only. */
+        private int companionTicksSinceKill;
         /** True once everything before the come is done; main thread only. */
         private boolean readyToCome;
 
@@ -1808,14 +1822,17 @@ final class AiOrderChecks {
 
         @Override
         void everyTick(int tick) {
-            own.demo.tick();
             lastTick = tick;
-            if (killedAfter >= 0 && tick == killedAfter + COME_TICKS_AFTER_KILL && !heardOnCome.isDone()) {
-                if (!readyToCome) {
-                    heardOnCome.completeExceptionally(new IllegalStateException("the scene before the come was not done "
-                            + COME_TICKS_AFTER_KILL + " ticks after the kill, so the come's time would not be fixed"));
-                    return;
+            // After its first dead tick the companion is held until the scene is done: the time the come tells is fixed by
+            // the companion's ticks since the kill, not by how many server ticks the thread's scene took.
+            boolean heldForTheScene = killedAfter >= 0 && companionTicksSinceKill >= 1 && !readyToCome;
+            if (!heldForTheScene) {
+                own.demo.tick();
+                if (killedAfter >= 0) {
+                    companionTicksSinceKill++;
                 }
+            }
+            if (killedAfter >= 0 && companionTicksSinceKill == COME_TICKS_AFTER_KILL && !heardOnCome.isDone()) {
                 int heard = owner.player.heard().size();
                 owner.type("come");
                 heardOnCome.complete(owner.heardSince(heard));
@@ -1837,7 +1854,9 @@ final class AiOrderChecks {
             onMain(() -> {
                 readyToCome = true;
             });
-            List<String> lines = heardOnCome.get(10, TimeUnit.SECONDS);
+            // Clock time for a come typed on a count of the companion's ticks, so the limit only guards against a server that
+            // stopped: the check's whole allowance of 1200 ticks at the game's normal rate, 60 seconds, for 40 ticks to run.
+            List<String> lines = heardOnCome.get(timeoutTicks() / 20, TimeUnit.SECONDS);
             expect(onMain(() -> owner.companion().body() == deadBody && deadBody.isDead()),
                     "the body was not still dead when come was typed, so this proves nothing");
             expect(onMain(() -> deadBody.getLocation()).equals(before), "the dead body moved");

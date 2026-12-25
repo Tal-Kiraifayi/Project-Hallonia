@@ -21,6 +21,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import java.util.logging.Handler;
@@ -585,6 +586,8 @@ final class LoopChecks {
         private StandInPlayer player;
         private CompletableFuture<LoopHttp.Answer> waitCall;
         private int quitAt = -1;
+        /** When the owner quit, by the clock. */
+        private long quitNanos;
 
         @Override
         public String id() {
@@ -646,10 +649,18 @@ final class LoopChecks {
                 }
                 demo.onQuit(new PlayerQuitEvent(player.asPlayer(), Component.empty()));
                 quitAt = tick;
+                quitNanos = System.nanoTime();
                 return null;
             }
             if (!waitCall.isDone()) {
-                return tick - quitAt > 40 ? Outcome.fail("no answer 40 ticks after the owner quit") : null;
+                // Both must pass: 40 ticks, and the check's whole allowance by the clock (80 seconds at the normal rate,
+                // longer than the wait timer's 45 at most). After a stall the late ticks come in a burst, which alone proves nothing
+                // about a thread that answers by the clock; a build that does not end the wait on the quit is caught
+                // by the timer's answer, which is not session_ended.
+                boolean ticksPassed = tick - quitAt > 40;
+                boolean clockPassed = System.nanoTime() - quitNanos > TimeUnit.SECONDS.toNanos(timeoutTicks() / 20);
+                return ticksPassed && clockPassed ? Outcome.fail("no answer 40 ticks and " + timeoutTicks() / 20
+                        + " seconds after the owner quit") : null;
             }
             LoopHttp.Answer answer = waitCall.join();
             Map<String, Object> tool = answer.status() == 200 ? LoopHttp.toolAnswer(answer) : Map.of();
