@@ -2439,6 +2439,11 @@ final class DemoChecks {
         private static final int FRESH_AT = 10;
         private static final int VERDICT_AT = 15;
         private static final String LOG_LINE = "SPIKE|demo|Ranger|";
+        /**
+         * The lines logged during this check's own {@code /companion fresh}, and no others. Every companion of the run is
+         * named Ranger and all checks run at once, so a longer capture would hold the other checks' lines too, in an
+         * order that differs with the server's speed.
+         */
         private final List<String> logged = new ArrayList<>();
         private final Handler capture = new Handler() {
             @Override
@@ -2505,7 +2510,6 @@ final class DemoChecks {
 
         @Override
         public void start(Arena arena) {
-            JavaPlugin.getPlugin(SpikePlugin.class).getLogger().addHandler(capture);
             join(arena);
             if (companion == null) {
                 return;
@@ -2535,7 +2539,12 @@ final class DemoChecks {
                                 && lastHeard().equals("Only an operator can make Ranger fresh: what is in their pack would be gone."),
                         "fresh obeyed a player who is not an operator");
                 player.asPlayer().setOp(true);
-                run("fresh");
+                JavaPlugin.getPlugin(SpikePlugin.class).getLogger().addHandler(capture);
+                try {
+                    run("fresh");
+                } finally {
+                    JavaPlugin.getPlugin(SpikePlugin.class).getLogger().removeHandler(capture);
+                }
                 companion = demo.of(player.id());
                 arena.track(companion.body());
             }
@@ -2543,7 +2552,6 @@ final class DemoChecks {
                 return null;
             }
             judge(arena);
-            JavaPlugin.getPlugin(SpikePlugin.class).getLogger().removeHandler(capture);
             quit();
             return verdict("as new after fresh: " + packContents(companion) + ", worn and held " + worn(companion)
                     + Checks.fmt(", health %.1f, food %d, saturation %.1f, order %s, %.1f blocks from its owner at height %.2f;",
@@ -2606,12 +2614,6 @@ final class DemoChecks {
 
         private double distanceToOwner() {
             return FollowSteering.horizontalDistance(companion.body().getLocation(), player.asPlayer().getLocation());
-        }
-
-        @Override
-        public Outcome onTimeout(Arena arena) {
-            JavaPlugin.getPlugin(SpikePlugin.class).getLogger().removeHandler(capture);
-            return super.onTimeout(arena);
         }
     }
 
