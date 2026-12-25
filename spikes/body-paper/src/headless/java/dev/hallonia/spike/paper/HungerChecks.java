@@ -1458,11 +1458,20 @@ final class HungerChecks {
      * pack's main-hand slot that empties the hand, and an empty hand is also how a finished meal looks. It is dressed on
      * the first tick the game counts the meal down ({@link HungerChecks#underWayByTheGamesCount}), not at a fixed tick: on Paper a
      * meal can end after a few ticks on a server that falls behind.
+     *
+     * <p>All checks of a run start on one tick, and the ticks after it are the slowest of the run: one of them can last
+     * longer than the 1.65 seconds after which Paper ends this meal by the clock, and then there is nothing left to dress.
+     * So the companion is made hungry only at {@link #HUNGRY_AT}, and a meal the clock ended before it could be dressed is
+     * staged again, {@link #MEALS} in all. Only the staging is repeated: the first meal that is dressed is judged.
      */
     private static final class MealEndsWhenDressed extends Scenario {
         private static final int MAIN_HAND_SLOT = 40;
+        private static final int HUNGRY_AT = 60;
+        private static final int MEALS = 3;
+        private static final int BREAD = 8;
         private int mealBegan = -1;
         private int useTicksAtStart = -1;
+        private int endedByTheClock;
 
         @Override
         public String id() {
@@ -1477,17 +1486,30 @@ final class HungerChecks {
 
         @Override
         public int timeoutTicks() {
-            return 100;
+            return 200;
         }
 
         @Override
         public void start(Arena arena) {
             startCompanion(arena, OWNER_DX, 0);
+        }
+
+        /** Hungry, with the bread it starts with: a meal begins on its next tick. */
+        private void makeHungry() {
+            mealBegan = -1;
+            packOnly(Material.BREAD, BREAD);
             hunger().set(10, 0.0F);
         }
 
         @Override
         Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick < HUNGRY_AT) {
+                return null;
+            }
+            if (tick == HUNGRY_AT) {
+                makeHungry();
+                return null;
+            }
             if (mealBegan < 0) {
                 if (heard(fresh, "eating bread")) {
                     mealBegan = tick;
@@ -1496,8 +1518,16 @@ final class HungerChecks {
                 return null;
             }
             if (!underWayByTheGamesCount(body())) {
-                return body().hasActiveItem() ? null : Outcome.fail(Checks.fmt("cannot stage: the game ended the meal %d ticks "
-                        + "in, before a tick on which it had counted the meal down and the check could dress it; log: %s",
+                if (body().hasActiveItem()) {
+                    return null;
+                }
+                endedByTheClock++;
+                if (endedByTheClock < MEALS) {
+                    makeHungry();
+                    return null;
+                }
+                return Outcome.fail(Checks.fmt("cannot stage: the game ended %d meals, the last %d ticks in, before a tick on "
+                        + "which it had counted the meal down and the check could dress it; log: %s", endedByTheClock,
                         tick - mealBegan, log()));
             }
             int breadWhileEating = packed(Material.BREAD);
@@ -1506,12 +1536,12 @@ final class HungerChecks {
             companion.dress();
             String detail = Checks.fmt("8 bread, %d in the pack while it ate; use time %d ticks as the meal began, the game's %d "
                             + "for bread; dressed %d ticks into the meal, with %d use ticks left, with an empty main-hand slot: "
-                            + "%d bread in the pack, food %d (was 10), still eating: %b; log: %s",
+                            + "%d bread in the pack, food %d (was 10), still eating: %b; meals the clock ended before: %d; log: %s",
                     breadWhileEating, useTicksAtStart, FOOD_USE_TICKS, tick - mealBegan, leftWhenDressed,
-                    packed(Material.BREAD), hunger().foodLevel(), body().hasActiveItem(), log());
-            return verdict(useTicksAtStart == FOOD_USE_TICKS && breadWhileEating == 7 && packed(Material.BREAD) == 8
-                    && hunger().foodLevel() == 10 && !body().hasActiveItem() && timesSaid("stopped eating") == 1
-                    && timesSaid("ate ") == 0, detail);
+                    packed(Material.BREAD), hunger().foodLevel(), body().hasActiveItem(), endedByTheClock, log());
+            return verdict(useTicksAtStart == FOOD_USE_TICKS && breadWhileEating == BREAD - 1
+                    && packed(Material.BREAD) == BREAD && hunger().foodLevel() == 10 && !body().hasActiveItem()
+                    && timesSaid("stopped eating") == 1 && timesSaid("ate ") == endedByTheClock, detail);
         }
     }
 
