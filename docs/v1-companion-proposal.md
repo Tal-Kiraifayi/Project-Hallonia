@@ -240,7 +240,7 @@ Everything in this section is Proposed. The three V2 behaviours were built overn
 | G10 | It replants one sapling of the tree's own kind where the trunk stood. With none in the pack it breaks leaves only until one drops. Spare saplings, sticks and apples stay in the pack as fuel. |
 | G11 | Leaves in its way are broken, as a player breaks them. |
 | G12 | Other plugins are asked before a block changes, through the event the server raises for a villager's harvest, in the mannequin's name. Whether to ask in the owner's name is open. |
-| G13 | When the owner goes too far it stops at once and leaves any drop on the ground. |
+| G13 | When the owner goes too far it stops at once and leaves any drop on the ground. A unit half done (a tree, a plot) is set aside and finished later (heuristics X4 and X5). |
 | G14 | The pack is full for wood when there is no room for the next log, and for crops when there is no empty slot. |
 | G15 | Crops are what a farmer villager harvests: a fully grown plant on farmland. Stems are left. |
 | G16 | A block it breaks drops no experience. |
@@ -459,7 +459,7 @@ AI app (owner's subscription)  --order-->  Core: active order, ticked 20x/s
 
 ### 6.7 Route-finding in steps
 
-1. **Proof of concept:** steer straight at the owner, jump when blocked, and teleport when more than 12 blocks behind. Vanilla tamed pets use the same 12-block rule.
+1. **Proof of concept:** steer straight at the owner and jump when blocked. There is no catch-up teleport: the owner ruled it out (heuristics M8, 2026-12-05: "Ranger should not be teleporting to me"). Vanilla tamed pets teleport at 12 blocks; the companion does not.
 2. **Later:** add A* path search behind a `Navigator` interface in the core. The Pathetic library (MIT, pure Java) is a candidate. Whether it runs on both platforms is unverified.
 
 ### 6.8 Cleanup
@@ -532,7 +532,7 @@ Each line must pass with Claude connected, on both Paper and NeoForge (Q-01).
 6. **Modes:** Minion and Cohort each work with one companion, and the Cohort capabilities in section 6.5 are demonstrated.
 7. **Scale:** each step in the build order passes before the next: 2 to 5 minions on one session, then 5 Minion sessions, then 2 to 5 Cohort sessions. A sixth session and a sixth minion on a session are refused with a clear message.
 8. **Inventory:** the owner can open the companion's inventory, armour shows on the body and reduces damage, and no item is lost or duplicated across a logout.
-9. **End:** logout removes the companion and releases points, and the app-closed case behaves as decided (section 10, decision 5).
+9. **End:** logout removes the companion and releases points, and the app-closed case behaves as the owner decides. For the Epic 0 proof the owner ruled that it keeps its last order ([Epic 0 design](epic-0-proof-of-direction.md), decision 4, 2026-12-06); for V1 itself section 10, item 5 is still Open.
 10. **Errors:** each X-04 case gives a clear message.
 11. **Cross-AI:** the Codex and Copilot bug bash has passed (Q-03).
 

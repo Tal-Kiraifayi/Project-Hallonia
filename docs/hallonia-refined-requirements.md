@@ -2,7 +2,7 @@
 
 **Date:** 2 December 2026
 
-**Note (2026-12-05):** owner decisions 14 to 21 of 2026-12-03 are in the [V1 proposal](v1-companion-proposal.md), section 11. They change G-03, O-10, X-04, C-01 and P-04, and add the V3 player whitelist. The proposal is still a draft for the owner's review, and its section 11 applies only if the proposal is accepted. Until that acceptance is recorded, this document stays authoritative; section 11 shows the intended changes.
+**Note (2026-12-05):** owner decisions 14 to 21 of 2026-12-03 are in the [V1 proposal](v1-companion-proposal.md), section 2. They change G-03, O-10, X-04, C-01 and P-04, and add the V3 player whitelist. The proposal is still a draft for the owner's review, and its section 11 applies only if the proposal is accepted. Until that acceptance is recorded, this document stays authoritative; section 11 shows the intended changes.
 
 **Open conflicts** (stated, not resolved; for the owner):
 
