@@ -234,6 +234,9 @@ def data_version(level_dat):
         return _read_payload(stream, tag, "Data/DataVersion") if tag == 10 else None
 
 
+LINK = "link"  # listing() row for a link or junction: recorded, never followed
+
+
 def listing(world):
     """Every folder and file under the world: relative path to (size, SHA-256); folders, empty ones included, with
     (None, None)."""
@@ -242,6 +245,10 @@ def listing(world):
         dirs.sort()
         rel = Path(folder).relative_to(world).as_posix()
         rows[rel + "/"] = (None, None)
+        links = [name for name in dirs if is_link(os.path.join(folder, name))]
+        dirs[:] = [name for name in dirs if name not in links]  # os.walk follows a Windows junction; never do
+        for name in links:
+            rows[f"{rel}/{name}" if rel != "." else name] = (LINK, None)
         for name in sorted(files):
             path = Path(folder) / name
             digest = hashlib.sha256()
