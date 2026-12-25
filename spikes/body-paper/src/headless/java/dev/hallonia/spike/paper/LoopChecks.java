@@ -703,9 +703,8 @@ final class LoopChecks {
                 return Outcome.fail("127.0.0.1:" + port + " did not answer a ping: " + ping.status() + " " + ping.body());
             }
             List<String> taken = new ArrayList<>();
-            if (LoopHttp.connects(LoopHttp.address("::1"), port)) {
-                taken.add("[::1]");
-            }
+            List<String> notShown = new ArrayList<>();
+            sort("[::1]", LoopHttp.connect(LoopHttp.address("::1"), port), taken, notShown);
             List<InetAddress> others;
             try {
                 others = nonLoopbackAddresses();
@@ -715,12 +714,25 @@ final class LoopChecks {
             if (others.isEmpty()) {
                 return Outcome.fail("this machine has no address but the loopback, so binding to no other cannot be shown");
             }
-            others.stream().filter(address -> LoopHttp.connects(address, port))
-                    .forEach(address -> taken.add(address.getHostAddress()));
+            others.forEach(address -> sort(address.getHostAddress(), LoopHttp.connect(address, port), taken, notShown));
+            if (!notShown.isEmpty()) {
+                // Only a refusal shows that nothing takes a connection there; silence may be a firewall dropping it.
+                return Outcome.fail("it could not be shown that no connection is taken at " + notShown
+                        + (taken.isEmpty() ? "" : "; a connection was taken at " + taken));
+            }
             return taken.isEmpty()
                     ? Outcome.pass("127.0.0.1:" + port + " answered a ping; [::1] and " + others.size()
                             + " other addresses of this machine took no connection")
                     : Outcome.fail("a connection was taken at " + taken);
+        }
+
+        /** A taken connection is a fault; one not refused is not shown; a refusal is what the claim needs. */
+        private static void sort(String where, LoopHttp.Attempt attempt, List<String> taken, List<String> notShown) {
+            if (attempt.taken()) {
+                taken.add(where);
+            } else if (!attempt.refused()) {
+                notShown.add(where + " (" + attempt.detail() + ")");
+            }
         }
 
         private static List<InetAddress> nonLoopbackAddresses() throws SocketException {
@@ -907,6 +919,9 @@ final class LoopChecks {
         /** True if nothing may listen on the port afterwards; false where the check itself holds it. */
         abstract boolean portStaysShut();
 
+        /** Starts the probe's line when nothing refused the connection to the port, so that nothing listening was not shown. */
+        private static final String NOT_SHOWN = "COULD NOT BE SHOWN that nothing listened: ";
+
         /** Wrong lines are added to {@link #wrong}. */
         abstract void judgeLines(int port, List<String> lines);
 
@@ -960,9 +975,18 @@ final class LoopChecks {
             demo.onJoin(new PlayerJoinEvent(player.asPlayer(), Component.empty()));
             int ownPort = own.settings().port();
             probe = LoopHttp.inTheBackground(() -> {
-                boolean listened = portStaysShut() && LoopHttp.connects(LoopHttp.address("127.0.0.1"), port);
+                String listened = "";
+                if (portStaysShut()) {
+                    LoopHttp.Attempt attempt = LoopHttp.connect(LoopHttp.address("127.0.0.1"), port);
+                    if (attempt.taken()) {
+                        listened = "LISTENED ";
+                    } else if (!attempt.refused()) {
+                        // No refusal, no proof: silence is not "nothing listened".
+                        listened = NOT_SHOWN + attempt.detail() + " ";
+                    }
+                }
                 LoopHttp.Answer ping = LoopHttp.sendNow(ownPort, LoopHttp.post(ownPort, LoopHttp.ping()));
-                return (listened ? "LISTENED " : "") + "the server's own endpoint answered " + ping.status();
+                return listened + "the server's own endpoint answered " + ping.status();
             });
         }
 
@@ -990,7 +1014,7 @@ final class LoopChecks {
                 return null;
             }
             String found = probe.join();
-            if (found.startsWith("LISTENED") || !found.endsWith(" 200")) {
+            if (found.startsWith("LISTENED") || found.startsWith(NOT_SHOWN) || !found.endsWith(" 200")) {
                 wrong.add(found);
             }
             // The Epic 0 design, S0.2.3, criterion 6: no timer of the loop runs, so the start left no task on the scheduler.

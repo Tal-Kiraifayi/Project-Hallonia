@@ -6,9 +6,11 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.ConnectException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
@@ -141,13 +143,45 @@ final class LoopHttp {
         }
     }
 
-    /** True if a connection to that address and port is taken; false if refused or not answered within 2 seconds. */
-    static boolean connects(InetAddress address, int port) {
+    /** What a connection attempt came to. Only {@link #REFUSED} shows that nothing takes a connection there. */
+    enum Connection {
+        /** The connection was taken. */
+        TAKEN,
+        /** The machine answered that nothing listens: a reset, "connection refused". */
+        REFUSED,
+        /** No answer within 2 seconds, or an error that is no refusal: a firewall dropping the attempt looks like this. */
+        NOT_SHOWN
+    }
+
+    /** The attempt's result and, for {@link Connection#NOT_SHOWN}, what was seen. */
+    record Attempt(Connection connection, String detail) {
+        boolean taken() {
+            return connection == Connection.TAKEN;
+        }
+
+        /** True only if the connection was refused: the one answer that shows nothing takes a connection there. */
+        boolean refused() {
+            return connection == Connection.REFUSED;
+        }
+    }
+
+    /**
+     * One connection attempt, told apart three ways: taken, refused, or neither (no answer within 2 seconds, or any other
+     * error). A refusal is an answer; a silence is not, as a firewall that drops the attempt is silent too.
+     */
+    static Attempt connect(InetAddress address, int port) {
         try (Socket socket = new Socket()) {
             socket.connect(new InetSocketAddress(address, port), CONNECT_LIMIT_MILLIS);
-            return true;
-        } catch (IOException notTaken) {
-            return false;
+            return new Attempt(Connection.TAKEN, "");
+        } catch (SocketTimeoutException silent) {
+            return new Attempt(Connection.NOT_SHOWN, "no answer within " + CONNECT_LIMIT_MILLIS + " ms");
+        } catch (ConnectException failed) {
+            String message = String.valueOf(failed.getMessage()).toLowerCase(Locale.ROOT);
+            return message.contains("refused")
+                    ? new Attempt(Connection.REFUSED, "")
+                    : new Attempt(Connection.NOT_SHOWN, failed.toString());
+        } catch (IOException other) {
+            return new Attempt(Connection.NOT_SHOWN, other.toString());
         }
     }
 
