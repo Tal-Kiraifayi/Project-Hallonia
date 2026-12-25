@@ -1,7 +1,5 @@
 package dev.hallonia.spike.paper;
 
-import java.util.ArrayList;
-import java.util.List;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
@@ -10,7 +8,8 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 /**
  * A stone floor to the side of an arena, held loaded by the check's own plugin ticket until it lets go, so that a check
- * unloads a companion's area by the scene, never by chance. Conjured by command, and cleared by {@link #clear}.
+ * unloads a companion's area by the scene, never by chance. Conjured by command. {@link #putBack} puts every block it set
+ * back to what was there before and lets the chunk go.
  *
  * @platform.paper chunk-unload-by-scene: World#addPluginChunkTicket loads and holds a chunk at the forced ticket's
  *     level, 31; removePluginChunkTicket lets it go. 80 blocks off, an arena's forced chunks 4 chunks away keep it
@@ -28,7 +27,7 @@ final class HeldArea {
      */
     static final int UNLOAD_WITHIN = 200;
     private static final int FLOOR_HALF = 4;
-    private final List<Block> built = new ArrayList<>();
+    private final PutBack putBack = new PutBack();
     private final World world;
     private final Location place;
     private final int chunkX;
@@ -46,11 +45,19 @@ final class HeldArea {
         return at(arena, NEAR);
     }
 
-    /** A held floor {@code placeDz} blocks along +Z from the arena's middle. */
+    /**
+     * A held floor {@code placeDz} blocks along +Z from the arena's middle. If building it throws, what it set is put
+     * back and the chunk let go before the throw is passed on.
+     */
     static HeldArea at(Arena arena, double placeDz) {
         HeldArea area = new HeldArea(arena, placeDz);
         area.hold();
-        area.build();
+        try {
+            area.build();
+        } catch (RuntimeException | Error thrown) {
+            area.putBack();
+            throw thrown;
+        }
         return area;
     }
 
@@ -58,10 +65,9 @@ final class HeldArea {
         for (int dx = -FLOOR_HALF; dx <= FLOOR_HALF; dx++) {
             for (int dz = -FLOOR_HALF; dz <= FLOOR_HALF; dz++) {
                 Block floor = place.getBlock().getRelative(dx, -1, dz);
-                floor.setType(Material.STONE);
-                built.add(floor);
+                putBack.record(floor).setType(Material.STONE);
                 for (int dy = 0; dy <= 2; dy++) {
-                    floor.getRelative(0, dy + 1, 0).setType(Material.AIR);
+                    putBack.record(floor.getRelative(0, dy + 1, 0)).setType(Material.AIR);
                 }
             }
         }
@@ -93,10 +99,16 @@ final class HeldArea {
         world.removePluginChunkTicket(chunkX, chunkZ, JavaPlugin.getPlugin(SpikePlugin.class));
     }
 
-    /** Takes the floor away and lets the chunk go. */
-    void clear() {
+    /**
+     * Puts every block it set back to what was there before ({@link PutBack}) and lets the chunk go, whatever putting
+     * a block back throws.
+     */
+    void putBack() {
         hold();
-        built.forEach(block -> block.setType(Material.AIR));
-        letGo();
+        try {
+            putBack.putBack();
+        } finally {
+            letGo();
+        }
     }
 }

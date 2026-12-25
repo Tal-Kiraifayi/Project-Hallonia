@@ -1,10 +1,12 @@
 package dev.hallonia.spike;
 
+import dev.hallonia.spike.core.HeldBodies;
+
 import net.minecraft.world.entity.Entity;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 
 /**
- * Lets a mannequin with the companion's tag into a level only if the mod's maker added it: an entity with the tag does
+ * Lets an entity with the companion's tag into a level only if the mod's maker added it: an entity with the tag does
  * not enter if it comes from a save, or if its id is not held. A copy read back from a save carries the id of the body
  * it was saved from, so the id alone cannot tell the two apart; a body the maker adds is fresh and its id is held
  * before it is added ({@link MannequinMaker#make}), so it enters. It reads only the entity's tag, its id and the
@@ -22,10 +24,12 @@ import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
  *     before the id is recorded (26.3 source, NeoForge 26.3.0.119); the copy is in no section, so the next save of its
  *     chunk does not write it back: Read (26.3 source), not run. So a body saved with its chunk does not come back when
  *     the chunk is full again; nor after a crash, which posts no server-stopping event and leaves bodies saved with
- *     their chunks: Read (26.3 source), not run; and a mannequin summoned with the companion's tag does not appear
- *     (added by code; the command not tried). Tested headless for a tagged mannequin added by code with an id not
- *     held, a body's saved copy, and a body the maker adds
- *     (session_tagged_mannequin_does_not_enter_unless_the_maker_added_it).
+ *     their chunks: Read (26.3 source), not run. The type is not read. Tried with the command before summon-refusal
+ *     came: it said it summoned a tagged mannequin, and none appeared (LIM-12). An armor stand summoned with the tag
+ *     gets "Summoned new Armor Stand" and none is at its spot: tested headless
+ *     (summon_of_a_tagged_mannequin_is_refused_before_it_runs); another type, or the tag on a passenger: Read, not
+ *     tried. Tested headless for a tagged mannequin added by code with an id not held, a body's saved copy, and a body
+ *     the maker adds (session_tagged_mannequin_does_not_enter_unless_the_maker_added_it).
  */
 final class BodyEntry {
     private final HeldBodies held;

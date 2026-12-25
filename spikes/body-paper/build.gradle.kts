@@ -10,6 +10,7 @@
 //   headless  (src/headless)       the check harness, the checks and the plugin's entry point
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.time.Duration
 
 plugins {
     java
@@ -139,6 +140,14 @@ val serverLog = layout.buildDirectory.file("headless-server.log")
 val python = providers.gradleProperty("python").getOrElse("python")
 // -Plong adds the one check that takes seven and a half minutes (45 logs to charcoal).
 val withLongCheck = providers.gradleProperty("long").isPresent
+// The run's own limit (TD-31): Gradle's task timeout ends a run that passes it, the server's process with it (Gradle
+// user manual, "Task timeouts"). Whole minutes; -PcheckRunLimitMinutes=<minutes> gives another.
+val runLimitMinutes = 10L
+val longRunLimitMinutes = 30L
+val checkRunLimitMinutes: Long = providers.gradleProperty("checkRunLimitMinutes").orNull?.let { asked ->
+    asked.toLongOrNull()?.takeIf { it > 0 }
+        ?: throw GradleException("-PcheckRunLimitMinutes takes a whole number of minutes above 0, not \"$asked\".")
+} ?: if (withLongCheck) longRunLimitMinutes else runLimitMinutes
 
 // Not guarded: this is how a build gets into the test server (redeploy.sh), which is not a check server.
 val installPlugin = tasks.register<Copy>("installPlugin") {
@@ -197,6 +206,8 @@ val headlessRun = tasks.register<Exec>("headlessRun") {
     group = "verification"
     description = "Starts the server, which runs every check at once, writes spike-results.tsv and stops."
     dependsOn(requireCheckServer, putBackAfterStartCheck, installPluginForChecks)
+    timeout.set(Duration.ofMinutes(checkRunLimitMinutes))
+    finalizedBy("reportRunLimit")
     workingDir = serverDir.asFile
     doFirst {
         val paper = paperJar()
@@ -215,6 +226,21 @@ val headlessRun = tasks.register<Exec>("headlessRun") {
             asked += "-Dhallonia.spike.long=true"
         }
         commandLine(asked + listOf("-jar", paper.name, "--nogui", "--world", "world"))
+    }
+}
+
+// Gradle fails a task its timeout ended with exactly this, and no task with it otherwise (TimeoutStep, Gradle 9.8.2).
+fun endedByTheLimit(task: Task) = generateSequence(task.state.failure) { it.cause }
+    .any { it.javaClass == GradleException::class.java && it.message == "Timeout has been exceeded" }
+
+tasks.register("reportRunLimit") {
+    description = "Prints one line when the check run was ended by its time limit, and nothing otherwise."
+    doLast {
+        if (endedByTheLimit(headlessRun.get())) {
+            val limit = if (checkRunLimitMinutes == 1L) "1 minute" else "$checkRunLimitMinutes minutes"
+            logger.error("The check run passed its limit of $limit and was ended, its server with it " +
+                "(-PcheckRunLimitMinutes overrides the limit).")
+        }
     }
 }
 

@@ -47,6 +47,11 @@ final class PackScreens implements Listener {
         if (!(event.getInventory().getHolder() instanceof CompanionPack pack)) {
             return;
         }
+        if (pack.isHandedOver()) {
+            // Its companion was replaced and what it held is the new one's: nothing may be moved in it.
+            event.setCancelled(true);
+            return;
+        }
         boolean inPack = event.getClickedInventory() == event.getInventory();
         ItemStack clicked = event.getCurrentItem();
         if (inPack && CompanionPack.isMarker(clicked)) {
@@ -67,6 +72,10 @@ final class PackScreens implements Listener {
     @EventHandler
     public void onPackDrag(InventoryDragEvent event) {
         if (event.getInventory().getHolder() instanceof CompanionPack pack) {
+            if (pack.isHandedOver()) {
+                event.setCancelled(true);
+                return;
+            }
             tidyNextTick(pack, event.getWhoClicked());
         }
     }
@@ -80,7 +89,9 @@ final class PackScreens implements Listener {
 
     /**
      * Clicks are reported before the items move, so one tick later the worn row is put right and the body
-     * dressed from it. Anything that fits nowhere in the pack goes back to the person who put it there.
+     * dressed from it. Anything that fits nowhere in the pack goes back to the person who put it there. A pack whose
+     * companion was replaced in between is not touched, and no body is dressed from it: its tidying finds nothing to
+     * do ({@link CompanionPack#tidy}) and no companion has its pack.
      */
     private void tidyNextTick(CompanionPack pack, HumanEntity viewer) {
         Bukkit.getScheduler().runTask(plugin, () -> {

@@ -1,6 +1,11 @@
 package dev.hallonia.spike;
 
 import dev.hallonia.spike.core.CompanionSession;
+import dev.hallonia.spike.core.SessionLog;
+import dev.hallonia.spike.core.Owner;
+import dev.hallonia.spike.core.SessionCompanion;
+import java.util.UUID;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
@@ -19,34 +24,68 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  *     checks run; the played case comes with the played cases of the join. Through left and joined the core's
  *     session keeps where the companion stood and weighs it on the next join by the core's join rule, as Paper's
  *     quit and join handlers do; tested headless through the session, not the handlers (KeptPlaceChecks).
- * @platform.neoforge second-join: A second join for an owner who already has a companion takes the old one out first,
- *     in the core's session, which the mod's play start uses: its body out of the world and its id dropped, then the
- *     new one made. Tested headless (session_second_join_leaves_one_body).
- * @platform.neoforge session-trouble: The core's session, which the mod's play start uses, runs each companion's tick
- *     through the core's TickGuard over a copy of the owners' ids, and the join and the leave each inside a
- *     containment of the session's own; on a throw the trouble is logged as SPIKE|demo|Ranger|..., the companion is
- *     taken out (out of the session, then its body out of the world inside its own try), and the owner is told
- *     nothing. Tested headless (session_throwing_owner_on_join, session_throwing_owner_on_tick,
- *     session_trouble_taking_a_companion_out).
+ * @platform.neoforge second-login-cause: onLogout asks SecondLoginReader, on the server thread (PlayerLoggedOutEvent
+ *     is posted first in PlayerList#remove, from ServerConnectionListener#tick), whether a login of the same account
+ *     is in hand: inside synchronized on MinecraftServer#getConnection().getConnections() it looks at each
+ *     Connection#getPacketListener() that is a ServerLoginPacketListenerImpl, reads its state and
+ *     authenticatedProfile (opened by the mod's access transformer, META-INF/accesstransformer.cfg), and the core's
+ *     SecondLoginWait decides: the same id in the state WAITING_FOR_DUPE_DISCONNECT, or VERIFYING when the old
+ *     connection was already closed and the logout came inside PlayerList#disconnectAllPlayersWithProfile. Found:
+ *     the session's leftForSecondLogin; otherwise, or if the reading throws, left. Read, not tested headless: no
+ *     client in a checks run (the session's side is, session_second_login_keeps_the_companion_until_the_limit); the
+ *     played case is NFD-18.
+ * @platform.neoforge session-trouble: What a companion threw is one line of the server's log at the level of every
+ *     other, with the exception's text and no stack trace; what the session does about it is the core's.
+ * @platform.neoforge tick-parts: The session's companion has one part to its tick, the pose (the core's TickParts):
+ *     what it throws is kept to the end of the tick and leaves it, to be logged and told once by the session, as any
+ *     other. It has no errand, meal or fight to stop. Tested headless 2026-12-24
+ *     (session_companion_that_keeps_failing_gets_a_new_body); the core's unit tests hold the rule.
+ * @platform.neoforge body-reset: A tick in which the pose threw counts one toward the core's BodyReset, the same rule
+ *     Paper runs. At 100 in a row the companion is given a new body where it stands (BodyPresence#remakeInPlace): the
+ *     same place, facing and health, the iron kit put on by the same onBodyMade as for any new body, its owner told
+ *     once and the log saying so. The presence's own tick is not counted. Tested headless 2026-12-24
+ *     (session_companion_that_keeps_failing_gets_a_new_body); the played case is NFD-20.
+ * @platform.neoforge companion-replacement: 100 more throws ask for a replacement (the core's
+ *     SessionMember#asksToBeReplaced): the session has the mod's maker make a new companion that takes its place
+ *     (MemberMaker#makeInPlaceOf, BodyPresence#takeThePlaceOf), with the same place, facing and health and the iron
+ *     kit through the same onBodyMade; its owner is told once; 100 more only log. The mod's companion has no pack,
+ *     hunger or skin of its own to hand over. Paper hands over the whole pack, the hunger, the stance and the skin, and
+ *     gives the new companion no starting kit. Tested headless 2026-12-24
+ *     (session_companion_that_keeps_failing_gets_a_new_body); the played case is NFD-20.
  * @platform.neoforge join-operator-rights: Not built: no operator right is given on a join, whoever the server listens
  *     to.
  * @platform.neoforge join-settings: Not built: no settings file is read; the kept-place minutes are the core's default,
  *     30 (CompanionSettings.DEFAULTS), the expiry of the place the core's session keeps.
  * @platform.neoforge death-return: Not built: the core's session, which the mod's play start uses, gives each
  *     companion a death return that is never under way (NoDeathReturn), so a dead companion stays gone until their
- *     owner joins again. The dead body stays referenced and its id held until the owner leaves or joins again, a throw
+ *     owner leaves and joins again. The dead body stays referenced and its id held until the owner leaves, a throw
  *     takes the companion out, or the server stops. A leave while they are dead keeps no place (a dead companion
  *     stood nowhere, BodyPresence), so the next join is beside the owner, as on Paper; unit tested in the core, not
  *     staged on the mod.
  */
-record DemoEvents(CompanionSession<MannequinBody> session) {
+record DemoEvents(CompanionSession<Owner, SessionCompanion<MannequinBody>> session, SessionLog log) {
     void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
         ServerPlayer player = (ServerPlayer) event.getEntity();
         session.joined(player.getUUID(), new PlayerOwner(player.level().getServer(), player.getUUID()));
     }
 
     void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
-        session.left(event.getEntity().getUUID());
+        UUID id = event.getEntity().getUUID();
+        if (isSecondLogin(event.getEntity().level().getServer(), id)) {
+            session.leftForSecondLogin(id);
+        } else {
+            session.left(id);
+        }
+    }
+
+    /** False, with one line, if reading the logins throws: the leave is then an ordinary one, and never no leave. */
+    private boolean isSecondLogin(MinecraftServer server, UUID leaving) {
+        try {
+            return SecondLoginReader.isSecondLogin(server, leaving);
+        } catch (RuntimeException thrown) {
+            log.trouble("SPIKE|demo|the logins could not be read, so this is an ordinary leave", thrown);
+            return false;
+        }
     }
 
     void onServerTick(ServerTickEvent.Post event) {

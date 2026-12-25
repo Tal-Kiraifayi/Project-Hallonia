@@ -245,7 +245,7 @@ final class CompanionCommand implements TabExecutor {
                 .findFirst()
                 .orElse(null);
         if (pose == null) {
-            player.sendMessage(Component.text("Poses a mannequin accepts: " + String.join(", ", poseNames())));
+            player.sendMessage(Component.text("Poses a companion accepts: " + String.join(", ", poseNames())));
             return;
         }
         companion.pose(pose);

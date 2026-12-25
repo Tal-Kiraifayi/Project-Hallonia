@@ -59,6 +59,17 @@ final class Checks {
         checks.addAll(WayTerrainRuleChecks.all());
         // The core's presence with Paper's adapters, in a far chunk of its own, last for the same reason.
         checks.addAll(BodyMadeAsItsChunkBecomesFullCheck.all());
+        // Decision 10: the presence slows remaking a body read as gone, in a far chunk of its own, last likewise.
+        checks.addAll(PresenceSlowsRemakingCheck.all());
+        // After every other check, so that no other check's arena moves.
+        checks.add(SavedBodyChecks.atTheStart());
+        checks.addAll(BodyEntryChecks.all());
+        checks.addAll(SavedBodyChecks.all());
+        checks.addAll(SummonRefusalChecks.all());
+        checks.addAll(SessionTroubleChecks.all());
+        checks.addAll(ItemMoveChecks.all());
+        checks.addAll(MealThatThrowsChecks.all());
+        checks.addAll(TickPartsChecks.all());
         return checks;
     }
 

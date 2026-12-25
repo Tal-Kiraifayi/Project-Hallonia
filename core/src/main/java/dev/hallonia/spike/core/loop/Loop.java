@@ -110,6 +110,19 @@ public final class Loop {
     }
 
     /**
+     * A companion the loop knows already is a candidate again, as when their owner's second login has joined: an open
+     * wait call looks again at once, not when its timer runs out. Call after {@link LoopGame#candidates} has it.
+     */
+    public void companionIsBack() {
+        lock.lock();
+        try {
+            changed.signalAll();
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
      * A companion ended: their queued events are dropped and returned, and an open wait call answers {@code
      * session_ended}. The log has its {@code companion_ended} line, then a line for each event dropped (contract,
      * section 6).

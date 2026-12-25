@@ -248,7 +248,7 @@ final class BodyCountChecks {
 
         private Outcome finish(Outcome outcome) {
             companion.remove();
-            area.clear();
+            area.putBack();
             return outcome;
         }
 
@@ -256,6 +256,13 @@ final class BodyCountChecks {
         public Outcome onTimeout(Arena arena) {
             return finish(Outcome.fail(Checks.fmt("timed out: let go at tick %d, its body went at tick %d, held again at tick %d,"
                     + " new body at tick %d; log: %s", letGoAt, wentAt, heldAgainAt, newBodyAt, log())));
+        }
+
+        @Override
+        public void onThrow(Arena arena) {
+            if (area != null) {
+                area.putBack();
+            }
         }
     }
     /**
@@ -343,13 +350,20 @@ final class BodyCountChecks {
 
         private Outcome finish(Outcome outcome) {
             companion.remove();
-            area.clear();
+            area.putBack();
             return outcome;
         }
 
         @Override
         public Outcome onTimeout(Arena arena) {
             return finish(Outcome.fail("timed out; its floor " + floor.detail() + "; log: " + log()));
+        }
+
+        @Override
+        public void onThrow(Arena arena) {
+            if (area != null) {
+                area.putBack();
+            }
         }
     }
     /**
@@ -443,13 +457,20 @@ final class BodyCountChecks {
 
         private Outcome finish(Outcome outcome) {
             companion.remove();
-            area.clear();
+            area.putBack();
             return outcome;
         }
 
         @Override
         public Outcome onTimeout(Arena arena) {
             return finish(Outcome.fail("timed out; log: " + log()));
+        }
+
+        @Override
+        public void onThrow(Arena arena) {
+            if (area != null) {
+                area.putBack();
+            }
         }
     }
 
@@ -573,13 +594,20 @@ final class BodyCountChecks {
 
         private Outcome finish(Outcome outcome) {
             companion.remove();
-            area.clear();
+            area.putBack();
             return outcome;
         }
 
         @Override
         public Outcome onTimeout(Arena arena) {
             return finish(Outcome.fail("timed out; its floor " + floor.detail() + "; log: " + log()));
+        }
+
+        @Override
+        public void onThrow(Arena arena) {
+            if (area != null) {
+                area.putBack();
+            }
         }
     }
     /**
@@ -624,7 +652,7 @@ final class BodyCountChecks {
             floor = new FloorCount(area);
             place = area.place();
             away = arena.at(200, 0, 90.0F);
-            stranger = arena.track(CompanionBody.spawn(NAME, place.clone().add(0.0, 0.0, STRANGER_DZ),
+            stranger = arena.track(CompanionBody.spawn(arena.held, NAME, place.clone().add(0.0, 0.0, STRANGER_DZ),
                     Skins.builtIn(Skins.DEFAULT_BUILT_IN)));
             startCompanion(place, NAME);
         }
@@ -667,13 +695,20 @@ final class BodyCountChecks {
 
         private Outcome finish(Outcome outcome) {
             companion.remove();
-            area.clear();
+            area.putBack();
             return outcome;
         }
 
         @Override
         public Outcome onTimeout(Arena arena) {
             return finish(Outcome.fail("timed out; its floor " + floor.detail() + "; log: " + log()));
+        }
+
+        @Override
+        public void onThrow(Arena arena) {
+            if (area != null) {
+                area.putBack();
+            }
         }
     }
     /**
@@ -819,13 +854,20 @@ final class BodyCountChecks {
 
         private Outcome finish(Outcome outcome) {
             demo.removeAll();
-            area.clear();
+            area.putBack();
             return outcome;
         }
 
         @Override
         public Outcome onTimeout(Arena arena) {
             return finish(Outcome.fail("timed out; its floor " + floor.detail() + "; wrong so far: " + wrong));
+        }
+
+        @Override
+        public void onThrow(Arena arena) {
+            if (area != null) {
+                area.putBack();
+            }
         }
     }
 }

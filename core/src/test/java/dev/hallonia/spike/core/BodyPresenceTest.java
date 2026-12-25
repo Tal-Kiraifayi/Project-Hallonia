@@ -2,6 +2,7 @@ package dev.hallonia.spike.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -24,6 +25,11 @@ class BodyPresenceTest {
     /** A place in chunk (0, -1), whose cell is 3 64 -2. */
     private static final Standing FAR_OFF = new Standing(new Position(WORLD, 3.5, 64.0, -1.5), NORTH);
     private static final String COME_WHILE_DEAD = "Wren is dead. Resurrection at your bed in 00:04";
+    /** The line of a body found gone with its chunk where the first body stands. */
+    private static final String UNLOADED_HERE =
+            "log: unloaded with its chunk: waits at 0 1 2 until that is loaded again";
+    private static final String SLOWED = "log: " + BodyPresence.SLOWED_LINE;
+    private static final String STAYS_AGAIN = "log: " + BodyPresence.STAYS_AGAIN_LINE;
 
     /** Everything done, in order: what is made, what the body has done to it, what the companion is told, the log. */
     private final List<String> done = new ArrayList<>();
@@ -31,19 +37,42 @@ class BodyPresenceTest {
     private final FakeOwner owner = new FakeOwner(new Position(WORLD, 0.5, 1.0, 0.5), NORTH);
     private final FakeGround ground = new FakeGround().with(WORLD, new BlockWorld().floor(-5, -5, 5, 5));
     private final FakeReturn deathReturn = new FakeReturn();
+    /** While true each body is made reading gone with its chunk at once, as a platform that misreads it would. */
+    private boolean madeGone;
+    /** While true the maker throws, before it makes anything. */
+    private boolean makerThrows;
+    /** While true the companion throws when it is told of a new body, which is in the world by then. */
+    private boolean tellingThrows;
+    /** While true each body made throws when its health is set. */
+    private boolean madeRefusingHealth;
 
     private final BodyMaker<FakeBody> maker = at -> {
+        if (makerThrows) {
+            throw new IllegalStateException("staged: no body can be made");
+        }
         FakeBody body = new FakeBody("body " + (made.size() + 1), at, done);
         made.add(body);
+        body.refusesHealth = madeRefusingHealth;
         Cell cell = at.at().cell();
         done.add(String.format(Locale.ROOT, "%s made at %d %d %d", body, cell.x(), cell.y(), cell.z()));
+        if (madeGone) {
+            body.goneWithItsChunk();
+        }
         return body;
     };
 
     private final BodyPresence.BodyChanges<FakeBody> changes = new BodyPresence.BodyChanges<>() {
         @Override
         public void bodyMade(FakeBody body) {
+            if (tellingThrows) {
+                throw new IllegalStateException("staged: the new body can not be taken on");
+            }
             done.add("told: " + body + " made");
+        }
+
+        @Override
+        public void remaking(FakeBody body) {
+            done.add("told: " + body + " remaking");
         }
 
         @Override
@@ -347,5 +376,499 @@ class BodyPresenceTest {
         BodyPresence<FakeBody> presence = arrived();
         presence.remove(body -> done.add("before taking " + body + " out"));
         assertEquals(List.of("before taking body 1 out", "body 1 taken out"), done);
+    }
+
+    /** Ticks the presence this many times: what was done on each tick, in order, one list to a tick. */
+    private List<List<String>> run(BodyPresence<FakeBody> presence, int ticks) {
+        List<List<String>> each = new ArrayList<>();
+        for (int tick = 0; tick < ticks; tick++) {
+            int from = done.size();
+            presence.tick();
+            each.add(List.copyOf(done.subList(from, done.size())));
+        }
+        return each;
+    }
+
+    /** The ticks of a run on which a line starting so was done. */
+    private static List<Integer> ticksWith(List<List<String>> each, String start) {
+        List<Integer> ticks = new ArrayList<>();
+        for (int tick = 0; tick < each.size(); tick++) {
+            if (each.get(tick).stream().anyMatch(line -> line.startsWith(start))) {
+                ticks.add(tick);
+            }
+        }
+        return ticks;
+    }
+
+    /** What today's loss of body {@code n} where the first body stands does, in order. */
+    private static List<String> lossOf(int n) {
+        return List.of(UNLOADED_HERE, "told: body " + n + " leaving at 0 1 2", "body " + n + " taken out");
+    }
+
+    /** What making body {@code n} where the first body stands does, in order, at the 20 health kept. */
+    private static List<String> madeHere(int n) {
+        return List.of("body " + n + " made at 0 1 2", "body " + n + " health set to 20.0", "told: body " + n + " made",
+                "log: body spawned");
+    }
+
+    private static List<String> both(List<String> first, List<String> then) {
+        List<String> all = new ArrayList<>(first);
+        all.addAll(then);
+        return all;
+    }
+
+    /**
+     * A presence whose bodies are made reading gone, ticked 17 times: 17 suspect losses on ticks 0 to 16, 16 bodies
+     * remade at once, the run slowed on the 17th; the next body is tried on the 20th tick after, the 20th of the next
+     * run of ticks (index 19).
+     */
+    private BodyPresence<FakeBody> slowed() {
+        BodyPresence<FakeBody> presence = arrived();
+        madeGone = true;
+        made.getFirst().goneWithItsChunk();
+        List<List<String>> each = run(presence, 17);
+        assertEquals(List.of(16), ticksWith(each, SLOWED), "slowed on the 17th loss");
+        assertEquals(17, made.size());
+        return presence;
+    }
+
+    /**
+     * Decision 10's lasting misread over 2,000 ticks, each body reading gone from the tick it is made: losses on ticks
+     * 0 to 16, 16 remade at once, then remade after waits of 20, 40, 80, 160, 320, 400, 400 and 400 ticks. By tick
+     * 1,200 the record's own numbers: 23 losses, 22 remakes, 1 notice, 46 lines.
+     */
+    @Test
+    void aBodyReadAsGoneEveryTickIsRemade16TimesAtOnceThenAfterWaitsDoublingTo400() {
+        BodyPresence<FakeBody> presence = arrived();
+        madeGone = true;
+        made.getFirst().goneWithItsChunk();
+        List<List<String>> each = run(presence, 2000);
+        List<Integer> losses = ticksWith(each, "log: unloaded with its chunk");
+        List<Integer> remakes = ticksWith(each, "log: body spawned");
+        List<Integer> expectedLosses = new ArrayList<>();
+        List<Integer> expectedRemakes = new ArrayList<>();
+        for (int tick = 0; tick < 16; tick++) {
+            expectedLosses.add(tick);
+            expectedRemakes.add(tick);
+        }
+        expectedLosses.addAll(List.of(16, 37, 78, 159, 320, 641, 1042, 1443, 1844));
+        expectedRemakes.addAll(List.of(36, 77, 158, 319, 640, 1041, 1442, 1843));
+        assertEquals(expectedLosses, losses);
+        assertEquals(expectedRemakes, remakes);
+        List<Integer> waits = new ArrayList<>();
+        for (int i = 16; i < remakes.size(); i++) {
+            waits.add(remakes.get(i) - losses.get(i));
+        }
+        assertEquals(List.of(20, 40, 80, 160, 320, 400, 400, 400), waits);
+        assertEquals(25, made.size(), "the first body and 24 remade in 2,000 ticks");
+        assertEquals(23, losses.stream().filter(tick -> tick < 1200).count());
+        assertEquals(22, remakes.stream().filter(tick -> tick < 1200).count());
+        long linesBy1200 = each.subList(0, 1200).stream().flatMap(List::stream)
+                .filter(line -> line.startsWith("log: ")).count();
+        assertEquals(46, linesBy1200);
+    }
+
+    /** One slowing notice in the run, after the 17th loss's own lines; every loss and remake logs today's lines. */
+    @Test
+    void theSlowingIsLoggedOnceInARunAndEachLossAndRemakeStillLogsTodaysLine() {
+        BodyPresence<FakeBody> presence = arrived();
+        madeGone = true;
+        made.getFirst().goneWithItsChunk();
+        List<List<String>> each = run(presence, 2000);
+        assertEquals(List.of(16), ticksWith(each, SLOWED));
+        assertEquals(both(lossOf(1), madeHere(2)), each.get(0));
+        assertEquals(both(lossOf(16), madeHere(17)), each.get(15));
+        assertEquals(both(lossOf(17), List.of(SLOWED)), each.get(16));
+        assertEquals(List.of(), each.get(17));
+        assertEquals(List.of(), each.get(35));
+        assertEquals(madeHere(18), each.get(36));
+        assertEquals(lossOf(18), each.get(37), "no notice at a later loss of the run");
+        assertEquals(List.of(), ticksWith(each, STAYS_AGAIN));
+        assertEquals(List.of(), owner.told().stream().filter(line -> line.contains("reading")).toList(),
+                "neither notice is told in chat");
+    }
+
+    /** Taken out on the tick it is found, also while the next body waits; nothing is made then. */
+    @Test
+    void aBodyReadAsGoneIsTakenOutOnTheTickFoundAlsoWhileSlowed() {
+        BodyPresence<FakeBody> presence = slowed();
+        assertEquals(Optional.empty(), presence.body(), "the 17th taken out on its tick");
+        List<List<String>> each = run(presence, 21);
+        assertEquals(madeHere(18), each.get(19));
+        assertEquals(lossOf(18), each.get(20));
+        assertEquals(Optional.empty(), presence.body());
+        assertTrue(presence.waitsUnloaded());
+    }
+
+    /**
+     * A slowed run ends when a body stays 100 ticks, counted from the tick after it is made: the recovery notice once,
+     * and nothing else.
+     */
+    @Test
+    void aSlowedRunEndsWhenABodyStays100TicksAndThatIsLoggedOnce() {
+        BodyPresence<FakeBody> presence = slowed();
+        madeGone = false;
+        List<List<String>> each = run(presence, 420);
+        assertEquals(madeHere(18), each.get(19));
+        assertEquals(List.of(STAYS_AGAIN), each.get(119), "on the 100th tick found there");
+        for (int tick = 0; tick < each.size(); tick++) {
+            if (tick != 19 && tick != 119) {
+                assertEquals(List.of(), each.get(tick), "tick " + tick);
+            }
+        }
+        assertEquals(List.of(), owner.told().stream().filter(line -> line.contains("stays")).toList(),
+                "not told in chat");
+    }
+
+    /** After a body stayed 100 ticks the next 16 losses are remade at once again, and the slowing notice comes again. */
+    @Test
+    void aBodyThatStays100TicksEndsTheRunAndTheNext16AreAtOnceAgain() {
+        BodyPresence<FakeBody> presence = slowed();
+        madeGone = false;
+        run(presence, 120);
+        madeGone = true;
+        made.getLast().goneWithItsChunk();
+        List<List<String>> each = run(presence, 17);
+        assertEquals(List.of(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15),
+                ticksWith(each, "log: body spawned"));
+        assertEquals(both(lossOf(34), List.of(SLOWED)), each.get(16));
+    }
+
+    /**
+     * The #248 shape: 15 suspect losses, then a body that stays. The same bodies and lines as today, a loss and a
+     * body made at once on each tick, and no notice of either kind.
+     */
+    @Test
+    void fifteenSuspectLossesThenABodyThatStaysDoAsTodayWithNoNotice() {
+        BodyPresence<FakeBody> presence = arrived();
+        made.getFirst().goneWithItsChunk();
+        List<List<String>> each = new ArrayList<>();
+        for (int tick = 0; tick < 15; tick++) {
+            madeGone = tick < 14;
+            each.addAll(run(presence, 1));
+        }
+        for (int n = 1; n <= 15; n++) {
+            assertEquals(both(lossOf(n), madeHere(n + 1)), each.get(n - 1), "tick " + (n - 1));
+        }
+        each = run(presence, 300);
+        assertEquals(List.of(), each.stream().flatMap(List::stream).toList());
+        assertEquals(16, made.size());
+        assertTrue(made.getLast().isInTheWorld());
+    }
+
+    /** A loss whose chunk reads not loaded is a real one: not counted, and it ends the run, with nothing said. */
+    @Test
+    void aLossWithItsChunkNotLoadedIsNotCountedAndEndsTheRun() {
+        BodyPresence<FakeBody> presence = slowed();
+        madeGone = false;
+        assertEquals(madeHere(18), run(presence, 20).get(19));
+        ground.notLoaded(WORLD, 0, 0);
+        made.getLast().goneWithItsChunk();
+        assertEquals(lossOf(18), run(presence, 1).getFirst(), "a real loss: no notice");
+        ground.loadedMeanwhile(WORLD, 0, 0);
+        List<List<String>> each = run(presence, 220);
+        assertEquals(List.of(19), ticksWith(each, "log: body spawned"), "the arrival's own retry, 20 ticks on");
+        assertEquals(List.of(), ticksWith(each, STAYS_AGAIN), "the run had ended");
+        made.getLast().goneWithItsChunk();
+        assertEquals(both(lossOf(19), madeHere(20)), run(presence, 1).getFirst(), "the next loss is remade at once");
+    }
+
+    /**
+     * The chunk where it stood unloads during a wait: the try at the end of the wait finds it not loaded, a real wait,
+     * and the run ends with nothing said; the body is made when the chunk is loaded again, as today.
+     */
+    @Test
+    void aChunkNotLoadedAtTheEndOfAWaitEndsTheRun() {
+        BodyPresence<FakeBody> presence = slowed();
+        madeGone = false;
+        run(presence, 5);
+        ground.notLoaded(WORLD, 0, 0);
+        List<List<String>> each = run(presence, 25);
+        assertEquals(List.of(), each.stream().flatMap(List::stream).toList(), "no body, nothing said");
+        ground.loadedMeanwhile(WORLD, 0, 0);
+        each = run(presence, 230);
+        assertEquals(List.of(9), ticksWith(each, "log: body spawned"), "at the arrival's next retry, 20 ticks on");
+        assertEquals(List.of(), ticksWith(each, STAYS_AGAIN), "the run had ended");
+        made.getLast().goneWithItsChunk();
+        assertEquals(both(lossOf(18), madeHere(19)), run(presence, 1).getFirst(), "the next loss is remade at once");
+    }
+
+    /** A death ends the run, with nothing said: the body back after it, staying, says nothing either. */
+    @Test
+    void aDeathEndsTheRun() {
+        BodyPresence<FakeBody> presence = slowed();
+        madeGone = false;
+        run(presence, 20);
+        made.getLast().killed();
+        assertFalse(presence.tick());
+        presence.letGo(() -> Arrival.Attempt.unspoken(Optional.of(BESIDE_THE_OWNER)));
+        assertTrue(presence.spawnBody());
+        done.clear();
+        List<List<String>> each = run(presence, 300);
+        assertEquals(List.of(), each.stream().flatMap(List::stream).toList(), "no recovery notice");
+        made.getLast().goneWithItsChunk();
+        assertEquals(both(lossOf(19), madeHere(20)), run(presence, 1).getFirst(), "the next loss is remade at once");
+    }
+
+    /** A new presence (a join, fresh, a restart) starts with no run: its first 16 suspect losses are remade at once. */
+    @Test
+    void aNewPresenceStartsWithNoRun() {
+        slowed();
+        BodyPresence<FakeBody> next = presence();
+        next.arrive(Arrival::aimBesideOwner);
+        done.clear();
+        List<List<String>> each = run(next, 17);
+        assertEquals(16, ticksWith(each, "log: body spawned").size());
+        assertEquals(List.of(16), ticksWith(each, SLOWED));
+    }
+
+    /**
+     * {@code come} during a wait makes a body beside the owner at once; the run is kept, so when that body reads gone
+     * too, the next one waits the next wait, 40 ticks, with no second notice.
+     */
+    @Test
+    void comeDuringAWaitMakesABodyAtOnceAndKeepsTheRun() {
+        BodyPresence<FakeBody> presence = slowed();
+        run(presence, 3);
+        assertTrue(presence.comeToOwner(place -> true));
+        assertEquals(madeHere(18), done.subList(done.size() - 4, done.size()));
+        List<List<String>> each = run(presence, 41);
+        assertEquals(lossOf(18), each.get(0));
+        for (int tick = 1; tick < 40; tick++) {
+            assertEquals(List.of(), each.get(tick), "tick " + tick);
+        }
+        assertEquals(madeHere(19), each.get(40));
+    }
+
+    /**
+     * Under a lasting misread the time away never ends: its owner is told once, on the 200th tick after the first loss
+     * (the 201st counting that tick), as today.
+     */
+    @Test
+    void underALastingMisreadTooFarAwayIsToldOnceOnThe200thTick() {
+        BodyPresence<FakeBody> presence = arrived();
+        madeGone = true;
+        made.getFirst().goneWithItsChunk();
+        List<Integer> toldOn = new ArrayList<>();
+        for (int tick = 0; tick < 2000; tick++) {
+            int before = owner.told().size();
+            presence.tick();
+            if (owner.told().size() > before) {
+                toldOn.add(tick);
+            }
+        }
+        assertEquals(List.of(200), toldOn);
+        assertEquals(List.of("Wren is too far away"), owner.told());
+    }
+
+    /**
+     * Each new body reads in the world for one tick before it reads gone, so each wait is a time away of its own; the
+     * waits of 320 and 400 ticks would each tell it (on ticks 540, 862, 1,264 and 1,666). In a run it is told once.
+     */
+    @Test
+    void whenEachNewBodyReadsInTheWorldForOneTickTooFarAwayIsStillToldOnceInTheRun() {
+        BodyPresence<FakeBody> presence = arrived();
+        made.getFirst().goneWithItsChunk();
+        int madeBeforeLastTick = made.size();
+        List<Integer> toldOn = new ArrayList<>();
+        for (int tick = 0; tick < 2000; tick++) {
+            for (FakeBody body : made.subList(0, madeBeforeLastTick)) {
+                body.goneWithItsChunk();
+            }
+            madeBeforeLastTick = made.size();
+            int before = owner.told().size();
+            presence.tick();
+            if (owner.told().size() > before) {
+                toldOn.add(tick);
+            }
+        }
+        assertEquals(List.of(540), toldOn);
+        assertEquals(List.of("Wren is too far away"), owner.told());
+    }
+
+    /** What a remake in place of body {@code n} does to a body at the first place, in order, at the health kept. */
+    private static List<String> remadeHere(int n, String health) {
+        return List.of("told: body " + n + " remaking", "body " + (n + 1) + " made at 0 1 2",
+                "body " + (n + 1) + " health set to " + health, "body " + n + " taken out",
+                "told: body " + (n + 1) + " made", "log: body spawned");
+    }
+
+    @Test
+    void remakeInPlaceMakesANewBodyWhereTheOldOneStoodFacingAsItDidAndTellsTheOldBodyFirst() {
+        BodyPresence<FakeBody> presence = arrived();
+        assertTrue(presence.remakeInPlace());
+        assertEquals(remadeHere(1, "20.0"), done, "told, new body made, health set, old body out, told, logged");
+        assertEquals(2, made.size());
+        assertEquals(Optional.of(made.get(1)), presence.body());
+        assertEquals(BESIDE_THE_OWNER, made.get(1).standing());
+        assertEquals(Presence.HERE, presence.presence());
+    }
+
+    @Test
+    void remakeInPlaceStandsWhereTheBodyStandsNowWithoutAskingTheGroundForAPlace() {
+        BodyPresence<FakeBody> presence = arrived();
+        made.getFirst().moveTo(FAR_OFF);
+        assertTrue(presence.remakeInPlace(), "there is no ground at that place in the fake ground");
+        assertEquals(FAR_OFF, made.get(1).standing());
+        assertEquals(Optional.of(FAR_OFF), presence.lastPlace());
+        assertEquals(List.of(), owner.told());
+    }
+
+    @Test
+    void remakeInPlaceKeepsTheHealthTheBodyHadWhenItWasRemade() {
+        BodyPresence<FakeBody> presence = arrived();
+        made.getFirst().hurtTo(7.5);
+        assertTrue(presence.remakeInPlace());
+        assertEquals(remadeHere(1, "7.5"), done);
+        assertEquals(7.5, made.get(1).health());
+    }
+
+    @Test
+    void remakeInPlaceNeverStartsAboveTheNewBodysMaximum() {
+        BodyPresence<FakeBody> presence = arrived();
+        made.getFirst().hurtTo(35.0);
+        assertTrue(presence.remakeInPlace());
+        assertEquals(FakeBody.GREATEST_HEALTH, made.get(1).health());
+    }
+
+    @Test
+    void theHealthKeptByARemakeIsUsedOnceAndThenForgotten() {
+        BodyPresence<FakeBody> presence = arrived();
+        made.getFirst().hurtTo(9.0);
+        assertTrue(presence.remakeInPlace());
+        made.get(1).goneWithItsChunk();
+        presence.tick();
+        assertEquals(9.0, made.get(2).health(), "the loss after it keeps the health that body had, which was 9");
+        made.get(2).hurtTo(15.0);
+        assertTrue(presence.remakeInPlace());
+        assertEquals(15.0, made.get(3).health(), "each remake keeps the health of its own body");
+    }
+
+    @Test
+    void remakeInPlaceWithNoBodyDoesNothing() {
+        BodyPresence<FakeBody> presence = presence();
+        assertFalse(presence.remakeInPlace());
+        assertEquals(List.of(), done);
+        assertEquals(Optional.empty(), presence.body());
+    }
+
+    @Test
+    void remakeInPlaceOfABodyGoneFromTheWorldDoesNothing() {
+        BodyPresence<FakeBody> presence = arrived();
+        made.getFirst().goneWithItsChunk();
+        assertFalse(presence.remakeInPlace());
+        assertEquals(List.of(), done, "it is the tick's to find it gone, not the remake's");
+        assertEquals(1, made.size());
+    }
+
+    @Test
+    void remakeInPlaceOfADeadBodyDoesNothingAndNeverBringsThemBack() {
+        BodyPresence<FakeBody> presence = arrived();
+        made.getFirst().killed();
+        assertFalse(presence.remakeInPlace());
+        assertEquals(List.of(), done);
+        assertEquals(1, made.size());
+        assertEquals(Presence.DEAD, presence.presence());
+        assertEquals(Optional.of(made.getFirst()), presence.body(), "the dead body is still the one they have");
+    }
+
+    @Test
+    void remakeInPlaceOfABodyAtNoHealthDoesNothing() {
+        BodyPresence<FakeBody> presence = arrived();
+        made.getFirst().hurtTo(0.0);
+        assertFalse(presence.remakeInPlace());
+        assertEquals(List.of(), done);
+    }
+
+    @Test
+    void remakeInPlaceWhileTheReturnIsUnderwayDoesNothing() {
+        BodyPresence<FakeBody> presence = arrived();
+        deathReturn.underway = true;
+        assertFalse(presence.remakeInPlace());
+        assertEquals(List.of(), done);
+        assertEquals(1, made.size());
+    }
+
+    @Test
+    void remakeInPlaceIsNotALossItLeavesTheTimeAwayAndTheOwnerAlone() {
+        BodyPresence<FakeBody> presence = arrived();
+        assertTrue(presence.remakeInPlace());
+        run(presence, 300);
+        assertEquals(List.of(), owner.told(), "it was never away, so it is never too far away");
+        assertEquals(Presence.HERE, presence.presence());
+        assertEquals(2, made.size());
+    }
+
+    @Test
+    void aRemakeWhoseMakerThrowsLeavesTheCompanionTheBodyTheyHad() {
+        BodyPresence<FakeBody> presence = arrived();
+        made.getFirst().hurtTo(12.0);
+        makerThrows = true;
+        assertThrows(IllegalStateException.class, presence::remakeInPlace);
+        assertEquals(List.of("told: body 1 remaking"), done);
+        theFirstBodyIsStillTheirs(presence);
+    }
+
+    @Test
+    void aRemakeWhoseNewBodyTakesNoHealthTakesThatOneOutAndLeavesTheBodyTheyHad() {
+        BodyPresence<FakeBody> presence = arrived();
+        made.getFirst().hurtTo(12.0);
+        madeRefusingHealth = true;
+        assertThrows(IllegalStateException.class, presence::remakeInPlace);
+        assertEquals(List.of("told: body 1 remaking", "body 2 made at 0 1 2", "body 2 taken out"), done);
+        theFirstBodyIsStillTheirs(presence);
+    }
+
+    @Test
+    void aRemakeWhoseNewBodyIsRefusedByTheWorldTakesItOutAndLeavesTheBodyTheyHad() {
+        BodyPresence<FakeBody> presence = arrived();
+        made.getFirst().hurtTo(12.0);
+        madeGone = true;
+        assertFalse(presence.remakeInPlace(), "a body the world did not take is no new body");
+        assertEquals(List.of("told: body 1 remaking", "body 2 made at 0 1 2", "body 2 taken out"), done);
+        theFirstBodyIsStillTheirs(presence);
+    }
+
+    private void theFirstBodyIsStillTheirs(BodyPresence<FakeBody> presence) {
+        assertEquals(Optional.of(made.getFirst()), presence.body());
+        assertTrue(made.getFirst().isInTheWorld());
+        assertEquals(12.0, made.getFirst().health());
+        done.clear();
+        assertTrue(presence.tick(), "they go on with it");
+        assertEquals(List.of(), done);
+        assertEquals(List.of(), owner.told());
+    }
+
+    @Test
+    void aRemakeThatThrowsAsTheCompanionTakesTheNewBodyOnLeavesThatBodyAtTheHealthKept() {
+        BodyPresence<FakeBody> presence = arrived();
+        made.getFirst().hurtTo(12.0);
+        tellingThrows = true;
+        assertThrows(IllegalStateException.class, presence::remakeInPlace);
+        assertEquals(List.of("told: body 1 remaking", "body 2 made at 0 1 2", "body 2 health set to 12.0",
+                "body 1 taken out"), done);
+        assertEquals(Optional.of(made.get(1)), presence.body());
+        assertEquals(12.0, made.get(1).health());
+        assertTrue(presence.tick());
+        assertEquals(2, made.size(), "one body, and no further one");
+    }
+
+    @Test
+    void aRemakeLeavesARunOfSuspectLossesAsItWas() {
+        BodyPresence<FakeBody> presence = arrived();
+        madeGone = true;
+        made.getFirst().goneWithItsChunk();
+        run(presence, 15);
+        madeGone = false;
+        run(presence, 1);
+        assertEquals(17, made.size(), "16 losses, each remade at once; body 17 stays");
+        assertTrue(presence.remakeInPlace());
+        assertEquals(18, made.size());
+        done.clear();
+        made.getLast().goneWithItsChunk();
+        assertEquals(both(lossOf(18), List.of(SLOWED)), run(presence, 1).getFirst(),
+                "the 17th loss of the run is slowed: the remake did not end the run");
+        assertEquals(18, made.size());
+        assertEquals(List.of(), run(presence, 19).stream().flatMap(List::stream).toList(), "it waits as before");
     }
 }

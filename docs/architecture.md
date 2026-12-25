@@ -45,7 +45,7 @@ flowchart LR
     core -->|"included build, dev.hallonia:core, and jar-in-jar"| neo
 ```
 
-The core is a build of its own in `core/` that both platform builds include ([the shared core story](shared-core-story.md), section 3). The NeoForge spike's adapters answer the core's `Owner`, `Ground` and body ports (`PlayerOwner`, `LevelGround`, `MannequinBody`, `MannequinMaker`), asked directly by their checks and used by the play start's session, the core's `CompanionSession` with `SessionCompanion`, which the mod drives in its demo mode through its handlers (`DemoEvents`): the session's policy is core, held by the core's unit tests (`CompanionSessionTest`), and the mod's session checks prove it over the real adapters. Beyond those, it uses the core in one place: `CoreRoute` asks the core's way-finding over `LevelTerrain`, the mod's `Terrain` on the server's blocks, for the server check `core_way_finder_finds_a_route`; `LevelTerrain` reads every block shape by the rules of the Paper spike's `BlockTerrain` and is held to the same terrain checks under the same ids (`way_terrain_*`); and `terrain_refuses_an_unloaded_chunk` asks `LevelTerrain` about a chunk that is not loaded, as the Paper spike's check of the same id asks `BlockTerrain`; the core travels inside the mod jar as an embedded jar, and the mod's `build` fails without it. The Paper jar holds all three Paper layers (`jar` takes `headless` output and the core jar's classes).
+The core is a build of its own in `core/` that both platform builds include ([the shared core story](shared-core-story.md), section 3). The NeoForge spike's adapters answer the core's `Owner`, `Ground` and body ports (`PlayerOwner`, `LevelGround`, `MannequinBody`, `MannequinMaker`), asked directly by their checks and used by the play start's session, the core's `CompanionSession` with `SessionCompanion`, which the mod drives in its demo mode through its handlers (`DemoEvents`): the session's policy is core, held by the core's unit tests (`CompanionSessionTest`, and `CompanionSessionPortsTest` for its ports: the companion itself, `SessionMember`, made by a `MemberMaker`, and who is told of one made or ended, `SessionListener`), and the mod's session checks prove it over the real adapters. The session has two ways out: an ordinary leave (`left`: the companion and its body are taken out, the place kept) and, for a leave caused by a second login of the same account, `leftForSecondLogin` (#270): the companion and its body stay, not ticked, for up to the limit it is given (`CompanionSettings.secondLoginWait`, by its clock; 0 is the rule off and the call an ordinary leave); as the wait begins the companion is paused once (`SessionMember.pause`: what its body is doing, which no tick ends now, stops, and it keeps everything it has; a throw is logged as a trouble and it waits all the same; Paper's stops walking and jumping, gives a meal back to the pack, pauses its errand, lowers the shield and wakes, the mod's session companion does none of these and has nothing to stop), the listener is told that it waits and later that it is back (`SessionListener.waits` and `isBack`, neither is `ended`; Paper's loop game then lists it as no candidate and gives no snapshot of it, so a queued event stays queued), and a join of the same owner in time is the still-here join, the next tick carrying on as after any pause; at the limit a tick gives an ordinary leave. Paper tells the cause from `PlayerKickEvent` (`SecondLoginNotes` in core holds the note); the mod tells it at the logout event by reading the login connections the server holds (`SecondLoginReader`, the mod's only user of its access transformer, which opens the login listener's `State` type, `state` and `authenticatedProfile`; the deciding is core's `SecondLoginWait`, over plain values), and gives the session the limit `CompanionSettings.DEFAULTS.secondLoginWait()` (its `second-login-cause` note). Beyond those, it uses the core in one place: `CoreRoute` asks the core's way-finding over `LevelTerrain`, the mod's `Terrain` on the server's blocks, for the server check `core_way_finder_finds_a_route`; `LevelTerrain` reads every block shape by the rules of the Paper spike's `BlockTerrain` and is held to the same terrain checks under the same ids (`way_terrain_*`); and `terrain_refuses_an_unloaded_chunk` asks `LevelTerrain` about a chunk that is not loaded, as the Paper spike's check of the same id asks `BlockTerrain`; the core travels inside the mod jar as an embedded jar, and the mod's `build` fails without it. The Paper jar holds all three Paper layers (`jar` takes `headless` output and the core jar's classes).
 
 | Module | Gradle project | Source folder | Package | Classes on main |
 |---|---|---|---|---|
@@ -66,7 +66,9 @@ Class names are the names in the code. All paper classes are package-private exc
 
 ### 2.1 Companion body, owner and roster
 
-`DemoCompanion` is the companion. It holds the parts (pack, hunger, fight, errand and so on) and runs one `tick()` per game tick. It knows its owner only as an `Owner`, so the checks can run it with a stand-in. Three parts carry the body. `BodyPresence` owns the one body: making it, losing it with its area, letting it go when it dies, and taking it out, with the place and the health kept from an unload and the time away; it answers the companion's presence. It is the core's, over the body's ports `BodyLife` and `BodyState`; each body is made through `BodyMaker`, and what happens while the companion is dead is passed in as `BodyPresence.DeathReturn` (on Paper: `MannequinBody`, `MannequinMaker` and `Respawn`). `Appearance` is how the body looks: skin, pose, swing and dressing. `Stance` is follow or hold, and the walking that carries it out. None of the three knows `DemoCompanion`: what a body's coming and going means for the rest of the companion is passed to `BodyPresence` as `BodyPresence.BodyChanges`, and each body is handed to `Appearance` and `Stance` when they act on it. The workload is reached as `companion.workload()`. `CompanionBody` makes the mannequin. `Companions` tags the body so the rules can tell it from other mannequins. `DemoMode` gives each joining player one companion and is the `CompanionRoster` the command and the screens ask. It keeps, in memory only, where each owner's companion stood when the owner left and when the owner left; on each join it asks the core's `JoinRule` where the companion is aimed (the Epic 0 design, decision 38) and hands the answer, the places to try in order, to `DemoCompanion.joining`. `makeFresh(Player)` on the roster ends a player's companion, errand and all, and gives them a new one beside them.
+`DemoCompanion` is the companion. It holds the parts (pack, hunger, fight, errand and so on) and runs one `tick()` per game tick. It knows its owner only as an `Owner`, so the checks can run it with a stand-in. Three parts carry the body. `BodyPresence` owns the one body: making it, losing it with its area, letting it go when it dies, and taking it out, with the place and the health kept from an unload and the time away; it answers the companion's presence. A body found gone with its chunk while the ground still reads that chunk loaded is a suspect loss: up to 16 in a row are remade at once, and from the 17th the next body waits, 1 second doubling to 20, until a body stays 5 seconds, with one line in the log when the remaking slows and one when it is at once again; the count and the wait are the core's `RemakeBackoff` ([decision 10](decisions/0010-presence-slows-remaking-a-body-read-as-gone.md)). It is the core's, over the body's ports `BodyLife` and `BodyState`; each body is made through `BodyMaker`, and what happens while the companion is dead is passed in as `BodyPresence.DeathReturn` (on Paper: `MannequinBody`, `MannequinMaker` and `Respawn`). `Appearance` is how the body looks: skin, pose, swing and dressing. `Stance` is follow or hold, and the walking that carries it out. None of the three knows `DemoCompanion`: what a body's coming and going means for the rest of the companion is passed to `BodyPresence` as `BodyPresence.BodyChanges`, and each body is handed to `Appearance` and `Stance` when they act on it. The workload is reached as `companion.workload()`. `CompanionBody` makes the mannequin. `Companions` tags the body so the rules can tell it from other mannequins. `DemoMode` gives each joining player one companion and is the `CompanionRoster` the command and the screens ask, both through the core's `CompanionSession`, which `DemoMode` gives its companions' maker, its words, the join rule, its log and the AI loop as listener. The session keeps, in memory only, where each owner's companion stood when the owner left and when the owner left; on each join it asks the core's `JoinRule` where the companion is aimed (the Epic 0 design, decision 38) and hands the answer, the places to try in order, to the companion's `arrive`. `makeFresh(Player)` on the roster ends a player's companion, errand and all, and gives them a new one beside them.
+
+A companion whose tick still throws after its new body is replaced (`CompanionReplacement`, made by `CompanionMaker` for the session). The new `DemoCompanion` takes the old one's place through the core's `BodyPresence.takeThePlaceOf`, goes on with its `BodyTrouble`, and gets no starting kit. What the old one has is handed over in `DemoCompanion.takeOver`, after the new body stands and before it is dressed: the pack slot by slot (`PackHandOver`, over the core's `SlotHandOver`, which has no game types and drops what the new pack will not take beside the owner), the hunger (`Hunger.takeOver`), follow or hold, and the skin. `DemoMode` closes every open screen of the old pack and the owner's request screen for it before anything moves, and the old pack is marked handed over so that no screen or tidying writes to it again.
 
 The body is put only on ground it can stand on, never in the air. Where it is aimed depends on why it is being put. The owner ruled on 2026-12-05, "Ranger should not be teleporting to me", and, asked which arrivals may still place the companion beside them, "Only on /companion come". On 2026-12-08 the owner said that ruling was about play, and that at login a companion should appear within 1 chunk of them (the Epic 0 design, decision 38): "A, but companions tbh should be at this minion level and cohort level just appearing at login if you are using the mod, within 1 chunk". One rule in the core decides where a joining companion is aimed, `JoinRule.aim`, game-free and with unit tests; the demo asks it on every join, and `Arrival` tries the places it names. `Arrival` holds the aim and the wait; `StandingPlace` finds the ground; `Home` says where home is.
 
@@ -137,6 +139,15 @@ classDiagram
         +remove(Consumer~B~) void
         +letGo(Supplier~Attempt~) void
         +spawnBody() boolean
+        +remakeInPlace() boolean
+        +takeThePlaceOf(BodyPresence, Runnable) boolean
+    }
+    class RemakeBackoff {
+        +suspectLoss() boolean
+        +mayTry() boolean
+        +stayedATick() boolean
+        +mayTellTooFarAway() boolean
+        +startOver() void
     }
     class BodyLife {
         <<interface>>
@@ -186,10 +197,11 @@ classDiagram
     class BodyChanges {
         <<interface>>
         +bodyMade(B) void
+        +remaking(B) void
         +leavingWithItsArea(Standing, B) void
         +lettingGo(B) void
     }
-    note for BodyChanges "BodyPresence.BodyChanges, nested in BodyPresence. DemoCompanion realises it through its private inner class BodyChangesHere, which makes the steering and the worker with each body"
+    note for BodyChanges "BodyPresence.BodyChanges, nested in BodyPresence. DemoCompanion realises it through its private inner class BodyChangesHere, which makes the steering and the worker with each body, and which, as a body is remade where it stands, ends its sleep and meal and pauses its errand, each on its own"
     note for CompanionVoice "who speaks, and how their owner is told: given to the refusals in CompanionOrders and to EscalationRoute in place of a name beside a way to tell"
     class Presence {
         <<enumeration>>
@@ -205,6 +217,7 @@ classDiagram
     }
     class CompanionSettings {
         +readSection(Object, Consumer~String~) CompanionSettings
+        +secondLoginWait() Duration
     }
     class Arrival {
         +place() Optional~Standing~
@@ -248,12 +261,70 @@ classDiagram
         +tick(K, Runnable) void
         +forget(K) void
     }
+    class TickParts {
+        +run(Runnable) void
+        +ask(Supplier, T) T
+        +runUncounted(Runnable) void
+        +askUncounted(Supplier, T) T
+        +countedPartThrew() boolean
+        +finish() void
+        +suppressInto(RuntimeException) void
+    }
+    class PartTrouble {
+        +threw() boolean
+        +ranClean() void
+        +forget() void
+    }
+    class MealTrouble {
+        +mayTry() boolean
+        +threw() Answer
+        +eaten() void
+    }
+    class BodyReset {
+        +count(boolean) void
+        +startOver() void
+    }
+    class MemberMaker {
+        <<interface>>
+        +make(OwnerSeat) SessionMember
+        +makeInPlaceOf(OwnerSeat, SessionMember) Optional
+    }
+    class SlotHandOver {
+        +carry(List, Ports) Result
+    }
+    class BodyTrouble {
+        +threw() Answer
+        +ranClean() void
+        +startOver() void
+    }
+    class CompanionSession {
+        +joined(UUID, Owner) void
+        +left(UUID) void
+        +tick() void
+        +stopping() void
+        +fresh(UUID, Owner) SessionMember
+    }
+    class SessionMember {
+        <<interface>>
+        +arrive(List, Optional) void
+        +arriveBesideOwner() void
+        +lastPlace() Optional
+        +tick() void
+        +asksToBeReplaced() boolean
+        +remove() void
+    }
     PlayerOwner ..|> Owner
     DemoMode ..|> CompanionRoster
-    DemoMode o-- DemoCompanion
-    DemoMode *-- TickGuard
+    CompanionSession o-- SessionMember
+    CompanionSession --> MemberMaker : asks to replace
+    MemberMaker ..> BodyPresence : takeThePlaceOf
+    DemoMode *-- CompanionSession
+    DemoMode ..> DemoCompanion : makes
     DemoMode ..> PlayerOwner
-    DemoMode ..> JoinRule
+    CompanionSession ..> JoinRule
+    CompanionSession *-- TickGuard
+    DemoCompanion ..> TickParts
+    DemoCompanion ..|> SessionMember
     CompanionRoster ..> DemoCompanion
     DemoCompanion --> Owner
     DemoCompanion ..> Presence
@@ -269,6 +340,7 @@ classDiagram
     BodyPresence ..> BodyState
     BodyPresence ..> Presence
     BodyPresence *-- Arrival
+    BodyPresence *-- RemakeBackoff
     BodyLife <|.. MannequinBody
     BodyState <|.. MannequinBody
     BodyMaker <|.. MannequinMaker
@@ -391,6 +463,12 @@ classDiagram
     Workload ..> Worker
     note for Workload "reads the current Worker once as each call begins, through a Supplier that DemoCompanion gives (the worker made with the current body)"
     CurrentErrand ..> Triage
+    CurrentErrand *-- PartTrouble
+    MealTrouble *-- PartTrouble
+    BodyTrouble *-- PartTrouble
+    DemoCompanion *-- BodyReset
+    BodyReset *-- BodyTrouble
+    BodyReset --> BodyPresence
     WaitingJob --> Errand
     WaitingJob ..> Owner
     TriageLines ..> Errand
@@ -1123,6 +1201,7 @@ classDiagram
         +exert(HungerExertion) void
         +eat(int, float) void
         +tick(HungerDifficulty, boolean, float, float) HealthChange
+        +takeOver(Hunger) void
     }
     class HungerRules {
         +MAX_FOOD int
@@ -1425,7 +1504,7 @@ Classes that sit in no diagram of their own, or are used by many:
 | [Cell](../core/src/main/java/dev/hallonia/spike/core/Cell.java) | core | the block a body's feet are in, by whole-block coordinates; the unit the way-finding works in (used by `WayFinder`, `Steps`, `Terrain`, `Destination`, `Route`, `Step`, `LastStanding`, `NearbyCells`, `WayRound`, `StandingPlace`) |
 | [NearbyCells](../core/src/main/java/dev/hallonia/spike/core/NearbyCells.java) | core | the cells round a spot, or within a reach of where one stands, nearest first, for finding the nearest place a body can stand (used by `StandingPlace`) |
 | [JoinRule](../core/src/main/java/dev/hallonia/spike/core/JoinRule.java) | core | where a joining companion is aimed: the rule of decision 38, its table and its clock (used by `DemoMode`, `CompanionSession`, `Arrival`) |
-| [CompanionSettings](../core/src/main/java/dev/hallonia/spike/core/CompanionSettings.java) | core | the `companion` section of the settings file: `kept-place-minutes` (used by `JoinRule`) |
+| [CompanionSettings](../core/src/main/java/dev/hallonia/spike/core/CompanionSettings.java) | core | the `companion` section of the settings file: `kept-place-minutes` (used by `JoinRule`) and `second-login-wait-seconds` (0 to 600, default 120; given to the session as how long a second login's leave keeps the companion) |
 | [HorizontalDistance](../core/src/main/java/dev/hallonia/spike/core/HorizontalDistance.java) | core | distance straight across, which following, the work area's leash, the join rule and `NearbyCells` measure with (`Tree` and `Crops` count columns by the same measure in code of their own) |
 | [WholeNumbers](../core/src/main/java/dev/hallonia/spike/core/WholeNumbers.java) | core | a whole number in a range, for both settings readers |
 | [LogText](../core/src/main/java/dev/hallonia/spike/core/LogText.java) | core | text from outside made safe for the server's log, for both settings readers and the loop's lines |
@@ -1467,7 +1546,7 @@ sequenceDiagram
     GC->>Player: sendMessage "Ranger will gather 8 logs"
     loop every server tick
         DM->>DC: tick() through TickGuard
-        DC->>DC: restOrFollow()
+        DC->>DC: each part through TickParts; restOrFollow()
         DC->>W: work()
         W->>CE: work(worker)
         CE->>GW: tick(worker)
@@ -1500,7 +1579,7 @@ Methods and lines, from the code:
 | Command is looked up | `CompanionCommand.runBehaviourCommand` calls `subcommand.run` | [CompanionCommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CompanionCommand.java) |
 | Errand is started | `GatherCommand.run` calls `companion.start(new GatherWood(count))` | [GatherCommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/GatherCommand.java) |
 | Errand is weighed and held | `DemoCompanion.start` calls `Workload.schedule`, which asks `Triage` and, for a free hand, calls `CurrentErrand.start` | [DemoCompanion](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/DemoCompanion.java), [Workload](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Workload.java), [CurrentErrand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CurrentErrand.java) |
-| Per tick | `DemoMode.tick` calls `tickGuard.tick(ownerId, companion::tick)` | [DemoMode](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/DemoMode.java) |
+| Per tick | `DemoMode.tick` calls the core's `CompanionSession.tick`, which runs each companion's tick inside its `TickGuard`; on Paper the companion's tick runs its parts through `TickParts`, so a part that throws does not stop the others and the first throw leaves at the end of the tick (#269, step 1; the mod does not yet) | [DemoMode](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/DemoMode.java) |
 | Per tick | `SpikePlugin.startDemo` schedules `demo::tick` every tick | [SpikePlugin](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/SpikePlugin.java) |
 | Tree choice | `GatherWood.seek` calls `TreeChoice.refusal` before it walks to a tree | [TreeChoice](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/TreeChoice.java) |
 | Work step | `GatherWood.tick` switches on SEEK, APPROACH, WORK, COLLECT | [GatherWood](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/GatherWood.java) |
@@ -1534,12 +1613,12 @@ Where the tags are on main (each cell is the number of lines in the file that ca
 
 | File | Tagged lines | Example topics |
 |---|---|---|
-| `CompanionBody`, `Companions` | 4, 1 | `attack-attribute`, `not-saved`, `body-entry`, `hidden-description`, `companion-tag` (NeoForge: built and tested headless, in the mod's `HeldBodies`, `BodyEntry`, `MannequinMaker` and `Companions`: the set of held ids, and the refusal at entry of a tagged mannequin that comes from a save or whose id is not held; Paper: `body-entry` Not built, as a body there is never saved) |
+| `CompanionBody`, `Companions`, `BodyEntry`, `SavedBodies`, `SummonRefusal` | 3, 1, 2, 2, 1 | `attack-attribute`, `not-saved`, `body-entry`, `summon-refusal`, `hidden-description`, `companion-tag` (NeoForge: built and tested headless, in the mod's `BodyEntry`, `SummonRefusal`, `MannequinMaker` and `Companions`, with the core's `HeldBodies`: the set of held ids, the refusal at entry of a tagged entity that comes from a save or whose id is not held, and the refusal of a tagged mannequin's summon before it runs; Paper: `body-entry` built in `BodyEntry`, for mannequins only, and tested headless; `body-entry-saved` built in `SavedBodies` and tested headless; `summon-refusal` built in `SummonRefusal`, which reads the command's text with the core's `SummonText`, for the forms people type, and tested headless) |
 | `WorldGround`, `HomeArrival`, `Locations`, `ReachablePlace`, `PlayerFixtures` | 3, 1, 1, 2, 2 | `home-world-loaded`, `ground-chunk-loaded`, `standing-near`, `join-world`, `standing-reach`, `tree-fixtures` (NeoForge: `ground-chunk-loaded` and `standing-near` built in `LevelGround`, `join-world` in `Levels`; the other three Not built) |
 | `FollowSteering`, `Walker`, `Sleep` | 10, 1, 3 | `jump-when-blocked`, `way-round`, `keep-up-reach`, `put-body`, `turn`, `sprint`, `walk`, `sleep` (NeoForge: `way-round`, `keep-up-reach` and `put-body` Not built) |
 | `WayRound`, `BlockTerrain`, `Home` | 6, 8, 2 | `stuck-clock`, `stuck-world`, `in-the-air`, `way-terrain`, `way-terrain-chunk`, `standing-place`, `standing-within-a-chunk`, `harmful-blocks`, `water-cell`, `world-spawn` (NeoForge: `way-terrain`, `way-terrain-chunk`, `harmful-blocks` and `water-cell` built, in `LevelTerrain`; `standing-place` and `standing-within-a-chunk` Not built) |
 | `LevelTerrain` (NeoForge) | 4 | `way-terrain`, `way-terrain-chunk`, `harmful-blocks`, `water-cell`, all built |
-| `PlayerOwner`, `LevelGround`, `Levels`, `MannequinBody`, `MannequinMaker`, `Skins`, `Companions`, `HeldBodies`, `BodyEntry`, `MannequinChecks`, `BodyMadeAsItsChunkBecomesFullCheck` (NeoForge) | 1, 2, 1, 6, 3, 1, 1, 1, 1, 1, 1 | `owner`, `ground-chunk-loaded`, `standing-near`, `join-world`, `unloaded-body`, `body-health`, `body-removal`, `body-place`, `pose-asked`, `pose`, `body-made-at`, `name-plate`, `hidden-description`, `skin`, `companion-tag`, `not-saved`, `body-entry`, `chunk-unload-by-scene`, `chunk-full-by-scene`; built, and tested headless but for `owner` against a real player |
+| `PlayerOwner`, `LevelGround`, `Levels`, `MannequinBody`, `MannequinMaker`, `Skins`, `Companions`, `BodyEntry`, `SummonRefusal`, `MannequinChecks`, `BodyMadeAsItsChunkBecomesFullCheck`, `PresenceSlowsRemakingCheck` (NeoForge) | 1, 2, 1, 6, 4, 1, 1, 1, 1, 1, 1, 1 | `owner`, `ground-chunk-loaded`, `standing-near`, `join-world`, `unloaded-body`, `body-health`, `body-removal`, `body-place`, `pose-asked`, `pose`, `body-made-at`, `name-plate`, `hidden-description`, `skin`, `companion-tag`, `not-saved`, `body-entry`, `summon-refusal`, `chunk-unload-by-scene`, `chunk-full-by-scene`; built, and tested headless but for `owner` against a real player |
 | `ShieldArm`, `ShieldRule` | 3, 2 | `shield-raise`, `shield-wear`, `shield-block` |
 | `HuntCompanionGoal`, `MobHunting`, `CubeMobTouch` | 1, 4, 3 | `mob-targeting`, `mob-enters-world`, `brain-mobs`, `slime-touch` |
 | `MannequinBody`, `MannequinMaker`, `Appearance` | 6, 2, 2 | `unloaded-body`, `body-removal`, `body-health`, `body-place`, `pose-asked`, `pose`, `body-made-at`, `name-plate`, `arm-swing` (NeoForge: all but `arm-swing` built, in the mod's `MannequinBody` and `MannequinMaker`) |
@@ -1549,11 +1628,13 @@ Where the tags are on main (each cell is the number of lines in the file that ca
 | `LoadedColumn` | 2 | `way-terrain-chunk`: the one loaded test for the searches round a companion and for a block found earlier read again (NeoForge: Not built) |
 | `HungerUpkeep`, `Meal`, `PackCrafter`, `PackFuel` | 14, 7, 2, 2 | see the tags in each file |
 | `CompanionPack`, `PlayerOwner`, `RecipeBook`, `RequestMenu`, `RequestScreens`, `Skins`, `SmeltErrand`, `Toolbelt` | 8, 3, 2, 2, 4, 1, 3, 5 | `respawn-point` (in `PlayerOwner`; NeoForge: Not built), `owner` and `skin` (NeoForge: built, in the mod's `PlayerOwner` and `Skins`), see the tags in each file |
-| `SpikePlugin`, `SpikeRun`, `StandInPlayer`, `ArrivalChecks`, `BodyMadeAsItsChunkBecomesFullCheck` (paper headless) | 1, 4, 2, 1, 1 | `per-tick`, `headless-freeze`, `check-weather`, `stand-in-player`, `chunk-unload-by-scene`, `chunk-full-by-scene` |
-| `DemoMode`, `Respawn` | 6, 2 | `second-join`, `session-trouble`, `join-operator-rights`, `join-settings`, `session-events`, `running-server`, `death-return`, `home-world-loaded` (NeoForge: the session's join, leave, tick and stop built, the place kept on a leave among them, in the core's `CompanionSession` and `SessionCompanion`, driven by the mod's `DemoEvents` and `RunningServer`, the notes in `DemoEvents`; operator rights, the settings file and the return after a death Not built) |
-| `DemoEvents`, `RunningServer` (NeoForge) | 6, 1 | `second-join`, `session-trouble` (both tested headless), `join-operator-rights`, `join-settings`, `death-return` (Not built), `session-events`, `running-server` (built, not tested headless) |
+| `SpikePlugin`, `SpikeRun`, `StandInPlayer`, `ArrivalChecks`, `BodyMadeAsItsChunkBecomesFullCheck`, `PresenceSlowsRemakingCheck` (paper headless) | 1, 5, 2, 1, 1, 1 | `per-tick`, `headless-freeze`, `check-weather`, `name-cache`, `stand-in-player`, `chunk-unload-by-scene`, `chunk-full-by-scene` |
+| `DemoMode`, `Respawn` | 6, 2 | `session-trouble`, `join-operator-rights`, `join-settings`, `second-login-cause`, `session-events`, `running-server`, `death-return`, `home-world-loaded` (NeoForge: the session's join, leave, tick and stop built, the place kept on a leave among them, in the core's `CompanionSession` and `SessionCompanion`, driven by the mod's `DemoEvents` and `RunningServer`, the notes in `DemoEvents`; operator rights, the settings file and the return after a death Not built) |
+| `DemoEvents`, `RunningServer` (NeoForge) | 7, 1 | `body-reset` and `tick-parts` (tested headless), `companion-replacement` (tested headless; the replacement companion; on Paper it also hands over the pack, the hunger and the skin, in `DemoCompanion`), `session-trouble` (tested headless), `join-operator-rights`, `join-settings`, `second-login-cause` (Read, not tested headless), `death-return` (Not built), `session-events`, `running-server` (built, not tested headless) |
+| `IronKit` (NeoForge) | 2 | `equipment` (the pair's NeoForge side, moved here from `CompanionPack`, whose Paper side stays), `starting-kit` (Paper: `CompanionPack`) |
+| `SessionChecks` (NeoForge) | 1 | `name-cache` (the pair's Paper side is in `SpikeRun`, paper headless): the stand-in player's two name files, put back by the checks run |
 | `SpikeMod`, `Checks` (NeoForge) | 14, 10 | `attack-attribute`, `per-tick`, and the `ai-loop-*`, `main-thread-*`, `companion-ask` and `home-world-loaded` notes, Not built |
 | `paper_world_to_vanilla.py` (the NeoForge spike's conversion tool, a Python script) | 2 | `world-data-layout` |
 
-Core has no `@platform` tag, because a note sits beside the platform's own code. The core does hold behaviour that differs from the Paper plugin's: its session, which the mod uses, handles a second join and a tick that throws differently from the plugin's own session (known issue TD-35, issue [#260](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/260)). Those notes sit beside the mod's handlers (`DemoEvents`). At 194f121 the script reported 62 topics and 123 notes, none one-sided. On main at bb5fa51 a count of the tagged lines gives 129 in the two spikes, six more, from `StandingPlace`, `PlayerFixtures` and `Tree`; the script was not re-run for this page, so its topic count at bb5fa51 is Not verified. At 1d2a770 the script reports 77 topics and 153 notes, none one-sided; the per-file counts in the table are the tagged lines in each file. The new topics are the way-finding's (`way-round`, `way-terrain`, `stuck-clock`, `stuck-world`, `in-the-air`, `keep-up-reach`, `put-body`) and where a body is put (`standing-near`, `standing-reach`, `world-spawn`, `respawn-point`, `unloaded-body`). Each has a NeoForge note that says Not built. With the collector reading Python files too, and the conversion tool named on its command line, the script reports 130 topics and 268 notes, none one-sided.
+Core has no `@platform` tag, because a note sits beside the platform's own code. Both platforms' play starts use the core's one session (`CompanionSession`, issue [#260](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/260)), so what a second join or a throw does has no note of its own; only how the trouble is logged differs (`session-trouble`). At 194f121 the script reported 62 topics and 123 notes, none one-sided. On main at bb5fa51 a count of the tagged lines gives 129 in the two spikes, six more, from `StandingPlace`, `PlayerFixtures` and `Tree`; the script was not re-run for this page, so its topic count at bb5fa51 is Not verified. At 1d2a770 the script reports 77 topics and 153 notes, none one-sided; the per-file counts in the table are the tagged lines in each file. The new topics are the way-finding's (`way-round`, `way-terrain`, `stuck-clock`, `stuck-world`, `in-the-air`, `keep-up-reach`, `put-body`) and where a body is put (`standing-near`, `standing-reach`, `world-spawn`, `respawn-point`, `unloaded-body`). Each has a NeoForge note that says Not built. With the collector reading Python files too, and the conversion tool named on its command line, the script reported 132 topics and 275 notes, none one-sided. With the plugin on the core's session, and the pair `second-join` withdrawn, as both platforms now do the same, it reports 131 topics and 273 notes, none one-sided. With the pairs `second-login-cause` and `tick-parts`, 133 topics and 277 notes, none one-sided. With the companion's starting kit (`starting-kit`, a new pair, and the `equipment` pair's NeoForge side moved to `IronKit`), 134 topics and 279 notes, none one-sided. With the pair `name-cache` (a stand-in player on the NeoForge server's list for one check; none on Paper), 135 topics and 281 notes, none one-sided. With the pair `body-reset` (Paper: `DemoCompanion`; NeoForge: `DemoEvents`, Not built), 136 topics and 283 notes, none one-sided.
 

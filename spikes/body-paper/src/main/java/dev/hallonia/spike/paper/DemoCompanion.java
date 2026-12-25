@@ -2,13 +2,19 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Arrival;
 import dev.hallonia.spike.core.BodyPresence;
+import dev.hallonia.spike.core.BodyReset;
+import dev.hallonia.spike.core.BodyTrouble;
 import dev.hallonia.spike.core.CompanionEvents;
 import dev.hallonia.spike.core.Ground;
+import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.JoinRule;
 import dev.hallonia.spike.core.Posture;
 import dev.hallonia.spike.core.Presence;
+import dev.hallonia.spike.core.SessionMember;
+import dev.hallonia.spike.core.SlotHandOver;
 import dev.hallonia.spike.core.Standing;
+import dev.hallonia.spike.core.TickParts;
 import dev.hallonia.spike.core.Triage;
 import dev.hallonia.spike.core.loop.Effect;
 import dev.hallonia.spike.core.loop.Escalation;
@@ -22,6 +28,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.bukkit.Tag;
 import org.bukkit.block.Block;
+import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Mob;
 import org.bukkit.entity.Pose;
@@ -37,8 +44,28 @@ import org.bukkit.potion.PotionEffectType;
  * <p>Their body is put only on ground they can stand on ({@link Arrival}). Until there is some where they are aimed,
  * beside their owner or, on joining, within 16 blocks of them, a new companion has no body at all, and commands to them
  * are answered with the wait.
+ *
+ * @platform.paper tick-parts: Each part of a tick runs on its own (the core's TickParts): one that throws does not stop
+ *     the others, and the first throw goes on at the tick's end, to be logged and told as any other; an errand that
+ *     has thrown on 100 tries in a row (5 seconds) is stopped for good, its owner told once. Staged in headless
+ *     checks (TickPartsChecks); the played case is SES-17.
+ * @platform.paper body-reset: A tick in which a part threw, outside the errand and the meal, which have their own
+ *     limits, counts one toward the core's BodyReset. At 100 in a row the companion is given a new body where it
+ *     stands (BodyPresence#remakeInPlace): the same place and facing, the health it had, and its pack, hunger, orders
+ *     and backlog; its owner is told once, and the log says so. Absorption, potion effects, fire and movement are not
+ *     kept, as when a body goes with its chunk. Staged in headless checks (TickPartsChecks); the played case is
+ *     SES-19. A throw from the presence's own tick (BodyPresence#tick) is not counted: there may be no body.
+ * @platform.paper companion-replacement: After 100 more throws the companion asks to be replaced
+ *     (SessionMember#asksToBeReplaced) and the session makes a new one in its place (CompanionReplacement). The new
+ *     companion is handed everything the old one has that the owner owns: the whole pack, each item at the same slot,
+ *     worn and held ones too; the food level, saturation, exhaustion and the hunger's timers; place, facing and health;
+ *     follow or hold; the skin. It is not handed the errand or the backlog (either may be the fault), an asked pose,
+ *     absorption, effects or fire. It gets no starting kit and no rations. Every open screen of the old pack and the
+ *     owner's request screen for it are closed first, and no screen or tidying writes to the old pack again. What the
+ *     new pack does not take is dropped on the ground beside the owner, and the owner is told. Staged in headless
+ *     checks (TickPartsChecks); the played case is SES-20.
  */
-final class DemoCompanion implements CompanionVoice {
+final class DemoCompanion implements CompanionVoice, SessionMember {
     /** The server's loaded worlds, where every place for a body is looked for. */
     private static final Ground GROUND = new WorldGround();
     /** The name they were given when they were made, which every line that names them carries. */
@@ -71,54 +98,146 @@ final class DemoCompanion implements CompanionVoice {
     private LoopCompanions loop = LoopCompanions.NONE;
     /** Follow or hold, and the walking that carries it out. */
     private final Stance stance;
+    /** How long the tick has kept throwing outside the errand and the meal; this companion's, not a body's. */
+    private final BodyReset<MannequinBody> bodyReset;
+    /** The trouble of its tick: a replacement goes on with its old companion's, so that nothing loops. */
+    private final BodyTrouble trouble;
+    private boolean asksToBeReplaced;
+    /** What the hand-over of the old companion's pack came to, once a replacement has had it. */
+    private SlotHandOver.Result handedOver;
 
-    /** A companion made beside its owner, as {@code /companion fresh} makes one, with the name they are given. */
-    DemoCompanion(String name, Owner owner, Consumer<String> events) {
-        this(name, owner, events, Arrival::aimBesideOwner, CompanionEvents.TABLE);
+    /**
+     * A companion with the name they are given, and no body until they arrive ({@link #arrive},
+     * {@link #arriveBesideOwner}). Their bodies' ids go in {@code held}, the plugin's one set, which its entry rule
+     * asks ({@link BodyEntry}).
+     */
+    DemoCompanion(HeldBodies held, String name, Owner owner, Consumer<String> events) {
+        this(held, name, owner, events, CompanionEvents.TABLE);
     }
 
     /**
-     * For the checks only: a companion made beside their owner whose events table is the one given, so that a check can
-     * show the workload acts on whatever its table answers. In play every companion has the core's own table.
+     * For the checks only: a companion whose events table is the one given, so that a check can show the workload acts
+     * on whatever its table answers. In play every companion has the core's own table.
      */
-    DemoCompanion(String name, Owner owner, Consumer<String> events, CompanionEvents.Table table) {
-        this(name, owner, events, Arrival::aimBesideOwner, table);
+    DemoCompanion(HeldBodies held, String name, Owner owner, Consumer<String> events, CompanionEvents.Table table) {
+        this(held, name, owner, events, table, new BodyTrouble(), true);
     }
 
     /**
-     * A companion for an owner who has just joined: they appear at the first of {@code tries} with ground to stand on,
-     * the places the join rule names (the Epic 0 design, decision 38, the owner, 2026-12-08: within 1 chunk of them;
-     * {@link JoinRule}); {@code keptPlace} is where their body stood when their owner left, if
-     * that is kept. They are a new companion, with their starting kit; only the place is remembered.
+     * A companion that takes the place of {@code old} ({@link CompanionReplacement}): it goes on with the old one's
+     * trouble, has its skin, and gets no starting kit and no rations; what it has is handed over
+     * ({@link #takeThePlaceOf}).
      */
-    static DemoCompanion joining(String name, Owner owner, Consumer<String> events, List<JoinRule.Place> tries,
-                                 Optional<Standing> keptPlace) {
-        return new DemoCompanion(name, owner, events, arrival -> arrival.aimOnJoining(tries, keptPlace),
-                CompanionEvents.TABLE);
+    static DemoCompanion replacing(HeldBodies held, String name, Owner owner, Consumer<String> events,
+                                   DemoCompanion old) {
+        DemoCompanion next = new DemoCompanion(held, name, owner, events, CompanionEvents.TABLE, old.trouble, false);
+        // Before its first body is made, which wears it.
+        next.appearance.skinOf(old.appearance);
+        return next;
     }
 
-    private DemoCompanion(String name, Owner owner, Consumer<String> events, Consumer<Arrival> firstPlace,
-                          CompanionEvents.Table table) {
+    private DemoCompanion(HeldBodies held, String name, Owner owner, Consumer<String> events,
+                          CompanionEvents.Table table, BodyTrouble trouble, boolean startingKit) {
         this.name = name;
+        this.trouble = trouble;
         this.pack = new CompanionPack(name);
-        this.meal = new Meal(pack, hunger, this::say);
         this.owner = new RecordingOwner(owner);
+        this.meal = new Meal(pack, hunger, this::say, name, this.owner::tell);
         this.events = events;
         this.hungerUpkeep = new HungerUpkeep(name, hunger, this::say, this.owner::tell);
         this.fight = new Fight(this.owner, hunger, this::say);
         this.healthWatch = new HealthWatch(this::say, hungerUpkeep);
         this.appearance = new Appearance(this.owner, sleep, pack, this::say);
-        this.presence = new BodyPresence<>(name, this.owner, GROUND, new MannequinMaker(name, appearance), this::say,
+        this.presence = new BodyPresence<>(name, this.owner, GROUND, new MannequinMaker(held, name, appearance), this::say,
                 new BodyChangesHere(), made -> new Respawn(name, this.owner, hunger, this::say,
                         () -> made.letGo(HomeArrival.tries(name, this.owner, GROUND)), made::spawnBody));
+        this.bodyReset = new BodyReset<>(name, presence, this.owner, this::say, trouble, () -> asksToBeReplaced = true);
         this.noWay = new NoWayNotice(name, this.owner, this::say);
         this.stance = new Stance(this.owner);
         this.work = new Workload(new TriageLines(name), this.owner, this::say, this::escalated, tableAnswers(), table,
                 () -> worker);
         this.fullPack = new FullPackNotice(name, this.owner, InstantSource.system());
-        pack.giveIronKit();
-        pack.giveRations();
-        presence.arrive(firstPlace);
+        if (startingKit) {
+            pack.giveIronKit();
+            pack.giveRations();
+        }
+    }
+
+    /** True once, from the moment its tick finds that it cannot recover ({@link BodyReset}) until it is asked. */
+    @Override
+    public boolean asksToBeReplaced() {
+        boolean asks = asksToBeReplaced;
+        asksToBeReplaced = false;
+        return asks;
+    }
+
+    /**
+     * Takes the place of {@code old}: this companion has no body yet, and gets the old one's place, facing and health
+     * ({@link BodyPresence#takeThePlaceOf}), then what the old one has ({@link #takeOver}), then is dressed from its
+     * own pack. True if it has the body now.
+     */
+    boolean takeThePlaceOf(DemoCompanion old, PackHandOver.PackWrite write) {
+        return presence.takeThePlaceOf(old.presence, () -> takeOver(old, write));
+    }
+
+    /** What the pack's hand-over came to; empty if it did not run to its end. */
+    Optional<SlotHandOver.Result> handedOver() {
+        return Optional.ofNullable(handedOver);
+    }
+
+    /**
+     * Everything of the old companion's that goes to this one, each part on its own: a throw in one is logged and the
+     * rest still go over, the pack first. Its errand and backlog do not.
+     */
+    private void takeOver(DemoCompanion old, PackHandOver.PackWrite write) {
+        TickParts parts = new TickParts();
+        parts.run(() -> handedOver = PackHandOver.carry(old.pack, pack, owner::location,
+                () -> body().getLocation(), this::say, write));
+        parts.run(() -> {
+            hunger.takeOver(old.hunger);
+            hungerUpkeep.adopted(old.hungerUpkeep);
+        });
+        parts.run(() -> stance.obeyed(old.stance.order()));
+        try {
+            parts.finish();
+        } catch (RuntimeException failed) {
+            say("handing over from the old companion threw; the rest was still handed over: " + failed);
+        }
+    }
+
+    /**
+     * Before a replacement moves anything: every screen of this companion's pack, whoever has it open, and the
+     * owner's request screen for it, are closed, each on its own. A throw is logged and stops nothing. A screen left
+     * open would write to a pack nobody has.
+     */
+    void closeScreens(RequestScreens requests) {
+        TickParts parts = new TickParts();
+        for (HumanEntity viewer : List.copyOf(pack.getInventory().getViewers())) {
+            parts.run(viewer::closeInventory);
+        }
+        parts.run(() -> requests.closeScreensOf(this));
+        try {
+            parts.finish();
+        } catch (RuntimeException failed) {
+            say("closing its screens before its replacement threw; nothing is stopped: " + failed);
+        }
+    }
+
+    /**
+     * For an owner who has just joined: they appear at the first of {@code tries} with ground to stand on, the places
+     * the join rule names (the Epic 0 design, decision 38, the owner, 2026-12-08: within 1 chunk of them;
+     * {@link JoinRule}); {@code keptPlace} is where their body stood when their owner left, if that is kept. They are a
+     * new companion, with their starting kit; only the place is remembered.
+     */
+    @Override
+    public void arrive(List<JoinRule.Place> tries, Optional<Standing> keptPlace) {
+        presence.arrive(arrival -> arrival.aimOnJoining(tries, keptPlace));
+    }
+
+    /** As {@code /companion fresh} makes one. */
+    @Override
+    public void arriveBesideOwner() {
+        presence.arrive(Arrival::aimBesideOwner);
     }
 
     /**
@@ -126,7 +245,8 @@ final class DemoCompanion implements CompanionVoice {
      * it go; empty while it is dead or has not appeared. Their owner's leaving keeps this, for the join rule to weigh
      * when the owner joins again (the Epic 0 design, decision 38).
      */
-    Optional<Standing> lastPlace() {
+    @Override
+    public Optional<Standing> lastPlace() {
         return presence.lastPlace();
     }
 
@@ -305,9 +425,30 @@ final class DemoCompanion implements CompanionVoice {
     }
 
     /** The companion is gone: its owner left, it was made fresh, or the plugin stopped. Its work goes with it. */
-    void remove() {
+    @Override
+    public void remove() {
         work.forgetAll();
         presence.remove(gone -> sleep.wake(gone.mannequin()));
+    }
+
+    /**
+     * Its owner left for a second login and it waits ({@link SessionMember#pause}): nothing ticks it meanwhile, so what
+     * its body is doing is ended here, once, and everything it has is kept. With a living body it stops walking and
+     * jumping (in water it keeps swimming up, as {@link FollowSteering#stop} does), the meal is interrupted and the
+     * food goes back into the pack, the errand is paused and kept, the shield is lowered and it wakes from sleep. With
+     * no body, or a dead one, nothing. The next tick after the new login joins carries on as after any pause.
+     */
+    @Override
+    public void pause() {
+        Mannequin body = body();
+        if (body == null || body.isDead() || !body.isValid()) {
+            return;
+        }
+        steering.stop();
+        meal.interrupt(body);
+        work.pause();
+        ShieldArm.lower(body);
+        sleep.wake(body);
     }
 
     /** A blocked hit takes no health, so the shield rule reports it. */
@@ -321,37 +462,74 @@ final class DemoCompanion implements CompanionVoice {
      * then waiting to return while dead. Then damage taken and hunger, then a fight if something is after them or their
      * owner, otherwise sleep, their errand or following, and a meal. The pose comes last, from what they ended up
      * doing.
+     *
+     * <p>Each of those is a part ({@link TickParts}): one that throws does not stop the others, and the tick ends by
+     * throwing the first thing a part threw, so that it is reported once. The body's presence is not a part: if it
+     * throws, the tick ends there, for there may be no body. A part that throws on every tick is reported once while it
+     * lasts; an errand that throws is not worked while the companion eats, so it is reported again after each meal.
+     *
+     * <p>A tick in which a part threw, or something threw outside the parts, counts one toward {@link BodyReset},
+     * except what the errand and the meal threw, which have limits of their own; a tick with no body or a dead one
+     * counts neither way, and nor does a throw from the presence's own tick, for there may be no body then. At the
+     * end of the tick that reaches the limit the companion is given a new body where it stands, once for one trouble
+     * ({@link BodyReset#count}); a throw from that is added to what the tick throws.
      */
-    void tick() {
+    @Override
+    public void tick() {
         if (!presence.tick()) {
             return;
         }
+        TickParts parts = new TickParts();
+        try {
+            tickParts(parts);
+        } catch (RuntimeException outsideTheParts) {
+            // Not a finally: finish() would then hide this throw. What a part threw before it goes along with it.
+            parts.suppressInto(outsideTheParts);
+            TickParts end = new TickParts();
+            end.run(() -> bodyReset.count(true));
+            end.suppressInto(outsideTheParts);
+            throw outsideTheParts;
+        }
+        boolean threw = parts.countedPartThrew();
+        parts.run(() -> bodyReset.count(threw));
+        parts.finish();
+    }
+
+    private void tickParts(TickParts parts) {
         // Only a new body, or one lost with its chunk, changes these, and neither comes in the rest of this tick.
         Mannequin body = body();
         FollowSteering steering = this.steering;
-        fight.coolDown();
-        healthWatch.noteDamageTaken(body);
-        tickHunger(body, steering);
+        parts.run(fight::coolDown);
+        parts.run(() -> healthWatch.noteDamageTaken(body));
+        parts.run(() -> tickHunger(body, steering));
         if (body.isDead()) {
             return;
         }
-        CubeMobTouch.tick(body);
+        parts.run(() -> CubeMobTouch.tick(body));
         if (body.isDead()) {
             // A slime's touch can be the last hit. A dead body does no work; the next tick starts its return.
             return;
         }
-        Mob attacker = stance.ownerWithinLeash(body) ? fight.nearestAttacker(body) : null;
-        fight.noteOpponent(attacker, body);
+        // Looking that throws counts as no attacker; one that was found is fought even if noting it throws.
+        Mob attacker = parts.ask(() -> stance.ownerWithinLeash(body) ? fight.nearestAttacker(body) : null, null);
+        parts.run(() -> fight.noteOpponent(attacker, body));
         if (attacker != null) {
-            work.pause();
-            meal.interrupt(body);
-            sleep.wake(body);
-            fight.engage(body, steering, attacker, stance.isFollowing());
+            boolean fought = parts.ask(() -> {
+                work.pause();
+                meal.interrupt(body);
+                sleep.wake(body);
+                fight.engage(body, steering, attacker, stance.isFollowing());
+                return true;
+            }, false);
+            if (!fought) {
+                // No errand and no meal this tick: it follows or holds.
+                parts.run(() -> stance.followOrHold(body, steering, noWay));
+            }
         } else {
-            ShieldArm.lower(body);
-            restOrFollow(body, steering);
+            parts.run(() -> ShieldArm.lower(body));
+            restOrFollow(parts, body, steering);
         }
-        appearance.updatePose(body, attacker != null, steering.isWalking());
+        parts.run(() -> appearance.updatePose(presence.body().orElseThrow(), attacker != null, steering.isWalking()));
     }
 
     /**
@@ -367,32 +545,52 @@ final class DemoCompanion implements CompanionVoice {
     /**
      * With nothing to fight: while its owner is in bed and it is following, it goes to sleep too.
      * Otherwise it works on its errand if it has one, or takes up a waiting one, or follows or holds, and eats
-     * if it is hungry. On hold it stays at its post, awake.
+     * if it is hungry. On hold it stays at its post, awake. Sleep that throws is as if there were nothing to sleep
+     * for; an errand that throws leaves the companion to follow or hold that tick, and the meal still runs, and the
+     * errand is kept for the next tick.
      */
-    private void restOrFollow(Mannequin body, FollowSteering steering) {
-        Block ownerBed = owner.location().getBlock();
-        // The block is read last, and only of an owner asleep within the leash: the block they lie in, and a real
-        // player's own chunk is kept loaded by the game's ticket for that player (general knowledge, not tested here).
-        if (stance.isFollowing() && owner.isSleeping() && stance.ownerWithinLeash(body)
-                && Tag.BEDS.isTagged(ownerBed.getType())) {
-            work.pause();
-            sleep.tick(body, steering, ownerBed);
+    private void restOrFollow(TickParts parts, Mannequin body, FollowSteering steering) {
+        boolean asleep = parts.ask(() -> {
+            Block ownerBed = owner.location().getBlock();
+            // The block is read last, and only of an owner asleep within the leash: the block they lie in, and a
+            // real player's own chunk is kept loaded by the game's ticket for that player (general knowledge, not
+            // tested here).
+            if (stance.isFollowing() && owner.isSleeping() && stance.ownerWithinLeash(body)
+                    && Tag.BEDS.isTagged(ownerBed.getType())) {
+                work.pause();
+                sleep.tick(body, steering, ownerBed);
+                return true;
+            }
+            return false;
+        }, false);
+        if (asleep) {
             return;
         }
-        sleep.wake(body);
-        if (!work.hasErrand()) {
-            work.idle();
+        parts.run(() -> sleep.wake(body));
+        boolean follows = parts.ask(() -> {
+            if (!work.hasErrand()) {
+                work.idle();
+            }
+            return !work.hasErrand();
+        }, true);
+        if (!follows) {
+            // Not counted toward a new body: the errand has its own limit. What pausing it holds is not counted either.
+            follows = !parts.askUncounted(() -> {
+                if (meal.isEating()) {
+                    // An errand waits while the companion eats: its hands are full.
+                    work.pause();
+                    steering.stop();
+                } else {
+                    work.work();
+                }
+                return true;
+            }, false);
         }
-        if (!work.hasErrand()) {
-            stance.followOrHold(body, steering, noWay);
-        } else if (meal.isEating()) {
-            // An errand waits while the companion eats: its hands are full.
-            work.pause();
-            steering.stop();
-        } else {
-            work.work();
+        if (follows) {
+            parts.run(() -> stance.followOrHold(body, steering, noWay));
         }
-        meal.tick(body);
+        // Not counted toward a new body: the meal has its own limit.
+        parts.runUncounted(() -> meal.tick(body));
     }
 
     /**
@@ -414,18 +612,35 @@ final class DemoCompanion implements CompanionVoice {
     /** What a body's coming and going means for the rest of this companion, as their body's owner asks. */
     private final class BodyChangesHere implements BodyPresence.BodyChanges<MannequinBody> {
         /**
-         * Dressed from the pack, then a new steering; what the last body moved is forgotten, the worker the errands use
-         * is made with this body and its steering, the last opponent is forgotten, and the new body's health is watched.
+         * A new steering, and the worker the errands use, made with this body and its steering; what the last body
+         * moved is forgotten, the last opponent is forgotten, and the new body's health is watched; then it is dressed
+         * from the pack.
          */
         @Override
         public void bodyMade(MannequinBody made) {
             Mannequin body = made.mannequin();
-            appearance.dress(body);
             steering = new FollowSteering(body, hunger::canSprint);
-            hungerUpkeep.forgetMovement();
             worker = new Worker(name, body, steering, pack, hunger, owner, DemoCompanion.this::say, fullPack);
+            hungerUpkeep.forgetMovement();
             fight.forgetOpponent();
             healthWatch.watch(body);
+            // Last, so that a dressing that throws leaves a companion that can walk and work.
+            appearance.dress(body);
+        }
+
+        @Override
+        public void remaking(MannequinBody gone) {
+            // Each on its own, and none of them stops the new body: something is failing, that is why it is made.
+            Mannequin body = gone.mannequin();
+            TickParts parts = new TickParts();
+            parts.run(() -> sleep.wake(body));
+            parts.run(() -> meal.interrupt(body));
+            parts.run(work::pause);
+            try {
+                parts.finish();
+            } catch (RuntimeException wouldNotStop) {
+                new TickParts().run(() -> say("for its new body, something would not stop: " + wouldNotStop));
+            }
         }
 
         @Override
@@ -440,6 +655,8 @@ final class DemoCompanion implements CompanionVoice {
 
         @Override
         public void lettingGo(MannequinBody gone) {
+            // First: a death ends the trouble also if something below throws.
+            bodyReset.startOver();
             Mannequin body = gone.mannequin();
             sleep.wake(body);
             meal.interrupt(body);

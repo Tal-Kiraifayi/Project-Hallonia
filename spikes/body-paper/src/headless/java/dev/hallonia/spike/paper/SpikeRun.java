@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.HeldBodies;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -18,6 +19,9 @@ import org.bukkit.World;
  * @platform.paper headless-freeze: With nobody online Paper treats every entity as inactive, so headless runs
  *     set the entity activation ranges in spigot.yml to 0. Not needed in play: a companion is near its owner.
  * @platform.neoforge headless-freeze: No such setting was needed for the headless run on 26.1.2.
+ * @platform.paper name-cache: No check puts a player on the server's list: the checks' players are
+ *     {@link StandInPlayer}s, proxies the server never sees, so the game writes no usercache.json and the headless run
+ *     puts no name file back. Read (grep of the plugin and its checks for a real player made or added), not run.
  */
 final class SpikeRun {
     private static final int SETTLE_TICKS = 60;
@@ -28,12 +32,12 @@ final class SpikeRun {
     private int serverTick;
     private boolean finished;
 
-    SpikeRun(Logger logger, World world, List<Check> checks) {
+    SpikeRun(Logger logger, World world, List<Check> checks, HeldBodies held) {
         this.logger = logger;
         world.setDifficulty(Difficulty.NORMAL);
         keepTheWeatherClear(world);
         for (int i = 0; i < checks.size(); i++) {
-            slots.add(new Slot(checks.get(i), new Arena(world, i)));
+            slots.add(new Slot(checks.get(i), new Arena(world, i, held)));
         }
     }
 
@@ -117,6 +121,7 @@ final class SpikeRun {
             } catch (RuntimeException | Error e) {
                 outcome = Check.Outcome.fail("start threw " + e);
                 crashed = true;
+                putBack();
             }
         }
 
@@ -133,6 +138,16 @@ final class SpikeRun {
                 // An Error too: left uncaught, the server's scheduler would swallow it and tick the check again.
                 outcome = Check.Outcome.fail("tick " + checkTick + " threw " + e);
                 crashed = true;
+                putBack();
+            }
+        }
+
+        /** Lets the check that threw put back what it held; a throw from that is added to the first, not instead of it. */
+        private void putBack() {
+            try {
+                check.onThrow(arena);
+            } catch (RuntimeException | Error again) {
+                outcome = Check.Outcome.fail(outcome.detail() + "; putting back threw " + again);
             }
         }
     }

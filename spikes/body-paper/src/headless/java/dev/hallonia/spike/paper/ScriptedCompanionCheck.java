@@ -7,6 +7,7 @@ import java.util.function.Consumer;
 import org.bukkit.Location;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Pose;
+import org.bukkit.plugin.java.JavaPlugin;
 
 /** Ticks one demo companion beside a stand-in owner, and hands each check what the companion reported. */
 abstract class ScriptedCompanionCheck implements Check {
@@ -40,10 +41,14 @@ abstract class ScriptedCompanionCheck implements Check {
 
     /**
      * The one place a check makes a companion, as {@code /companion fresh} makes one, with the name and the events table
-     * given: in play every companion has the core's own table, {@link CompanionEvents#TABLE}.
+     * given: in play every companion has the core's own table, {@link CompanionEvents#TABLE}. Their bodies' ids go in
+     * the plugin's one held set, which its entry rule asks.
      */
     static DemoCompanion makeCompanion(String name, Owner owner, Consumer<String> events, CompanionEvents.Table table) {
-        return new DemoCompanion(name, owner, events, table);
+        DemoCompanion made = new DemoCompanion(JavaPlugin.getPlugin(SpikePlugin.class).heldBodies(), name, owner,
+                events, table);
+        made.arriveBesideOwner();
+        return made;
     }
 
     /**

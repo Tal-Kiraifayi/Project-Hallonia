@@ -62,6 +62,19 @@ public final class Hunger {
         healthTimer = 0;
     }
 
+    /**
+     * Takes over everything of another hunger: food level, saturation, exhaustion and both timers, so that a companion
+     * that takes the place of another goes on exactly where the other was, with the same ticks to its next heal.
+     * Nothing of the other is changed.
+     */
+    public void takeOver(Hunger other) {
+        foodLevel = other.foodLevel;
+        saturation = other.saturation;
+        exhaustion = other.exhaustion;
+        healthTimer = other.healthTimer;
+        age = other.age;
+    }
+
     /** FoodData.add: food is capped at 20, and saturation at the new food level. */
     public void eat(int nutrition, float saturationGain) {
         foodLevel = Math.clamp(foodLevel + nutrition, 0, HungerRules.MAX_FOOD);

@@ -133,6 +133,16 @@ class LoopTest {
         assertEquals(Map.of("nothing_yet", true, "companion", "none"), loop.waitForEvent());
     }
 
+    @Test
+    void aWaitingCallIsGivenWhatIsQueuedOnceTheOwnerIsBack() throws Exception {
+        longWait.companionMade(KEY, DecisionLines.Made.JOINED);
+        longWait.raise(KEY, new EventDetail.Request(PersonText.byOwner("asked before the second login")));
+        Future<Map<String, Object>> call = waitInTheBackground();
+        game.candidates.add(KEY);
+        longWait.companionIsBack();
+        assertEquals("request", eventIn(call.get(5, TimeUnit.SECONDS)).get("kind"));
+    }
+
     // ---- criterion 3 and section 6: the companion ends, a second call ----
 
     @Test
@@ -234,6 +244,34 @@ class LoopTest {
         assertEquals(1L, event.get("version"));
         assertEquals(2, FakeGame.foodOf(event), "not the snapshot of the second try");
         assertEquals("2026-12-06T10:15:30.120Z", event.get("made_at"));
+    }
+
+    /**
+     * The companion was chosen as a candidate, and then began to wait for a second login's owner before its snapshot
+     * was taken (so the game answers none, and no longer lists it). The event stays first in the queue, the wait call
+     * asks the main thread once and then waits for its timer without asking again, answers that no companion is
+     * there, never that the session ended, and delivers the event, refreshed, once the companion is back.
+     */
+    @Test
+    void aCompanionThatBeginsToWaitBetweenTheChoiceAndTheSnapshotKeepsItsEventAndTheCallDoesNotSpin() {
+        companionHere(KEY);
+        request(KEY, "refresh me");
+        loop.aiOrderRaisedVersion(KEY);
+        game.beforeEachSnapshot = () -> {
+            game.candidates.remove(KEY);
+            game.noSnapshotOf.add(KEY);
+        };
+        assertEquals(Map.of("nothing_yet", true, "companion", "none"), loop.waitForEvent());
+        assertEquals(1, game.handOffs.get(), "the snapshot was asked for again and again");
+        assertEquals(1, loop.queued(KEY).size(), "the event is not kept");
+        assertEquals(Map.of("refused", "no_companion"), loop.getStatus());
+        game.beforeEachSnapshot = null;
+        game.noSnapshotOf.remove(KEY);
+        game.candidates.add(KEY);
+        Map<String, Object> event = eventIn(loop.waitForEvent());
+        assertEquals("2026-12-06T10:15:30.120Z", event.get("made_at"));
+        assertEquals(1L, event.get("version"));
+        assertEquals(0, loop.queued(KEY).size(), "delivered once");
     }
 
     @Test

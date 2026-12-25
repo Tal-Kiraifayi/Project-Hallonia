@@ -35,7 +35,7 @@ final class StandInPlayer implements InvocationHandler {
     /** The name every stand-in has unless a check gives it another: never a real person's. */
     static final String NAME = "stand-in";
 
-    private final UUID id = UUID.randomUUID();
+    private final UUID id;
     private final String name;
     private final List<String> heard = new ArrayList<>();
     private final List<String> heardOffTheMainThread = new ArrayList<>();
@@ -57,6 +57,12 @@ final class StandInPlayer implements InvocationHandler {
 
     /** A stand-in with a name of the check's own, for checks with two players. */
     StandInPlayer(Location at, String name) {
+        this(at, name, UUID.randomUUID());
+    }
+
+    /** One with an id of the check's own: a second login of the same player, or players in a known order. */
+    StandInPlayer(Location at, String name, UUID id) {
+        this.id = id;
         this.at = at;
         this.name = name;
         this.player = (Player) Proxy.newProxyInstance(Player.class.getClassLoader(), new Class<?>[] {Player.class}, this);
@@ -140,7 +146,7 @@ final class StandInPlayer implements InvocationHandler {
                 return respawnBlock == null ? null : respawnBlock.clone();
             case "isSneaking":
                 return sneaking;
-            case "isOp":
+            case "isOp", "hasPermission":
                 return operator;
             case "setOp":
                 operator = (Boolean) args[0];

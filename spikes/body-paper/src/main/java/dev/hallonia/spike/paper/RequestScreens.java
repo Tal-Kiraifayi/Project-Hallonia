@@ -3,7 +3,9 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.DeathLines;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.Stock;
+import dev.hallonia.spike.core.TickParts;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -72,6 +74,28 @@ final class RequestScreens implements Listener {
         }
         player.openMerchant(menu.merchant(), true);
         open.put(player.getUniqueId(), new Screen(menu, companion));
+    }
+
+    /**
+     * Before a companion is replaced: every request screen that was opened for it is forgotten and closed for its
+     * player, each on its own, so that a hand-over clicked there afterwards cannot put the owner's items in a pack
+     * nobody has.
+     * The first throw goes on, after the rest were closed.
+     */
+    void closeScreensOf(DemoCompanion old) {
+        TickParts parts = new TickParts();
+        for (Map.Entry<UUID, Screen> entry : List.copyOf(open.entrySet())) {
+            if (entry.getValue().companion == old) {
+                open.remove(entry.getKey());
+                parts.run(() -> {
+                    Player player = Bukkit.getPlayer(entry.getKey());
+                    if (player != null) {
+                        player.closeInventory();
+                    }
+                });
+            }
+        }
+        parts.finish();
     }
 
     @EventHandler
@@ -155,7 +179,8 @@ final class RequestScreens implements Listener {
      * since the order: there is no body to stand beside.
      */
     private static void showFurnace(Player player, DemoCompanion companion) {
-        if (companion.presence() == Presence.AWAY) {
+        // A companion replaced since the order has no body: the one in its place was not given this errand.
+        if (companion.presence() == Presence.AWAY || companion.body() == null) {
             return;
         }
         Block nearest = Workplaces.nearest(companion.body().getLocation(), Material.FURNACE);

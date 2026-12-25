@@ -1,6 +1,7 @@
 package dev.hallonia.spike;
 
 import dev.hallonia.spike.core.BodyMaker;
+import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.Standing;
 import net.minecraft.nbt.CompoundTag;
@@ -21,6 +22,17 @@ import net.minecraft.world.level.storage.TagValueInput;
  * @param name the companion's name, on its name plate
  * @param skin the built-in skin each body wears ({@link Skins#builtIn})
  * @param held the server's held body ids, which each body's id joins before the body enters its level
+ *
+ * @platform.neoforge not-saved: No per-entity "not saved" member in 26.3: Entity#shouldBeSaved turns only on the
+ *     removal reason, a passenger and a single-player vehicle, and EntityType#canSerialize is per type (26.3 source); a
+ *     body is saved with its chunk like any mannequin (Tested on 26.3). The mod keeps the ids it holds instead (the
+ *     core's HeldBodies, which this maker fills), and refuses at entry a tagged mannequin that comes from a save or whose id it does not hold (body-entry),
+ *     so the saved copy does not come back. The maker drops a body's id on every way out that does not add the body
+ *     (Read). At an ordinary stop the session takes every body out before the chunks are saved; a crash posts no
+ *     stopping event, so the bodies are then saved with their chunks and refused at the next start (Read, 26.3 and
+ *     NeoForge source, not run). Tested headless for the set (mannequin_taken_out_is_gone_and_not_held,
+ *     mannequin_below_full_is_not_in_the_world) and for the refusal of the saved copy
+ *     (session_tagged_mannequin_does_not_enter_unless_the_maker_added_it).
  */
 record MannequinMaker(MinecraftServer server, String name, String skin, HeldBodies held)
         implements BodyMaker<MannequinBody> {
@@ -49,10 +61,8 @@ record MannequinMaker(MinecraftServer server, String name, String skin, HeldBodi
         Position place = at.at();
         ServerLevel level = Levels.named(server, place.world()).orElseThrow(() ->
                 new IllegalArgumentException("No level named " + place.world() + " is loaded to make a body in"));
-        Mannequin mannequin = EntityTypes.MANNEQUIN.create(level, EntitySpawnReason.COMMAND);
-        if (mannequin == null) {
-            throw new IllegalStateException("The game made no mannequin in " + place.world());
-        }
+        Mannequin mannequin = madeOrRefused(EntityTypes.MANNEQUIN.create(level, EntitySpawnReason.COMMAND),
+                place.world());
         load(mannequin, level);
         float yaw = at.facing().yaw();
         mannequin.snapTo(place.x(), place.y(), place.z(), yaw, at.facing().pitch());
@@ -74,6 +84,19 @@ record MannequinMaker(MinecraftServer server, String name, String skin, HeldBodi
             throw new IllegalStateException("The level refused the body made at " + place);
         }
         return new MannequinBody(mannequin, held);
+    }
+
+    /**
+     * What the game made, or the refusal, with its line, when it made nothing. Apart so that a check can hold the
+     * refusal and its text (mannequin_made_where_and_as_asked): by reading, 26.3 makes no null for this type, as
+     * EntityType#create answers null only for a type not enabled or not allowed in peaceful, and the mannequin is
+     * neither.
+     */
+    static Mannequin madeOrRefused(Mannequin made, String world) {
+        if (made == null) {
+            throw new IllegalStateException("The game made no body for the companion in " + world);
+        }
+        return made;
     }
 
     /** Loads the saved form with exactly two keys: the skin's profile, and the description line hidden. */

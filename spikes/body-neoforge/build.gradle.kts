@@ -10,6 +10,7 @@
 //
 // The mod reads the system property hallonia.spike.mode once as it loads (SpikeMod), as the Paper spike does: demo
 // plays, checks runs the checks and stops the server, anything else or nothing does nothing.
+import java.time.Duration
 import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
 
@@ -165,6 +166,68 @@ tasks.named("runChecks") {
     }
 }
 
+// The checks run puts a player with no client on the server's list, so the game's login path writes usercache.json and
+// NeoForge's login handler usernamecache.json in run/. Each is kept aside before the run and put back after it, in a
+// finalizer, so also when the run fails or hits its time limit; a file that was absent is deleted again. A kept copy
+// found at the start is from a killed run (no finalizer ran): it is put back first, before the next checks run and
+// before a play start, so it never overwrites what a play start wrote later. Bytes are copied, never read. What a play
+// start writes is never kept or put back: those are real players' names, and the server's own. Not needed for the
+// start from the built jar: its run-from-jar/ is made fresh and removed whole.
+val nameFiles = listOf("usercache.json", "usernamecache.json")
+val runFolder = layout.projectDirectory.dir("run").asFile
+val nameFilesKept = layout.buildDirectory.dir("name-files-kept").get().asFile
+
+fun deleteOrFail(file: File) {
+    if (file.exists() && !file.delete()) throw GradleException("Could not delete $file.")
+}
+
+// Puts each kept file back, or deletes the file where it was kept as absent; nothing kept for a file leaves it alone.
+fun putNameFilesBack() {
+    nameFiles.forEach { name ->
+        val kept = nameFilesKept.resolve(name)
+        val absent = nameFilesKept.resolve("$name.absent")
+        if (kept.exists()) {
+            runFolder.mkdirs()
+            kept.copyTo(runFolder.resolve(name), overwrite = true)
+        } else if (absent.exists()) {
+            deleteOrFail(runFolder.resolve(name))
+        }
+        deleteOrFail(kept)
+        deleteOrFail(absent)
+        deleteOrFail(nameFilesKept.resolve("$name.part"))
+    }
+    nameFilesKept.delete()
+}
+
+val keepNameFiles = tasks.register("keepNameFiles") {
+    description = "Keeps usercache.json and usernamecache.json of run/ aside, or notes each as absent."
+    doLast {
+        putNameFilesBack()
+        nameFilesKept.mkdirs()
+        nameFiles.forEach { name ->
+            val file = runFolder.resolve(name)
+            if (file.exists()) {
+                // Under its own name only once it is whole, so a run killed here leaves no half copy to put back.
+                val part = file.copyTo(nameFilesKept.resolve("$name.part"), overwrite = true)
+                if (!part.renameTo(nameFilesKept.resolve(name))) throw GradleException("Could not keep $name aside.")
+            } else nameFilesKept.resolve("$name.absent").writeBytes(ByteArray(0))
+        }
+    }
+}
+
+val restoreNameFiles = tasks.register("restoreNameFiles") {
+    description = "Puts back the two name files the checks run's server wrote over, and removes the kept copies."
+    doLast { putNameFilesBack() }
+}
+
+tasks.named("runChecks") {
+    dependsOn(keepNameFiles)
+    finalizedBy(restoreNameFiles)
+}
+listOf("runServer", "runServerModOff").forEach { playStart ->
+    tasks.named(playStart) { dependsOn(restoreNameFiles) }
+}
+
 tasks.register<Exec>("headlessChecks") {
     group = "verification"
     description = "Runs every check in a real server and fails unless the results match expected-results.tsv."
@@ -239,4 +302,36 @@ tasks.register<Exec>("startFromBuiltJar") {
     description = "Starts a server that loads the mod from the built jar alone, runs every check and judges the results."
     dependsOn("runServerWithBuiltJar", removeJarRunFolder)
     commandLine("python", file("../check_results.py"), jarStartResults.get().asFile, file("expected-results.tsv"))
+}
+
+// ---- the run's own limit (TD-31) ----
+
+// Gradle's task timeout ends a check run that passes it, the server's process with it (Gradle user manual, "Task
+// timeouts"). Whole minutes; -PcheckRunLimitMinutes=<minutes> gives another. Not on the play starts.
+val runLimitMinutes = 5L
+val checkRunLimitMinutes: Long = providers.gradleProperty("checkRunLimitMinutes").orNull?.let { asked ->
+    asked.toLongOrNull()?.takeIf { it > 0 }
+        ?: throw GradleException("-PcheckRunLimitMinutes takes a whole number of minutes above 0, not \"$asked\".")
+} ?: runLimitMinutes
+val checkRuns = setOf("runChecks", "runServerWithBuiltJar")
+
+// Gradle fails a task its timeout ended with exactly this, and no task with it otherwise (TimeoutStep, Gradle 9.8.2).
+fun endedByTheLimit(task: Task) = generateSequence(task.state.failure) { it.cause }
+    .any { it.javaClass == GradleException::class.java && it.message == "Timeout has been exceeded" }
+
+val reportRunLimit = tasks.register("reportRunLimit") {
+    description = "Prints one line when a check run was ended by its time limit, and nothing otherwise."
+    doLast {
+        if (gradle.taskGraph.allTasks.any { it.name in checkRuns && endedByTheLimit(it) }) {
+            val limit = if (checkRunLimitMinutes == 1L) "1 minute" else "$checkRunLimitMinutes minutes"
+            logger.error("The check run passed its limit of $limit and was ended, its server with it " +
+                "(-PcheckRunLimitMinutes overrides the limit).")
+        }
+    }
+}
+checkRuns.forEach { name ->
+    tasks.named(name) {
+        timeout.set(Duration.ofMinutes(checkRunLimitMinutes))
+        finalizedBy(reportRunLimit)
+    }
 }

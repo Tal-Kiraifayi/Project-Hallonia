@@ -3,8 +3,11 @@ package dev.hallonia.spike;
 import static dev.hallonia.spike.CheckAnswers.fmt;
 
 import dev.hallonia.spike.core.CompanionSession;
+import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.HorizontalDistance;
+import dev.hallonia.spike.core.Owner;
 import dev.hallonia.spike.core.Position;
+import dev.hallonia.spike.core.SessionCompanion;
 import dev.hallonia.spike.core.Standing;
 import dev.hallonia.spike.core.StandingPlace;
 import java.time.Duration;
@@ -23,8 +26,10 @@ import net.minecraft.world.level.block.state.BlockState;
  * rule, as the Paper plugin keeps it. Each check is the relative of the Paper check named as it is after {@code demo_},
  * with that check's expected values, and makes its own session and owner ({@link SessionCheck}). On the mod the
  * companion does not walk, so where they stood is where they appeared, beside their owner: the owner joins, leaves and
- * joins again elsewhere, in one tick unless the scene needs more. An owner on the arena's floor faces +X, so the place
- * beside them is the middle of the block 2 along +X.
+ * joins again elsewhere, all in the check's first tick. One check takes more ticks: the area unloaded as the owner
+ * left, which waits for a floor of its own 80 blocks off to load and tick, then for the body to go with that area once
+ * it is let go, ticking the session meanwhile (up to 200 ticks for each). An owner on the arena's floor faces +X, so
+ * the place beside them is the middle of the block 2 along +X.
  */
 final class KeptPlaceChecks {
     private static final BlockState AIR = Blocks.AIR.defaultBlockState();
@@ -45,7 +50,7 @@ final class KeptPlaceChecks {
         final UUID id;
         /** Blocks the scene sets, put back on every way out. */
         final SetBlocks blocks = new SetBlocks();
-        CompanionSession<MannequinBody> session;
+        CompanionSession<Owner, SessionCompanion<MannequinBody>> session;
         /** Where the body stood, facing as it did, as their owner left. */
         Standing stood;
 
@@ -75,7 +80,7 @@ final class KeptPlaceChecks {
         boolean visit(Arena arena, double dx, double dz) {
             session = session(arena.level.getServer());
             session.joined(id, ownerAt(arena, dx, dz));
-            Optional<MannequinBody> body = session.bodyOf(id);
+            Optional<MannequinBody> body = bodyOf(session, id);
             if (body.isEmpty()) {
                 answers.cannotStage("no body was made at the first join");
                 return false;
@@ -93,7 +98,7 @@ final class KeptPlaceChecks {
         /** The owner joins again; where the new body stands, or null with none. */
         Standing rejoin(CheckOwner owner) {
             session.joined(id, owner);
-            return session.bodyOf(id).map(MannequinBody::standing).orElse(null);
+            return bodyOf(session, id).map(MannequinBody::standing).orElse(null);
         }
 
         Outcome done(ServerLevel level) {
@@ -112,28 +117,29 @@ final class KeptPlaceChecks {
             }
         }
 
-        /** True, and "cannot stage" with the scene's text, if the scene is not as staged. */
-        boolean notStaged(boolean staged, String scene) {
-            if (!staged) {
+        /** Where they stood, from where their owner joined again, as Paper's scene has it. */
+        enum Stood { WITHIN_16, MORE_THAN_16 }
+
+        /** True if the scene is as staged; otherwise false, and "cannot stage" with the scene's text. */
+        boolean sceneHolds(boolean holds, String scene) {
+            if (!holds) {
                 answers.cannotStage(scene);
             }
-            return !staged;
+            return holds;
         }
 
-        /**
-         * Paper's scene: a body made, and they stood more than 16 blocks from where their owner joined again ({@code
-         * within} false) or within 16 ({@code within} true).
-         */
-        boolean staged(CheckOwner owner, Standing at, boolean within) {
+        /** Paper's scene: a body made, and they stood as {@code where} says from where their owner joined again. */
+        boolean sceneHolds(CheckOwner owner, Standing at, Stood where) {
+            boolean within = where == Stood.WITHIN_16;
             double stoodFromOwner = across(stood.at(), owner.position());
             boolean staged = (within ? stoodFromOwner <= 16.0 : stoodFromOwner > 16.0) && at != null;
-            return !notStaged(staged, fmt("the scene: they stood %.1f blocks from where their owner joined again, not"
+            return sceneHolds(staged, fmt("the scene: they stood %.1f blocks from where their owner joined again, not"
                     + " %s; a body: %s", stoodFromOwner, within ? "within 16" : "more than 16", yesNo(at != null)));
         }
 
         /** Paper's where-it-stood judging: they appear where they stood, not beside their owner. */
         Outcome whereTheyStood(Arena arena, CheckOwner owner, Standing at) {
-            if (!staged(owner, at, true)) {
+            if (!sceneHolds(owner, at, Stood.WITHIN_16)) {
                 return done(arena.level);
             }
             double fromWhereItStood = across(at.at(), stood.at());
@@ -145,9 +151,9 @@ final class KeptPlaceChecks {
             return done(arena.level);
         }
 
-        /** Paper's beside-them judging, after the scene ({@link #staged}): they appear beside their owner. */
-        Outcome besideThem(Arena arena, CheckOwner owner, Standing at, boolean within) {
-            if (!staged(owner, at, within)) {
+        /** Paper's beside-them judging, after the scene ({@link #sceneHolds}): they appear beside their owner. */
+        Outcome besideThem(Arena arena, CheckOwner owner, Standing at, Stood where) {
+            if (!sceneHolds(owner, at, where)) {
                 return done(arena.level);
             }
             double fromBeside = across(at.at(), besideAnOwnerFacingPlusX(owner.position()));
@@ -210,7 +216,7 @@ final class KeptPlaceChecks {
             }
             CheckOwner owner = ownerAt(arena, -4, 2);
             Standing at = rejoin(owner);
-            if (!staged(owner, at, true)) {
+            if (!sceneHolds(owner, at, Stood.WITHIN_16)) {
                 return done(arena.level);
             }
             double fromWhereItStood = across(at.at(), stood.at());
@@ -239,7 +245,7 @@ final class KeptPlaceChecks {
                 return done(arena.level);
             }
             CheckOwner owner = ownerAt(arena, 6, 2);
-            return besideThem(arena, owner, rejoin(owner), false);
+            return besideThem(arena, owner, rejoin(owner), Stood.MORE_THAN_16);
         }
     }
 
@@ -258,7 +264,7 @@ final class KeptPlaceChecks {
             }
             now = now.plus(Duration.ofMinutes(30));
             CheckOwner owner = ownerAt(arena, -8, 2);
-            return besideThem(arena, owner, rejoin(owner), true);
+            return besideThem(arena, owner, rejoin(owner), Stood.WITHIN_16);
         }
     }
 
@@ -293,12 +299,12 @@ final class KeptPlaceChecks {
                     .map(Standing::at).orElse(null);
             double stoodFromOwner = across(stood.at(), owner.position());
             double groundFromOwner = groundNearIt == null ? -1.0 : across(groundNearIt, owner.position());
-            if (notStaged(stoodFromOwner <= 16.0 && groundFromOwner > 16.0, fmt("the scene: they stood %.2f blocks from"
-                    + " their owner and the nearest standing place to it is %.2f off", stoodFromOwner,
+            if (!sceneHolds(stoodFromOwner <= 16.0 && groundFromOwner > 16.0, fmt("the scene: they stood %.2f blocks"
+                    + " from their owner and the nearest standing place to it is %.2f off", stoodFromOwner,
                     groundFromOwner))) {
                 return done(arena.level);
             }
-            return besideThem(arena, owner, rejoin(owner), true);
+            return besideThem(arena, owner, rejoin(owner), Stood.WITHIN_16);
         }
     }
 
@@ -356,7 +362,7 @@ final class KeptPlaceChecks {
                 session = session(level.getServer());
                 owner = new CheckOwner(new Position(OVERWORLD, arena.x(0), FEET, arena.z(OFF)), lines);
                 session.joined(id, owner);
-                body = session.bodyOf(id).orElse(null);
+                body = bodyOf(session, id).orElse(null);
                 if (body == null) {
                     return cannot(level, "no body was made on the floor");
                 }
@@ -377,11 +383,12 @@ final class KeptPlaceChecks {
             int before = lines.size();
             Standing at = rejoin(owner);
             String joining = lines.size() > before ? lines.get(before) : "none";
-            if (notStaged(!fullWhenGone, "the scene: the area still full on the tick their body was first seen gone")) {
+            if (!sceneHolds(!fullWhenGone,
+                    "the scene: the area still full on the tick their body was first seen gone")) {
                 return done(level);
             }
             answers.record(fmt("the rejoin's joining line: %s (%s)", joining, FAR), joining.equals(FAR));
-            return besideThem(arena, owner, at, false);
+            return besideThem(arena, owner, at, Stood.MORE_THAN_16);
         }
 
         private Outcome cannot(ServerLevel level, String why) {

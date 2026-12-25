@@ -384,7 +384,7 @@ final class DemoChecks {
 
         @Override
         DemoMode demoOver(Path recordFolder) {
-            return new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), LoopCompanions.NONE,
+            return new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), arena.held, LoopCompanions.NONE,
                     CompanionSettings.DEFAULTS, () -> now, recordFolder);
         }
 
@@ -657,13 +657,20 @@ final class DemoChecks {
 
         private Outcome finish(Outcome outcome) {
             demo.removeAll();
-            area.clear();
+            area.putBack();
             return outcome;
         }
 
         @Override
         public Outcome onTimeout(Arena arena) {
             return finish(Outcome.fail("timed out; wrong so far: " + wrong));
+        }
+
+        @Override
+        public void onThrow(Arena arena) {
+            if (area != null) {
+                area.putBack();
+            }
         }
     }
 
@@ -756,14 +763,19 @@ final class DemoChecks {
      * Their owner joins 30 blocks up over a pit of lava beyond the arena's edge (the pit and the stone round it
      * conjured by command): no standing place beside them, under them or within 16 blocks across and 2 up or down. The
      * companion is not put anywhere, and their owner is told once, with the line for no ground beside them; a stone
-     * block conjured 10 blocks across from them, under the level of their feet, they appear on it within a second.
+     * block conjured 10 blocks across from them, under the level of their feet, they appear on it within a second. The
+     * companion's present body, read in the tick they appear, is in the world (Paper's valid body, as
+     * {@link MannequinBody#isInTheWorld} reads it) and on the stone. The pit, the stone round it and the stone conjured
+     * are put back to what was there on the finish, a timeout and a throw in its start or its tick. Seen: a second run
+     * in a kept world passes after a finish and after a timeout. By reading, not seen: a block other than air put back
+     * (the scene stands in open air), a throw.
      */
     private static final class JoinsWithNoGroundWithinAChunk extends DemoWithStandInPlayer {
         private static final int GROUND_DX = 10;
         private static final int GROUND_AT = 60;
         private static final int ONE_SECOND = 20;
         private static final String WAITING = "Ranger is waiting: there is no ground under you they can stand on.";
-        private final List<Block> built = new ArrayList<>();
+        private final PutBack putBack = new PutBack();
         private Block ground;
         private boolean placedBeforeGround;
 
@@ -775,8 +787,8 @@ final class DemoChecks {
         @Override
         public String claim() {
             return "Their owner joining with no standing place within 16 blocks, the demo companion is not put"
-                    + " anywhere, their owner is told once that they are waiting, and they appear within a second of"
-                    + " there being one 10 blocks off";
+                    + " anywhere, their owner is told once that they are waiting, and their body appears in the world"
+                    + " within a second of there being one 10 blocks off, on it";
         }
 
         @Override
@@ -787,22 +799,36 @@ final class DemoChecks {
         @Override
         public void start(Arena arena) {
             this.arena = arena;
-            built.addAll(ArrivalChecks.WaitsForGround.lavaPit(arena));
-            Location owner = ArrivalChecks.WaitsForGround.highOverThePit(arena);
-            demo = newDemo();
-            player = new StandInPlayer(owner);
-            rejoin();
+            try {
+                ArrivalChecks.WaitsForGround.lavaPit(arena, putBack);
+                Location owner = ArrivalChecks.WaitsForGround.highOverThePit(arena);
+                demo = newDemo();
+                player = new StandInPlayer(owner);
+                rejoin();
+            } catch (RuntimeException | Error thrown) {
+                leaveNothing();
+                throw thrown;
+            }
         }
 
         @Override
         public Outcome tick(Arena arena, int tick) {
+            try {
+                return look(tick);
+            } catch (RuntimeException | Error thrown) {
+                leaveNothing();
+                throw thrown;
+            }
+        }
+
+        private Outcome look(int tick) {
             demo.tick();
             if (tick < GROUND_AT) {
                 placedBeforeGround |= companion.presence() != Presence.NOT_ARRIVED;
                 return null;
             }
             if (tick == GROUND_AT) {
-                ground = player.asPlayer().getLocation().getBlock().getRelative(GROUND_DX, -1, 0);
+                ground = putBack.record(player.asPlayer().getLocation().getBlock().getRelative(GROUND_DX, -1, 0));
                 ground.setType(Material.STONE);
             }
             if (companion.presence() == Presence.NOT_ARRIVED) {
@@ -812,28 +838,38 @@ final class DemoChecks {
                 return finish(Outcome.fail("they were put somewhere and went with their area: "
                         + companion.presence()));
             }
+            boolean inTheWorld = new MannequinBody(companion.body(), arena.held).isInTheWorld();
             Location at = companion.body().getLocation();
             Location onTheStone = ground.getLocation().add(0.5, 1.0, 0.5);
             double fromTheStone = FollowSteering.horizontalDistance(at, onTheStone);
             long toldWaiting = player.heard().stream().filter(WAITING::equals).count();
             expect(!placedBeforeGround, "they were put somewhere before there was ground within 16 blocks");
+            expect(inTheWorld, "their body in the tick they appeared is not in the world (not valid)");
             expect(tick <= GROUND_AT + ONE_SECOND, Checks.fmt("they appeared %d ticks after the stone was set",
                     tick - GROUND_AT));
             expect(fromTheStone < 0.01 && at.getY() == onTheStone.getY(), Checks.fmt("they appeared %.2f blocks across"
                     + " from the stone's top and %.2f above it", fromTheStone, at.getY() - onTheStone.getY()));
             expect(toldWaiting == 1, "their owner was not told once that they are waiting: " + player.heard());
-            return finish(verdict(Checks.fmt("not put anywhere before the stone; they appeared on the stone %d ticks"
-                    + " after it was set, %.2f blocks across from its middle; their owner was told \"%s\" %d time(s)",
-                    tick - GROUND_AT, fromTheStone, WAITING, toldWaiting)));
+            return finish(verdict(Checks.fmt("not put anywhere before the stone; their body appeared in the world: %s,"
+                    + " on the stone %d ticks after it was set, %.2f blocks across from its middle; their owner was"
+                    + " told \"%s\" %d time(s)", inTheWorld ? "yes" : "no", tick - GROUND_AT, fromTheStone, WAITING,
+                    toldWaiting)));
         }
 
         private Outcome finish(Outcome outcome) {
-            demo.removeAll();
-            if (ground != null) {
-                ground.setType(Material.AIR);
-            }
-            built.forEach(block -> block.setType(Material.AIR));
+            leaveNothing();
             return outcome;
+        }
+
+        /** Takes the demo's bodies out and puts back every block it set, whatever taking the bodies out throws. */
+        private void leaveNothing() {
+            try {
+                if (demo != null) {
+                    demo.removeAll();
+                }
+            } finally {
+                putBack.putBack();
+            }
         }
 
         @Override
@@ -1250,7 +1286,7 @@ final class DemoChecks {
 
         @Override
         DemoMode demoOver(Path recordFolder) {
-            return DemoMode.withSettingsFile(JavaPlugin.getPlugin(SpikePlugin.class), LoopCompanions.NONE,
+            return DemoMode.withSettingsFile(JavaPlugin.getPlugin(SpikePlugin.class), arena.held, LoopCompanions.NONE,
                     yaml("companion:\n  kept-place-minutes: 0\n"), logged::add, () -> now, recordFolder);
         }
 
@@ -1339,8 +1375,8 @@ final class DemoChecks {
 
         @Override
         DemoMode demoOver(Path recordFolder) {
-            return new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), LoopCompanions.NONE, new CompanionSettings(1),
-                    () -> now, recordFolder);
+            return new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), arena.held, LoopCompanions.NONE,
+                    new CompanionSettings(1), () -> now, recordFolder);
         }
 
         @Override
@@ -1410,12 +1446,23 @@ final class DemoChecks {
     /**
      * The wider search reads no chunk that is not loaded and loads none: called directly, as the join calls it, for a
      * place 12 blocks off a held floor 400 blocks from the arena (conjured by command), once the floor's chunk has been
-     * let go and has unloaded. The floor is the only ground within 16 blocks. No place is found, and no chunk the
-     * search reaches has been loaded by it; the floor held again and its chunk loaded, the place is the floor's nearest
-     * column.
+     * let go and has unloaded. The floor is the only ground within 16 blocks. The search is given Paper's own ground,
+     * each call passed through, with the cells the search asked the terrain about and the loads asked of the ground
+     * counted ({@link CountingGround}). Judged, at that first search: no place found; the cells the search asked the
+     * terrain about against the number written here, {@code CELLS_IN_REACH}, so an empty answer is one the search
+     * looked for; the loads asked of the ground, none; and no chunk of the nine round the owner loaded after. The floor
+     * held again and its chunk loaded, the place is the floor's nearest column. Every block it set is put back as it
+     * was, on the finish, a timeout and a throw. Seen: a second run in a kept world passes after a finish. By reading,
+     * not seen: a block other than air put back (the scene stands in open air), a timeout, a throw.
      */
     private static final class SearchReadsNoUnloadedChunkAndLoadsNone implements Check {
         private static final int OWNER_OFF = 12;
+        /**
+         * The cells the search holds round this owner, who stands at a block's middle: the 797 columns whose middle is
+         * within 16 blocks of them straight across, 5 cells each (their feet's block, 2 up and 2 down), from the rule,
+         * not from running the search. The core's search names 4,060 at most for other standings.
+         */
+        private static final int CELLS_IN_REACH = 3985;
         private final List<String> wrong = new ArrayList<>();
         private HeldArea area;
         private Location owner;
@@ -1431,7 +1478,8 @@ final class DemoChecks {
 
         @Override
         public String claim() {
-            return "The 16 blocks' search finds no place in a chunk that is not loaded and loads no chunk; the chunk"
+            return "The 16 blocks' search, its only ground in a chunk not loaded, asks every cell of its reach, finds"
+                    + " no place, asks the ground for no load and leaves no chunk round the owner loaded; the chunk"
                     + " loaded again, it finds the place there";
         }
 
@@ -1443,23 +1491,40 @@ final class DemoChecks {
         @Override
         public void start(Arena arena) {
             area = HeldArea.at(arena, HeldArea.FAR);
-            owner = area.place().add(-OWNER_OFF, 0.0, 0.0);
-            area.letGo();
-            letGoAt = 0;
+            try {
+                owner = area.place().add(-OWNER_OFF, 0.0, 0.0);
+                area.letGo();
+                letGoAt = 0;
+            } catch (RuntimeException | Error thrown) {
+                area.putBack();
+                throw thrown;
+            }
         }
 
         @Override
         public Outcome tick(Arena arena, int tick) {
+            try {
+                return look(tick);
+            } catch (RuntimeException | Error thrown) {
+                area.putBack();
+                throw thrown;
+            }
+        }
+
+        private Outcome look(int tick) {
             if (searchedAt < 0) {
                 if (anyLoaded()) {
                     return tick > UNLOAD_WITHIN ? finish(Outcome.fail("the floor's chunk never unloaded")) : null;
                 }
-                Location found = StandingPlace.withinAChunkOf(new WorldGround(), Locations.standing(owner))
+                CountingGround ground = new CountingGround(new WorldGround());
+                Location found = StandingPlace.withinAChunkOf(ground, Locations.standing(owner))
                     .map(Locations::location).orElse(null);
                 boolean loadedAfter = anyLoaded();
-                firstSearch = Checks.fmt("unloaded %d ticks after it was let go; found %s; a chunk loaded after: %b",
-                        tick - letGoAt, found, loadedAfter);
-                if (found != null || loadedAfter) {
+                firstSearch = Checks.fmt("unloaded %d ticks after it was let go; found %s (none); cells the search"
+                        + " asked the terrain about %d (%d, the reach's); loads asked of the ground %d (0); a chunk"
+                        + " loaded after: %b (false)",
+                        tick - letGoAt, found, ground.cellsAsked(), CELLS_IN_REACH, ground.loads(), loadedAfter);
+                if (found != null || loadedAfter || ground.cellsAsked() != CELLS_IN_REACH || ground.loads() != 0) {
                     wrong.add(firstSearch);
                 }
                 searchedAt = tick;
@@ -1499,7 +1564,7 @@ final class DemoChecks {
         }
 
         private Outcome finish(Outcome outcome) {
-            area.clear();
+            area.putBack();
             return outcome;
         }
 
@@ -2116,9 +2181,9 @@ final class DemoChecks {
          * back where they first appeared.
          */
         void join(Arena arena) {
+            this.arena = arena;
             demo = newDemo();
             player = new StandInPlayer(arena.at(ScriptedCompanionCheck.OWNER_DX, 0, Arena.FACING_PLUS_X));
-            this.arena = arena;
             Location bedSide = arena.at(ScriptedCompanionCheck.OWNER_DX + 2, 0, 90.0F);
             player.sleptIn(bedSide, bedSide);
             rejoin();
@@ -2129,7 +2194,7 @@ final class DemoChecks {
          * defaults and the system clock, unless the check has its own.
          */
         DemoMode demoOver(Path recordFolder) {
-            return new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), recordFolder);
+            return new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), arena.held, recordFolder);
         }
 
         /**
@@ -2203,7 +2268,8 @@ final class DemoChecks {
             return "Through the demo's own join, command and quit handlers, with a stand-in for the player: joining gives "
                     + "a companion and a greeting, a body whose name plate reads the companion's name, is shown and has no "
                     + "description line under it, wearing the demo's built-in skin, each /companion word does its job or "
-                    + "answers with help, and quitting removes the companion";
+                    + "answers with help, a wrong pose answering \"Poses a companion accepts: \" and the poses (the list "
+                    + "is the plugin's own completion, not newly judged here), and quitting removes the companion";
         }
 
         @Override
@@ -2305,7 +2371,9 @@ final class DemoChecks {
             expect(companion.hunger().foodLevel() == 6 && lastHeard().contains("food 6 of 20"), "hunger 6 did not set and report it");
             run("hunger", "20");
             run("pose", "nonsense");
-            expect(lastHeard().startsWith("Poses a mannequin accepts"), "a wrong pose did not list the poses");
+            // The fixed words are judged; the list after them is the plugin's own completion, not newly judged here.
+            String poses = "Poses a companion accepts: " + String.join(", ", complete("pose", ""));
+            expect(lastHeard().equals(poses), "a wrong pose answered \"" + lastHeard() + "\", not \"" + poses + "\"");
             run("skin");
             expect(lastHeard().startsWith("Skins: "), "skin with no name did not list the skins");
             run("pack");

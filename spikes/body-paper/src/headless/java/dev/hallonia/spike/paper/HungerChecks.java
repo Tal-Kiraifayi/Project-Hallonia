@@ -69,6 +69,27 @@ final class HungerChecks {
         return Math.abs(actual - expected) <= tolerance;
     }
 
+    /**
+     * The game's use time for bread and for a golden apple: Consumables.DEFAULT_FOOD, 1.6 seconds, times 20 in
+     * Consumable#consumeTicks, which Item#getUseDuration returns (decompiled 26.3), as in {@code eat_bread}.
+     */
+    private static final int FOOD_USE_TICKS = 32;
+
+    /**
+     * True while the game counts a meal down: it has counted at least one tick of it and has not ended it. The checks
+     * that act in the middle of a meal act on the first tick this is true, not at a fixed number of ticks in, because
+     * Paper ends a meal by the wall clock as well as by its count: see the meal-wall-clock platform note on
+     * {@code eat_bread} in ItemUseChecks. Read in the bytecode of LivingEntity#updateUsingItem in the Paper 26.3 build
+     * 273 server these checks run on: the remaining use time goes down by one each tick, and the meal ends when it
+     * reaches 0 or when more than (1 + use ticks) x 50 ms has passed since it began, so on a server that falls behind a
+     * meal of 32 ticks can end after 5. A check that finds the meal already ended before it could act fails as "cannot
+     * stage".
+     */
+    private static boolean underWayByTheGamesCount(Mannequin body) {
+        int left = body.getActiveItemRemainingTime();
+        return body.hasActiveItem() && left > 0 && left < FOOD_USE_TICKS;
+    }
+
     /** A whole companion with its hunger in reach. */
     private abstract static class Scenario extends ScriptedCompanionCheck {
         Hunger hunger() {
@@ -1138,12 +1159,22 @@ final class HungerChecks {
         }
     }
 
-    /** Dying mid-meal: the piece is kept, hunger waits while it is away, and it comes back as a respawned player. */
+    /**
+     * Dying mid-meal: the piece is kept, hunger waits while it is away, and it comes back as a respawned player. It is
+     * killed on the first tick the game counts its meal down ({@link HungerChecks#underWayByTheGamesCount}), not at a fixed tick:
+     * on Paper a meal can end after a few ticks on a server that falls behind. The look while it is away and the verdict
+     * come the same number of ticks after the kill as they did when it was killed at tick 8: 52 and 117.
+     */
     private static final class AfterReturn extends Scenario {
         private static final int HUNGRY_AT = 2;
-        private static final int KILLED_AT = 8;
-        private static final int AWAY_AT = 60;
-        private static final int VERDICT_AT = 125;
+        /** A meal the game has not counted down by this tick is not staged. */
+        private static final int KILLED_BY = 30;
+        private static final int AWAY_AFTER = 52;
+        private static final int VERDICT_AFTER = 117;
+        private int mealBegan = -1;
+        private int useTicksAtStart = -1;
+        private int killedAt = -1;
+        private int leftWhenKilled = -1;
         private boolean wasEating;
         private boolean waitedWhileAway;
 
@@ -1160,7 +1191,7 @@ final class HungerChecks {
 
         @Override
         public int timeoutTicks() {
-            return VERDICT_AT + 10;
+            return KILLED_BY + VERDICT_AFTER + 10;
         }
 
         /** The owner slept in a bed 2 blocks in front of where they stand, so it comes back where it was. */
@@ -1176,23 +1207,51 @@ final class HungerChecks {
                 hunger().set(3, 0.0F);
                 hunger().exhaust(2.0F);
             }
-            if (tick == KILLED_AT) {
-                wasEating = timesSaid("eating bread") == 1 && timesSaid("ate") == 0;
-                body().setHealth(0.0);
+            if (killedAt < 0) {
+                return killWhileTheGameCountsTheMealDown(tick, fresh);
             }
-            if (tick == AWAY_AT) {
+            if (tick == killedAt + AWAY_AFTER) {
                 waitedWhileAway = body().isDead() && hunger().foodLevel() == 3 && hunger().exhaustion() == 2.0F;
             }
-            if (tick < VERDICT_AT) {
+            if (tick < killedAt + VERDICT_AFTER) {
                 return null;
             }
-            String detail = Checks.fmt("eating when killed at tick %d: %b; still 3 food and 2.0 exhaustion at tick %d while away: %b; "
+            String detail = Checks.fmt("use time %d ticks as the meal began at tick %d, the game's %d for bread; eating when killed "
+                            + "at tick %d, with %d use ticks left: %b; still 3 food and 2.0 exhaustion at tick %d while away: %b; "
                             + "back: %b, food %d, saturation %.1f, exhaustion %.2f, health %.1f, bread %d, holding %s; log: %s",
-                    KILLED_AT, wasEating, AWAY_AT, waitedWhileAway, !body().isDead(), hunger().foodLevel(), hunger().saturation(),
-                    hunger().exhaustion(), body().getHealth(), packed(Material.BREAD), held(), log());
+                    useTicksAtStart, mealBegan, FOOD_USE_TICKS, killedAt, leftWhenKilled, wasEating, killedAt + AWAY_AFTER,
+                    waitedWhileAway, !body().isDead(), hunger().foodLevel(), hunger().saturation(), hunger().exhaustion(),
+                    body().getHealth(), packed(Material.BREAD), held(), log());
             boolean asRespawned = hunger().foodLevel() == 20 && hunger().saturation() == 5.0F && hunger().exhaustion() == 0.0F;
-            return verdict(wasEating && waitedWhileAway && !body().isDead() && asRespawned && body().getHealth() == 20.0
-                    && packed(Material.BREAD) == 8 && held() == Material.IRON_SWORD && timesSaid("returned fed") == 1, detail);
+            return verdict(useTicksAtStart == FOOD_USE_TICKS && wasEating && waitedWhileAway && !body().isDead() && asRespawned
+                    && body().getHealth() == 20.0 && packed(Material.BREAD) == 8 && held() == Material.IRON_SWORD
+                    && timesSaid("returned fed") == 1, detail);
+        }
+
+        /** Kills it on the first tick the game counts its meal down; "cannot stage" if the game ended the meal first. */
+        private Outcome killWhileTheGameCountsTheMealDown(int tick, List<String> fresh) {
+            if (mealBegan < 0) {
+                if (heard(fresh, "eating bread")) {
+                    mealBegan = tick;
+                    useTicksAtStart = body().getActiveItemRemainingTime();
+                    return null;
+                }
+                return tick < KILLED_BY ? null
+                        : Outcome.fail(Checks.fmt("cannot stage: no meal began by tick %d; log: %s", KILLED_BY, log()));
+            }
+            if (underWayByTheGamesCount(body())) {
+                killedAt = tick;
+                leftWhenKilled = body().getActiveItemRemainingTime();
+                wasEating = timesSaid("eating bread") == 1 && timesSaid("ate") == 0;
+                body().setHealth(0.0);
+                return null;
+            }
+            if (body().hasActiveItem() && tick < KILLED_BY) {
+                return null;
+            }
+            return Outcome.fail(Checks.fmt("cannot stage: the meal that began at tick %d was not under way by the game's count at "
+                            + "tick %d (holding an item in use: %b, %d use ticks left), so it could not be killed in the middle of it; "
+                            + "log: %s", mealBegan, tick, body().hasActiveItem(), body().getActiveItemRemainingTime(), log()));
         }
     }
 
@@ -1295,7 +1354,7 @@ final class HungerChecks {
         public void start(Arena arena) {
             startCompanion(arena, OWNER_DX, 0);
             packNoFood();
-            demo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), CheckRecordFolders.fresh());
+            demo = new DemoMode(JavaPlugin.getPlugin(SpikePlugin.class), arena.held, CheckRecordFolders.fresh());
             typed = AiOrderChecks.TypedScene.joined(arena, demo, StandInPlayer.NAME, TYPED_DZ);
         }
 
@@ -1396,12 +1455,14 @@ final class HungerChecks {
 
     /**
      * Its owner changes the pack while it eats, which dresses the body from the pack. With nothing in the
-     * pack's main-hand slot that empties the hand, and an empty hand is also how a finished meal looks.
+     * pack's main-hand slot that empties the hand, and an empty hand is also how a finished meal looks. It is dressed on
+     * the first tick the game counts the meal down ({@link HungerChecks#underWayByTheGamesCount}), not at a fixed tick: on Paper a
+     * meal can end after a few ticks on a server that falls behind.
      */
     private static final class MealEndsWhenDressed extends Scenario {
         private static final int MAIN_HAND_SLOT = 40;
-        private static final int INTO_THE_MEAL = 10;
         private int mealBegan = -1;
+        private int useTicksAtStart = -1;
 
         @Override
         public String id() {
@@ -1410,8 +1471,8 @@ final class HungerChecks {
 
         @Override
         public String claim() {
-            return "Dressing the demo companion from its pack 10 ticks into a meal, with nothing in the pack's main-hand "
-                    + "slot, stops the meal: the bread goes back and no food is added";
+            return "Dressing the demo companion from its pack while the game counts a meal down, with nothing in the pack's "
+                    + "main-hand slot, stops the meal: the bread goes back and no food is added";
         }
 
         @Override
@@ -1427,28 +1488,41 @@ final class HungerChecks {
 
         @Override
         Outcome observe(Arena arena, int tick, List<String> fresh) {
-            mealBegan = mealBegan < 0 && heard(fresh, "eating bread") ? tick : mealBegan;
-            if (mealBegan < 0 || tick < mealBegan + INTO_THE_MEAL) {
+            if (mealBegan < 0) {
+                if (heard(fresh, "eating bread")) {
+                    mealBegan = tick;
+                    useTicksAtStart = body().getActiveItemRemainingTime();
+                }
                 return null;
             }
+            if (!underWayByTheGamesCount(body())) {
+                return body().hasActiveItem() ? null : Outcome.fail(Checks.fmt("cannot stage: the game ended the meal %d ticks "
+                        + "in, before a tick on which it had counted the meal down and the check could dress it; log: %s",
+                        tick - mealBegan, log()));
+            }
             int breadWhileEating = packed(Material.BREAD);
+            int leftWhenDressed = body().getActiveItemRemainingTime();
             companion.pack().getInventory().setItem(MAIN_HAND_SLOT, null);
             companion.dress();
-            String detail = Checks.fmt("8 bread, %d in the pack while it ate; dressed %d ticks into the meal with an empty "
-                            + "main-hand slot: %d bread in the pack, food %d (was 10), still eating: false; log: %s",
-                    breadWhileEating, INTO_THE_MEAL, packed(Material.BREAD), hunger().foodLevel(), log());
-            return verdict(breadWhileEating == 7 && packed(Material.BREAD) == 8 && hunger().foodLevel() == 10
-                    && timesSaid("stopped eating") == 1 && timesSaid("ate ") == 0, detail);
+            String detail = Checks.fmt("8 bread, %d in the pack while it ate; use time %d ticks as the meal began, the game's %d "
+                            + "for bread; dressed %d ticks into the meal, with %d use ticks left, with an empty main-hand slot: "
+                            + "%d bread in the pack, food %d (was 10), still eating: %b; log: %s",
+                    breadWhileEating, useTicksAtStart, FOOD_USE_TICKS, tick - mealBegan, leftWhenDressed,
+                    packed(Material.BREAD), hunger().foodLevel(), body().hasActiveItem(), log());
+            return verdict(useTicksAtStart == FOOD_USE_TICKS && breadWhileEating == 7 && packed(Material.BREAD) == 8
+                    && hunger().foodLevel() == 10 && !body().hasActiveItem() && timesSaid("stopped eating") == 1
+                    && timesSaid("ate ") == 0, detail);
         }
     }
 
     /**
      * A meal with something more urgent cutting in, run on a meal of its own with no companion around it. The
-     * piece is in the hand and out of the pack while the meal lasts, and it is eaten whole or goes back whole.
+     * piece is in the hand and out of the pack while the meal lasts, and it is eaten whole or goes back whole. Midway
+     * means on the first tick the game counts the meal down ({@link HungerChecks#underWayByTheGamesCount}), not a fixed number of
+     * ticks in: on Paper a meal can end after a few ticks on a server that falls behind.
      */
     private static final class MealCutShort implements Check {
         private static final int START_AT = 2;
-        private static final int MIDWAY = 10;
         private static final int APPLES = 2;
         private static final int FOOD_AT_START = 10;
         private final String id;
@@ -1461,6 +1535,8 @@ final class HungerChecks {
         private int begunAt = -1;
         private int cutShortAt = -1;
         private int inPackWhileEating = -1;
+        private int useTicksAtStart = -1;
+        private int leftWhenCut = -1;
 
         MealCutShort(String id, boolean onceTheGameHasFinished) {
             this.id = id;
@@ -1477,8 +1553,8 @@ final class HungerChecks {
             return onceTheGameHasFinished
                     ? "A golden apple the game has finished counts as eaten when a fight cuts in on that same tick: the"
                             + " apple is gone from the pack and its food is added, as its effects already are"
-                    : "A golden apple being eaten is in the hand and not in the pack; a fight that cuts in midway puts it"
-                            + " back, and adds no food and no effects";
+                    : "A golden apple being eaten is in the hand and not in the pack; a fight that cuts in while the game"
+                            + " counts the meal down puts it back, and adds no food and no effects";
         }
 
         @Override
@@ -1495,7 +1571,7 @@ final class HungerChecks {
             pack.getInventory().addItem(new ItemStack(Material.GOLDEN_APPLE, APPLES));
             hunger = new Hunger();
             hunger.set(FOOD_AT_START, 0.0F);
-            meal = new Meal(pack, hunger, said::add);
+            meal = new Meal(pack, hunger, said::add, "Ranger", said::add);
         }
 
         @Override
@@ -1507,15 +1583,23 @@ final class HungerChecks {
                 return judge();
             }
             boolean gameHasFinished = meal.isEating() && !body.hasActiveItem();
-            boolean isMidway = meal.isEating() && tick == begunAt + MIDWAY;
+            boolean isMidway = meal.isEating() && underWayByTheGamesCount(body);
             if (onceTheGameHasFinished ? gameHasFinished : isMidway) {
                 inPackWhileEating = applesInPack();
+                leftWhenCut = body.getActiveItemRemainingTime();
                 meal.interrupt(body);
                 cutShortAt = tick;
                 return null;
             }
+            if (!onceTheGameHasFinished && gameHasFinished) {
+                return Outcome.fail(Checks.fmt("cannot stage: the game ended the meal %d ticks in, before a tick on which it"
+                        + " had counted the meal down and the fight could cut in; log: %s", tick - begunAt, String.join(" / ", said)));
+            }
             meal.tick(body);
-            begunAt = begunAt < 0 && meal.isEating() ? tick : begunAt;
+            if (begunAt < 0 && meal.isEating()) {
+                begunAt = tick;
+                useTicksAtStart = body.getActiveItemRemainingTime();
+            }
             return null;
         }
 
@@ -1527,10 +1611,16 @@ final class HungerChecks {
                             + " afterwards %d in the pack, food %d (was %d), Regeneration on: %b, still eating: %b; log: %s",
                     APPLES, inPackWhileEating, cutShortAt - begunAt, applesInPack(), hunger.foodLevel(), FOOD_AT_START,
                     buffed, meal.isEating(), String.join(" / ", said));
+            if (!onceTheGameHasFinished) {
+                detail = Checks.fmt("use time %d ticks as the meal began, the game's %d for a golden apple; %d use ticks left"
+                        + " when cut short; %s", useTicksAtStart, FOOD_USE_TICKS, leftWhenCut, detail);
+            }
             boolean pieceWasInHand = inPackWhileEating == APPLES - 1;
             boolean eatenWhole = applesInPack() == APPLES - 1 && hunger.foodLevel() == FOOD_AT_START + 4 && buffed && ate && !stopped;
             boolean putBackWhole = applesInPack() == APPLES && hunger.foodLevel() == FOOD_AT_START && !buffed && !ate && stopped;
-            boolean pass = pieceWasInHand && !meal.isEating() && (onceTheGameHasFinished ? eatenWhole : putBackWhole);
+            boolean cutInByTheGamesCount = useTicksAtStart == FOOD_USE_TICKS && leftWhenCut > 0 && leftWhenCut < FOOD_USE_TICKS;
+            boolean pass = pieceWasInHand && !meal.isEating()
+                    && (onceTheGameHasFinished ? eatenWhole : putBackWhole && cutInByTheGamesCount);
             return pass ? Outcome.pass(detail) : Outcome.fail(detail);
         }
 

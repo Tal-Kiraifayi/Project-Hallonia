@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.BodyPose;
 import dev.hallonia.spike.core.Pose;
 import dev.hallonia.spike.core.Posture;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
@@ -27,6 +28,11 @@ final class Appearance {
         return skin;
     }
 
+    /** The skin another companion has, for a companion that takes its place; set before its first body is made. */
+    void skinOf(Appearance other) {
+        skin = other.skin;
+    }
+
     /** The skin from now on, on this body and every body after it. */
     void skin(ResolvableProfile newSkin, Mannequin body) {
         skin = newSkin;
@@ -49,8 +55,8 @@ final class Appearance {
     }
 
     /** Once a tick, after the companion has decided what to do: the pose follows from it ({@link Posture#update}). */
-    void updatePose(Mannequin body, boolean fighting, boolean walking) {
-        posture.update(new MannequinBody(body), fighting, walking);
+    void updatePose(BodyPose body, boolean fighting, boolean walking) {
+        posture.update(body, fighting, walking);
     }
 
     /**
