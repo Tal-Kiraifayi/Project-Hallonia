@@ -398,7 +398,8 @@ final class SessionChecks {
         private CheckOwner owner;
         private MannequinBody hurt;
         private ChunkPos floor;
-        private boolean forced;
+        /** The floor's blocks with what was there first, put back on every way out. */
+        private final KeptPlaceChecks.SetBlocks blocks = new KeptPlaceChecks.SetBlocks();
         private int phase;
         private int mark;
         private final UUID id = idOf("hurt body");
@@ -432,7 +433,6 @@ final class SessionChecks {
                 case 0 -> {
                     floor = new ChunkPos(middle.getX() >> 4, (middle.getZ() + OFF) >> 4);
                     level.setChunkForced(floor.x(), floor.z(), true);
-                    forced = true;
                     return next(tick, 1);
                 }
                 case 1 -> {
@@ -442,9 +442,9 @@ final class SessionChecks {
                     for (int dx = -2; dx <= 2; dx++) {
                         for (int dz = -2; dz <= 2; dz++) {
                             BlockPos at = middle.offset(dx, 0, OFF + dz);
-                            arena.blockWithoutUpdates(at, STONE);
+                            blocks.set(arena, at, STONE);
                             for (int dy = 1; dy <= 3; dy++) {
-                                arena.blockWithoutUpdates(at.above(dy), AIR);
+                                blocks.set(arena, at.above(dy), AIR);
                             }
                         }
                     }
@@ -466,7 +466,6 @@ final class SessionChecks {
                     }
                     hurt.setHealth(10.0);
                     level.setChunkForced(floor.x(), floor.z(), false);
-                    forced = false;
                     return next(tick, 3);
                 }
                 case 3 -> {
@@ -510,11 +509,27 @@ final class SessionChecks {
             return null;
         }
 
+        /**
+         * Put back on every way out. Phase 2 let the floor's chunk go on purpose, and a block cannot be put back in a
+         * chunk that is not loaded: it is held again while the blocks go back, then let go. Safe to run twice.
+         */
         @Override
         void letGo(ServerLevel level) {
-            super.letGo(level);
-            if (forced) {
-                forced = false;
+            try {
+                super.letGo(level);
+            } finally {
+                putBlocksBack(level);
+            }
+        }
+
+        private void putBlocksBack(ServerLevel level) {
+            if (floor == null) {
+                return;
+            }
+            level.setChunkForced(floor.x(), floor.z(), true);
+            try {
+                blocks.restore();
+            } finally {
                 level.setChunkForced(floor.x(), floor.z(), false);
             }
         }

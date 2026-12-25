@@ -413,7 +413,7 @@ final class KeptPlaceChecks {
     }
 
     /** Blocks a check sets, each with what was there first, put back in the reverse order. */
-    private static final class SetBlocks {
+    static final class SetBlocks {
         private final List<BlockPos> where = new ArrayList<>();
         private final List<BlockState> before = new ArrayList<>();
         private Arena arena;
