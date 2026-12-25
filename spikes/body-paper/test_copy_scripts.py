@@ -9,6 +9,7 @@ refuses a source with a remote console, query or management server on, or a pass
 The values here are made up. The tests report only whether a line is present, never its value.
 """
 
+import os
 import shutil
 import subprocess
 import sys
@@ -422,11 +423,12 @@ class HardKillTest(CopyCase):
         body = (f'#!/bin/sh\nn=$(cat "{counter.as_posix()}")\nn=$((n + 1))\necho $n > "{counter.as_posix()}"\n'
                 f'if [ "$n" -ge 2 ]; then kill -9 $PPID; exit 1; fi\nexec "{Path(real_cp).as_posix()}" "$@"\n')
         (shim / "cp").write_text(body, encoding="utf-8", newline="\n")
+        (shim / "cp").chmod(0o755)  # Linux passes over a file on PATH that is not executable.
         name, path, _ = script
         work = self.tmp / f"work-kill-{self.runs}"
         work.mkdir()
         shutil.copy(path, work)
-        env = dict(__import__("os").environ, PATH=f"{shim.as_posix()}:{__import__('os').environ['PATH']}")
+        env = dict(os.environ, PATH=f"{shim}{os.pathsep}{os.environ['PATH']}")
         result = subprocess.run([bash(), str(work / name), str(self.source), "25640"], capture_output=True, text=True,
                                 timeout=60, env=env)
         return result, work, int(counter.read_text(encoding="utf-8"))
