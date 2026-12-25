@@ -989,12 +989,12 @@ final class LoopChecks {
             probe = LoopHttp.inTheBackground(() -> {
                 String listened = "";
                 if (portStaysShut()) {
-                    LoopHttp.Attempt attempt = LoopHttp.connect(LoopHttp.address("127.0.0.1"), port);
-                    if (attempt.taken()) {
+                    LoopHttp.Attempt knock = LoopHttp.connect(LoopHttp.address("127.0.0.1"), port);
+                    if (knock.taken()) {
                         listened = "LISTENED ";
-                    } else if (!attempt.refused()) {
+                    } else if (!knock.refused()) {
                         // No refusal, no proof: silence is not "nothing listened".
-                        listened = NOT_SHOWN + attempt.detail() + " ";
+                        listened = NOT_SHOWN + knock.detail() + " ";
                     }
                 }
                 LoopHttp.Answer ping = LoopHttp.sendNow(ownPort, LoopHttp.post(ownPort, LoopHttp.ping()));
