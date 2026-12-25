@@ -8,7 +8,7 @@
 # The copy is marked as a check server with an empty file, as the Paper copy script marks its copies.
 # The settings file is written filtered: no management secret, this port, level world. Not copied: the world,
 # mods (the spike's mod is loaded from the build), logs, results and the lists of players.
-# Keys are read as the game reads them: leading spaces, "=", ":" or a space between key and value, and true
+# Keys are read as the game reads them: escapes (\uXXXX and the rest), leading spaces, "=", ":" or a space between key and value, and true
 # in any case. Refused, naming the key and never its value: a remote console, query or management server
 # switched on, or a remote-console password, keystore or keystore password set. Their ports would collide
 # and their secrets must not be copied.
@@ -49,14 +49,57 @@ for folder in config defaultconfigs; do
   fi
 done
 awk -v port="$PORT" '
-  function parse(line,   s) {
+  function stop(why) {
+    print "refused: line " NR " of the source settings " why > "/dev/stderr"
+    failed = 1
+    exit 1
+  }
+  # Java Properties escapes: \uXXXX, \t \n \r \f, and a backslash before any other character is that character.
+  function unescape(t,   out, i, n, c, d, h, v) {
+    out = ""
+    n = length(t)
+    for (i = 1; i <= n; i++) {
+      c = substr(t, i, 1)
+      if (c != "\\") { out = out c; continue }
+      i++
+      if (i > n) stop("has a backslash this script cannot read")
+      d = substr(t, i, 1)
+      if (d == "u") {
+        h = substr(t, i + 1, 4)
+        if (length(h) != 4 || h !~ /^[0-9A-Fa-f]+$/) stop("has a \\u escape that is not four hex digits")
+        v = hex(h)
+        out = out ((v >= 32 && v < 127) ? sprintf("%c", v) : "?")
+        i += 4
+      } else if (d == "t") out = out "\t"
+      else if (d == "n") out = out "\n"
+      else if (d == "r") out = out "\r"
+      else if (d == "f") out = out "\f"
+      else out = out d
+    }
+    return out
+  }
+  function hex(h,   i, v) {
+    v = 0
+    for (i = 1; i <= 4; i++) v = v * 16 + index("0123456789abcdef", tolower(substr(h, i, 1))) - 1
+    return v
+  }
+  # Splits a line the way the game does: the key ends at the first space, tab, form feed, "=" or ":" that is not
+  # escaped; key and value are returned unescaped (the value only to be compared, never printed).
+  function parse(line,   s, i, n, c, rest) {
     s = line
+    sub(/\r$/, "", s)
     sub(/^[ \t\f]+/, "", s)
     if (s == "" || s ~ /^[#!]/) return 0
-    if (!match(s, /[ \t\f=:]/)) { key = s; value = ""; return 1 }
-    key = substr(s, 1, RSTART - 1)
-    value = substr(s, RSTART)
-    sub(/^[ \t\f]*[=:]?[ \t\f]*/, "", value)
+    n = length(s)
+    for (i = 1; i <= n; i++) {
+      c = substr(s, i, 1)
+      if (c == "\\") { i++; continue }
+      if (c == " " || c == "\t" || c == "\f" || c == "=" || c == ":") break
+    }
+    rest = substr(s, i)
+    sub(/^[ \t\f]*[=:]?[ \t\f]*/, "", rest)
+    key = unescape(substr(s, 1, i - 1))
+    value = unescape(rest)
     sub(/[ \t\f\r]+$/, "", value)
     return 1
   }
@@ -66,17 +109,17 @@ awk -v port="$PORT" '
     exit 1
   }
   {
-    # The game joins a line ending in a backslash to the next, which would hide a key from this filter.
-    if ($0 ~ /\\\r?$/) {
-      print "refused: line " NR " of the source settings ends in a backslash; join it there first" > "/dev/stderr"
-      failed = 1
-      exit 1
-    }
-    if ($0 ~ /^[ \t\f]*[#!].*management-server-secret/) next
+    # The game joins a line ending in an odd number of backslashes to the next, which would hide a key from this
+    # filter; an even number is a backslash of the value and joins nothing.
+    line = $0
+    sub(/\r$/, "", line)
+    if (match(line, /\\+$/) && RLENGTH % 2 == 1) stop("ends in a backslash that joins the next line; join it there first")
+    # A commented-out secret is dropped too, whichever secret it names.
+    if (line ~ /^[ \t\f]*[#!].*(management-server-secret|rcon\.password|management-server-tls-keystore-password)/) next
     if (!parse($0)) { print; next }
     if (key == "management-server-secret") next
-    if (key == "server-port") { print "server-port=" port; has_port = 1; next }
-    if (key == "level-name") { print "level-name=world"; has_level = 1; next }
+    if (key == "server-port") { if (!has_port) print "server-port=" port; has_port = 1; next }
+    if (key == "level-name") { if (!has_level) print "level-name=world"; has_level = 1; next }
     if ((key == "enable-rcon" || key == "enable-query" || key == "management-server-enabled") && tolower(value) == "true") refuse(key)
     if ((key == "rcon.password" || key == "management-server-tls-keystore" || key == "management-server-tls-keystore-password") && value != "") refuse(key)
     print
