@@ -47,6 +47,11 @@ final class LoopHttp {
     /** Longer than the wait timer (45 seconds at most), so a wait call is never cut by the client. */
     private static final int READ_LIMIT_MILLIS = 60_000;
     private static final int CONNECT_LIMIT_MILLIS = 2_000;
+    /**
+     * Longer than Windows takes to report a refused port: about 2.05 seconds for every address of one machine, measured
+     * from Python on 2026-12-25. Java may be told sooner on the loopback.
+     */
+    private static final int REFUSAL_LIMIT_MILLIS = 5_000;
     static final GsonJson JSON = new GsonJson();
 
     private LoopHttp() {
@@ -149,7 +154,7 @@ final class LoopHttp {
         TAKEN,
         /** The machine answered that nothing listens: a reset, "connection refused". */
         REFUSED,
-        /** No answer within 2 seconds, or an error that is no refusal: a firewall dropping the attempt looks like this. */
+        /** No answer within 5 seconds, or an error that is no refusal: a firewall dropping the attempt looks like this. */
         NOT_SHOWN
     }
 
@@ -166,15 +171,15 @@ final class LoopHttp {
     }
 
     /**
-     * One connection attempt, told apart three ways: taken, refused, or neither (no answer within 2 seconds, or any other
+     * One connection attempt, told apart three ways: taken, refused, or neither (no answer within 5 seconds, or any other
      * error). A refusal is an answer; a silence is not, as a firewall that drops the attempt is silent too.
      */
     static Attempt connect(InetAddress address, int port) {
         try (Socket socket = new Socket()) {
-            socket.connect(new InetSocketAddress(address, port), CONNECT_LIMIT_MILLIS);
+            socket.connect(new InetSocketAddress(address, port), REFUSAL_LIMIT_MILLIS);
             return new Attempt(Connection.TAKEN, "");
         } catch (SocketTimeoutException silent) {
-            return new Attempt(Connection.NOT_SHOWN, "no answer within " + CONNECT_LIMIT_MILLIS + " ms");
+            return new Attempt(Connection.NOT_SHOWN, "no answer within " + REFUSAL_LIMIT_MILLIS + " ms");
         } catch (ConnectException failed) {
             String message = String.valueOf(failed.getMessage()).toLowerCase(Locale.ROOT);
             return message.contains("refused")

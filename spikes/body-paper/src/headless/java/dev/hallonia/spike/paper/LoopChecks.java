@@ -586,6 +586,8 @@ final class LoopChecks {
         private StandInPlayer player;
         private CompletableFuture<LoopHttp.Answer> waitCall;
         private int quitAt = -1;
+        /** How soon the open wait call must be answered after the quit. */
+        private static final int ANSWER_TICKS = 40;
         /** When the owner quit, by the clock. */
         private long quitNanos;
 
@@ -653,14 +655,13 @@ final class LoopChecks {
                 return null;
             }
             if (!waitCall.isDone()) {
-                // Both must pass: 40 ticks, and the check's whole allowance by the clock (80 seconds at the normal rate,
-                // longer than the wait timer's 45 at most). After a stall the late ticks come in a burst, which alone proves nothing
-                // about a thread that answers by the clock; a build that does not end the wait on the quit is caught
-                // by the timer's answer, which is not session_ended.
-                boolean ticksPassed = tick - quitAt > 40;
-                boolean clockPassed = System.nanoTime() - quitNanos > TimeUnit.SECONDS.toNanos(timeoutTicks() / 20);
-                return ticksPassed && clockPassed ? Outcome.fail("no answer 40 ticks and " + timeoutTicks() / 20
-                        + " seconds after the owner quit") : null;
+                // Both must pass: 40 ticks and the 2 seconds they take at the normal rate. After a stall the late ticks come
+                // in a burst, and those alone say nothing about a thread that answers by the clock.
+                boolean ticksPassed = tick - quitAt > ANSWER_TICKS;
+                boolean clockPassed = System.nanoTime() - quitNanos > TimeUnit.SECONDS.toNanos(ANSWER_TICKS / 20);
+                return ticksPassed && clockPassed
+                        ? Outcome.fail("no answer " + ANSWER_TICKS + " ticks and " + ANSWER_TICKS / 20 + " seconds after the owner quit")
+                        : null;
             }
             LoopHttp.Answer answer = waitCall.join();
             Map<String, Object> tool = answer.status() == 200 ? LoopHttp.toolAnswer(answer) : Map.of();

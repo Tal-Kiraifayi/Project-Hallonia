@@ -1786,7 +1786,8 @@ final class AiOrderChecks {
      * its tick {@code k + 41} 60 ticks are left, 3 seconds, "00:03". The {@code come} is typed on the main thread right
      * after that tick, once the scene before it is done. The companion's ticks are counted, not the server's: after its
      * first dead tick the check holds them (the demo is not ticked) until the scene is done, so a scene that is late, by a
-     * stall or a slow machine, makes the check wait and never moves the time. The stand-in's respawn point has no bed or anchor block, so it is called "your respawn point".
+     * stall or a slow machine, makes the check wait and never moves the time.
+     * The stand-in's respawn point has no bed or anchor block, so it is called "your respawn point".
      */
     private static final class TypedComeWhileDeadKeepsRequest extends AiPlayCheck {
         /** Ticks of the companion from the kill to the typed come: the first starts the countdown, 40 more take it to 60. */
