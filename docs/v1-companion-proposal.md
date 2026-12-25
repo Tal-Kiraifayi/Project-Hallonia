@@ -240,7 +240,7 @@ Everything in this section is Proposed. The three V2 behaviours were built overn
 | G10 | It replants one sapling of the tree's own kind where the trunk stood. With none in the pack it breaks leaves only until one drops. Spare saplings, sticks and apples stay in the pack as fuel. |
 | G11 | Leaves in its way are broken, as a player breaks them. |
 | G12 | Other plugins are asked before a block changes, through the event the server raises for a villager's harvest, in the mannequin's name. Whether to ask in the owner's name is open. |
-| G13 | When the owner goes too far it stops. A unit half done (a tree, a plot) is finished first, and any drop left lying stays on the ground (heuristics X4 and X5). |
+| G13 | When the owner goes too far it stops at once and leaves any drop on the ground. A unit half done (a tree, a plot) is set aside and finished later (heuristics X4 and X5). |
 | G14 | The pack is full for wood when there is no room for the next log, and for crops when there is no empty slot. |
 | G15 | Crops are what a farmer villager harvests: a fully grown plant on farmland. Stems are left. |
 | G16 | A block it breaks drops no experience. |
