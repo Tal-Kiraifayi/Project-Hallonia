@@ -413,24 +413,37 @@ final class KeptPlaceChecks {
     }
 
     /** Blocks a check sets, each with what was there first, put back in the reverse order. */
-    private static final class SetBlocks {
+    static final class SetBlocks {
         private final List<BlockPos> where = new ArrayList<>();
         private final List<BlockState> before = new ArrayList<>();
         private Arena arena;
 
         void set(Arena on, BlockPos pos, BlockState state) {
+            // Read the old state first, so a failed read leaves both lists the same length.
+            BlockState old = on.level.getBlockState(pos);
             arena = on;
             where.add(pos);
-            before.add(on.level.getBlockState(pos));
+            before.add(old);
             on.blockWithoutUpdates(pos, state);
         }
 
         void restore() {
-            for (int i = where.size() - 1; i >= 0; i--) {
-                arena.blockWithoutUpdates(where.get(i), before.get(i));
+            // Put back as many blocks as possible. If one put-back fails, keep going and rethrow the first failure after the loop.
+            RuntimeException first = null;
+            for (int i = Math.min(where.size(), before.size()) - 1; i >= 0; i--) {
+                try {
+                    arena.blockWithoutUpdates(where.get(i), before.get(i));
+                } catch (RuntimeException e) {
+                    if (first == null) {
+                        first = e;
+                    }
+                }
             }
             where.clear();
             before.clear();
+            if (first != null) {
+                throw first;
+            }
         }
     }
 }

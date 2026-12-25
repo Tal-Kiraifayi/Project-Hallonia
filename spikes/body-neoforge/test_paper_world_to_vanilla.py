@@ -595,6 +595,17 @@ class WindowsOnly(WorldCase):
         self.assertTrue(tool.is_link(junction))
         self.assert_refused("symbolic link or junction")
 
+    def test_the_tool_itself_refuses_a_looping_junction_and_never_follows_it(self):
+        junction = self.source / "region" / "elsewhere"
+        made = subprocess.run(["cmd", "/c", "mklink", "/J", str(junction), str(self.tmp)], capture_output=True,
+                              timeout=60)
+        self.assertEqual(made.returncode, 0, made.stderr)
+        self.addCleanup(os.rmdir, junction)
+        self.assertIn("holds a symbolic link or junction", tool.refusal(self.source, self.target))
+        rows = tool.listing(self.source)
+        self.assertEqual(rows["region/elsewhere"], (tool.LINK, None))
+        self.assertFalse([name for name in rows if name.startswith("region/elsewhere/")], "the listing followed it")
+
     def test_a_target_that_is_a_dangling_junction(self):
         gone = self.tmp / "gone"
         gone.mkdir()
