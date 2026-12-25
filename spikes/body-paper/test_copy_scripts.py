@@ -9,6 +9,7 @@ refuses a source with a remote console, query or management server on, or a pass
 The values here are made up. The tests report only whether a line is present, never its value.
 """
 
+import os
 import shutil
 import subprocess
 import sys
@@ -312,6 +313,143 @@ class PaperOnlyTest(CopyCase):
         self.assertIn("warning: enable-rcon", result.stderr)
         self.assertIn("warning: rcon.password", result.stderr)
         self.assertNotIn(MADE_UP, result.stdout + result.stderr)
+
+
+class ReviewNitsTest(CopyCase):
+    """The #94 review nits (TD-3): each read as the game reads a properties file (Java's Properties.load)."""
+
+    def test_an_escaped_backslash_at_a_line_end_is_not_a_continuation(self):
+        # An even number of trailing backslashes is a literal backslash: the game joins nothing.
+        for script in BOTH:
+            with self.subTest(script=script[0]):
+                self.settings("server-port=1\nmotd=a\\\\\nlevel-type=flat\n")
+                result, work = self.run_script(script, "25630")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                copied = self.copied_settings(script, work)
+                self.assertIn("motd=a\\\\", copied)
+                self.assertIn("level-type=flat", copied)
+
+    def test_an_odd_number_of_trailing_backslashes_is_still_refused(self):
+        for script in BOTH:
+            for tail in ("\\", "\\\\\\"):
+                for ending in ("\n", "\r\n"):
+                    with self.subTest(script=script[0], backslashes=len(tail), ending=repr(ending)):
+                        self.settings("server-port=1" + ending + "motd=a" + tail + ending + "enable-rcon=true" + ending)
+                        result, work = self.run_script(script, "25631")
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertIn("line 2", result.stderr)
+                        self.assert_nothing_left(script, work)
+
+    def test_a_commented_out_secret_of_any_kind_is_not_copied(self):
+        for script in BOTH:
+            for key in ("management-server-secret", "rcon.password", "management-server-tls-keystore-password"):
+                for mark in ("# ", "#", "! "):
+                    with self.subTest(script=script[0], key=key, mark=mark):
+                        self.settings(f"server-port=1\n{mark}{key}={MADE_UP}\n# kept comment\n")
+                        result, work = self.run_script(script, "25632")
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        copied = self.copied_settings(script, work)
+                        self.assertFalse(any(MADE_UP in line for line in copied), "a commented secret was copied")
+                        self.assertIn("# kept comment", copied)
+
+    def test_duplicate_port_and_level_lines_give_one_each(self):
+        for script in BOTH:
+            with self.subTest(script=script[0]):
+                self.settings("server-port=1\nlevel-name=a\nserver-port=2\nlevel-name=b\nmotd=kept\n")
+                result, work = self.run_script(script, "25633")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                copied = self.copied_settings(script, work)
+                self.assertEqual([l for l in copied if l.startswith("server-port")], ["server-port=25633"])
+                self.assertEqual([l for l in copied if l.startswith("level-name")], ["level-name=world"])
+                self.assertIn("motd=kept", copied)
+
+    def test_an_escaped_key_is_read_as_the_game_reads_it(self):
+        secrets = ("management\\-server-secret=", "management\\u002dserver-secret=", "\\u006danagement-server-secret:",
+                   "management-server-secre\\u0074 ", "management\\-server\\-secret =")
+        for script in BOTH:
+            for key in secrets:
+                with self.subTest(script=script[0], form="secret " + key):
+                    self.settings(f"server-port=1\n{key}{MADE_UP}\n")
+                    result, work = self.run_script(script, "25634")
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertFalse(any(MADE_UP in l for l in self.copied_settings(script, work)), "the secret was copied")
+                    self.assertNotIn(MADE_UP, result.stdout + result.stderr)
+            with self.subTest(script=script[0], form="port and level"):
+                self.settings("server\\-port=1\nlevel\\u002dname=a\n")
+                result, work = self.run_script(script, "25635")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                copied = self.copied_settings(script, work)
+                self.assertEqual([l for l in copied if "port" in l], ["server-port=25635"])
+                self.assertEqual([l for l in copied if "level" in l], ["level-name=world"])
+
+    def test_an_escaped_key_or_value_cannot_hide_a_switched_on_service(self):
+        for script in BOTH:
+            for line in ("enable\\-rcon=true", "enable-rcon=tr\\u0075e", "\\u0065nable-query = TRUE",
+                         f"rcon\\.password={MADE_UP}", f"rcon.passwor\\u0064:{MADE_UP}"):
+                with self.subTest(script=script[0], form=line.replace(MADE_UP, "<made-up>")):
+                    self.settings("server-port=1\n" + line + "\n")
+                    result, work = self.run_script(script, "25636")
+                    self.assertNotIn(MADE_UP, result.stdout + result.stderr)
+                    if script is NEOFORGE:
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assert_nothing_left(script, work)
+                    else:
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertIn("warning: ", result.stderr)
+
+    def test_a_malformed_unicode_escape_is_refused_by_line_number(self):
+        for script in BOTH:
+            for line in ("motd\\u12=x", "mo\\uZZZZtd=x", "motd=a\\u00"):
+                with self.subTest(script=script[0], form=line):
+                    self.settings("server-port=1\n" + line + "\n")
+                    result, work = self.run_script(script, "25637")
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("line 2", result.stderr)
+                    self.assert_nothing_left(script, work)
+
+
+class HardKillTest(CopyCase):
+    """A copy whose script is killed with no chance to clean up must not look like a finished check server."""
+
+    def kill_halfway(self, script):
+        # A stand-in `cp` ahead of the real one: the first call copies, the second kills the script (SIGKILL)
+        # before copying, so the script dies between two items with no trap run.
+        real_cp = shutil.which("cp")
+        self.runs += 1
+        shim = self.tmp / f"shim-{self.runs}"
+        shim.mkdir()
+        counter = self.tmp / f"calls-{self.runs}"
+        counter.write_text("0", encoding="utf-8")
+        body = (f'#!/bin/sh\nn=$(cat "{counter.as_posix()}")\nn=$((n + 1))\necho $n > "{counter.as_posix()}"\n'
+                f'if [ "$n" -ge 2 ]; then kill -9 $PPID; exit 1; fi\nexec "{Path(real_cp).as_posix()}" "$@"\n')
+        (shim / "cp").write_text(body, encoding="utf-8", newline="\n")
+        (shim / "cp").chmod(0o755)  # Linux passes over a file on PATH that is not executable.
+        name, path, _ = script
+        work = self.tmp / f"work-kill-{self.runs}"
+        work.mkdir()
+        shutil.copy(path, work)
+        env = dict(os.environ, PATH=f"{shim}{os.pathsep}{os.environ['PATH']}")
+        result = subprocess.run([bash(), str(work / name), str(self.source), "25640"], capture_output=True, text=True,
+                                timeout=60, env=env)
+        return result, work, int(counter.read_text(encoding="utf-8"))
+
+    def test_a_copy_killed_halfway_leaves_no_finished_check_server(self):
+        for script in BOTH:
+            with self.subTest(script=script[0]):
+                self.settings("server-port=1\n")
+                for folder in ("config", "libraries", "plugins"):
+                    (self.source / folder).mkdir(exist_ok=True)
+                    (self.source / folder / "a.txt").write_text("x\n", encoding="utf-8")
+                result, work, calls = self.kill_halfway(script)
+                self.assertGreaterEqual(calls, 2, "the script was not killed halfway: the stand-in was not reached")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse((work / script[2]).exists(), "a result folder exists after a kill")
+                self.assertEqual(list(work.rglob(MARKER)), [], "a marker exists after a kill")
+                self.assertEqual(list(work.rglob(PROPERTIES)), [], "a settings file exists after a kill")
+                # The next, undisturbed copy works: the leftover partial folder does not block it.
+                again, _ = self.run_script(script, "25641", work=work)
+                self.assertEqual(again.returncode, 0, again.stderr)
+                self.assertTrue((work / script[2] / MARKER).is_file())
 
 
 class MakeTownServerTest(unittest.TestCase):
