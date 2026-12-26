@@ -41,6 +41,11 @@ abstract class PassingOwner implements Owner {
     }
 
     @Override
+    public org.bukkit.Location fallBackSpawn() {
+        return owner().fallBackSpawn();
+    }
+
+    @Override
     public boolean hasId(UUID entityId) {
         return owner().hasId(entityId);
     }

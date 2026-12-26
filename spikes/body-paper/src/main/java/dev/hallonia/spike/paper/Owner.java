@@ -35,6 +35,14 @@ interface Owner extends dev.hallonia.spike.core.Owner {
     Optional<RespawnPoint> respawnPoint();
 
     /**
+     * Where a companion comes back when its owner has no respawn point: the world's spawn. An owner of a scene may give
+     * its own, so that no check moves the world's.
+     */
+    default Location fallBackSpawn() {
+        return org.bukkit.Bukkit.getWorlds().getFirst().getSpawnLocation();
+    }
+
+    /**
      * True if this is the id the game knows the owner by. A companion uses it to tell what its owner threw
      * on the ground from what somebody else threw.
      */

@@ -20,6 +20,7 @@ final class StandInOwner implements Owner {
     private boolean sneaking;
     private boolean dead;
     private RespawnPoint respawnPoint;
+    private Location spawn;
     private int respawnPointReads;
 
     StandInOwner(Location at) {
@@ -35,6 +36,17 @@ final class StandInOwner implements Owner {
     public Optional<RespawnPoint> respawnPoint() {
         respawnPointReads++;
         return Optional.ofNullable(respawnPoint);
+    }
+
+    /** A fall-back spawn of this scene's own, if the check gave one; else the world's. */
+    @Override
+    public Location fallBackSpawn() {
+        return spawn != null ? spawn.clone() : Owner.super.fallBackSpawn();
+    }
+
+    /** The place this owner's companion comes back at while they have no respawn point. */
+    void withFallBackSpawn(Location place) {
+        spawn = place;
     }
 
     /** How often the respawn point has been read: each read is a question about the home. */
