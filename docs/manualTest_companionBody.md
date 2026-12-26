@@ -243,10 +243,10 @@ Nobody tells Ranger to block or eat; it decides from what is happening (D-7). Fo
 | EAT-01 | Starts with food | Open the pack | 8 bread in the storage rows | B-04 | Not run | | New in 9a361f8. `/companion kit` gives bread again only if it has none. |
 | EAT-02 | Eats when hurt | Get it hurt by 5 health or more, then leave it with no mob near | The sword goes away, it holds bread and eats for about a second and a half, then holds the sword again. Log: "eating bread", then "ate bread, 5.0 health back" | B-04 | Retired | | Retired 2026-12-04, when V2 was merged into `main`: replaced by HUN-20. On V1 it was "Not run". New in 9a361f8. The headless checks `eat_bread` and `demo_meal` pass. Say what you see and hear while it eats: that part is unverified. |
 | EAT-03 | Stops when food would be wasted | Keep watching; open the pack afterwards | It eats again until less than 5 health is missing, then stops. One bread is gone per meal. | | Retired | | Retired 2026-12-04, when V2 was merged into `main`: replaced by HUN-22. On V1 it was "Not run". New in 9a361f8. |
-| EAT-04 | A fight interrupts a meal | Spawn a mob while it is eating | It stops eating, takes its sword and fights. Log: "stopped eating". That piece of bread is still in the pack. | | Not run | | New in 9a361f8. |
-| EAT-05 | No food | Take all the bread out, get it hurt | It does not eat, and nothing else goes wrong | | Not run | | New in 9a361f8. |
+| EAT-04 | A fight interrupts a meal | Bread in the pack, `/difficulty easy`, `/companion hunger 15` to start a meal, and spawn a mob while it is eating | It stops eating, takes its sword and fights. Log: "stopped eating". That piece of bread is still in the pack. | | Not run | | New in 9a361f8. |
+| EAT-05 | No food | Take all food out, `/difficulty easy`, `/companion hunger 15` (it would eat now if it had food) | It does not eat, and nothing else goes wrong | | Not run | | New in 9a361f8. |
 | EAT-06 | Other food | `/give @s cooked_beef 4`, put it in the pack in place of the bread, get it hurt by 8 or more | It eats the beef and gets 8.0 health back | B-04 | Retired | | Retired 2026-12-04, when V2 was merged into `main`: replaced by HUN-32. On V1 it was "Not run". New in 9a361f8. |
-| EAT-07 | Eats on the move | Walk away while it is eating | It follows you and finishes the meal | | Not run | | New in 9a361f8. |
+| EAT-07 | Eats on the move | Bread in the pack, `/difficulty easy`, `/companion hunger 15` to start a meal, and walk away while it is eating | It follows you and finishes the meal | | Not run | | New in 9a361f8. |
 
 ### Sleep
 
