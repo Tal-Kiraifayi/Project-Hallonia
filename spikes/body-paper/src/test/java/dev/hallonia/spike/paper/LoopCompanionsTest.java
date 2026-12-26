@@ -13,8 +13,9 @@ class LoopCompanionsTest {
 
     /**
      * LoopCompanions.java:23-25, "a request gets the checks before it, and then the line of open point a2", with the
-     * checks' order at AskRule.java:57-58, "no words, away, not arrived, not the one driven, no AI attached", and :58-59,
-     * "A companion here and one dead in the return are answered alike". Catches a check moved ahead of an earlier one.
+     * checks' order at AskRule.java:57-58, "no words, away, not arrived, not the one driven, no AI attached", and
+     * :58-59, "A companion here and one dead in the return are answered alike". Catches a check moved ahead of an
+     * earlier one.
      */
     @Test
     void withNoAiAttachedTheChecksComeInTheWrittenOrder() {
