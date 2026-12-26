@@ -51,6 +51,8 @@ For a line that needs the owner's items, the screen moves them into the companio
 2. `RequestScreens.ask` gives the errand to `DemoCompanion.take`, once, as today. The triage table is asked once and its answer logged once, for a refused order as for any other. A refusal is told by the same line as today, notes no order as taken on, and raises no version.
 3. Only if the errand was taken on, the prepared hand-over is carried out, and for a smelt the furnace is tried on the next tick.
 
+**Replaced for the room question (owner's card, 2026-12-26, pull request #416):** the screen asks whether the backlog has room before anything moves, not take-first; the refusal is still logged and told once, by the same code.
+
 The items reach the pack after the errand is taken on and before its first tick of work. That is safe: taking an errand on does not look into the pack, and a smelt counts what is there when it works, not when it is made (`CurrentErrand.java:46-50`, `RequestMenu.java`, `errandFor`). Setting another job aside for it moves nothing into the pack.
 
 - Not chosen: to ask first whether the backlog has room. It needs a second home for the rule on room, or a second reading of it. It would tell the owner of the full backlog where today they hear about missing items, and a refused order would leave no line of the triage table's answer in the log.
