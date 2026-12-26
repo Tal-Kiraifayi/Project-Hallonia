@@ -239,7 +239,7 @@ in memory. Slice 1 as first written was too large and unsafe in two places (heal
 the rule of section 6. 1c is the replacement's hand-over (`CompanionReplacement`) used for `fresh`.
 
 Slice 1a is written out to build from on a page of its own: [slice 1a](companion-persistence-slice-1a.md), with
-its states, two transitions, files, unit tests and six server checks.
+its states, two transitions, files, unit tests and seven server checks.
 
 **Left out of all slices:** jobs across any leave; the mod's own pack; work while the owner is offline; an
 operator's command to look into a pack; a pack moved between servers; the kept place across a restart.
