@@ -282,7 +282,8 @@ final class AiOrderChecks {
             }
             // The folder first: if it cannot be had, no loop has been started, so no listener is left open.
             Path recordFolder = CheckRecordFolders.fresh();
-            AiLoop.Started started = AiLoop.start(JavaPlugin.getPlugin(SpikePlugin.class), file);
+            AiLoop.Started started =
+                    AiLoop.start(JavaPlugin.getPlugin(SpikePlugin.class), file, CheckRecordFolders.fresh());
             SpikePlugin plugin = JavaPlugin.getPlugin(SpikePlugin.class);
             DemoMode demo = new DemoMode(plugin, plugin.heldBodies(), started.companions(), recordFolder);
             ending.onEnd(() -> {
@@ -1398,7 +1399,7 @@ final class AiOrderChecks {
             Path recordFolder = CheckRecordFolders.fresh();
             GsonJson json = new GsonJson();
             // The decision log's file is opened only by a line written, and a late line is still written after close.
-            DecisionLogFile logFile = DecisionLogFile.in(plugin.getDataFolder().toPath(), json, plugin.getLogger()::warning);
+            DecisionLogFile logFile = DecisionLogFile.in(CheckRecordFolders.fresh(), json, plugin.getLogger()::warning);
             PaperLoopGame game = new PaperLoopGame(plugin, settings, logFile);
             Loop loop = Loop.of(new FirstHandOffsRefused(game, refused), settings);
             game.tell(loop);
