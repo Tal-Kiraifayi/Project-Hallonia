@@ -41,7 +41,7 @@ final class WayTerrainRuleChecks {
     static List<Check> all() {
         return List.of(new FloatsAtAWaterSurface(), new RoomAboveAFloor(), new ClosedDoorIsAWall(), new ClosedGateStops(),
                 new KeepsOutOfHarm(), new NoFloorUnderTheWorldsBottom(), new InTheWayOfAFall(),
-                new SweepSkipsColumnsNeverEntered());
+                new ClosedDoorBesideTheWay());
     }
 
     private static String fmt(String pattern, Object... args) {
@@ -583,10 +583,10 @@ final class WayTerrainRuleChecks {
      * (2, 0) gives room; the same block in (1, 0), which the sweep does enter, gives none. The arena clear is the
      * control. The scene is changed between the questions, by command (issue #237).
      */
-    private static final class SweepSkipsColumnsNeverEntered extends TerrainAnswers {
+    private static final class ClosedDoorBesideTheWay extends TerrainAnswers {
         @Override
         public String id() {
-            return "way_terrain_sweep_skips_columns_never_entered";
+            return "way_terrain_closed_door_beside_the_way";
         }
 
         @Override
@@ -623,14 +623,21 @@ final class WayTerrainRuleChecks {
 
         /** Sets, or clears, a closed oak door in the corner column (2, 0), both halves, and reads it back. */
         private void door(boolean set) {
-            for (DoubleBlockHalf half : List.of(DoubleBlockHalf.UPPER, DoubleBlockHalf.LOWER)) {
-                Block block = set ? Blocks.OAK_DOOR : Blocks.AIR;
-                BlockState state = block.defaultBlockState();
-                if (set) {
-                    state = state.setValue(DoorBlock.HALF, half).setValue(DoorBlock.OPEN, false);
-                }
+            for (DoubleBlockHalf half : DoubleBlockHalf.values()) {
                 int dy = half == DoubleBlockHalf.LOWER ? 1 : 2;
-                expectBlock(arena.blockWithoutUpdates(2, dy, 0, state), block, "the door's " + half);
+                String what = "the door's " + (half == DoubleBlockHalf.LOWER ? "bottom" : "top") + " half";
+                if (!set) {
+                    expectBlock(arena.blockWithoutUpdates(2, dy, 0, Blocks.AIR.defaultBlockState()), Blocks.AIR, what);
+                    continue;
+                }
+                BlockState door = Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.HALF, half)
+                        .setValue(DoorBlock.OPEN, false);
+                BlockPos pos = arena.blockWithoutUpdates(2, dy, 0, door);
+                expectBlock(pos, Blocks.OAK_DOOR, what);
+                expectOpen(pos, false, what);
+                if (stateAt(pos).getValue(DoorBlock.HALF) != half) {
+                    cannotStage(what + " is the other half");
+                }
             }
         }
     }

@@ -36,7 +36,7 @@ final class WayTerrainRuleChecks {
     static List<Check> all() {
         return List.of(new FloatsAtAWaterSurface(), new RoomAboveAFloor(), new ClosedDoorIsAWall(), new ClosedGateStops(),
                 new KeepsOutOfHarm(), new NoFloorUnderTheWorldsBottom(), new InTheWayOfAFall(),
-                new SweepSkipsColumnsNeverEntered());
+                new ClosedDoorBesideTheWay());
     }
 
     /**
@@ -561,10 +561,10 @@ final class WayTerrainRuleChecks {
      * (2, 0) gives room; the same block in (1, 0), which the sweep does enter, gives none. The arena clear is the
      * control. The scene is changed between the questions, by command (issue #237).
      */
-    private static final class SweepSkipsColumnsNeverEntered extends TerrainAnswers {
+    private static final class ClosedDoorBesideTheWay extends TerrainAnswers {
         @Override
         public String id() {
-            return "way_terrain_sweep_skips_columns_never_entered";
+            return "way_terrain_closed_door_beside_the_way";
         }
 
         @Override
@@ -602,13 +602,22 @@ final class WayTerrainRuleChecks {
         /** Sets, or clears, a closed oak door in the corner column (2, 0), both halves, and reads it back. */
         private void door(boolean set) {
             for (Bisected.Half half : Bisected.Half.values()) {
+                int dy = half == Bisected.Half.BOTTOM ? 1 : 2;
+                String what = "the door's " + half.name().toLowerCase(Locale.ROOT) + " half";
+                if (!set) {
+                    Block cleared = arena.blockWithoutUpdates(2, dy, 0, Material.AIR.createBlockData());
+                    expectBlock(cleared, Material.AIR, what);
+                    continue;
+                }
                 Door door = (Door) Material.OAK_DOOR.createBlockData();
                 door.setHalf(half);
                 door.setOpen(false);
-                Material material = set ? Material.OAK_DOOR : Material.AIR;
-                BlockData data = set ? door : material.createBlockData();
-                int dy = half == Bisected.Half.BOTTOM ? 1 : 2;
-                expectBlock(arena.blockWithoutUpdates(2, dy, 0, data), material, "the door's " + half);
+                Block block = arena.blockWithoutUpdates(2, dy, 0, door);
+                expectBlock(block, Material.OAK_DOOR, what);
+                expectOpen(block, false, what);
+                if (block.getBlockData() instanceof Bisected found && found.getHalf() != half) {
+                    cannotStage(what + " is the other half");
+                }
             }
         }
     }
