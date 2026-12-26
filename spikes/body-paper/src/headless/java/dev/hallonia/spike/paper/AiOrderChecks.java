@@ -355,7 +355,7 @@ final class AiOrderChecks {
      * set-up is made in {@link #setUp} on the main thread; {@link #play} runs in the background and reaches the game only
      * through {@link #onMain}. {@link AwayOrderChecks} builds on it too.
      *
-     * <p>Every check of a run starts in one main-thread tick, which can last for seconds, while a wait call's timer runs
+     * <p>A wave of checks starts in one main-thread tick, which can last for seconds, while a wait call's timer runs
      * by the clock, for 5 seconds at its least. A wait call opened in that tick could run out before the check's first
      * task on the main thread had its turn. So {@link #play} begins only once that tick has ended: one turn of the main
      * server thread comes first ({@link #oneMainThreadTurn}).

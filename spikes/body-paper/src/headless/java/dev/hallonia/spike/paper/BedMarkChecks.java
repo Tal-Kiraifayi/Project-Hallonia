@@ -38,7 +38,7 @@ final class BedMarkChecks {
     }
 
     /**
-     * The look at the start goes through every loaded chunk, and the checks all start on one tick in the list's order:
+     * The look at the start goes through every loaded chunk, and the checks start in the list's order, a wave of them on one tick:
      * so its check comes before the one that stages a mark left in a far chunk, which it would else give back.
      */
     static List<Check> all() {

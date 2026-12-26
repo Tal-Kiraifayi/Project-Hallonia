@@ -63,6 +63,12 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
+// The harness's pure helpers (Release) are unit-tested without a server.
+sourceSets.test {
+    compileClasspath += headless.output
+    runtimeClasspath += headless.output
+}
+
 tasks.test {
     useJUnitPlatform()
     // The tool list's data file, at the repository root, which the tests compare the served list with.
