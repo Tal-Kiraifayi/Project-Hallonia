@@ -56,7 +56,7 @@ report also says how much of the 50 ms the server used without us, since what is
   settle.
 - **Warm-up:** 6,000 ticks through every scene and both sides, thrown away. The game can run ticks without waiting
   (`ServerTickManager#requestGameToSprint`), which may shorten it (Hypothesis).
-- **Slow ticks stay in,** those with a garbage collection too. They are counted and listed on both sides, never removed.
+- **Slow ticks stay in,** those with a garbage collection too, and are listed on both sides.
 
 ### The scenes, and when one counts
 
@@ -70,19 +70,18 @@ A block that did not have what it is meant to have is **invalid, not quiet**. Th
 | Fighting | One zombie for each | Each has a target, and blows land on both sides |
 | No way | Their owner is walled in | All N search in the same tick, when staged, and find no way |
 
-On the side "without" the rule is the scene's outside: the same animals, monsters and owner in the same places.
+On the side "without" the rule is the scene's outside: the same animals, monsters and owner in the same places. In the
+fight all health is put back after every tick, on both sides and outside our clock, so that nobody dies.
 
 **Searches are staged, not waited for.** A companion with no way searches at once when its owner has moved more than 2
 blocks and its last search is 40 ticks old or more (Verified: `WayRound#waiting`, `WayRound.java:451-453`). So the check
-moves the owner 3 blocks inside the walls every 100 ticks, and all N search together: 12 times in a block. A player can
-cause that by walking about. It is not proven to be the worst case.
+moves the owner 3 blocks inside the walls every 100 ticks, and all N search together, then and once more 40 ticks later:
+24 times in a block. A player can cause that by walking about. It is not proven to be the worst case.
 
 **Written down for each tick:** which bodies really ticked, their targets, their distance to the owner, searches
 (`WayRound#searches`) and the cells looked at (from the reason that is logged), time in our ticks, time of the whole
-server tick, and garbage collection. That all of a check's companions can share one stand-in owner is a Hypothesis; step
-1 shows it.
-
-**The clocks:**
+server tick, and garbage collection. That N companions can share one stand-in owner, and stay at rest when 100 push each
+other, is a Hypothesis; step 1 shows it. If not, they get several owners.
 
 - **Time in our ticks:** `System.nanoTime` round `companion.tick()`, which the checks already call themselves
   (`FollowProofChecks.java:97`), so the product does not change. The cost of the clock is measured and reported; its
@@ -93,21 +92,20 @@ server tick, and garbage collection. That all of a check's companions can share 
   `MinecraftServer#tickServer`), and the mod's companions tick *in* that event. Its own figure would leave us out, so
   there the clock runs from `Pre` to the last listener of `Post`.
 - **To explain a bad result, never for a verdict:** spark, Paper's own choice [2]. It samples every 4 ms [3], which
-  gives shares and no percentile. It is told `--save-to-file`, or it uploads its report [3].
+  gives shares and no percentile. It gets `--save-to-file`, or it uploads its report [3].
 - **Not used:** JFR (its sampler can miss samples without saying so [4], and the game's own tick event holds a smoothed
-  average; Verified: `MinecraftServer`), JMH (for pure core code [5]; our tick needs a server), Paper's Timings
-  (unmaintained [2]).
+  average; Verified: `MinecraftServer`), JMH (for pure core code [5]; our tick needs a server), Paper's Timings (old
+  [2]).
 
 ## 4. From ticks to a verdict
 
-One job is one start of the server on one machine. Ticks of one server hang together, so ticks are never counted as
-independent samples; jobs are [6].
+One job is one start of the server on one machine. Ticks of one server hang together, so jobs are the samples [6].
 
 | Bar | The job's value for a scene |
 |---|---|
 | Typical tick | Median of each block; "with" less "without" in each half of the job; the mean of the two |
-| Slow tick | 99th percentile of the 2,400 ticks of both "with" blocks |
-| Search tick | Median of the staged ticks of both "with" blocks |
+| Slow tick | 99th percentile of the 2,400 ticks of both "with" blocks; with no way, of those without a search |
+| Search tick | Median of the ticks of both "with" blocks in which all N search |
 | Noise | Median of the first "without" block less that of the second |
 
 The slow tick's value rests on about 24 ticks that hang together. It says how a job's slow ticks usually are, and
@@ -142,7 +140,7 @@ Then, for issue #24:
 - **Over in any scene:** spark shows where the time goes. If it is walking, fighting or searching, that is mended; the
   game's own versions of these need a `Mob` (record 11), so another route would need our code for them too. If it is
   looking round and deciding, that is a reason to pay for section 6.
-- **Inconclusive:** said so, with the interval. The owner decides whether another run is worth it.
+- **Inconclusive:** said so, with the interval. Whether another run is worth it is the owner's call.
 
 ### Which machines
 
@@ -150,12 +148,12 @@ Then, for issue #24:
   machines of that kind.
 - **They are uneven (Tested):** in [trial run
   24](https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52013235481) the median cost of writing one log
-  line was 13 to 80 microseconds over 15 machines, same commit and check, unwarmed and beside about 400 other checks.
-- **Garbage collection is large there (Tested):** in 20 full Paper runs with 2 GB, the longest pause of a run was 51 to
-  1,090 ms. So this run has a server to itself, with few chunks.
+  line was 13 to 80 microseconds over 15 machines, same commit and check, unwarmed, beside about 400 other checks.
+- **Garbage collection is large there (Tested):** in 20 full Paper runs with 2 GB (trial runs 17, 18, 20 and 24, the
+  first five of each), the longest pause of a run was 51 to 1,090 ms. So this run has a server to itself, with few
+  chunks.
 - **The owner's PC is a second opinion, without a verdict:** one start on each of three days. All three values and the
-  middle one are shown; three are too few for an interval. It is used only when the owner says that no game is being
-  played, and not on 2026-12-31.
+  middle one are shown. It is used only when the owner says that no game is being played, and not on 2026-12-31.
 
 ## 5. The first slice: at rest, on Paper
 
@@ -235,11 +233,12 @@ Java, heap and the order of the blocks. A slow time never makes it fail, only a 
 | One start is one sample | Georges and others, 2007 [6] | Adopt | Section 4 |
 | Both sides on one machine | Laaber and others, 2019 [8] | Adapt | Mirrored order in place of a random one |
 | Profiler | spark, Paper's preferred one [2] | Adopt | To explain, not to judge |
-| Benchmark harness | JMH [5] | Not applicable | Our tick needs a running server |
+| Interval | Order statistics, for a median | Adopt | Holds whatever the spread looks like |
+| Tick measure | spark's profile [3] | Adapt | It gives no percentile; own clock, file and script |
 
 ## Sources
 
-All read on 2026-12-26.
+Read on 2026-12-26:
 
 1. `System.nanoTime`: https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/System.html
 2. Paper, profiling: https://docs.papermc.io/paper/profiling
