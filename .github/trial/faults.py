@@ -7,21 +7,20 @@ MAIN = "src/main/java/dev/hallonia/spike/paper/"
 HEAD = "src/headless/java/dev/hallonia/spike/paper/"
 
 # Each start: edits (file, exact old text found once, new text) and proofs (name, check, wanted verdict, pattern in its detail).
+# A check with two lines to prove has one of them changed in each start, so that each line is proved by itself.
 STARTS = {
     "a": {
         "edits": [
             (MAIN + "DemoCompanion.java", "        if (!presence.tick()) {",
              "        if (work.hasErrand() && waitsUnloaded()) { work.work(); }\n        if (!presence.tick()) {"),
             (MAIN + "Walker.java", "float friction = below.getType().getSlipperiness();", "float friction = 0.6F;"),
-            (HEAD + "Arena.java", "            Companions.mark(fresh);\n        });\n        spawned.add(mannequin);",
-             "            Companions.mark(fresh);\n"
-             "            fresh.getAttribute(org.bukkit.attribute.Attribute.KNOCKBACK_RESISTANCE).setBaseValue(0.5);\n"
-             "        });\n        spawned.add(mannequin);"),
-            (MAIN + "ThroughLeaves.java", "for (int side : new int[] {1, -1}) {", "for (int side : new int[0]) {"),
+            # The expectation is made wrong, not the scene: the body is pushed by the game as in the counted pass.
+            (HEAD + "MovementChecks.java", "private static final double HIT_STRENGTH = 0.4;",
+             "private static final double HIT_STRENGTH = 0.5;"),
+            (MAIN + "ThroughLeaves.java", "\n                {stepX, edge}, {stepX, -edge}, {edge, stepZ}, {-edge, stepZ}}) {", "}) {"),
+            (MAIN + "RequestScreens.java", "                player.closeInventory();\n                if (errand", "                if (errand"),
             (MAIN + "CraftErrand.java", '"they cannot get to the crafting table"', '"they cannot reach the crafting table"'),
-            (MAIN + "SmeltErrand.java", '"they cannot get to the furnace"', '"they cannot reach the furnace"'),
             (MAIN + "SmeltErrand.java", '"they hold nothing that smelts into it ("', '"they hold nothing to smelt into it ("'),
-            (MAIN + "SmeltErrand.java", '"none of their own"', '"none"'),
             (HEAD + "DemoChecks.java", "            stone.setType(Material.STONE);\n            return stone;",
              "            stone.setType(Material.STONE);\n            faultStone = stone;\n"
              '            throw new IllegalStateException("fault: thrown with the stone set, " + stone.getType());'),
@@ -33,12 +32,17 @@ STARTS = {
         "proofs": [
             ("#382", "demo_errand_stops_while_its_body_is_away_and_goes_on_when_it_is_back", "FAIL",
              r"the errand is not in hand.*the furnace is gone"),
-            ("#387", "gather_breaks_a_leaf_only_the_body_side_meets", "FAIL",
-             r"is now OAK_LEAVES \(stalled with the leaf intact.*leaves broken by the companion: 0;.*gave up on a drop.*pressed against: .*OAK_LEAVES at"),
             ("#384 slide", "slide_after_walking_matches_the_rule", "FAIL", r"^ice: speed at the stop .*: false; stone: .*: true; ice slid"),
-            ("#384 push", "knockback_from_one_hit_matches_the_rule", "FAIL", r"^pushed 0\.\d+ blocks along -X, .*?: false; sideways"),
-            ("#386 way", "craft_and_smelt_no_way_to_the_workplace", "FAIL", r"cannot reach the crafting table.*cannot reach the furnace"),
-            ("#386 fuel", "smelt_nothing_to_smelt_and_fuel_already_in", "FAIL", r"hold nothing to smelt into it.*fuel used: none\b(?! of)"),
+            ("#384 push", "knockback_from_one_hit_matches_the_rule", "FAIL",
+             r"^pushed [\d.]+ blocks along -X, the rule at 0\.5 gives [\d.]+ \(within [\d.]+ asked\): false; sideways [^:]*: true;"
+             r" moved [^:]*: true; damage [^:]*: true; armour [^:]*: true;"),
+            ("#387", "gather_breaks_a_leaf_only_the_body_side_meets", "FAIL",
+             r"^body and drop put in place: true.* the leaf its side meets at (-?\d+ \d+ -?\d+) is.* / gave up on a drop: more than 80"
+             r" ticks spent on it, walking round: false;[^/]*pressed against: [^/]*OAK_LEAVES at \1(?!\d)"),
+            ("#389", "loop_request_screen_order_as_typed", "FAIL", r"screens closed: by the screen's order only"),
+            ("#386 table", "craft_and_smelt_no_way_to_the_workplace", "FAIL", r"cannot reach the crafting table.*cannot get to the furnace"),
+            ("#386 nothing to smelt", "smelt_nothing_to_smelt_and_fuel_already_in", "FAIL",
+             r"hold nothing to smelt into it.*fuel used: none of their own"),
             ("#381 far", "demo_join_search_takes_no_place_beyond_16_blocks_of_the_owner", "ERROR",
              r"thrown with the stone set, STONE.*after the clean-up there is AIR"),
             ("#381 near", "demo_join_search_finds_the_only_place_16_columns_ahead_and_1_across", "ERROR",
@@ -46,10 +50,21 @@ STARTS = {
         ],
     },
     "b": {
-        "edits": [(MAIN + "Fight.java", "        if (!inReach && mayCloseIn) {", "        if (false) {")],
-        "proofs": [("#383", "demo_fight_walks_to_a_mob_that_walks_in", "FAIL", r"the companion -?0\.\d\d blocks nearer .*?: false; the zombie")],
+        "edits": [
+            (MAIN + "Fight.java", "        if (!inReach && mayCloseIn) {", "        if (false) {"),
+            (MAIN + "SmeltErrand.java", '"they cannot get to the furnace"', '"they cannot reach the furnace"'),
+            (MAIN + "SmeltErrand.java", '"none of their own"', '"none"'),
+        ],
+        "proofs": [
+            ("#383", "demo_fight_walks_to_a_mob_that_walks_in", "FAIL", r"the companion -?0\.\d\d blocks nearer .*?: false; the zombie"),
+            ("#386 furnace", "craft_and_smelt_no_way_to_the_workplace", "FAIL", r"cannot get to the crafting table.*cannot reach the furnace"),
+            ("#386 fuel", "smelt_nothing_to_smelt_and_fuel_already_in", "FAIL",
+             r"hold nothing that smelts into it.*fuel used: none\b(?! of)"),
+        ],
     },
 }
+# The judge's own line for a check, whole (spikes/check_results.py).
+JUDGED = {"FAIL": "  {}: failed", "ERROR": "  {}: the check itself threw; see its detail in the results"}
 
 
 def edited(root, edits):
@@ -64,8 +79,15 @@ def edited(root, edits):
 
 
 def rows(tsv):
-    lines = tsv.read_text(encoding="utf-8").splitlines()[1:]
-    return {cells[0]: cells for cells in (line.split("\t") for line in lines) if len(cells) >= 4}
+    """The rows by check; a check with two rows stops everything, as neither could be trusted."""
+    found = {}
+    for line in tsv.read_text(encoding="utf-8").splitlines()[1:]:
+        cells = line.split("\t")
+        if len(cells) >= 4:
+            if cells[0] in found:
+                raise SystemExit(f"{tsv.name}: two rows for {cells[0]}")
+            found[cells[0]] = cells
+    return found
 
 
 def one_start(root, out, name, start, counted, say):
@@ -96,12 +118,15 @@ def one_start(root, out, name, start, counted, say):
     if log.is_file():
         shutil.copy(log, out / f"server-{name}.log")
     now = rows(results)
+    judged = (out / f"gradle-{name}.txt").read_text(encoding="utf-8").splitlines()
     for what, check, wanted, pattern in start["proofs"]:
         before = counted.get(check, ["", "missing"])[1]
         cells = now.get(check, [check, "missing", "", ""])
-        shown = before == "PASS" and cells[1] == wanted and re.search(pattern, cells[3], re.S)
+        told = judged.count(JUDGED[wanted].format(check))
+        shown = (status != 0 and told == 1 and before == "PASS" and cells[1] == wanted
+                 and re.search(pattern, cells[3], re.S))
         say(f"{what}: {'SHOWN' if shown else 'NOT SHOWN'}; {check}: {before} in the counted pass, {cells[1]} here"
-            + ("" if shown else f"; detail: {cells[3][:600]}"))
+            + ("" if shown else f"; the judge's line {told} time(s); detail: {cells[3][:1200]}"))
     proved = {check for _, check, _, _ in start["proofs"]}
     others = sorted(check for check in counted.keys() | now.keys()
                     if check not in proved and counted.get(check, ["", "missing"])[1] != now.get(check, ["", "missing"])[1])
