@@ -318,11 +318,10 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      * decision log's {@code order_typed} line (loop contract, section 5); empty if it did not take the errand on.
      */
     Optional<TypedOrder> take(Errand newErrand) {
-        Optional<TypedOrder> taken = takeQuietly(newErrand);
-        // As a gather: one line, when the job is taken on from the owner's order (also after the unit in hand), none
-        // when it is refused (its own line was said) or when a job is taken up again from the backlog.
-        taken.flatMap(order -> newErrand.takenOnLine(name())).ifPresent(this::tellOwner);
-        return taken;
+        // As a gather says its line: once, for the owner's order. The errand tells it when its own first checks have
+        // passed, so a job refused at the start (here, or by its ingredients or its table or furnace) is heard alone.
+        newErrand.tellWhenChecksPass(name(), this::tellOwner);
+        return takeQuietly(newErrand);
     }
 
     /** {@link #take} without the taken-on line: the work given as work, not as the owner's order. */

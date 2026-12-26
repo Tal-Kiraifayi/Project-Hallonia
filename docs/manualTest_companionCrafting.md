@@ -16,10 +16,10 @@ Current build: `bb5fa51`, on `main` since 2026-12-05. Since run 1 one thing chan
 |---|---|
 | Pass | 35 |
 | Partial | 8 |
-| Not run | 5 |
-| **Total** | **48** |
+| Not run | 7 |
+| **Total** | **50** |
 
-**The taken-on line (2026-12-26, owner: "Yes, like gather").** A craft or a smelt the owner orders, typed or chosen on the request screen, is answered at once with one short line, as a gather is: "Ranger will craft 4 stick.", "Ranger will smelt 2 charcoal.", or with no count "Ranger will smelt all the charcoal they can." It is said when the job is taken on (also when it waits for the unit in hand), once, and not when the order is refused; a job taken up again from the backlog says nothing new. The chat lines quoted in the cases below that were run before this change come after that line now; their results are as recorded. CRF-13 and SML-15 are the cases for the line itself.
+**The taken-on line (2026-12-26, owner: "Yes, like gather").** A craft or a smelt the owner orders, typed or chosen on the request screen, is answered at once with one short line, as a gather is: "Ranger will craft 4 stick.", "Ranger will smelt 2 charcoal.", or with no count "Ranger will smelt all the charcoal they can." It is said once the job's own first checks have passed (its ingredients, and its crafting table or furnace found), once per job; a job refused at the start is heard as the refusal alone, and a job set aside, resumed or taken up again from the backlog says nothing new. The chat lines quoted in the cases below that were run before this change come after that line now; their results are as recorded. CRF-13 to CRF-14 and SML-15 to SML-16 are the cases for the line itself.
 
 **The cases that need a person most** are REQ-04 to REQ-10: how a click on the request screen reaches the server was worked out by reading Paper's code and could not be run without a client. In run 1, REQ-04 to REQ-07, REQ-09 and REQ-10 passed; REQ-08 is still to do. If REQ-04 or REQ-07 fails, every other case can still be run with the `/companion craft` and `/companion smelt` commands.
 
@@ -110,6 +110,7 @@ Evidence: the server log records every step as `SPIKE|demo|Ranger|...` lines, fo
 | CRF-11 | Wrong words | `/companion craft`, `/companion craft nosuchitem`, `/companion craft stick 999` | Three plain chat answers: how to use the command, "The game has no item called nosuchitem.", and the allowed count | | Pass | `29e5c8f` | Run 1: the three answers as expected; the count line is "The count is a number from 1 to 64." |
 | CRF-12 | Worn items are not ingredients | Pack: only its kit and bread. `/companion craft stick` | Refused as CRF-06. It still wears its kit and holds its sword and shield. | D-12 | Pass | `29e5c8f` | Run 1: refused as CRF-06; `/data get entity ... equipment` listed the helmet, chestplate, leggings, boots, sword and shield. It crafts from the top four rows only. |
 | CRF-13 | The taken-on line | Pack: 1 oak log. `/companion craft stick 4`, and again by choosing the sticks line on the request screen | Chat: "Ranger will craft 4 stick." first, then "Ranger crafted 4 stick from 2 oak_planks. Look in their pack." The line is said once for each order. | | Not run | | Backed by the headless check `craft_taken_on_says_a_line` (Hypothesis until it has run). |
+| CRF-14 | Refused at the start: no taken-on line | Pack: only cobblestone. `/companion craft stick` | Chat: only "Ranger cannot craft stick: they need 2 more planks of any kind." No "will craft" line before it. | | Not run | | Backed by `craft_refused_at_the_start_says_no_taken_on_line` (Hypothesis until it has run). |
 
 ### Smelting
 
@@ -130,6 +131,7 @@ Evidence: the server log records every step as `SPIKE|demo|Ranger|...` lines, fo
 | SML-13 | Furnace broken during a smelt | Break the furnace during a smelt | Chat: "Ranger cannot smelt charcoal: the furnace is gone." The furnace drops what it held, as it does for anyone. | | Pass | `29e5c8f` | Run 1, furnace broken by command (`/setblock ... air destroy`): chat as expected; a furnace and 9 oak logs lay on the ground. |
 | SML-14 | The furnace screen from a distance | In SML-01, stand more than 8 blocks from the furnace when you click the line | The furnace screen still opens and stays open | D-12 | Pass | `29e5c8f` | Run 1, with Ranger told to hold beside the furnace and the player 13 blocks from it: the furnace screen opened and stayed open for the whole seven and a half minutes. In creative mode the game's own reach for an open container is about 9 blocks (an estimate from the game's code), so the player stood well beyond that. Expected from reading the server code; never run. |
 | SML-15 | The taken-on line | Pack: 3 oak logs, a furnace within 8 blocks. `/companion smelt charcoal`, then `/companion smelt charcoal 2` once that has ended | Chat: "Ranger will smelt all the charcoal they can." first, then at the end its smelted line; for the second order "Ranger will smelt 2 charcoal." No line is repeated after a `/companion follow` and `/companion resume`, a fight or a rejoin. | | Not run | | Backed by the headless check `smelt_taken_on_says_a_line` (Hypothesis until it has run). |
+| SML-16 | Refused at the start: no taken-on line | Pack: 3 oak logs, no furnace within 8 blocks. `/companion smelt charcoal` | Chat: only "Ranger cannot smelt charcoal: they need a furnace within 8 blocks." No "will smelt" line before it. | | Not run | | Backed by `smelt_refused_at_the_start_says_no_taken_on_line` (Hypothesis until it has run). |
 
 ### Fuel
 

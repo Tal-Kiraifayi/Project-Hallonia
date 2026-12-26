@@ -105,6 +105,13 @@ final class CraftChecks {
                         "crafted 4 stick from 2 oak_planks", "2 oak_planks, 4 stick",
                         succeeded("crafted 4 stick from 2 oak_planks"))
                         .takenOn("Ranger will craft 4 stick."),
+                new Crafts("craft_refused_at_the_start_says_no_taken_on_line",
+                        "A craft the owner orders that its first checks refuse (no planks or logs for a stick) is heard"
+                                + " as the refusal alone, with no \"will craft\" line before it",
+                        Map.of(Material.COBBLESTONE, 5), false, "stick", 1,
+                        "cannot craft stick: they need 2 more planks of any kind", "5 cobblestone",
+                        refused(ReasonCode.OTHER, "they need 2 more planks of any kind"))
+                        .refusedAtTheStart(),
                 new FuelOrder(),
                 // A smelt's tally ends "fuel used: ...": the scenario's fuel list in the words the owner is told, each
                 // run of one fuel counted and the runs joined by ", then", written out here beside the list.
@@ -122,6 +129,13 @@ final class CraftChecks {
                         List.of("oak_planks", "charcoal"), "smelted 2 charcoal", "1 charcoal, 3 oak_planks",
                         succeeded("smelted 2 charcoal, fuel used: 1 oak_planks, then 1 charcoal"))
                         .takenOn("Ranger will smelt all the charcoal they can."),
+                new Smelts("smelt_refused_at_the_start_says_no_taken_on_line",
+                        "A smelt the owner orders that its first checks refuse (no furnace in reach) is heard as the"
+                                + " refusal alone, with no \"will smelt\" line before it",
+                        Map.of(Material.OAK_LOG, 3), false, FuelRule.withPlanksBeforeLogs(),
+                        List.of(), "cannot smelt charcoal: they need a furnace within 8 blocks", "3 oak_log",
+                        refused(ReasonCode.NOTHING_IN_REACH, "they need a furnace within 8 blocks"))
+                        .refusedAtTheStart(),
                 new Smelts("smelt_charcoal_owner_rule",
                         "With the fuel order exactly as the owner gave it, a log lights the furnace until the first"
                                 + " charcoal is made",
@@ -237,6 +251,7 @@ final class CraftChecks {
         private final List<String> thenTold;
         private CraftErrand errand;
         private String takenOnLine;
+        private boolean asOrder;
         private Block table;
         private int answeredAt;
         private double distanceToTable = -1.0;
@@ -264,6 +279,13 @@ final class CraftChecks {
         /** Gives the errand as the owner's order, as the typed word and the request screen do; the line is the first told. */
         Crafts takenOn(String line) {
             this.takenOnLine = line;
+            this.asOrder = true;
+            return this;
+        }
+
+        /** Gives the errand as the owner's order, one that is refused at the start: only the refusal is heard. */
+        Crafts refusedAtTheStart() {
+            this.asOrder = true;
             return this;
         }
 
@@ -297,7 +319,7 @@ final class CraftChecks {
         Outcome observe(Arena arena, int tick, List<String> fresh) {
             if (tick == ASK_AT) {
                 errand = new CraftErrand(wanted, count, RecipeBook.ofServer());
-                if (takenOnLine == null) {
+                if (!asOrder) {
                     companion.start(errand);
                 } else {
                     companion.take(errand);
@@ -416,6 +438,7 @@ final class CraftChecks {
         private Block furnace;
         private SmeltErrand errand;
         private String takenOnLine;
+        private boolean asOrder;
 
         Smelts(String id, String claim, Map<Material, Integer> given, boolean withFurnace, FuelRule rule,
                List<String> expectedFuel, String expectedLine, String expectedPack, ErrandEnding expectedEnding) {
@@ -433,6 +456,13 @@ final class CraftChecks {
         /** Gives the errand as the owner's order, as the typed word and the request screen do; the line is the first told. */
         Smelts takenOn(String line) {
             this.takenOnLine = line;
+            this.asOrder = true;
+            return this;
+        }
+
+        /** Gives the errand as the owner's order, one that is refused at the start: only the refusal is heard. */
+        Smelts refusedAtTheStart() {
+            this.asOrder = true;
             return this;
         }
 
@@ -468,7 +498,7 @@ final class CraftChecks {
         Outcome observe(Arena arena, int tick, List<String> fresh) {
             if (tick == ASK_AT) {
                 errand = new SmeltErrand("charcoal", SmeltErrand.ALL, RecipeBook.ofServer(), rule);
-                if (takenOnLine == null) {
+                if (!asOrder) {
                     companion.start(errand);
                 } else {
                     companion.take(errand);

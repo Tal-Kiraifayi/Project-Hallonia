@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Consumer;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.block.Furnace;
@@ -78,6 +79,7 @@ final class SmeltErrand implements Errand {
     private Smelting smelting;
     private Approach furnace;
     private boolean decided;
+    private final TakenOnAnnouncement announcement = new TakenOnAnnouncement();
     private boolean lookedInside;
     private int toLoad;
     private int smelted;
@@ -113,9 +115,9 @@ final class SmeltErrand implements Errand {
     }
 
     @Override
-    public Optional<String> takenOnLine(String companionName) {
-        return Optional.of(count == ALL ? WorkLines.willSmeltAll(companionName, wanted)
-                : WorkLines.willSmelt(companionName, wanted, count));
+    public void tellWhenChecksPass(String companionName, Consumer<String> tell) {
+        announcement.expect(() -> tell.accept(count == ALL ? WorkLines.willSmeltAll(companionName, wanted)
+                : WorkLines.willSmelt(companionName, wanted, count)));
     }
 
     @Override
@@ -130,6 +132,7 @@ final class SmeltErrand implements Errand {
             if (!decide(worker)) {
                 return false;
             }
+            announcement.checksPassed();
         }
         return switch (furnace.tick(worker)) {
             case WALKING -> true;
