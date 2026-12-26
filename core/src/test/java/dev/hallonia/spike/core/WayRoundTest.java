@@ -1,0 +1,1119 @@
+package dev.hallonia.spike.core;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.hallonia.spike.core.WayRound.Mode;
+import dev.hallonia.spike.core.WayRound.Stride;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+/**
+ * {@link WayRound}'s state machine, one test or more for each row of section 3 of the terrain port design ({@code
+ * docs/terrain-port-design.md}); the row's id is in each test's comment. The expected values are the table's words and
+ * numbers, not what the class does. Two numbers are not in the table and come from the rules it uses: {@link
+ * StuckSteps#FORGET_AFTER_TICKS} and {@link WayFinder#MOST_EXPANDED}. Floors are full blocks at height 0, so a body
+ * stands in cells at height 1 with its feet at 1.0, and a cell's middle is its coordinate plus a half. The body starts
+ * at the middle of cell (0, 1, 0). The stop distance is 3, so a search looks for a cell within 2.5 across of the
+ * leader.
+ *
+ * <p>A test that says "catches" names the broken copy of the class that would make it fail.
+ */
+class WayRoundTest {
+    private static final String WORLD = "world";
+    private static final double STOP = 3.0;
+    /** Six blocks along the row: the way ends at cell 4, whose middle is 2 from the leader. */
+    private static final Position LEADER = at(6.5, 1.0, 0.5);
+    /**
+     * {@link #LEADER} 1.5 further on: too little for a new search, and still further than the stop distance when the
+     * way to {@link #LEADER} ends.
+     */
+    private static final Position LEADER_A_LITTLE_FURTHER = at(8.0, 1.0, 0.5);
+    /** Across a gap from an island of one cell, and within reach of a search. */
+    private static final Position FAR_LEADER = at(10.5, 1.0, 0.5);
+    /** Beyond the 32 blocks a search looks. */
+    private static final Position OUT_OF_SEARCH_REACH = at(50.5, 1.0, 0.5);
+    private static final Position RAISED_LEADER = at(9.5, 1.0, 0.5);
+    private static final Position LONG_LEADER = at(40.5, 1.0, 0.5);
+
+    private final BlockWorld blocks = new BlockWorld();
+    private final FakeGround ground = new FakeGround().with(WORLD, blocks);
+    private final Walker body = new Walker();
+    private long now;
+    private final WayRound round = new WayRound(body, ground, () -> now);
+
+    private static Position at(double x, double y, double z) {
+        return new Position(WORLD, x, y, z);
+    }
+
+    /** A body the test moves by hand. */
+    private static final class Walker implements WalkingBody {
+        private Position place = at(0.5, 1.0, 0.5);
+        private boolean onTheGround = true;
+
+        void moveTo(double x, double y, double z) {
+            place = at(x, y, z);
+        }
+
+        void moveTo(Position to) {
+            place = to;
+        }
+
+        @Override
+        public Standing standing() {
+            return new Standing(place, new Facing(0.0f, 0.0f));
+        }
+
+        @Override
+        public boolean isOnTheGround() {
+            return onTheGround;
+        }
+    }
+
+    // The worlds.
+
+    /** A row of floor, cells 0 to 8 along x. */
+    private void corridor() {
+        blocks.floor(0, 0, 8, 0);
+    }
+
+    /** The row, with a fence post where the body stands: its middle is where it cannot stand. */
+    private void pressedIntoAFence() {
+        corridor();
+        blocks.block(0, 1, 0, BlockWorld.FENCE);
+    }
+
+    /** As {@link #pressedIntoAFence}, and a block in the next cell: the place to go back to is up on top of it. */
+    private void pressedIntoAFenceBesideABlock() {
+        pressedIntoAFence();
+        blocks.solid(1, 1, 0);
+    }
+
+    /** Open floor round the body, 3 blocks each way, and 14 along. */
+    private void field() {
+        blocks.floor(-3, -3, 14, 3);
+    }
+
+    /** As {@link #field}, and 45 along. */
+    private void longField() {
+        blocks.floor(-3, -3, 45, 3);
+    }
+
+    /** One cell of floor, with nothing round it. */
+    private void island() {
+        blocks.floor(0, 0, 0, 0);
+    }
+
+    /**
+     * One cell of floor, and a platform of blocks one block high along the next row, 0 to 8 along x: the only way
+     * on is up onto it, a jump, and then along.
+     */
+    private void raised() {
+        island();
+        blocks.fill(0, 1, 1, 8, 1, 1);
+    }
+
+    // The calls.
+
+    private Stride walk(Position leader) {
+        return stride(leader, false);
+    }
+
+    private Stride walkWithNoHeadway(Position leader) {
+        return stride(leader, true);
+    }
+
+    /** A stride as steering asks for it: only while the leader is further across than the stop distance. */
+    private Stride stride(Position leader, boolean blocked) {
+        double across = HorizontalDistance.between(body.place.x(), body.place.z(), leader.x(), leader.z());
+        assertTrue(across > STOP, () -> "steering asks for no stride at " + across + " from the leader");
+        return round.stride(leader, STOP, blocked);
+    }
+
+    /** Starts the route along the corridor: no headway on a flat row is a search. Its first cell is cell 1. */
+    private Stride startTheRoute() {
+        corridor();
+        Stride first = walkWithNoHeadway(LEADER);
+        assertEquals(Mode.ON_ROUTE, round.mode());
+        return first;
+    }
+
+    /**
+     * Stands still on its route for 41 calls: the first 40 are the 40 ticks it may spend on a cell, the 41st is
+     * stuck. Whatever the route it had then, this is the last call's stride.
+     */
+    private Stride standStillOnTheRoute(Position leader) {
+        Stride last = null;
+        for (int tick = 1; tick <= 41; tick++) {
+            last = walk(leader);
+        }
+        return last;
+    }
+
+    /** On an island, a search that finds no way: the first in a row. */
+    private void islandWithNoWay() {
+        island();
+        walk(FAR_LEADER);
+        assertEquals(Mode.NO_WAY, round.mode());
+        assertEquals(1, round.searches());
+    }
+
+    /** How many calls it takes, from the last search, to search again; the leader stays where it is. */
+    private int callsUntilItSearchesAgain(Position leader) {
+        int before = round.searches();
+        for (int calls = 1; calls <= 1_000; calls++) {
+            walk(leader);
+            if (round.searches() > before) {
+                return calls;
+            }
+        }
+        throw new AssertionError("it did not search again in 1,000 calls");
+    }
+
+    // S: straight at the leader.
+
+    /**
+     * S1. Catches a copy that jumps with headway, aims anywhere but at the leader, or searches while the step is
+     * open.
+     */
+    @Test
+    void walksAtTheLeaderWithNoJumpWhenTheStepAheadIsOpenAndItMakesHeadway() {
+        corridor();
+
+        Stride stride = walk(LEADER);
+
+        assertEquals(LEADER, stride.aim());
+        assertFalse(stride.jump());
+        assertEquals(Mode.STRAIGHT, round.mode());
+        assertEquals(0, round.searches());
+    }
+
+    /**
+     * S2. In the air, nowhere to land within 4 cells below. Catches a copy that searches, or stands, as it would on
+     * the ground; one that jumps because the walker says no headway; and one that aims at where the leader was.
+     */
+    @Test
+    void inTheAirWithNowhereToLandItWalksAtTheLeaderWhereTheyAreNowAndDoesNotJump() {
+        corridor();
+        body.moveTo(0.5, 20.0, 0.5);
+        body.onTheGround = false;
+
+        Stride first = walkWithNoHeadway(LEADER);
+        Position leaderNow = at(4.5, 1.0, 0.5);
+        Stride second = walkWithNoHeadway(leaderNow);
+
+        assertEquals(LEADER, first.aim());
+        assertFalse(first.jump());
+        assertEquals(leaderNow, second.aim());
+        assertFalse(second.jump());
+        assertEquals(Mode.STRAIGHT, round.mode());
+        assertEquals(0, round.searches());
+    }
+
+    /**
+     * S3. On the ground, its middle in a fence's cell: it searches, and a search from there walks it back (X2). Catches
+     * a copy that goes on straight at the leader from a cell it cannot stand in.
+     */
+    @Test
+    void onTheGroundWithNoStandingCellItSearchesAndWalksBack() {
+        pressedIntoAFence();
+
+        Stride stride = walk(LEADER);
+
+        assertEquals(Mode.BACK, round.mode());
+        assertEquals(at(1.5, 1.0, 0.5), stride.aim());
+    }
+
+    /**
+     * S4. The cell ahead has no floor, though the leader is straight along the row. Catches a copy that walks on
+     * until its middle is over the edge.
+     */
+    @Test
+    void searchesAtOnceWhenTheStepAheadIsNotOneItCanTake() {
+        blocks.floor(0, 0, 0, 2);
+        blocks.floor(1, 2, 8, 2);
+        Position leader = at(8.5, 1.0, 0.5);
+
+        Stride stride = walk(leader);
+
+        assertEquals(1, round.searches());
+        assertEquals(Mode.ON_ROUTE, round.mode());
+        assertEquals(at(0.5, 1.0, 1.5), stride.aim());
+    }
+
+    /**
+     * S5. A block ahead, one block up: no headway is a jump at the leader; with headway it is no jump. Catches a copy
+     * that searches here, or one that jumps whenever a climb is ahead.
+     */
+    @Test
+    void jumpsAtTheLeaderWhenItMakesNoHeadwayAndTheStepAheadIsAClimb() {
+        corridor();
+        blocks.solid(1, 1, 0);
+
+        Stride stuck = walkWithNoHeadway(LEADER);
+        Stride moving = walk(LEADER);
+
+        assertEquals(LEADER, stuck.aim());
+        assertTrue(stuck.jump());
+        assertEquals(LEADER, moving.aim());
+        assertFalse(moving.jump());
+        assertEquals(0, round.searches());
+        assertEquals(Mode.STRAIGHT, round.mode());
+    }
+
+    /** S6. Catches a copy that jumps, or stands, on flat ground when it makes no headway. */
+    @Test
+    void searchesWhenItMakesNoHeadwayAndNoClimbIsAhead() {
+        corridor();
+
+        Stride stride = walkWithNoHeadway(LEADER);
+
+        assertEquals(1, round.searches());
+        assertEquals(Mode.ON_ROUTE, round.mode());
+        assertEquals(at(1.5, 1.0, 0.5), stride.aim());
+        assertFalse(stride.jump());
+    }
+
+    // R: on a route.
+
+    /** R1. The edge: 2 blocks is not "more than 2". Catches a copy that searches at 2, or one that counts squares. */
+    @Test
+    void doesNotSearchAgainWhenTheLeaderHasMovedNoMoreThanTwoBlocks() {
+        startTheRoute();
+
+        walk(at(8.5, 1.0, 0.5));
+
+        assertEquals(1, round.searches());
+    }
+
+    /**
+     * R1. The leader goes 1.1 on, then 1.0 more: 2.1 since the last search, at the second. Catches a copy that never
+     * looks at where the leader is, or measures from where they were at the last tick.
+     */
+    @Test
+    void searchesAgainWhenTheLeaderHasMovedMoreThanTwoBlocksSinceTheLastSearch() {
+        startTheRoute();
+
+        walk(at(7.6, 1.0, 0.5));
+        assertEquals(1, round.searches());
+        walk(at(8.6, 1.0, 0.5));
+
+        assertEquals(2, round.searches());
+    }
+
+    /** R1. Height counts. Catches a copy that measures across only, as the stride's own distance does. */
+    @Test
+    void searchesAgainWhenTheLeaderHasMovedMoreThanTwoBlocksUp() {
+        startTheRoute();
+
+        walk(at(6.5, 3.5, 0.5));
+
+        assertEquals(2, round.searches());
+    }
+
+    /** R1. Catches a copy that compares places without their worlds. */
+    @Test
+    void searchesAgainWhenTheLeaderIsInAnotherWorldAtTheSameCoordinates() {
+        startTheRoute();
+
+        walk(new Position("elsewhere", LEADER.x(), LEADER.y(), LEADER.z()));
+
+        assertEquals(2, round.searches());
+    }
+
+    /** R2. Catches a copy that wants a body at least as near as 0.5, not nearer, or nearer than 0.5 to the next. */
+    @Test
+    void aCellIsReachedWhenItsMiddleIsLessThanHalfABlockAcross() {
+        startTheRoute();
+
+        body.moveTo(1.99, 1.0, 0.5);
+        Stride near = walk(LEADER);
+        assertEquals(at(2.5, 1.0, 0.5), near.aim());
+
+        body.moveTo(2.0, 1.0, 0.5);
+        Stride next = walk(LEADER);
+        assertEquals(at(2.5, 1.0, 0.5), next.aim());
+    }
+
+    /** R2. Half a block exactly is not "less than". Catches a copy that passes the cell at 0.5. */
+    @Test
+    void aCellHalfABlockAcrossIsNotReached() {
+        startTheRoute();
+
+        body.moveTo(2.0, 1.0, 0.5);
+        Stride stride = walk(LEADER);
+
+        assertEquals(at(1.5, 1.0, 0.5), stride.aim());
+    }
+
+    /**
+     * R2. The 40 ticks start over when a cell is reached, and the reaching tick is the first of them for the next
+     * cell: after 40 ticks on the first, it is reached; 39 more calls are the ticks 2 to 40 on the next, and the
+     * one after is stuck. Catches a copy that does not start the count over (it is stuck at once), and one that does
+     * not count the reaching tick (it is not stuck after the 41st).
+     */
+    @Test
+    void theFortyTicksStartOverWhenACellIsReachedAndThatTickIsTheFirst() {
+        startTheRoute();
+        for (int tick = 1; tick <= 40; tick++) {
+            walk(LEADER);
+        }
+        assertEquals(1, round.searches());
+
+        body.moveTo(1.99, 1.0, 0.5);
+        for (int tick = 1; tick <= 40; tick++) {
+            walk(LEADER);
+        }
+        assertEquals(1, round.searches());
+
+        walk(LEADER);
+        assertEquals(2, round.searches());
+    }
+
+    /**
+     * R3. The last cell of a way to the leader: it walks straight in the same tick, as if it made headway though the
+     * caller says it makes none. Catches a copy that searches again, that waits a tick, or that hands on "no
+     * headway".
+     */
+    @Test
+    void atTheEndOfTheWayToTheLeaderItWalksStraightAtThemInTheSameTick() {
+        startTheRoute();
+        for (int cell = 1; cell <= 3; cell++) {
+            body.moveTo(cell + 0.5, 1.0, 0.5);
+            assertEquals(Mode.ON_ROUTE, round.mode());
+            walk(LEADER_A_LITTLE_FURTHER);
+        }
+        body.moveTo(4.5, 1.0, 0.5);
+
+        Stride stride = walkWithNoHeadway(LEADER_A_LITTLE_FURTHER);
+
+        assertEquals(Mode.STRAIGHT, round.mode());
+        assertEquals(LEADER_A_LITTLE_FURTHER, stride.aim());
+        assertFalse(stride.jump());
+        assertEquals(1, round.searches());
+    }
+
+    /**
+     * R3. With a climb ahead at the end, the stride is S1's, not S5's: no jump, though the caller says there was no
+     * headway. Catches a copy that hands on the caller's "no headway".
+     */
+    @Test
+    void atTheEndOfTheWayWithAClimbAheadItDoesNotJump() {
+        corridor();
+        blocks.solid(5, 1, 0);
+        walkWithNoHeadway(LEADER);
+        for (int cell = 1; cell <= 3; cell++) {
+            body.moveTo(cell + 0.5, 1.0, 0.5);
+            walk(LEADER_A_LITTLE_FURTHER);
+        }
+        body.moveTo(4.5, 1.0, 0.5);
+
+        Stride stride = walkWithNoHeadway(LEADER_A_LITTLE_FURTHER);
+
+        assertEquals(LEADER_A_LITTLE_FURTHER, stride.aim());
+        assertFalse(stride.jump());
+        assertEquals(Mode.STRAIGHT, round.mode());
+    }
+
+    /**
+     * R4. The last cell of a leg towards a leader beyond reach: it searches (here it finds the way to them), and the
+     * count of stuck routes starts over. Four routes are stuck first; if the count were not started over, the next
+     * stuck route would be the fifth and it would say it has no way. Catches a copy that walks straight at the end of
+     * a leg towards, or one that keeps the count.
+     */
+    @Test
+    void atTheEndOfALegTowardsTheLeaderItSearchesAndTheStuckRoutesStartOver() {
+        longField();
+        Stride stride = walkWithNoHeadway(LONG_LEADER);
+        assertEquals(Mode.ON_ROUTE, round.mode());
+        for (int stuck = 1; stuck <= 4; stuck++) {
+            stride = standStillOnTheRoute(LONG_LEADER);
+        }
+        assertEquals(Mode.ON_ROUTE, round.mode());
+
+        int before = round.searches();
+        for (int legs = 0; legs < 100 && round.searches() == before; legs++) {
+            body.moveTo(stride.aim());
+            stride = walk(LONG_LEADER);
+        }
+        assertEquals(before + 1, round.searches());
+        assertEquals(Mode.ON_ROUTE, round.mode());
+
+        standStillOnTheRoute(LONG_LEADER);
+        assertEquals(Mode.ON_ROUTE, round.mode());
+        assertEquals(before + 2, round.searches());
+    }
+
+    /**
+     * R5. More than 40 ticks on one cell: the step is left out of the next search, and the search is made. On the
+     * row there is no other way, so it finds none. Catches a copy that stands, that does not search, that leaves
+     * nothing out (it finds the same route), and one that is stuck at 40.
+     */
+    @Test
+    void stuckOnACellMoreThanFortyTicksItLeavesThatStepOutAndSearchesAgain() {
+        startTheRoute();
+        for (int tick = 1; tick <= 40; tick++) {
+            walk(LEADER);
+        }
+        assertEquals(Mode.ON_ROUTE, round.mode());
+        assertEquals(1, round.searches());
+
+        walk(LEADER);
+
+        assertEquals(2, round.searches());
+        assertEquals(Mode.NO_WAY, round.mode());
+        assertTrue(round.reason().startsWith("no route after looking at 1 cells"), round.reason());
+        assertTrue(round.reason().contains(new Step(new Cell(0, 1, 0), new Cell(1, 1, 0)).describe()), round.reason());
+    }
+
+    /**
+     * R5. The fifth stuck route in a row says it has no way, with the count, and makes no search; the fourth still
+     * searches. Catches a copy that counts one too few or too many, or does not count.
+     */
+    @Test
+    void theFifthStuckRouteInARowSaysItHasNoWayWithTheCount() {
+        field();
+        walkWithNoHeadway(FAR_LEADER);
+        for (int stuck = 1; stuck <= 4; stuck++) {
+            standStillOnTheRoute(FAR_LEADER);
+            assertEquals(Mode.ON_ROUTE, round.mode());
+        }
+        assertEquals(5, round.searches());
+
+        Stride fifth = standStillOnTheRoute(FAR_LEADER);
+
+        assertTrue(fifth.stands());
+        assertEquals(Mode.NO_WAY, round.mode());
+        assertTrue(round.reason().startsWith("stuck on 5 routes in a row"), round.reason());
+        assertEquals(5, round.searches());
+    }
+
+    /**
+     * R5. The fifth stuck route says it has no way only with a standing cell: in the air with nowhere to land it
+     * makes the search (which waits to land) and says nothing. Catches a copy that says it at once.
+     */
+    @Test
+    void theFifthStuckRouteInTheAirWithNoStandingCellDoesNotSayItHasNoWay() {
+        field();
+        walkWithNoHeadway(FAR_LEADER);
+        for (int stuck = 1; stuck <= 4; stuck++) {
+            standStillOnTheRoute(FAR_LEADER);
+        }
+        body.moveTo(0.5, 20.0, 0.5);
+        body.onTheGround = false;
+
+        Stride fifth = standStillOnTheRoute(FAR_LEADER);
+
+        assertTrue(fifth.stands());
+        assertEquals(Mode.ON_ROUTE, round.mode());
+        assertFalse(round.reason().startsWith("stuck on"), round.reason());
+    }
+
+    /**
+     * R5. A step is left out for {@link StuckSteps#FORGET_AFTER_TICKS} of the game's time, and no longer. Catches a
+     * copy that asks no time (the step is never let back in), and one that lets it back in a tick early.
+     */
+    @Test
+    void aStuckStepComesBackOnceItsTimeIsUpByTheGamesTime() {
+        startTheRoute();
+        standStillOnTheRoute(LEADER);
+        assertEquals(Mode.NO_WAY, round.mode());
+
+        now = StuckSteps.FORGET_AFTER_TICKS - 1;
+        callsUntilItSearchesAgain(LEADER);
+        assertEquals(Mode.NO_WAY, round.mode());
+
+        now = StuckSteps.FORGET_AFTER_TICKS;
+        callsUntilItSearchesAgain(LEADER);
+        assertEquals(Mode.ON_ROUTE, round.mode());
+    }
+
+    /**
+     * R6. A step that needs a jump, near its middle (less than 1.2 across): it jumps, with headway too. The way
+     * goes up onto the platform. Catches a copy that jumps only with no headway.
+     */
+    @Test
+    void jumpsOntoAStepThatNeedsAJumpWhenItIsLessThan1Point2AcrossFromItsMiddle() {
+        raised();
+        walk(RAISED_LEADER);
+
+        Stride stride = walk(RAISED_LEADER);
+
+        assertEquals(at(0.5, 2.0, 1.5), stride.aim());
+        assertTrue(stride.jump());
+    }
+
+    /**
+     * R6. A step that needs a jump, 1.4 across from its middle: no jump with headway, a jump with none. Catches a
+     * copy that jumps from any distance, or never.
+     */
+    @Test
+    void jumpsFarFromAStepThatNeedsAJumpOnlyWhenItMakesNoHeadway() {
+        raised();
+        walk(RAISED_LEADER);
+        body.moveTo(0.5, 1.0, 0.1);
+
+        Stride moving = walk(RAISED_LEADER);
+        Stride stuck = walkWithNoHeadway(RAISED_LEADER);
+
+        assertFalse(moving.jump());
+        assertTrue(stuck.jump());
+    }
+
+    /**
+     * R6. A step that needs no jump, 1.0 across from its middle (near), and no headway: no jump. Being near is not
+     * enough. Catches a copy that jumps when it is near, or when it makes no headway, whatever the step.
+     */
+    @Test
+    void doesNotJumpOnAStepThatNeedsNoneNearOrStuck() {
+        raised();
+        walk(RAISED_LEADER);
+        body.moveTo(0.5, 2.0, 1.5);
+
+        Stride near = walk(RAISED_LEADER);
+        Stride stuck = walkWithNoHeadway(RAISED_LEADER);
+
+        assertEquals(at(1.5, 2.0, 1.5), near.aim());
+        assertFalse(near.jump());
+        assertFalse(stuck.jump());
+    }
+
+    // B: walking back.
+
+    /**
+     * B1. Less than 0.2 across from the middle of the cell, standing: it searches. Catches a copy that waits longer.
+     */
+    @Test
+    void walkingBackItSearchesOnceItStandsLessThanTwoTenthsFromTheMiddleOfTheCell() {
+        pressedIntoAFence();
+        walk(LEADER);
+        assertEquals(Mode.BACK, round.mode());
+
+        body.moveTo(1.29, 1.0, 0.5);
+        Stride short_ = walk(LEADER);
+        assertEquals(Mode.BACK, round.mode());
+        assertEquals(at(1.5, 1.0, 0.5), short_.aim());
+        assertEquals(0, round.searches());
+
+        body.moveTo(1.31, 1.0, 0.5);
+        walk(LEADER);
+        assertEquals(Mode.ON_ROUTE, round.mode());
+        assertEquals(1, round.searches());
+    }
+
+    /**
+     * B2. More than 40 ticks, standing in a cell but not near its middle: it searches, on the 41st call. Catches a
+     * copy that gives up with no way, or at 40.
+     */
+    @Test
+    void walkingBackForMoreThanFortyTicksItSearchesIfItStands() {
+        pressedIntoAFence();
+        walk(LEADER);
+        body.moveTo(1.0, 1.0, 0.5);
+
+        for (int tick = 1; tick <= 40; tick++) {
+            walk(LEADER);
+        }
+        assertEquals(Mode.BACK, round.mode());
+        assertEquals(0, round.searches());
+
+        walk(LEADER);
+        assertEquals(Mode.ON_ROUTE, round.mode());
+        assertEquals(1, round.searches());
+    }
+
+    /**
+     * B3. More than 40 ticks, and its middle still where it cannot stand: no way, with the table's words. Catches a
+     * copy that searches from there, or that goes on walking back.
+     */
+    @Test
+    void walkingBackForMoreThanFortyTicksItSaysSoIfItDoesNotStand() {
+        pressedIntoAFence();
+        walk(LEADER);
+
+        for (int tick = 1; tick <= 40; tick++) {
+            walk(LEADER);
+        }
+        assertEquals(Mode.BACK, round.mode());
+
+        Stride stride = walk(LEADER);
+
+        assertTrue(stride.stands());
+        assertEquals(Mode.NO_WAY, round.mode());
+        assertTrue(round.reason().startsWith("not back where it can stand after 40 ticks"), round.reason());
+        assertEquals(0, round.searches());
+    }
+
+    /** B4. Walks at the cell's middle, with R6's jump rule: near a step that needs one it jumps. */
+    @Test
+    void walkingBackItWalksAtTheMiddleOfThatCellAndJumpsOnlyByTheRuleForARoute() {
+        pressedIntoAFenceBesideABlock();
+        body.moveTo(0.5, 1.0, 0.5);
+        walk(LEADER);
+        assertEquals(Mode.BACK, round.mode());
+
+        Stride near = walk(LEADER);
+        body.moveTo(0.2, 1.0, 0.5);
+        Stride far = walk(LEADER);
+        Stride farAndStuck = walkWithNoHeadway(LEADER);
+
+        assertEquals(at(1.5, 2.0, 0.5), near.aim());
+        assertTrue(near.jump());
+        assertFalse(far.jump());
+        assertTrue(farAndStuck.jump());
+    }
+
+    // W: no way, or behind.
+
+    /**
+     * W1. The leader has moved, so the wait goes back to 40 ticks, and the ticks already waited still count: after
+     * 50 ticks of an 80 tick wait it searches at once. Catches a copy that does not go back, or starts the count
+     * over.
+     */
+    @Test
+    void whenTheLeaderMovesTheWaitGoesBackToFortyAndTheTicksAlreadyWaitedCount() {
+        islandWithNoWay();
+        assertEquals(40, callsUntilItSearchesAgain(FAR_LEADER));
+        for (int tick = 1; tick <= 50; tick++) {
+            walk(FAR_LEADER);
+        }
+        assertEquals(2, round.searches());
+
+        walk(at(14.5, 1.0, 0.5));
+
+        assertEquals(3, round.searches());
+    }
+
+    /** W2. Catches a copy that waits one tick more or less than 40. */
+    @Test
+    void searchesAgainOnTheFortiethTickAfterItsLastSearch() {
+        islandWithNoWay();
+
+        assertEquals(40, callsUntilItSearchesAgain(FAR_LEADER));
+    }
+
+    /** W3. Catches a copy that searches sooner, or moves, while it waits. */
+    @Test
+    void standsWhileTheWaitIsNotUp() {
+        islandWithNoWay();
+
+        for (int tick = 1; tick <= 39; tick++) {
+            assertTrue(walk(FAR_LEADER).stands());
+            assertEquals(Mode.NO_WAY, round.mode());
+        }
+        assertEquals(1, round.searches());
+    }
+
+    // X: a search.
+
+    /**
+     * X1. In the air with nowhere to land, from a route whose leader has moved: it stands, the mode stays, and no
+     * search is counted. Catches a copy that walks back, goes straight, or changes the mode.
+     */
+    @Test
+    void inTheAirWithNowhereToLandASearchStandsAndTheModeStays() {
+        startTheRoute();
+        body.moveTo(2.5, 20.0, 0.5);
+        body.onTheGround = false;
+
+        Stride stride = walk(at(9.5, 1.0, 0.5));
+
+        assertTrue(stride.stands());
+        assertEquals(Mode.ON_ROUTE, round.mode());
+        assertEquals(1, round.searches());
+    }
+
+    /**
+     * X2. Walking back goes to the cell it last stood in, if a body can still stand there, though the nearest is
+     * another (cell 0, which is as near as cell 2 and has the lower x). Catches a copy that takes the nearest.
+     */
+    @Test
+    void pressedIntoAFenceItWalksBackToTheCellItLastStoodIn() {
+        corridor();
+        body.moveTo(2.5, 1.0, 0.5);
+        round.noteWhereItStands();
+        body.moveTo(1.5, 1.0, 0.5);
+        blocks.block(1, 1, 0, BlockWorld.FENCE);
+        round.noteWhereItStands();
+
+        Stride stride = walk(LEADER);
+
+        assertEquals(Mode.BACK, round.mode());
+        assertEquals(at(2.5, 1.0, 0.5), stride.aim());
+    }
+
+    /** X2. With no cell remembered it walks to the nearest it can get to. Catches a copy that has no way then. */
+    @Test
+    void pressedIntoAFenceWithNoCellRememberedItWalksToTheNearestItCanGetTo() {
+        corridor();
+        body.moveTo(1.5, 1.0, 0.5);
+        blocks.block(1, 1, 0, BlockWorld.FENCE);
+
+        Stride stride = walk(LEADER);
+
+        assertEquals(Mode.BACK, round.mode());
+        assertEquals(at(0.5, 1.0, 0.5), stride.aim());
+    }
+
+    /**
+     * X2. The cell it last stood in is no longer one a body can stand in (its floor is gone): the nearest instead.
+     * Catches a copy that walks back to the cell without asking.
+     */
+    @Test
+    void pressedIntoAFenceItWalksToTheNearestWhenTheCellItLastStoodInIsNoLongerOne() {
+        corridor();
+        body.moveTo(2.5, 1.0, 0.5);
+        round.noteWhereItStands();
+        blocks.remove(2, 0, 0);
+        body.moveTo(1.5, 1.0, 0.5);
+        blocks.block(1, 1, 0, BlockWorld.FENCE);
+        round.noteWhereItStands();
+
+        Stride stride = walk(LEADER);
+
+        assertEquals(at(0.5, 1.0, 0.5), stride.aim());
+    }
+
+    /**
+     * X2. The first stride back is an entry: with the walker saying no headway, on a step that needs a jump, 1.3
+     * across from the cell's middle, it does not jump; on the next tick B4's rule holds and it jumps. Catches a copy
+     * that hands on "no headway" at the start.
+     */
+    @Test
+    void theFirstStrideBackIsAnEntryAndDoesNotJumpWhateverTheWalkerSays() {
+        pressedIntoAFenceBesideABlock();
+        body.moveTo(0.2, 1.0, 0.5);
+
+        Stride first = walkWithNoHeadway(LEADER);
+        Stride second = walkWithNoHeadway(LEADER);
+
+        assertEquals(at(1.5, 2.0, 0.5), first.aim());
+        assertFalse(first.jump());
+        assertTrue(second.jump());
+    }
+
+    /**
+     * X2. Nowhere to stand within reach: no way, with the table's words, and no search counted. Catches a copy that
+     * stands with no reason, or counts a search.
+     */
+    @Test
+    void pressedIntoAFenceWithNowhereToStandWithinReachItSaysSo() {
+        island();
+        blocks.block(0, 1, 0, BlockWorld.FENCE);
+
+        Stride stride = walk(FAR_LEADER);
+
+        assertTrue(stride.stands());
+        assertEquals(Mode.NO_WAY, round.mode());
+        assertTrue(round.reason().startsWith("nowhere it can stand within reach"), round.reason());
+        assertEquals(0, round.searches());
+    }
+
+    /**
+     * X2. With nowhere to go the wait's length does not change: it is 80 ticks before, and 80 after, so a search 80
+     * ticks later is made, no sooner and no later. Catches a copy that counts it as a search that found nothing (160)
+     * or starts the wait over (40).
+     */
+    @Test
+    void withNowhereToGoTheLengthOfTheWaitDoesNotChange() {
+        islandWithNoWay();
+        assertEquals(40, callsUntilItSearchesAgain(FAR_LEADER));
+        blocks.block(0, 1, 0, BlockWorld.FENCE);
+        for (int tick = 1; tick <= 79; tick++) {
+            walk(FAR_LEADER);
+        }
+        walk(FAR_LEADER);
+        assertTrue(round.reason().startsWith("nowhere it can stand within reach"), round.reason());
+        assertEquals(2, round.searches());
+        blocks.remove(0, 1, 0);
+
+        for (int tick = 1; tick <= 79; tick++) {
+            walk(FAR_LEADER);
+        }
+        assertEquals(2, round.searches());
+        walk(FAR_LEADER);
+        assertEquals(3, round.searches());
+    }
+
+    /**
+     * X3. A leader beyond the search's reach and nothing nearer: behind, with the table's words, one search counted,
+     * and a search that found nothing (the waits are 40, then 80). Catches a copy that says no way, or goes straight.
+     */
+    @Test
+    void aLeaderBeyondReachWithNothingNearerLeavesItBehind() {
+        island();
+
+        Stride stride = walk(OUT_OF_SEARCH_REACH);
+
+        assertTrue(stride.stands());
+        assertEquals(Mode.BEHIND, round.mode());
+        assertTrue(round.reason().startsWith("no way nearer after looking at 1 cells"), round.reason());
+        assertEquals(1, round.searches());
+        assertEquals(40, callsUntilItSearchesAgain(OUT_OF_SEARCH_REACH));
+        assertEquals(80, callsUntilItSearchesAgain(OUT_OF_SEARCH_REACH));
+    }
+
+    /**
+     * X4. The waits after searches in a row that find nothing: 40, 80, 160, 320, and 400 from the fifth. Catches a
+     * copy that does not double, or does not stop at 400.
+     */
+    @Test
+    void noRouteIsNoWayAndTheWaitDoublesFromFortyUpToFourHundred() {
+        islandWithNoWay();
+        assertTrue(round.reason().startsWith("no route after looking at 1 cells"), round.reason());
+
+        List<Integer> waits = List.of(
+                callsUntilItSearchesAgain(FAR_LEADER), callsUntilItSearchesAgain(FAR_LEADER),
+                callsUntilItSearchesAgain(FAR_LEADER), callsUntilItSearchesAgain(FAR_LEADER),
+                callsUntilItSearchesAgain(FAR_LEADER), callsUntilItSearchesAgain(FAR_LEADER));
+
+        assertEquals(List.of(40, 80, 160, 320, 400, 400), waits);
+    }
+
+    /**
+     * X5. Out of budget: a floor wider than a search looks, and a leader 4 blocks above it, so no cell near them
+     * counts. It looks at as many cells as the budget allows ({@link WayFinder#MOST_EXPANDED}) and says so; one more
+     * search that found nothing (40, then 80). Catches a copy that says no route, or does not count the search that
+     * found nothing.
+     */
+    @Test
+    void outOfBudgetIsNoWayAndTheWaitDoubles() {
+        blocks.floor(-32, -32, 32, 32);
+        Position above = at(4.5, 5.0, 0.5);
+
+        walkWithNoHeadway(above);
+
+        assertEquals(Mode.NO_WAY, round.mode());
+        assertTrue(round.reason().startsWith("out of budget after looking at " + WayFinder.MOST_EXPANDED + " cells"),
+                round.reason());
+        assertEquals(1, round.searches());
+        assertEquals(40, callsUntilItSearchesAgain(above));
+        assertEquals(80, callsUntilItSearchesAgain(above));
+    }
+
+    /**
+     * X6. The search ends where it stands: it walks straight, to the middle of the cell it is in (not at the leader,
+     * not where the body is), with no jump, and the wait goes back to 40. The wait was 80 before; after a search
+     * that finds nothing again it is 40, where a wait that had not gone back would be 160. Catches a copy that aims
+     * at the leader or at the body, jumps, stands, or leaves the wait as it was.
+     */
+    @Test
+    void aSearchThatEndsWhereItStandsWalksStraightToTheMiddleOfItsCellAndTheWaitGoesBackToForty() {
+        blocks.floor(0, 0, 0, 0);
+        blocks.floor(8, 0, 9, 0);
+        // 2.475 across from the middle of cell 8, within the 2.5 that a search looks for, and 3.04 from the body there.
+        // From the middle of cell 0, half a block along that slant is still in cell 0: only no headway makes it search.
+        Position leader = at(10.25, 1.0, 2.25);
+        walkWithNoHeadway(leader);
+        assertEquals(Mode.NO_WAY, round.mode());
+        assertEquals(40, callsUntilItSearchesAgain(leader));
+        body.moveTo(8.1, 1.0, 0.1);
+        for (int tick = 1; tick <= 79; tick++) {
+            walk(leader);
+        }
+
+        Stride stride = walkWithNoHeadway(leader);
+
+        assertEquals(Mode.STRAIGHT, round.mode());
+        assertEquals(at(8.5, 1.0, 0.5), stride.aim());
+        assertFalse(stride.jump());
+        assertEquals(3, round.searches());
+        body.moveTo(0.5, 1.0, 0.5);
+        walkWithNoHeadway(leader);
+        assertEquals(Mode.NO_WAY, round.mode());
+        assertEquals(40, callsUntilItSearchesAgain(leader));
+    }
+
+    /**
+     * X7. The search finds a way: it is on the route, at its first cell, and the wait goes back to 40 (it was 80;
+     * the next search that finds nothing is the first of a row again, 40, not 160). Catches a copy that does not go on
+     * the route, or leaves the wait as it was.
+     */
+    @Test
+    void aSearchThatFindsAWayIsOnTheRouteAtItsFirstCellAndTheWaitGoesBackToForty() {
+        island();
+        walk(RAISED_LEADER);
+        assertEquals(40, callsUntilItSearchesAgain(RAISED_LEADER));
+        blocks.floor(1, 0, 9, 0);
+        for (int tick = 1; tick <= 79; tick++) {
+            walk(RAISED_LEADER);
+        }
+
+        Stride stride = walk(RAISED_LEADER);
+
+        assertEquals(Mode.ON_ROUTE, round.mode());
+        assertEquals(at(1.5, 1.0, 0.5), stride.aim());
+        for (int x = 1; x <= 9; x++) {
+            blocks.remove(x, 0, 0);
+        }
+        walk(at(14.5, 1.0, 0.5));
+        assertEquals(Mode.NO_WAY, round.mode());
+        assertEquals(40, callsUntilItSearchesAgain(at(14.5, 1.0, 0.5)));
+    }
+
+    /**
+     * X7. The first stride on a route is an entry: it makes no jump on a step that needs one, 1.4 across from the
+     * cell's middle, though the walker says no headway; on the next tick R6 holds. Catches a copy that hands on "no
+     * headway".
+     */
+    @Test
+    void theFirstStrideOnARouteIsAnEntryAndDoesNotJumpWhateverTheWalkerSays() {
+        raised();
+        body.moveTo(0.5, 1.0, 0.1);
+
+        Stride first = walkWithNoHeadway(RAISED_LEADER);
+        Stride second = walkWithNoHeadway(RAISED_LEADER);
+
+        assertEquals(Mode.ON_ROUTE, round.mode());
+        assertEquals(at(0.5, 2.0, 1.5), first.aim());
+        assertFalse(first.jump());
+        assertTrue(second.jump());
+    }
+
+    // E: any mode.
+
+    /** E1. Catches a copy that stays on its route, or loses the reason. */
+    @Test
+    void toldItsLeaderIsOutOfEveryReachItIsBehindWithThatReason() {
+        startTheRoute();
+
+        round.leftBehind("its owner is in another world");
+
+        assertEquals(Mode.BEHIND, round.mode());
+        assertEquals("its owner is in another world", round.reason());
+    }
+
+    /** E2. Asked for a stride again after E1: straight at the leader, as in Straight. */
+    @Test
+    void behindBecauseOfE1ItWalksStraightAgainWhenAskedForAStride() {
+        corridor();
+        round.leftBehind("its owner is far away");
+
+        Stride stride = walk(LEADER);
+
+        assertEquals(Mode.STRAIGHT, round.mode());
+        assertEquals(LEADER, stride.aim());
+        assertEquals(0, round.searches());
+    }
+
+    /** E3. The route is forgotten. Catches a copy that goes on along it. */
+    @Test
+    void whenTheWalkEndsTheRouteIsForgottenAndItWalksStraight() {
+        startTheRoute();
+
+        round.forget();
+
+        assertEquals(Mode.STRAIGHT, round.mode());
+        assertEquals(LEADER, walk(LEADER).aim());
+    }
+
+    /**
+     * E3. The wait starts over, and the step it was last stuck on is forgotten (a reason no longer names it), but
+     * the step stays left out. On the row, stuck once, the search finds no way and the reason names the step; after
+     * the walk ends the search is made again and finds none (the step is still left out), and the wait is 40, not 80.
+     */
+    @Test
+    void whenTheWalkEndsTheWaitAndTheLastStuckStepStartOverAndTheStepsLeftOutStayLeftOut() {
+        startTheRoute();
+        standStillOnTheRoute(LEADER);
+        String stuckStep = new Step(new Cell(0, 1, 0), new Cell(1, 1, 0)).describe();
+        assertTrue(round.reason().contains(stuckStep), round.reason());
+        assertEquals(40, callsUntilItSearchesAgain(LEADER));
+        assertEquals(Mode.NO_WAY, round.mode());
+
+        round.forget();
+        walkWithNoHeadway(LEADER);
+
+        assertEquals(Mode.NO_WAY, round.mode());
+        assertTrue(round.reason().startsWith("no route after looking at 1 cells"), round.reason());
+        assertFalse(round.reason().contains(stuckStep), round.reason());
+        assertEquals(40, callsUntilItSearchesAgain(LEADER));
+    }
+
+    /**
+     * E3. The count of stuck routes starts over: four are stuck, the walk ends, and the next stuck route is the first
+     * again, not the fifth. Catches a copy that keeps the count.
+     */
+    @Test
+    void whenTheWalkEndsTheCountOfStuckRoutesStartsOver() {
+        field();
+        walkWithNoHeadway(FAR_LEADER);
+        for (int stuck = 1; stuck <= 4; stuck++) {
+            standStillOnTheRoute(FAR_LEADER);
+        }
+
+        round.forget();
+        walkWithNoHeadway(FAR_LEADER);
+        standStillOnTheRoute(FAR_LEADER);
+
+        assertEquals(Mode.ON_ROUTE, round.mode());
+    }
+
+    /**
+     * E4. Put somewhere: where it last stood is forgotten, so it walks to the nearest cell (0) and not back to the
+     * one it stood in (2). Catches a copy that keeps the cell.
+     */
+    @Test
+    void putSomewhereItForgetsWhereItLastStood() {
+        corridor();
+        body.moveTo(2.5, 1.0, 0.5);
+        round.noteWhereItStands();
+        body.moveTo(1.5, 1.0, 0.5);
+        blocks.block(1, 1, 0, BlockWorld.FENCE);
+
+        round.put();
+        round.noteWhereItStands();
+        Stride stride = walk(LEADER);
+
+        assertEquals(at(0.5, 1.0, 0.5), stride.aim());
+    }
+
+    /** E4. And then as E3: the route is forgotten. */
+    @Test
+    void putSomewhereItForgetsItsRouteToo() {
+        startTheRoute();
+
+        round.put();
+
+        assertEquals(Mode.STRAIGHT, round.mode());
+    }
+
+    // N1: where it last stood.
+
+    /**
+     * N1. In a cell where it cannot stand the memory stays: it stood in cell 2, then 1.0 across in cell 1, which has
+     * a fence now. Catches a copy that remembers the cell it cannot stand in (it would go to the nearest, cell 0).
+     */
+    @Test
+    void inACellWhereItCannotStandItKeepsTheCellItLastStoodIn() {
+        corridor();
+        body.moveTo(2.5, 1.0, 0.5);
+        round.noteWhereItStands();
+        body.moveTo(1.5, 1.0, 0.5);
+        blocks.block(1, 1, 0, BlockWorld.FENCE);
+        round.noteWhereItStands();
+
+        Stride stride = walk(LEADER);
+
+        assertEquals(at(2.5, 1.0, 0.5), stride.aim());
+    }
+
+    /**
+     * N1. Moved more than 1 block across since the last look, it was put there and the memory is forgotten, before
+     * the look at its own cell. Catches a copy that does not forget (it would walk back to cell 2).
+     */
+    @Test
+    void movedMoreThanABlockBetweenTwoLooksItWasPutThereAndForgetsWhereItStood() {
+        corridor();
+        body.moveTo(2.5, 1.0, 0.5);
+        round.noteWhereItStands();
+        body.moveTo(0.5, 1.0, 0.5);
+        blocks.block(0, 1, 0, BlockWorld.FENCE);
+        round.noteWhereItStands();
+
+        Stride stride = walk(LEADER);
+
+        assertEquals(at(1.5, 1.0, 0.5), stride.aim());
+    }
+}
