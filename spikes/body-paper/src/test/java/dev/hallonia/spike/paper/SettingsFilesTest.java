@@ -78,6 +78,24 @@ class SettingsFilesTest {
         assertEquals(Map.of("a", Map.of("b", Map.of("c", 7))), LoopSettingsFile.plain(file));
     }
 
+    /**
+     * CompanionSettingsFile.java:9-10, "A value that is missing, not a whole number or out of range gives the default
+     * with one line", and :22, "Each line about a value missing or refused goes to {@code log}"; the range is 0 to
+     * 1440 minutes (core CompanionSettings.java:85). Catches a value past the range that is let through, one that
+     * gives no line or more than one, a default that spoils the other key, and a log that is not the one given.
+     */
+    @Test
+    void aKeptPlaceOutOfRangeGivesTheDefaultAndOneLineAndLeavesTheOtherKeyAlone() {
+        MemoryConfiguration file = new MemoryConfiguration();
+        file.set("companion.kept-place-minutes", 1441);
+        file.set("companion.second-login-wait-seconds", 41);
+        List<String> lines = new ArrayList<>();
+
+        assertEquals(new CompanionSettings(CompanionSettings.DEFAULTS.keptPlaceMinutes(), 41),
+                CompanionSettingsFile.read(file, lines::add));
+        assertEquals(1, lines.size());
+    }
+
     /** A logger that keeps each message it is given in {@code messages} and passes nothing on. */
     private static Logger logTo(List<String> messages) {
         Logger log = Logger.getAnonymousLogger();

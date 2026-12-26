@@ -77,6 +77,22 @@ class TriageLinesTest {
                 new TriageLines("Wren").dropped(List.of(waiting)));
     }
 
+    /**
+     * TriageLines.java:106, the backlog is "The heading of the list, then one sentence for each waiting job, oldest
+     * first". The jobs are given oldest first. Catches a list in the reverse order, numbers that do not follow the
+     * order given, and a heading that does not count the jobs ("2 jobs", one more than the one the test above has).
+     */
+    @Test
+    void theBacklogListsEveryWaitingJobOldestFirstAndNumbersThem() {
+        WaitingJob oldest = new WaitingJob(errand("gather wood", "3 of 8 logs", null), AT_THE_OAK);
+        WaitingJob newest = new WaitingJob(errand("gather crops", "", null), AT_THE_OAK);
+
+        assertEquals(List.of("Wren has 2 jobs waiting, oldest first:",
+                        "1. Gathering wood, with 3 of 8 logs.",
+                        "2. Gathering crops."),
+                new TriageLines("Wren").backlog(List.of(oldest, newest)));
+    }
+
     /** A stand-in errand: its name ("gather wood", doing "gathering wood"), its progress and the piece part done, if any. */
     private static Errand errand(String name, String progress, Errand.PartDone partDone) {
         return new Errand() {
