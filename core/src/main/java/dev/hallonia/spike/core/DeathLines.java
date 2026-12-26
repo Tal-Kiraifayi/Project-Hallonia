@@ -14,7 +14,8 @@ import java.util.regex.Pattern;
  * other place holds these words.
  *
  * <p>A part names its values as the owner wrote them: {@code $name} is the companion's name, {@code $location} what its
- * home is called ("your bed", "your respawn anchor", "your respawn point", "the world's spawn"), and {@code $MM:SS} the
+ * home is called ("your bed", "your respawn anchor", "your respawn point", "the world's spawn", or "your side" when it comes back beside its owner, {@link ReturnRule}), and
+ * {@code $MM:SS} the
  * time left on its return's countdown ({@link #clock}).
  *
  * <p>The entries keep the owner's names, so they break the usual naming of Java constants on purpose.
