@@ -100,9 +100,18 @@ final class Arena {
                 : Chunk.LoadLevel.UNLOADED;
     }
 
-    /** The first entity the arena tracks, if there is one and it is in the world. */
+    /**
+     * The first entity the arena tracks, if there is one, it is in the world and in the nine forced chunks: one in an
+     * area a check holds for itself ({@link HeldArea}) may stand still until that area ticks, which says nothing here.
+     */
     Optional<Entity> firstBody() {
-        return spawned.stream().limit(1).filter(Entity::isValid).findFirst();
+        return spawned.stream().limit(1).filter(Entity::isValid).filter(this::isInItsChunks).findFirst();
+    }
+
+    private boolean isInItsChunks(Entity entity) {
+        Location at = entity.getLocation();
+        return Math.abs((at.getBlockX() >> 4) - (centerX >> 4)) <= 1
+                && Math.abs((at.getBlockZ() >> 4) - (CENTER_Z >> 4)) <= 1;
     }
 
     /** What may keep the server from ticking a body, for the run's trace: its chunk, and what it rides. */
