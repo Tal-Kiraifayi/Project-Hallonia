@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -252,6 +253,48 @@ class DecisionLogFileTest {
                 });
         assertEquals(List.of(), file.deleteOlderThan(LocalDate.of(2026, 12, 8), 30));
         assertTrue(Files.exists(folder().resolve("2000-01-01.jsonl")));
+        assertEquals(1, warnings.size(), warnings.toString());
+    }
+
+    /**
+     * LogKeeping.java:39: "With 0, none: every file is kept." DecisionLogFile.java:123: it deletes "the day files older
+     * than {@code logDays} days". With 0 days nothing goes and the files keep their content; with 30 days both files,
+     * dated more than 60 days before, go. Catches deleting although an empty list is returned, and stopping after the
+     * first file.
+     */
+    @Test
+    void zeroDaysKeepsEveryDayFileAndThirtyDaysRemovesBothOldOnes() throws IOException {
+        Files.createDirectories(folder());
+        Files.writeString(folder().resolve("2026-01-05.jsonl"), "first toy line\n", StandardCharsets.UTF_8);
+        Files.writeString(folder().resolve("2026-02-10.jsonl"), "second toy line\n", StandardCharsets.UTF_8);
+        DecisionLogFile file = DecisionLogFile.in(data, LINE_TEXT, warnings::add);
+        assertEquals(List.of(), file.deleteOlderThan(LocalDate.of(2026, 12, 8), 0));
+        assertEquals(List.of("first toy line"), linesOf("2026-01-05.jsonl"));
+        assertEquals(List.of("second toy line"), linesOf("2026-02-10.jsonl"));
+        List<String> deleted = file.deleteOlderThan(LocalDate.of(2026, 12, 8), 30);
+        assertEquals(List.of("2026-01-05.jsonl", "2026-02-10.jsonl"), deleted.stream().sorted().toList());
+        assertFalse(Files.exists(folder().resolve("2026-01-05.jsonl")));
+        assertFalse(Files.exists(folder().resolve("2026-02-10.jsonl")));
+        assertEquals(List.of(), warnings);
+    }
+
+    /**
+     * DecisionLogFile.java:124: "Never throws: a folder or file it cannot read or delete is left as it is, with a
+     * warning." A listing that gives one old day file and then fails part-way deletes nothing: no exception escapes,
+     * the file keeps its content, the result is empty and a warning is given. Catches deleting before the listing has
+     * succeeded.
+     */
+    @Test
+    void aListingThatFailsAfterItsFirstFileDeletesNothingAndWarns() throws IOException {
+        Files.createDirectories(folder());
+        Path old = folder().resolve("2000-01-01.jsonl");
+        Files.writeString(old, "toy line\n", StandardCharsets.UTF_8);
+        DecisionLogFile file = new DecisionLogFile(folder(), LINE_TEXT, warnings::add, DecisionLogFileTest::realChannel,
+                listed -> Stream.concat(Stream.of(old), Stream.<Path>generate(() -> {
+                    throw new UncheckedIOException(new IOException("the listing broke"));
+                })));
+        assertEquals(List.of(), file.deleteOlderThan(LocalDate.of(2026, 12, 8), 30));
+        assertEquals(List.of("toy line"), linesOf("2000-01-01.jsonl"));
         assertEquals(1, warnings.size(), warnings.toString());
     }
 
