@@ -13,7 +13,7 @@ import org.bukkit.entity.Mannequin;
 /**
  * What the checks of lying down in a bed share (issue #44, docs/lie-down-in-a-bed-design.md, section 5): the beds and
  * walls they build, the questions they ask of where a body lies, and the scene of a body, its steering and a
- * {@link Sleep}. {@link SleepWalkChecks} and {@link SleepPlaceChecks} use it.
+ * {@link Sleep}. {@link SleepWalkChecks} and {@link SleepPlaceChecks} use it, and {@link BedMarkChecks} its beds.
  */
 final class SleepScene {
     static final double SAME_PLACE = 0.05;
@@ -98,7 +98,7 @@ final class SleepScene {
             ownerBed = owners;
             body = arena.mannequin(bodyDx, bodyDz);
             steering = new FollowSteering(body);
-            sleep = new Sleep(said::add);
+            sleep = new Sleep(arena.beds, said::add);
         }
 
         void tickSleep() {

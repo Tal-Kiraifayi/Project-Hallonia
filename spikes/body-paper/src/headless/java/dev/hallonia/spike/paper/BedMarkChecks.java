@@ -1,7 +1,8 @@
 package dev.hallonia.spike.paper;
 
-import static dev.hallonia.spike.paper.SleepWalkChecks.bed;
-import static dev.hallonia.spike.paper.SleepWalkChecks.isMarked;
+import static dev.hallonia.spike.paper.SleepScene.bed;
+import static dev.hallonia.spike.paper.SleepScene.isMarked;
+import static dev.hallonia.spike.paper.SleepScene.liesOnBed;
 
 import dev.hallonia.spike.core.BedMark;
 import dev.hallonia.spike.core.Cell;
@@ -201,7 +202,7 @@ final class BedMarkChecks {
 
         /** Asked only of a bed in a chunk that is loaded. */
         final boolean liesIn(Block head) {
-            return body() != null && has(Pose.SLEEPING) && SleepWalkChecks.liesOnBed(body().getLocation(), head);
+            return body() != null && has(Pose.SLEEPING) && liesOnBed(body().getLocation(), head);
         }
 
         final boolean wasInBedA() {
