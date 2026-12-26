@@ -398,6 +398,17 @@ classDiagram
         +tick(Worker) boolean
         +pause(Worker) void
     }
+    class WorkView {
+        <<interface>>
+        +hasErrand() boolean
+        +waitingJobs() int
+        +inHand() Optional
+        +waiting() List
+        +resume() WorkOutcome
+        +tellBacklog() void
+        +drop() boolean
+        +timePassed() void
+    }
     class Workload {
         +schedule(Errand) boolean
         +obey(String) boolean
@@ -452,6 +463,7 @@ classDiagram
     class CompanionPack
     class Hunger
     DemoCompanion *-- Workload
+    Workload ..|> WorkView
     DemoCompanion *-- BodyPresence
     DemoCompanion *-- Worker
     Workload *-- CurrentErrand
@@ -1579,7 +1591,7 @@ Methods and lines, from the code:
 |---|---|---|
 | Command is looked up | `CompanionCommand.runBehaviourCommand` calls `subcommand.run` | [CompanionCommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CompanionCommand.java) |
 | Errand is started | `GatherCommand.run` calls `companion.start(new GatherWood(count))` | [GatherCommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/GatherCommand.java) |
-| Errand is weighed and held | `DemoCompanion.start` calls `Workload.schedule`, which asks `Triage` and, for a free hand, calls `CurrentErrand.start` | [DemoCompanion](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/DemoCompanion.java), [Workload](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Workload.java), [CurrentErrand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CurrentErrand.java) |
+| Errand is weighed and held | `DemoCompanion.start` calls `take`, which calls `Workload.schedule` and escalates an errand the table cannot weigh; `CompanionOrders.gather` calls `DemoCompanion.schedule`, which calls `Workload.schedule` without that escalation. `Workload.schedule` asks `Triage` and, for a free hand, calls `CurrentErrand.start` | [DemoCompanion](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/DemoCompanion.java), [Workload](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Workload.java), [CurrentErrand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CurrentErrand.java) |
 | Per tick | `DemoMode.tick` calls the core's `CompanionSession.tick`, which runs each companion's tick inside its `TickGuard`; on Paper the companion's tick runs its parts through `TickParts`, so a part that throws does not stop the others and the first throw leaves at the end of the tick (#269, step 1; the mod does not yet) | [DemoMode](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/DemoMode.java) |
 | Per tick | `SpikePlugin.startDemo` schedules `demo::tick` every tick | [SpikePlugin](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/SpikePlugin.java) |
 | Tree choice | `GatherWood.seek` calls `TreeChoice.refusal` before it walks to a tree | [TreeChoice](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/TreeChoice.java) |
