@@ -3,7 +3,7 @@
 # Paper runs in two passes on a cache miss: pass 1 only makes the world and is not counted; a gate fails the job unless a real
 # overworld exists; pass 2 is counted. A garbage-collection stall on a fresh world made the counted pass fail on the runner.
 # The world is cached after a successful counted pass only. On a hit there is no pass 1.
-# The owner accepted the Minecraft EULA for the trial of this workflow. Accepting it for these runs is part of the proposed amendment (the owner's account only; a fork accepts nothing).
+# The owner accepted the Minecraft EULA for the trial of this workflow. Accepting it for these runs is part of the proposed amendment (owner-only execution; a fork accepts nothing).
 # Status and decision: docs/decisions/0003-server-checks-stay-out-of-ci.md (amendment, proposed).
 name: Server checks
 
@@ -23,8 +23,33 @@ env:
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
 jobs:
+  # Owner-only execution. Anyone with write access can start this workflow; this job, which has no guard of its own, then
+  # FAILS, so a run by anyone else is red and not a skipped run that looks green. The check jobs need it.
+  # 1480417861 is the numeric id of this repository (a copy under another owner or name has another id).
+  guard:
+    name: guard (owner-only execution, on a branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Refuse unless the owner started and re-ran it, in this repository, on a branch
+        env:
+          ACTOR: ${{ github.actor }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          OWNER: ${{ github.repository_owner }}
+          REPOSITORY_ID: ${{ github.repository_id }}
+          FORK: ${{ github.event.repository.fork }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          if [ "$ACTOR" = "$OWNER" ] && [ "$TRIGGERING_ACTOR" = "$OWNER" ] && [ "$REPOSITORY_ID" = '1480417861' ] \
+            && [ "$FORK" = 'false' ] && [ "$REF_TYPE" = 'branch' ]; then
+            echo "guard met: started by the repository owner, in this repository, on a branch"
+          else
+            echo "::error::NOT RUN. These server checks are owner-only execution, in this repository, on a branch (actor '$ACTOR', triggering actor '$TRIGGERING_ACTOR', repository id '$REPOSITORY_ID', fork '$FORK', ref type '$REF_TYPE'). This run is not proof of anything."
+            exit 1
+          fi
+
   server-checks:
-    if: github.event.repository.fork == false && github.actor == github.repository_owner
+    needs: guard
     name: ${{ matrix.platform }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
