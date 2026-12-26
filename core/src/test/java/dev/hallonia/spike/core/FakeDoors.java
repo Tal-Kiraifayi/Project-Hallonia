@@ -16,6 +16,7 @@ final class FakeDoors implements Doors {
     final List<Position> players = new ArrayList<>();
     final List<Place> openTries = new ArrayList<>();
     final List<Place> closes = new ArrayList<>();
+    final List<Place> dataReads = new ArrayList<>();
     Cell lastCameFrom;
     /** Its chunk is unloaded right after an opening. */
     boolean unloadsAfterOpening;
@@ -55,6 +56,7 @@ final class FakeDoors implements Doors {
 
     @Override
     public Optional<String> dataAt(Place place) {
+        dataReads.add(place);
         return Optional.ofNullable(data.get(place));
     }
 
