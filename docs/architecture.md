@@ -2,7 +2,7 @@
 
 Describes main at 1d2a770.
 
-Recounted or corrected at `5f3a103b` on 2026-12-25 (known-issues row L-D): the Java file counts and packages in the module table, which paper types are public, and which ports live in core. Nothing else was re-read for that change.
+Recounted or corrected at `5f3a103b` on 2026-12-25 (known-issues row L-D): the Java file counts and packages in the module table, which paper types are public, and which ports live in core; the suite figures in section 2.3 were dated to the stamp, not recounted. Nothing else was re-read for that change, so the stamp above stays.
 
 ## Purpose
 
@@ -58,7 +58,7 @@ The core is a build of its own in `core/` that both platform builds include ([th
 
 Build files: [paper](../spikes/body-paper/build.gradle.kts), [core](../core/build.gradle.kts), [NeoForge](../spikes/body-neoforge/build.gradle.kts).
 
-**Core holds no game classes.** Decision 0001 moved the rules that need no game into their own Gradle project. It is compiled with nothing on its classpath, so a Bukkit, Paper or Minecraft class in it fails the build. Its tests are plain unit tests under `core/src/test`. The port types (`Owner`, `Worker`, `Errand`) stay in the paper adapter for now and still use Paper types. That is the dispensation in decision 0001, with its revisit trigger. Some ports already live in core: `Terrain`, the three questions the way-finding asks of the world, in plain numbers, and the core's own `Owner` and `Ground` (the paper `Owner` extends the core one). `BlockTerrain` in the paper adapter answers them from the blocks (see 2.3).
+**Core holds no game classes.** Decision 0001 moved the rules that need no game into their own Gradle project. It is compiled with nothing on its classpath, so a Bukkit, Paper or Minecraft class in it fails the build. Its tests are plain unit tests under `core/src/test`. The paper-side port types (`Worker`, `Errand`, and the paper `Owner`, which extends the core's `Owner`) stay in the paper adapter for now and still use Paper types. That is the dispensation in decision 0001, with its revisit trigger. Core already holds `Terrain`, the three questions the way-finding asks of the world, in plain numbers, and also `Ground` and the base `Owner` that the paper one extends. `BlockTerrain` in the paper adapter answers them from the blocks (see 2.3).
 
 The three Paper layers each compile against the ones before them. Production code cannot reach the checks.
 
@@ -543,7 +543,7 @@ The two notices to the owner are `NoWayNotice`, one for each case and each said 
 
 What stays straight: `closeIn` walks straight at a target, jumping whenever it makes no headway, and gives up beyond `OUT_OF_REACH_DISTANCE` (24 blocks). `Approach`, `WalkToSpot` and `ThroughLeaves` (work at a block or a spot), `Fight` (closing in on an attacker) and `Sleep` (walking to a bed) use it. It forgets any way round the body had; following again, it looks afresh from where it is.
 
-Status: Tested headless: 16 checks in `WayRoundChecks`, 2 in `WayTerrainChecks` and 4 in `FollowFarChecks` (see 2.10), and a unit test file for each core class above except `Route` and `Terrain`; the whole suite at `1d2a770` (2026-12-06) was 174 server checks, of which 170 passed and 4 were known gaps, and 428 unit tests. Seen in a client on a copy of a played world on 2026-12-05 and 2026-12-06: going round a yard wall and a fence on a raised base, following on foot for 44 blocks and, in the owner's own play, several hundred, and the cannot-keep-up line. Not seen in a client: whether it ever hops at a wall (it was not watched between stills), and gates.
+Status: Tested headless: 16 checks in `WayRoundChecks`, 2 in `WayTerrainChecks` and 4 in `FollowFarChecks` (see 2.10), and a unit test file for each core class above except `Route` and `Terrain`; the whole suite at the stamp of 2026-12-06 (`1d2a770`) was 174 server checks, of which 170 passed and 4 were known gaps, and 428 unit tests. Seen in a client on a copy of a played world on 2026-12-05 and 2026-12-06: going round a yard wall and a fence on a raised base, following on foot for 44 blocks and, in the owner's own play, several hundred, and the cannot-keep-up line. Not seen in a client: whether it ever hops at a wall (it was not watched between stills), and gates.
 
 Following and going round:
 
