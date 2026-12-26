@@ -3,12 +3,15 @@
     python test_check_results.py
 """
 
-import os
+import contextlib
+import io
+import json
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).parent))
 import check_results  # noqa: E402  (the path line above has to come first)
@@ -150,23 +153,35 @@ class CommandLineTest(unittest.TestCase):
         self.assertEqual(done.returncode, 1)
         self.assertIn("not_in_the_results: was asked for and did not run", done.stdout)
 
-    def test_a_stamp_of_64_hex_characters_is_a_full_commit_and_one_of_63_is_not(self):
-        """run_record.py:31 and 64: "64 for SHA-256". Seen through check_results, a refused stamp is reported as not
-        a full commit on the error output; the verdict (exit 0) stands either way. git is kept from finding a
-        repository, so nothing is written to a run record."""
-        passing = results(plain="PASS", gap="FAIL", shaky="PASS")
-        refused = []
-        for length in (64, 63):
-            with self.subTest(length=length), tempfile.TemporaryDirectory() as folder:
-                Path(folder, "expected.tsv").write_text(EXPECTED, encoding="utf-8")
-                Path(folder, "results.tsv").write_text(passing, encoding="utf-8")
-                done = subprocess.run([sys.executable, str(Path(__file__).with_name("check_results.py")),
-                                       str(Path(folder, "results.tsv")), str(Path(folder, "expected.tsv")),
-                                       "--stamp=" + "a" * length], capture_output=True, text=True,
-                                      env={**os.environ, "GIT_CEILING_DIRECTORIES": folder})
-                self.assertEqual(done.returncode, 0)
-                refused.append("is not a full commit" in done.stderr)
-        self.assertEqual(refused, [False, True])
+
+class RunRecordStampTest(unittest.TestCase):
+    def test_a_64_character_stamp_is_recorded_whole_and_one_of_63_is_refused(self):
+        """run_record.py:31 "64 for SHA-256" (a full commit is 40 or 64 hex digits) and :14 "clean    false when the
+        stamp ends "-dirty"". Only run_record.run_git is replaced, so no live git is used and nothing reaches the real
+        run record; append and the stamp parsing are the real ones."""
+        with tempfile.TemporaryDirectory() as folder:
+            def git_says(args, _folder):
+                if "--show-prefix" in args:
+                    return "spikes/body-paper/\n"
+                if "--git-common-dir" in args:
+                    return folder + "\n"
+                raise AssertionError(f"unexpected git call: {args}")
+
+            record = Path(folder, "hallonia", "run-record.jsonl")
+            with mock.patch.object(check_results.run_record, "run_git", git_says), \
+                    contextlib.redirect_stderr(io.StringIO()) as warned:
+                check_results.record_the_run(Path(folder), ["a" * 64 + "-dirty"], "summary", "AS EXPECTED")
+                self.assertEqual(warned.getvalue(), "")
+                lines = record.read_text(encoding="utf-8").splitlines()
+                self.assertEqual(len(lines), 1)
+                written = json.loads(lines[0])
+                self.assertEqual(written["commit"], "a" * 64)
+                self.assertIs(written["clean"], False)
+
+                check_results.record_the_run(Path(folder), ["a" * 63], "summary", "AS EXPECTED")
+                self.assertEqual(warned.getvalue().count("\n"), 1)
+                self.assertIn("not recorded", warned.getvalue())
+                self.assertEqual(len(record.read_text(encoding="utf-8").splitlines()), 1)
 
 
 class SplitArgumentsTest(unittest.TestCase):
