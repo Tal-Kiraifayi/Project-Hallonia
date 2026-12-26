@@ -26,7 +26,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [paper, neoforge]
+        # Run 3 is Paper only (diagnosis); restore [paper, neoforge] after the diagnosis.
+        platform: [paper]
         run: [1]
     steps:
       # The tested code is the baseline commit, not this branch: this branch only adds the workflow.
@@ -72,16 +73,44 @@ jobs:
           echo 'enabled: false' > plugins/bStats/config.yml
           touch .hallonia-check-server
 
-      # Trial run 2: tell garbage collection from CPU starvation in the Paper stall (GC and safepoint logs, load samples).
-      # Diagnosis only: remove this block and the paper-gc-logs upload after the diagnosis.
-      - name: Paper, run the checks
+      # Trial run 3: does the Paper stall go away on a kept world (a second pass on the world pass 1 made) at the same -Xmx2G?
+      # Diagnosis only: remove these Paper steps (back to one run) and the paper-gc-logs upload after the diagnosis.
+      - name: Paper, pass 1 (makes the world; not counted)
         if: matrix.platform == 'paper'
         working-directory: spikes/body-paper
         env:
-          JAVA_TOOL_OPTIONS: -Xlog:gc*,safepoint:file=${{ runner.temp }}/paper-gc/gc-%p.log:time,uptime,level,tags
+          JAVA_TOOL_OPTIONS: -Xlog:gc*,safepoint:file=${{ runner.temp }}/paper-gc/pass1/gc-%p.log:time,uptime,level,tags
         run: |
-          mkdir -p "$RUNNER_TEMP/paper-gc"
-          (while :; do { date +%T; uptime; } >> "$RUNNER_TEMP/paper-gc/load-samples.txt" 2>/dev/null || true; sleep 2; done) &
+          mkdir -p "$RUNNER_TEMP/paper-gc/pass1" "$RUNNER_TEMP/paper-gc/pass1-results"
+          (while :; do { date +%T; uptime; } >> "$RUNNER_TEMP/paper-gc/pass1/load-samples.txt" 2>/dev/null || true; sleep 2; done) &
+          sampler=$!
+          status=0
+          ./gradlew check headlessChecks || status=$?
+          kill "$sampler" 2>/dev/null || true
+          # Contained: the exit code is recorded, never returned, so this step is green and pass 2 always runs.
+          echo "$status" > "$RUNNER_TEMP/paper-gc/pass1-exit-code.txt"
+          # Pass 1's results, moved aside before pass 2 writes its own.
+          mv server/spike-results.tsv build/headless-server.log build/demo_start_*.log "$RUNNER_TEMP/paper-gc/pass1-results/" 2>/dev/null || true
+          # Where the memory samples stood at the end of pass 1, so the peak line can be pass 2's.
+          wc -l < "$RUNNER_TEMP/memory-used-mb.txt" > "$RUNNER_TEMP/paper-gc/pass1-memory-lines.txt" 2>/dev/null || true
+          exit 0
+
+      - name: Paper, the world folder pass 2 starts from
+        if: matrix.platform == 'paper'
+        working-directory: spikes/body-paper
+        run: |
+          { echo "world folder after pass 1:"; du -sh server/world; echo "region files: $(find server/world -name '*.mca' | wc -l)"; } \
+            > "$RUNNER_TEMP/paper-gc/world-before-pass2.txt" 2>&1 || true
+          cat "$RUNNER_TEMP/paper-gc/world-before-pass2.txt"
+
+      - name: Paper, pass 2 (kept world; counted)
+        if: matrix.platform == 'paper'
+        working-directory: spikes/body-paper
+        env:
+          JAVA_TOOL_OPTIONS: -Xlog:gc*,safepoint:file=${{ runner.temp }}/paper-gc/pass2/gc-%p.log:time,uptime,level,tags
+        run: |
+          mkdir -p "$RUNNER_TEMP/paper-gc/pass2"
+          (while :; do { date +%T; uptime; } >> "$RUNNER_TEMP/paper-gc/pass2/load-samples.txt" 2>/dev/null || true; sleep 2; done) &
           sampler=$!
           status=0
           ./gradlew check headlessChecks || status=$?
@@ -114,7 +143,10 @@ jobs:
 
       - name: Peak memory of the whole machine
         if: always()
-        run: echo "peak memory used, MB $(sort -n "$RUNNER_TEMP/memory-used-mb.txt" | tail -1)" | tee -a "$GITHUB_STEP_SUMMARY"
+        run: |
+          # Run 3: from the end of Paper pass 1 on (no such file for NeoForge, so the whole file there).
+          skip=$(cat "$RUNNER_TEMP/paper-gc/pass1-memory-lines.txt" 2>/dev/null || echo 0)
+          echo "peak memory used, MB $(tail -n +$((skip + 1)) "$RUNNER_TEMP/memory-used-mb.txt" | sort -n | tail -1)" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Keep the results
         if: always()
