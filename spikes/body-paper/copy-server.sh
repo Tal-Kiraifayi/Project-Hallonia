@@ -2,7 +2,7 @@
 # Gives a second checkout of this repository (a git worktree) a server folder of its own, copied from one
 # that already works. Builds and headless runs there then never touch the first folder, or a demo server
 # running from it. Run from Git Bash:  bash copy-server.sh <existing server folder> <port>
-# Give every copy its own port. Left behind: the demo world, a test server's played world (town), logs, old
+# Give every copy its own port. Left behind: the demo world, the reload check's world, a test server's played world (town), logs, old
 # results and the lists of players.
 # The settings file is never copied as it is: it is written filtered (no management secret, this port, level
 # world), and the copy is built in a temporary folder that is moved into place only when it is complete.
@@ -36,7 +36,7 @@ STAGE=$(mktemp -d ./.server-partial.XXXXXX)
 trap 'rm -rf "$STAGE"' EXIT
 for item in "$SOURCE"/*; do
   case "$(basename "$item")" in
-    demo*|town|logs|spike-results*|usercache.json|ops.json|whitelist.json|banned-*.json|"$SETTINGS") continue ;;
+    demo*|town|reload-check|logs|spike-results*|usercache.json|ops.json|whitelist.json|banned-*.json|"$SETTINGS") continue ;;
   esac
   cp -r "$item" "$STAGE"/
 done
