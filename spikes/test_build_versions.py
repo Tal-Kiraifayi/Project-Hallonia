@@ -5,6 +5,7 @@ cannot be read stops the script. Each test writes a small repository of its own 
 """
 
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -76,16 +77,17 @@ class BuildVersionsTest(unittest.TestCase):
 
     def test_every_different_java_of_the_workflow_is_compared_once_in_order(self):
         """build_versions.py:10 and 86: every java-version of the workflow is compared, each different one once, in the
-        order they come. Here 25, 24, 25 against builds on 25: one Java line, with 25 then 24 for the workflow."""
-        text = WORKFLOW.format(java=25)
-        text += "      - uses: actions/setup-java@abc # v6\n        with:\n          java-version: '24'\n"
+        order they come. Here the workflow's three are 25, 24, 25 against builds on 25: one Java line, on which the
+        workflow is named with 25 and then with 24, and no more, wherever on the line it stands."""
+        first_job, second_job = WORKFLOW.format(java=25).rsplit("'25'", 1)
+        text = first_job + "'24'" + second_job
         text += "      - uses: actions/setup-java@abc # v6\n        with:\n          java-version: '25'\n"
         self.write(CI, text)
         result = self.run_script()
         self.assertEqual(result.returncode, 1)
         java_lines = [line for line in result.stdout.splitlines() if line.startswith('Java differs')]
         self.assertEqual(len(java_lines), 1)
-        self.assertTrue(java_lines[0].endswith(f'{CI} 25, {CI} 24'), java_lines[0])
+        self.assertEqual(re.findall(re.escape(CI) + r'\s+(\d+)', java_lines[0]), ['25', '24'])
 
     def test_both_kinds_of_difference_are_listed(self):
         self.write(PAPER_WRAPPER, WRAPPER.format(version='9.9'))

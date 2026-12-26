@@ -96,7 +96,8 @@ class ForbiddenNamesTest(FolderTest):
         self.assertEqual(result.stdout.strip(), f'{path}:2: // org.bukkit.Bukkit')
 
     def test_a_line_comment_between_the_parts_fails_naming_its_first_line(self):
-        """transport_imports.py:7-8 and 17: Java allows a // comment between a name's parts; the name starts on line 1."""
+        """transport_imports.py:7-8 and 17: Java allows a // comment between a name's parts. Lines 29-30: the hit is
+        given by the line the name starts on, which is line 1."""
         path = self.write('Bad.java', 'import org // note\n.bukkit.Bukkit;\n')
         result = run(self.folder)
         self.assertEqual(result.returncode, 1)
