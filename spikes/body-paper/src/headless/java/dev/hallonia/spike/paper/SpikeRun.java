@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.bukkit.Bukkit;
@@ -98,6 +99,8 @@ final class SpikeRun {
             if (slot.isBodyFoundStill()) {
                 tellOfTheStillBody(slot);
             }
+            slot.takeTraceThrown().ifPresent(thrown ->
+                    logger.log(Level.WARNING, "no trace of the first body of " + slot.check.id() + " any more", thrown));
         }
     }
 
@@ -181,6 +184,8 @@ final class SpikeRun {
         final Settling settling = new Settling(SETTLE_TICKS, GIVE_UP_TICKS);
         final FirstAge firstAge = new FirstAge();
         private boolean bodyFoundStill;
+        private RuntimeException traceThrown;
+        private boolean traceTold;
 
         boolean isDone() {
             return outcome != null;
@@ -221,8 +226,20 @@ final class SpikeRun {
             try {
                 arena.firstBody().ifPresent(body -> bodyFoundStill = firstAge.look(body.getTicksLived()));
             } catch (RuntimeException thrown) {
-                failBecause("looking at its first body", thrown);
+                // A trace never fails a check: it is told once, as tellOfTheStillBody does, and the check goes on.
+                traceThrown = thrown;
             }
+        }
+
+        /** The throw of the trace probe, once per slot; the caller logs it. */
+        Optional<RuntimeException> takeTraceThrown() {
+            RuntimeException thrown = traceThrown;
+            traceThrown = null;
+            if (thrown == null || traceTold) {
+                return Optional.empty();
+            }
+            traceTold = true;
+            return Optional.of(thrown);
         }
 
         boolean isFirstBodyAgeing() {
