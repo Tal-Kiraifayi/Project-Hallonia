@@ -87,13 +87,16 @@ final class SpikeRun {
      * Then the one line of what is loaded and the heap in use, after that check.
      */
     private void letGoOfWhenDone(Slot slot) {
-        if (!slot.isDone() || slot.letGo) {
+        if (!slot.isDone() || slot.release.isDone()) {
             return;
         }
-        slot.letGo = true;
-        slot.arena.cleanup();
-        slot.arena.forceChunks(false);
-        logger.info("SPIKE|chunks|" + slot.check.id() + "|" + ChunkCount.line(world));
+        slot.release.once(slot.arena::cleanup, () -> slot.arena.forceChunks(false))
+                .ifPresent(thrown -> slot.failBecauseLettingGoThrew(thrown));
+        try {
+            logger.info("SPIKE|chunks|" + slot.check.id() + "|" + ChunkCount.line(world));
+        } catch (RuntimeException counting) {
+            logger.log(Level.WARNING, "no chunk count after " + slot.check.id(), counting);
+        }
     }
 
     private void finish() {
@@ -105,8 +108,7 @@ final class SpikeRun {
             String result = slot.crashed ? "ERROR" : slot.outcome.pass() ? "PASS" : "FAIL";
             logger.info("SPIKE|" + slot.check.id() + "|" + result + "|" + slot.outcome.detail());
             lines.add(String.join("\t", slot.check.id(), result, slot.check.claim(), slot.outcome.detail()));
-            slot.arena.cleanup();
-            slot.arena.forceChunks(false);
+            letGoOfWhenDone(slot);
         }
         // No check can be named for these, so they get a row of their own, which is in no list of expected results.
         List<String> outside = UntaughtCalls.of(UntaughtCalls.OUTSIDE);
@@ -132,8 +134,8 @@ final class SpikeRun {
         Check.Outcome outcome;
         /** True if the check threw or its stand-in made up an answer: broken, which must not pass for a known gap. */
         boolean crashed;
-        /** True once its entities and forced chunks were let go, which is when its outcome was set. */
-        boolean letGo;
+        /** Lets its entities and forced chunks go once, when its outcome is set. */
+        final Release release = new Release();
 
         Slot(Check check, Arena arena) {
             this.check = check;
@@ -176,6 +178,12 @@ final class SpikeRun {
             } finally {
                 UntaughtCalls.leave();
             }
+        }
+
+        /** A throw while letting go is an error of this slot's, its earlier detail kept; the other slots go on. */
+        void failBecauseLettingGoThrew(Throwable thrown) {
+            outcome = Check.Outcome.fail(outcome.detail() + "; letting its arena go threw " + thrown);
+            crashed = true;
         }
 
         /** A verdict that rests on an answer nobody taught the stand-in player is none. */
