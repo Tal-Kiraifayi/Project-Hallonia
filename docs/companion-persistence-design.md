@@ -203,6 +203,8 @@ stop or a crash while the companion is put away loses the pack, as LIM-5 does to
   no game call inside. A wait call that arrives before that step moves the count on and attaches; one that
   arrives after it finds no candidate, counts as contact and asks for the return. There is no third case.
 
+The cases:
+
 - **A new login of the owner** (they quit while it was away): the quit ended it (LIM-5). The join makes a new
   one with a new number; an old request matches nothing.
 - **A contact from before the leave, handled after it:** a request for the return, carried out once.

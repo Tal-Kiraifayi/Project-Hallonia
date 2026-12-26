@@ -30,8 +30,8 @@ so that a throw does not stop the next, all in one tick:
    back, as `pause` does (`DemoCompanion.java:483-493`).
 3. Forget the job in hand and the waiting jobs (`Workload.java:436`).
 4. With a live body: keep its health once (`KeptHealth`), aim the next body beside the owner, take the body out.
-   With no live body nothing is taken out and nothing is aimed: see the list below. That a dead body still reads as dead after the game has
-   cleared it away is a Hypothesis; the fourth check shows it.
+   With no live body nothing is taken out and nothing is aimed: see the list below. That a dead body still reads
+   as dead after the game has cleared it away is a Hypothesis; the fourth check shows it.
 5. Mark it put away; tell the loop that it waits (`LoopCompanions.waits`), not that it ended; tell the owner one
    line: it has left with its pack, `/companion come` brings it back, its job was dropped.
 
