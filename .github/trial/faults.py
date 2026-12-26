@@ -1,4 +1,4 @@
-# Trial run 8, not counted: Paper starts with faults made on purpose, to see each new check fail for its own reason.
+# Trial run 9, not counted: Paper starts with faults made on purpose, to see each new check fail for its own reason.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit fits)
 import re, shutil, subprocess, sys
 from pathlib import Path
@@ -56,7 +56,8 @@ STARTS = {
             (MAIN + "SmeltErrand.java", '"none of their own"', '"none"'),
         ],
         "proofs": [
-            ("#383", "demo_fight_walks_to_a_mob_that_walks_in", "FAIL", r"the companion -?0\.\d\d blocks nearer .*?: false; the zombie"),
+            ("#383", "demo_fight_walks_to_a_mob_that_walks_in", "FAIL", r"^noticed \d+ ticks .* asked\): true; the companion -?0\.\d\d blocks nearer by its first strike, at least [\d.]+"
+             r" asked: false; the zombie [\d.]+ blocks nearer, at least [\d.]+ asked: true; \d+ ticks .*: false$"),
             ("#386 furnace", "craft_and_smelt_no_way_to_the_workplace", "FAIL", r"cannot get to the crafting table.*cannot reach the furnace"),
             ("#386 fuel", "smelt_nothing_to_smelt_and_fuel_already_in", "FAIL",
              r"hold nothing that smelts into it.*fuel used: none\b(?! of)"),

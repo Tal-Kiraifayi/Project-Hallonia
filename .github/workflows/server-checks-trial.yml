@@ -12,8 +12,8 @@ permissions:
   contents: read
 
 env:
-  # Trial run 8: run 7's 15 pull requests, and the eight drafts #381 to #387 and #389 (the rehearsal, branch rehearsal/run-8).
-  BASELINE: 17f8a54c1e7ffc91d34b3869fe8e19118ce40665
+  # Trial run 9: run 8's 23 pull requests, #383 with its new scene, and #390 (the rehearsal, branch rehearsal/run-8).
+  BASELINE: 3a878ae5fbbb5ed9c47bae4c87e446bc9d453d51
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
@@ -22,8 +22,8 @@ jobs:
     if: github.repository == 'Tal-Kiraifayi/Project-Hallonia' && github.actor == 'Tal-Kiraifayi'
     name: ${{ matrix.platform }} run ${{ matrix.run }}
     runs-on: ubuntu-latest
-    # 30 for the counted pass, as before, and room for the two starts with faults (12 each) and their files after them.
-    timeout-minutes: 60
+    # 30 for the counted pass, as before, and room for the two starts with faults (12 each), the reload check (6) and files.
+    timeout-minutes: 70
     strategy:
       fail-fast: false
       matrix:
@@ -238,7 +238,9 @@ jobs:
       # check fail for its own reason (.github/trial/faults.py says which faults, and what proves each).
       - name: Paper, two starts with faults made on purpose (not counted)
         id: fault
-        if: matrix.platform == 'paper' && steps.counted.outcome == 'success'
+        # Also after a counted pass that failed (run 8 lost its proofs to one check): the script asks that each proof's own
+        # check passed there. Without a results file the step stops at its first command.
+        if: ${{ !cancelled() && matrix.platform == 'paper' && (steps.counted.outcome == 'success' || steps.counted.outcome == 'failure') }}
         continue-on-error: true
         timeout-minutes: 27
         working-directory: spikes/body-paper
@@ -250,6 +252,24 @@ jobs:
           mv server/spike-results.tsv build/headless-server.log build/demo_start_*.log "$out/counted/"
           python3 "$RUNNER_TEMP/faults.py" . "$out" "$out/counted/spike-results.tsv"
           cat "$out/report.txt" >> "$GITHUB_STEP_SUMMARY"
+
+      # Not counted either: the check of a data reload (#390), alone in a server start and a world of its own. It is expected
+      # to fail on today's code, so its exit status is only written down. Skipped if a start with faults may still run.
+      - name: Paper, the data reload check alone (not counted)
+        id: reload
+        if: ${{ !cancelled() && matrix.platform == 'paper' && steps.fault.outcome != 'skipped' }}
+        continue-on-error: true
+        timeout-minutes: 6
+        working-directory: spikes/body-paper
+        run: |
+          out="$RUNNER_TEMP/second-start/reload"; mkdir -p "$out"
+          if grep -q 'took over 12 minutes' "$RUNNER_TEMP/second-start/report.txt" 2>/dev/null; then echo "not started"; exit 0; fi
+          git diff --quiet || { echo "the sources are not as checked out; not started"; exit 1; }
+          rm -f server/spike-results.tsv build/headless-server.log
+          status=0
+          ./gradlew --console=plain headlessChecks -Preload > "$out/gradle.txt" 2>&1 || status=$?
+          cp server/spike-results.tsv build/headless-server.log "$out/" || true
+          { echo "## Reload check, exit status $status"; cat "$out/spike-results.tsv"; } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Paper, keep the files of the starts with faults (not counted)
         if: always() && matrix.platform == 'paper' && steps.fault.outcome != 'skipped'
