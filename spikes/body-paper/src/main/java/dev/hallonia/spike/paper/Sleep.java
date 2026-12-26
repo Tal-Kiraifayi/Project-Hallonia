@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.BedSide;
 import dev.hallonia.spike.core.Cell;
+import dev.hallonia.spike.core.TickParts;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -43,6 +44,8 @@ final class Sleep {
      */
     private static final double STOP_AND_START = 0.4;
     private static final int MOST_TRIES_A_TICK = 4;
+    /** How near where it was put a body must be to be there: a plugin may send a move elsewhere. */
+    private static final double PUT_WITHIN = 0.05;
     private static final int SECOND_SWING_AT = 7;
     /** How far above a bed block's base the game puts a sleeping player. */
     private static final double HEIGHT_ON_BED = 0.6875;
@@ -65,14 +68,22 @@ final class Sleep {
     /** The head block of the bed it goes to, and which way that bed faced when it was chosen. */
     private Block bed;
     private BlockFace bedFacing;
-    /** True once this companion has marked the bed occupied, and until it gives it back. */
-    private boolean marked;
+    /** The two blocks of the floor it goes to: beside the head of the owner's bed, and beside its foot. */
+    private Block floorByHead;
+    private Block floorByFoot;
     /** The cell it walks to, and the middle of it; and where it lies once there. */
     private Cell goalCell;
     private Location goal;
     private Location lyingAt;
     private boolean asleep;
     private int ticks;
+    /**
+     * What lying down has changed and nothing has put back yet: the bed marked occupied, and which way it faced; the
+     * gravity taken away. Kept apart from the place, so that putting one back again is tried after a throw.
+     */
+    private Block markedBed;
+    private BlockFace markedFacing;
+    private boolean weightless;
 
     Sleep(Consumer<String> say) {
         this.say = say;
@@ -96,22 +107,25 @@ final class Sleep {
 
     /**
      * Call every tick the owner is in bed. {@code ownerBed} is the head block of that bed. Not asleep, it walks to the
-     * place it chose, or chooses one: the next place when there was no way, or when the bed is no longer an empty one.
+     * place it chose, or chooses one: the next place when there was no way, and afresh when the bed is no longer an
+     * empty one or the floor no longer clear.
      * With nowhere to lie (in the air, in water) it stays awake and keeps still.
      */
     void tick(Mannequin body, FollowSteering steering, Block ownerBed) {
         ticks++;
         if (asleep && isBedGone()) {
             // The mark went with the bed: nothing to give back.
-            marked = false;
-            getUp(body);
+            markedBed = null;
+            wake(body);
         }
         if (asleep) {
             stayPut(body);
             return;
         }
+        // Left by a lying down or a waking that threw half way: its own mark must not read as a player's.
+        undoLyingDown(body);
         for (int tries = 0; tries < MOST_TRIES_A_TICK; tries++) {
-            if (place == Place.BED && !isOurBedStillEmpty()) {
+            if (place != null && !isPlaceStillGood()) {
                 forgetPlace();
             }
             if (place == null && !choose(body, steering, ownerBed)) {
@@ -122,27 +136,40 @@ final class Sleep {
             if (outcome == Walk.ON_ITS_WAY || outcome == Walk.ARRIVED && lieDown(body, steering)) {
                 return;
             }
-            // No way, or the move onto the bed was refused: the next place.
+            // No way, or the move onto the bed came to nothing: the next place.
             closeThePlace();
             steering.forgetTheWayRound();
         }
         steering.stop();
     }
 
-    /** Gets up and gives back the bed it marked, if it is still that bed. Safe to call when not asleep. */
+    /**
+     * Gets up and gives back the bed it marked, if it is still that bed. Safe to call when not asleep. A step that
+     * throws does not stop the others; what it did not put back is tried again on the next call.
+     */
     void wake(Mannequin body) {
-        if (place == null) {
-            return;
-        }
-        // Also when not asleep: lying down that threw half way has already taken the gravity away.
-        body.setGravity(true);
-        if (marked) {
-            giveTheBedBack();
-        }
+        TickParts steps = new TickParts();
+        steps.run(() -> undoLyingDown(body));
         if (asleep) {
-            say.accept("woke up");
+            steps.run(() -> say.accept("woke up"));
         }
         forgetPlace();
+        steps.finish();
+    }
+
+    /** Puts back what lying down changed and nothing has put back yet, each on its own. */
+    private void undoLyingDown(Mannequin body) {
+        TickParts steps = new TickParts();
+        steps.run(this::giveTheBedBack);
+        steps.run(() -> giveTheGravityBack(body));
+        steps.finish();
+    }
+
+    private void giveTheGravityBack(Mannequin body) {
+        if (weightless) {
+            body.setGravity(true);
+            weightless = false;
+        }
     }
 
     /**
@@ -181,21 +208,29 @@ final class Sleep {
     /**
      * Lies down where it stands, or from beside the bed or the floor place: the body is moved first, and only if that
      * is done are the bed marked, the gravity taken away and the sleep begun. False, with nothing else changed, if the
-     * game or a plugin refused the move.
+     * game or a plugin refused the move or sent it elsewhere. A plugin asked about the move may also take, turn or
+     * break the bed, or fill the floor: then it is put back where it stood, and that is false too.
      */
     private boolean lieDown(Mannequin body, FollowSteering steering) {
         steering.stop();
         body.setVelocity(new Vector());
+        Location stood = body.getLocation();
         if (place == Place.BED) {
             lyingAt = onBed(bed);
         }
-        if (place != Place.WHERE_IT_STANDS && !steering.putAt(lyingAt)) {
+        if (place != Place.WHERE_IT_STANDS && !(steering.putAt(lyingAt) && isAt(body, lyingAt))) {
+            return false;
+        }
+        if (!isPlaceStillGood()) {
+            steering.putAt(stood);
             return false;
         }
         if (place == Place.BED) {
+            markedBed = bed;
+            markedFacing = bedFacing;
             setOccupied(bed, true);
-            marked = true;
         }
+        weightless = true;
         body.setGravity(false);
         asleep = true;
         ticks = 0;
@@ -203,6 +238,11 @@ final class Sleep {
         body.swingMainHand();
         say.accept(place == Place.BED ? "asleep in a bed" : "asleep on the floor");
         return true;
+    }
+
+    private static boolean isAt(Mannequin body, Location place) {
+        Location at = body.getLocation();
+        return at.getWorld() == place.getWorld() && at.distanceSquared(place) <= PUT_WITHIN * PUT_WITHIN;
     }
 
     private void stayPut(Mannequin body) {
@@ -214,18 +254,12 @@ final class Sleep {
         }
     }
 
-    /** Up from a bed that is gone, to choose again. The mark is not given back: it is not this companion's now. */
-    private void getUp(Mannequin body) {
-        body.setGravity(true);
-        say.accept("woke up");
-        forgetPlace();
-    }
-
     private void forgetPlace() {
         place = null;
         bed = null;
         bedFacing = null;
-        marked = false;
+        floorByHead = null;
+        floorByFoot = null;
         goalCell = null;
         goal = null;
         lyingAt = null;
@@ -263,8 +297,11 @@ final class Sleep {
         if (!noWayToTheFloor) {
             Block side = floorBeside(here, ownerBed);
             if (side != null && terrain.standingHeight(cellOf(side)).isPresent()) {
+                BlockFace towardsHead = ((Bed) ownerBed.getBlockData()).getFacing();
                 place = Place.FLOOR;
-                lyingAt = lying(side, 0.0, ((Bed) ownerBed.getBlockData()).getFacing());
+                floorByHead = side;
+                floorByFoot = side.getRelative(towardsHead.getOppositeFace());
+                lyingAt = lying(side, 0.0, towardsHead);
                 goTo(body.getWorld(), terrain, cellOf(side), steering);
                 say.accept("going to lie down by its owner's bed");
                 return true;
@@ -360,6 +397,16 @@ final class Sleep {
         return new Cell(block.getX(), block.getY(), block.getZ());
     }
 
+    /** True while the place it chose is still one it would choose: an empty bed, clear floor, or where it stands. */
+    private boolean isPlaceStillGood() {
+        return switch (place) {
+            case BED -> isOurBedStillEmpty();
+            case FLOOR -> isClearFloor(floorByHead) && isClearFloor(floorByFoot)
+                    && new BlockTerrain(floorByHead.getWorld()).standingHeight(goalCell).isPresent();
+            case WHERE_IT_STANDS -> true;
+        };
+    }
+
     /** True while the block it walks to is still the head of an empty bed that faces the way it did when chosen. */
     private boolean isOurBedStillEmpty() {
         return isEmptyBedHead(bed) && ((Bed) bed.getBlockData()).getFacing() == bedFacing;
@@ -377,11 +424,16 @@ final class Sleep {
                 && now.getFacing() == bedFacing);
     }
 
-    /** Unmarks the bed it marked, only if the block is still a bed head facing the same way. */
+    /** Unmarks the bed it marked, if it has marked one, only if the block is still a bed head facing the same way. */
     private void giveTheBedBack() {
-        if (bed.getBlockData() instanceof Bed now && now.getPart() == Bed.Part.HEAD && now.getFacing() == bedFacing) {
-            setOccupied(bed, false);
+        if (markedBed == null) {
+            return;
         }
+        if (markedBed.getBlockData() instanceof Bed now && now.getPart() == Bed.Part.HEAD
+                && now.getFacing() == markedFacing) {
+            setOccupied(markedBed, false);
+        }
+        markedBed = null;
     }
 
     private static BlockFace[] sidesOf(BlockFace facing) {
@@ -420,7 +472,7 @@ final class Sleep {
     }
 
     private static void setOccupied(Block head, boolean occupied) {
-        // The bed is marked in the tick the guarded search found it, in a column it saw loaded. Giving it back writes
+        // The bed is marked in the tick it was last seen to be empty, in a column seen loaded. Giving it back writes
         // the bed, and so loads its chunk if that chunk was let go meanwhile (a bed within the search's reach of the
         // owner's bed): on purpose, because a bed left marked would be refused to a player. Not staged.
         if (head.getBlockData() instanceof Bed bed) {

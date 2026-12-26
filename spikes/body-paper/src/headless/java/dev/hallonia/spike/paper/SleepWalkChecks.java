@@ -2,8 +2,12 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.BedSide;
 import dev.hallonia.spike.core.Cell;
+import dev.hallonia.spike.core.loop.EventDetail;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
@@ -18,17 +22,19 @@ import org.bukkit.event.entity.EntityTeleportEvent;
 
 /**
  * Lying down in a bed by walking to it and lying down from beside it (issue #44, docs/lie-down-in-a-bed-design.md,
- * section 5: the first seven of the design's checks, the others come in a second round). Each ticks the sleep as
- * {@code sleep_in_empty_bed} does ({@link PluginRuleChecks}), a body and its steering and a {@link Sleep}, except the
- * last, which needs the companion's own tick for an area that unloads.
+ * section 5: the first seven of the design's checks, the others come in a second round; and three for what may change
+ * or throw on the way). Each ticks the sleep as {@code sleep_in_empty_bed} does ({@link PluginRuleChecks}), a body and
+ * its steering and a {@link Sleep}, except the last, which needs the companion's own tick for an area that unloads.
  *
- * <p>Every scene is built to fail on the code before the walk, where the body was put on the bed from wherever it stood
- * after 40 ticks. None has run on a server yet: Hypothesis.
+ * <p>The design's seven are built to fail on the code before the walk, where the body was put on the bed from wherever
+ * it stood after 40 ticks. None has run on a server yet: Hypothesis.
  */
 final class SleepWalkChecks {
     /** The most a body walking or sprinting moves across in a tick (the long-walk checks measured 0.281). */
     private static final double MOST_A_SPRINT_MOVES = 0.3;
     private static final double SAME_PLACE = 0.05;
+    private static final String SET_OFF_FOR_A_BED = "going to an empty bed";
+    private static final String STAGED = "staged by the check";
 
     private SleepWalkChecks() {
     }
@@ -39,7 +45,13 @@ final class SleepWalkChecks {
                 new FromTheWrongFloor(),
                 new NoWayToTheBed(),
                 new BedTakenOnTheWay(),
-                new MoveRefused(),
+                new MoveComesToNothing("sleep_move_refused",
+                        "a listener cancels the move onto the bed", event -> event.setCancelled(true)),
+                new MoveComesToNothing("sleep_bed_turned_in_the_move",
+                        "a listener turns the bed as the companion is moved onto it",
+                        event -> turnRound(event.getTo().getBlock())),
+                new FloorFilledOnTheWay(),
+                new GravityThatThrows(),
                 new BedBrokenUnderIt(),
                 new GivesTheBedBackWhenItsAreaUnloads());
     }
@@ -93,6 +105,16 @@ final class SleepWalkChecks {
         head.setBlockData(data, false);
     }
 
+    private static void turnRound(Block head) {
+        Bed data = (Bed) head.getBlockData();
+        data.setFacing(data.getFacing().getOppositeFace());
+        head.setBlockData(data, false);
+    }
+
+    private static boolean isSamePlace(Location a, Location b) {
+        return a.distanceSquared(b) < SAME_PLACE * SAME_PLACE;
+    }
+
     /** True if the point is within 0.05 of where a body lies in the bed whose head this is. */
     private static boolean liesOnBed(Location at, Block head) {
         return Math.abs(at.getX() - (head.getX() + 0.5)) < SAME_PLACE
@@ -129,6 +151,10 @@ final class SleepWalkChecks {
         void tickSleep() {
             sleep.ownerInBed(true);
             sleep.tick(body, steering, ownerBed);
+        }
+
+        boolean setOffForABed() {
+            return said.contains(SET_OFF_FOR_A_BED);
         }
 
         String log() {
@@ -249,11 +275,11 @@ final class SleepWalkChecks {
             boolean neverUp = highest < emptyBed.getY();
             String detail = Checks.fmt("lay down at tick %d at %.2f, %.2f, %.2f; "
                 + "beside its owner's bed on the floor: %b; the highest it was %.2f, the bed above at %d: "
-                + "never up there: %b; the bed was marked: %b; log: %s",
+                + "never up there: %b; the bed was marked: %b; it set off for that bed first: %b; log: %s",
                 tick, at.getX(), at.getY(), at.getZ(), onTheFloor, highest, emptyBed.getY(), neverUp, everMarked,
-                log());
+                setOffForABed(), log());
             sleep.wake(body);
-            return verdict(onTheFloor && neverUp && !everMarked, detail);
+            return verdict(setOffForABed() && onTheFloor && neverUp && !everMarked, detail);
         }
     }
 
@@ -300,7 +326,7 @@ final class SleepWalkChecks {
             sleep.wake(body);
             String detail = Checks.fmt("lay down at tick %d; on the floor beside its owner's bed: %b; "
                 + "the walled bed was marked: %b; log: %s", tick, onTheFloor, everMarked, log());
-            return verdict(onTheFloor && !everMarked, detail);
+            return verdict(setOffForABed() && onTheFloor && !everMarked, detail);
         }
     }
 
@@ -311,9 +337,13 @@ final class SleepWalkChecks {
      */
     private static final class BedTakenOnTheWay extends Scene {
         private static final int TAKEN_AT = 10;
+        /** How much nearer the first bed it must be by then, to have been walking to it. */
+        private static final double NEARER_BY = 0.5;
         private Block firstBed;
         private Block secondBed;
-        private boolean walkingAtTheTime;
+        private double farAtFirst;
+        private double nearer;
+        private boolean onItsWayToTheFirst;
 
         @Override
         public String id() {
@@ -337,12 +367,14 @@ final class SleepWalkChecks {
             firstBed = bed(arena, 0, 1, 3, false);
             secondBed = bed(arena, 0, 1, -3, false);
             begin(arena, owners, -6, 1);
+            farAtFirst = body.getLocation().distance(firstBed.getLocation());
         }
 
         @Override
         public Outcome tick(Arena arena, int tick) {
             if (tick == TAKEN_AT) {
-                walkingAtTheTime = !sleep.isAsleep();
+                nearer = farAtFirst - body.getLocation().distance(firstBed.getLocation());
+                onItsWayToTheFirst = !sleep.isAsleep() && setOffForABed() && nearer >= NEARER_BY && !isMarked(firstBed);
                 markAsAPlayer(firstBed);
             }
             tickSleep();
@@ -353,38 +385,50 @@ final class SleepWalkChecks {
             sleep.wake(body);
             boolean firstStillMarked = isMarked(firstBed);
             boolean secondFreed = !isMarked(secondBed);
-            String detail = Checks.fmt("the first bed taken at tick %d, while it was still walking: %b; "
+            String detail = Checks.fmt("the first bed taken at tick %d, unmarked until then and the companion on its "
+                + "way there: %b, %.2f blocks nearer it than at first, at least %.1f asked; "
                 + "lay down at tick %d in the second bed, marked: %b; "
                 + "after waking the first bed is still marked: %b and the second is given back: %b; log: %s",
-                TAKEN_AT, walkingAtTheTime, tick, inTheSecond, firstStillMarked, secondFreed, log());
-            return verdict(walkingAtTheTime && inTheSecond && firstStillMarked && secondFreed, detail);
+                TAKEN_AT, onItsWayToTheFirst, nearer, NEARER_BY, tick, inTheSecond, firstStillMarked, secondFreed,
+                log());
+            return verdict(onItsWayToTheFirst && inTheSecond && firstStillMarked && secondFreed, detail);
         }
     }
 
     /**
-     * A plugin cancels the move onto a bed. The body is not marked on the bed nor weightless, and it takes the next
-     * place: the floor beside its owner's bed. That Entity.teleport calls EntityTeleportEvent for a mannequin, and
-     * that a cancelled event makes it answer false and move nothing, is read in the server's code, not yet run:
-     * Hypothesis.
+     * A plugin asked about the move onto a bed cancels it, or changes the bed. The bed is not marked, the body keeps
+     * its gravity and is where it stood, and it takes the next place: the floor beside its owner's bed. That
+     * Entity.teleport calls EntityTeleportEvent for a mannequin, and that a cancelled event makes it answer false and
+     * move nothing, is read in the server's code, not yet run: Hypothesis.
      */
-    private static final class MoveRefused extends Scene implements Listener {
+    private static final class MoveComesToNothing extends Scene implements Listener {
+        private final String id;
+        private final String what;
+        private final Consumer<EntityTeleportEvent> meddling;
         private Block emptyBed;
-        private int refusals;
-        private int refusedAt = -1;
+        private int moves;
+        private int meddledAt = -1;
+        private boolean whereItStood;
         private boolean gravityKept;
         private boolean bedFree;
         private boolean awakeAfterwards;
         private boolean everMarked;
 
+        MoveComesToNothing(String id, String what, Consumer<EntityTeleportEvent> meddling) {
+            this.id = id;
+            this.what = what;
+            this.meddling = meddling;
+        }
+
         @Override
         public String id() {
-            return "sleep_move_refused";
+            return id;
         }
 
         @Override
         public String claim() {
-            return "When a listener cancels the move onto the bed, the bed is not marked, "
-                    + "the companion keeps its gravity and takes the next place, the floor beside its owner's bed";
+            return "When " + what + ", the bed is not marked, the companion is where it stood, keeps its gravity "
+                    + "and takes the next place, the floor beside its owner's bed";
         }
 
         @Override
@@ -404,17 +448,19 @@ final class SleepWalkChecks {
         public void onTeleport(EntityTeleportEvent event) {
             boolean ontoABed = event.getTo() != null && event.getTo().getBlock().getType() == Material.RED_BED;
             if (event.getEntity().equals(body) && ontoABed) {
-                refusals++;
-                event.setCancelled(true);
+                moves++;
+                meddling.accept(event);
             }
         }
 
         @Override
         public Outcome tick(Arena arena, int tick) {
+            Location stood = body.getLocation();
             tickSleep();
             everMarked |= isMarked(emptyBed);
-            if (refusals > 0 && refusedAt < 0) {
-                refusedAt = tick;
+            if (moves > 0 && meddledAt < 0) {
+                meddledAt = tick;
+                whereItStood = isSamePlace(body.getLocation(), stood);
                 gravityKept = body.hasGravity();
                 bedFree = !isMarked(emptyBed);
                 awakeAfterwards = !sleep.isAsleep();
@@ -425,24 +471,181 @@ final class SleepWalkChecks {
             boolean onTheFloor = liesBesideTheOwnersBed(body.getLocation(), ownerBed);
             HandlerList.unregisterAll(this);
             sleep.wake(body);
-            String detail = Checks.fmt("the move onto the bed was refused %d time(s), first at tick %d; "
-                + "on that tick it kept its gravity: %b, the bed was free: %b, it was still up: %b; "
-                + "the bed was ever marked: %b; it lay down at tick %d on the floor beside its owner's bed: %b; "
-                + "log: %s",
-                refusals, refusedAt, gravityKept, bedFree, awakeAfterwards, everMarked, tick, onTheFloor, log());
-            return verdict(refusals == 1 && gravityKept && bedFree && awakeAfterwards && !everMarked && onTheFloor,
-                    detail);
+            String detail = Checks.fmt("moves onto the bed asked for: %d, 1 asked, the first at tick %d; "
+                + "after that tick it was where it stood: %b, kept its gravity: %b, the bed was free: %b, "
+                + "it was still up: %b; the bed was ever marked: %b; "
+                + "it lay down at tick %d on the floor beside its owner's bed: %b; log: %s",
+                moves, meddledAt, whereItStood, gravityKept, bedFree, awakeAfterwards, everMarked, tick, onTheFloor,
+                log());
+            return verdict(moves == 1 && whereItStood && gravityKept && bedFree && awakeAfterwards && !everMarked
+                    && onTheFloor, detail);
         }
 
         @Override
         public Outcome onTimeout(Arena arena) {
             HandlerList.unregisterAll(this);
-            return Outcome.fail("never lay down; refused " + refusals + " time(s); log: " + log());
+            return Outcome.fail("never lay down; moves onto the bed asked for: " + moves + "; log: " + log());
         }
 
         @Override
         public void onThrow(Arena arena) {
             HandlerList.unregisterAll(this);
+        }
+    }
+
+    /**
+     * The only clear floor beside its owner's bed is filled while it walks there, at the foot end, not in the cell it
+     * walks to: it does not lie there with its feet in a block, but where it stands.
+     */
+    private static final class FloorFilledOnTheWay extends Scene {
+        private static final int FILLED_AT = 10;
+        private boolean onItsWay;
+
+        @Override
+        public String id() {
+            return "sleep_floor_filled_on_the_way";
+        }
+
+        @Override
+        public String claim() {
+            return "When the block at the foot end of the floor it walks to is filled on its way, "
+                    + "the companion does not lie down there but where it stands";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 300;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            Block owners = bed(arena, 0, 1, 0, true);
+            arena.block(1, 1, -1, Material.STONE);
+            begin(arena, owners, -6, 1);
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            if (tick == FILLED_AT) {
+                onItsWay = !sleep.isAsleep() && said.contains("going to lie down by its owner's bed");
+                arena.block(0, 1, 1, Material.STONE);
+            }
+            Location stood = body.getLocation();
+            tickSleep();
+            if (!sleep.isAsleep()) {
+                return null;
+            }
+            boolean whereItStood = isSamePlace(body.getLocation(), stood);
+            boolean onTheFloor = liesBesideTheOwnersBed(body.getLocation(), ownerBed);
+            sleep.wake(body);
+            String detail = Checks.fmt("the floor filled at tick %d, the companion on its way there: %b; "
+                + "it lay down at tick %d where it stood: %b, beside its owner's bed: %b; log: %s",
+                FILLED_AT, onItsWay, tick, whereItStood, onTheFloor, log());
+            return verdict(onItsWay && whereItStood && !onTheFloor, detail);
+        }
+    }
+
+    /**
+     * The body's gravity throws as it is taken away and as it is given back: the bed is free again after each waking,
+     * and the gravity comes back with the next one that does not throw. The body given to the sleep is the real one in
+     * everything but that.
+     */
+    private static final class GravityThatThrows extends Scene {
+        private Block emptyBed;
+        private Location start;
+        /** The value of the gravity that throws as it is set; null for none. */
+        private Boolean throwsFor;
+        private boolean lyingDownThrew;
+        private boolean markedHalfWay;
+        private boolean freeAfterIt;
+
+        @Override
+        public String id() {
+            return "sleep_gravity_that_throws_leaves_no_bed_marked";
+        }
+
+        @Override
+        public String claim() {
+            return "When the body's gravity throws as the companion lies down and as it gets up, "
+                    + "the bed is free again each time, and the gravity comes back on the next try";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 400;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            Block owners = bed(arena, 0, 1, 0, true);
+            emptyBed = bed(arena, 0, 1, 3, false);
+            begin(arena, owners, -3, 1);
+            start = body.getLocation();
+            body = throwingAsAsked(body);
+        }
+
+        private Mannequin throwingAsAsked(Mannequin real) {
+            return (Mannequin) Proxy.newProxyInstance(Mannequin.class.getClassLoader(),
+                    new Class<?>[] {Mannequin.class}, (proxy, method, args) -> {
+                        if (method.getName().equals("setGravity") && args[0].equals(throwsFor)) {
+                            throw new IllegalStateException(STAGED);
+                        }
+                        try {
+                            return method.invoke(real, args);
+                        } catch (InvocationTargetException wrapped) {
+                            throw wrapped.getCause();
+                        }
+                    });
+        }
+
+        /** Runs it with setting the gravity to this value throwing. True if that throw came out of it. */
+        private boolean threwFor(boolean gravity, Runnable step) {
+            throwsFor = gravity;
+            try {
+                step.run();
+                return false;
+            } catch (IllegalStateException thrown) {
+                if (!STAGED.equals(thrown.getMessage())) {
+                    throw thrown;
+                }
+                return true;
+            } finally {
+                throwsFor = null;
+            }
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            if (!lyingDownThrew) {
+                lyingDownThrew = threwFor(false, this::tickSleep);
+                if (lyingDownThrew) {
+                    markedHalfWay = isMarked(emptyBed);
+                    freeAfterIt = threwFor(true, () -> sleep.wake(body)) && !isMarked(emptyBed);
+                    // From the top of the bed the walk would be another scene.
+                    steering.putAt(start);
+                }
+                return null;
+            }
+            tickSleep();
+            if (!sleep.isAsleep()) {
+                return null;
+            }
+            boolean inTheBed = liesOnBed(body.getLocation(), emptyBed) && isMarked(emptyBed);
+            boolean freeAfterWaking = threwFor(true, () -> sleep.wake(body)) && !isMarked(emptyBed);
+            boolean stillWeightless = !body.hasGravity();
+            sleep.wake(body);
+            String detail = Checks.fmt("lying down threw with the bed marked: %b; the waking after it threw "
+                + "and the bed was free: %b; then asleep in the bed at tick %d: %b; "
+                + "that waking threw and the bed was free: %b, with no gravity yet: %b; gravity after one more: %b; log: %s",
+                markedHalfWay, freeAfterIt, tick, inTheBed, freeAfterWaking, stillWeightless, body.hasGravity(), log());
+            return verdict(markedHalfWay && freeAfterIt && inTheBed && freeAfterWaking && stillWeightless
+                    && body.hasGravity(), detail);
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return Outcome.fail("lying down threw: " + lyingDownThrew + ", and it did not lie down after; log: "
+                    + log());
         }
     }
 
@@ -457,6 +660,7 @@ final class SleepWalkChecks {
         private Block emptyBed;
         private int firstAsleepAt = -1;
         private int brokenAt = -1;
+        private boolean inTheBed;
         private boolean upWhenBroken;
         private int woke;
 
@@ -495,6 +699,7 @@ final class SleepWalkChecks {
             }
             if (brokenAt < 0 && tick == firstAsleepAt + ASLEEP_FOR) {
                 brokenAt = tick;
+                inTheBed = sleep.isAsleep() && liesOnBed(body.getLocation(), emptyBed) && isMarked(emptyBed);
                 arena.block(0, 1, 3, Material.AIR);
                 arena.block(1, 1, 3, Material.AIR);
                 return null;
@@ -508,18 +713,21 @@ final class SleepWalkChecks {
             }
             sleep.wake(body);
             boolean newBedStillMarked = isMarked(emptyBed);
-            String detail = Checks.fmt("asleep at tick %d, the bed broken at tick %d, up on the next tick: %b, "
+            String detail = Checks.fmt("asleep at tick %d, the bed broken at tick %d under it: %b, "
+                + "up on the next tick: %b, "
                 + "\"woke up\" said %d time(s) by then; "
                 + "a new bed marked by a player at tick %d, still marked after waking: %b; log: %s",
-                firstAsleepAt, brokenAt, upWhenBroken, woke, brokenAt + NEW_BED_AFTER, newBedStillMarked, log());
-            return verdict(upWhenBroken && woke == 1 && newBedStillMarked, detail);
+                firstAsleepAt, brokenAt, inTheBed, upWhenBroken, woke, brokenAt + NEW_BED_AFTER, newBedStillMarked,
+                log());
+            return verdict(inTheBed && upWhenBroken && woke == 1 && newBedStillMarked, detail);
         }
     }
 
     /**
      * Asleep in an empty bed in an area that is let go: once its body has gone with the area, and before any new body,
      * the bed is no longer marked. Written to fail on the code before, which kept the bed marked until a new body came
-     * and its owner was up. The area is let go as the checks of a body gone with its area do ({@link HeldArea}).
+     * and its owner was up. The area is let go as the checks of a body gone with its area do ({@link HeldArea}). Its
+     * errand throws as it is put down for that, once: the bed is given back all the same.
      */
     private static final class GivesTheBedBackWhenItsAreaUnloads extends ScriptedCompanionCheck {
         private static final int OWNER_TO_BED_AT = 5;
@@ -532,6 +740,7 @@ final class SleepWalkChecks {
         private int asleepAt = -1;
         private boolean markedWhileAsleep;
         private boolean letGo;
+        private final ErrandNotPutDown errand = new ErrandNotPutDown();
 
         @Override
         public String id() {
@@ -541,7 +750,7 @@ final class SleepWalkChecks {
         @Override
         public String claim() {
             return "Asleep in an empty bed when its area is unloaded, the demo companion gives the bed back "
-                    + "as its body goes, with no new body yet";
+                    + "as its body goes, with no new body yet, also when putting its errand down throws";
         }
 
         @Override
@@ -582,14 +791,19 @@ final class SleepWalkChecks {
         Outcome observe(Arena arena, int tick, List<String> fresh) {
             if (fresh.stream().anyMatch(line -> line.startsWith(UNLOADED))) {
                 boolean given = !isMarked(emptyBed);
-                boolean noNewBody = timesSaid("body spawned") == 1;
+                boolean noNewBody = timesSaid("body spawned") == 1 && body() == null;
+                boolean goneWithItsArea = watch.seen() && !watch.fullWhenGone();
                 String detail = Checks.fmt("asleep at tick %d with the bed marked: %b; "
                         + "its body went with the area at tick %d, the bed then given back: %b, "
-                        + "bodies made so far: %d (1 asked); log: %s",
-                        asleepAt, markedWhileAsleep, tick, given, timesSaid("body spawned"), log());
-                return finish(verdict(markedWhileAsleep && given && noNewBody, detail));
+                        + "bodies made so far: %d (1 asked), no body now: %b, the area no longer full: %b, "
+                        + "putting its errand down threw: %b; log: %s",
+                        asleepAt, markedWhileAsleep, tick, given, timesSaid("body spawned"), body() == null,
+                        goneWithItsArea, errand.threw, log());
+                return finish(verdict(markedWhileAsleep && given && noNewBody && goneWithItsArea && errand.threw,
+                        detail));
             }
             if (tick == OWNER_TO_BED_AT) {
+                companion.start(errand);
                 owner.lieIn(ownerBed);
             }
             if (asleepAt < 0 && has(Pose.SLEEPING)) {
@@ -619,6 +833,39 @@ final class SleepWalkChecks {
         public void onThrow(Arena arena) {
             if (area != null) {
                 area.putBack();
+            }
+        }
+    }
+
+    /** Work with nothing to do, that throws once as it is put down with its body gone from the world. */
+    private static final class ErrandNotPutDown implements Errand {
+        private boolean threw;
+
+        @Override
+        public String name() {
+            return "chores";
+        }
+
+        @Override
+        public String orderWord() {
+            return "gather";
+        }
+
+        @Override
+        public boolean tick(Worker worker) {
+            return true;
+        }
+
+        @Override
+        public ErrandEnding ending() {
+            return new ErrandEnding(EventDetail.ReasonCode.OTHER, "", "");
+        }
+
+        @Override
+        public void pause(Worker worker) {
+            if (!threw && !worker.body().isValid()) {
+                threw = true;
+                throw new IllegalStateException(STAGED);
             }
         }
     }
