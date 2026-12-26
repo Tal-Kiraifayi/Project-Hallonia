@@ -150,13 +150,13 @@ final class CraftChecks {
         return new ErrandEnding(ReasonCode.COUNT_REACHED, "", whatItDid);
     }
 
-    private static void give(DemoCompanion companion, Map<Material, Integer> items) {
+    static void give(DemoCompanion companion, Map<Material, Integer> items) {
         PackStore store = PackStore.of(companion.pack());
         items.forEach(store::add);
     }
 
     /** What the pack carries apart from the bread every demo companion starts with. */
-    private static String carried(DemoCompanion companion) {
+    static String carried(DemoCompanion companion) {
         Stock stock = PackStore.of(companion.pack()).stock();
         stock.take(BREAD, Integer.MAX_VALUE);
         return stock.toString();
