@@ -32,8 +32,9 @@ final class NightGuardChecks {
     }
 
     /**
-     * The only empty bed is 28 blocks from the owner's, along the arena: out of the old range of 8, past the leash of
-     * 16 and further than the walk reached, 24. The leash yields to the walk to bed: it walks there and lies in it.
+     * The only empty bed is 28 blocks from the owner's, along the arena, and the body starts on the owner's far side,
+     * 26 blocks from the bed: out of the old range of 8, past the leash of 16 and further than the walk's
+     * straight-line reach of 24, which this check fails on. The leash yields to the walk to bed: it walks there and lies in it.
      */
     private static final class WalksToABedFarOff extends ScriptedCompanionCheck {
         private Block ownerBed;

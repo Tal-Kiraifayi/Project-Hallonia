@@ -104,4 +104,19 @@ class NightRulesTest {
         BedMarks marks = new BedMarks(null);
         assertEquals(0, marks.posts().count());
     }
+
+    @Test
+    void onlyOneCompanionScansOnATick() {
+        SearchTurns turns = new SearchTurns();
+        assertTrue(turns.take(100));
+        assertFalse(turns.take(100));
+        assertFalse(turns.take(100));
+        assertTrue(turns.take(101), "the next tick has its own turn");
+        assertEquals(2, turns.taken());
+    }
+
+    @Test
+    void theFirstTickAtZeroHasATurn() {
+        assertTrue(new SearchTurns().take(0));
+    }
 }

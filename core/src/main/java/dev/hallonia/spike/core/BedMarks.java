@@ -32,9 +32,16 @@ public final class BedMarks {
     private final Set<BedMark> held = Collections.newSetFromMap(new IdentityHashMap<>());
     /** Where companions stand guard by a bed, kept with the beds: the same server-wide lifetime, the same night. */
     private final GuardPosts posts = new GuardPosts();
+    /** Who may scan the beds' range on this tick: one companion. */
+    private final SearchTurns scans = new SearchTurns();
 
     public BedMarks(MarkedBeds beds) {
         this.beds = beds;
+    }
+
+    /** The turns at the scan of the beds' range. */
+    public SearchTurns scans() {
+        return scans;
     }
 
     /** The posts where companions stand guard by their owners' beds. */

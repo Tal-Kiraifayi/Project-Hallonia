@@ -103,6 +103,8 @@ final class Sleep {
     private boolean noWayToThePost;
     /** Once on guard, always on guard until the owner gets up: a bed free in the night is not gone to. */
     private boolean onGuard;
+    /** The bed it last set off for: after a fight it looks at that bed again, and does not scan for another. */
+    private Block lastBed;
     /** Set off for a bed, or in one: the owner's leash yields to the walk, until the owner gets up or it guards. */
     private boolean outForTheNight;
     private boolean ownerLyingInBed;
@@ -162,6 +164,7 @@ final class Sleep {
             noWayToThePost = false;
             onGuard = false;
             outForTheNight = false;
+            lastBed = null;
         }
     }
 
@@ -185,10 +188,14 @@ final class Sleep {
         undoLyingDown(body);
         for (int tries = 0; tries < MOST_TRIES_A_TICK; tries++) {
             if (place != null && !isPlaceStillGood()) {
+                // A bed taken or broken is no bed to look at again: the next nearest one is scanned for.
+                lastBed = place == Place.BED ? null : lastBed;
                 forgetPlace();
             }
-            if (place == null) {
-                choose(body, steering, ownerBed);
+            if (place == null && !choose(body, steering, ownerBed)) {
+                // Another companion scanned for a bed on this tick: it waits one tick, awake and still.
+                steering.stop();
+                return;
             }
             Walk outcome = place == Place.WHERE_IT_STANDS ? Walk.ARRIVED : walk(body, steering);
             if (outcome == Walk.ON_ITS_WAY) {
@@ -262,7 +269,7 @@ final class Sleep {
     /** Walks to the cell beside the bed or to the post, and says if it has got there or has no way. */
     private Walk walk(Mannequin body, FollowSteering steering) {
         BlockTerrain terrain = new BlockTerrain(body.getWorld());
-        boolean answered = steering.walkRoundTo(goal, STOP_AND_START, STOP_AND_START);
+        boolean answered = steering.walkRoundTo(goal, STOP_AND_START, STOP_AND_START, WALK_REACH);
         Location at = body.getLocation();
         Cell feet = new Cell(at.getBlockX(), at.getBlockY(), at.getBlockZ());
         boolean inThePlace = place == Place.BED
@@ -284,6 +291,10 @@ final class Sleep {
      * displaced the body: it is left there, awake, with its gravity and no bed marked.
      */
     private LyingDown lieDown(Mannequin body, FollowSteering steering) {
+        if (isMonsterWithin(centre(bed))) {
+            // One came near the bed since it set off: by the same rule it counts as no bed, and nothing has changed.
+            return LyingDown.NOTHING_CHANGED;
+        }
         steering.stop();
         body.setVelocity(new Vector());
         Location stood = body.getLocation();
@@ -349,6 +360,7 @@ final class Sleep {
     /** No way to this place: it is not tried again while the owner sleeps. Where it stands is never closed. */
     private void closeThePlace() {
         noWayToABed |= place == Place.BED;
+        lastBed = place == Place.BED ? null : lastBed;
         noWayToThePost |= place == Place.GUARD_POST;
         forgetPlace();
     }
@@ -361,19 +373,28 @@ final class Sleep {
      * the owner's bed, then where it stands. Every place that is walked to starts with the way round forgotten:
      * following may have left it "no way", which the walk would keep.
      */
-    private void choose(Mannequin body, FollowSteering steering, Block ownerBed) {
+    private boolean choose(Mannequin body, FollowSteering steering, Block ownerBed) {
         Location here = body.getLocation();
         BlockTerrain terrain = new BlockTerrain(body.getWorld());
         if (!noWayToABed && !onGuard) {
-            Block empty = freeBedFor(here, ownerBed, terrain);
+            boolean hadOne = lastBed != null;
+            Block empty = rememberedBedIfSafe(here, terrain);
+            if (empty == null && !hadOne) {
+                // At most one scan of the beds' range on a tick, whichever companion asks first: the others wait.
+                if (!marks.scans().take(body.getWorld().getFullTime())) {
+                    return false;
+                }
+                empty = freeBedFor(here, ownerBed, terrain);
+            }
             if (empty != null) {
+                lastBed = empty;
                 place = Place.BED;
                 outForTheNight = true;
                 bed = empty;
                 bedFacing = ((Bed) empty.getBlockData()).getFacing();
                 goTo(body.getWorld(), terrain, cellBeside(terrain, empty, here).get(), steering);
                 say.accept("going to an empty bed");
-                return;
+                return true;
             }
         }
         // No bed: it stands guard, and a bed that is free later does not change that. The leash holds it again.
@@ -389,9 +410,39 @@ final class Sleep {
             postWorld = body.getWorld();
             marks.posts().claim(body.getWorld().getName(), post, this);
             goTo(body.getWorld(), terrain, post, steering);
-            return;
+            return true;
         }
         place = Place.WHERE_IT_STANDS;
+        return true;
+    }
+
+    /**
+     * The bed it set off for before a fight, if it is still a free bed with a cell beside it and no monster is near it
+     * or the companion: then no scan is made again. Null when there was none, or it is no longer good (it counts as no
+     * bed: a scan for another is not made, for a bed that was good and is not now is the night's answer).
+     */
+    private Block rememberedBedIfSafe(Location here, BlockTerrain terrain) {
+        if (lastBed == null) {
+            return null;
+        }
+        boolean good = isEmptyBedHead(lastBed) && cellBeside(terrain, lastBed, here).isPresent()
+                && !isMonsterWithin(centre(lastBed)) && !isMonsterWithin(here);
+        if (!good) {
+            lastBed = null;
+            noWayToABed = true;
+        }
+        return good ? lastBed : null;
+    }
+
+    /** True if an {@link Enemy} is within {@link MonsterClearance#BLOCKS} of this place; loads no chunk. */
+    private static boolean isMonsterWithin(Location at) {
+        double reach = MonsterClearance.BLOCKS;
+        for (Entity near : at.getWorld().getNearbyEntities(at, reach, reach, reach)) {
+            if (near instanceof Enemy && !near.isDead()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
