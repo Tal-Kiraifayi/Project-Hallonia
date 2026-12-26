@@ -1,11 +1,7 @@
-# Not counted: one Paper start for #421 and #423 joined (branch trial/joined-rulings), two faults that do not hide each other.
-# #421: the part of Fight.isAfterOneItDefends that counts a mob after the owner's tamed animal is taken out. These checks must
-# fail: defend_pets_owners_sitting_wolf_is_defended and defend_pets_a_wolf_set_on_a_zombie_is_defended_not_hit (the companion
-# never notices the zombie). The checks that expect nothing to happen pass in both.
-# #423: ReturnRule.of always answers home. These must fail: demo_return_beside_an_owner_far_from_home (the proof named below),
-# and by the same fault demo_return_beside_an_owner_waits_for_a_monster_beside_them and demo_return_place_changes_between_two_tries.
-# The two fixes touch different checks, so one start shows both; the proofs below name one check of each, the rest are listed
-# as "other verdicts that changed" for reading.
+# Not counted: one Paper start for #422 (#427), the fault for the guard.
+# #422: the guard in FollowSteering.steer that asks OnePushPerAge whether the body was pushed at this age is taken out, so that
+# every call pushes. This check must fail: walk_pushes_a_body_once_however_often_called (ten calls in one tick add ten pushes).
+# Other checks may change too; the report lists them for reading.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit fits)
 import re, shutil, subprocess, sys
 from pathlib import Path
@@ -13,20 +9,16 @@ from pathlib import Path
 # A row that is there only when a stand-in player was asked something untaught outside any check (#391).
 OUTSIDE_ROW = "stand_in_untaught_calls_outside_a_check"
 
-PETS = "defend_pets_owners_sitting_wolf_is_defended"
-FAR = "demo_return_beside_an_owner_far_from_home"
-NO_PETS = ("src/main/java/dev/hallonia/spike/paper/Fight.java",
-           "return afterItselfOrItsOwner || (isOwnersPetHere(mob.getTarget(), body) && !isSparedForAPet(mob));",
-           "return afterItselfOrItsOwner;")
-ALWAYS_HOME = ("../../core/src/main/java/dev/hallonia/spike/core/ReturnRule.java",
-               "if (ownerDead) {", "if (true) {")
+PUSH = "walk_pushes_a_body_once_however_often_called"
+NO_GUARD = ("src/main/java/dev/hallonia/spike/paper/FollowSteering.java",
+            "if (walking && pushes.pushedAt(mannequin.getTicksLived())) {",
+            "if (walking && false && pushes.pushedAt(mannequin.getTicksLived())) {")
 
 # Each start: edits (file, exact old text found once, new text) and proofs (name, check, wanted verdict, pattern in its detail).
 # "only" is not set: the faults fail several checks, which the report lists.
 STARTS = {
-    "a": {"edits": [NO_PETS, ALWAYS_HOME],
-          "proofs": [("#421 the pet part of Fight out", PETS, "FAIL", r""),
-                     ("#423 the place always home", FAR, "FAIL", r"")]},
+    "a": {"edits": [NO_GUARD],
+          "proofs": [("#422 the guard taken out", PUSH, "FAIL", r"")]},
 }
 # The judge's own line for a check, whole (spikes/check_results.py).
 JUDGED = {"FAIL": "  {}: failed", "ERROR": "  {}: the check itself threw; see its detail in the results"}

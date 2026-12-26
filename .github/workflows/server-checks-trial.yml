@@ -13,12 +13,11 @@ permissions:
   contents: read
 
 env:
-  # Pull requests #421 (a companion defends its owner's tamed animals) and #423 (the return beside an owner away from
-  # home) joined, branch trial/joined-rulings, at its head: five passes of Paper and five of NeoForge, on a machine of
+  # #427 on main with #414, #416, #421 and #423: 409 checks. Five passes of Paper and five of NeoForge, on a machine of
   # its own each.
-  BASELINE: afb06f8e1779be172e5feed0c2c1d9e4dc52e566
+  BASELINE: 966cf31986a34cf85d6c944ab2071cfb4da01859
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: afb06f8e1779be172e5feed0c2c1d9e4dc52e566
+  RELOAD_COMMIT: 966cf31986a34cf85d6c944ab2071cfb4da01859
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
