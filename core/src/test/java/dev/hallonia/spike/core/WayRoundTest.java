@@ -10,11 +10,13 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@link WayRound}'s state machine, one test or more for each row of section 3 of the terrain port design
- * ({@code docs/terrain-port-design.md}); the row's id is in each test's comment. The expected values are the table's
- * words and numbers, not what the class does. Floors are full blocks at height 0, so a body stands in cells at
- * height 1 with its feet at 1.0, and a cell's middle is its coordinate plus a half. The body starts at the middle of
- * cell (0, 1, 0). The stop distance is 3, so a search looks for a cell within 2.5 across of the leader.
+ * {@link WayRound}'s state machine, one test or more for each row of section 3 of the terrain port design ({@code
+ * docs/terrain-port-design.md}); the row's id is in each test's comment. The expected values are the table's words and
+ * numbers, not what the class does. Two numbers are not in the table and come from the rules it uses: {@link
+ * StuckSteps#FORGET_AFTER_TICKS} and {@link WayFinder#MOST_EXPANDED}. Floors are full blocks at height 0, so a body
+ * stands in cells at height 1 with its feet at 1.0, and a cell's middle is its coordinate plus a half. The body starts
+ * at the middle of cell (0, 1, 0). The stop distance is 3, so a search looks for a cell within 2.5 across of the
+ * leader.
  *
  * <p>A test that says "catches" names the broken copy of the class that would make it fail.
  */
@@ -23,6 +25,11 @@ class WayRoundTest {
     private static final double STOP = 3.0;
     /** Six blocks along the row: the way ends at cell 4, whose middle is 2 from the leader. */
     private static final Position LEADER = at(6.5, 1.0, 0.5);
+    /**
+     * {@link #LEADER} 1.5 further on: too little for a new search, and still further than the stop distance when the
+     * way to {@link #LEADER} ends.
+     */
+    private static final Position LEADER_A_LITTLE_FURTHER = at(8.0, 1.0, 0.5);
     /** Across a gap from an island of one cell, and within reach of a search. */
     private static final Position FAR_LEADER = at(10.5, 1.0, 0.5);
     /** Beyond the 32 blocks a search looks. */
@@ -110,11 +117,18 @@ class WayRoundTest {
     // The calls.
 
     private Stride walk(Position leader) {
-        return round.stride(leader, STOP, false);
+        return stride(leader, false);
     }
 
     private Stride walkWithNoHeadway(Position leader) {
-        return round.stride(leader, STOP, true);
+        return stride(leader, true);
+    }
+
+    /** A stride as steering asks for it: only while the leader is further across than the stop distance. */
+    private Stride stride(Position leader, boolean blocked) {
+        double across = HorizontalDistance.between(body.place.x(), body.place.z(), leader.x(), leader.z());
+        assertTrue(across > STOP, () -> "steering asks for no stride at " + across + " from the leader");
+        return round.stride(leader, STOP, blocked);
     }
 
     /** Starts the route along the corridor: no headway on a flat row is a search. Its first cell is cell 1. */
@@ -186,7 +200,7 @@ class WayRoundTest {
         body.onTheGround = false;
 
         Stride first = walkWithNoHeadway(LEADER);
-        Position leaderNow = at(3.5, 1.0, 0.5);
+        Position leaderNow = at(4.5, 1.0, 0.5);
         Stride second = walkWithNoHeadway(leaderNow);
 
         assertEquals(LEADER, first.aim());
@@ -273,11 +287,16 @@ class WayRoundTest {
         assertEquals(1, round.searches());
     }
 
-    /** R1. Catches a copy that never looks at where the leader is, or looks only at the last tick's. */
+    /**
+     * R1. The leader goes 1.1 on, then 1.0 more: 2.1 since the last search, at the second. Catches a copy that never
+     * looks at where the leader is, or measures from where they were at the last tick.
+     */
     @Test
     void searchesAgainWhenTheLeaderHasMovedMoreThanTwoBlocksSinceTheLastSearch() {
         startTheRoute();
 
+        walk(at(7.6, 1.0, 0.5));
+        assertEquals(1, round.searches());
         walk(at(8.6, 1.0, 0.5));
 
         assertEquals(2, round.searches());
@@ -363,14 +382,14 @@ class WayRoundTest {
         for (int cell = 1; cell <= 3; cell++) {
             body.moveTo(cell + 0.5, 1.0, 0.5);
             assertEquals(Mode.ON_ROUTE, round.mode());
-            walk(LEADER);
+            walk(LEADER_A_LITTLE_FURTHER);
         }
         body.moveTo(4.5, 1.0, 0.5);
 
-        Stride stride = walkWithNoHeadway(LEADER);
+        Stride stride = walkWithNoHeadway(LEADER_A_LITTLE_FURTHER);
 
         assertEquals(Mode.STRAIGHT, round.mode());
-        assertEquals(LEADER, stride.aim());
+        assertEquals(LEADER_A_LITTLE_FURTHER, stride.aim());
         assertFalse(stride.jump());
         assertEquals(1, round.searches());
     }
@@ -386,13 +405,13 @@ class WayRoundTest {
         walkWithNoHeadway(LEADER);
         for (int cell = 1; cell <= 3; cell++) {
             body.moveTo(cell + 0.5, 1.0, 0.5);
-            walk(LEADER);
+            walk(LEADER_A_LITTLE_FURTHER);
         }
         body.moveTo(4.5, 1.0, 0.5);
 
-        Stride stride = walkWithNoHeadway(LEADER);
+        Stride stride = walkWithNoHeadway(LEADER_A_LITTLE_FURTHER);
 
-        assertEquals(LEADER, stride.aim());
+        assertEquals(LEADER_A_LITTLE_FURTHER, stride.aim());
         assertFalse(stride.jump());
         assertEquals(Mode.STRAIGHT, round.mode());
     }
@@ -492,20 +511,20 @@ class WayRoundTest {
     }
 
     /**
-     * R5. A step is left out for 200 ticks of the game's time, the world's, and no longer. Catches a copy that is
-     * given no time (the step is never let back in), a wrong time or world, and one that lets it back in at 199.
+     * R5. A step is left out for {@link StuckSteps#FORGET_AFTER_TICKS} of the game's time, and no longer. Catches a
+     * copy that asks no time (the step is never let back in), and one that lets it back in a tick early.
      */
     @Test
-    void aStuckStepComesBackAfterTwoHundredTicksOfTheGamesTime() {
+    void aStuckStepComesBackOnceItsTimeIsUpByTheGamesTime() {
         startTheRoute();
         standStillOnTheRoute(LEADER);
         assertEquals(Mode.NO_WAY, round.mode());
 
-        now = 199;
+        now = StuckSteps.FORGET_AFTER_TICKS - 1;
         callsUntilItSearchesAgain(LEADER);
         assertEquals(Mode.NO_WAY, round.mode());
 
-        now = 200;
+        now = StuckSteps.FORGET_AFTER_TICKS;
         callsUntilItSearchesAgain(LEADER);
         assertEquals(Mode.ON_ROUTE, round.mode());
     }
@@ -562,7 +581,9 @@ class WayRoundTest {
 
     // B: walking back.
 
-    /** B1. Less than 0.2 across from the middle of the cell, standing: it searches. Catches a copy that waits longer. */
+    /**
+     * B1. Less than 0.2 across from the middle of the cell, standing: it searches. Catches a copy that waits longer.
+     */
     @Test
     void walkingBackItSearchesOnceItStandsLessThanTwoTenthsFromTheMiddleOfTheCell() {
         pressedIntoAFence();
@@ -852,18 +873,20 @@ class WayRoundTest {
 
     /**
      * X5. Out of budget: a floor wider than a search looks, and a leader 4 blocks above it, so no cell near them
-     * counts. It looks at 2,000 cells (the budget) and says so; one more search that found nothing (40, then 80).
-     * Catches a copy that says no route, or does not count the search that found nothing.
+     * counts. It looks at as many cells as the budget allows ({@link WayFinder#MOST_EXPANDED}) and says so; one more
+     * search that found nothing (40, then 80). Catches a copy that says no route, or does not count the search that
+     * found nothing.
      */
     @Test
     void outOfBudgetIsNoWayAndTheWaitDoubles() {
         blocks.floor(-32, -32, 32, 32);
-        Position above = at(3.5, 5.0, 0.5);
+        Position above = at(4.5, 5.0, 0.5);
 
         walkWithNoHeadway(above);
 
         assertEquals(Mode.NO_WAY, round.mode());
-        assertTrue(round.reason().startsWith("out of budget after looking at 2000 cells"), round.reason());
+        assertTrue(round.reason().startsWith("out of budget after looking at " + WayFinder.MOST_EXPANDED + " cells"),
+                round.reason());
         assertEquals(1, round.searches());
         assertEquals(40, callsUntilItSearchesAgain(above));
         assertEquals(80, callsUntilItSearchesAgain(above));
@@ -879,10 +902,11 @@ class WayRoundTest {
     void aSearchThatEndsWhereItStandsWalksStraightToTheMiddleOfItsCellAndTheWaitGoesBackToForty() {
         blocks.floor(0, 0, 0, 0);
         blocks.floor(8, 0, 9, 0);
-        Position leader = at(9.5, 1.0, 0.5);
+        // 2.475 across from the middle of cell 8, within the 2.5 that a search looks for, and 3.04 from the body there.
+        Position leader = at(10.25, 1.0, 2.25);
         walk(leader);
         assertEquals(40, callsUntilItSearchesAgain(leader));
-        body.moveTo(8.8, 1.0, 0.3);
+        body.moveTo(8.1, 1.0, 0.1);
         for (int tick = 1; tick <= 79; tick++) {
             walk(leader);
         }
