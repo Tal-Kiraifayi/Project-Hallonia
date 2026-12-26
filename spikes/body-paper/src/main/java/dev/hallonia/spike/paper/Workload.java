@@ -61,7 +61,7 @@ import java.util.function.Supplier;
  *
  * <p>Known limits: Paper only, as the rest of the demo companion. Nothing here survives a restart.
  */
-final class Workload {
+final class Workload implements WorkView {
     private final CurrentErrand current;
     private final Backlog<WaitingJob> backlog = new Backlog<>();
     /** What the owner is told, with the name of the companion whose work it is, which every line carries. */
@@ -95,21 +95,25 @@ final class Workload {
         this.current = new CurrentErrand(say);
     }
 
-    boolean hasErrand() {
+    @Override
+    public boolean hasErrand() {
         return !current.isEmpty();
     }
 
-    int waitingJobs() {
+    @Override
+    public int waitingJobs() {
         return backlog.size();
     }
 
     /** The errand in hand, if any. The loop's snapshot reads it. */
-    Optional<Errand> inHand() {
+    @Override
+    public Optional<Errand> inHand() {
         return current.inHand();
     }
 
     /** The jobs set aside, oldest first. The loop's snapshot reads them. */
-    List<WaitingJob> waiting() {
+    @Override
+    public List<WaitingJob> waiting() {
         return backlog.waiting();
     }
 
@@ -219,7 +223,8 @@ final class Workload {
      * The event TIME_PASSED: E-06 row 13's interval has run out with an AI attached (the loop's clock asks). The table's
      * answer goes to the route as it is, whatever the companion is doing, and wherever their body is.
      */
-    void timePassed() {
+    @Override
+    public void timePassed() {
         escalate.escalated(ask(Event.TIME_PASSED), Escalation.Raised.of(Event.TIME_PASSED));
     }
 
@@ -242,7 +247,8 @@ final class Workload {
      * {@code /companion resume}: back to the waiting jobs, the oldest near the owner first. Each job too far away that is
      * named beside the one taken up is one {@code told_out_of_range}; with none taken up, those lines are the outcome's own.
      */
-    WorkOutcome resume() {
+    @Override
+    public WorkOutcome resume() {
         Worker worker = currentWorker.get();
         if (backlog.isEmpty()) {
             owner.tell(lines.nothingWaits());
@@ -261,7 +267,8 @@ final class Workload {
     }
 
     /** {@code /companion backlog}: what waits, oldest first, with the place of any piece of work left half done. */
-    void tellBacklog() {
+    @Override
+    public void tellBacklog() {
         Optional<Errand.PartDone> unit = current.inHand().flatMap(Errand::partDone);
         if (backlog.isEmpty() && next == null) {
             owner.tell(lines.nothingWaits());
@@ -276,7 +283,8 @@ final class Workload {
     }
 
     /** {@code /companion drop}: forgets every waiting job, and names each piece of work nothing will finish now. */
-    boolean drop() {
+    @Override
+    public boolean drop() {
         List<WaitingJob> forgotten = backlog.clear();
         if (forgotten.isEmpty()) {
             owner.tell(lines.nothingWaits());

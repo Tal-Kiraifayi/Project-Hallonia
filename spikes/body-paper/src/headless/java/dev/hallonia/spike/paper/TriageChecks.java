@@ -722,7 +722,7 @@ final class TriageChecks {
 
         @Override
         String stopWord() {
-            return "gather stopped";
+            return GatherStop.stoppedPrefix(GatherStop.GATHER_WORD);
         }
 
         /** The log it cut lies where it fell: a dropped item waits 10 ticks before it can be picked up ({@link Pickup}). */
@@ -802,7 +802,7 @@ final class TriageChecks {
 
         @Override
         String stopWord() {
-            return "harvest stopped";
+            return GatherStop.stoppedPrefix(GatherStop.HARVEST_WORD);
         }
 
         @Override

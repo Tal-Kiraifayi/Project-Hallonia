@@ -1,0 +1,3 @@
+# What a run of the reload check alone (-Preload) is expected to give. Read by ../check_results.py.
+# The check is not a known gap: if the recipe book is stale after a reload it FAILs, and the run is judged FAILED.
+total	1

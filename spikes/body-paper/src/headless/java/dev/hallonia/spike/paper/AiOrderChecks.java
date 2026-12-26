@@ -20,8 +20,11 @@ import dev.hallonia.spike.core.loop.Tool;
 import dev.hallonia.spike.core.loop.ToolEntries;
 import dev.hallonia.spike.paper.transport.GsonJson;
 import dev.hallonia.spike.paper.transport.LoopListener;
+import io.papermc.paper.event.server.ServerResourcesReloadedEvent;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -50,9 +53,17 @@ import org.bukkit.block.Block;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Mannequin;
+import org.bukkit.event.inventory.ClickType;
+import org.bukkit.event.inventory.InventoryAction;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.inventory.TradeSelectEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.MerchantInventory;
+import org.bukkit.inventory.MerchantRecipe;
 import org.bukkit.inventory.view.MerchantView;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -124,6 +135,7 @@ final class AiOrderChecks {
                 new TypedOrderDropsRequestAndStalesAiOrder(),
                 new TypedWordThatComesToNothingKeepsRequest(),
                 new RequestScreenOrderAsTyped(),
+                new RequestScreenAfterAReload(),
                 new TypedComeWhileDeadKeepsRequest());
     }
 
@@ -211,6 +223,41 @@ final class AiOrderChecks {
                 });
     }
 
+    /**
+     * A stand-in for the open trade screen: whose it is, and its top inventory, which stands in for the trade slots: the
+     * check's own price slots, with the line {@code selected} as the selected one. Every other question gets an empty
+     * answer.
+     */
+    static MerchantView screenWith(StandInPlayer player, Inventory slots, MerchantRecipe selected) {
+        MerchantInventory tradeSlots = (MerchantInventory) Proxy.newProxyInstance(MerchantInventory.class.getClassLoader(),
+                new Class<?>[] {MerchantInventory.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getSelectedRecipe" -> selected;
+                    case "equals" -> proxy == args[0];
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "toString" -> "the stand-in trade slots";
+                    default -> slotsAnswer(slots, method, args);
+                });
+        return (MerchantView) Proxy.newProxyInstance(MerchantView.class.getClassLoader(), new Class<?>[] {MerchantView.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getPlayer" -> player.asPlayer();
+                    case "getTopInventory" -> tradeSlots;
+                    case "equals" -> proxy == args[0];
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "toString" -> "a stand-in trade screen";
+                    default -> method.getReturnType() == boolean.class ? Boolean.FALSE
+                            : method.getReturnType() == int.class ? Integer.valueOf(0) : null;
+                });
+    }
+
+    /** An inventory question asked of the stand-in trade slots, answered by the check's own price slots. */
+    private static Object slotsAnswer(Inventory slots, Method method, Object[] args) throws Throwable {
+        try {
+            return method.invoke(slots, args);
+        } catch (InvocationTargetException thrown) {
+            throw thrown.getCause();
+        }
+    }
+
     /** A demo with one stand-in player who has joined it. */
     static final class TypedScene {
         final DemoMode demo;
@@ -282,7 +329,8 @@ final class AiOrderChecks {
             }
             // The folder first: if it cannot be had, no loop has been started, so no listener is left open.
             Path recordFolder = CheckRecordFolders.fresh();
-            AiLoop.Started started = AiLoop.start(JavaPlugin.getPlugin(SpikePlugin.class), file);
+            AiLoop.Started started =
+                    AiLoop.start(JavaPlugin.getPlugin(SpikePlugin.class), file, CheckRecordFolders.fresh());
             SpikePlugin plugin = JavaPlugin.getPlugin(SpikePlugin.class);
             DemoMode demo = new DemoMode(plugin, plugin.heldBodies(), started.companions(), recordFolder);
             ending.onEnd(() -> {
@@ -525,6 +573,8 @@ final class AiOrderChecks {
         private TypedScene scene;
         private Mannequin deadBody;
         private CompletableFuture<Map<String, Object>> waiting;
+        /** When the wait call was started, by the clock; main thread only. */
+        private long waitAskedAt;
         private CompletableFuture<Map<String, Object>> aiHold;
         private long requestVersion;
         private int ordersTypedAt = -1;
@@ -570,13 +620,24 @@ final class AiOrderChecks {
                 if (tick < KILL_AT || companion.body() == null) {
                     return null;
                 }
+                // The AI's wait call is opened first and the body killed once it is open, so whether it is open does not
+                // depend on how many ticks a thread's connection took.
+                if (waiting == null) {
+                    int waitPort = own.port();
+                    waiting = LoopHttp.inTheBackground(() -> callTool(waitPort, "wait_for_event", Map.of(), busy));
+                    waitAskedAt = System.nanoTime();
+                }
+                if (!own.loop().loop().hasOpenWait()) {
+                    long limit = AiPlayCheck.WAIT_OPEN_LIMIT_SECONDS;
+                    return System.nanoTime() - waitAskedAt > TimeUnit.SECONDS.toNanos(limit)
+                            ? end(Outcome.fail("no wait call was open within " + limit + " seconds"))
+                            : null;
+                }
                 companion.start(new LoopChecks.Chores("chores set aside"));
                 companion.order(Stance.Order.FOLLOW);
                 companion.start(new LoopChecks.Chores("chores in hand"));
                 deadBody = companion.body();
                 deadBody.setHealth(0.0);
-                int port = own.port();
-                waiting = LoopHttp.inTheBackground(() -> callTool(port, "wait_for_event", Map.of(), busy));
                 return null;
             }
             if (aiHold == null) {
@@ -613,9 +674,7 @@ final class AiOrderChecks {
             if (!deadBody.isDead()) {
                 return end(Outcome.fail("the body was not dead after it was killed"));
             }
-            if (!own.loop().loop().hasOpenWait()) {
-                return tick - KILL_AT > 40 ? end(Outcome.fail("the AI's wait call was not open 40 ticks after the kill")) : null;
-            }
+            expect(own.loop().loop().hasOpenWait(), "the AI's wait call was no longer open once the body was dead");
             expect(!companion.workload().hasErrand() && companion.workload().waitingJobs() == 0,
                     "after its first dead tick it still had an errand (" + companion.workload().hasErrand() + ") or "
                             + companion.workload().waitingJobs() + " waiting jobs");
@@ -1387,7 +1446,7 @@ final class AiOrderChecks {
             Path recordFolder = CheckRecordFolders.fresh();
             GsonJson json = new GsonJson();
             // The decision log's file is opened only by a line written, and a late line is still written after close.
-            DecisionLogFile logFile = DecisionLogFile.in(plugin.getDataFolder().toPath(), json, plugin.getLogger()::warning);
+            DecisionLogFile logFile = DecisionLogFile.in(CheckRecordFolders.fresh(), json, plugin.getLogger()::warning);
             PaperLoopGame game = new PaperLoopGame(plugin, settings, logFile);
             Loop loop = Loop.of(new FirstHandOffsRefused(game, refused), settings);
             game.tell(loop);
@@ -1567,7 +1626,7 @@ final class AiOrderChecks {
             from = heardCount(owner);
             expectEqual(answer("refused_second_order", List.of(), List.of(), version), order(id, "NO_CHANGE"), "a second NO_CHANGE");
             onMain(() -> own.loop().loop().raise(owner.key(),
-                    new EventDetail.NoRowMatches("check_made", new Escalation.Asked.Nobody())));
+                    new EventDetail.NoRowMatches("check_made")));
             Map<String, Object> notARequest = nextEvent();
             expectEqual(answer("no_change", List.of(), List.of(), version),
                     order((String) notARequest.get("event_id"), "no_change"), "NO_CHANGE to " + notARequest.get("kind"));
@@ -1724,17 +1783,20 @@ final class AiOrderChecks {
             call("wait_for_event", Map.of());
             onMain(() -> owner.type("ask", "fetch", "wood"));
             expectEqual(1, queued(), "requests queued before the screen's order");
+            expectEqual(0, onMain(owner.player::screensClosed), "screens closed before the screen's order");
             boolean chosen = onMain(this::chooseACraftOnTheScreen);
             expect(chosen, "the screen took no line: no craft from the pack alone was on it");
             expect(onMain(() -> owner.companion().workload().hasErrand()), "the screen's craft was not taken on");
             expectEqual(0, queued(), "requests queued after the screen's order");
             Map<String, Object> afterScreen = askedWhileWaiting(owner, "fetch", "wood");
             expectEqual(1L, afterScreen.get("version"), "the version after the screen's order");
+            expectEqual(1, onMain(owner.player::screensClosed), "screens closed after the screen's order");
             onMain(() -> owner.type("ask", "fetch", "wood"));
             onMain(() -> owner.type("craft", "oak_planks"));
             expectEqual(0, queued(), "requests queued after the same craft typed");
             Map<String, Object> afterTyped = askedWhileWaiting(owner, "fetch", "wood");
             expectEqual(2L, afterTyped.get("version"), "the version after the same craft typed");
+            expectEqual(1, onMain(owner.player::screensClosed), "screens closed: by the screen's order only");
             seen.add("the screen's craft: request dropped, version " + afterScreen.get("version") + "; the same craft typed: "
                     + "request dropped, version " + afterTyped.get("version"));
         }
@@ -1761,6 +1823,111 @@ final class AiOrderChecks {
         }
     }
 
+    /**
+     * A request screen open while the server's data is reloaded lists what the old recipes could make (known issue
+     * HAL-DEF-17), so the reload ends it: a line picked on it, or a click on its result with the owner's items in the
+     * price slots, does nothing more. A screen opened after it takes both. The pack holds 2 oak logs and the stand-in
+     * carries 1 coal and 1 stick, all put there directly, so that a craft from the pack alone and the torch line, which
+     * needs the owner's items, are on it. Nothing is reloaded: the demo's own listener is handed the event the server
+     * raises after a reload, as it is handed the picks and the clicks. That the game closes the screen for a real
+     * player and gives the items back is not seen here: the server knows no player by the stand-in's id.
+     */
+    private static final class RequestScreenAfterAReload extends AiPlayCheck {
+        private static final int RESULT_SLOT = 2;
+        private TypedScene owner;
+        private Inventory priceSlots;
+
+        @Override
+        public String id() {
+            return "loop_request_screen_open_at_a_reload_takes_nothing_more";
+        }
+
+        @Override
+        public String claim() {
+            return "On a request screen that was open when the server's data was reloaded, a line picked and a hand-over "
+                    + "clicked start no errand and move nothing; on one opened after it both are taken";
+        }
+
+        @Override
+        void setUp(Arena arena) {
+            owner = TypedScene.joined(arena, own.demo, StandInPlayer.NAME);
+            PackStore.of(owner.companion().pack()).add(Material.OAK_LOG, 2);
+            owner.player.carry(new ItemStack(Material.COAL, 1), new ItemStack(Material.STICK, 1));
+            priceSlots = Bukkit.createInventory(null, 9);
+            priceSlots.setItem(0, new ItemStack(Material.COAL, 1));
+            priceSlots.setItem(1, new ItemStack(Material.STICK, 1));
+        }
+
+        @Override
+        void play() throws Exception {
+            int line = onMain(() -> {
+                owner.type("trade");
+                return firstCraftFromThePackAlone();
+            });
+            expect(owner.player.tradeScreensOpened() == 1 && line >= 0,
+                    "no request screen with a craft from the pack alone was opened, so this proves nothing");
+            String packBefore = onMain(this::pack);
+            onMain(() -> own.demo.requests().onServerReloaded(
+                    new ServerResourcesReloadedEvent(ServerResourcesReloadedEvent.Cause.PLUGIN)));
+            boolean oldLine = onMain(() -> isLineTaken(line));
+            boolean oldHandOver = onMain(this::isHandOverTaken);
+            expect(!oldLine && !oldHandOver,
+                    "the old screen took the line: " + oldLine + ", the hand-over: " + oldHandOver);
+            expect(!onMain(() -> owner.companion().workload().hasErrand()),
+                    "an errand was started from the old screen");
+            expectEqual("1 coal, 1 stick", onMain(this::inPriceSlots),
+                    "the price slots after the clicks on the old screen");
+            expectEqual(packBefore, onMain(this::pack), "the pack after the clicks on the old screen");
+            onMain(() -> owner.type("trade"));
+            expectEqual(2, owner.player.tradeScreensOpened(), "request screens opened, the one after the reload included");
+            boolean newHandOver = onMain(this::isHandOverTaken);
+            String slotsAfter = onMain(this::inPriceSlots);
+            boolean newLine = onMain(() -> isLineTaken(line));
+            expect(newHandOver && newLine,
+                    "the new screen took the hand-over: " + newHandOver + ", the line: " + newLine);
+            expect(onMain(() -> owner.companion().workload().hasErrand()), "no errand was started from the new screen");
+            expect(!slotsAfter.contains("coal") && !slotsAfter.contains("stick"),
+                    "the price slots still held " + slotsAfter);
+            seen.add("the screen open at the reload took neither line " + line
+                    + " nor the torch's result; the one after it both");
+        }
+
+        private int firstCraftFromThePackAlone() {
+            DemoCompanion companion = owner.companion();
+            List<RequestList.Offer> offers = RequestMenu.of(companion.name(), companion.pack(),
+                    Items.stockOf(owner.player.asPlayer().getInventory().getStorageContents()), RecipeBook.ofServer()).offers();
+            for (int line = 0; line < offers.size(); line++) {
+                if (!offers.get(line).needsOwnersItems() && !offers.get(line).smelted()) {
+                    return line;
+                }
+            }
+            return -1;
+        }
+
+        /** The listener cancels the event of a line it takes. */
+        private boolean isLineTaken(int line) {
+            TradeSelectEvent picked = new TradeSelectEvent(screenOf(owner.player), line);
+            own.demo.requests().onLineChosen(picked);
+            return picked.isCancelled();
+        }
+
+        private boolean isHandOverTaken() {
+            InventoryClickEvent click = new InventoryClickEvent(screenWith(owner.player, priceSlots,
+                    new MerchantRecipe(new ItemStack(Material.TORCH, 4), 1)), InventoryType.SlotType.RESULT, RESULT_SLOT,
+                    ClickType.LEFT, InventoryAction.PICKUP_ALL);
+            own.demo.requests().onResultClicked(click);
+            return click.isCancelled();
+        }
+
+        private String inPriceSlots() {
+            return Items.stockOf(priceSlots.getContents()).toString();
+        }
+
+        private String pack() {
+            return Items.stockOf(owner.companion().pack().storage()).toString();
+        }
+    }
+
     // ---- a typed come that does not bring the companion is not taken on ----
 
     /**
@@ -1773,8 +1940,10 @@ final class AiOrderChecks {
      * resurrectTimer. The time in it is fixed by the tick the {@code come} is typed on: the body is killed between two
      * ticks of the check, after tick {@code k}; the companion's tick {@code k + 1} starts its countdown at 100, so after
      * its tick {@code k + 41} 60 ticks are left, 3 seconds, "00:03". The {@code come} is typed on the main thread right
-     * after that tick, once the scene before it is done; a scene not done by then fails the check rather than move the
-     * time. The stand-in's respawn point has no bed or anchor block, so it is called "your respawn point".
+     * after that tick, once the scene before it is done. The companion's ticks are counted, not the server's: after its
+     * first dead tick the check holds them (the demo is not ticked) until the scene is done, so a scene that is late, by a
+     * stall or a slow machine, makes the check wait and never moves the time.
+     * The stand-in's respawn point has no bed or anchor block, so it is called "your respawn point".
      */
     private static final class TypedComeWhileDeadKeepsRequest extends AiPlayCheck {
         /** Ticks of the companion from the kill to the typed come: the first starts the countdown, 40 more take it to 60. */
@@ -1786,6 +1955,8 @@ final class AiOrderChecks {
         private int lastTick;
         /** The tick after which the body was killed, or -1; main thread only. */
         private int killedAfter = -1;
+        /** The companion's ticks run since the kill; main thread only. */
+        private int companionTicksSinceKill;
         /** True once everything before the come is done; main thread only. */
         private boolean readyToCome;
 
@@ -1808,14 +1979,17 @@ final class AiOrderChecks {
 
         @Override
         void everyTick(int tick) {
-            own.demo.tick();
             lastTick = tick;
-            if (killedAfter >= 0 && tick == killedAfter + COME_TICKS_AFTER_KILL && !heardOnCome.isDone()) {
-                if (!readyToCome) {
-                    heardOnCome.completeExceptionally(new IllegalStateException("the scene before the come was not done "
-                            + COME_TICKS_AFTER_KILL + " ticks after the kill, so the come's time would not be fixed"));
-                    return;
+            // After its first dead tick the companion is held until the scene is done: the time the come tells is fixed by
+            // the companion's ticks since the kill, not by how many server ticks the thread's scene took.
+            boolean heldForTheScene = killedAfter >= 0 && companionTicksSinceKill >= 1 && !readyToCome;
+            if (!heldForTheScene) {
+                own.demo.tick();
+                if (killedAfter >= 0) {
+                    companionTicksSinceKill++;
                 }
+            }
+            if (killedAfter >= 0 && companionTicksSinceKill == COME_TICKS_AFTER_KILL && !heardOnCome.isDone()) {
                 int heard = owner.player.heard().size();
                 owner.type("come");
                 heardOnCome.complete(owner.heardSince(heard));
@@ -1837,7 +2011,9 @@ final class AiOrderChecks {
             onMain(() -> {
                 readyToCome = true;
             });
-            List<String> lines = heardOnCome.get(10, TimeUnit.SECONDS);
+            // Clock time for a come typed on a count of the companion's ticks, so the limit only guards against a server that
+            // stopped: the check's whole allowance of 1200 ticks at the game's normal rate, 60 seconds, for 40 ticks to run.
+            List<String> lines = heardOnCome.get(timeoutTicks() / 20, TimeUnit.SECONDS);
             expect(onMain(() -> owner.companion().body() == deadBody && deadBody.isDead()),
                     "the body was not still dead when come was typed, so this proves nothing");
             expect(onMain(() -> deadBody.getLocation()).equals(before), "the dead body moved");

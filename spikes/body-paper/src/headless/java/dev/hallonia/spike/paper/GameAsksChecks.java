@@ -628,7 +628,7 @@ final class GameAsksChecks {
         public void start(Arena arena) {
             ending.guardedStart(() -> {
                 SpikePlugin plugin = JavaPlugin.getPlugin(SpikePlugin.class);
-                DecisionLogFile logFile = DecisionLogFile.in(plugin.getDataFolder().toPath(), new GsonJson(),
+                DecisionLogFile logFile = DecisionLogFile.in(CheckRecordFolders.fresh(), new GsonJson(),
                         plugin.getLogger()::warning);
                 game = new PaperLoopGame(plugin, LoopSettings.DEFAULTS, logFile);
                 loop = new Loop(game, LoopSettings.DEFAULTS.queueLength(), WAIT, HAND_OFF, INTERVAL);
