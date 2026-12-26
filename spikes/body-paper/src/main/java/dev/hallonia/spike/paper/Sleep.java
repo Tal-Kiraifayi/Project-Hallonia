@@ -59,6 +59,11 @@ final class Sleep {
         ON_ITS_WAY, ARRIVED, NO_WAY
     }
 
+    /** What came of lying down. Displaced: a plugin left the body somewhere it was neither put nor stood. */
+    private enum LyingDown {
+        ASLEEP, NOTHING_CHANGED, DISPLACED
+    }
+
     private final Consumer<String> say;
     /** Places with no way to them, kept until the owner gets up: a fight or the leash wakes it, and leaves them. */
     private boolean noWayToABed;
@@ -133,12 +138,20 @@ final class Sleep {
                 return;
             }
             Walk outcome = place == Place.WHERE_IT_STANDS ? Walk.ARRIVED : walk(body, steering);
-            if (outcome == Walk.ON_ITS_WAY || outcome == Walk.ARRIVED && lieDown(body, steering)) {
+            if (outcome == Walk.ON_ITS_WAY) {
+                return;
+            }
+            LyingDown lay = outcome == Walk.ARRIVED ? lieDown(body, steering) : LyingDown.NOTHING_CHANGED;
+            if (lay == LyingDown.ASLEEP) {
                 return;
             }
             // No way, or the move onto the bed came to nothing: the next place.
             closeThePlace();
             steering.forgetTheWayRound();
+            if (lay == LyingDown.DISPLACED) {
+                // It may be far off or in another world: the next tick asks first whether its owner is near.
+                break;
+            }
         }
         steering.stop();
     }
@@ -207,23 +220,27 @@ final class Sleep {
 
     /**
      * Lies down where it stands, or from beside the bed or the floor place: the body is moved first, and only if that
-     * is done are the bed marked, the gravity taken away and the sleep begun. False, with nothing else changed, if the
-     * game or a plugin refused the move or sent it elsewhere. A plugin asked about the move may also take, turn or
-     * break the bed, or fill the floor: then it is put back where it stood, and that is false too.
+     * is done are the bed marked, the gravity taken away and the sleep begun. Nothing has changed if the game or a
+     * plugin refused the move. A plugin asked about the move may also take, turn or break the bed, or fill the floor:
+     * then the body is put back where it stood. A plugin that sends either move elsewhere, or refuses the one back, has
+     * displaced the body: it is left there, awake, with its gravity and no bed marked.
      */
-    private boolean lieDown(Mannequin body, FollowSteering steering) {
+    private LyingDown lieDown(Mannequin body, FollowSteering steering) {
         steering.stop();
         body.setVelocity(new Vector());
         Location stood = body.getLocation();
         if (place == Place.BED) {
             lyingAt = onBed(bed);
         }
-        if (place != Place.WHERE_IT_STANDS && !(steering.putAt(lyingAt) && isAt(body, lyingAt))) {
-            return false;
+        if (place != Place.WHERE_IT_STANDS && !steering.putAt(lyingAt)) {
+            return LyingDown.NOTHING_CHANGED;
+        }
+        if (!isAt(body, lyingAt)) {
+            return LyingDown.DISPLACED;
         }
         if (!isPlaceStillGood()) {
-            steering.putAt(stood);
-            return false;
+            boolean isBack = steering.putAt(stood) && isAt(body, stood);
+            return isBack ? LyingDown.NOTHING_CHANGED : LyingDown.DISPLACED;
         }
         if (place == Place.BED) {
             markedBed = bed;
@@ -237,7 +254,7 @@ final class Sleep {
         stayPut(body);
         body.swingMainHand();
         say.accept(place == Place.BED ? "asleep in a bed" : "asleep on the floor");
-        return true;
+        return LyingDown.ASLEEP;
     }
 
     private static boolean isAt(Mannequin body, Location place) {
