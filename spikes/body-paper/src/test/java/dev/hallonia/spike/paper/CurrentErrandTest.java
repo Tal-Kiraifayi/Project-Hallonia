@@ -146,6 +146,43 @@ class CurrentErrandTest {
         assertSame(working, current.inHand().orElseThrow());
     }
 
+    /**
+     * CurrentErrand.java:99, "The errand in hand ran its tick without throwing: its count starts again", and :104,
+     * "True if that was the throw that reaches the limit". Catches no reset, a partial reset, or counting switched off
+     * for good.
+     */
+    @Test
+    void aCleanTickMakesTheCountOfThrowsStartAgain() {
+        CurrentErrand current = new CurrentErrand(told -> {
+        });
+        current.start(new FakeErrand("gather wood"), WORKER);
+        countThrows(current, ALMOST_THE_LIMIT);
+        current.ranClean();
+        countThrows(current, ALMOST_THE_LIMIT);
+        assertTrue(current.threw());
+    }
+
+    /**
+     * CurrentErrand.java:81, "Puts the errand in hand down, as it is, and hands it over to wait", and :52, taking up
+     * "carries on from where it was"; Errand.java:73, pause is "Called when the errand is paused, set aside or ended
+     * early". Catches a missing pause, an errand kept in hand, or a waiting errand replaced by another.
+     */
+    @Test
+    void anErrandSetAsideIsPausedHandedOverAsItIsAndTakenUpAgain() {
+        CurrentErrand current = new CurrentErrand(told -> {
+        });
+        FakeErrand errand = new FakeErrand("gather wood");
+        current.start(errand, WORKER);
+
+        Errand aside = current.setAside(WORKER);
+
+        assertSame(errand, aside);
+        assertEquals(1, errand.pauses);
+        assertTrue(current.isEmpty());
+        current.takeUp(aside, WORKER);
+        assertSame(errand, current.inHand().orElseThrow());
+    }
+
     private static void countThrows(CurrentErrand current, int times) {
         for (int throwCount = 0; throwCount < times; throwCount++) {
             assertFalse(current.threw(), "the limit was reached early, at throw " + (throwCount + 1));
