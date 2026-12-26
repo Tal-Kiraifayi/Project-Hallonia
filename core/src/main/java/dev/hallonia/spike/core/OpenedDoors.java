@@ -118,12 +118,13 @@ public final class OpenedDoors {
             Cell was = last.cell();
             Cell is = companion.at().cell();
             Cell cameInFrom = isInDoorway(was, place) ? door.cameInFrom.get(companion.id()) : was;
-            if (!companion.at().world().equals(place.world()) || cameInFrom == null) {
+            if (!companion.at().world().equals(place.world()) || cameInFrom == null
+                    || isSameColumn(cameInFrom, place.cell())) { // Down from above: from no side.
                 continue;
             }
             if (isInDoorway(is, place)) {
                 stillIn.put(companion.id(), cameInFrom);
-            } else if (isInDoorway(was, place) && !isSameColumn(is, cameInFrom)) {
+            } else if (isInDoorway(was, place) && !isSameColumn(is, cameInFrom) && !isSameColumn(is, place.cell())) {
                 door.cameFrom = cameInFrom;
             }
         }

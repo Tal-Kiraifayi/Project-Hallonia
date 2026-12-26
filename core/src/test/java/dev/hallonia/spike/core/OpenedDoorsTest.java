@@ -282,6 +282,24 @@ class OpenedDoorsTest {
         assertEquals(List.of(DOOR), doors.closes);
     }
 
+    // Rule: down into the doorway from above is from no side, and up out of it is to no side.
+    // Catches: a copy that takes the cell above the doorway for a side: then no player could hold the door.
+    @Test
+    void fromAboveOrToAboveIsNoSide() {
+        doors.players.add(at(9.0, 10.5));
+        for (double height : List.of(66.0, 65.0, 64.0)) {
+            tick(1, companion(SECOND, new Position(WORLD, 10.5, height, 10.5), DOOR_CELL, WEST));
+        }
+        tick(1, companion(SECOND, at(9.5, 10.5), WEST, null));
+        tick(1, companion(SECOND, at(20.5, 10.5), new Cell(20, 64, 10), null));
+        tick(1, companion(SECOND, at(11.5, 10.5), EAST, DOOR_CELL));
+        for (double height : List.of(64.0, 65.0, 66.0)) {
+            tick(1, companion(SECOND, new Position(WORLD, 10.5, height, 10.5), DOOR_CELL, WEST));
+        }
+        tick(30);
+        assertEquals(List.of(), doors.closes);
+    }
+
     // Rule: who is first seen in the doorway sets no side.
     // Catches: a copy that takes the side opposite the way out for theirs.
     @Test
