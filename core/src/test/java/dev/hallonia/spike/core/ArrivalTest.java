@@ -109,6 +109,21 @@ class ArrivalTest {
         assertEquals(List.of(WAITING, WAITING), owner.told());
     }
 
+    /** A return aimed at the owner's side as they are now: the place beside them, or their waiting line and its log. */
+    @Test
+    void aTryBesideTheOwnerGivesThePlaceBesideThemOrTheirWaitingLines() {
+        FakeOwner owner = new FakeOwner(at(0.5, 1.0, 0.5), NORTH);
+        BlockWorld blocks = new BlockWorld().lowest(-3);
+        FakeGround ground = new FakeGround().with(WORLD, blocks);
+        Arrival.Attempt over = Arrival.besideOwnerTry("Wren", ground, owner);
+        assertEquals(Optional.empty(), over.place());
+        assertEquals(Optional.of(WAITING), over.toldWhileWaiting());
+        assertEquals(Optional.of("waiting: no ground beside its owner to stand on"), over.loggedWhileWaiting());
+        blocks.floor(-5, -5, 5, 5);
+        assertEquals(Optional.of(standing(0.5, 1.0, 2.5, FACING_THEM)),
+                Arrival.besideOwnerTry("Wren", ground, owner).place());
+    }
+
     @Test
     void aimingAfreshTriesAtOnce() {
         FakeOwner owner = new FakeOwner(at(0.5, 1.0, 0.5), NORTH);
