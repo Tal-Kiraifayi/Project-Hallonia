@@ -1786,10 +1786,11 @@ final class DemoChecks {
      * companion's share is 4.4 times 0.216 over 0.333, 2.85 blocks, in about 15 ticks; one that stands leaves all 4.4
      * to the zombie, 39 ticks.
      *
-     * <p>The zombie takes the companion's body as its target through the hunt goal the check gives it, and has its AI
-     * off on its spawn tick only, so its attack starts at once and it walks in from its first tick. Asserted, at the
-     * first strike: the companion is at least 0.7 of the rule's 2.85 blocks nearer where the zombie was put, the zombie
-     * walked at least 0.7 of the rule's 1.55 (it was not held), and the strike came within 25 ticks of its arrival.
+     * <p>The zombie takes the companion's body as its target through the hunt goal the check gives it. Its AI is off on
+     * its spawn tick and on again from the check's next tick; when it first moves is left to the game and only reported.
+     * Asserted, at the first strike: the zombie had the body as its target before it; the companion is at least 0.7 of
+     * the rule's 2.85 blocks nearer where the zombie was put; the zombie is at least 0.7 of the rule's 1.55 nearer where
+     * the companion stood (it was not held); and the strike came within 25 ticks of its arrival.
      */
     private static final class WalksToAMobThatWalksIn extends ScriptedCompanionCheck {
         private static final int MOB_ARRIVES_AT = 10;
@@ -1816,6 +1817,10 @@ final class DemoChecks {
         private Location startedAt;
         private Location zombiePutAt;
         private double startGap = Double.NaN;
+        private boolean struck;
+        private int targetedAtAge = -1;
+        /** For the report only: the zombie's age when it was first seen off the place it was put. */
+        private int movedAtAge = -1;
 
         @Override
         public String id() {
@@ -1824,9 +1829,9 @@ final class DemoChecks {
 
         @Override
         public String claim() {
-            return "The demo companion walks toward a zombie that walks in from its first tick with it as its target,"
-                    + " at least 0.7 of the 2.85 blocks the walking speeds give it of the 4.4 the two close, before"
-                    + " its first strike, which comes within 25 ticks of the zombie's arrival";
+            return "The demo companion walks toward a zombie that has it as its target and walks toward it: by its first"
+                    + " strike, within 25 ticks of the zombie's arrival, it is at least 0.7 of the 2.85 blocks nearer"
+                    + " that the walking speeds give it of the 4.4 the two close, and the zombie at least 0.7 of its 1.55";
         }
 
         @Override
@@ -1837,6 +1842,20 @@ final class DemoChecks {
         @Override
         public void start(Arena arena) {
             startCompanion(arena, OWNER_DX, 0);
+        }
+
+        /** Read before the companion's tick and before any strike, so a target taken in reply to a strike cannot count. */
+        @Override
+        void beforeCompanionTick(int tick) {
+            if (zombie == null || struck) {
+                return;
+            }
+            if (targetedAtAge < 0 && body() != null && body().equals(zombie.getTarget())) {
+                targetedAtAge = zombie.getTicksLived();
+            }
+            if (movedAtAge < 0 && FollowSteering.horizontalDistance(zombiePutAt, zombie.getLocation()) > STAGED_WITHIN) {
+                movedAtAge = zombie.getTicksLived();
+            }
         }
 
         @Override
@@ -1859,26 +1878,29 @@ final class DemoChecks {
             if (fresh.stream().noneMatch(line -> line.startsWith("struck"))) {
                 return null;
             }
+            struck = true;
             return verdictAtFirstStrike(tick - MOB_ARRIVES_AT);
         }
 
         private Outcome verdictAtFirstStrike(int ticksSinceArrival) {
             double nearer = startGap - FollowSteering.horizontalDistance(body().getLocation(), zombiePutAt);
-            double zombieWalked = FollowSteering.horizontalDistance(zombiePutAt, zombie.getLocation());
+            double zombieNearer = startGap - FollowSteering.horizontalDistance(zombie.getLocation(), startedAt);
             double nearerAsked = LEAST_OF_THE_RULE * COMPANION_SHARE;
             double zombieAsked = LEAST_OF_THE_RULE * ZOMBIE_SHARE;
             boolean staged = Math.abs(startGap - START_GAP) <= STAGED_WITHIN;
             boolean walkedToward = nearer >= nearerAsked;
-            boolean zombieCameIn = zombieWalked >= zombieAsked;
+            boolean zombieCameIn = zombieNearer >= zombieAsked;
+            boolean targetedBefore = targetedAtAge >= 0;
             boolean soon = ticksSinceArrival <= STRIKE_BY;
             String detail = Checks.fmt("start gap %.2f (%.2f asked): %b; the companion %.2f blocks nearer where the"
-                            + " zombie was put, at least %.2f asked (%.1f of the rule's %.2f): %b; the zombie walked"
-                            + " %.2f blocks, at least %.2f asked (%.1f of the rule's %.2f): %b; first strike %d ticks"
-                            + " after it arrived, at most %d asked: %b",
+                            + " zombie was put, at least %.2f asked (%.1f of the rule's %.2f): %b; the zombie"
+                            + " %.2f blocks nearer where the companion stood, at least %.2f asked (%.1f of the rule's %.2f): %b; first strike %d ticks"
+                            + " after it arrived, at most %d asked: %b; it had the body as its target before the strike: %b (seen at its age"
+                            + " %d); first seen moved at its age %d",
                     startGap, START_GAP, staged, nearer, nearerAsked, LEAST_OF_THE_RULE, COMPANION_SHARE, walkedToward,
-                    zombieWalked, zombieAsked, LEAST_OF_THE_RULE, ZOMBIE_SHARE, zombieCameIn, ticksSinceArrival,
-                    STRIKE_BY, soon);
-            return verdict(staged && walkedToward && zombieCameIn && soon, detail);
+                    zombieNearer, zombieAsked, LEAST_OF_THE_RULE, ZOMBIE_SHARE, zombieCameIn, ticksSinceArrival,
+                    STRIKE_BY, soon, targetedBefore, targetedAtAge, movedAtAge);
+            return verdict(staged && targetedBefore && walkedToward && zombieCameIn && soon, detail);
         }
 
         @Override
