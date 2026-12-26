@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Wolf;
 import org.bukkit.entity.Zombie;
 import org.bukkit.event.EventHandler;
@@ -18,7 +19,7 @@ import org.bukkit.event.entity.EntityDamageEvent;
  * companion's. The wolf stands 2 blocks beside the companion and the zombie 8 blocks off, inside the notice range its
  * rule has for the companion and its owner.
  *
- * @platform.paper defend-pets-checks: Wolf#setTamed, setOwnerUniqueId and setSitting, and Mob#setTarget on a zombie
+ * @platform.paper defend-pets-checks: Wolf#setTamed, setOwner (an offline player's id) and setSitting, and Mob#setTarget on a zombie
  *     with its AI off. Hypothesis: not yet run on a server.
  * @platform.neoforge defend-pets-checks: TamableAnimal#tame and setOrderedToSit. Not built.
  */
@@ -122,7 +123,7 @@ final class DefendPetsChecks {
             double bodyDz = body().getLocation().getZ() - arena.z(0);
             wolf = arena.mob(Wolf.class, bodyDx, bodyDz + WOLF_DX);
             wolf.setTamed(true);
-            wolf.setOwnerUniqueId(ownedByTheOwner ? owner.id() : UUID.randomUUID());
+            wolf.setOwner(Bukkit.getOfflinePlayer(ownedByTheOwner ? owner.id() : UUID.randomUUID()));
             wolf.setSitting(sitting);
             wolf.setAI(false);
             wolfHealthAtStart = wolf.getHealth();
