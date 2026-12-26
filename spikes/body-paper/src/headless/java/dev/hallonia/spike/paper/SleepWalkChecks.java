@@ -814,16 +814,18 @@ final class SleepWalkChecks {
     }
 
     /**
-     * Asleep in an empty bed in an area that is let go: once its body has gone with the area, and before any new body,
-     * the bed is no longer marked. Written to fail on the code before, which kept the bed marked until a new body came
-     * and its owner was up. The area is let go as the checks of a body gone with its area do ({@link HeldArea}). Its
-     * errand throws as it is put down for that, once: the bed is given back all the same. Giving the bed back writes
-     * the bed and so loads its chunk ({@code Sleep#setOccupied}), so a new body may be made on that same tick, after
-     * the bed is given back: that it comes after is the rule, so the new body must go to the bed as an empty one.
+     * Asleep in an empty bed in an area that is let go: nothing loads the area again for the bed, so no body is made
+     * there while it is let go (40 ticks, nothing read in it), and once it is held again the new body finds the bed
+     * given back and goes to it as an empty one. Written to fail on the code before, which kept the bed marked until a
+     * new body came and its owner was up, and on the code that wrote the bed at once, which loaded the area and made a
+     * body there. The area is let go as the checks of a body gone with its area do ({@link HeldArea}). Its errand
+     * throws as it is put down for that, once: the bed is given back all the same.
      */
     private static final class GivesTheBedBackWhenItsAreaUnloads extends ScriptedCompanionCheck {
         private static final int OWNER_TO_BED_AT = 5;
         private static final int ASLEEP_FOR = 5;
+        /** Ticks the area is left let go, after the body went, to show that nothing loads it again. */
+        private static final int STAYS_GONE_FOR = 40;
         private static final String UNLOADED = "unloaded with its chunk";
         private HeldArea area;
         private GoneWithItsArea watch;
@@ -832,6 +834,11 @@ final class SleepWalkChecks {
         private int asleepAt = -1;
         private boolean markedWhileAsleep;
         private boolean letGo;
+        private int goneAt = -1;
+        private int heldAt = -1;
+        private boolean held;
+        private boolean goneWithItsArea;
+        private boolean threwAtTheLoss;
         private final ErrandNotPutDown errand = new ErrandNotPutDown();
 
         @Override
@@ -847,7 +854,7 @@ final class SleepWalkChecks {
 
         @Override
         public int timeoutTicks() {
-            return OWNER_TO_BED_AT + 120 + ASLEEP_FOR + HeldArea.UNLOAD_WITHIN + 40;
+            return OWNER_TO_BED_AT + 120 + ASLEEP_FOR + HeldArea.UNLOAD_WITHIN + STAYS_GONE_FOR + 300;
         }
 
         @Override
@@ -881,18 +888,36 @@ final class SleepWalkChecks {
 
         @Override
         Outcome observe(Arena arena, int tick, List<String> fresh) {
-            if (fresh.stream().anyMatch(line -> line.startsWith(UNLOADED))) {
+            if (goneAt < 0 && fresh.stream().anyMatch(line -> line.startsWith(UNLOADED))) {
+                goneAt = tick;
+                goneWithItsArea = watch.seen() && !watch.fullWhenGone();
+                threwAtTheLoss = errand.threw;
+                return null;
+            }
+            if (goneAt >= 0 && !held) {
+                // Nothing is read here: a block read in the area would load it. It must stay let go, with the one body.
+                if (area.isFull() || timesSaid("body spawned") != 1 || body() != null) {
+                    return finish(Outcome.fail(Checks.fmt("the area was loaded again, or a body made, without a word "
+                            + "from this check: its body went at tick %d, at tick %d the area is full: %b, bodies "
+                            + "made: %d (1 asked), body now: %b; log: %s", goneAt, tick, area.isFull(),
+                            timesSaid("body spawned"), body() != null, log())));
+                }
+                if (tick >= goneAt + STAYS_GONE_FOR) {
+                    area.hold();
+                    held = true;
+                    heldAt = tick;
+                }
+                return null;
+            }
+            if (held && timesSaid("body spawned") == 2 && bedChosenByTheNewBody()) {
                 boolean given = !isMarked(emptyBed);
-                boolean newBodyAfterTheBackGiving = newBodyComesAfterTheBedIsGivenBack();
-                boolean goneWithItsArea = watch.seen() && !watch.fullWhenGone();
-                String detail = Checks.fmt("asleep at tick %d with the bed marked: %b; "
-                        + "its body went with the area at tick %d, the bed then given back: %b, "
-                        + "bodies made so far: %d (1 asked), no body now: %b, a new body found the bed empty: %b, "
-                        + "the area no longer full: %b, putting its errand down threw: %b; log: %s",
-                        asleepAt, markedWhileAsleep, tick, given, timesSaid("body spawned"), body() == null,
-                        newBodyAfterTheBackGiving, goneWithItsArea, errand.threw, log());
-                return finish(verdict(markedWhileAsleep && given && newBodyAfterTheBackGiving && goneWithItsArea
-                        && errand.threw, detail));
+                String detail = Checks.fmt("asleep at tick %d with the bed marked: %b; its body went with the area at "
+                        + "tick %d, the area no longer full: %b, putting its errand down threw: %b; the area stayed "
+                        + "let go for %d ticks with no body and no read, held again at tick %d; the new body then "
+                        + "went to the bed as an empty one, and it is not marked: %b; log: %s",
+                        asleepAt, markedWhileAsleep, goneAt, goneWithItsArea, threwAtTheLoss, STAYS_GONE_FOR, heldAt,
+                        given, log());
+                return finish(verdict(markedWhileAsleep && given && goneWithItsArea && threwAtTheLoss, detail));
             }
             if (tick == OWNER_TO_BED_AT) {
                 companion.start(errand);
@@ -910,18 +935,12 @@ final class SleepWalkChecks {
         }
 
         /**
-         * True with no new body (the one made first is gone), or with one new body that chose the empty bed: a bed
-         * still marked is not chosen ({@code Sleep#isEmptyBedHead}), so that choice, said after the new body, shows the
-         * bed was given back before it.
+         * True once the new body, made after the area was held again, has gone to the bed as an empty one. A bed still
+         * marked is not chosen ({@code Sleep#isEmptyBedHead}), so this shows the bed was given back before that.
          */
-        private boolean newBodyComesAfterTheBedIsGivenBack() {
-            int made = timesSaid("body spawned");
-            if (made == 1) {
-                return body() == null;
-            }
+        private boolean bedChosenByTheNewBody() {
             int newBodyAt = said.lastIndexOf("body spawned");
-            return made == 2 && body() != null
-                    && said.subList(newBodyAt, said.size()).contains("going to an empty bed");
+            return body() != null && said.subList(newBodyAt, said.size()).contains("going to an empty bed");
         }
 
         private Outcome finish(Outcome outcome) {
