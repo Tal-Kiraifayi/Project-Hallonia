@@ -55,7 +55,14 @@ The items reach the pack after the errand is taken on and before its first tick 
 
 - Not chosen: to ask first whether the backlog has room. It needs a second home for the rule on room, or a second reading of it. It would tell the owner of the full backlog where today they hear about missing items, and a refused order would leave no line of the triage table's answer in the log.
 
-**Checks, seen failing first:** items in the slots and no room in the backlog: nothing moves, one answer of the table in the log, no order noted. Items missing and no room: the line about the items, nothing weighed. A smelt from the pack alone, with a furnace in reach and no room: the furnace stays shut. No room is made in two ways: 8 waiting and one in hand, and 7 waiting, one in hand and one that waits for it. With 8 waiting and nothing in hand the order is taken on.
+**Checks, seen failing first:**
+
+- Items in the slots and no room in the backlog: nothing moves. In the log stands one answer of the table, and no order is noted.
+- A smelt from the pack alone, with a furnace in reach and no room: the furnace stays shut.
+
+Both with no room in two ways: 8 waiting and one in hand, and 7 waiting, one in hand and one that waits for it.
+
+**Checks that hold today and must go on holding:** items missing and no room, the line about the items, nothing weighed; 8 waiting and nothing in hand, the order is taken on.
 
 It is a pull request of its own, as a fix, after #323 and #325, which change the same files.
 
