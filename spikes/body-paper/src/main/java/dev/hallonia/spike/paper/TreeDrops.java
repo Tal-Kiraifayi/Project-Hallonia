@@ -36,10 +36,10 @@ final class TreeDrops {
      * Where a walk round to a drop stops: the pickup's certain reach less Hallonia's own margin of 0.2, for the body
      * still moving on the tick it stops and a drop still settling: 1.425 - 0.2 = 1.225. The margin is as much as the
      * way round allows, in tenths: it looks for a cell whose middle is within this less 0.5 of the drop
-     * ({@link WayRound}), 0.725, which must not be less than the 0.707 from any point of a column to its middle, so that
-     * a drop lying where a body can stand always has a cell to walk to; 1.425 - 0.5 - 0.707 = 0.218 at most. A distance
-     * across only: a drop lying lower than the pickup reaches down (0.5 below the body's feet) is not taken from here
-     * (known issue HAL-DEF-12).
+     * ({@link dev.hallonia.spike.core.WayRound}), 0.725, which must not be less than the 0.707 from any point of a
+     * column to its middle, so that a drop lying where a body can stand always has a cell to walk to; 1.425 - 0.5 -
+     * 0.707 = 0.218 at most. A distance across only: a drop lying lower than the pickup reaches down (0.5 below the
+     * body's feet) is not taken from here (known issue HAL-DEF-12).
      */
     static final double ROUND_STOP_DISTANCE = PICKUP_CERTAIN_REACH - 0.2;
     /**

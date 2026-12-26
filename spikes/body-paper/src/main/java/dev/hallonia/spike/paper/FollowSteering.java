@@ -1,6 +1,10 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.HorizontalDistance;
+import dev.hallonia.spike.core.Position;
+import dev.hallonia.spike.core.Standing;
+import dev.hallonia.spike.core.WalkingBody;
+import dev.hallonia.spike.core.WayRound;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
@@ -46,7 +50,20 @@ final class FollowSteering {
 
     /** How the body picks each stride towards its target. */
     private interface Pace {
-        WayRound.Stride towards(Location target, double stopDistance, boolean blocked);
+        WayRound.Stride towards(Position target, double stopDistance, boolean blocked);
+    }
+
+    /** The mannequin as the way round sees it: where it stands, and whether it is on the ground. */
+    private record OnFoot(Mannequin mannequin) implements WalkingBody {
+        @Override
+        public Standing standing() {
+            return Locations.standing(mannequin.getLocation());
+        }
+
+        @Override
+        public boolean isOnTheGround() {
+            return mannequin.isOnGround();
+        }
     }
 
     /** The plain steering's pace: straight at the target, jumping whenever it makes no headway. */
@@ -71,7 +88,8 @@ final class FollowSteering {
     FollowSteering(Mannequin mannequin, BooleanSupplier maySprint) {
         this.mannequin = mannequin;
         this.maySprint = maySprint;
-        this.wayRound = new WayRound(mannequin);
+        this.wayRound = new WayRound(new OnFoot(mannequin), new WorldGround(),
+                () -> mannequin.getWorld().getGameTime());
         this.lastPosition = mannequin.getLocation();
     }
 
@@ -179,7 +197,7 @@ final class FollowSteering {
         if (walking) {
             walkingTicks++;
             boolean blocked = walkingTicks > TICKS_BEFORE_BLOCKED && horizontalDistance(here, lastPosition) < NO_PROGRESS;
-            take(pace.towards(leader, stopDistance, blocked), here, leader, distance);
+            take(pace.towards(Locations.position(leader), stopDistance, blocked), here, leader, distance);
         } else {
             wayRound.forget();
             mannequin.setRotation(yawTowards(here, leader), pitchTowards(here, leader));
@@ -198,8 +216,9 @@ final class FollowSteering {
             mannequin.setJumping(mannequin.isInWater());
             return;
         }
-        float yaw = yawTowards(here, stride.aim());
-        mannequin.setRotation(yaw, pitchTowards(here, stride.aim()));
+        Location aim = Locations.location(stride.aim());
+        float yaw = yawTowards(here, aim);
+        mannequin.setRotation(yaw, pitchTowards(here, aim));
         jumpingObstacle = stride.jump() && !mannequin.isInWater();
         sprinting = distance > SPRINT_DISTANCE && maySprint.getAsBoolean();
         mannequin.setJumping(stride.jump() || mannequin.isInWater());

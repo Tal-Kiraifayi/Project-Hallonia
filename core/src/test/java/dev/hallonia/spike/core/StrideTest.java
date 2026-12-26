@@ -1,13 +1,12 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import org.bukkit.Location;
 import org.junit.jupiter.api.Test;
 
-/** What a body does in one tick of its walk. A place needs no world here: only where it is matters. */
+/** What a body does in one tick of its walk. */
 class StrideTest {
     /**
      * WayRound.java:88, the plain steering's stride: "straight at the leader, jumping whenever it makes no
@@ -16,7 +15,7 @@ class StrideTest {
      */
     @Test
     void thePlainStrideAimsAtTheLeaderAndJumpsOnlyWhenBlocked() {
-        Location leader = new Location(null, 1.0, 2.0, 3.0);
+        Position leader = new Position("world", 1.0, 2.0, 3.0);
 
         WayRound.Stride withHeadway = WayRound.Stride.straight(leader, false);
         assertEquals(leader, withHeadway.aim());
