@@ -39,7 +39,7 @@ class LoopCompanionsTest {
 
     /**
      * LoopCompanions.java:103-104, "a word that changes what the companion does raises its version when taken on",
-     * with {@code craft} on TypedWords' list of such words (core TypedWords.java:46-54). Catches an order taken on
+     * with {@code craft} on TypedWords' list of such words (core TypedWords.java:23). Catches an order taken on
      * that is not passed to {@code typedOrderApplied}, and one passed with another order or for another owner.
      */
     @Test
@@ -55,7 +55,7 @@ class LoopCompanionsTest {
 
     /**
      * core TypedWords.java:8, "the ones that change what the companion does. 'The others do not.'", with
-     * {@code backlog} on the list of the others (core TypedWords.java:62), and LoopCompanions.java:103-104 as above.
+     * {@code backlog} on the list of the others (core TypedWords.java:34), and LoopCompanions.java:103-104 as above.
      * Catches a word that does not raise the version, taken on, that is applied all the same. The control is
      * {@code craft}, applied in the test above.
      */

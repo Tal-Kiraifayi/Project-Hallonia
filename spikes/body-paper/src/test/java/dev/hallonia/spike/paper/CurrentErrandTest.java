@@ -185,7 +185,7 @@ class CurrentErrandTest {
     }
 
     /**
-     * CurrentErrand.java:37, "What is in hand, as the triage table sees it", with core Triage.java:35-39: TIDY "can
+     * CurrentErrand.java:37, "What is in hand, as the triage table sees it", with core Triage.java:35-41: TIDY "can
      * be put down now without leaving a mess", MID_UNIT is a job whose putting down "would leave something the house
      * rules say must be finished" (Errand.java:54-55, a piece of work in the middle of which setting it aside would
      * leave it half done). Catches the three states mixed up: nothing in hand read as a job, a job with a piece half

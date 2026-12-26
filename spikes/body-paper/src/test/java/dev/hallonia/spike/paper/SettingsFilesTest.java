@@ -81,7 +81,7 @@ class SettingsFilesTest {
     /**
      * CompanionSettingsFile.java:9-10, "A value that is missing, not a whole number or out of range gives the default
      * with one line", and :22, "Each line about a value missing or refused goes to {@code log}"; the range is 0 to
-     * 1440 minutes (core CompanionSettings.java:85). Catches a value past the range that is let through, one that
+     * 1440 minutes (core CompanionSettings.java:14). Catches a value past the range that is let through, one that
      * gives no line or more than one, a default that spoils the other key, and a log that is not the one given.
      */
     @Test
