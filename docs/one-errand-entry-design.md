@@ -8,7 +8,7 @@
 
 ## 1. The ways in today
 
-Every errand is weighed in one place, `Workload.schedule`: the triage table, the room in the backlog, then start, wait or refuse (`Workload.java:146-174`). These lead to it:
+Every new errand is weighed in one place, `Workload.schedule`: the triage table, the room in the backlog, then start, wait or refuse (`Workload.java:146-174`). An errand that was taken on before and only waited, in the backlog or for the unit in hand, is started by `Workload` itself and is not weighed again (`:395-420`). These lead to it:
 
 | Who asks | Through | Then |
 |---|---|---|
@@ -17,18 +17,18 @@ Every errand is weighed in one place, `Workload.schedule`: the triage table, the
 | The owner types `craft` or `smelt` | `CraftCommand`, `SmeltCommand` | `DemoCompanion.take` (`DemoCompanion.java:320-329`) |
 | The owner picks a line on the request screen | `RequestScreens.ask` | `DemoCompanion.take` |
 
-`DemoCompanion.start`, which the row names, is called by no production code. Only the server checks use it, about 50 times in 13 files.
+`DemoCompanion.start`, which the row names, is called by no production code. Only the server checks use it, more than 50 times in 14 files.
 
-After #323 the first two go through `DemoCompanion.schedule` instead of reaching into the companion's work. Then `DemoCompanion` is the one way in.
+After #323 the first two go through `DemoCompanion.schedule` instead of reaching into the companion's work. Then `DemoCompanion` is the one way in, with two methods: `schedule` weighs the errand, and `take` adds what happens when the table cannot weigh it.
 
 ## 2. What is left
 
 | # | Pull request, no behaviour change | Shown by |
 |---|---|---|
-| 1 | After #323. What happens to an order that the triage table cannot weigh is written twice: in `DemoCompanion.take` (`:322-326`) and in `CompanionOrders.WhenRefused.TYPED` (`:70-72`). It becomes one method of `DemoCompanion`, which both call. The tests that are missing come first (below) | Unit tests; `loop_no_row_for_an_order_is_logged`, `loop_ai_order_same_as_typed`, `loop_request_screen_order_as_typed` |
+| 1 | After #323. `GatherWood` and `HarvestCrops` give their arguments for the decision log themselves, as the craft and smelt errands do; today `GatherCommand` builds them, and a gather errand that came through `take` would be logged with none. What happens to an order that the triage table cannot weigh is written twice: in `DemoCompanion.take` (`:322-326`) and in `CompanionOrders.WhenRefused.TYPED` (`:70-72`). It becomes one method of `DemoCompanion`, which both call. The tests that are missing come first (below) | Unit tests, one for each errand's arguments among them; the check of the `order_typed` line in `DecisionLogGameChecks`; `loop_no_row_for_an_order_is_logged`, `loop_ai_order_same_as_typed`, `loop_request_screen_order_as_typed` |
 | 2 | `DemoCompanion.start` goes. The checks call `take`. The architecture description is corrected: it still says that `GatherCommand` calls `start` (`docs/architecture.md:1601`). M6 closes | The build; the same checks with the same results |
 
-Number 2 touches check files that #320, #326, #328 and #329 change too, so it comes after them.
+Number 2 touches check files that #320, #324, #326, #328 and #329 change too, so it comes after them.
 
 **Missing tests, to be written before number 1.** Nothing covers these today:
 
@@ -40,13 +40,12 @@ Number 2 touches check files that #320, #326, #328 and #329 change too, so it co
 
 - **The question whether the companion is there** is asked in three places (`CompanionCommand.java:118-128`, `CompanionOrders.java:131-139`, `RequestScreens.java:162`). The answer has one home, `DemoCompanion.presence()`. What differs is who is told and in which order things are checked, and that is meant: the AI's order has its arguments checked first, by the [loop contract](epic-0-loop-contract.md), and the AI hears a code where the owner hears a line.
 - **A table of doors,** each with its list of checks. It would be a new class to hold four rows that seldom change. To be looked at again if a fifth way in is added.
-- **The arguments of a gather** for the decision log are built in `GatherCommand`, and for craft and smelt in the errand. Nothing asks a gather errand for them, so nothing is wrong today.
 
 ## 3. A fault: the request screen can take items for a job it then refuses
 
-For a line that needs the owner's items, the screen moves them into the companion's pack first and has the errand weighed after (`RequestScreens.java:131-140`, `:161-175`; `RequestMenu.java:118-137`). With a full backlog, 8 jobs waiting, the errand is refused. The owner reads that the companion already has 8 jobs, and the items stay in the companion's pack. They are not lost: the owner can take them out again. For a smelt the furnace is opened too, though nothing will be smelted. Read in the code, not tried on a server.
+For a line that needs the owner's items, the screen moves them into the companion's pack first and has the errand weighed after (`RequestScreens.java:131-140`, `:161-175`; `RequestMenu.java:118-137`). The errand is refused when the backlog, which holds 8, has no room for what the new errand would push into it: the job in hand, and one that waits for the unit in hand to end (`Workload.java:152-157`). So: 8 jobs waiting and one in hand, for example. The owner reads that the companion already has 8 jobs, and the items stay in the companion's pack. They are not lost: the owner can take them out again. For every smelt, with or without items handed over, the furnace is opened whatever the answer was, so also after a refusal. Read in the code, not tried on a server.
 
-**Proposed:** the screen asks whether there is room before it takes anything, and opens the furnace only for a job that was taken on. `Workload` answers that question from the same rule that `schedule` uses, so there is no second rule. A pull request of its own, as a fix, with a check that fails first.
+**Proposed:** the screen asks whether there is room before it takes anything, and opens the furnace only for a job that was taken on. The question is one method of `Workload` that holds the whole rule (the triage table's answer, the job in hand, the one that waits for it, the room), and `schedule` calls the same method. Counting the waiting jobs alone would be wrong both ways. The screen asks it before the hand-over, in `RequestScreens.ask`, in the same tick, so nothing can change in between. A pull request of its own, as a fix, with a check that fails first. It comes after #323 and #325, which change the same files.
 
 ## 4. For the owner
 
