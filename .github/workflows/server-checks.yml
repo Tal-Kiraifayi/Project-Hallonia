@@ -31,6 +31,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
+      # Same check as the first step of the server-checks job: change both together. A partial re-run of failed jobs does not
+      # re-run this job when it already passed, so the platform job checks again.
       - name: Refuse unless the owner started and re-ran it, in this repository, on a branch
         env:
           ACTOR: ${{ github.actor }}
@@ -58,6 +60,24 @@ jobs:
       matrix:
         platform: [paper, neoforge]
     steps:
+      # Same check as the guard job: change both together. First step, before checkout, the EULA or any download.
+      - name: Guard again (owner-only execution; a re-run of this job alone is checked too)
+        env:
+          ACTOR: ${{ github.actor }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          OWNER: ${{ github.repository_owner }}
+          REPOSITORY_ID: ${{ github.repository_id }}
+          FORK: ${{ github.event.repository.fork }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          if [ "$ACTOR" = "$OWNER" ] && [ "$TRIGGERING_ACTOR" = "$OWNER" ] && [ "$REPOSITORY_ID" = '1480417861' ] \
+            && [ "$FORK" = 'false' ] && [ "$REF_TYPE" = 'branch' ]; then
+            echo "guard met: started by the repository owner, in this repository, on a branch"
+          else
+            echo "::error::NOT RUN. These server checks are owner-only execution, in this repository, on a branch (actor '$ACTOR', triggering actor '$TRIGGERING_ACTOR', repository id '$REPOSITORY_ID', fork '$FORK', ref type '$REF_TYPE'). This run is not proof of anything."
+            exit 1
+          fi
+
       # The tested code is the commit the run was started on.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -227,6 +247,11 @@ jobs:
         if: matrix.platform == 'neoforge'
         working-directory: spikes/body-neoforge
         run: ./gradlew headlessChecks -x downloadAssets
+
+      # Quote this line with the judge line of the same platform on the pull request: it says which run and attempt they came from.
+      - name: Run id and attempt of this result
+        if: always()
+        run: echo "platform ${{ matrix.platform }}: run id ${{ github.run_id }}, attempt ${{ github.run_attempt }}, commit ${{ github.sha }}" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Peak memory of the whole machine
         if: always()
