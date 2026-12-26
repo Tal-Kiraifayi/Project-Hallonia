@@ -68,6 +68,16 @@ class LastStandingTest {
         assertEquals(Optional.of(STOOD), last.cell());
     }
 
+    /** "Moved further than this across ... between two looks, the body was put there": a block and a quarter. */
+    @Test
+    void aBlockAndAQuarterAcrossInOneLookIsAPlacement() {
+        LastStanding last = new LastStanding();
+        last.at(4.5, -6.5);
+        last.standsIn(STOOD);
+        last.at(5.75, -6.5);
+        assertEquals(Optional.empty(), last.cell());
+    }
+
     @Test
     void aBodyPutOnAnotherFloorWithoutMovingAcrossForgetsWhereItStood() {
         LastStanding last = new LastStanding();
