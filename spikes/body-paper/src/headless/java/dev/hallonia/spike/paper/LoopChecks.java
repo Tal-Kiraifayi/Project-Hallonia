@@ -1298,7 +1298,7 @@ final class LoopChecks {
             standIn.tick(arena);
             if (waiting == null) {
                 if (standIn.companion().body() != null) {
-                    waiting = wait1();
+                    waiting = timedWait();
                 }
                 return null;
             }
@@ -1313,7 +1313,7 @@ final class LoopChecks {
             Map<String, Object> answer = reply.answer();
             if (Boolean.TRUE.equals(answer.get("nothing_yet"))) {
                 nothingYet++;
-                waiting = wait1();
+                waiting = timedWait();
                 return null;
             }
             // The observed reply timing (first call issued to this reply returned), not the moment the event was made.
@@ -1329,7 +1329,7 @@ final class LoopChecks {
                     : Outcome.fail("a timer before the interval had run out: " + found);
         }
 
-        private CompletableFuture<Reply> wait1() {
+        private CompletableFuture<Reply> timedWait() {
             Loop loop = started.loop();
             return LoopHttp.inTheBackground(() -> {
                 long before = System.nanoTime();
