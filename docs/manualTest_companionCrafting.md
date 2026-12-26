@@ -34,7 +34,7 @@ On `9b7a816`, the build this plan was written against, 61 of 65 checks pass (115
 | `craft_at_table` | The same pack with a table 5.8 blocks away: walked there in 20 ticks, crafted 1.99 blocks from it | CRF-02, REQ-14 |
 | `craft_intermediate` | 1 oak log, asked for 4 sticks: 4 planks first, then 4 sticks, 2 planks left | CRF-05 |
 | `craft_two_levels` | 2 oak logs and a table, asked for a wooden pickaxe: planks, sticks, planks, pickaxe | CRF-05 |
-| `craft_missing_ingredient` | 5 cobblestone, asked for a stick: refused with "it needs 2 more planks of any kind" | CRF-06 |
+| `craft_missing_ingredient` | 5 cobblestone, asked for a stick: refused with "they need 2 more planks of any kind" | CRF-06 |
 | `craft_full_pack` | A pack with no free slot: 4 planks refused, pack unchanged | CRF-07 |
 | `fuel_rule_order` | The order charcoal, saplings and leaf litter, planks, logs; coal, sticks and planks that do not burn are never picked | FUE-01 to FUE-03 |
 | `smelt_charcoal` | 3 oak logs in a real furnace: 1 plank lit it at tick 19, the first charcoal went in as fuel at tick 319, done at tick 419 with 1 charcoal and 3 planks in the pack | SML-01 |
@@ -64,7 +64,7 @@ Commands used here:
 | `/companion smelt <item> [count]` | Asks for what comes out of the furnace, for example `/companion smelt charcoal`. Everything it holds if the count is left out. |
 | `/companion follow`, `/companion hold` | A new order. It ends whatever Ranger was making. |
 
-Evidence: the server log records every step as `SPIKE|demo|Ranger|...` lines, for example `crafted 4 oak_planks from 1 oak_log`, `fuel: 1 oak_planks`, `put 2 oak_log in the furnace`, `smelted 2 charcoal, fuel used: 1 oak_planks, then 1 charcoal`, `cannot craft stick: it needs 2 more planks of any kind`. Ranger tells you the outcome in chat as well. Screenshots show the tester's player name, so they stay on the tester's machine and out of this repository.
+Evidence: the server log records every step as `SPIKE|demo|Ranger|...` lines, for example `crafted 4 oak_planks from 1 oak_log`, `fuel: 1 oak_planks`, `put 2 oak_log in the furnace`, `smelted 2 charcoal, fuel used: 1 oak_planks, then 1 charcoal`, `cannot craft stick: they need 2 more planks of any kind`. Ranger tells you the outcome in chat as well. Screenshots show the tester's player name, so they stay on the tester's machine and out of this repository.
 
 ## Cases
 
@@ -142,7 +142,7 @@ No case has failed. Three things seen in run 1 that are not failures:
 
 - **A warning on rejoining.** The server logged `moved too quickly!` for the player at most rejoins, 34 lines over 25 joins, on `29e5c8f`. Nothing was seen to go wrong in the client. Cause not looked into.
 - **REQ-14's wording.** The tooltip of a tool does not end with the crafting table line: the game adds its own attack damage and speed lines below it. The expectation now says the tooltip contains the line.
-- **The no-fuel message.** When nothing has been smelted yet it reads "it has no fuel left after 0 (it burns ...)" (SML-07, FUE-03). "After 0" is correct and reads oddly.
+- **The no-fuel message.** When nothing has been smelted yet it reads "they have no fuel left after 0 (they burn ...)" (SML-07, FUE-03). "After 0" is correct and reads oddly.
 
 ## Run log
 
