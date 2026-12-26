@@ -27,7 +27,7 @@ From the design and the loop contract (section 4, N3, N7 and N10):
 
 ## Reading the companion's order
 
-Neither the chat nor the server's log names the order the AI gives: a `follow` or `hold` to a companion with no job in hand tells the owner nothing, and the decision log (since S0.2.5) records the word the AI gave and its outcome, not the order the companion is under. So the order is read from the game's own snapshot. On the server's machine, from the repository's root, run:
+Neither the chat nor the server's log names the order the AI gives: a `follow` or `hold` to a companion with no job in hand tells the owner nothing. The decision log (since S0.2.5) records the word the AI gave and its outcome; these cases read the order the companion is under from the game's own snapshot. On the server's machine, from the repository's root, run:
 
 ```
 python spikes/body-paper/play_the_ai.py --status
