@@ -73,7 +73,7 @@ Read in the game's 26.3 source. A player may use a bed from up to 3 blocks acros
 | The sleep is not asked for on this tick (`DemoCompanion.java:569`) | `leave(body, steering, beyondLeash)`, new | Gets up as `wake` does. A walk that was going on ends with `forgetTheWayRound()`. The place it walked to is closed only if `beyondLeash` is true and the owner is still in bed |
 
 - **`beyondLeash` is asked for itself** (`!stance.ownerWithinLeash(body)`; a throw counts as false). That the sleep was not asked for is no proof: the same line is reached when the block the owner lies in is not a bed, and when the question throws. Neither closes a place.
-- **The area unloaded, today:** `leavingWithItsArea` does not call `wake`. The bed stays marked as taken until there is a new body, and a new body that comes while the owner still sleeps counts as asleep where it stands. Read in the code, not tested. Giving the mark back may load the bed's chunk once; it is asked for on a tick, not in the unload itself.
+- **The area unloaded, today:** `leavingWithItsArea` does not call `wake`. The bed stays marked as taken until there is a new body and the owner is up (or a fight, or the leash, wakes it). A new body that comes while the owner still sleeps counts as asleep where it stands. Read in the code, not tested. Giving the mark back may load the bed's chunk once; it is asked for on a tick, not in the unload itself.
 
 **Unchanged:** when it goes to bed and when it gets up, the fight before the sleep, the pose, how far it looks for a bed, and the night: a companion is not counted for skipping it.
 
