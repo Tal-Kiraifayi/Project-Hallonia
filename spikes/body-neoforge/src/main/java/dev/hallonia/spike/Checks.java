@@ -221,6 +221,9 @@ final class Checks {
          *       takes and keeps the mannequin only while in sight. In the closed room the vex is always in sight.
          * </ul>
          * In 12 runs in the open room the vex left through the floor or the roof in 6 and never charged.
+         *
+         * @platform.neoforge vex-bound-origin: Vex#setBoundOrigin(BlockPos), as Evoker.EvokerSummonSpellGoal calls it.
+         *     Tested.
          */
         CLOSED_ROOM_ROUND_MANNEQUIN {
             @Override
