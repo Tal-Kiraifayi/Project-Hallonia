@@ -23,12 +23,12 @@ import net.minecraft.world.phys.AABB;
  * ids. Made fresh for each search, since blocks change between searches.
  *
  * @platform.neoforge way-terrain: BlockState.getCollisionShape(level, pos) with VoxelShape#toAabbs for the floor, the
- *     body's room and the boxes of its sweep across an edge or from where it stands, AABB#intersects for an overlap,
- *     and BlockTags.DOORS with the OPEN block state property for a closed door; Shapes and the game's
- *     WalkNodeEvaluator are not used. Tested
+ *     body's room and the boxes of its sweep across an edge, AABB#intersects for an overlap, and BlockTags.DOORS with
+ *     the OPEN block state property for a closed door; Shapes and the game's WalkNodeEvaluator are not used. Tested
  *     headless (way_terrain_thin_shapes, way_terrain_under_a_low_floor, way_terrain_room_above_a_floor,
  *     way_terrain_closed_door_is_a_wall, way_terrain_closed_gate_stops, way_terrain_in_the_way_of_a_fall,
- *     way_terrain_no_floor_under_the_worlds_bottom, core_way_finder_finds_a_route).
+ *     way_terrain_no_floor_under_the_worlds_bottom, core_way_finder_finds_a_route). The same sweep from where a body
+ *     stands (hasRoomFrom): not run yet.
  * @platform.neoforge way-terrain-chunk: FullChunks.isFull for the column's chunk before a block is read (isLoaded):
  *     ServerChunkCache#getChunkNow, true only once the full chunk is there, as Paper's World#isChunkLoaded; it never
  *     loads and never waits, and a chunk ticketed for full load and still loading is refused (26.3 source). A chunk the

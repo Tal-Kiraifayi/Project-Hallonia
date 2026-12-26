@@ -1,5 +1,6 @@
 package dev.hallonia.spike.core;
 
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -31,7 +32,13 @@ final class BlockWorld implements Terrain {
     private final Set<Cell> harmful = new HashSet<>();
     /** Every cell the look down a column asked about, by any of its questions. */
     private final Set<Cell> asked = new HashSet<>();
+    /** Every sweep from where a body stands that was asked for, with what it was asked with. */
+    private final List<SweepFrom> sweeps = new ArrayList<>();
     private int lowest = -64;
+
+    /** What {@link #hasRoomFrom} was asked with. */
+    record SweepFrom(double x, double z, Cell to, double feet) {
+    }
 
     /**
      * A board one block tall, set upright in the block (x, y, z) on its edge towards (dx, dz), one of the four
@@ -72,6 +79,7 @@ final class BlockWorld implements Terrain {
      */
     @Override
     public boolean hasRoomFrom(double x, double z, Cell to, double feet) {
+        sweeps.add(new SweepFrom(x, z, to, feet));
         int column = (int) Math.floor(x);
         int row = (int) Math.floor(z);
         while (column != to.x()) {
@@ -89,6 +97,11 @@ final class BlockWorld implements Terrain {
             row += step;
         }
         return true;
+    }
+
+    /** The sweeps from where a body stands, in the order they were asked for. */
+    List<SweepFrom> sweepsAsked() {
+        return List.copyOf(sweeps);
     }
 
     /** True if no board on the side edge from (x, z) towards (dx, dz) stands between the two heights a body takes up. */

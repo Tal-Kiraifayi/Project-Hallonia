@@ -2,6 +2,7 @@ package dev.hallonia.spike.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -68,6 +69,20 @@ class ReachablePlaceTest {
     void aPlaceWithinASafeDropBelowItsFeetCanBeGotTo() {
         // The floor is at 1.0, 2.5 below its feet: no more than a safe drop of 3.
         assertEquals(Optional.of(new Cell(0, 1, 0)), ReachablePlace.nearestItCanGetTo(floor(), at(0.5, 3.5, 0.5)));
+    }
+
+    @Test
+    void theWayUpIsLookedAtFromTheBodysOwnPlaceAtTheHigherFloor() {
+        BlockWorld terrain = fences();
+        ReachablePlace.nearestItCanGetTo(terrain, at(0.3, 1.0, 0.8));
+        assertEquals(List.of(new BlockWorld.SweepFrom(0.3, 0.8, new Cell(0, 1, 0), 1.5)), terrain.sweepsAsked());
+    }
+
+    @Test
+    void theWayDownIsLookedAtFromTheBodysOwnPlaceAtItsOwnHeight() {
+        BlockWorld terrain = floor();
+        ReachablePlace.nearestItCanGetTo(terrain, at(0.3, 2.5, 0.8));
+        assertEquals(List.of(new BlockWorld.SweepFrom(0.3, 0.8, new Cell(0, 1, 0), 2.5)), terrain.sweepsAsked());
     }
 
     @Test
