@@ -69,14 +69,13 @@ The game's mobs open no fence gate. For gates the ruling goes further than the g
 
 **Closing.** A door that a companion opened goes into `OpenedDoors`, with the side the companion came from. It is closed once nobody has wanted it for 10 ticks in a row. It is wanted by:
 
-- a companion who has it in From or To, or who is within 2 blocks of it and has it further on their route;
-- a player within 2 blocks of it who stands in the doorway or on the side the companion came from. That player may be about to follow. One who is through already does not hold it open.
+- a companion who has it in From or To, or who is on a route, within 2 blocks of the door, with the door further on;
+- a player within 2 blocks of it on the side the companion came from. That player may be about to follow. One who is through already does not hold it open;
+- anything alive in the doorway, so that it closes on nobody.
 
-It leaves the list without being closed in three cases:
+It leaves the list when it is closed, or when it is found shut or gone. While its chunk is not loaded it stays in the list and nothing is done: no chunk is loaded to close a door. It is looked at again once the chunk is there.
 
-- It is shut or gone already.
-- Its chunk is not loaded. No chunk is loaded to close a door.
-- A player wants it and no companion is within 3 blocks of it. The player is then the last one through, and closes it as between two players.
+The list is looked at on every tick of the plugin, whether or not any companion is there.
 
 A door that stood open and was opened by no companion is not touched (question 1).
 
@@ -86,7 +85,7 @@ The 10 ticks keep a door from swinging to and fro when the leader walks to and f
 
 ### D4. A stop in between
 
-**The doors are kept in the list, not with a body or an order.** So nothing has to be done for them when an order stops, or when a body dies, is removed, or is put somewhere: that companion no longer wants the door, and it closes 10 ticks later by the same rule. When the plugin stops, every door in the list is closed at once, but not one with a player in its doorway.
+**The doors are kept in the list, not with a body or an order.** So nothing has to be done for them when an order stops, or when a body dies, is removed, or is put somewhere: that companion no longer wants the door, and it closes 10 ticks later by the same rule. When the plugin stops, every door in the list is closed at once, but not one with somebody in its doorway or one in a chunk that is not loaded. Those stay open, as after a crash.
 
 - After a crash of the server a door can stay open. That is accepted: it is one open door, and a saved list could shut a door that somebody opened since. To be looked at again if play shows it.
 
@@ -121,12 +120,12 @@ In the core, without a server:
 | A closed door in From or To is opened, once for each step. An open one is not | `DoorsOnTheWay` |
 | Closed after 10 ticks in which nobody wanted it, not after 9; the count starts over when somebody does | `OpenedDoors` |
 | Wanted by a companion: in From, in To, further on the route within 2 blocks; not when they stand beside it with no way through it | `OpenedDoors` |
-| Wanted by a player in the doorway or on the side the companion came from; not by one on the far side | `OpenedDoors` |
+| Wanted by a player on the side the companion came from, not by one on the far side; wanted by anything alive in the doorway | `OpenedDoors` |
 | Two companions in a row, more than 3 blocks apart: closed after the second. The second turns back before the door: closed all the same | `OpenedDoors` |
-| Handed to a player: forgotten when a player wants it and no companion is within 3 blocks | `OpenedDoors` |
-| The body that opened it is gone: closed by the same rule | `OpenedDoors` |
+| A player holds it open and walks away later, with no companion near: closed 10 ticks after | `OpenedDoors` |
+| The body that opened it is gone, and no other companion is there: closed by the same rule | `OpenedDoors` |
 | A door found open, opened by no companion, stays open | `DoorsOnTheWay`, `OpenedDoors` |
-| A door that is gone, shut meanwhile, or in a chunk not loaded is forgotten, and nothing is loaded | `OpenedDoors` |
+| A door that is gone or shut meanwhile is forgotten. One in a chunk not loaded is kept, nothing is loaded, and it is closed once the chunk is there | `OpenedDoors` |
 | A refused door, or one that is shut again, is not opened a second time on that step | `DoorsOnTheWay` |
 
 On a server, by the same names on both platforms once both have a walker:
@@ -171,4 +170,4 @@ First, issue [#125](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/125
 | Core and adapters | Ports and Adapters | Adopt | As in the shared core design |
 | How close to the game | [Decision record 4](decisions/0004-mechanics-fidelity-by-what-a-player-sees.md) | Adopt | A door is Visible: sound and swing as a player's |
 
-**Measure:** the number of doors and gates that a companion opened and that still stand open, less those handed to a player, at the end of each `follow_…` and `door_…` check. The target is 0.
+**Measure:** the number of doors and gates that a companion opened and that still stand open, with nobody wanting them for 10 ticks and their chunk loaded, at the end of each `follow_…` and `door_…` check. The target is 0.
