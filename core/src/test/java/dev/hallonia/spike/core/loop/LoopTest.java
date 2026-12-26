@@ -13,6 +13,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -349,6 +350,29 @@ class LoopTest {
         assertTrue(tookMillis < WAIT.toMillis() + HAND_OFF.toMillis() + 500,
                 "the call took " + tookMillis + " ms, past its timer and one hand-off");
         assertEquals(1, loop.queued(KEY).size(), "the event did not stay first in the queue");
+    }
+
+    /**
+     * The wait timer's deadline is read from the loop's clock, not the wall's: a clock that jumps past a 30-second timer
+     * after the wait call has read its start ends it at once, with no hand-off started and the event still first. The
+     * test moves the clock and sleeps nowhere.
+     */
+    @Test
+    void aWaitTimerThatTheClockHasPassedStartsNoHandOff() {
+        AtomicLong reads = new AtomicLong();
+        Duration timer = Duration.ofSeconds(30);
+        // The first reading starts the timer; every later one is past its deadline.
+        Loop onFakeClock = new Loop(game, 16, timer, HAND_OFF, LoopSettings.DEFAULTS.nudgeInterval(),
+                LoopSettings.DEFAULTS.goneAfter(),
+                () -> reads.getAndIncrement() == 0L ? 0L : timer.toNanos() + 1L);
+        game.candidates.add(KEY);
+        onFakeClock.companionMade(KEY, DecisionLines.Made.JOINED);
+        onFakeClock.raise(KEY, new EventDetail.Request(PersonText.byOwner("made stale before the wait")));
+        onFakeClock.aiOrderRaisedVersion(KEY);
+        assertEquals(Map.of("refused", "server_busy"), onFakeClock.waitForEvent());
+        assertEquals(0, game.handOffs.get(), "a hand-off was started after the timer had run out");
+        assertEquals(1, onFakeClock.queued(KEY).size(), "the event did not stay first in the queue");
+        assertTrue(reads.get() >= 2L, "the loop did not read the clock it was given");
     }
 
     @Test
