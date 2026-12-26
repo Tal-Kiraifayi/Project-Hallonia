@@ -1,7 +1,8 @@
 package dev.hallonia.spike.paper;
 
-import static dev.hallonia.spike.paper.SleepWalkChecks.bed;
-import static dev.hallonia.spike.paper.SleepWalkChecks.isMarked;
+import static dev.hallonia.spike.paper.SleepScene.bed;
+import static dev.hallonia.spike.paper.SleepScene.isMarked;
+import static dev.hallonia.spike.paper.SleepScene.liesOnBed;
 
 import dev.hallonia.spike.core.BedMark;
 import dev.hallonia.spike.core.Cell;
@@ -231,7 +232,7 @@ final class BedMarkChecks {
 
         /** Asked only of a bed in a chunk that is loaded. */
         final boolean liesIn(Block head) {
-            return body() != null && has(Pose.SLEEPING) && SleepWalkChecks.liesOnBed(body().getLocation(), head);
+            return body() != null && has(Pose.SLEEPING) && liesOnBed(body().getLocation(), head);
         }
 
         final boolean wasInBedA() {
@@ -524,7 +525,7 @@ final class BedMarkChecks {
                 return null;
             }
             if (tick == asleepAt + ASLEEP_FOR) {
-                boolean inIt = SleepWalkChecks.liesOnBed(body.getLocation(), emptyBed) && isMarked(emptyBed);
+                boolean inIt = liesOnBed(body.getLocation(), emptyBed) && isMarked(emptyBed);
                 arena.block(0, 1, 3, Material.AIR);
                 arena.block(1, 1, 3, Material.AIR);
                 emptyBed = bed(arena, 0, 1, 3, false);
@@ -593,14 +594,14 @@ final class BedMarkChecks {
             if (tick == OWNER_TO_BED_AT) {
                 owner.lieIn(ownerBed);
             }
-            boolean inTheBed = has(Pose.SLEEPING) && SleepWalkChecks.liesOnBed(body().getLocation(), emptyBed);
+            boolean inTheBed = has(Pose.SLEEPING) && liesOnBed(body().getLocation(), emptyBed);
             if (asleepAt < 0) {
                 asleepAt = inTheBed ? tick : -1;
                 return null;
             }
             if (tick == asleepAt + ASLEEP_FOR) {
                 markedWhileAsleep = isMarked(emptyBed);
-                brought = companion.comeToOwner() && !SleepWalkChecks.liesOnBed(body().getLocation(), emptyBed);
+                brought = companion.comeToOwner() && !liesOnBed(body().getLocation(), emptyBed);
                 calledAt = tick;
                 return null;
             }
