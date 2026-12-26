@@ -20,7 +20,7 @@ It fits heuristic N1, "Doors and gates are closed behind you" (`docs/player-heur
 | The search drops every step the terrain rules out. It cannot tell a door it could open from a wall | `core/WayFinder.java:113-126` |
 | On Paper a closed door of any kind is a wall by a test of its own, since its thin shape alone would let a body through | `paper/BlockTerrain.java:53-55`, `paper/BlockTerrain.java:345-348` |
 | A closed fence gate is a wall by its shape: 1.5 blocks tall | `paper/BlockTerrain.java:29-30` |
-| The NeoForge mod restates the same rules in `LevelTerrain`. It has no walker yet, so nothing there would open a door | `neoforge/LevelTerrain.java:306-308`, `spikes/body-neoforge/README.md:319` |
+| The NeoForge mod restates the same rules in `LevelTerrain`. It has no walker yet, so nothing there would open a door | `neoforge/LevelTerrain.java:306-308`, `spikes/body-neoforge/README.md:273` |
 | `WayRound` walks straight while the next step is allowed, and searches when it is not | `paper/WayRound.java:201-227` |
 | A step the body was stuck on is left out of the searches for 200 ticks | `core/StuckSteps.java:17` |
 
