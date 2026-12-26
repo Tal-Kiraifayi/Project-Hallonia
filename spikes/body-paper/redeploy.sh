@@ -8,7 +8,10 @@
 #   1. ask the rule; on a refusal print its line and stop, having built and changed nothing;
 #   2. build the jar;
 #   3. ask the rule again;
-#   4. install into the folder given only if the second answer is a deploy for the same commit as the first.
+#   4. install into the folder given only if the second answer is a deploy for the same commit as the first;
+#   5. verify the installed jar (TD-10): `deploy_gate.py verify-jar` must say it is the jar that was built (SHA-256)
+#      and that its stamp is the commit of the first answer, clean. On a refusal the installed jar is removed and the
+#      script stops: installPlugin can rebuild, so a jar can be installed that the rule never approved.
 # The folder needs no check server's mark: installPlugin is not guarded, and the test server is never marked
 # (check_server.py, which guards only the run of the checks).
 # Each answer's line names the commit and the run it relied on. It never stops or starts a server: those steps stay
@@ -49,8 +52,27 @@ ask_the_rule() {
   DEPLOYED=${DEPLOYED%%:*}
 }
 
+# Asks whether the installed jar is the built one and is stamped with the approved commit. Fail closed: only an exit
+# status of 0 together with a "verified" first line passes; anything else removes the installed jar and stops.
+verify_installed_jar() {
+  local status=0 answer first
+  answer=$("$PYTHON" "$SPIKE/../deploy_gate.py" verify-jar "$INSTALLED_JAR" "$BUILT_JAR" "$FIRST") || status=$?
+  printf '%s\n' "$answer"
+  first=${answer%%$'\n'*}
+  case "$status:$first" in
+    "0:verified: "*) ;;
+    *)
+      rm -f "$INSTALLED_JAR"
+      echo "refused: the jar installed in $TARGET was removed; nothing is deployed" >&2
+      exit 1
+      ;;
+  esac
+}
+
 ask_the_rule
 FIRST=$DEPLOYED
+BUILT_JAR="$SPIKE/build/libs/hallonia-body-spike.jar"
+INSTALLED_JAR="$TARGET/plugins/hallonia-body-spike.jar"
 cd "$SPIKE"
 ./gradlew jar
 ask_the_rule
@@ -59,4 +81,5 @@ if [ "$DEPLOYED" != "$FIRST" ]; then
   exit 1
 fi
 ./gradlew installPlugin "-PserverDir=$TARGET"
+verify_installed_jar
 echo "installed into $TARGET; start the server there"
