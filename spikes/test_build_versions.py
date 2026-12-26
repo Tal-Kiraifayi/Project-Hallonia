@@ -95,6 +95,15 @@ class BuildVersionsTest(unittest.TestCase):
         lines = self.run_script().stdout.splitlines()
         self.assertEqual([line.split(':')[0] for line in lines], ['Gradle differs', 'Java differs'])
 
+    def test_wrappers_with_different_checksums_still_agree(self):
+        """build_versions.py:15: "Not compared: the wrappers' distributionSha256Sum". Only the checksum differs."""
+        wrapper = WRAPPER.format(version='9.8.2')
+        other_checksum = wrapper.replace('distributionSha256Sum=0123', 'distributionSha256Sum=4567')
+        self.assertNotEqual(other_checksum, wrapper)
+        self.write(NEOFORGE_WRAPPER, other_checksum)
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_a_commented_out_toolchain_is_not_read(self):
         self.write(PAPER_BUILD, BUILD.format(java=25) + '//        languageVersion = JavaLanguageVersion.of(24)\n')
         self.assertEqual(self.run_script().returncode, 0)
