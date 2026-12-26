@@ -202,10 +202,10 @@ final class DefendPetsChecks {
             staged = wolf.isTamed() && wolf.isSitting() == sitting && wolfOwnerId.equals(wolf.getOwnerUniqueId())
                     && wolf.equals(attacker.getTarget()) && wolfHealthAtStart > 0
                     && (wolfTarget != WolfTarget.ZOMBIE || attacker.equals(wolf.getTarget()))
-                    && attackerIsAsSet(wolfOwnerId);
+                    && attackerIsAsSet();
         }
 
-        private boolean attackerIsAsSet(UUID wolfOwner) {
+        private boolean attackerIsAsSet() {
             return !(attacker instanceof Wolf other) || other.isTamed() && other.getOwnerUniqueId() != null
                     && (attackerKind == Attacker.OWNERS_OTHER_WOLF) == owner.id().equals(other.getOwnerUniqueId());
         }
