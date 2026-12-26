@@ -12,6 +12,7 @@ import java.net.NetworkInterface;
 import java.net.ServerSocket;
 import java.net.SocketException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -937,8 +938,10 @@ final class LoopChecks {
             }
             LoopLog log = LoopLog.listen();
             AiLoop.Started[] attempt = new AiLoop.Started[1];
+            Path logFolder = CheckRecordFolders.fresh();
             try {
-                tasks = TasksLeft.by(() -> attempt[0] = AiLoop.start(JavaPlugin.getPlugin(SpikePlugin.class), file));
+                tasks = TasksLeft.by(() ->
+                        attempt[0] = AiLoop.start(JavaPlugin.getPlugin(SpikePlugin.class), file, logFolder));
             } catch (RuntimeException thrown) {
                 log.stop();
                 wrong.add("the plugin's start-up of the loop threw " + thrown);
@@ -1164,7 +1167,9 @@ final class LoopChecks {
                 throw new IllegalStateException("the check's settings text did not load", unreadable);
             }
             AiLoop.Started[] attempt = new AiLoop.Started[1];
-            tasks = TasksLeft.by(() -> attempt[0] = AiLoop.start(JavaPlugin.getPlugin(SpikePlugin.class), file));
+            Path logFolder = CheckRecordFolders.fresh();
+            tasks = TasksLeft.by(() ->
+                    attempt[0] = AiLoop.start(JavaPlugin.getPlugin(SpikePlugin.class), file, logFolder));
             started = attempt[0].running().orElse(null);
         }
 
