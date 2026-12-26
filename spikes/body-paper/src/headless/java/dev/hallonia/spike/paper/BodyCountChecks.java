@@ -277,7 +277,7 @@ final class BodyCountChecks {
      * let go on the tick the errand has put its logs in the furnace, so the errand has made headway. Once the
      * companion's own tick has found its body gone with the chunk, the check reads on each of the next
      * {@link #AWAY_TICKS} ticks what a worked errand would move: the lines the companion says, the lines its owner is
-     * told, what its pack carries, the errand in hand, and whether the chunk is loaded (a read of the furnace or of any
+     * told, what its pack carries (bread apart), the errand in hand, and whether the floor's chunk is full (a read of the furnace or of any
      * block there would load it). Nothing may differ from the tick its body was found gone. Then the area is held again;
      * once its body is back, the same errand, the object the check gave it, is still in hand and finishes as
      * {@code smelt_charcoal} does, with the lines of its finish coming after the body went.
@@ -315,9 +315,9 @@ final class BodyCountChecks {
         @Override
         public String claim() {
             return "An errand in hand does not go on while the demo companion's body is away: with its area unloaded,"
-                    + " for " + AWAY_TICKS + " ticks nothing it says, nothing its owner is told, nothing its pack holds and"
-                    + " nothing of the errand changes and no chunk is loaded; once its body is back the same errand goes"
-                    + " on to its end";
+                    + " for " + AWAY_TICKS + " ticks it says nothing, its owner is told nothing, its pack (bread apart) stays"
+                    + " as it was, the same errand stays in hand and its floor's chunk stays below full; once its body is"
+                    + " back that errand goes on to its end";
         }
 
         /**
@@ -407,7 +407,7 @@ final class BodyCountChecks {
                 moved.add("its body is not away");
             }
             if (area.isFull()) {
-                moved.add("the floor's chunk is loaded");
+                moved.add("the floor's chunk is full");
             }
             if (said.size() != saidWhenGone) {
                 moved.add("it said " + said.subList(saidWhenGone, said.size()));
