@@ -1735,6 +1735,7 @@ final class AiOrderChecks {
             expectEqual(0, queued(), "requests queued after the same craft typed");
             Map<String, Object> afterTyped = askedWhileWaiting(owner, "fetch", "wood");
             expectEqual(2L, afterTyped.get("version"), "the version after the same craft typed");
+            expectEqual(1, onMain(owner.player::screensClosed), "screens closed: by the screen's order only");
             seen.add("the screen's craft: request dropped, version " + afterScreen.get("version") + "; the same craft typed: "
                     + "request dropped, version " + afterTyped.get("version"));
         }
