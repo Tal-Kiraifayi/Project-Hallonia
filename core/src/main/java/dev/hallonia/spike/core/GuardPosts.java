@@ -8,7 +8,8 @@ import java.util.Map;
 /**
  * Where companions stand guard at night, and who stands where: one post for one companion, so that no two stand in one
  * spot. A post is a cell two blocks from the bed (across, counting from the nearer of its two blocks), which leaves
- * the ring of cells right beside the bed free, where the owner gets up. One book for the whole server, as for the beds
+ * the ring of cells right beside the bed free, where the owner gets up. A guard who finds no way to a post stands where
+ * it is, which this rule does not choose and which can be beside the bed. One book for the whole server, as for the beds
  * ({@link BedMarks}). Asked and changed on the server thread only.
  */
 public final class GuardPosts {

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -101,23 +102,27 @@ class NightRulesTest {
 
     @Test
     void theBedMarksKeepTheServersPosts() {
-        BedMarks marks = new BedMarks(null);
+        BedMarks marks = new BedMarks(null, () -> 0);
         assertEquals(0, marks.posts().count());
     }
 
+    /** The day clock stands still and is not asked: the turns go by the server's tick alone, whatever world asks. */
     @Test
-    void onlyOneCompanionScansOnATick() {
-        SearchTurns turns = new SearchTurns();
-        assertTrue(turns.take(100));
-        assertFalse(turns.take(100));
-        assertFalse(turns.take(100));
-        assertTrue(turns.take(101), "the next tick has its own turn");
+    void withTheDayClockStoppedTheSecondSleeperHasItsTurnOnTheNextServerTick() {
+        AtomicInteger serverTick = new AtomicInteger(100);
+        SearchTurns turns = new BedMarks(null, serverTick::get).scans();
+        assertTrue(turns.take(), "the first sleeper scans");
+        assertFalse(turns.take(), "the second waits, in whatever world it is");
+        assertFalse(turns.take(), "and is not let in by asking again on that tick");
+        serverTick.incrementAndGet();
+        assertTrue(turns.take(), "the second scans on the next server tick");
+        assertFalse(turns.take());
         assertEquals(2, turns.taken());
     }
 
     @Test
     void theFirstTickAtZeroHasATurn() {
-        assertTrue(new SearchTurns().take(0));
+        assertTrue(new SearchTurns(() -> 0).take());
     }
 
     @Test

@@ -18,6 +18,7 @@ import dev.hallonia.spike.core.loop.EventDetail;
 import dev.hallonia.spike.paper.SleepScene.Scene;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
+import java.util.Collections;
 import java.util.List;
 import java.util.function.Consumer;
 import org.bukkit.Location;
@@ -257,9 +258,10 @@ final class SleepWalkChecks {
     private static final class BedTakenOnTheWay extends Scene {
         /**
          * The player takes the bed at the first tick the companion is on its way and nearer it, not at a fixed tick:
-         * how soon a body's first steps show is not the claim. If that has not happened by this tick the check fails.
+         * how soon a body's first steps show is not the claim. If that has not happened this many ticks after it set off
+         * the check fails; when it sets off depends on its turn at the scan, which other checks' companions share.
          */
-        private static final int TAKE_BY = 60;
+        private static final int TAKE_WITHIN = 60;
         /** How much nearer the first bed it must be by then, to have been walking to it. */
         private static final double NEARER_BY = 0.5;
         private Block firstBed;
@@ -313,10 +315,10 @@ final class SleepWalkChecks {
                 if (onItsWayToTheFirst) {
                     takenAt = tick;
                     markAsAPlayer(firstBed);
-                } else if (tick >= TAKE_BY) {
+                } else if (firstSetOff >= 0 && tick >= firstSetOff + TAKE_WITHIN) {
                     return Outcome.fail(Checks.fmt("the companion was not on its way to the first bed and at least %.1f"
-                        + " blocks nearer it, towards it, by tick %d (%.2f nearer); log: %s;%s",
-                        NEARER_BY, TAKE_BY, nearer, log(), trace));
+                        + " blocks nearer it, towards it, %d ticks after it set off (%.2f nearer); log: %s;%s",
+                        NEARER_BY, TAKE_WITHIN, nearer, log(), trace));
                 }
             }
             if (tick == 1 || tick == 5 || tick == 10) {
@@ -635,8 +637,9 @@ final class SleepWalkChecks {
 
     /**
      * The bed it lies in is broken, and two ticks later a new one, marked by a player, is put in the same place: it
-     * gets up when the bed goes, and the new bed is still marked after it wakes. Written to fail on the code before,
-     * which stayed asleep on nothing and gave the new bed back to the player on waking.
+     * gets up when the bed goes and, as the only other bed is its owner's, goes on guard, awake. Its owner gets up and
+     * it leaves: the new bed is still marked. Written to fail on the code before, which stayed asleep on nothing and
+     * gave the new bed back to the player on waking.
      */
     private static final class BedBrokenUnderIt extends Scene {
         private static final int ASLEEP_FOR = 5;
@@ -646,7 +649,7 @@ final class SleepWalkChecks {
         private int brokenAt = -1;
         private boolean inTheBed;
         private boolean upWhenBroken;
-        private int woke;
+        private boolean asleepAgain;
 
         @Override
         public String id() {
@@ -655,8 +658,8 @@ final class SleepWalkChecks {
 
         @Override
         public String claim() {
-            return "When the bed it sleeps in is broken, the companion gets up, "
-                    + "and a new bed put there and marked by a player stays marked after the companion wakes";
+            return "When the bed it sleeps in is broken, the companion gets up and, with no other bed, goes on guard, "
+                    + "and a new bed put there and marked by a player stays marked after the companion leaves";
         }
 
         @Override
@@ -688,22 +691,38 @@ final class SleepWalkChecks {
                 arena.block(1, 1, 3, Material.AIR);
                 return null;
             }
-            if (brokenAt >= 0 && tick == brokenAt + 1) {
-                upWhenBroken = !sleep.isAsleep();
-                woke = (int) said.stream().filter("woke up"::equals).count();
-            }
-            if (brokenAt < 0 || tick <= brokenAt + NEW_BED_AFTER || !sleep.isAsleep()) {
+            if (brokenAt < 0) {
                 return null;
             }
-            sleep.wake(body);
+            if (tick == brokenAt + 1) {
+                upWhenBroken = !sleep.isAsleep() && timesWoken() == 1;
+            }
+            asleepAgain |= sleep.isAsleep();
+            if (tick <= brokenAt + NEW_BED_AFTER || !said.contains(ON_GUARD)) {
+                return null;
+            }
+            boolean markedOnGuard = isMarked(emptyBed);
+            sleep.ownerInBed(false);
+            sleep.leave(body, steering);
             boolean newBedStillMarked = isMarked(emptyBed);
             String detail = Checks.fmt("asleep at tick %d, the bed broken at tick %d under it: %b, "
-                + "up on the next tick: %b, "
-                + "\"woke up\" said %d time(s) by then; "
-                + "a new bed marked by a player at tick %d, still marked after waking: %b; log: %s",
-                firstAsleepAt, brokenAt, inTheBed, upWhenBroken, woke, brokenAt + NEW_BED_AFTER, newBedStillMarked,
-                log());
-            return verdict(inTheBed && upWhenBroken && woke == 1 && newBedStillMarked, detail);
+                + "up on the next tick, \"woke up\" said once by then: %b; "
+                + "a new bed marked by a player at tick %d; on guard at tick %d, asleep again at any time: %b, the new "
+                + "bed marked then: %b, and after it left: %b; \"woke up\" said %d time(s) in all, 1 asked; log: %s",
+                firstAsleepAt, brokenAt, inTheBed, upWhenBroken, brokenAt + NEW_BED_AFTER, tick, asleepAgain,
+                markedOnGuard, newBedStillMarked, timesWoken(), log());
+            return verdict(inTheBed && upWhenBroken && !asleepAgain && markedOnGuard && newBedStillMarked
+                    && timesWoken() == 1, detail);
+        }
+
+        private int timesWoken() {
+            return Collections.frequency(said, "woke up");
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return Outcome.fail(Checks.fmt("asleep at tick %d, the bed broken at tick %d, up on the next tick: %b; "
+                    + "never on guard after it; log: %s", firstAsleepAt, brokenAt, upWhenBroken, log()));
         }
     }
 

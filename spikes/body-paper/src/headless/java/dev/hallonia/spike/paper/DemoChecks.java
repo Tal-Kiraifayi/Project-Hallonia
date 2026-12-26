@@ -1905,7 +1905,7 @@ final class DemoChecks {
         }
     }
 
-    /** It lies down when its owner goes to bed and gets up when its owner does. */
+    /** With an empty bed near, it lies down when its owner goes to bed and gets up when its owner does. */
     private static final class SleepsWithOwner extends ScriptedCompanionCheck {
         private static final int OWNER_TO_BED_AT = 20;
         private static final int ASLEEP_FOR = 20;
@@ -1922,7 +1922,8 @@ final class DemoChecks {
 
         @Override
         public String claim() {
-            return "The demo companion stays up while its owner is up, lies down when its owner goes to bed, "
+            return "The demo companion stays up while its owner is up, lies down in an empty bed when its owner goes to "
+                    + "bed, "
                     + "and stands up with gravity back on when its owner gets up";
         }
 
@@ -1934,6 +1935,8 @@ final class DemoChecks {
         @Override
         public void start(Arena arena) {
             ownerBed = Checks.placeBed(arena, 0, true);
+            // It lies down in a bed only (issue 417).
+            Checks.placeBed(arena, 3, false);
             startCompanion(arena, OWNER_DX, 1);
             standingAt = owner.location();
         }
@@ -2038,7 +2041,8 @@ final class DemoChecks {
 
         @Override
         public String claim() {
-            return "Asleep beside its sleeping owner, the demo companion gets up when a zombie comes for it, kills it, and lies down again";
+            return "Asleep in a bed near its sleeping owner, the demo companion gets up when a zombie comes for it, "
+                    + "kills it, and lies down again";
         }
 
         @Override
@@ -2049,6 +2053,8 @@ final class DemoChecks {
         @Override
         public void start(Arena arena) {
             ownerBed = Checks.placeBed(arena, 0, true);
+            // It lies down in a bed only (issue 417).
+            Checks.placeBed(arena, 3, false);
             startCompanion(arena, OWNER_DX, 1);
         }
 

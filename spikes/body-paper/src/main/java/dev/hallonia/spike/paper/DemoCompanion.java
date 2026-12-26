@@ -551,9 +551,8 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         // Before any fight: once its owner is up the places it found no way to are forgotten, in a fight too.
         parts.run(() -> sleep.ownerInBed(stance.isFollowing() && owner.isSleeping()));
         // Looking that throws counts as no attacker; one that was found is fought even if noting it throws.
-        Mob attacker = parts.ask(() -> attackerNow(body), null);
-        // Past the leash on the walk to bed it defends itself within reach and goes after nothing.
-        boolean mayCloseIn = stance.isFollowing() && stance.ownerWithinLeash(body);
+        Threat threat = parts.ask(() -> threatNow(body), Threat.NONE);
+        Mob attacker = threat.attacker();
         parts.run(() -> fight.noteOpponent(attacker, body));
         if (attacker != null) {
             boolean fought = parts.ask(() -> {
@@ -561,7 +560,8 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
                 work.pause();
                 meal.interrupt(body);
                 sleep.wake(body);
-                fight.engage(body, steering, attacker, mayCloseIn);
+                // Asked here: an order that waited, to hold, may just have been carried out.
+                fight.engage(body, steering, attacker, stance.isFollowing() && threat.withinLeash());
                 return true;
             }, false);
             if (!fought) {
@@ -575,16 +575,23 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         parts.run(() -> appearance.updatePose(presence.body().orElseThrow(), attacker != null, steering.isWalking()));
     }
 
+    /** What one look found: the mob to fight, or null, and whether its owner is near enough for it to go after it. */
+    private record Threat(Mob attacker, boolean withinLeash) {
+        static final Threat NONE = new Threat(null, false);
+    }
+
     /**
      * The mob it fights now: within the leash of its owner, the nearest that is after it or its owner; past the leash
      * on the walk to a bed at night, or in one, only one already within strike reach, with no pursuit (owner,
-     * 2026-12-26: the leash yields for the walk to bed only). Afterwards it goes on to its bed.
+     * 2026-12-26: the leash yields for the walk to bed only). Afterwards it goes on to its bed. One look at where its
+     * owner is, which can throw, answers both questions.
      */
-    private Mob attackerNow(Mannequin body) {
+    private Threat threatNow(Mannequin body) {
         if (stance.ownerWithinLeash(body)) {
-            return fight.nearestAttacker(body);
+            return new Threat(fight.nearestAttacker(body), true);
         }
-        return sleep.isOutForTheNight() && stance.ownerInTheWorld(body) ? fight.nearestAttackerInReach(body) : null;
+        return sleep.isOutForTheNight() && stance.ownerInTheWorld(body)
+                ? new Threat(fight.nearestAttackerInReach(body), false) : Threat.NONE;
     }
 
     /**
@@ -635,10 +642,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         if (asleep) {
             return;
         }
-        // Beyond the leash is asked for itself: that the sleep was not asked for is no proof, the same line is reached
-        // when the block the owner lies in is not a bed, and when the question throws. A throw counts as within.
-        boolean beyondLeash = parts.ask(() -> !stance.ownerWithinLeash(body), false);
-        parts.run(() -> sleep.leave(body, steering, beyondLeash));
+        parts.run(() -> sleep.leave(body, steering));
         boolean follows = parts.ask(() -> {
             if (!work.hasErrand()) {
                 work.idle();

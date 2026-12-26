@@ -2,14 +2,19 @@ package dev.hallonia.spike.paper;
 
 import static dev.hallonia.spike.paper.SleepScene.ON_GUARD;
 import static dev.hallonia.spike.paper.SleepScene.SET_OFF_FOR_A_BED;
+import static dev.hallonia.spike.paper.SleepScene.TO_THE_POST;
 import static dev.hallonia.spike.paper.SleepScene.bed;
 import static dev.hallonia.spike.paper.SleepScene.feetCell;
 import static dev.hallonia.spike.paper.SleepScene.isMarked;
 import static dev.hallonia.spike.paper.SleepScene.liesOnBed;
 import static dev.hallonia.spike.paper.SleepScene.standsAtAPostOf;
+import static dev.hallonia.spike.paper.SleepScene.verdict;
 
+import dev.hallonia.spike.core.BedSide;
 import dev.hallonia.spike.core.Cell;
 import dev.hallonia.spike.core.GuardPosts;
+import dev.hallonia.spike.core.MonsterClearance;
+import dev.hallonia.spike.paper.SleepScene.Scene;
 import java.util.ArrayList;
 import java.util.List;
 import org.bukkit.block.Block;
@@ -24,8 +29,8 @@ import org.bukkit.entity.Pose;
  * section 9):
  * a free bed within 30 blocks of the owner's bed if the way is safe and no monster is near it; else it stands guard
  * by the owner's bed. What each demands comes from the ruling, not from a run: the bed is 28 blocks from the owner's
- * (further than the old 8, the leash of 16 and the walk's reach of 24); a monster within 10 blocks of the bed, the
- * repository's one distance, closes it; one post is one companion's.
+ * (further than the old 8, the leash of 16 and the walk's reach of 24); a monster within 10 blocks of the bed or of the
+ * companion, the repository's one distance, closes it; one post is one companion's.
  */
 final class NightGuardChecks {
     private NightGuardChecks() {
@@ -33,7 +38,7 @@ final class NightGuardChecks {
 
     static List<Check> all() {
         return List.of(new WalksToABedFarOff(), new NoPursuitPastTheLeash(), new MonsterNearTheBed(),
-                new TwoGuardsTwoPosts());
+                new MonsterNearTheBodyAsItArrives(), new TwoGuardsTwoPosts());
     }
 
     /**
@@ -109,18 +114,27 @@ final class NightGuardChecks {
     }
 
     /**
-     * Out past the leash on the walk to bed, a mob that is after it and stands 5 blocks off its way, beyond its
+     * Out past the leash on the walk to bed, a mob that is after it and stands 4 to 5 blocks off its way, beyond its
      * reach, is not gone after: the leash yields for the walk to bed only, and a fight out there defends itself
-     * within reach. It walks on
-     * and lies in the bed. (Within the leash it would close in: the mob is set on it only once it is out.)
+     * within reach. It walks on and lies in the bed. (Within the leash it would close in: the mob is set on it only once
+     * it is out.)
+     *
+     * <p>The mob is a creeper with its thinking off, 11 blocks or more from the body as it sets off and as it lies down,
+     * and from the bed, so that no look for monsters sees it. Before each of the companion's ticks the check asks
+     * whether it is tempted: the mob alive, after this body, out of its strike reach, in its sight range, and the body
+     * past the leash. Unless that was so on some ticks nothing is shown, and the check fails.
      */
     private static final class NoPursuitPastTheLeash extends ScriptedCompanionCheck {
         private static final double SAFE_GAP = 4.0;
+        private static final int TEMPTED_FOR = 5;
+        /** {@code Fight}'s own two distances: how far off it notices a mob, and how near it strikes. */
+        private static final double NOTICED_WITHIN = 10.0;
+        private static final double STRUCK_WITHIN = 3.0;
         private Block ownerBed;
         private Block emptyBed;
         private Creeper creeper;
         private double closest = Double.MAX_VALUE;
-        private boolean wasOut;
+        private int temptedOn;
 
         @Override
         public String id() {
@@ -143,9 +157,23 @@ final class NightGuardChecks {
         public void start(Arena arena) {
             ownerBed = bed(arena, -15, 1, 0, true);
             emptyBed = bed(arena, 13, 1, 0, false);
-            creeper = arena.mob(Creeper.class, 3, 5);
+            creeper = arena.mob(Creeper.class, 0, 5);
             creeper.setAI(false);
             startCompanion(arena, -14, 2);
+        }
+
+        @Override
+        void beforeCompanionTick(int tick) {
+            if (body() != null && isTempted()) {
+                temptedOn++;
+            }
+        }
+
+        private boolean isTempted() {
+            return !creeper.isDead() && body().equals(creeper.getTarget())
+                    && !body().getBoundingBox().expand(STRUCK_WITHIN).overlaps(creeper.getBoundingBox())
+                    && body().getBoundingBox().expand(NOTICED_WITHIN).overlaps(creeper.getBoundingBox())
+                    && FollowSteering.horizontalDistance(body().getLocation(), owner.location()) > WorkArea.LEASH;
         }
 
         @Override
@@ -155,7 +183,6 @@ final class NightGuardChecks {
             }
             double fromOwner = FollowSteering.horizontalDistance(body().getLocation(), owner.location());
             if (fromOwner > WorkArea.LEASH + 0.5) {
-                wasOut = true;
                 creeper.setTarget(body());
                 closest = Math.min(closest, body().getLocation().distance(creeper.getLocation()));
             }
@@ -163,16 +190,19 @@ final class NightGuardChecks {
                 return null;
             }
             boolean inTheBed = liesOnBed(body().getLocation(), emptyBed);
-            String detail = Checks.fmt("it went out past the leash and the mob was set on it there: %b; the closest it "
+            String detail = Checks.fmt("past the leash, with the mob alive, after it, in its sight range and out of its "
+                    + "strike reach, on %d tick(s), %d or more asked; the closest it "
                     + "came to the mob was %.2f blocks, more than %.1f asked; it struck %d time(s), 0 asked; it lay "
-                    + "down at tick %d in the bed: %b; log: %s", wasOut, closest, SAFE_GAP, timesSaid("struck"), tick,
-                    inTheBed, String.join(" / ", said));
-            return verdict(wasOut && closest > SAFE_GAP && timesSaid("struck") == 0 && inTheBed, detail);
+                    + "down at tick %d in the bed: %b; log: %s", temptedOn, TEMPTED_FOR, closest, SAFE_GAP,
+                    timesSaid("struck"), tick, inTheBed, String.join(" / ", said));
+            return verdict(temptedOn >= TEMPTED_FOR && closest > SAFE_GAP && timesSaid("struck") == 0 && inTheBed,
+                    detail);
         }
 
         @Override
         public Outcome onTimeout(Arena arena) {
-            return Outcome.fail("never lay down; the closest it came to the mob was " + closest + "; log: "
+            return Outcome.fail("never lay down; tempted on " + temptedOn + " tick(s); the closest it came to the mob "
+                    + "was " + closest + "; log: "
                     + String.join(" / ", said));
         }
     }
@@ -242,10 +272,98 @@ final class NightGuardChecks {
     }
 
     /**
-     * Two companions of one owner, no bed to go to, both set to want the same post first (the nearest to each is one
-     * cell): the first takes it and the second takes another, in a different cell, and neither is beside the bed where
-     * the owner gets up. Judged by the posts these two hold, not by a count of all posts: the checks share one book.
-     * Neither companion is a player, which is all this check shows of the night's skip: it does not show that a night
+     * A creeper with its thinking off is put behind the companion once it has set off, 10 blocks or less from where it
+     * lies down from and more than 10 from the bed: as it arrives, the bed is clear and the body is not. It does not lie
+     * down, and goes on guard. The look before it sets off is another check's
+     * ({@code sleep_goes_on_guard_when_a_monster_is_near_the_bed}).
+     */
+    private static final class MonsterNearTheBodyAsItArrives extends Scene {
+        /** 9.1 to 9.5 blocks from where it stops, in the cell at the foot end; 11.5 from the pillow. */
+        private static final double CREEPER_DX = -10.5;
+        private Block emptyBed;
+        private Creeper creeper;
+        private boolean everMarked;
+        private boolean turnedDown;
+        private boolean staged;
+        private double fromTheBed;
+        private double fromTheBody;
+
+        @Override
+        public String id() {
+            return "sleep_goes_on_guard_when_a_monster_is_near_it_at_the_bed";
+        }
+
+        @Override
+        public String claim() {
+            return "With a monster within 10 blocks of the companion, and not of the bed, as it gets to the bed, it "
+                    + "does not lie down and stands guard at a post by its owner's bed, awake";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 400;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            Block owners = bed(arena, 8, 1, 0, true);
+            emptyBed = bed(arena, 0, 1, 0, false);
+            begin(arena, owners, -5, 0);
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            tickSleep();
+            everMarked |= isMarked(emptyBed);
+            if (sleep.isAsleep()) {
+                sleep.wake(body);
+                return Outcome.fail("it lay down at tick " + tick + "; log: " + log());
+            }
+            if (creeper == null && setOffForABed()) {
+                creeper = arena.mob(Creeper.class, CREEPER_DX, 0);
+                creeper.setAI(false);
+            }
+            if (!turnedDown && said.contains(TO_THE_POST)) {
+                turnedDown = true;
+                judgeTheStaging();
+            }
+            if (!said.contains(ON_GUARD)) {
+                return null;
+            }
+            boolean atAPost = standsAtAPostOf(body.getLocation(), ownerBed);
+            String detail = Checks.fmt("as it turned the bed down it stood beside it, the monster %.2f blocks along "
+                    + "from it, 10 or less asked, and %.2f from the bed, more than 10 asked: %b; on guard at tick %d at "
+                    + "a post by its owner's bed: %b; the bed was ever marked: %b; log: %s", fromTheBody, fromTheBed,
+                    staged, tick, atAPost, everMarked, log());
+            return verdict(staged && atAPost && !everMarked, detail);
+        }
+
+        private void judgeTheStaging() {
+            if (creeper == null) {
+                return;
+            }
+            fromTheBody = Math.abs(body.getLocation().getX() - creeper.getLocation().getX());
+            fromTheBed = Math.abs(emptyBed.getX() + 0.5 - creeper.getLocation().getX());
+            boolean besideTheBed = BedSide.isBeside(new BlockTerrain(body.getWorld()),
+                    new Cell(emptyBed.getX(), emptyBed.getY(), emptyBed.getZ()), 1, 0, feetCell(body.getLocation()));
+            staged = !creeper.isDead() && besideTheBed && fromTheBody <= MonsterClearance.BLOCKS
+                    && fromTheBed > MonsterClearance.BLOCKS;
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return Outcome.fail("never on guard; log: " + log());
+        }
+    }
+
+    /**
+     * Two companions of one owner, no bed to go to, 2 blocks apart on one line to the bed, so that the post nearest each
+     * is one cell. Which post each would like best is read from where it stands on the tick it chooses, not from where
+     * it was put: the first takes it and the second takes another, each ends in the cell it holds, and neither is
+     * beside the bed where the owner gets up. Judged by the posts these two hold, not by a count of all posts: the
+     * checks share one book.
+     *
+     * <p>Neither companion is a player, which is all this check shows of the night's skip: it does not show that a night
      * is skipped, which the game decides by the players asleep and is read from its code, not run.
      */
     private static final class TwoGuardsTwoPosts implements Check {
@@ -258,7 +376,8 @@ final class NightGuardChecks {
         private Sleep firstSleep;
         private Sleep secondSleep;
         private Block ownerBed;
-        private Location secondStart;
+        private Cell firstWanted;
+        private Cell secondWanted;
         private int playersBefore;
         private int bothAt = -1;
 
@@ -281,9 +400,8 @@ final class NightGuardChecks {
         @Override
         public void start(Arena arena) {
             ownerBed = bed(arena, 0, 1, 0, true);
-            first = arena.mannequin(-5, 0.2);
-            second = arena.mannequin(-5, -0.2);
-            secondStart = second.getLocation();
+            first = arena.mannequin(-5, 0);
+            second = arena.mannequin(-7, 0);
             firstSteering = new FollowSteering(first);
             secondSteering = new FollowSteering(second);
             firstSleep = new Sleep(arena.beds, firstSaid::add);
@@ -293,6 +411,9 @@ final class NightGuardChecks {
 
         @Override
         public Outcome tick(Arena arena, int tick) {
+            // Read before their ticks, and not once each has chosen: so it is where it stood as it chose.
+            firstWanted = firstSaid.contains(TO_THE_POST) ? firstWanted : nearestPostTo(first.getLocation());
+            secondWanted = secondSaid.contains(TO_THE_POST) ? secondWanted : nearestPostTo(second.getLocation());
             firstSleep.ownerInBed(true);
             firstSleep.tick(first, firstSteering, ownerBed);
             secondSleep.ownerInBed(true);
@@ -306,22 +427,25 @@ final class NightGuardChecks {
             }
             Cell firstPost = firstSleep.guardPost();
             Cell secondPost = secondSleep.guardPost();
-            Cell wantedFirst = nearestPostTo(secondStart);
-            boolean staged = firstPost != null && firstPost.equals(wantedFirst);
+            boolean staged = firstWanted.equals(secondWanted) && firstWanted.equals(firstPost);
             boolean atPosts = standsAtAPostOf(first.getLocation(), ownerBed)
                     && standsAtAPostOf(second.getLocation(), ownerBed);
-            boolean apart = secondPost != null && !secondPost.equals(firstPost)
-                    && !feetCell(first.getLocation()).equals(feetCell(second.getLocation()));
+            Cell firstStandsIn = feetCell(first.getLocation());
+            Cell secondStandsIn = feetCell(second.getLocation());
+            boolean apart = secondPost != null && !secondPost.equals(firstPost) && firstStandsIn.equals(firstPost)
+                    && secondStandsIn.equals(secondPost);
             boolean awake = !firstSleep.isAsleep() && !secondSleep.isAsleep();
             int playersAfter = first.getWorld().getPlayers().size();
             boolean notPlayers = !(((Object) first) instanceof Player) && !(((Object) second) instanceof Player);
-            String detail = Checks.fmt("both on guard at tick %d; staged, the first holds %s, the post nearest the "
-                    + "second at the start, %s: %b; the second holds %s; 20 ticks on both at a post by the owner's "
-                    + "bed: %b, in different cells: %b, awake: %b; players in the world before %d and after %d, "
+            String detail = Checks.fmt("both on guard at tick %d; as they chose the nearest post to the first was %s "
+                    + "and to the second %s; the first holds %s; staged, all three one cell: %b; the second holds %s; "
+                    + "20 ticks on they stand in %s and %s, both at a post by the owner's bed: %b, each in the cell it "
+                    + "holds and those not one: %b, awake: %b; players in the world before %d and after %d, "
                     + "neither companion a player: %b (this does not show that the night is skipped); first: %s; "
                     + "second: %s",
-                    bothAt, firstPost, wantedFirst, staged, secondPost, atPosts, apart, awake, playersBefore,
-                    playersAfter, notPlayers, String.join(" / ", firstSaid), String.join(" / ", secondSaid));
+                    bothAt, firstWanted, secondWanted, firstPost, staged, secondPost, firstStandsIn, secondStandsIn,
+                    atPosts, apart, awake, playersBefore, playersAfter, notPlayers, String.join(" / ", firstSaid),
+                    String.join(" / ", secondSaid));
             wakeBoth();
             return new Outcome(staged && atPosts && apart && awake && playersBefore == playersAfter && notPlayers,
                     detail);
