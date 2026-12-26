@@ -1849,7 +1849,8 @@ final class AiOrderChecks {
                 owner.type("trade");
                 return firstCraftFromThePackAlone();
             });
-            expect(line >= 0, "no craft from the pack alone was on the screen, so this proves nothing");
+            expect(owner.player.tradeScreensOpened() == 1 && line >= 0,
+                    "no request screen with a craft from the pack alone was opened, so this proves nothing");
             String packBefore = onMain(this::pack);
             onMain(() -> own.demo.requests().onServerReloaded(
                     new ServerResourcesReloadedEvent(ServerResourcesReloadedEvent.Cause.PLUGIN)));
@@ -1863,6 +1864,7 @@ final class AiOrderChecks {
                     "the price slots after the clicks on the old screen");
             expectEqual(packBefore, onMain(this::pack), "the pack after the clicks on the old screen");
             onMain(() -> owner.type("trade"));
+            expectEqual(2, owner.player.tradeScreensOpened(), "request screens opened, the one after the reload included");
             boolean newHandOver = onMain(this::isHandOverTaken);
             String slotsAfter = onMain(this::inPriceSlots);
             boolean newLine = onMain(() -> isLineTaken(line));
