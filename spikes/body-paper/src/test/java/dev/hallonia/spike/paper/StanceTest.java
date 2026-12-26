@@ -30,6 +30,17 @@ class StanceTest {
     }
 
     /**
+     * Stance.java:16, an order's word is "The word the owner gives it by", and the Paper README's commands:
+     * {@code /companion follow} and {@code /companion hold}. Catches the two words swapped, and both orders given one
+     * word.
+     */
+    @Test
+    void eachOrdersWordIsTheOneTheOwnerTypes() {
+        assertEquals("follow", Stance.Order.FOLLOW.word());
+        assertEquals("hold", Stance.Order.HOLD.word());
+    }
+
+    /**
      * Stance.java:16, an order's word is the one "which the triage table knows it by", and the Paper README's
      * commands: follow and hold are "Obeyed at once". Catches a word the triage table does not know, which the
      * companion would answer by asking its owner, and one it would put off.
