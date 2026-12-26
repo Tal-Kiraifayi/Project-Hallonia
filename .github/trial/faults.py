@@ -1,28 +1,24 @@
-# Not counted: one Paper start for the check loop_request_screen_full_backlog_refusal_moves_nothing (#415, pull request #416), with its
-# mends out: the owner's items move into the pack before the backlog's room is asked (the question is skipped), and the furnace opens
-# after a refused smelt. The check stops at its first wrong answer, the price slots after the refused craft, so the second edit is
-# put back for the sake of the old behaviour and is not what proves it.
+# Not counted: one Paper start for the check demo_return_held_asks_for_home_only_in_its_tries (#414, #413), with its mend out.
+# The mend is in core Resurrection.tick: a waiting return asks its home once in TRY_EVERY_TICKS (20) ticks. The fault puts back the old
+# rhythm, a try on every tick. The check counts the reads of the owner's respawn point per tick; the line that sets the wait between tries is changed.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit fits)
 import re, shutil, subprocess, sys
 from pathlib import Path
 
-MAIN = "src/main/java/dev/hallonia/spike/paper/"
-
 # A row that is there only when a stand-in player was asked something untaught outside any check (#391).
 OUTSIDE_ROW = "stand_in_untaught_calls_outside_a_check"
 
-SCREEN = "loop_request_screen_full_backlog_refusal_moves_nothing"
-MOVE_FIRST = (MAIN + "RequestMenu.java", "if (!roomForTheErrand.test(errand)) {", "if (false && !roomForTheErrand.test(errand)) {")
-FURNACE_ALWAYS = (MAIN + "RequestScreens.java", "if (taken.isPresent() && errand instanceof SmeltErrand) {",
-                  "if (errand instanceof SmeltErrand) {")
+HOME = "demo_return_held_asks_for_home_only_in_its_tries"
+EVERY_TICK = ("../../core/src/main/java/dev/hallonia/spike/core/Resurrection.java",
+              "ticksToTryAgain = TRY_EVERY_TICKS - 1;", "ticksToTryAgain = 0;")
 
 # Each start: edits (file, exact old text found once, new text) and proofs (name, check, wanted verdict, pattern in its detail).
-# The check's detail when it fails (expectEqual): "the price slots after the refused hand-over: <found>, not 1 coal, 1 stick".
-# "only": no other verdict may differ from the counted pass (the known gaps fail in both).
+# The check's detail when it fails: "... how many: {reads by tick}; expected {0=3, 20=2, 40=2, 60=2, 80=2}; hold line told 1 times;
+# still held at the end: true"; the reads must then include a tick that is not a try (key 1). "only": no other verdict may differ from the counted pass (the known gaps fail in both).
 STARTS = {
-    "a": {"edits": [MOVE_FIRST, FURNACE_ALWAYS], "only": True,
-          "proofs": [("#415 items moved before the room is asked, mend out", SCREEN, "FAIL",
-                      r"the price slots after the refused hand-over: .*, not 1 coal, 1 stick")]},
+    "a": {"edits": [EVERY_TICK], "only": True,
+          "proofs": [("#414 home asked on every tick, mend out", HOME, "FAIL",
+                      r"how many: \{[^}]*\b1=\d+[^}]*\}; expected \{0=3, 20=2, 40=2, 60=2, 80=2\}; hold line told 1 times; still held at the end: true")]},
 }
 # The judge's own line for a check, whole (spikes/check_results.py).
 JUDGED = {"FAIL": "  {}: failed", "ERROR": "  {}: the check itself threw; see its detail in the results"}
