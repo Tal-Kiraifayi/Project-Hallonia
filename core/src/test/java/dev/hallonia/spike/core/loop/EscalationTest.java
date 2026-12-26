@@ -109,7 +109,7 @@ class EscalationTest {
     @Test
     void row14AnEventMadeForTheTestThatNoRowMatchesGoesToTheAi() {
         Decision tables = CompanionEvents.decide(null, new State(JobInHand.NONE, true, false, Waiting.NOTHING));
-        assertEquals(new Asked.TheAi(new EventDetail.NoRowMatches("made_for_the_test"), new Escalation.Asked.Nobody())),
+        assertEquals(new Asked.TheAi(new EventDetail.NoRowMatches("made_for_the_test"), new Escalation.Asked.Nobody()),
                 Escalation.whoIsAsked(tables, new Raised.Named("made_for_the_test"), true));
     }
 
