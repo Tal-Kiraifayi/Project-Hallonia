@@ -22,7 +22,7 @@ import org.bukkit.event.entity.EntityTeleportEvent;
 
 /**
  * Lying down in a bed by walking to it and lying down from beside it (issue #44, docs/lie-down-in-a-bed-design.md,
- * section 5: the first seven of the design's checks, the others come in a second round; and four for what may change
+ * section 5: the first seven of the design's checks, the others come in a second round; and five for what may change
  * or throw on the way). Each ticks the sleep as {@code sleep_in_empty_bed} does ({@link PluginRuleChecks}), a body and
  * its steering and a {@link Sleep}, except the last, which needs the companion's own tick for an area that unloads.
  *
@@ -51,6 +51,7 @@ final class SleepWalkChecks {
                         "a listener turns the bed as the companion is moved onto it",
                         event -> turnRound(event.getTo().getBlock())),
                 new MoveBackRefused(),
+                new FloorFilledInTheMove(),
                 new FloorFilledOnTheWay(),
                 new GravityThatThrows(),
                 new BedBrokenUnderIt(),
@@ -627,6 +628,94 @@ final class SleepWalkChecks {
     }
 
     /**
+     * Both sides of its owner's bed are clear; a plugin fills the foot end of the one it chose as it is moved onto it:
+     * it is put back where it stood, and then lies on the other side.
+     */
+    private static final class FloorFilledInTheMove extends Scene implements Listener {
+        private int moves;
+        private boolean chosenSideFirst;
+        private boolean awakeAfterIt;
+        private boolean whereItStood;
+        private int filledAt = -1;
+
+        @Override
+        public String id() {
+            return "sleep_floor_filled_in_the_move";
+        }
+
+        @Override
+        public String claim() {
+            return "When a listener fills the foot end of the floor beside its owner's bed as the companion is moved "
+                    + "onto it, the companion is put back where it stood and then lies on the other side of the bed";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 500;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            Block owners = bed(arena, 0, 1, 0, true);
+            begin(arena, owners, -5, 1);
+            Checks.listen(this);
+        }
+
+        @EventHandler
+        public void onTeleport(EntityTeleportEvent event) {
+            if (!event.getEntity().equals(body)) {
+                return;
+            }
+            moves++;
+            if (moves == 1) {
+                chosenSideFirst = isOnTheSideItCameFrom(event.getTo());
+                BlockFace towardsHead = ((Bed) ownerBed.getBlockData()).getFacing();
+                ownerBed.getRelative(BlockFace.SOUTH).getRelative(towardsHead.getOppositeFace())
+                        .setType(Material.STONE, false);
+            }
+        }
+
+        /** The body starts south of the bed, so that side is the nearer. */
+        private boolean isOnTheSideItCameFrom(Location at) {
+            return at.getZ() > ownerBed.getZ() + 1.0;
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            Location stood = body.getLocation();
+            tickSleep();
+            if (moves > 0 && filledAt < 0) {
+                filledAt = tick;
+                awakeAfterIt = !sleep.isAsleep();
+                whereItStood = isSamePlace(body.getLocation(), stood);
+            }
+            if (!sleep.isAsleep()) {
+                return null;
+            }
+            HandlerList.unregisterAll(this);
+            Location at = body.getLocation();
+            boolean onTheOtherSide = liesBesideTheOwnersBed(at, ownerBed) && !isOnTheSideItCameFrom(at);
+            sleep.wake(body);
+            String detail = Checks.fmt("moved first to the side it came from: %b, its foot end filled in that move at "
+                + "tick %d; after that tick it was awake: %b, where it stood: %b; it lay down at tick %d on the other "
+                + "side: %b; moves asked for: %d, 3 asked; log: %s",
+                chosenSideFirst, filledAt, awakeAfterIt, whereItStood, tick, onTheOtherSide, moves, log());
+            return verdict(chosenSideFirst && awakeAfterIt && whereItStood && onTheOtherSide && moves == 3, detail);
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            HandlerList.unregisterAll(this);
+            return Outcome.fail("never lay down; moves asked for: " + moves + "; log: " + log());
+        }
+
+        @Override
+        public void onThrow(Arena arena) {
+            HandlerList.unregisterAll(this);
+        }
+    }
+
+    /**
      * The body's gravity throws as it is taken away and as it is given back: the bed is free again after each waking,
      * and the gravity comes back with the next one that does not throw. The body given to the sleep is the real one in
      * everything but that.
@@ -637,6 +726,7 @@ final class SleepWalkChecks {
         /** The value of the gravity that throws as it is set; null for none. */
         private Boolean throwsFor;
         private boolean lyingDownThrew;
+        private boolean backAtTheStart;
         private boolean markedHalfWay;
         private boolean freeAfterIt;
 
@@ -703,7 +793,7 @@ final class SleepWalkChecks {
                     markedHalfWay = isMarked(emptyBed);
                     freeAfterIt = threwFor(true, () -> sleep.wake(body)) && !isMarked(emptyBed);
                     // From the top of the bed the walk would be another scene.
-                    steering.putAt(start);
+                    backAtTheStart = steering.putAt(start) && isSamePlace(body.getLocation(), start);
                 }
                 return null;
             }
@@ -716,12 +806,13 @@ final class SleepWalkChecks {
             boolean stillWeightless = !body.hasGravity();
             sleep.wake(body);
             String detail = Checks.fmt("lying down threw with the bed marked: %b; the waking after it threw "
-                + "and the bed was free: %b; then asleep in the bed at tick %d: %b; "
+                + "and the bed was free: %b; put back at its start: %b; then asleep in the bed at tick %d: %b; "
                 + "that waking threw and the bed was free: %b, with no gravity yet: %b; gravity after one more: %b; "
                 + "log: %s",
-                markedHalfWay, freeAfterIt, tick, inTheBed, freeAfterWaking, stillWeightless, body.hasGravity(), log());
-            return verdict(markedHalfWay && freeAfterIt && inTheBed && freeAfterWaking && stillWeightless
-                    && body.hasGravity(), detail);
+                markedHalfWay, freeAfterIt, backAtTheStart, tick, inTheBed, freeAfterWaking, stillWeightless,
+                body.hasGravity(), log());
+            return verdict(markedHalfWay && freeAfterIt && backAtTheStart && inTheBed && freeAfterWaking
+                    && stillWeightless && body.hasGravity(), detail);
         }
 
         @Override

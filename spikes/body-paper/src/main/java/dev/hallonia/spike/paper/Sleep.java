@@ -59,9 +59,12 @@ final class Sleep {
         ON_ITS_WAY, ARRIVED, NO_WAY
     }
 
-    /** What came of lying down. Displaced: a plugin left the body somewhere it was neither put nor stood. */
+    /**
+     * What came of lying down. Floor lost: the floor was filled in the move, and the body is back where it stood.
+     * Displaced: a plugin left the body somewhere it was neither put nor stood.
+     */
     private enum LyingDown {
-        ASLEEP, NOTHING_CHANGED, DISPLACED
+        ASLEEP, NOTHING_CHANGED, FLOOR_LOST, DISPLACED
     }
 
     private final Consumer<String> say;
@@ -144,6 +147,11 @@ final class Sleep {
             LyingDown lay = outcome == Walk.ARRIVED ? lieDown(body, steering) : LyingDown.NOTHING_CHANGED;
             if (lay == LyingDown.ASLEEP) {
                 return;
+            }
+            if (lay == LyingDown.FLOOR_LOST) {
+                // As when it is filled on the way: the other side may be clear, and this one is not chosen again.
+                forgetPlace();
+                continue;
             }
             // No way, or the move onto the bed came to nothing: the next place.
             closeThePlace();
@@ -233,14 +241,16 @@ final class Sleep {
             lyingAt = onBed(bed);
         }
         if (place != Place.WHERE_IT_STANDS && !steering.putAt(lyingAt)) {
-            return LyingDown.NOTHING_CHANGED;
+            return isAt(body, stood) ? LyingDown.NOTHING_CHANGED : LyingDown.DISPLACED;
         }
         if (!isAt(body, lyingAt)) {
             return LyingDown.DISPLACED;
         }
         if (!isPlaceStillGood()) {
-            boolean isBack = steering.putAt(stood) && isAt(body, stood);
-            return isBack ? LyingDown.NOTHING_CHANGED : LyingDown.DISPLACED;
+            if (!steering.putAt(stood) || !isAt(body, stood)) {
+                return LyingDown.DISPLACED;
+            }
+            return place == Place.FLOOR ? LyingDown.FLOOR_LOST : LyingDown.NOTHING_CHANGED;
         }
         if (place == Place.BED) {
             markedBed = bed;
