@@ -589,7 +589,8 @@ final class CraftChecks {
 
     /**
      * A crafting table and a furnace behind a wall four blocks high, which the companion walks straight at and cannot
-     * cross. Each errand gives up when its walk has lasted {@link Approach#MOST_WALKING_TICKS} ticks, and says so.
+     * cross. Asserted: the words of both refusals and what the pack holds after them. The scene is laid out for walks
+     * that last {@link Approach#MOST_WALKING_TICKS} ticks; how long they lasted is not asserted.
      */
     private static final class NoWayToTheWorkplaces extends TwoErrands {
         private static final int WALL_DX = -2;
@@ -611,9 +612,9 @@ final class CraftChecks {
 
         @Override
         public String claim() {
-            return "A crafting table and a furnace the companion cannot walk to are given up after the walk's limit,"
-                    + " with \"they cannot get to the crafting table\" and \"they cannot get to the furnace\","
-                    + " and the pack is left as it was";
+            return "With a wall before a crafting table and a furnace, the craft is refused with \"they cannot get to"
+                    + " the crafting table\" and the smelt with \"they cannot get to the furnace\", and the pack holds"
+                    + " as much of each item as before (bread apart)";
         }
 
         /** The two walks one after the other, each at most the walk's limit, and a few ticks for each to end. */
