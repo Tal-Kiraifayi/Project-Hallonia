@@ -369,7 +369,7 @@ classDiagram
     CompanionBody ..> Companions
 ```
 
-Notice that `DemoCompanion` depends on the `Owner` interface and never on `PlayerOwner`: only `DemoMode` creates the player-backed owner. `Arrival` asks `StandingPlace` where to put a body and holds the wait-and-retry rule, which keeps that rule in one place (Paper's `HomeArrival` gives it the try home after a death, and itself asks `StandingPlace.nearest` for that place) (`WayRound` asks the plugin's `ReachablePlace`, over the core's `StandingPlace.firstAmong`, only for the nearest place a walking body can get to). The list of what harms and the rule for where a body can stand are both `BlockTerrain`'s, which `StandingPlace` asks through `Terrain`. `Presence` is the core's, the only enum for whether the companion has not arrived, is here, is dead in the return or is away with an unloaded area. `BodyPresence.presence()` works it out on each call from four facts it holds, with the core's `Presence.answer`, away first; `DemoCompanion.presence()` reads it. The commands, the order entry point, the ask rule (`AskRule`, in core) and the AI loop's snapshot read that answer. The snapshot puts it in the loop contract's words with `Snapshot.stateWord`, in core.
+Notice that `DemoCompanion` depends on the `Owner` interface and never on `PlayerOwner`: only `DemoMode` creates the player-backed owner. `Arrival` asks `StandingPlace` where to put a body and holds the wait-and-retry rule, which keeps that rule in one place (Paper's `HomeArrival` gives it the try home after a death, and itself asks `StandingPlace.nearest` for that place) (`WayRound` asks the core's `ReachablePlace`, over `StandingPlace.firstAmong`, only for the nearest place a walking body can get to). The list of what harms and the rule for where a body can stand are both `BlockTerrain`'s, which `StandingPlace` asks through `Terrain`. `Presence` is the core's, the only enum for whether the companion has not arrived, is here, is dead in the return or is away with an unloaded area. `BodyPresence.presence()` works it out on each call from four facts it holds, with the core's `Presence.answer`, away first; `DemoCompanion.presence()` reads it. The commands, the order entry point, the ask rule (`AskRule`, in core) and the AI loop's snapshot read that answer. The snapshot puts it in the loop contract's words with `Snapshot.stateWord`, in core.
 
 Code: [Arrival](../core/src/main/java/dev/hallonia/spike/core/Arrival.java), [HomeArrival](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/HomeArrival.java), [StandingPlace](../core/src/main/java/dev/hallonia/spike/core/StandingPlace.java), [Ground](../core/src/main/java/dev/hallonia/spike/core/Ground.java), [Locations](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Locations.java), [WorldGround](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/WorldGround.java), [Home](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Home.java), [RespawnPoint](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/RespawnPoint.java), [BlockTerrain](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/BlockTerrain.java), [DemoCompanion](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/DemoCompanion.java), [BodyPresence](../core/src/main/java/dev/hallonia/spike/core/BodyPresence.java), [BodyLife](../core/src/main/java/dev/hallonia/spike/core/BodyLife.java), [BodyState](../core/src/main/java/dev/hallonia/spike/core/BodyState.java), [BodyMaker](../core/src/main/java/dev/hallonia/spike/core/BodyMaker.java), [MannequinBody](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/MannequinBody.java), [MannequinMaker](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/MannequinMaker.java), [Respawn](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Respawn.java), [Appearance](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Appearance.java), [Stance](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Stance.java), [Presence](../core/src/main/java/dev/hallonia/spike/core/Presence.java), [DemoMode](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/DemoMode.java), [CompanionBody](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CompanionBody.java), [Companions](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Companions.java), [Owner](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Owner.java), [PlayerOwner](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/PlayerOwner.java), [CompanionRoster](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CompanionRoster.java), [Skins](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Skins.java), [TickGuard](../core/src/main/java/dev/hallonia/spike/core/TickGuard.java).
 
@@ -584,7 +584,7 @@ classDiagram
     }
     class BlockTerrain
     class ReachablePlace {
-        +nearestItCanGetTo(Location) Optional
+        +nearestItCanGetTo(Terrain, Position) Optional
     }
     class StandingPlace {
         +firstAmong(Terrain, List~Cell~, BiPredicate) Optional
@@ -594,6 +594,7 @@ classDiagram
         +standingHeight(int, int, int) OptionalDouble
         +hasRoom(int, int, int) boolean
         +hasRoomAcross(int, int, int, int, double) boolean
+        +hasRoomFrom(double, double, Cell, double) boolean
         +lowestHeight() int
         +isWater(int, int, int) boolean
         +isHarmful(int, int, int) boolean
@@ -683,7 +684,7 @@ classDiagram
     WayRound ..> Cell
     Terrain <|.. BlockTerrain
     ReachablePlace ..> StandingPlace
-    ReachablePlace ..> BlockTerrain
+    ReachablePlace ..> Terrain
     ReachablePlace ..> NearbyCells
     ReachablePlace ..> Steps
     StandingPlace ..> Terrain
@@ -1635,7 +1636,7 @@ Where the tags are on main (each cell is the number of lines in the file that ca
 | File | Tagged lines | Example topics |
 |---|---|---|
 | `CompanionBody`, `Companions`, `BodyEntry`, `SavedBodies`, `SummonRefusal` | 3, 1, 2, 2, 1 | `attack-attribute`, `not-saved`, `body-entry`, `summon-refusal`, `hidden-description`, `companion-tag` (NeoForge: built and tested headless, in the mod's `BodyEntry`, `SummonRefusal`, `MannequinMaker` and `Companions`, with the core's `HeldBodies`: the set of held ids, the refusal at entry of a tagged entity that comes from a save or whose id is not held, and the refusal of a tagged mannequin's summon before it runs; Paper: `body-entry` built in `BodyEntry`, for mannequins only, and tested headless; `body-entry-saved` built in `SavedBodies` and tested headless; `summon-refusal` built in `SummonRefusal`, which reads the command's text with the core's `SummonText`, for the forms people type, and tested headless) |
-| `WorldGround`, `HomeArrival`, `Locations`, `ReachablePlace`, `PlayerFixtures` | 3, 1, 1, 2, 2 | `home-world-loaded`, `ground-chunk-loaded`, `standing-near`, `join-world`, `standing-reach`, `tree-fixtures` (NeoForge: `ground-chunk-loaded` and `standing-near` built in `LevelGround`, `join-world` in `Levels`; the other three Not built) |
+| `WorldGround`, `HomeArrival`, `Locations`, `ReachablePlace`, `PlayerFixtures` | 3, 1, 1, 2, 2 | `home-world-loaded`, `ground-chunk-loaded`, `standing-near`, `join-world`, `standing-reach`, `tree-fixtures` (`ReachablePlace` is in the core. NeoForge: `ground-chunk-loaded` and `standing-near` built in `LevelGround`, `join-world` in `Levels`, `standing-reach` in `LevelTerrain`; the other two Not built) |
 | `FollowSteering`, `Walker`, `Sleep` | 12, 1, 3 | `jump-when-blocked`, `way-round`, `keep-up-reach`, `put-body`, `turn`, `sprint`, `walk`, `sleep` (NeoForge: `way-round`, `keep-up-reach` and `put-body` Not built) |
 | `WayRound`, `BlockTerrain`, `Home` | 6, 8, 2 | `stuck-clock`, `stuck-world`, `in-the-air`, `way-terrain`, `way-terrain-chunk`, `standing-place`, `standing-within-a-chunk`, `harmful-blocks`, `water-cell`, `world-spawn` (NeoForge: `way-terrain`, `way-terrain-chunk`, `harmful-blocks` and `water-cell` built, in `LevelTerrain`; `standing-place` and `standing-within-a-chunk` Not built) |
 | `LevelTerrain` (NeoForge) | 4 | `way-terrain`, `way-terrain-chunk`, `harmful-blocks`, `water-cell`, all built |

@@ -65,6 +65,32 @@ final class BlockWorld implements Terrain {
         return isOpen(x, z, dx, dz, feet);
     }
 
+    /**
+     * A walk from where the body stands to the cell's column, one block at a time along x, then along z: it has room
+     * if each of those steps does across ({@link #hasRoomAcross}). The body's own place only says which column it
+     * starts in.
+     */
+    @Override
+    public boolean hasRoomFrom(double x, double z, Cell to, double feet) {
+        int column = (int) Math.floor(x);
+        int row = (int) Math.floor(z);
+        while (column != to.x()) {
+            int step = Integer.signum(to.x() - column);
+            if (!hasRoomAcross(column, row, step, 0, feet)) {
+                return false;
+            }
+            column += step;
+        }
+        while (row != to.z()) {
+            int step = Integer.signum(to.z() - row);
+            if (!hasRoomAcross(column, row, 0, step, feet)) {
+                return false;
+            }
+            row += step;
+        }
+        return true;
+    }
+
     /** True if no board on the side edge from (x, z) towards (dx, dz) stands between the two heights a body takes up. */
     private boolean isOpen(int x, int z, int dx, int dz, double feet) {
         for (int y = (int) Math.floor(feet); y < feet + BODY_HEIGHT; y++) {

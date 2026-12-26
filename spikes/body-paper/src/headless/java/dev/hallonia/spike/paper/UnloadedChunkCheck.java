@@ -17,8 +17,7 @@ import org.bukkit.World;
  * loaded by the check itself ({@code World#getChunkAt}, which brings that chunk alone to full load), and the two chunks
  * beside the step found not loaded. The sweep across a corner covers a column of each of those two. Room across from a
  * cell's middle ({@link BlockTerrain#hasRoomAcross}) and from where a body stands ({@link BlockTerrain#hasRoomFrom}) are
- * both refused, and neither side chunk is loaded afterwards. NeoForge asks the first step only: the mod's terrain has no
- * room from where a body stands, which only steering asks.
+ * both refused, and neither side chunk is loaded afterwards, as on NeoForge.
  *
  * <p>If a chunk the check needs not loaded is loaded before it asks, or one it loads is not, nothing can be shown, and
  * the check fails as "cannot stage".

@@ -1,5 +1,6 @@
 package dev.hallonia.spike;
 
+import dev.hallonia.spike.core.Cell;
 import java.util.Locale;
 import net.minecraft.server.level.ServerLevel;
 
@@ -12,12 +13,11 @@ import net.minecraft.server.level.ServerLevel;
  * as on Paper. It is not water, not harmful and in the way, and a body has no room at a height there; the chunk is
  * looked at after each, so a question that loads it is the one named.
  *
- * <p>Then a step across a corner where four chunks meet, the chunk of the step's start and of its end loaded by the
+ * <p>Then two steps across a corner where four chunks meet, the chunk of the step's start and of its end loaded by the
  * check itself ({@code Level#getChunk(x, z)}, which brings that chunk alone to full load), and the two chunks beside the
  * step found not loaded. The sweep across a corner covers a column of each of those two. Room across from a cell's
- * middle ({@link LevelTerrain#hasRoomAcross}) is refused, and neither side chunk is loaded afterwards. Paper's check
- * asks a second corner step, from where a body stands ({@code BlockTerrain#hasRoomFrom}); the mod's terrain has no such
- * question until steering moves into the core, so that step and its corner are not asked here.
+ * middle ({@link LevelTerrain#hasRoomAcross}) and from where a body stands ({@link LevelTerrain#hasRoomFrom}) are both
+ * refused, and neither side chunk is loaded afterwards, as on Paper.
  *
  * <p>If a chunk the check needs not loaded is loaded before it asks, or one it loads is not, nothing can be shown, and
  * the check fails as "cannot stage".
@@ -28,6 +28,10 @@ final class UnloadedChunkCheck implements Check {
     private static final int FEET = Arena.FLOOR_Y + 1;
     /** The start of the step across a corner from a cell's middle: the last column of its chunk, both ways. */
     private static final int CORNER_ACROSS = FAR + 63;
+    /** The start of the step across a corner from where a body stands, at another corner. */
+    private static final int CORNER_FROM = FAR + 127;
+    /** Where the body stands in its cell for that step, along both ways. */
+    private static final double STANDING_AT = 0.7;
 
     @Override
     public String id() {
@@ -77,20 +81,28 @@ final class UnloadedChunkCheck implements Check {
                 yesNo(loadedAfterRoomAt));
         boolean columnAsExpected = !water && !harmful && inTheWay && !roomAt
                 && !loadedAfterWater && !loadedAfterHarmful && !loadedAfterInTheWay && !loadedAfterRoomAt;
-        if (sidesLoaded(arena.level, CORNER_ACROSS)) {
+        if (sidesLoaded(arena.level, CORNER_ACROSS) || sidesLoaded(arena.level, CORNER_FROM)) {
             return Outcome.fail(detail + "; cannot stage: a chunk beside a corner step is loaded before anything asked");
         }
         loadEnds(arena.level, CORNER_ACROSS);
-        if (!endsLoaded(arena.level, CORNER_ACROSS) || sidesLoaded(arena.level, CORNER_ACROSS)) {
+        loadEnds(arena.level, CORNER_FROM);
+        if (!endsLoaded(arena.level, CORNER_ACROSS) || !endsLoaded(arena.level, CORNER_FROM)
+                || sidesLoaded(arena.level, CORNER_ACROSS) || sidesLoaded(arena.level, CORNER_FROM)) {
             return Outcome.fail(detail + "; cannot stage: loading the ends of a corner step did not leave its sides"
                     + " alone not loaded");
         }
         boolean cornerAcross = terrain.hasRoomAcross(CORNER_ACROSS, CORNER_ACROSS, 1, 1, FEET);
         boolean sidesAfterAcross = sidesLoaded(arena.level, CORNER_ACROSS);
-        String corners = fmt("; across the corner from a cell's middle: %s, a chunk beside it loaded afterwards: %s",
-                cornerAcross ? "given" : "refused", sidesAfterAcross ? "yes" : "no");
+        boolean cornerFrom = terrain.hasRoomFrom(CORNER_FROM + STANDING_AT, CORNER_FROM + STANDING_AT,
+                new Cell(CORNER_FROM + 1, FEET, CORNER_FROM + 1), FEET);
+        boolean sidesAfterFrom = sidesLoaded(arena.level, CORNER_FROM);
+        String corners = fmt("; across the corner from a cell's middle: %s, a chunk beside it loaded afterwards:"
+                        + " %s; across the corner from where a body stands: %s,"
+                        + " a chunk beside it loaded afterwards: %s",
+                cornerAcross ? "given" : "refused", sidesAfterAcross ? "yes" : "no", cornerFrom ? "given" : "refused",
+                sidesAfterFrom ? "yes" : "no");
         boolean pass = !standing && !room && !across && !loadedAfter && columnAsExpected
-                && !cornerAcross && !sidesAfterAcross;
+                && !cornerAcross && !sidesAfterAcross && !cornerFrom && !sidesAfterFrom;
         return pass ? Outcome.pass(detail + corners) : Outcome.fail(detail + corners);
     }
 
