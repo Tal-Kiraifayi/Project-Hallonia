@@ -7,8 +7,9 @@ package dev.hallonia.spike.core;
  * stands, or one that throws, uses up no age. Nothing here knows a game class.
  *
  * <p>After a real push the first direction wins for that tick; another goal is not kept and must be asked for again
- * in the next tick. While the body is not ticked the callers' walking tick count and their search for blocks stand
- * still. One instance belongs to one body: a replaced body gets a new steering, hence a new instance (the plugin's
+ * in the next tick. While the body is not ticked the steering's walking tick count stands still; other
+ * callers' timers go on. One instance belongs to one body: a replaced body gets a new steering, hence a new
+ * instance (the plugin's
  * {@code DemoCompanion} makes it), so no age has to be compared across bodies.
  */
 public final class OnePushPerAge {

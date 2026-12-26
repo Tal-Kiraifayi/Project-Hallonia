@@ -576,14 +576,14 @@ final class MovementChecks {
             if (firstSeen) {
                 return nextAge(ageBefore);
             }
-            Vector before = mannequin.getVelocity();
             double expected = expectedPush();
-            double added = askTenTimes(before);
+            boolean[] right = new boolean[1];
+            boolean onGround = mannequin.isOnGround();
+            String seen = askTenTimes(expected, right);
             boolean sameAge = mannequin.getTicksLived() == ageBefore;
-            boolean exact = Math.abs(added - expected) <= expected * 0.01;
-            String detail = Checks.fmt("%d calls at age %d (age unchanged: %b), on the ground %b, speed before %.4f;"
-                    + " added %.4f, expected %.4f", CALLS, ageBefore, sameAge, mannequin.isOnGround(),
-                    Math.hypot(before.getX(), before.getZ()), added, expected);
+            boolean exact = right[0];
+            String detail = Checks.fmt("%d calls at age %d (age unchanged: %b), on the ground %b; %s", CALLS, ageBefore,
+                    sameAge, onGround, seen);
             if (!(sameAge && exact)) {
                 return Outcome.fail(detail);
             }
@@ -597,24 +597,42 @@ final class MovementChecks {
             return mannequin.isOnGround() ? ONE_WALK_PUSH : AIR_PUSH;
         }
 
-        private double askTenTimes(Vector before) {
+        /** Speed before the first call, then after each call: the first adds the push, the others add nothing. */
+        private String askTenTimes(double expected, boolean[] right) {
+            Vector start = mannequin.getVelocity();
+            Vector first = null;
+            double firstAdded = 0.0;
+            double laterMost = 0.0;
             for (int call = 0; call < CALLS; call++) {
                 steering.tick(mannequin.getLocation().add(OWNER_AWAY, 0.0, 0.0));
+                Vector now = mannequin.getVelocity();
+                if (first == null) {
+                    first = now;
+                    firstAdded = change(start, now);
+                } else {
+                    laterMost = Math.max(laterMost, change(first, now));
+                }
             }
-            Vector after = mannequin.getVelocity();
-            return Math.hypot(after.getX() - before.getX(), after.getZ() - before.getZ());
+            right[0] = Math.abs(firstAdded - expected) <= expected * 0.01 && laterMost < 1e-9;
+            return Checks.fmt("speed before %.4f; first call added %.4f (expected %.4f); the other %d calls changed it by"
+                    + " at most %.4f (none expected)", Math.hypot(start.getX(), start.getZ()), firstAdded, expected,
+                    CALLS - 1, laterMost);
+        }
+
+        private static double change(Vector from, Vector to) {
+            return Math.hypot(to.getX() - from.getX(), to.getZ() - from.getZ());
         }
 
         /** Once the body has been ticked, the steering pushes it again, by one push at most. */
         private Outcome nextAge(int age) {
             if (age == firstAge) {
-                return age > firstAge + 3 ? Outcome.fail("age did not move") : null;
+                return null;
             }
             double expected = expectedPush();
-            double added = askTenTimes(mannequin.getVelocity());
-            boolean again = Math.abs(added - expected) <= expected * 0.01;
-            String detail = Checks.fmt("age moved %d to %d; ten more calls added %.4f to the velocity, expected"
-                    + " one push, %.4f", firstAge, age, added, expected);
+            boolean[] right = new boolean[1];
+            String seen = askTenTimes(expected, right);
+            boolean again = right[0];
+            String detail = Checks.fmt("age moved %d to %d; %s", firstAge, age, seen);
             return again ? Outcome.pass(detail) : Outcome.fail(detail);
         }
     }
