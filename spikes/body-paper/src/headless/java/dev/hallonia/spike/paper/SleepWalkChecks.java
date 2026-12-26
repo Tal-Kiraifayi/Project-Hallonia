@@ -317,8 +317,8 @@ final class SleepWalkChecks {
                     markAsAPlayer(firstBed);
                 } else if (tick >= TAKE_BY) {
                     return Outcome.fail(Checks.fmt("the companion was not on its way to the first bed and at least %.1f"
-                        + " blocks nearer it, towards it, by tick %d (%.2f nearer); log: %s;%s", NEARER_BY, TAKE_BY, nearer,
-                        log(), trace));
+                        + " blocks nearer it, towards it, by tick %d (%.2f nearer); log: %s;%s",
+                        NEARER_BY, TAKE_BY, nearer, log(), trace));
                 }
             }
             if (tick == 1 || tick == 5 || tick == 10) {
