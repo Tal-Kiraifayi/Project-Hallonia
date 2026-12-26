@@ -285,6 +285,18 @@ class Refusals(WorldCase):
         self.assertIsNone(tool.refusal(self.source, target, windows=False))
         self.assertIsNone(tool.refusal(self.source, self.target, windows=True))
 
+    def test_a_path_of_259_characters_in_the_target_passes_and_one_of_260_is_refused_on_windows(self):
+        """paper_world_to_vanilla.py:53: "The Windows path limit (MAX_PATH, 260) less its closing null", so 259
+        characters pass and 260 do not. The longest entry of the made-up source is worked out here by walking it; the
+        target's name is made as long as that makes the longest path in the target exactly 259, then 260."""
+        longest = max(len(os.path.relpath(os.path.join(folder, name), self.source))
+                      for folder, dirs, files in os.walk(self.source) for name in dirs + files)
+        # Two separators: one before the target's name, one before the entry.
+        room = 259 - len(os.path.abspath(self.tmp)) - 1 - 1 - longest
+        self.assertGreater(room, len(tool.PARTIAL), "the target's own path has to be the longer one")
+        self.assertIsNone(tool.refusal(self.source, self.tmp / ("t" * room), windows=True))
+        self.assertIn("Windows limit", tool.refusal(self.source, self.tmp / ("t" * (room + 1)), windows=True))
+
     @unittest.skipIf(os.name == "nt", "symbolic links need a privilege on Windows; the junction case is WindowsOnly's")
     def test_a_symbolic_link_anywhere_in_the_source(self):
         os.symlink(self.tmp, self.source / "region" / "elsewhere")
