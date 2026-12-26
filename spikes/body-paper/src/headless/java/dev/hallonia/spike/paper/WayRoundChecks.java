@@ -1307,7 +1307,8 @@ final class WayRoundChecks {
             boolean straight = !wentRound && searches == 0 && landings.equals(STEP_THEN_FLOOR);
             String detail = Checks.fmt("falls over half a block: %s; %d searches since its owner moved; health %.1f before,"
                             + " %.1f after; arrived %d ticks after its owner moved, %.2f blocks from them; %s; trail: %s;"
-                            + " log: %s", fallen, searches, startHealth, body().getHealth(), arrivedAt - OWNER_MOVES_AT, distanceToOwner(), watched(), trail(), log());
+                            + " log: %s", fallen, searches, startHealth,
+                    body().getHealth(), arrivedAt - OWNER_MOVES_AT, distanceToOwner(), watched(), trail(), log());
             return verdict(longestFall <= Steps.SAFE_DROP + 0.01 && body().getHealth() == startHealth && timesSaid("took") == 0
                     && (fenced ? wentRound : straight) && owner.told().isEmpty(), detail);
         }

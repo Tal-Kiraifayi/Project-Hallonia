@@ -44,7 +44,7 @@ class WayRoundTest {
      * A sprint off a platform at 4 onto a step at 1, cell (0, 1, 0), and off it onto a floor at -2, tick by tick.
      * Worked out from the game's movement rules (a push each tick, then friction; a fall gains 0.08 a tick, less 2
      * percent; a speed under 0.003 is none) with the aims of S1 and S2a. It leaves the ground and lands where the
-     * server check follow_down_two_drops_walking_straight recorded it on 2026-12-26.
+     * server check follow_down_two_drops_walking_straight recorded it on 2026-12-26: x here is the check's plus 5.5.
      */
     private static final List<Moment> DOWN_TWO_DROPS = List.of(
             // On the platform. Its middle is past the edge before its feet are.
