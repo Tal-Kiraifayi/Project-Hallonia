@@ -279,7 +279,7 @@ class DecisionLogFileTest {
     }
 
     /**
-     * DecisionLogFile.java:124: "Never throws: a folder or file it cannot read or delete is left as it is, with a
+     * DecisionLogFile.java:124-125: "Never throws: a folder or file it cannot read or delete is left as it is, with a
      * warning." A listing that gives one old day file and then fails part-way deletes nothing: no exception escapes,
      * the file keeps its content, the result is empty and a warning is given. Catches deleting before the listing has
      * succeeded.
@@ -289,10 +289,14 @@ class DecisionLogFileTest {
         Files.createDirectories(folder());
         Path old = folder().resolve("2000-01-01.jsonl");
         Files.writeString(old, "toy line\n", StandardCharsets.UTF_8);
+        Path never = folder().resolve("2000-01-02.jsonl");
         DecisionLogFile file = new DecisionLogFile(folder(), LINE_TEXT, warnings::add, DecisionLogFileTest::realChannel,
-                listed -> Stream.concat(Stream.of(old), Stream.<Path>generate(() -> {
-                    throw new UncheckedIOException(new IOException("the listing broke"));
-                })));
+                listed -> Stream.of(old, never).map(path -> {
+                    if (path.equals(never)) {
+                        throw new UncheckedIOException(new IOException("the listing broke"));
+                    }
+                    return path;
+                }));
         assertEquals(List.of(), file.deleteOlderThan(LocalDate.of(2026, 12, 8), 30));
         assertEquals(List.of("toy line"), linesOf("2000-01-01.jsonl"));
         assertEquals(1, warnings.size(), warnings.toString());

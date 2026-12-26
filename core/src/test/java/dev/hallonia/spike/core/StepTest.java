@@ -39,9 +39,8 @@ class StepTest {
 
     /**
      * Step.java:8: a mob "is at a node only while its feet are less than this above or below the node's block". After
-     * the drop of three to height 7, feet 6.5 (half a block below) are down; exactly a block below (6.0) are not, as
-     * exactly a block above is not; and 5.0 is not. It catches a check with no absolute value, which would take every
-     * height below the block as down.
+     * the drop of three to height 7, feet 6.5 (half a block below) are down; exactly a block below (6.0) are not, and
+     * 5.0 is not. It catches a check with no absolute value, which would take every height below the block as down.
      */
     @Test
     void aDropIsNotDownWhenItsFeetAreAFullBlockOrMoreBelowTheBlockItDropsInto() {
