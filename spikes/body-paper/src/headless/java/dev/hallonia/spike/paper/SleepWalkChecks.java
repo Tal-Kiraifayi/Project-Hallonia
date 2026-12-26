@@ -269,7 +269,14 @@ final class SleepWalkChecks {
         private double farAtFirst;
         private double nearer;
         private boolean onItsWayToTheFirst;
+        /** First bed is nearer from the start: 6.32 against 7.21 blocks; its way adds +z, the second's takes it off. */
+        private static final double TOWARDS_THE_FIRST_BY = 0.1;
         private int takenAt = -1;
+        private double startZ;
+        private Location startAt;
+        private int firstSetOff = -1;
+        private int firstMoved = -1;
+        private final StringBuilder trace = new StringBuilder();
 
         @Override
         public String id() {
@@ -294,22 +301,33 @@ final class SleepWalkChecks {
             secondBed = bed(arena, 0, 1, -3, false);
             begin(arena, owners, -6, 1);
             farAtFirst = body.getLocation().distance(firstBed.getLocation());
+            startAt = body.getLocation();
+            startZ = startAt.getZ();
         }
 
         @Override
         public Outcome tick(Arena arena, int tick) {
             if (takenAt < 0) {
                 nearer = farAtFirst - body.getLocation().distance(firstBed.getLocation());
-                onItsWayToTheFirst = !sleep.isAsleep() && setOffForABed() && nearer >= NEARER_BY && !isMarked(firstBed);
+                boolean towardsTheFirst = body.getLocation().getZ() - startZ >= TOWARDS_THE_FIRST_BY;
+                onItsWayToTheFirst = !sleep.isAsleep() && setOffForABed() && nearer >= NEARER_BY && towardsTheFirst
+                    && !isMarked(firstBed);
                 if (onItsWayToTheFirst) {
                     takenAt = tick;
                     markAsAPlayer(firstBed);
                 } else if (tick >= TAKE_BY) {
                     return Outcome.fail(Checks.fmt("the companion was not on its way to the first bed and at least %.1f"
-                        + " blocks nearer it by tick %d (%.2f nearer); log: %s", NEARER_BY, TAKE_BY, nearer, log()));
+                        + " blocks nearer it, towards it, by tick %d (%.2f nearer); log: %s;%s", NEARER_BY, TAKE_BY, nearer,
+                        log(), trace));
                 }
             }
+            if (tick == 1 || tick == 5 || tick == 10) {
+                trace.append(Checks.fmt(" t%d: age %d, onGround %b, velocity %s;", tick, body.getTicksLived(),
+                    body.isOnGround(), body.getVelocity()));
+            }
             tickSleep();
+            firstSetOff = firstSetOff < 0 && setOffForABed() ? tick : firstSetOff;
+            firstMoved = firstMoved < 0 && body.getLocation().distanceSquared(startAt) > 1.0E-6 ? tick : firstMoved;
             if (!sleep.isAsleep()) {
                 return null;
             }
@@ -320,9 +338,10 @@ final class SleepWalkChecks {
             String detail = Checks.fmt("the first bed taken at tick %d, unmarked until then and the companion on its "
                 + "way there: %b, %.2f blocks nearer it than at first, at least %.1f asked; "
                 + "lay down at tick %d in the second bed, marked: %b; "
-                + "after waking the first bed is still marked: %b and the second is given back: %b; log: %s",
+                + "after waking the first bed is still marked: %b and the second is given back: %b; log: %s; "
+                + "set off at tick %d, first moved at tick %d,%s",
                 takenAt, onItsWayToTheFirst, nearer, NEARER_BY, tick, inTheSecond, firstStillMarked, secondFreed,
-                log());
+                log(), firstSetOff, firstMoved, trace);
             return verdict(onItsWayToTheFirst && inTheSecond && firstStillMarked && secondFreed, detail);
         }
     }
