@@ -75,7 +75,7 @@ NOT_DOCUMENTS_FOLDER = "ai"
 SOURCE_FOLDER = "src"
 # Where the build puts its stamp in the jar: the version line of plugin.yml, `version: 0.0.1+<stamp>`.
 STAMP_ENTRY = "plugin.yml"
-STAMP_LINE = re.compile(r"^version:[ \t]*['\"]?[^+\s'\"]*\+([^\s'\"]+)['\"]?[ \t]*$", re.MULTILINE)
+STAMP_LINE = re.compile(r"version:[ \t]*['\"]?[^+\s'\"]*\+([^\s'\"]+)['\"]?[ \t]*")
 STAMP_COMMIT_LENGTH = 7
 DIRTY_MARK = "-dirty"
 VERIFY_COMMAND = "verify-jar"
@@ -276,11 +276,15 @@ def stamp_in(jar):
     """The stamp in the jar's plugin.yml, or None when the jar has none. BadZipFile when it is not a zip."""
     with zipfile.ZipFile(jar) as archive:
         try:
-            text = archive.read(STAMP_ENTRY).decode("utf-8")
+            # utf-8-sig: a byte order mark is dropped; splitlines: LF, CRLF and CR endings read the same.
+            text = archive.read(STAMP_ENTRY).decode("utf-8-sig")
         except KeyError:
             return None
-    found = STAMP_LINE.search(text)
-    return found.group(1) if found else None
+    for line in text.splitlines():
+        found = STAMP_LINE.fullmatch(line)
+        if found:
+            return found.group(1)
+    return None
 
 
 def check_installed_jar(installed, built, commit):

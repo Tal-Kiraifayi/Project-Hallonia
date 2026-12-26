@@ -10,8 +10,11 @@
 #   3. ask the rule again;
 #   4. install into the folder given only if the second answer is a deploy for the same commit as the first;
 #   5. verify the installed jar (TD-10): `deploy_gate.py verify-jar` must say it is the jar that was built (SHA-256)
-#      and that its stamp is the commit of the first answer, clean. On a refusal the installed jar is removed and the
-#      script stops: installPlugin can rebuild, so a jar can be installed that the rule never approved.
+#      and that its stamp is the commit of the first answer, clean. installPlugin can rebuild, so a jar can be
+#      installed that the rule never approved.
+# Before the install the jar already installed is kept aside (absent, or a copy). If the install fails, or the check
+# refuses, that state is put back and the script stops: after any failure the plugins folder holds what it held
+# before the script started.
 # The folder needs no check server's mark: installPlugin is not guarded, and the test server is never marked
 # (check_server.py, which guards only the run of the checks).
 # Each answer's line names the commit and the run it relied on. It never stops or starts a server: those steps stay
@@ -52,8 +55,19 @@ ask_the_rule() {
   DEPLOYED=${DEPLOYED%%:*}
 }
 
+# Puts the installed jar back as it was before the install: the kept copy, or no jar when there was none.
+restore_prior_jar() {
+  if [ "$HAD_PRIOR_JAR" = yes ]; then
+    cp "$PRIOR_JAR" "$INSTALLED_JAR"
+    echo "the jar installed before was restored in $TARGET/plugins" >&2
+  else
+    rm -f "$INSTALLED_JAR"
+    echo "no jar was installed before; none is left in $TARGET/plugins" >&2
+  fi
+}
+
 # Asks whether the installed jar is the built one and is stamped with the approved commit. Fail closed: only an exit
-# status of 0 together with a "verified" first line passes; anything else removes the installed jar and stops.
+# status of 0 together with a "verified" first line passes; anything else restores the prior state and stops.
 verify_installed_jar() {
   local status=0 answer first
   answer=$("$PYTHON" "$SPIKE/../deploy_gate.py" verify-jar "$INSTALLED_JAR" "$BUILT_JAR" "$FIRST") || status=$?
@@ -62,8 +76,8 @@ verify_installed_jar() {
   case "$status:$first" in
     "0:verified: "*) ;;
     *)
-      rm -f "$INSTALLED_JAR"
-      echo "refused: the jar installed in $TARGET was removed; nothing is deployed" >&2
+      restore_prior_jar
+      echo "refused: the installed jar was not verified; nothing is deployed" >&2
       exit 1
       ;;
   esac
@@ -80,6 +94,20 @@ if [ "$DEPLOYED" != "$FIRST" ]; then
   echo "refused: the commit changed while the jar was built, from $FIRST to $DEPLOYED; nothing was installed" >&2
   exit 1
 fi
-./gradlew installPlugin "-PserverDir=$TARGET"
+PRIOR_JAR=$(mktemp)
+trap 'rm -f "$PRIOR_JAR"' EXIT
+if [ -f "$INSTALLED_JAR" ]; then
+  cp "$INSTALLED_JAR" "$PRIOR_JAR"
+  HAD_PRIOR_JAR=yes
+else
+  HAD_PRIOR_JAR=no
+fi
+INSTALL_STATUS=0
+./gradlew installPlugin "-PserverDir=$TARGET" || INSTALL_STATUS=$?
+if [ "$INSTALL_STATUS" -ne 0 ]; then
+  restore_prior_jar
+  echo "refused: installPlugin failed (status $INSTALL_STATUS); nothing is deployed" >&2
+  exit 1
+fi
 verify_installed_jar
 echo "installed into $TARGET; start the server there"

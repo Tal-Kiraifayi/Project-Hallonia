@@ -510,6 +510,21 @@ class InstalledJarTest(unittest.TestCase):
             with self.subTest(name):
                 self.assert_refused(self.check(*self.pair(entries=entries)), "no stamp")
 
+    def test_line_endings_and_a_byte_order_mark_do_not_matter(self):
+        for name, text in (("LF", plugin_yml(C[:7])), ("CRLF", plugin_yml(C[:7]).replace("\n", "\r\n")),
+                           ("CR", plugin_yml(C[:7]).replace("\n", "\r")), ("BOM", "\ufeff" + plugin_yml(C[:7])),
+                           ("BOM and CRLF", "\ufeff" + plugin_yml(C[:7]).replace("\n", "\r\n"))):
+            with self.subTest(name):
+                self.assertTrue(self.check(*self.pair(entries={"plugin.yml": text})).deploy)
+
+    def test_a_dirty_mark_a_missing_stamp_or_another_commit_still_refuse_with_crlf(self):
+        for stamp, word in ((C[:7] + "-dirty", "uncommitted"), (R[:7], R[:7]), ("unknown", "unknown")):
+            with self.subTest(stamp):
+                text = plugin_yml(stamp).replace("\n", "\r\n")
+                self.assert_refused(self.check(*self.pair(entries={"plugin.yml": text})), word)
+        text = "name: HalloniaBodySpike\r\nversion: 0.0.1\r\n"
+        self.assert_refused(self.check(*self.pair(entries={"plugin.yml": text})), "no stamp")
+
     def test_a_missing_installed_jar_refuses(self):
         built = self.jar("built.jar")
         self.assert_refused(self.check(self.tmp / "absent.jar", built), "installed jar is missing")
@@ -886,6 +901,13 @@ sys.exit(status)
 STUB_GRADLEW = """#!/usr/bin/env bash
 printf '%s\\t' "$@" >> "$(dirname "$0")/gradle-was-run"
 echo >> "$(dirname "$0")/gradle-was-run"
+# installPlugin acts as install-mode says: copy, copy-fail (copies, then exits 1), fail (exits 1 first); none by default.
+if [ "$1" = installPlugin ] && [ -f "$(dirname "$0")/install-mode" ]; then
+  mode=$(cat "$(dirname "$0")/install-mode")
+  if [ "$mode" = fail ]; then exit 1; fi
+  cp "$(dirname "$0")/new.jar" "${2#-PserverDir=}/plugins/hallonia-body-spike.jar"
+  if [ "$mode" = copy-fail ]; then exit 1; fi
+fi
 """
 NO_PYTHON = "#!/usr/bin/env bash\nexit 9\n"
 
@@ -1034,17 +1056,62 @@ class RedeployScriptTest(unittest.TestCase):
         self.assertTrue(built.replace("\\", "/").endswith("body-paper/build/libs/hallonia-body-spike.jar"), built)
         self.assertLess(done.stdout.index("verified:"), done.stdout.index("installed into"))
 
-    def test_a_refused_verification_removes_the_installed_jar_and_stops(self):
-        # The stub gradlew installs nothing, so the stand-in for an installed jar is put there beforehand.
-        stale = self.server / "plugins" / "hallonia-body-spike.jar"
-        stale.write_text("stale\n", encoding="utf-8")
-        (self.spike.parent / "verify.json").write_text(json.dumps(["refused: a stand-in reason", 1]), encoding="utf-8")
+    JAR = "hallonia-body-spike.jar"
+
+    def installed_jar(self):
+        path = self.server / "plugins" / self.JAR
+        return path.read_bytes() if path.exists() else None
+
+    def setup_install(self, mode, prior, refuse_check=False):
+        """The installer's mode, the jar it would install, the jar installed before (None for none), the check."""
+        (self.spike / "install-mode").write_text(mode, encoding="utf-8")
+        (self.spike / "new.jar").write_bytes(b"new jar\n")
+        if prior is not None:
+            (self.server / "plugins" / self.JAR).write_bytes(prior)
+        if refuse_check:
+            (self.spike.parent / "verify.json").write_text(json.dumps(["refused: a stand-in reason", 1]),
+                                                           encoding="utf-8")
+
+    def assert_failed_and_restored(self, prior, reason=None):
         done = self.run_script((DEPLOY_C, 0), (DEPLOY_C, 0))
-        self.assertNotEqual(done.returncode, 0)
-        self.assertEqual(done.stdout.count("refused: a stand-in reason"), 1)
+        self.assertNotEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertNotIn("installed into", done.stdout + done.stderr)
-        self.assertFalse(stale.exists())
-        self.assertTrue((self.server / "plugins" / "old.jar").exists())
+        self.assertEqual(self.installed_jar(), prior)
+        self.assertEqual(sorted(p.name for p in (self.server / "plugins").iterdir()),
+                         sorted(["old.jar"] + ([self.JAR] if prior is not None else [])))
+        if reason:
+            self.assertEqual(done.stdout.count(reason), 1)
+        return done
+
+    def test_an_installer_that_copies_then_fails_restores_the_prior_jar(self):
+        self.setup_install("copy-fail", b"prior good jar\n")
+        done = self.assert_failed_and_restored(b"prior good jar\n")
+        self.assertIsNone(self.asked_to_verify())
+        self.assertIn("restored", done.stdout + done.stderr)
+
+    def test_an_installer_that_fails_before_copying_leaves_the_prior_jar(self):
+        self.setup_install("fail", b"prior good jar\n")
+        self.assert_failed_and_restored(b"prior good jar\n")
+
+    def test_an_installer_that_copies_then_fails_with_no_prior_jar_leaves_none(self):
+        self.setup_install("copy-fail", None)
+        self.assert_failed_and_restored(None)
+
+    def test_a_refused_check_restores_the_prior_jar(self):
+        self.setup_install("copy", b"prior good jar\n", refuse_check=True)
+        done = self.assert_failed_and_restored(b"prior good jar\n", "refused: a stand-in reason")
+        self.assertIn("restored", done.stdout + done.stderr)
+
+    def test_a_refused_check_with_no_prior_jar_leaves_none(self):
+        self.setup_install("copy", None, refuse_check=True)
+        self.assert_failed_and_restored(None, "refused: a stand-in reason")
+
+    def test_a_good_install_replaces_the_prior_jar(self):
+        self.setup_install("copy", b"prior good jar\n")
+        done = self.run_script((DEPLOY_C, 0), (DEPLOY_C, 0))
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(self.installed_jar(), b"new jar\n")
+        self.assertIn("installed into", done.stdout)
 
     def test_a_verification_that_passes_in_words_only_is_a_refusal(self):
         for line, status in (("verified: but a failing status", 1), ("something else", 0)):
