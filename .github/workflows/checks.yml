@@ -1,89 +1,16 @@
-# What a machine checks on every change: the Paper and NeoForge builds, unit tests, script tests and a secret scan.
-# The checks that need a Minecraft server are not here:
-# see docs/decisions/0003-server-checks-stay-out-of-ci.md.
-name: Checks
+# Rehearsal only, never merged: the core's unit tests against broken copies of WayRound. No server, no Minecraft.
+name: Broken copies
 
 on:
-  push:
-    branches: [main]
   pull_request:
 
 permissions:
   contents: read
 
 jobs:
-  build-and-unit-tests:
+  broken-copies:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      # Actions are pinned to a commit, with the release it belongs to beside it.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '25'
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-
-      # "check" depends on the plugin jar, which holds all three layers, so a layer that does not compile fails here.
-      - name: Paper spike, build the plugin from its three layers and run the core's unit tests
-        working-directory: spikes/body-paper
-        run: ./gradlew check
-
-      - name: Python scripts, their tests
-        run: |
-          python3 spikes/test_check_results.py
-          python3 spikes/test_deploy_gate.py
-          python3 spikes/test_platform_notes.py
-          python3 spikes/body-paper/test-world/test_town_report.py
-          python3 spikes/body-paper/test-world/test_town_datapack.py
-          python3 spikes/body-paper/test-world/test_make_test_world_guard.py
-          python3 spikes/body-paper/test_copy_scripts.py
-          python3 spikes/body-paper/test_demo_start_check.py
-          python3 spikes/body-paper/test_check_server.py
-          python3 .claude/hooks/test_secret_file_guard.py
-          python3 .claude/hooks/test_branch_rewrite_flag.py
-          python3 spikes/body-neoforge/test_paper_world_to_vanilla.py
-          python3 spikes/body-neoforge/test_prove_paper_world_conversion.py
-          python3 scripts/test_read_server_property.py
-          python3 ai/evaluation/test_standin_endpoint.py
-          python3 ai/evaluation/test_score.py
-          python3 ai/evaluation/test_set.py
-          python3 ai/evaluation/test_run_set.py
-          python3 ai/test_loop_tools.py
-          python3 spikes/test_transport_imports.py
-          python3 spikes/test_companion_name_reads.py
-          python3 spikes/test_verified_versions.py
-          python3 spikes/test_build_versions.py
-          python3 spikes/test_paper_internals.py
-          python3 spikes/test_decision_log_measures.py
-          python3 spikes/test_loop_tokens.py
-
-      - name: Verified versions, the build files and the README match verified-versions.json
-        run: python3 spikes/verified_versions.py .
-
-      - name: Build versions, one Gradle in both wrappers and one Java in the three builds and this workflow
-        run: python3 spikes/build_versions.py .
-
-      - name: AI loop transport, no Paper, Bukkit or Adventure name in the listener and JSON code
-        run: python3 spikes/transport_imports.py spikes/body-paper/src/main/java/dev/hallonia/spike/paper/transport
-
-      - name: Paper internals used, by the loop contract's definition (section 10); fails above 0
-        run: python3 spikes/paper_internals.py spikes/body-paper/src/main/java core/src/main/java
-
-      - name: Companion's name, read only from the companion; defined once, in the demo that makes companions
-        run: python3 spikes/companion_name_reads.py spikes/body-paper/src/main/java/dev/hallonia/spike/paper
-
-      - name: Agent rules, CLAUDE.md and AGENTS.md hold the same text
-        run: cmp CLAUDE.md AGENTS.md || { echo "CLAUDE.md and AGENTS.md differ; change both in the same commit."; exit 1; }
-
-      - name: Platform notes, every tag well formed and every topic on both platforms
-        run: python3 spikes/platform_notes.py spikes/body-paper/src core/src spikes/body-neoforge/src spikes/body-neoforge/paper_world_to_vanilla.py > /dev/null
-
-  # A separate job, so a NeoForge failure shows as its own check. It builds the mod only:
-  # its checks need a server (decision 3). The first run downloads and sets up Minecraft.
-  neoforge-build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -91,52 +18,4 @@ jobs:
           distribution: temurin
           java-version: '25'
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-
-      # "build" also opens the mod jar and fails unless the shared core is embedded in it (coreInModJar).
-      - name: NeoForge spike, compile the mod and build its jar
-        working-directory: spikes/body-neoforge
-        run: ./gradlew build
-
-  # A separate job, so the secret scan shows as its own check. Any finding fails it: nothing here may fail quietly.
-  secret-scan:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    env:
-      # gitleaks is pinned to one release; the SHA-256 is the one that release publishes for this archive.
-      GITLEAKS_VERSION: '8.30.1' # release v8.30.1
-      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb # gitleaks_8.30.1_checksums.txt, gitleaks_8.30.1_linux_x64.tar.gz
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Secret scanner, download the pinned release and check it against its published checksum
-        run: |
-          set -euo pipefail
-          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
-          curl -sSfL -o "$RUNNER_TEMP/$archive" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$archive"
-          echo "$GITLEAKS_SHA256  $RUNNER_TEMP/$archive" | sha256sum --check --strict
-          mkdir -p "$RUNNER_TEMP/gitleaks"
-          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/gitleaks" gitleaks
-          echo "$RUNNER_TEMP/gitleaks" >> "$GITHUB_PATH"
-
-      # The rules are proved on canaries before they are trusted with the history.
-      - name: Secret scan rules, their tests
-        run: python3 scripts/test_secret_scan.py
-
-      - name: Pre-commit secret scan hook, its tests
-        run: python3 scripts/test_pre_commit_hook.py
-
-      # A finding is shown as its rule, file, line and commit and nothing else: not the value, not the commit's author.
-      - name: Secret scan of the full history of the checked-out ref
-        run: |
-          set -euo pipefail
-          findings="$RUNNER_TEMP/secret-scan-findings.json"
-          status=0
-          gitleaks git --config .gitleaks.toml --redact --no-banner --ignore-gitleaks-allow \
-            --report-format json --report-path "$findings" . || status=$?
-          if [ -s "$findings" ]; then
-            jq -r '.[] | "\(.RuleID)  \(.File):\(.StartLine)  commit \(.Commit)"' "$findings"
-          fi
-          exit "$status"
+      - run: python3 rehearsal/broken_copies.py
