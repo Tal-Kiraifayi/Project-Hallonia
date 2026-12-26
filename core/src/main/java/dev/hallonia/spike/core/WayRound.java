@@ -239,9 +239,10 @@ public final class WayRound {
     }
 
     /**
-     * True while it falls: off the ground, its feet not in water, and lower than a tick ago; the way down of a jump
-     * too. Not told by the cell it last stood in: less than a block above the floor it falls to, that is already the
-     * cell it lands in. Told from one tick to the next, a wrong answer lasts one tick.
+     * True while it falls: off the ground, the cell its feet are in not water ({@link Terrain#isWater}), and lower than
+     * a tick ago; the way down of a jump too. Not told by the cell it last stood in: less than a block above the floor
+     * it falls to, that is already the cell it lands in. A height from before a gap between looks misleads it for one
+     * tick; sinking where the terrain names no water, in kelp or a bubble column, is a fall on every tick down.
      */
     private boolean isFalling(Terrain terrain) {
         Cell middle = middleCell();
