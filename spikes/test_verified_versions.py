@@ -245,6 +245,16 @@ class CommentLineTest(RepositoryTest):
         self.assert_differences(
             'spikes/body-neoforge/gradle.properties: neoforge.version 26.3.0.120, the declaration says 26.3.0.119')
 
+    def test_a_colon_or_a_bare_space_as_the_separator_is_not_read_and_stops_the_script(self):
+        """verified_versions.py:66: "A ":" or a bare space as the separator is not read: such a file stops the script",
+        that is, exit 2 (lines 22-24), though the declaration agrees with the version written."""
+        for separator in (': ', ':', ' '):
+            with self.subTest(separator=repr(separator)):
+                self.write('spikes/body-neoforge/gradle.properties',
+                           f'neoforge.version{separator}26.3.0.119\norg.gradle.jvmargs=-Xmx2g\n')
+                result = self.run_script()
+                self.assertEqual(result.returncode, 2, result.stdout)
+
     def test_an_old_api_version_in_a_comment_line_is_ignored(self):
         self.edit('spikes/body-paper/src/main/resources/plugin.yml', API_VERSION_LINE,
                   "# api-version: '26.2'\n" + API_VERSION_LINE)

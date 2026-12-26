@@ -108,6 +108,16 @@ class BuildVersionsTest(unittest.TestCase):
         self.write(PAPER_BUILD, BUILD.format(java=25) + '//        languageVersion = JavaLanguageVersion.of(24)\n')
         self.assertEqual(self.run_script().returncode, 0)
 
+    def test_an_indented_comment_line_of_a_build_file_is_not_read(self):
+        """build_versions.py:17 and 35: "Comment lines are not read, so an old value quoted or commented out does not
+        count"; a comment line is known by its "first non-blank characters", "//" in Kotlin. Here it is indented."""
+        for indent in ('    ', '\t', ' '):
+            with self.subTest(indent=repr(indent)):
+                old = f'{indent}// languageVersion = JavaLanguageVersion.of(24)\n'
+                self.write(NEOFORGE_BUILD, BUILD.format(java=25) + old)
+                result = self.run_script()
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_a_missing_value_stops_with_2(self):
         self.write(CORE_BUILD, 'plugins {\n    `java-library`\n}\n')
         result = self.run_script()
