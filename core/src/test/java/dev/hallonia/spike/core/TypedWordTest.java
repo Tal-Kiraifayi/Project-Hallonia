@@ -1,8 +1,12 @@
-package dev.hallonia.spike.core.loop;
+package dev.hallonia.spike.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.hallonia.spike.core.loop.OrderWord;
+import dev.hallonia.spike.core.loop.TypedWords;
 import java.util.Arrays;
 import java.util.Optional;
 import java.util.Set;
@@ -66,5 +70,19 @@ class TypedWordTest {
                 Arrays.stream(TypedWord.values())
                         .filter(word -> OrderWord.of(word.wire()).isEmpty())
                         .collect(Collectors.toSet()));
+    }
+
+    /** As on main, where {@code Map.of} and {@code Set.of} threw on null: null is a programming error, not unknown. */
+    @Test
+    void aNullWordThrowsInTheTypedWordsClassAndYieldsEmptyInTheLookup() {
+        assertThrows(NullPointerException.class, () -> TypedWords.raiseTheVersion(null));
+        assertEquals(Optional.empty(), TypedWord.of(null));
+    }
+
+    @Test
+    void theTypedWordsClassMatchesTheExactTextOnly() {
+        for (String word : new String[] {"", " ", "FOLLOW", "Follow", " follow", "follow "}) {
+            assertFalse(TypedWords.raiseTheVersion(word), "[" + word + "]");
+        }
     }
 }

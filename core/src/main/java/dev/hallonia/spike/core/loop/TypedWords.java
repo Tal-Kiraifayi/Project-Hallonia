@@ -1,5 +1,6 @@
 package dev.hallonia.spike.core.loop;
 
+import dev.hallonia.spike.core.TypedWord;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.Set;

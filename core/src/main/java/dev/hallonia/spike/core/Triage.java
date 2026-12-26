@@ -1,10 +1,10 @@
 package dev.hallonia.spike.core;
 
-import dev.hallonia.spike.core.loop.TypedWord;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -81,7 +81,7 @@ public final class Triage {
 
     /** The quadrant of an order word, or empty for a word nobody has placed. */
     public static Optional<Quadrant> quadrantOf(String orderWord) {
-        return TypedWord.of(orderWord).map(QUADRANT_OF_ORDER::get);
+        return TypedWord.of(Objects.requireNonNull(orderWord)).map(QUADRANT_OF_ORDER::get);
     }
 
     /** What to do with an order given by this word while this job is in hand. */

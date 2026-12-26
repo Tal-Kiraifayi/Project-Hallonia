@@ -1,4 +1,4 @@
-package dev.hallonia.spike.core.loop;
+package dev.hallonia.spike.core;
 
 import java.util.Arrays;
 import java.util.Optional;
@@ -6,9 +6,11 @@ import java.util.Optional;
 /**
  * The words the owner types after {@code /companion} that give the companion an order, and no others: the contract's
  * list of the words that raise the version (loop contract, section 6, "Versions"). One definition of each word's text
- * and of when it raises the version; {@link TypedWords} and {@code Triage} build their tables from it.
+ * and of when it raises the version; {@code TypedWords} (in the loop package) and {@link Triage} build their tables
+ * from it.
  *
- * <p>The AI is told fewer: {@link OrderWord} holds the four of these it shares with the owner, and {@code NO_CHANGE}.
+ * <p>The AI is told fewer: {@code OrderWord} (in the loop package) holds the four of these it shares with the owner,
+ * and {@code NO_CHANGE}.
  * It is not widened to this list, because that would change what the AI is told.
  */
 public enum TypedWord {
@@ -34,7 +36,7 @@ public enum TypedWord {
         return wire;
     }
 
-    /** When this word raises the companion's version (see {@link TypedWords#RAISE_THE_VERSION_WHEN}). */
+    /** When this word raises the companion's version (see {@code TypedWords.RAISE_THE_VERSION_WHEN}). */
     public String raisesTheVersionWhen() {
         return raisesTheVersionWhen;
     }
