@@ -158,11 +158,11 @@ Windows 9 and 10 are the game's own; a player and an operator know them from the
 
 ## 5. As a player and as a server operator
 
-- **A player** compares with four things. A tamed pet stays in the world and can die while you are away (Hypothesis: not read in a source). A chest
-  stays where it is and anyone can open it. An ender chest follows you and nobody else can reach it. Your own
-  inventory drops when you die. A companion's pack today is none of these: it vanishes. With option B it is the
-  ender chest: yours, safe, wherever you are. A player expects the companion to come back as it went: same
-  armour, same wear on the sword, same hunger.
+- **A player** compares with four things. A tamed pet stays in the world and can die while you are away
+  (Hypothesis: not read in a source). A chest stays where it is and anyone can open it. An ender chest follows
+  you and nobody else can reach it. Your own inventory drops when you die. A companion's pack today is none of
+  these: it vanishes. With option B it is the ender chest: yours, safe, wherever you are. A player expects the
+  companion to come back as it went: same armour, same wear on the sword, same hunger.
 - **An operator** expects four things: a backup of the world folder is a whole backup; removing a plugin leaves no
   bodies and no broken chunks; nothing can be used to make items from nothing; one command shows what a player's
   companion holds. B gives the first three. The fourth is not in the first slices.
