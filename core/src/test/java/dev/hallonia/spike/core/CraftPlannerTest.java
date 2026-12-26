@@ -220,7 +220,7 @@ class CraftPlannerTest {
     }
 
     /**
-     * CraftPlanner.java:12: "It prefers a recipe the pack satisfies as it is. Failing that it makes what is missing
+     * CraftPlanner.java:12-13: "It prefers a recipe the pack satisfies as it is. Failing that it makes what is missing
      * first". Two recipes make x, the first needing b (which the pack could craft from c), the second needing d,
      * which the pack holds: the second is the plan, in one step, though the first comes first in the book. It catches
      * a planner that takes the first recipe it can satisfy with intermediate crafting before it tries the others as

@@ -218,7 +218,7 @@ class StandingPlaceTest {
     }
 
     /**
-     * StandingPlace.java:48: besideOwner takes the ground under the usual spot or under the owner, "whichever is nearer
+     * StandingPlace.java:48-49: besideOwner takes the ground under the usual spot or under the owner, "whichever is nearer
      * the usual spot; the usual spot's when they are as near". The owner's ground is 2 blocks across from the usual
      * spot and level with it (squared distance 4); the usual column's ground is 2 blocks below it (also 4). It catches
      * a comparison that lets the owner's place win a tie.
@@ -232,7 +232,7 @@ class StandingPlaceTest {
     }
 
     /**
-     * StandingPlace.java:104: nearest looks "as far as 3 blocks across and 2 up or down ({@link NearbyCells});
+     * StandingPlace.java:103-104: nearest looks "as far as 3 blocks across and 2 up or down ({@link NearbyCells});
      * empty if none within that is one". A lone floor block 3 across, or 2 up, from the spot's block is found; one 4
      * across, or 3 up, is not. It catches a reach wider or narrower than those numbers.
      */
