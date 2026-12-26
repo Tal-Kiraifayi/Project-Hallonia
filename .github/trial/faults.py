@@ -1,6 +1,11 @@
-# Not counted: one Paper start for the check demo_return_held_asks_for_home_only_in_its_tries (#414, #413), with its mend out.
-# The mend is in core Resurrection.tick: a waiting return asks its home once in TRY_EVERY_TICKS (20) ticks. The fault puts back the old
-# rhythm, a try on every tick. The check counts the reads of the owner's respawn point per tick; the line that sets the wait between tries is changed.
+# Not counted: one Paper start for #421 and #423 joined (branch trial/joined-rulings), two faults that do not hide each other.
+# #421: the part of Fight.isAfterOneItDefends that counts a mob after the owner's tamed animal is taken out. These checks must
+# fail: defend_pets_owners_sitting_wolf_is_defended and defend_pets_a_wolf_set_on_a_zombie_is_defended_not_hit (the companion
+# never notices the zombie). The checks that expect nothing to happen pass in both.
+# #423: ReturnRule.of always answers home. These must fail: demo_return_beside_an_owner_far_from_home (the proof named below),
+# and by the same fault demo_return_beside_an_owner_waits_for_a_monster_beside_them and demo_return_place_changes_between_two_tries.
+# The two fixes touch different checks, so one start shows both; the proofs below name one check of each, the rest are listed
+# as "other verdicts that changed" for reading.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit fits)
 import re, shutil, subprocess, sys
 from pathlib import Path
@@ -8,17 +13,20 @@ from pathlib import Path
 # A row that is there only when a stand-in player was asked something untaught outside any check (#391).
 OUTSIDE_ROW = "stand_in_untaught_calls_outside_a_check"
 
-HOME = "demo_return_held_asks_for_home_only_in_its_tries"
-EVERY_TICK = ("../../core/src/main/java/dev/hallonia/spike/core/Resurrection.java",
-              "ticksToTryAgain = TRY_EVERY_TICKS - 1;", "ticksToTryAgain = 0;")
+PETS = "defend_pets_owners_sitting_wolf_is_defended"
+FAR = "demo_return_beside_an_owner_far_from_home"
+NO_PETS = ("src/main/java/dev/hallonia/spike/paper/Fight.java",
+           "return afterItselfOrItsOwner || (isOwnersPetHere(mob.getTarget(), body) && !isSparedForAPet(mob));",
+           "return afterItselfOrItsOwner;")
+ALWAYS_HOME = ("../../core/src/main/java/dev/hallonia/spike/core/ReturnRule.java",
+               "if (ownerDead) {", "if (true) {")
 
 # Each start: edits (file, exact old text found once, new text) and proofs (name, check, wanted verdict, pattern in its detail).
-# The check's detail when it fails: "... how many: {reads by tick}; expected {0=3, 20=2, 40=2, 60=2, 80=2}; hold line told 1 times;
-# still held at the end: true"; the reads must then include a tick that is not a try (key 1). "only": no other verdict may differ from the counted pass (the known gaps fail in both).
+# "only" is not set: the faults fail several checks, which the report lists.
 STARTS = {
-    "a": {"edits": [EVERY_TICK], "only": True,
-          "proofs": [("#414 home asked on every tick, mend out", HOME, "FAIL",
-                      r"how many: \{[^}]*\b1=\d+[^}]*\}; expected \{0=3, 20=2, 40=2, 60=2, 80=2\}; hold line told 1 times; still held at the end: true")]},
+    "a": {"edits": [NO_PETS, ALWAYS_HOME],
+          "proofs": [("#421 the pet part of Fight out", PETS, "FAIL", r""),
+                     ("#423 the place always home", FAR, "FAIL", r"")]},
 }
 # The judge's own line for a check, whole (spikes/check_results.py).
 JUDGED = {"FAIL": "  {}: failed", "ERROR": "  {}: the check itself threw; see its detail in the results"}

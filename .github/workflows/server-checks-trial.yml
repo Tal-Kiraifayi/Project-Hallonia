@@ -13,11 +13,12 @@ permissions:
   contents: read
 
 env:
-  # Pull request #414 with #412 in it, at its head: fifteen passes of Paper (a stall that showed in 3 of 20 is looked for),
-  # five of NeoForge, on a machine of its own each.
-  BASELINE: 6ee8f632309ab16d2b662e9a28c94ce8b34a02ec
+  # Pull requests #421 (a companion defends its owner's tamed animals) and #423 (the return beside an owner away from
+  # home) joined, branch trial/joined-rulings, at its head: five passes of Paper and five of NeoForge, on a machine of
+  # its own each.
+  BASELINE: afb06f8e1779be172e5feed0c2c1d9e4dc52e566
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: 6ee8f632309ab16d2b662e9a28c94ce8b34a02ec
+  RELOAD_COMMIT: afb06f8e1779be172e5feed0c2c1d9e4dc52e566
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
@@ -34,6 +35,16 @@ jobs:
         platform: [paper, neoforge, reload]
         run: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
         exclude:
+          - { platform: paper, run: 6 }
+          - { platform: paper, run: 7 }
+          - { platform: paper, run: 8 }
+          - { platform: paper, run: 9 }
+          - { platform: paper, run: 10 }
+          - { platform: paper, run: 11 }
+          - { platform: paper, run: 12 }
+          - { platform: paper, run: 13 }
+          - { platform: paper, run: 14 }
+          - { platform: paper, run: 15 }
           - { platform: neoforge, run: 6 }
           - { platform: neoforge, run: 7 }
           - { platform: neoforge, run: 8 }
