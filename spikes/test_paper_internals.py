@@ -65,6 +65,20 @@ class CountTest(unittest.TestCase):
         self.write('Bad.java', 'import net .\n    minecraft.world.Level;\n')
         self.assertEqual(self.count(run(self.main, self.core)), 1)
 
+    def test_a_name_split_by_whitespace_is_reported_with_the_line_it_starts_on(self):
+        """paper_internals.py:19-20: "Each match is one place, printed as file:line: text with the line it starts on"."""
+        path = self.write('Bad.java', 'import net .\n    minecraft.world.Level;\n')
+        result = run(self.main, self.core)
+        self.assertEqual(result.stdout, f'{path}:1: import net .\nPaper internals used: 1\n')
+
+    def test_each_match_on_one_line_is_its_own_place(self):
+        """paper_internals.py:19-20: "Each match is one place". Two names on one line are two places, not one."""
+        path = self.write('Bad.java', 'class A { net.minecraft.X a; com.mojang.Y b; }\n')
+        result = run(self.main, self.core)
+        line = f'{path}:1: class A {{ net.minecraft.X a; com.mojang.Y b; }}\n'
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, line * 2 + 'Paper internals used: 2\n')
+
     def test_java_lang_reflect_imported_or_written_out_counts(self):
         self.write('Bad.java', 'import java.lang.reflect.Method;\n'
                                'final class Bad {\n    Object p = java.lang.reflect.Proxy.class;\n}\n')

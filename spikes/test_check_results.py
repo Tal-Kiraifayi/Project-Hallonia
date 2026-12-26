@@ -3,6 +3,7 @@
     python test_check_results.py
 """
 
+import os
 import subprocess
 import sys
 import tempfile
@@ -110,7 +111,7 @@ class ExpectedFileTest(unittest.TestCase):
 
 
 class CommandLineTest(unittest.TestCase):
-    def run_it(self, results_text):
+    def run_it(self, results_text, *ids):
         with tempfile.TemporaryDirectory() as folder:
             expected_path = Path(folder, "expected.tsv")
             expected_path.write_text(EXPECTED, encoding="utf-8")
@@ -118,7 +119,7 @@ class CommandLineTest(unittest.TestCase):
             if results_text is not None:
                 results_path.write_text(results_text, encoding="utf-8")
             return subprocess.run([sys.executable, str(Path(__file__).with_name("check_results.py")),
-                                   str(results_path), str(expected_path)], capture_output=True, text=True)
+                                   str(results_path), str(expected_path), *ids], capture_output=True, text=True)
 
     def test_exit_0_and_as_expected(self):
         done = self.run_it(results(plain="PASS", gap="FAIL", shaky="PASS"))
@@ -140,6 +141,41 @@ class CommandLineTest(unittest.TestCase):
         done = self.run_it(None)
         self.assertEqual(done.returncode, 1)
         self.assertIn("did not finish", done.stdout)
+
+    def test_an_id_given_on_the_command_line_has_to_be_in_the_results(self):
+        """check_results.py:36-37: "An id given on the command line has to be in the results"."""
+        passing = results(plain="PASS", gap="FAIL", shaky="PASS")
+        self.assertEqual(self.run_it(passing, "plain").returncode, 0)
+        done = self.run_it(passing, "plain", "not_in_the_results")
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("not_in_the_results: was asked for and did not run", done.stdout)
+
+    def test_a_stamp_of_64_hex_characters_is_a_full_commit_and_one_of_63_is_not(self):
+        """run_record.py:31 and 64: "64 for SHA-256". Seen through check_results, a refused stamp is reported as not
+        a full commit on the error output; the verdict (exit 0) stands either way. git is kept from finding a
+        repository, so nothing is written to a run record."""
+        passing = results(plain="PASS", gap="FAIL", shaky="PASS")
+        refused = []
+        for length in (64, 63):
+            with self.subTest(length=length), tempfile.TemporaryDirectory() as folder:
+                Path(folder, "expected.tsv").write_text(EXPECTED, encoding="utf-8")
+                Path(folder, "results.tsv").write_text(passing, encoding="utf-8")
+                done = subprocess.run([sys.executable, str(Path(__file__).with_name("check_results.py")),
+                                       str(Path(folder, "results.tsv")), str(Path(folder, "expected.tsv")),
+                                       "--stamp=" + "a" * length], capture_output=True, text=True,
+                                      env={**os.environ, "GIT_CEILING_DIRECTORIES": folder})
+                self.assertEqual(done.returncode, 0)
+                refused.append("is not a full commit" in done.stderr)
+        self.assertEqual(refused, [False, True])
+
+
+class SplitArgumentsTest(unittest.TestCase):
+    def test_the_stamp_option_may_stand_between_the_two_files(self):
+        """check_results.py:5-6: --stamp= "as any one of the arguments, before the two files, between them or after
+        them"; line 135: (the arguments without the stamp option, every stamp given)."""
+        stamp = "a" * 40
+        self.assertEqual(check_results.split_arguments(["r", "--stamp=" + stamp, "e", "extra"]),
+                         (["r", "e", "extra"], [stamp]))
 
 
 if __name__ == "__main__":
