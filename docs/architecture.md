@@ -2,6 +2,8 @@
 
 Describes main at 1d2a770.
 
+Recounted or corrected at `5f3a103b` on 2026-12-25 (known-issues row L-D): the Java file counts and packages in the module table, which paper types are public, and which ports live in core; the suite figures in section 2.3 were dated to the stamp, not recounted. Nothing else was re-read for that change, so the stamp above stays.
+
 ## Purpose
 
 This page shows how the companion is built today. It gives the modules, the class hierarchies and the links between classes, one feature area at a time. A new contributor can find the classes behind a feature, see how they fit together and open the code.
@@ -47,22 +49,22 @@ flowchart LR
 
 The core is a build of its own in `core/` that both platform builds include ([the shared core story](shared-core-story.md), section 3). The NeoForge spike's adapters answer the core's `Owner`, `Ground` and body ports (`PlayerOwner`, `LevelGround`, `MannequinBody`, `MannequinMaker`), asked directly by their checks and used by the play start's session, the core's `CompanionSession` with `SessionCompanion`, which the mod drives in its demo mode through its handlers (`DemoEvents`): the session's policy is core, held by the core's unit tests (`CompanionSessionTest`, and `CompanionSessionPortsTest` for its ports: the companion itself, `SessionMember`, made by a `MemberMaker`, and who is told of one made or ended, `SessionListener`), and the mod's session checks prove it over the real adapters. The session has two ways out: an ordinary leave (`left`: the companion and its body are taken out, the place kept) and, for a leave caused by a second login of the same account, `leftForSecondLogin` (#270): the companion and its body stay, not ticked, for up to the limit it is given (`CompanionSettings.secondLoginWait`, by its clock; 0 is the rule off and the call an ordinary leave); as the wait begins the companion is paused once (`SessionMember.pause`: what its body is doing, which no tick ends now, stops, and it keeps everything it has; a throw is logged as a trouble and it waits all the same; Paper's stops walking and jumping, gives a meal back to the pack, pauses its errand, lowers the shield and wakes, the mod's session companion does none of these and has nothing to stop), the listener is told that it waits and later that it is back (`SessionListener.waits` and `isBack`, neither is `ended`; Paper's loop game then lists it as no candidate and gives no snapshot of it, so a queued event stays queued), and a join of the same owner in time is the still-here join, the next tick carrying on as after any pause; at the limit a tick gives an ordinary leave. Paper tells the cause from `PlayerKickEvent` (`SecondLoginNotes` in core holds the note); the mod tells it at the logout event by reading the login connections the server holds (`SecondLoginReader`, the mod's only user of its access transformer, which opens the login listener's `State` type, `state` and `authenticatedProfile`; the deciding is core's `SecondLoginWait`, over plain values), and gives the session the limit `CompanionSettings.DEFAULTS.secondLoginWait()` (its `second-login-cause` note). Beyond those, it uses the core in one place: `CoreRoute` asks the core's way-finding over `LevelTerrain`, the mod's `Terrain` on the server's blocks, for the server check `core_way_finder_finds_a_route`; `LevelTerrain` reads every block shape by the rules of the Paper spike's `BlockTerrain` and is held to the same terrain checks under the same ids (`way_terrain_*`); and `terrain_refuses_an_unloaded_chunk` asks `LevelTerrain` about a chunk that is not loaded, as the Paper spike's check of the same id asks `BlockTerrain`; the core travels inside the mod jar as an embedded jar, and the mod's `build` fails without it. The Paper jar holds all three Paper layers (`jar` takes `headless` output and the core jar's classes).
 
-| Module | Gradle project | Source folder | Package | Classes on main |
+| Module | Gradle project | Source folder | Package | Java files at `5f3a103b` |
 |---|---|---|---|---|
-| core | its own build in `core/`, `dev.hallonia:core`, included by both platform builds | [core/src/main](../core/src/main/java/dev/hallonia/spike/core) | `dev.hallonia.spike.core` | 94 |
-| paper main | `spikes/body-paper` | [src/main](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper) | `dev.hallonia.spike.paper` | 76 |
-| paper headless | same project, source set `headless` | [src/headless](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper) | `dev.hallonia.spike.paper` | 23 |
-| NeoForge spike | `spikes/body-neoforge` | [src/main](../spikes/body-neoforge/src/main/java/dev/hallonia/spike) | `dev.hallonia.spike` | 9 |
+| core | its own build in `core/`, `dev.hallonia:core`, included by both platform builds | [core/src/main](../core/src/main/java/dev/hallonia/spike/core) | `dev.hallonia.spike.core`, with `core.loop` | 133 (90, and 43 in `core.loop`) |
+| paper main | `spikes/body-paper` | [src/main](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper) | `dev.hallonia.spike.paper`, with `paper.transport` | 111 (108, and 3 in `paper.transport`) |
+| paper headless | same project, source set `headless` | [src/headless](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper) | `dev.hallonia.spike.paper` | 54 |
+| NeoForge spike | `spikes/body-neoforge` | [src/main](../spikes/body-neoforge/src/main/java/dev/hallonia/spike) | `dev.hallonia.spike` | 39 |
 
 Build files: [paper](../spikes/body-paper/build.gradle.kts), [core](../core/build.gradle.kts), [NeoForge](../spikes/body-neoforge/build.gradle.kts).
 
-**Core holds no game classes.** Decision 0001 moved the rules that need no game into their own Gradle project. It is compiled with nothing on its classpath, so a Bukkit, Paper or Minecraft class in it fails the build. Its tests are plain unit tests under `core/src/test`. The port types (`Owner`, `Worker`, `Errand`) stay in the paper adapter for now and still use Paper types. That is the dispensation in decision 0001, with its revisit trigger. One port already lives in core: `Terrain`, the three questions the way-finding asks of the world, in plain numbers. `BlockTerrain` in the paper adapter answers them from the blocks (see 2.3).
+**Core holds no game classes.** Decision 0001 moved the rules that need no game into their own Gradle project. It is compiled with nothing on its classpath, so a Bukkit, Paper or Minecraft class in it fails the build. Its tests are plain unit tests under `core/src/test`. The paper-side port types (`Worker`, `Errand`, and the paper `Owner`, which extends the core's `Owner`) stay in the paper adapter for now and still use Paper types. That is the dispensation in decision 0001, with its revisit trigger. Core already holds `Ground` and the base `Owner` that the paper one extends, and `Terrain`, the three questions the way-finding asks of the world, in plain numbers. `BlockTerrain` in the paper adapter answers them from the blocks (see 2.3).
 
 The three Paper layers each compile against the ones before them. Production code cannot reach the checks.
 
 ## 2. Feature areas
 
-Class names are the names in the code. All paper classes are package-private except `SpikePlugin`.
+Class names are the names in the code. The top-level types in the flat paper package are package-private, in main and in the headless source set alike, except `SpikePlugin`, which is in the headless source set; `GsonJson` and `LoopListener`, in `paper.transport`, are public too.
 
 ### 2.1 Companion body, owner and roster
 
@@ -541,7 +543,7 @@ The two notices to the owner are `NoWayNotice`, one for each case and each said 
 
 What stays straight: `closeIn` walks straight at a target, jumping whenever it makes no headway, and gives up beyond `OUT_OF_REACH_DISTANCE` (24 blocks). `Approach`, `WalkToSpot` and `ThroughLeaves` (work at a block or a spot), `Fight` (closing in on an attacker) and `Sleep` (walking to a bed) use it. It forgets any way round the body had; following again, it looks afresh from where it is.
 
-Status: Tested headless: 16 checks in `WayRoundChecks`, 2 in `WayTerrainChecks` and 4 in `FollowFarChecks` (see 2.10), and a unit test file for each core class above except `Route` and `Terrain`; the whole suite at this head is 174 server checks, of which 170 pass and 4 are known gaps, and 428 unit tests. Seen in a client on a copy of a played world on 2026-12-05 and 2026-12-06: going round a yard wall and a fence on a raised base, following on foot for 44 blocks and, in the owner's own play, several hundred, and the cannot-keep-up line. Not seen in a client: whether it ever hops at a wall (it was not watched between stills), and gates.
+Status: Tested headless: 16 checks in `WayRoundChecks`, 2 in `WayTerrainChecks` and 4 in `FollowFarChecks` (see 2.10), and a unit test file for each core class above except `Route` and `Terrain`; the whole suite at the stamp of 2026-12-06 (`1d2a770`) was 174 server checks, of which 170 passed and 4 were known gaps, and 428 unit tests. Seen in a client on a copy of a played world on 2026-12-05 and 2026-12-06: going round a yard wall and a fence on a raised base, following on foot for 44 blocks and, in the owner's own play, several hundred, and the cannot-keep-up line. Not seen in a client: whether it ever hops at a wall (it was not watched between stills), and gates.
 
 Following and going round:
 
