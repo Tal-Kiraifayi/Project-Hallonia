@@ -215,7 +215,8 @@ final class DefendPetsChecks {
             int strikes = timesSaid("struck");
             long onTheAttacker = said.stream().filter(line -> line.startsWith("struck ZOMBIE")).count();
             String seen = Checks.fmt("staged (wolf owner id as given, tamed, sitting %b, the targets as the scene sets"
-                            + " them, wolf health above 0): %b; the attacker stayed after the wolf throughout: %b, and alive: %b,"
+                            + " them, wolf health above 0): %b; the attacker stayed after the wolf throughout: %b,"
+                            + " and alive: %b,"
                             + " after the wolf just before the notice: %b; the"
                             + " opponent noticed at tick %d, with the attacker after the companion body then:"
                             + " %b; %d strikes, %d of them on the zombie; the attacker is %s; the wolf took %s,"
