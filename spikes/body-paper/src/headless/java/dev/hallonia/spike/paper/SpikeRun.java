@@ -160,8 +160,9 @@ final class SpikeRun {
         void failOnUntaughtCalls() {
             List<String> calls = UntaughtCalls.of(check.id());
             if (!calls.isEmpty()) {
+                String verdict = crashed ? "error" : outcome.pass() ? "pass" : "fail";
                 outcome = Check.Outcome.fail("its stand-in player was not taught " + String.join(", ", calls)
-                        + "; the check's own verdict was " + (outcome.pass() ? "pass: " : "fail: ") + outcome.detail());
+                        + "; the check's own verdict was " + verdict + ": " + outcome.detail());
                 crashed = true;
             }
         }
