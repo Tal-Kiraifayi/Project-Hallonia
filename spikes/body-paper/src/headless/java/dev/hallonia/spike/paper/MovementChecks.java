@@ -39,7 +39,8 @@ final class MovementChecks {
                 new Obstacle("jump_full_block", Material.STONE, true),
                 new Knockback(),
                 new PushFromOneHit(),
-                new SlideAfterWalking());
+                new SlideAfterWalking(),
+                new WalkOncePerTick());
     }
 
     /** Full forward input along +X, through the same walking rule the demo companion uses. */
@@ -526,6 +527,57 @@ final class MovementChecks {
                         speedAtStop, expectedSpeed, SPEED_TOLERANCE, slide(), slideFrom(expectedSpeed, friction),
                         SLIDE_TOLERANCE, lastMove, NO_PROGRESS, floor(), right());
             }
+        }
+    }
+
+    /**
+     * A body the server does not tick is stood in for by asking the steering many times in one tick: the body's age
+     * does not move between the calls, as it does not while the server holds the body. Only this scene is touched.
+     */
+    private static final class WalkOncePerTick implements Check {
+        private static final int CALLS = 10;
+        private static final double OWNER_AWAY = 6.0;
+        /** One walking push at most: speed 0.1 times the input damping 0.98, on stone. */
+        private static final double ONE_WALK_PUSH = Walker.WALK_SPEED * 0.98;
+        private static final double SLACK = 1.01;
+        private Mannequin mannequin;
+        private FollowSteering steering;
+
+        @Override
+        public String id() {
+            return "walk_pushes_a_body_once_however_often_called";
+        }
+
+        @Override
+        public String claim() {
+            return "Asked to follow ten times in one tick, with its age not moving, the body's velocity grows by one"
+                    + " ordinary walking push at most, and by one at least: the first step counts";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 5;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            mannequin = arena.mannequin(-10, 0);
+            steering = new FollowSteering(mannequin);
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            int ageBefore = mannequin.getTicksLived();
+            Location owner = mannequin.getLocation().add(OWNER_AWAY, 0.0, 0.0);
+            for (int call = 0; call < CALLS; call++) {
+                steering.tick(owner);
+            }
+            double pushed = Math.hypot(mannequin.getVelocity().getX(), mannequin.getVelocity().getZ());
+            boolean sameAge = mannequin.getTicksLived() == ageBefore;
+            boolean once = pushed > 0.0 && pushed <= ONE_WALK_PUSH * SLACK;
+            String detail = Checks.fmt("%d calls at age %d (age unchanged: %b); horizontal velocity %.4f; one walking push"
+                    + " is at most %.4f", CALLS, ageBefore, sameAge, pushed, ONE_WALK_PUSH);
+            return sameAge && once ? Outcome.pass(detail) : Outcome.fail(detail);
         }
     }
 }
