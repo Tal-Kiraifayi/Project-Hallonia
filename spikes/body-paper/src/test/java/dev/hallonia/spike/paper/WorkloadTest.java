@@ -30,6 +30,7 @@ class WorkloadTest {
     private final List<String> said = new ArrayList<>();
     private final List<CompanionEvents.Event> eventsAsked = new ArrayList<>();
     private String order = "none yet";
+    private boolean askingThrows;
     private final Workload work = workload();
 
     @Test
@@ -127,7 +128,7 @@ class WorkloadTest {
         assertEquals("hold", order);
         assertEquals(List.of("gather crops", "next job"), waiting());
         assertEquals(List.of("new job"), inHand());
-        assertEquals(2, said.stream().filter(line -> line.startsWith("telling their owner threw: ")).count());
+        assertEquals(2, failedTellings());
 
         obey("follow");
         work.idle();
@@ -183,6 +184,54 @@ class WorkloadTest {
     }
 
     @Test
+    void anEventThatThrowsDoesNotKeepALaterOrderFromBeingObeyed() {
+        harvestAPlot();
+        work.schedule(new Job("next job"));
+        obey("follow");
+        obey("hold");
+        crops.ends = true;
+        askingThrows = true;
+        assertThrows(IllegalStateException.class, work::work);
+        assertEquals("hold", order);
+        assertEquals(List.of("next job"), waiting());
+
+        askingThrows = false;
+        obey("follow");
+        work.carryOutWhatWaits();
+        assertEquals("follow", order);
+    }
+
+    @Test
+    void anOwnerWhoCouldNotBeToldWhereAJobWaitsIsToldWhenTheyAskAndNotBefore() {
+        work.schedule(new Job("older job"));
+        work.schedule(crops);
+        crops.ends = true;
+        work.work();
+        owner.at = new Location(null, 100.0, 64.0, 0.0);
+        owner.told.clear();
+        owner.throwsAt = "Ranger has";
+        work.idle();
+        work.idle();
+        assertEquals(1, failedTellings());
+
+        owner.throwsAt = null;
+        work.idle();
+        assertEquals(List.of(), owner.told);
+        work.resume();
+        assertEquals(1, owner.told.size());
+    }
+
+    @Test
+    void anOrderThatWaitedIsForgottenAlsoWhenTheJobInHandWillNotBePutDown() {
+        harvestAPlot();
+        obey("hold");
+        crops.pauseThrows = true;
+        assertThrows(IllegalStateException.class, work::forgetAll);
+        work.carryOutWhatWaits();
+        assertEquals("none yet", order);
+    }
+
+    @Test
     void aCompanionWhoseWorkIsForgottenForgetsTheOrderThatWaited() {
         harvestAPlot();
         obey("hold");
@@ -190,6 +239,10 @@ class WorkloadTest {
         work.idle();
         assertEquals("none yet", order);
         assertEquals(List.of(), inHand());
+    }
+
+    private long failedTellings() {
+        return said.stream().filter(line -> line.startsWith("telling their owner threw: ")).count();
     }
 
     private void harvestAPlot() {
@@ -222,6 +275,9 @@ class WorkloadTest {
         }, null);
         CompanionEvents.Table table = (event, state) -> {
             eventsAsked.add(event);
+            if (askingThrows && event == CompanionEvents.Event.ERRAND_ENDED) {
+                throw new IllegalStateException("the table cannot be asked");
+            }
             return CompanionEvents.TABLE.decide(event, state);
         };
         return new Workload(new TriageLines("Ranger"), owner, said::add, (decision, raised) -> {
@@ -276,13 +332,15 @@ class WorkloadTest {
         }
     }
 
-    /** An owner beside the companion, awake, whom one line can fail to reach. */
+    /** An owner, awake, beside the companion unless the test moves them, whom one line can fail to reach. */
     private static final class Listener implements Owner {
+        private final List<String> told = new ArrayList<>();
+        private Location at = here();
         private String throwsAt;
 
         @Override
         public Location location() {
-            return here();
+            return at.clone();
         }
 
         @Override
@@ -290,6 +348,7 @@ class WorkloadTest {
             if (throwsAt != null && line.startsWith(throwsAt)) {
                 throw new IllegalStateException("the owner cannot be told");
             }
+            told.add(line);
         }
 
         @Override

@@ -4,6 +4,7 @@ import dev.hallonia.spike.core.Backlog;
 import dev.hallonia.spike.core.CompanionEvents;
 import dev.hallonia.spike.core.CompanionEvents.Event;
 import dev.hallonia.spike.core.CompanionEvents.Waiting;
+import dev.hallonia.spike.core.TickParts;
 import dev.hallonia.spike.core.Triage;
 import dev.hallonia.spike.core.Triage.Decision;
 import dev.hallonia.spike.core.Triage.JobInHand;
@@ -172,21 +173,11 @@ final class Workload implements WorkView {
      * after it, so nothing is left to overtake an order given later; the first throw is thrown again at the end.
      */
     void carryOutWhatWaits() {
-        RuntimeException thrown = null;
+        TickParts steps = new TickParts();
         while (!afterThePlot.isEmpty()) {
-            try {
-                afterThePlot.remove().run();
-            } catch (RuntimeException broken) {
-                if (thrown == null) {
-                    thrown = broken;
-                } else if (thrown != broken) {
-                    thrown.addSuppressed(broken);
-                }
-            }
+            steps.run(afterThePlot.remove());
         }
-        if (thrown != null) {
-            throw thrown;
-        }
+        steps.finish();
     }
 
     /**
@@ -401,13 +392,14 @@ final class Workload implements WorkView {
 
     /**
      * The companion is made fresh, its owner leaves, or it dies: the errand in hand ends early and nothing waits, a
-     * follow or hold that waited for a seed included.
+     * follow or hold that waited for a seed included. What waits is forgotten first: an errand that throws as it is put
+     * down must not carry an order over a death.
      */
     void forgetAll() {
-        current.endEarly(currentWorker.get());
         next = null;
         afterThePlot.clear();
         workingOffBacklog = false;
+        current.endEarly(currentWorker.get());
         List<WaitingJob> forgotten = backlog.clear();
         if (!forgotten.isEmpty()) {
             say.accept("backlog cleared: " + forgotten.size() + " waiting");
@@ -475,18 +467,26 @@ final class Workload implements WorkView {
     /**
      * The event ERRAND_ENDED, raised once each time an errand ends by its own tick (E-06 rows 4 to 6). A full pack's
      * ending is followed by the owner's full-pack line first, whatever the table answers: its stop line has just been
-     * told (the loop contract, W4: the line follows the stop line).
+     * told (the loop contract, W4: the line follows the stop line). A follow or hold that waited for the plot, the
+     * first in line, is obeyed before the table is asked, so that the errand that waited is set aside; what was asked
+     * after it comes after the table's answer. Each step is carried out whether or not one before it threw, as in
+     * {@link #carryOutWhatWaits}: with no errand in hand, nothing would come back for what is left.
      */
     private void errandEnded(Worker worker, EventDetail.GoalFinished ended) {
+        TickParts steps = new TickParts();
         if (ended.reasonCode() == EventDetail.ReasonCode.PACK_FULL) {
-            worker.fullPack().tell();
+            steps.run(worker.fullPack()::tell);
         }
-        // A follow or hold that waited for the plot, the first in line, is obeyed before the table is asked, so that
-        // the errand that waited is set aside. What was asked after it comes after the table's answer.
         boolean obeyed = !afterThePlot.isEmpty();
         if (obeyed) {
-            afterThePlot.remove().run();
+            steps.run(afterThePlot.remove());
         }
+        steps.run(() -> carryOutTheTablesAnswer(worker, ended, obeyed));
+        steps.run(this::carryOutWhatWaits);
+        steps.finish();
+    }
+
+    private void carryOutTheTablesAnswer(Worker worker, EventDetail.GoalFinished ended, boolean obeyed) {
         CompanionEvents.Decision decision = ask(Event.ERRAND_ENDED);
         switch (decision) {
             case START_NEXT -> startNext(worker);
@@ -497,7 +497,6 @@ final class Workload implements WorkView {
             // alone: nothing waits.
             default -> escalate.escalated(decision, new Escalation.Raised.ErrandEnded(ended));
         }
-        carryOutWhatWaits();
     }
 
     /**
@@ -527,7 +526,11 @@ final class Workload implements WorkView {
     private record TakenUp(int toldOutOfRange, boolean tookOne) {
     }
 
-    /** Takes up the oldest waiting job near the owner. Of each one too far away the owner hears once, or always if they asked. */
+    /**
+     * Takes up the oldest waiting job near the owner. Of each one too far away the owner hears once, or always if they
+     * asked. A line that could not be told counts as that once: tried again it would fail, and be logged, on every idle
+     * tick. {@code /companion resume} and {@code /companion backlog} tell it whenever the owner asks.
+     */
     private TakenUp takeUpWaiting(Worker worker, boolean asked) {
         int told = 0;
         for (WaitingJob job : backlog.waiting()) {

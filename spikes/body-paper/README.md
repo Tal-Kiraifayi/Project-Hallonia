@@ -960,7 +960,7 @@ On peaceful a companion's food level never drops, as a player's does not. To see
 | `/companion follow`, `/companion hold` | Follow you, or stand still. Obeyed at once, or, with a crop harvested and its seed not yet back, once the seed is planted: an errand in hand is set aside as it is, to wait on its backlog; with the backlog full it ends early instead |
 | `/companion backlog` | Lists the errands set aside, oldest first, one sentence each, with the place of a tree or plot left half done |
 | `/companion resume` | Sends it back to the oldest waiting errand within 16 blocks of you; of one further off it tells you where it is. While it is busy with an errand it says so and finishes that first |
-| `/companion drop` | Forgets every waiting errand, and names each tree or plot left half done that nothing will now finish |
+| `/companion drop` | Forgets every waiting errand, and names each tree or plot left half done that nothing will now finish. While a follow or hold waits for a seed to be planted it forgets nothing, and tells you to say it again after that |
 | `/companion come` | Brings it to you |
 | `/companion swing` | One arm swing |
 | `/companion pose <pose>` | `standing`, `sneaking`, `sleeping`, `swimming` and the other poses a companion accepts. For looking only: it lasts while the companion stands idle and is dropped when it walks or fights. |
