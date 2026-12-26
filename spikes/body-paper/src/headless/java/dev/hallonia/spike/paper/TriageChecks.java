@@ -33,7 +33,9 @@ final class TriageChecks {
                 new OwnerWalksOffMidTree(),
                 new OwnerFarMidTreeBacklogFull(),
                 new OwnerFarMidPlotBacklogFull(),
-                new OwnerFarDropsTheNextErrand());
+                new OwnerFarDropsTheNextErrand(),
+                new OwnerMovesBeforeTheTakeUp("triage_owner_leaves_before_the_take_up", true),
+                new OwnerMovesBeforeTheTakeUp("triage_owner_comes_back_before_the_take_up", false));
     }
 
     /** The owner's line when a follow or hold order sets aside a tree it has cut into. */
@@ -1165,6 +1167,107 @@ final class TriageChecks {
                     && said.indexOf("errand finished: craft 4 oak_planks") < said.indexOf("errand taken up again: gather wood")
                     && takenUpAt > followAt + BACK_AFTER && owner.told().contains(BACK_TO_WOOD)
                     && logsStanding(foot, LOGS) == 0 && foot.getType() == Material.OAK_SAPLING, detail);
+        }
+    }
+
+    /**
+     * E-06 rows 5 and 5a, the owner moved in the one tick between them and what follows. An errand ends with a job
+     * waiting, and the table answers for the owner's place at that moment; the job is taken up, or its owner told where
+     * it waits, on the next idle tick, by the owner's place then ({@code Workload.idle}). So an owner who has just left
+     * is told once and the job waits until they are back. For one who has just come back it is taken up at once, and
+     * they are told nothing of a job out of range. The waiting job is a stand-in that does nothing, set aside by
+     * a craft done on the spot.
+     */
+    private static final class OwnerMovesBeforeTheTakeUp extends ScriptedCompanionCheck {
+        private static final double NEAR_DX = -2.0;
+        private static final double FAR_DX = -22.0;
+        private static final int CHORE_AT = 3;
+        private static final int CRAFT_AT = 6;
+        private static final int AWAY_FOR = 30;
+        private static final String ENDED = "errand finished: craft 4 oak_planks";
+        private static final String TAKEN_UP = "errand taken up again: chore 1";
+        private static final String WAITS = "Ranger has doing chore 1 waiting ";
+        private final String id;
+        /** True: the errand ends with its owner near, who then leaves. False: it ends with them away, who come back. */
+        private final boolean leaves;
+        private int endedAt = -1;
+        private int toldWhileAway;
+
+        OwnerMovesBeforeTheTakeUp(String id, boolean leaves) {
+            this.id = id;
+            this.leaves = leaves;
+        }
+
+        @Override
+        public String id() {
+            return id;
+        }
+
+        @Override
+        public String claim() {
+            return leaves
+                    ? "An owner who leaves in the tick an errand ended is told once where the waiting job is, and it is"
+                            + " taken up when they are back"
+                    : "For an owner who comes back in the tick an errand ended, the waiting job is taken up on the next"
+                            + " tick, and they are not told that it waits";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 200;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            startCompanion(arena, NEAR_DX, 0);
+            companion.pack().getInventory().addItem(new ItemStack(Material.OAK_LOG));
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == CHORE_AT) {
+                companion.start(new Chore(1));
+            }
+            if (tick == CRAFT_AT) {
+                companion.start(new CraftErrand("oak_planks", 4, RecipeBook.ofServer()));
+                ownerAt(arena, leaves ? NEAR_DX : FAR_DX);
+            }
+            if (endedAt < 0 && fresh.contains(ENDED)) {
+                endedAt = tick;
+                ownerAt(arena, leaves ? FAR_DX : NEAR_DX);
+            }
+            if (leaves && endedAt >= 0 && tick == endedAt + AWAY_FOR) {
+                toldWhileAway = timesToldItWaits();
+                ownerAt(arena, NEAR_DX);
+            }
+            return fresh.contains(TAKEN_UP) ? judge(tick) : null;
+        }
+
+        private void ownerAt(Arena arena, double dx) {
+            owner.moveTo(arena.at(dx, 0, Arena.FACING_PLUS_X));
+        }
+
+        private int timesToldItWaits() {
+            return (int) owner.told().stream().filter(line -> line.startsWith(WAITS)).count();
+        }
+
+        private Outcome judge(int takenUpAt) {
+            int told = leaves ? 1 : 0;
+            int wantedAt = endedAt + 1 + (leaves ? AWAY_FOR : 0);
+            return verdict(endedAt >= 0 && takenUpAt == wantedAt && toldWhileAway == told && timesToldItWaits() == told,
+                    Checks.fmt("the craft ended at tick %d; taken up at tick %d, wanted %d; told that it waits %d"
+                            + " time(s) while away, %d in all, wanted %d; ",
+                            endedAt, takenUpAt, wantedAt, toldWhileAway, timesToldItWaits(), told) + happened());
+        }
+
+        private String happened() {
+            return "owner told: " + owner.told() + "; log: " + log();
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return Outcome.fail("the chore was not taken up again; the craft ended at tick " + endedAt + "; "
+                    + happened());
         }
     }
 }
