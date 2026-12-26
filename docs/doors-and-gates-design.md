@@ -112,18 +112,31 @@ Does the companion close it?" Answer: "Yes, close it". The option read: "It clos
 design changes before part 2." Status: Confirmed. It changes the line of D3 that said that a door which no companion
 opened is not touched, for the case below only.
 
-**Covers:** a door or gate that the companion's OWNER went through and left open, which the companion then passes
-while following (has it in From or To). It is closed as D3 closes a door a companion opened: once nobody has wanted it
-for 10 ticks. Until a companion has passed it, it is kept as it is and not closed, even if the owner has gone on.
+**Covers:** a door or gate that the companion's OWNER went through and left open, which a companion of that owner
+then passes while following (has it in From or To). It is closed as D3 closes a door a companion opened: once nobody
+has wanted it for 10 ticks. Until then it is kept as it is and not closed, even if the owner has gone on.
+
+**Who ends the wait.** Only a companion that follows the owner who left the door open. Another player's companion, or
+one that follows nobody, does not. In the core the companion carries `following`, the id (`UUID`, the core's id type
+for a body) of the owner it follows now, empty if none. Filling it only for a following companion is part 2's duty;
+the core does not judge what following is.
+
+**The wait ends by itself.** After 600 ticks (30 s, `OpenedDoors.WAIT_FOR_A_COMPANION_TICKS`) with no pass, the
+entry is dropped and the door stays open. A pass after that closes nothing. The number is a Hypothesis (a companion
+that follows is seconds behind, or has been moved to the owner by the leash), and the PO's reversible choice, open to
+the owner's veto.
+
+**Double doors.** Each leaf is its own door (D5). One report for each leaf the owner went through is part 2's duty. A
+leaf nobody went through is not reported, so it is not touched.
 
 **Does not cover (today's behaviour stays):** doors left open by other players; doors that were open before, with
 nobody seen opening them; doors someone stands in (the space rule holds them open); iron doors; trapdoors. These are
 in section 7.
 
-**In the core:** `OpenedDoors#leftOpenByTheOwner(place, cameFrom, data)` puts the door in the list as waiting for a
-companion. The core takes the report; it does not see the owner. A door nobody reports is never in the list. The data
-comparison, the space rule, the players' side and the stop of D4 are those of any listed door, except that a waiting
-door is not closed on a stop.
+**In the core:** `OpenedDoors#leftOpenByTheOwner(place, owner, cameFrom, data)` puts the door in the list as waiting.
+The core takes the report; it does not see the owner. A door nobody reports is never in the list. The data
+comparison, the space rule, the players' side and D4 are those of any listed door, except that a waiting door is
+not closed on a stop.
 
 ### D5. Double doors
 
@@ -207,10 +220,8 @@ First, issue [#125](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/125
    that nobody was seen opening, is not touched. A villager can close a door that it found open.
 3. Not settled, today's behaviour stays: a door that somebody stands in. The space rule of D3 holds it open as before.
 4. Not settled, today's behaviour stays: iron doors stay walls (D7), and trapdoors are no door here at all.
-5. Not settled: how long a door that the owner left open waits for a companion that never comes (it follows no more,
-   or is gone). Until it is, the entry is kept, and closes only when a companion has passed it.
-6. Not settled: whether a companion that is not following (on an errand) closing the owner's door is wanted. The rule
-   reads From and To only, so it would.
+5. How long a door the owner left open waits for a companion: 600 ticks is the PO's choice (D9), open to the veto.
+6. Whether a companion that is not following (on an errand) may close the owner's door: it does not (D9).
 7. For part 2: how the adapter sees the owner go through and leave a door open. The core only takes the report.
 
 ## 8. Standards alignment

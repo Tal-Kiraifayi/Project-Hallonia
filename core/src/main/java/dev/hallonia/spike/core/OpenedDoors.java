@@ -33,12 +33,23 @@ public final class OpenedDoors {
     public static final int UNWANTED_TICKS = 10;
     /** Hallonia's own: how near, in blocks, a companion or player holds a door open. */
     public static final double NEAR_BLOCKS = 2.0;
+    /**
+     * Hallonia's own: ticks (30 s) that a door left open by an owner waits for a companion of theirs before it is
+     * forgotten, left open. A hypothesis, the PO's reversible choice, open to the owner's veto.
+     */
+    public static final int WAIT_FOR_A_COMPANION_TICKS = 600;
 
     /**
      * A companion this tick: where they are, their From cell and To cell (empty if they stand still), and the cells of
-     * their route that are still ahead of To (empty if they are not on a route).
+     * their route that are still ahead of To (empty if they are not on a route). {@code following} is the id of the
+     * owner they are following now, empty if they follow nobody: only a following companion ends the wait of a door
+     * that an owner left open, and the caller says so by filling it.
      */
-    public record Companion(UUID id, Position at, Cell from, Optional<Cell> to, List<Cell> ahead) {
+    public record Companion(UUID id, Position at, Cell from, Optional<Cell> to, List<Cell> ahead,
+            Optional<UUID> following) {
+        public Companion(UUID id, Position at, Cell from, Optional<Cell> to, List<Cell> ahead) {
+            this(id, at, from, to, ahead, Optional.empty());
+        }
     }
 
     private static final class Entry {
@@ -47,13 +58,16 @@ public final class OpenedDoors {
         /** Who is in the doorway now, with the cell beside it that they came in from. */
         private final Map<UUID, Cell> cameInFrom = new HashMap<>();
         private int unwanted;
-        /** Left open by the owner, and no companion has passed it yet: kept as it is, never closed. */
+        /** Left open by this owner, and no companion of theirs has passed it yet: kept, never closed; else null. */
+        private final UUID waitsForTheCompanionOf;
         private boolean waitingForACompanion;
+        private int waited;
 
-        private Entry(Cell cameFrom, String data, boolean waitingForACompanion) {
+        private Entry(Cell cameFrom, String data, UUID owner) {
             this.cameFrom = cameFrom;
             this.data = data;
-            this.waitingForACompanion = waitingForACompanion;
+            this.waitsForTheCompanionOf = owner;
+            this.waitingForACompanion = owner != null;
         }
     }
 
@@ -68,18 +82,19 @@ public final class OpenedDoors {
 
     /** A companion opened this door, coming from this cell; {@code dataAfterOpening} is what it stands as now. */
     public void opened(Doors.Place place, Cell cameFrom, String dataAfterOpening) {
-        entries.put(place, new Entry(cameFrom, dataAfterOpening, false));
+        entries.put(place, new Entry(cameFrom, dataAfterOpening, null));
     }
 
     /**
-     * The owner of a companion went through this open door and left it open, coming from this cell; {@code data} is
-     * what stands there now. It is closed once a companion has passed it. A door already in the list as it stands now
-     * stays as it is.
+     * The owner went through this open door and left it open, coming from this cell; {@code data} is what stands there
+     * now. It is closed once a companion of theirs, following them, has passed it; it is forgotten, left open, after
+     * {@link #WAIT_FOR_A_COMPANION_TICKS}. One report for each leaf of a double door that the owner went through. A
+     * door already in the list as it stands now stays as it is.
      */
-    public void leftOpenByTheOwner(Doors.Place place, Cell cameFrom, String data) {
+    public void leftOpenByTheOwner(Doors.Place place, UUID owner, Cell cameFrom, String data) {
         Entry listed = entries.get(place);
         if (listed == null || !listed.data.equals(data)) {
-            entries.put(place, new Entry(cameFrom, data, true));
+            entries.put(place, new Entry(cameFrom, data, owner));
         }
     }
 
@@ -103,6 +118,9 @@ public final class OpenedDoors {
 
     /** True if the door leaves the list: closed, or changed by somebody else. */
     private boolean settle(Doors.Place place, Entry door, List<Companion> companions) {
+        if (door.waitingForACompanion && ++door.waited >= WAIT_FOR_A_COMPANION_TICKS) {
+            return true;
+        }
         Optional<String> data = doors.dataAt(place);
         if (data.isEmpty()) {
             // Nobody can want it there, so the time counts. All the rest is asked on its return.
@@ -114,9 +132,8 @@ public final class OpenedDoors {
             return true;
         }
         noteWhoWentThrough(place, door, companions);
-        if (door.waitingForACompanion && hasACompanionOnIt(place, companions)) {
+        if (door.waitingForACompanion && hasItsCompanionOnIt(place, door, companions)) {
             door.waitingForACompanion = false;
-            door.unwanted = 0;
         }
         if (door.waitingForACompanion) {
             return false;
@@ -133,8 +150,9 @@ public final class OpenedDoors {
         return true;
     }
 
-    private static boolean hasACompanionOnIt(Doors.Place place, List<Companion> companions) {
+    private static boolean hasItsCompanionOnIt(Doors.Place place, Entry door, List<Companion> companions) {
         return companions.stream().anyMatch(companion -> companion.at().world().equals(place.world())
+                && companion.following().filter(door.waitsForTheCompanionOf::equals).isPresent()
                 && (companion.from().equals(place.cell()) || companion.to().filter(place.cell()::equals).isPresent()));
     }
 

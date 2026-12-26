@@ -21,6 +21,8 @@ class OpenedDoorsTest {
 
     private static final UUID FIRST = new UUID(0, 1);
     private static final UUID SECOND = new UUID(0, 2);
+    private static final UUID OWNER = new UUID(1, 1);
+    private static final UUID OTHER_OWNER = new UUID(1, 2);
 
     private FakeDoors doors;
     private OpenedDoors opened;
@@ -557,7 +559,11 @@ class OpenedDoorsTest {
 
     private void theOwnerLeftItOpen() {
         opened = new OpenedDoors(doors);
-        opened.leftOpenByTheOwner(DOOR, WEST, "open");
+        opened.leftOpenByTheOwner(DOOR, OWNER, WEST, "open");
+    }
+
+    private static OpenedDoors.Companion follower(UUID owner, Position at, Cell from, Cell to) {
+        return new OpenedDoors.Companion(FIRST, at, from, Optional.ofNullable(to), List.of(), Optional.of(owner));
     }
 
     // Rule (owner, 2026-12-26): a door the owner left open is kept until a companion has passed it.
@@ -574,7 +580,7 @@ class OpenedDoorsTest {
     @Test
     void ownerDoorIsClosedBehindTheCompanionAfterTenTicks() {
         theOwnerLeftItOpen();
-        tick(1, companion(at(9.5, 10.5), WEST, DOOR_CELL));
+        tick(1, follower(OWNER, at(9.5, 10.5), WEST, DOOR_CELL));
         tick(9);
         assertEquals(List.of(), doors.closes);
         tick(1);
@@ -587,7 +593,7 @@ class OpenedDoorsTest {
     @Test
     void ownerDoorIsPassedWhenItIsInFrom() {
         theOwnerLeftItOpen();
-        tick(1, companion(at(10.5, 10.5), DOOR_CELL, EAST));
+        tick(1, follower(OWNER, at(10.5, 10.5), DOOR_CELL, EAST));
         tick(10);
         assertEquals(List.of(DOOR), doors.closes);
     }
@@ -597,7 +603,7 @@ class OpenedDoorsTest {
     @Test
     void aStrangersOpenDoorIsLeftAlone() {
         opened = new OpenedDoors(doors);
-        tick(1, companion(at(9.5, 10.5), WEST, DOOR_CELL));
+        tick(1, follower(OWNER, at(9.5, 10.5), WEST, DOOR_CELL));
         tick(30);
         assertEquals(List.of(), doors.closes);
     }
@@ -608,7 +614,7 @@ class OpenedDoorsTest {
     void aCompanionInAnotherWorldDoesNotPassIt() {
         theOwnerLeftItOpen();
         Position elsewhere = new Position("nether", 9.5, 64, 10.5);
-        tick(30, companion(elsewhere, WEST, DOOR_CELL));
+        tick(30, follower(OWNER, elsewhere, WEST, DOOR_CELL));
         assertEquals(List.of(), doors.closes);
     }
 
@@ -620,7 +626,7 @@ class OpenedDoorsTest {
         doors.closedDoor(DOOR);
         tick(1);
         doors.openDoor(DOOR);
-        tick(1, companion(at(9.5, 10.5), WEST, DOOR_CELL));
+        tick(1, follower(OWNER, at(9.5, 10.5), WEST, DOOR_CELL));
         tick(30);
         assertEquals(List.of(), doors.closes);
     }
@@ -639,7 +645,76 @@ class OpenedDoorsTest {
     // Catches: a copy that replaces the entry and so never closes a door a companion has opened.
     @Test
     void aDoorACompanionOpenedIsNotMadeToWait() {
-        opened.leftOpenByTheOwner(DOOR, WEST, "open");
+        opened.leftOpenByTheOwner(DOOR, OWNER, WEST, "open");
+        tick(10);
+        assertEquals(List.of(DOOR), doors.closes);
+    }
+
+    // Rule: only a companion of the owner who left it open ends the wait.
+    // Catches: a copy that lets anybody's companion close it.
+    @Test
+    void anotherPlayersCompanionDoesNotEndTheWait() {
+        theOwnerLeftItOpen();
+        tick(1, follower(OTHER_OWNER, at(9.5, 10.5), WEST, DOOR_CELL));
+        tick(30);
+        assertEquals(List.of(), doors.closes);
+    }
+
+    // Rule: a companion that follows nobody does not end the wait.
+    // Catches: a copy that counts any companion with the door in From or To.
+    @Test
+    void aCompanionThatFollowsNobodyDoesNotEndTheWait() {
+        theOwnerLeftItOpen();
+        tick(1, companion(at(9.5, 10.5), WEST, DOOR_CELL));
+        tick(30);
+        assertEquals(List.of(), doors.closes);
+    }
+
+    // Rule: the wait ends by itself: at 599 ticks a pass still counts, at 600 it is forgotten, left open.
+    // Catches: a count off by one, or a wait that never ends.
+    @Test
+    void theWaitEndsAfterSixHundredTicks() {
+        theOwnerLeftItOpen();
+        tick(598);
+        tick(1, follower(OWNER, at(9.5, 10.5), WEST, DOOR_CELL));
+        tick(10);
+        assertEquals(List.of(DOOR), doors.closes);
+    }
+
+    @Test
+    void aPassAfterTheWaitClosesNothing() {
+        theOwnerLeftItOpen();
+        tick(600);
+        tick(1, follower(OWNER, at(9.5, 10.5), WEST, DOOR_CELL));
+        tick(30);
+        assertEquals(List.of(), doors.closes);
+        assertEquals("open", doors.data.get(DOOR));
+    }
+
+    // Rule: one report for each leaf of a double door; the leaf passed is closed, the other waits.
+    // Catches: a copy that treats the two leaves as one door.
+    @Test
+    void eachLeafIsItsOwnDoor() {
+        Doors.Place other = new Doors.Place(WORLD, new Cell(10, 64, 11));
+        doors.openDoor(other);
+        theOwnerLeftItOpen();
+        opened.leftOpenByTheOwner(other, OWNER, WEST, "open");
+        tick(1, follower(OWNER, at(9.5, 10.5), WEST, DOOR_CELL));
+        tick(10);
+        assertEquals(List.of(DOOR), doors.closes);
+        tick(1, follower(OWNER, at(9.5, 11.5), new Cell(9, 64, 11), new Cell(10, 64, 11)));
+        tick(10);
+        assertEquals(List.of(DOOR, other), doors.closes);
+    }
+
+    // Rule: a report for a door whose data changed replaces the entry, and it waits anew.
+    // Catches: a copy that keeps the old entry, which is then dropped for its stale data.
+    @Test
+    void aReportWithNewDataReplacesTheEntry() {
+        theOwnerLeftItOpen();
+        doors.data.put(DOOR, "open, turned");
+        opened.leftOpenByTheOwner(DOOR, OWNER, WEST, "open, turned");
+        tick(1, follower(OWNER, at(9.5, 10.5), WEST, DOOR_CELL));
         tick(10);
         assertEquals(List.of(DOOR), doors.closes);
     }
