@@ -240,7 +240,7 @@ Points now measure AI attention. A Minion squad shares one sub-agent. Each Cohor
 | X-01 | A dedicated epic covers user acceptance of error handling for the committed V1 features. | Confirmed |
 | X-02 | Optional features warn and let work continue. Only required features raise errors. | Confirmed |
 | X-03 | Whether each error tells both the player in game and the AI through the tools. | Open |
-| X-04 | Error cases to accept (updated for the rescope): points limit reached; mode lock refused; link code invalid or expired; owner not on the server; AI app closed or disconnected; AI allowance used up (bots keep their last order); tool call not approved; server unreachable or port blocked; no internet; unsupported game version. | Proposed |
+| X-04 | Error cases to accept (updated for the rescope): points limit reached; mode lock refused; link code invalid or expired; owner not on the server; AI app closed or disconnected; AI allowance used up (bots keep their last order); tool call not approved; server unreachable or port blocked; no internet; unsupported game version. For the AI app closed mid-play only: superseded for the product by the owner's ruling of 2026-12-25 (spike E-06, section 4.4); this line stands for the proof; the other cases here, including the allowance used up, keep their rule. | Proposed |
 
 ### 5.12 Testing and acceptance
 
