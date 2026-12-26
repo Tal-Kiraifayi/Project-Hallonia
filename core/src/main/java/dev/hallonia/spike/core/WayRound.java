@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.function.Function;
 import java.util.function.LongSupplier;
 
@@ -206,7 +207,7 @@ public final class WayRound {
             return isInTheAir() ? Stride.straight(leader, false) : search(terrain, leader, stopDistance);
         }
         Position at = at();
-        if (isFallingInto(here.get(), at.y())) {
+        if (isFallingInto(terrain, here.get(), at.y())) {
             return Stride.straight(middleOf(here.get()), false);
         }
         if (!StraightAhead.towards(at.x(), at.z(), leader.x(), leader.z()).isOpenFrom(terrain, here.get())) {
@@ -225,10 +226,16 @@ public final class WayRound {
 
     /**
      * True while it falls from the cell it last stood in into this lower one, and is not down there yet
-     * ({@link Step#isDownAt}). A jump is no such fall: below it is the cell it jumped from, or a higher one.
+     * ({@link Step#isDownAt}). It falls once its feet are below the floor it last stood on: in a jump they are above
+     * it, also when it drifts sideways over a lower cell.
      */
-    private boolean isFallingInto(Cell landing, double feet) {
-        return isInTheAir() && lastStanding.cell().filter(from -> !new Step(from, landing).isDownAt(feet)).isPresent();
+    private boolean isFallingInto(Terrain terrain, Cell landing, double feet) {
+        if (!isInTheAir() || lastStanding.cell().isEmpty()) {
+            return false;
+        }
+        Cell from = lastStanding.cell().get();
+        OptionalDouble floor = terrain.standingHeight(from);
+        return floor.isPresent() && feet < floor.getAsDouble() && !new Step(from, landing).isDownAt(feet);
     }
 
     private Stride alongRoute(Position leader, double stopDistance, boolean blocked) {

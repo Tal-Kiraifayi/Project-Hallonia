@@ -1219,8 +1219,8 @@ final class WayRoundChecks {
         private static final double PLATFORM_ABOVE = 6.0;
         /** The step is one block wide: walking off the platform, a body carried on towards the next leg passes it. */
         private static final int STEP_DX = -5;
-        /** The step's floor, above the arena's floor block: stone at dy 1 to 3. */
-        private static final int STEP_FLOOR = 4;
+        /** Where the two falls end, above the arena's floor block: on the step (stone at dy 1 to 3), then on the floor. */
+        private static final List<Long> STEP_THEN_FLOOR = List.of(4L, 1L);
         private static final int ARRIVE_WITHIN = 300;
         private static final int WATCH_FROM_TICK = 5;
         private double startHealth = -1.0;
@@ -1231,7 +1231,9 @@ final class WayRoundChecks {
         private String leftAt = "";
         private final List<String> fallen = new ArrayList<>();
         private final boolean fenced;
-        private boolean landedOnStep;
+        /** How high it landed after each fall over half a block, in whole blocks above the arena's floor block. */
+        private final List<Long> landings = new ArrayList<>();
+        private int searchesBefore;
 
         DownTwoDropsOnAWayRound(boolean fenced) {
             this.fenced = fenced;
@@ -1245,9 +1247,9 @@ final class WayRoundChecks {
         @Override
         public String claim() {
             if (!fenced) {
-                return "Walking straight at its owner, with no fence to put it on a way round, off a platform onto a"
-                        + " step and off the step, the demo companion lands on the step before it takes the second"
-                        + " drop, falls no more than a safe drop each time and takes no damage";
+                return "Walking straight at its owner, with no fence to put it on a way round and without one search, the"
+                        + " demo companion falls twice, off a platform onto a step and off the step onto the floor, no"
+                        + " more than a safe drop each time, and takes no damage";
             }
             return "Going round to its owner by two drops of three in a row, off a platform onto a step and off the step, the"
                     + " demo companion lands on the step before it takes the second, takes no damage and stands within the stop"
@@ -1290,6 +1292,7 @@ final class WayRoundChecks {
                 startHealth = body().getHealth();
             }
             if (tick == OWNER_MOVES_AT) {
+                searchesBefore = companion.steering().searches();
                 owner.moveTo(arena.at(5, -2, 90.0F));
             }
             watch(arena, tick);
@@ -1300,11 +1303,13 @@ final class WayRoundChecks {
             if (arrivedAt < 0) {
                 return null;
             }
-            String detail = Checks.fmt("falls over half a block: %s; health %.1f before, %.1f after; arrived %d ticks after"
-                            + " its owner moved, %.2f blocks from them; %s; trail: %s; log: %s", fallen, startHealth,
-                    body().getHealth(), arrivedAt - OWNER_MOVES_AT, distanceToOwner(), watched(), trail(), log());
+            int searches = companion.steering().searches() - searchesBefore;
+            boolean straight = !wentRound && searches == 0 && landings.equals(STEP_THEN_FLOOR);
+            String detail = Checks.fmt("falls over half a block: %s; %d searches since its owner moved; health %.1f before,"
+                            + " %.1f after; arrived %d ticks after its owner moved, %.2f blocks from them; %s; trail: %s;"
+                            + " log: %s", fallen, searches, startHealth, body().getHealth(), arrivedAt - OWNER_MOVES_AT, distanceToOwner(), watched(), trail(), log());
             return verdict(longestFall <= Steps.SAFE_DROP + 0.01 && body().getHealth() == startHealth && timesSaid("took") == 0
-                    && (fenced ? wentRound : landedOnStep) && owner.told().isEmpty(), detail);
+                    && (fenced ? wentRound : straight) && owner.told().isEmpty(), detail);
         }
 
         /**
@@ -1324,7 +1329,7 @@ final class WayRoundChecks {
             if (!Double.isNaN(fallFrom) && fallFrom - feet > 0.5) {
                 fallen.add(Checks.fmt("%.3f from %s to %s", fallFrom - feet, leftAt, where(arena)));
                 longestFall = Math.max(longestFall, fallFrom - feet);
-                landedOnStep |= Math.abs(feet - (Arena.FLOOR_Y + STEP_FLOOR)) < 0.01;
+                landings.add(Math.round(feet - Arena.FLOOR_Y));
             }
             fallFrom = Double.NaN;
             groundFeet = feet;
