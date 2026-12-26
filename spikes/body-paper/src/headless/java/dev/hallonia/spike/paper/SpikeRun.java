@@ -93,6 +93,7 @@ final class SpikeRun {
         } catch (IOException e) {
             logger.log(Level.SEVERE, "could not write " + RESULTS, e);
         }
+        UntaughtCalls.report().forEach(logger::info);
         long passed = slots.stream().filter(slot -> slot.outcome.pass()).count();
         logger.info("SPIKE|done|" + passed + " of " + slots.size() + " passed");
         Bukkit.shutdown();
@@ -115,6 +116,7 @@ final class SpikeRun {
         }
 
         void start() {
+            UntaughtCalls.enter(check.id());
             try {
                 arena.build();
                 check.start(arena);
@@ -122,6 +124,8 @@ final class SpikeRun {
                 outcome = Check.Outcome.fail("start threw " + e);
                 crashed = true;
                 putBack();
+            } finally {
+                UntaughtCalls.leave();
             }
         }
 
@@ -129,6 +133,7 @@ final class SpikeRun {
             if (isDone()) {
                 return;
             }
+            UntaughtCalls.enter(check.id());
             try {
                 outcome = check.tick(arena, checkTick);
                 if (outcome == null && checkTick >= check.timeoutTicks()) {
@@ -139,6 +144,8 @@ final class SpikeRun {
                 outcome = Check.Outcome.fail("tick " + checkTick + " threw " + e);
                 crashed = true;
                 putBack();
+            } finally {
+                UntaughtCalls.leave();
             }
         }
 
