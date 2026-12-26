@@ -234,6 +234,7 @@ class FightDefendsPetsTest {
                 case "getLocation" -> new Location(world, at, 0, 0);
                 case "isDead" -> false;
                 case "isValid" -> valid;
+                case "getType" -> org.bukkit.entity.EntityType.ZOMBIE;
                 case "getWorld" -> world;
                 case "getTarget" -> target;
                 case "setTarget" -> {
