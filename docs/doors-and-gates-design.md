@@ -1,6 +1,6 @@
 # Doors and gates: design
 
-Status: **Proposed, not built.** The ruling in section 1 is the owner's. Every decision in section 4 is Proposed. Issue 45, backlog for Epic 4 (Bots); Epic 0 adds no body behaviour. Pull request 1 of section 6 is written: `DoorsOnTheWay`, `OpenedDoors` and the port `Doors` in the core, with their unit tests; nothing uses them yet.
+Status: **Proposed, not built.** The ruling in section 1 is the owner's, and so is D9 (2026-12-26, Confirmed). Every other decision in section 4 is Proposed. Issue 45, backlog for Epic 4 (Bots); Epic 0 adds no body behaviour. Pull request 1 of section 6 is written: `DoorsOnTheWay`, `OpenedDoors` and the port `Doors` in the core, with their unit tests; nothing uses them yet.
 
 This note changes no code. Repository lines are read on `main` at `6edfaf8a`. The game's rules are read in its decompiled source, 26.1.2 and 26.3 (the version the Paper plugin builds against), named by class and method. Anything not read or not tried is marked "not verified".
 
@@ -93,7 +93,7 @@ What cannot be told apart, and is accepted: a door shut and opened again within 
 
 The list is looked at on every tick of the plugin, whether or not any companion is there.
 
-A door that stood open and was opened by no companion is not touched (question 1).
+A door that stood open and was opened by no companion is not touched, except as D9 says: one that the owner left open.
 
 The 10 ticks keep a door from swinging to and fro when the leader walks to and fro. The number is an estimate, to be set by play.
 
@@ -104,6 +104,26 @@ The 10 ticks keep a door from swinging to and fro when the leader walks to and f
 **The doors are kept in the list, not with a body or an order.** So nothing has to be done for them when an order stops, or when a body dies, is removed, or is put somewhere: that companion no longer wants the door, and it closes 10 ticks later by the same rule. When the plugin stops, every door in the list is closed at once, without the 10 ticks, but it is compared, and the space is asked for, just the same. One that somebody else has moved since the last tick is left as it is. One that is not free, or in a chunk that is not loaded, stays open.
 
 - After a crash of the server, every door that is in the list at that moment stays open. That is accepted: it is few doors, those that a companion went through in the last second or that somebody held open, and a saved list could shut a door that somebody opened since. To be looked at again if play shows it.
+
+### D9. A door the owner left open
+
+Owner, 2026-12-26, on a card. Question: "You leave a door open behind you and your companion follows you through.
+Does the companion close it?" Answer: "Yes, close it". The option read: "It closes doors behind you as well; the
+design changes before part 2." Status: Confirmed. It changes the line of D3 that said that a door which no companion
+opened is not touched, for the case below only.
+
+**Covers:** a door or gate that the companion's OWNER went through and left open, which the companion then passes
+while following (has it in From or To). It is closed as D3 closes a door a companion opened: once nobody has wanted it
+for 10 ticks. Until a companion has passed it, it is kept as it is and not closed, even if the owner has gone on.
+
+**Does not cover (today's behaviour stays):** doors left open by other players; doors that were open before, with
+nobody seen opening them; doors someone stands in (the space rule holds them open); iron doors; trapdoors. These are
+in section 7.
+
+**In the core:** `OpenedDoors#leftOpenByTheOwner(place, cameFrom, data)` puts the door in the list as waiting for a
+companion. The core takes the report; it does not see the owner. A door nobody reports is never in the list. The data
+comparison, the space rule, the players' side and the stop of D4 are those of any listed door, except that a waiting
+door is not closed on a stop.
 
 ### D5. Double doors
 
@@ -144,6 +164,7 @@ In the core, without a server:
 | A player holds it open and walks away later, with no companion near: closed 10 ticks after | `OpenedDoors` |
 | The body that opened it is gone, and no other companion is there: closed by the same rule | `OpenedDoors` |
 | A door found open, opened by no companion, stays open | `DoorsOnTheWay`, `OpenedDoors` |
+| A door the owner left open: kept until a companion has it in From or To (another world does not count), then closed after 10 ticks, not 9. A stranger's open door is left alone. Shut by somebody meanwhile, or on a stop before a companion came, it is not closed. One a companion opened is not made to wait | `OpenedDoors` |
 | A door that is gone or shut meanwhile is forgotten. One in a chunk not loaded is kept, nothing is loaded, and it is closed once the chunk is there | `OpenedDoors` |
 | A refused door, or one that is shut again on the same step, is not tried again within 200 ticks: not on another step, not from another side, not on a new route. At 200 ticks it is. Another body may try it meanwhile, and the same place in another world is another door | `DoorsOnTheWay` |
 | After a refusal it searches at once, and the search reads that door as it stands: shut, it is a wall; opened by somebody within the 200 ticks, it is a way | `WayRound` |
@@ -179,9 +200,18 @@ First, issue [#125](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/125
 | 3 | The behaviour, in the core and on Paper, in one change, so that no version opens doors that it does not close. In the core, `WayRound` is given both terrains: the one as it is for the straight walk, the one as if opened for the search. It tells the step it is on and the cells that are still ahead, and searches again after a refusal. On Paper: the port `Doors`, the event, the sound, and every closing of D3 and D4. Heuristics M7 and N1, the architecture description and the manual test plan change with it | The unit tests of `WayRound`; the `follow_…` and `door_…` checks; a walk through a house and a pen, seen in a client |
 | 4 | NeoForge: the same, when it has a walker | The same checks by the same names |
 
-## 7. Question for the owner
+## 7. Open questions
 
-1. The owner walks through a door and leaves it open, and the companion follows. Does it close the door behind them both? Until this is answered it closes only what a companion opened. A villager can close a door that it found open.
+1. Answered: the owner walks through a door and leaves it open, and the companion follows. See D9.
+2. Not settled, and today's behaviour stays: a door left open by another player, or one that stood open before and
+   that nobody was seen opening, is not touched. A villager can close a door that it found open.
+3. Not settled, today's behaviour stays: a door that somebody stands in. The space rule of D3 holds it open as before.
+4. Not settled, today's behaviour stays: iron doors stay walls (D7), and trapdoors are no door here at all.
+5. Not settled: how long a door that the owner left open waits for a companion that never comes (it follows no more,
+   or is gone). Until it is, the entry is kept, and closes only when a companion has passed it.
+6. Not settled: whether a companion that is not following (on an errand) closing the owner's door is wanted. The rule
+   reads From and To only, so it would.
+7. For part 2: how the adapter sees the owner go through and leave a door open. The core only takes the report.
 
 ## 8. Standards alignment
 

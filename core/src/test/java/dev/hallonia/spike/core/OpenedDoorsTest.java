@@ -554,4 +554,93 @@ class OpenedDoorsTest {
         assertEquals(List.of(DOOR), doors.closes);
         assertEquals("open", doors.data.get(found));
     }
+
+    private void theOwnerLeftItOpen() {
+        opened = new OpenedDoors(doors);
+        opened.leftOpenByTheOwner(DOOR, WEST, "open");
+    }
+
+    // Rule (owner, 2026-12-26): a door the owner left open is kept until a companion has passed it.
+    // Catches: a copy that closes it in front of a companion who is still on the way.
+    @Test
+    void ownerDoorStaysOpenUntilACompanionHasPassed() {
+        theOwnerLeftItOpen();
+        tick(30);
+        assertEquals(List.of(), doors.closes);
+    }
+
+    // Rule: once a companion has it in To, it closes after 10 ticks in which nobody wants it, not after 9.
+    // Catches: a copy that never closes it, or closes it on the pass.
+    @Test
+    void ownerDoorIsClosedBehindTheCompanionAfterTenTicks() {
+        theOwnerLeftItOpen();
+        tick(1, companion(at(9.5, 10.5), WEST, DOOR_CELL));
+        tick(9);
+        assertEquals(List.of(), doors.closes);
+        tick(1);
+        assertEquals(List.of(DOOR), doors.closes);
+        assertEquals("closed", doors.data.get(DOOR));
+    }
+
+    // Rule: a companion with it in From counts as passing.
+    // Catches: a copy that looks only at To.
+    @Test
+    void ownerDoorIsPassedWhenItIsInFrom() {
+        theOwnerLeftItOpen();
+        tick(1, companion(at(10.5, 10.5), DOOR_CELL, EAST));
+        tick(10);
+        assertEquals(List.of(DOOR), doors.closes);
+    }
+
+    // Rule: an open door that nobody reported as the owner's is left alone, whoever passes it.
+    // Catches: a copy that closes every open door a companion passes.
+    @Test
+    void aStrangersOpenDoorIsLeftAlone() {
+        opened = new OpenedDoors(doors);
+        tick(1, companion(at(9.5, 10.5), WEST, DOOR_CELL));
+        tick(30);
+        assertEquals(List.of(), doors.closes);
+    }
+
+    // Rule: a companion in another world does not pass it.
+    // Catches: a copy that compares cells without the world.
+    @Test
+    void aCompanionInAnotherWorldDoesNotPassIt() {
+        theOwnerLeftItOpen();
+        Position elsewhere = new Position("nether", 9.5, 64, 10.5);
+        tick(30, companion(elsewhere, WEST, DOOR_CELL));
+        assertEquals(List.of(), doors.closes);
+    }
+
+    // Rule: shut by somebody while it waits, it leaves the list: opened again, it is theirs.
+    // Catches: a copy that keeps a waiting door whose data changed.
+    @Test
+    void aWaitingDoorChangedByOthersIsForgotten() {
+        theOwnerLeftItOpen();
+        doors.closedDoor(DOOR);
+        tick(1);
+        doors.openDoor(DOOR);
+        tick(1, companion(at(9.5, 10.5), WEST, DOOR_CELL));
+        tick(30);
+        assertEquals(List.of(), doors.closes);
+    }
+
+    // Rule: on a stop a door no companion has passed is left as it is.
+    // Catches: a copy that closes the owner's door when the plugin stops.
+    @Test
+    void stopLeavesAWaitingDoor() {
+        theOwnerLeftItOpen();
+        tick(1);
+        opened.stop();
+        assertEquals(List.of(), doors.closes);
+    }
+
+    // Rule: one the companion opened is not made to wait by a later report of the same door as it stands.
+    // Catches: a copy that replaces the entry and so never closes a door a companion has opened.
+    @Test
+    void aDoorACompanionOpenedIsNotMadeToWait() {
+        opened.leftOpenByTheOwner(DOOR, WEST, "open");
+        tick(10);
+        assertEquals(List.of(DOOR), doors.closes);
+    }
 }

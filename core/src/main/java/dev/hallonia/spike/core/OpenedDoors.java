@@ -17,6 +17,10 @@ import java.util.UUID;
  * leaves the list. Nothing is held by a body or an order, so a stop, a death or a removal needs nothing done. Call
  * {@link #tick} on every tick of the plugin, with or without companions, and {@link #stop} when it stops.
  *
+ * <p>A door that the companion's owner went through and left open ({@link #leftOpenByTheOwner}) is in the list too,
+ * but is only waiting: it is kept, and not closed, until a companion has it in From or To. From then on it is as one
+ * the companion opened. One that nobody reported is never in the list, so a stranger's open door is left alone.
+ *
  * <p>The side is set anew only by a companion who went through: into the doorway from the cell on one side, and out of
  * it on another. That is seen from where the body is on each tick, not from From and To, which can lag behind it. One
  * who comes near, turns back in the doorway, is put elsewhere from it or is first seen inside sets no side.
@@ -43,10 +47,13 @@ public final class OpenedDoors {
         /** Who is in the doorway now, with the cell beside it that they came in from. */
         private final Map<UUID, Cell> cameInFrom = new HashMap<>();
         private int unwanted;
+        /** Left open by the owner, and no companion has passed it yet: kept as it is, never closed. */
+        private boolean waitingForACompanion;
 
-        private Entry(Cell cameFrom, String data) {
+        private Entry(Cell cameFrom, String data, boolean waitingForACompanion) {
             this.cameFrom = cameFrom;
             this.data = data;
+            this.waitingForACompanion = waitingForACompanion;
         }
     }
 
@@ -61,7 +68,19 @@ public final class OpenedDoors {
 
     /** A companion opened this door, coming from this cell; {@code dataAfterOpening} is what it stands as now. */
     public void opened(Doors.Place place, Cell cameFrom, String dataAfterOpening) {
-        entries.put(place, new Entry(cameFrom, dataAfterOpening));
+        entries.put(place, new Entry(cameFrom, dataAfterOpening, false));
+    }
+
+    /**
+     * The owner of a companion went through this open door and left it open, coming from this cell; {@code data} is
+     * what stands there now. It is closed once a companion has passed it. A door already in the list as it stands now
+     * stays as it is.
+     */
+    public void leftOpenByTheOwner(Doors.Place place, Cell cameFrom, String data) {
+        Entry listed = entries.get(place);
+        if (listed == null || !listed.data.equals(data)) {
+            entries.put(place, new Entry(cameFrom, data, true));
+        }
     }
 
     /** Looks at every door in the list, once a tick. */
@@ -74,7 +93,7 @@ public final class OpenedDoors {
     /** The plugin stops: closes at once every door that is unchanged and free, and forgets all. */
     public void stop() {
         entries.forEach((place, entry) -> {
-            if (doors.dataAt(place).filter(entry.data::equals).isPresent()
+            if (!entry.waitingForACompanion && doors.dataAt(place).filter(entry.data::equals).isPresent()
                     && doors.spaceWhenClosed(place) == Doors.Space.FREE) {
                 doors.close(place);
             }
@@ -95,6 +114,13 @@ public final class OpenedDoors {
             return true;
         }
         noteWhoWentThrough(place, door, companions);
+        if (door.waitingForACompanion && hasACompanionOnIt(place, companions)) {
+            door.waitingForACompanion = false;
+            door.unwanted = 0;
+        }
+        if (door.waitingForACompanion) {
+            return false;
+        }
         if (isWanted(place, door, companions)) {
             door.unwanted = 0;
             return false;
@@ -105,6 +131,11 @@ public final class OpenedDoors {
         }
         doors.close(place);
         return true;
+    }
+
+    private static boolean hasACompanionOnIt(Doors.Place place, List<Companion> companions) {
+        return companions.stream().anyMatch(companion -> companion.at().world().equals(place.world())
+                && (companion.from().equals(place.cell()) || companion.to().filter(place.cell()::equals).isPresent()));
     }
 
     /** Whoever comes out of the doorway on another side than they went in went through: their side counts now. */
