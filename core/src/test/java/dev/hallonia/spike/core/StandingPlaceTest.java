@@ -218,10 +218,10 @@ class StandingPlaceTest {
     }
 
     /**
-     * StandingPlace.java:48-49: besideOwner takes the ground under the usual spot or under the owner, "whichever is nearer
-     * the usual spot; the usual spot's when they are as near". The owner's ground is 2 blocks across from the usual
-     * spot and level with it (squared distance 4); the usual column's ground is 2 blocks below it (also 4). It catches
-     * a comparison that lets the owner's place win a tie.
+     * StandingPlace.java:48-49: besideOwner takes the ground under the usual spot or under the owner, "whichever is
+     * nearer the usual spot; the usual spot's when they are as near". The owner's ground is 2 blocks across from the
+     * usual spot and level with it (squared distance 4); the usual column's ground is 2 blocks below it (also 4). It
+     * catches a comparison that lets the owner's place win a tie.
      */
     @Test
     void whenTheTwoPlacesAreAsNearTheUsualSpotsIsTaken() {
