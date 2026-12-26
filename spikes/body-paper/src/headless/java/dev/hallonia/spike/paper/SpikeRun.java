@@ -100,7 +100,8 @@ final class SpikeRun {
                 tellOfTheStillBody(slot);
             }
             slot.takeTraceThrown().ifPresent(thrown ->
-                    logger.log(Level.WARNING, "no trace of the first body of " + slot.check.id() + " any more", thrown));
+                    logger.log(Level.WARNING, "trace of the first body of " + slot.check.id()
+                            + " threw; told once, the probe goes on", thrown));
         }
     }
 
