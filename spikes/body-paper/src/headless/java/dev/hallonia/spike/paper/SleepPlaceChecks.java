@@ -798,19 +798,22 @@ final class SleepPlaceChecks {
                 stoodWhenTaken = body.getLocation();
                 markAsAPlayer(firstBed);
             }
+            Location stood = body.getLocation();
             tickSleep();
             if (!sleep.isAsleep()) {
                 return null;
             }
             Location at = body.getLocation();
+            boolean whereItStood = isSamePlace(at, stood);
             double slid = FollowSteering.horizontalDistance(stoodWhenTaken, at);
             sleep.wake(body);
             boolean stillMarked = isMarked(firstBed);
             String detail = Checks.fmt("the bed taken at tick %d, unmarked until then and the companion walking to it: "
-                + "%b; lay down at tick %d, %.2f blocks from where it stood then, at most %.1f asked; "
+                + "%b; lay down at tick %d where it stood: %b, %.2f blocks from where the bed was taken, "
+                + "at most %.1f asked; "
                 + "after waking the bed is still marked: %b; log: %s",
-                TAKEN_AT, onItsWay, tick, slid, SLIDES_NOT_MORE_THAN, stillMarked, log());
-            return verdict(onItsWay && slid <= SLIDES_NOT_MORE_THAN && stillMarked, detail);
+                TAKEN_AT, onItsWay, tick, whereItStood, slid, SLIDES_NOT_MORE_THAN, stillMarked, log());
+            return verdict(onItsWay && whereItStood && slid <= SLIDES_NOT_MORE_THAN && stillMarked, detail);
         }
     }
 
