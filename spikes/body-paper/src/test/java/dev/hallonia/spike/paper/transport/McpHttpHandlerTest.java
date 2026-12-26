@@ -104,7 +104,7 @@ class McpHttpHandlerTest {
     }
 
     /**
-     * GsonJson.java:19: "a JSON-RPC id comes back as it was sent, however large" (JSON-RPC 2.0, section 4). An id one
+     * GsonJson.java:19: "a JSON-RPC id comes back as it was sent, however large" (JSON-RPC 2.0, section 4). An id two
      * beyond Long.MAX_VALUE is read as a BigInteger and written back whole. It catches precision lost across the
      * adapter.
      */
@@ -121,8 +121,9 @@ class McpHttpHandlerTest {
     }
 
     /**
-     * GsonJson.java:18: unquoted names are refused; McpProtocol.java:105: a body that is not JSON is the parse error,
-     * answered 400 with code -32700 (JSON-RPC 2.0, section 5.1) and an id of null, because the id could not be read.
+     * GsonJson.java:18: unquoted names are refused; McpProtocol.java:105-107: a body that is not JSON is the parse
+     * error, answered 400 with code -32700 (JSON-RPC 2.0, section 5.1) and an id of null, because the id could not be
+     * read. The codec reads a whole number as a Long, so the code is compared exactly.
      */
     @Test
     void aBodyWithAnUnquotedNameIsAParseErrorWith400AndANullId() throws IOException {
@@ -133,7 +134,7 @@ class McpHttpHandlerTest {
 
         Map<String, Object> message = writtenMessage(exchange);
         assertEquals(400, exchange.status);
-        assertEquals(-32700L, ((Number) ((Map<?, ?>) message.get("error")).get("code")).longValue());
+        assertEquals(Long.valueOf(-32700L), ((Map<?, ?>) message.get("error")).get("code"));
         assertTrue(message.containsKey("id"), "the answer has no id member");
         assertNull(message.get("id"));
     }
