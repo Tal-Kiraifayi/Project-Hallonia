@@ -107,6 +107,14 @@ class LogAndReport(unittest.TestCase):
         line = flag.log_line(["git update-ref"], "s1", "/wt", now)
         self.assertEqual(line, "2026-12-14T01:02:03Z\ts1\t/wt\tref move: git update-ref\n")
 
+    def test_log_line_holds_every_route_name_on_the_one_line(self):
+        # branch_rewrite_flag.py:12-13: one line with "the route names, never the command text".
+        now = datetime(2026, 12, 14, 1, 2, 3, tzinfo=timezone.utc)
+        line = flag.log_line(["git update-ref", "git commit-tree"], "toy-session", "/toy-folder", now)
+        self.assertEqual(len(line.splitlines()), 1, "the routes are not on one line")
+        for route in ("git update-ref", "git commit-tree"):
+            self.assertIn(route, line, f"the route {route} is not on the line")
+
     def test_report_tells_the_agent_to_stop_and_report_a_worked_around_refusal(self):
         out = flag.report(["git update-ref"])
         context = out["hookSpecificOutput"]["additionalContext"]
@@ -118,11 +126,18 @@ class LogAndReport(unittest.TestCase):
         self.assertNotIn("permissionDecision", out["hookSpecificOutput"])
         self.assertIn("not blocked", out["systemMessage"])
 
+    def test_the_report_says_to_stop_and_says_to_report_each_on_its_own(self):
+        # branch_rewrite_flag.py:14-15: the session is told "to stop and report it to whoever directed the work".
+        # Two separate assertions; the words come from the rule, so the sentence around them is not pinned.
+        context = flag.report(["git update-ref"])["hookSpecificOutput"]["additionalContext"]
+        self.assertRegex(context, r"\bstop\b", "the session is not told to stop")
+        self.assertRegex(context, r"\breport\b", "the session is not told to report it")
+
 
 class RunsAndNeverBlocks(unittest.TestCase):
-    def run_script(self, command, project, session="s1"):
+    def run_script(self, command, project, session="s1", cwd=None):
         env = dict(os.environ, CLAUDE_PROJECT_DIR=project)
-        return subprocess.run([sys.executable, str(SCRIPT)], input=hook_input(command, session, project),
+        return subprocess.run([sys.executable, str(SCRIPT)], input=hook_input(command, session, cwd or project),
                               capture_output=True, text=True, env=env)
 
     def test_a_flagged_call_exits_0_logs_and_reports(self):
@@ -135,6 +150,27 @@ class RunsAndNeverBlocks(unittest.TestCase):
                 text = f.read()
             self.assertIn("ref move: git update-ref", text)
             self.assertNotIn("refs/heads/x", text)
+
+    def test_two_flagged_calls_append_two_lines_each_with_its_own_session_and_folder(self):
+        # branch_rewrite_flag.py:12-13: it "appends one line" with the time, session id and folder.
+        with tempfile.TemporaryDirectory() as tmp:
+            os.makedirs(os.path.join(tmp, ".claude"))
+            log = os.path.join(tmp, flag.FLAG_LOG)
+            folders = {"blue": os.path.join(tmp, "blue-folder"), "green": os.path.join(tmp, "green-folder")}
+            texts = []
+            for session, folder in folders.items():
+                done = self.run_script("git update-ref refs/heads/x abc", tmp, session, cwd=folder)
+                self.assertEqual(done.returncode, 0)
+                with open(log, encoding="utf-8") as f:
+                    texts.append(f.read())
+            lines = texts[1].splitlines()
+            self.assertEqual(len(lines), 2, "the log does not hold one line per flagged call")
+            self.assertEqual(len(texts[0].splitlines()), 1, "the first call did not write one line")
+            self.assertTrue(texts[1].startswith(texts[0]), "the first line is gone or changed")
+            for line, (session, folder) in zip(lines, folders.items()):
+                fields = line.split("\t")
+                self.assertTrue(fields[0], f"the {session} line has no time")
+                self.assertEqual(fields[1:3], [session, folder], f"the {session} line lost its session or folder")
 
     def test_the_two_step_route_of_the_incident_is_flagged_at_the_reset(self):
         with tempfile.TemporaryDirectory() as tmp:
