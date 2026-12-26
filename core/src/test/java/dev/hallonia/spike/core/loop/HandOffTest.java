@@ -48,15 +48,13 @@ class HandOffTest {
 
     @Test
     void workTheMainThreadHasBegunIsFinishedAndReportedAndAnInterruptMeanwhileIsKeptForTheCaller() throws Exception {
-        CountDownLatch begun = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        CountDownLatch limitRanOut = new CountDownLatch(1);
         AtomicInteger timesRun = new AtomicInteger();
-        SecondThreadGame game = new SecondThreadGame(mainThread, begun, limitRanOut);
+        SecondThreadGame game = new SecondThreadGame(mainThread);
         HandOff handOff = new HandOff(game, SHORT_LIMIT);
         Callable<Integer> mutation = () -> {
             timesRun.incrementAndGet();
-            begun.countDown();
+            game.workBegun.countDown();
             if (!release.await(WAIT_SECONDS, TimeUnit.SECONDS)) {
                 throw new IllegalStateException("the test never released the work");
             }
@@ -80,9 +78,13 @@ class HandOffTest {
         caller.setDaemon(true);
         try {
             caller.start();
-            assertTrue(begun.await(WAIT_SECONDS, TimeUnit.SECONDS), "the main thread never began the work");
-            assertTrue(limitRanOut.await(WAIT_SECONDS, TimeUnit.SECONDS), "the caller's limit never ran out");
+            assertTrue(game.workBegun.await(WAIT_SECONDS, TimeUnit.SECONDS), "the main thread never began the work");
+            assertTrue(game.limitRanOut.await(WAIT_SECONDS, TimeUnit.SECONDS), "the caller's limit never ran out");
+            assertTrue(game.waitingWithNoLimit.await(WAIT_SECONDS, TimeUnit.SECONDS),
+                    "the caller never waited for the begun work");
             caller.interrupt();
+            assertTrue(game.waitInterrupted.await(WAIT_SECONDS, TimeUnit.SECONDS),
+                    "the interrupt never reached the caller's wait");
         } finally {
             release.countDown();
         }
@@ -142,19 +144,21 @@ class HandOffTest {
     }
 
     /**
-     * A game whose main thread is a thread of its own. A caller's wait for the work starts counting only once the work
-     * has begun, and the game says when that wait has run out its limit, so a test orders the two threads by signals and
-     * never by time: a slow start of the main thread cannot let the limit run out first.
+     * A game whose main thread is a thread of its own, and which says what the caller's wait for the work is doing, so a
+     * test orders the two threads by signals and never by time. The caller's limited wait starts counting only once the
+     * work has begun, so a slow start of the main thread cannot let the limit run out first. The work is released only
+     * after the caller's unlimited wait has been interrupted while the work was still going, so the interrupt can only
+     * have reached the caller as an {@link InterruptedException} from that wait.
      */
     private static final class SecondThreadGame implements LoopGame {
+        final CountDownLatch workBegun = new CountDownLatch(1);
+        final CountDownLatch limitRanOut = new CountDownLatch(1);
+        final CountDownLatch waitingWithNoLimit = new CountDownLatch(1);
+        final CountDownLatch waitInterrupted = new CountDownLatch(1);
         private final ExecutorService mainThread;
-        private final CountDownLatch begun;
-        private final CountDownLatch limitRanOut;
 
-        SecondThreadGame(ExecutorService mainThread, CountDownLatch begun, CountDownLatch limitRanOut) {
+        SecondThreadGame(ExecutorService mainThread) {
             this.mainThread = mainThread;
-            this.begun = begun;
-            this.limitRanOut = limitRanOut;
         }
 
         @Override
@@ -162,7 +166,7 @@ class HandOffTest {
             FutureTask<T> task = new FutureTask<>(work) {
                 @Override
                 public T get(long timeout, TimeUnit unit) throws InterruptedException, ExecutionException, TimeoutException {
-                    if (!begun.await(WAIT_SECONDS, TimeUnit.SECONDS)) {
+                    if (!workBegun.await(WAIT_SECONDS, TimeUnit.SECONDS)) {
                         throw new IllegalStateException("the main thread never began the work");
                     }
                     try {
@@ -170,6 +174,17 @@ class HandOffTest {
                     } catch (TimeoutException late) {
                         limitRanOut.countDown();
                         throw late;
+                    }
+                }
+
+                @Override
+                public T get() throws InterruptedException, ExecutionException {
+                    waitingWithNoLimit.countDown();
+                    try {
+                        return super.get();
+                    } catch (InterruptedException interrupted) {
+                        waitInterrupted.countDown();
+                        throw interrupted;
                     }
                 }
             };
