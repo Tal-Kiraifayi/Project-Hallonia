@@ -2,7 +2,12 @@ package dev.hallonia.spike.paper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 import org.bukkit.Location;
+import org.bukkit.entity.Mob;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -15,5 +20,66 @@ class NoWayNoticeTest {
     void theCannotKeepUpLineCarriesTheNameGiven() {
         assertEquals("Wren cannot keep up with you. They wait at 3 101 8.",
                 NoWayNotice.cannotKeepUp("Wren", new Location(null, 3.5, 101.0, 8.5)));
+    }
+
+    /**
+     * NoWayNotice.java:10, "each said once", and :52, leftBehind "said once, as above". Catches a second call that
+     * tells the owner again or logs again.
+     */
+    @Test
+    void leftBehindTellsTheOwnerAndLogsOnceHoweverOftenItIsCalled() {
+        List<String> told = new ArrayList<>();
+        List<String> logged = new ArrayList<>();
+        NoWayNotice notice = new NoWayNotice("Wren", new FixedOwner(told), logged::add);
+        Location at = new Location(null, 3.5, 101.0, 8.5);
+
+        notice.leftBehind(at, "too far");
+        notice.leftBehind(at, "too far");
+
+        assertEquals(List.of("Wren cannot keep up with you. They wait at 3 101 8."), told);
+        assertEquals(1, logged.size());
+    }
+
+    /** An owner standing at one place, with no world, whose lines are kept. */
+    private record FixedOwner(List<String> told) implements Owner {
+        @Override
+        public Location location() {
+            return new Location(null, 0.5, 100.0, 0.5);
+        }
+
+        @Override
+        public boolean isSleeping() {
+            return false;
+        }
+
+        @Override
+        public boolean isSneaking() {
+            return false;
+        }
+
+        @Override
+        public boolean isDead() {
+            return false;
+        }
+
+        @Override
+        public Optional<RespawnPoint> respawnPoint() {
+            return Optional.empty();
+        }
+
+        @Override
+        public boolean hasId(UUID entityId) {
+            return false;
+        }
+
+        @Override
+        public boolean isTargetOf(Mob mob) {
+            return false;
+        }
+
+        @Override
+        public void tell(String message) {
+            told.add(message);
+        }
     }
 }
