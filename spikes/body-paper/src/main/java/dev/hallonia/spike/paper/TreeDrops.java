@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Cell;
 import dev.hallonia.spike.core.StraightWay;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
@@ -13,7 +14,9 @@ import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Item;
+import org.bukkit.entity.Mannequin;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.util.BoundingBox;
 
 /**
  * Fetching what fell at a tree: the logs before anything else, then the nearest. The companion walks over a
@@ -63,6 +66,8 @@ final class TreeDrops {
     /** How many ticks in a row it waits for what is still falling: 2 seconds. Hallonia's own number. */
     static final int FALL_BUDGET = 40;
     private static final double RESTING_ON = 0.1;
+    /** How near the body's box a block must be to count as pressed against, for the log's line only. */
+    private static final double TOUCH = 0.05;
 
     private final NearbyDrops drops = new NearbyDrops(COLLECT_RADIUS);
     private final TreeHands hands;
@@ -295,7 +300,27 @@ final class TreeDrops {
         worker.say().accept("left " + left.getAmount() + " " + Toolbelt.name(left) + " it could not get to");
         worker.say().accept("gave up on a drop: " + reason + "; drop at " + at(drop.getLocation())
                 + (drop.isOnGround() ? " on the ground" : " not on the ground") + ", body at "
-                + at(worker.body().getLocation()));
+                + at(worker.body().getLocation()) + "; pressed against: " + pressedAgainst(worker.body()));
+    }
+
+    /**
+     * For the server's log only: the collidable blocks the body's box touches sideways, within {@link #TOUCH}, with
+     * type and place, or "nothing". A block in a column that is not loaded is not read ({@link LoadedColumn}).
+     */
+    private static String pressedAgainst(Mannequin body) {
+        BoundingBox box = body.getBoundingBox().expand(TOUCH, 0.0, TOUCH);
+        List<String> touched = new ArrayList<>();
+        for (int x = (int) Math.floor(box.getMinX()); x <= (int) Math.floor(box.getMaxX()); x++) {
+            for (int z = (int) Math.floor(box.getMinZ()); z <= (int) Math.floor(box.getMaxZ()); z++) {
+                for (int y = (int) Math.floor(box.getMinY()); y <= (int) Math.floor(box.getMaxY()); y++) {
+                    Block block = body.getWorld().getBlockAt(x, y, z);
+                    if (LoadedColumn.isLoaded(block) && block.isCollidable() && block.getBoundingBox().overlaps(box)) {
+                        touched.add(block.getType() + " at " + x + " " + y + " " + z);
+                    }
+                }
+            }
+        }
+        return touched.isEmpty() ? "nothing" : String.join(", ", touched);
     }
 
     private static String at(Location where) {
