@@ -18,8 +18,11 @@ import java.util.UUID;
  * {@link #tick} on every tick of the plugin, with or without companions, and {@link #stop} when it stops.
  *
  * <p>A door that the companion's owner went through and left open ({@link #leftOpenByTheOwner}) is in the list too,
- * but is only waiting: it is kept, and not closed, until a companion has it in From or To. From then on it is as one
- * the companion opened. One that nobody reported is never in the list, so a stranger's open door is left alone.
+ * but is only waiting: it is kept, and not closed, until a companion that follows that owner has actually gone through
+ * it (into the doorway on one side, out on another). Following is asked at the exit only (the PO's reading: one
+ * switched to follow inside the doorway comes out behind its owner, so it counts). From then on it is as one the
+ * companion opened; the exit tick is not one of its 10. One that nobody reported is never in the list, so a stranger's
+ * open door is left alone.
  *
  * <p>The side is set anew only by a companion who went through: into the doorway from the cell on one side, and out of
  * it on another. That is seen from where the body is on each tick, not from From and To, which can lag behind it. One
@@ -34,8 +37,9 @@ public final class OpenedDoors {
     /** Hallonia's own: how near, in blocks, a companion or player holds a door open. */
     public static final double NEAR_BLOCKS = 2.0;
     /**
-     * Hallonia's own: ticks (30 s) that a door left open by an owner waits for a companion of theirs before it is
-     * forgotten, left open. A hypothesis, the PO's reversible choice, open to the owner's veto.
+     * Ticks (30 s) that a door left open by an owner waits for a companion of theirs before it is forgotten, left open:
+     * the owner's own answer, 2026-12-26. The tick that is the 600th still counts a crossing that ends on it: the exit
+     * is handled first, then the expiry.
      */
     public static final int WAIT_FOR_A_COMPANION_TICKS = 600;
     /**
@@ -127,15 +131,18 @@ public final class OpenedDoors {
 
     /** True if the door leaves the list: closed, or changed by somebody else. */
     private boolean settle(Doors.Place place, Entry door, List<Companion> companions) {
+        boolean expired = false;
         if (door.waitingForACompanion) {
             door.withoutAFollower = companions.stream().anyMatch(companion -> follows(companion, door))
                     ? 0 : door.withoutAFollower + 1;
-            if (++door.waited >= WAIT_FOR_A_COMPANION_TICKS || door.withoutAFollower >= NO_FOLLOWER_TICKS) {
-                return true; // The wait is over, or nobody has followed that owner for long: forgotten, left open.
-            }
+            // Over, or nobody has followed that owner for long: forgotten, left open, after this tick's crossing.
+            expired = ++door.waited >= WAIT_FOR_A_COMPANION_TICKS || door.withoutAFollower >= NO_FOLLOWER_TICKS;
         }
         Optional<String> data = doors.dataAt(place);
         if (data.isEmpty()) {
+            if (expired) {
+                return true;
+            }
             // Nobody can want it there, so the time counts. All the rest is asked on its return.
             door.unwanted++;
             door.cameInFrom.clear();
@@ -150,7 +157,7 @@ public final class OpenedDoors {
                 door.waitingForACompanion = false; // From this tick on, as a door a companion opened.
                 door.unwanted = 0;
             }
-            return false;
+            return expired && !itsCompanionWentThrough;
         }
         if (isWanted(place, door, companions)) {
             door.unwanted = 0;

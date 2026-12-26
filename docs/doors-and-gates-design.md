@@ -1,6 +1,6 @@
 # Doors and gates: design
 
-Status: **Proposed, not built.** The ruling in section 1 is the owner's, and so is D9 (2026-12-26, Confirmed). Every other decision in section 4 is Proposed. Issue 45, backlog for Epic 4 (Bots); Epic 0 adds no body behaviour. Pull request 1 of section 6 is written: `DoorsOnTheWay`, `OpenedDoors` and the port `Doors` in the core, with their unit tests; nothing uses them yet.
+Status: **Proposed, not built.** The ruling in section 1 is the owner's. Of D9 only two decisions are the owner's and Confirmed (2026-12-26): that the companion closes a door the owner left open, and the 30 seconds. Every other decision in section 4, and every other reading in D9, is Proposed. Issue 45, backlog for Epic 4 (Bots); Epic 0 adds no body behaviour. Pull request 1 of section 6 is written: `DoorsOnTheWay`, `OpenedDoors` and the port `Doors` in the core, with their unit tests; nothing uses them yet.
 
 This note changes no code. Repository lines are read on `main` at `6edfaf8a`. The game's rules are read in its decompiled source, 26.1.2 and 26.3 (the version the Paper plugin builds against), named by class and method. Anything not read or not tried is marked "not verified".
 
@@ -101,7 +101,7 @@ The 10 ticks keep a door from swinging to and fro when the leader walks to and f
 
 ### D4. A stop in between
 
-**The doors are kept in the list, not with a body or an order.** So nothing has to be done for them when an order stops, or when a body dies, is removed, or is put somewhere: that companion no longer wants the door, and it closes 10 ticks later by the same rule. When the plugin stops, every door in the list is closed at once, except one that the owner left open and no companion has gone through (D9),, without the 10 ticks, but it is compared, and the space is asked for, just the same. One that somebody else has moved since the last tick is left as it is. One that is not free, or in a chunk that is not loaded, stays open.
+**The doors are kept in the list, not with a body or an order.** So nothing has to be done for them when an order stops, or when a body dies, is removed, or is put somewhere: that companion no longer wants the door, and it closes 10 ticks later by the same rule. When the plugin stops, every door in the list is closed at once, except one that the owner left open and no companion has gone through (D9), without the 10 ticks, but it is compared, and the space is asked for, just the same. One that somebody else has moved since the last tick is left as it is. One that is not free, or in a chunk that is not loaded, stays open.
 
 - After a crash of the server, every door that is in the list at that moment stays open. That is accepted: it is few doors, those that a companion went through in the last second, that somebody held open, or that an owner left open and that wait for a companion (D9), and a saved list could shut a door that somebody opened since. To be looked at again if play shows it.
 
@@ -114,7 +114,7 @@ opened is not touched, for the case below only.
 
 **Covers:** a door or gate that the companion's OWNER went through and left open, which a companion that follows
 that owner then goes through. It is closed as D3 closes a door a companion opened: once nobody has wanted it for 10
-ticks, counted from the tick the companion is out of the doorway on the other side. Until then it is kept as it is and
+free ticks after the exit: the tick in which the companion is out of the doorway on the other side is not one of them. Until then it is kept as it is and
 not closed, even if the owner has gone on.
 
 **What the owner decided, and what is the PO's reading.** The owner decided the close itself (above) and the time: card
@@ -130,12 +130,15 @@ side and out of it on another, from where it is on each tick. Only that, by a co
 wait. A companion that sets the door as its To and turns away, or turns back inside the doorway, does not. An owner's
 companion on an errand, another player's companion, or one that follows nobody, does not.
 
+**Following is asked at the exit only** (the PO's reading): a companion that enters on an errand and is switched to follow
+inside the doorway comes out behind its owner, and counts.
+
 **Who ends the wait.** In the core the companion carries `following`, the id (`UUID`, the core's id type for a body)
 of the owner it follows now, empty if none. Filling it only for a following companion is the duty of step 3 of
 section 6; the core does not judge what following is.
 
 **The wait ends by itself.** After 600 ticks (30 s, `OpenedDoors.WAIT_FOR_A_COMPANION_TICKS`, the owner's own number)
-with no passage, or after 20 ticks in a row (`OpenedDoors.NO_FOLLOWER_TICKS`, the PO's reading) in which no
+with no passage (an exit on the 600th tick still counts: the exit is handled first, then the expiry), or after 20 ticks in a row (`OpenedDoors.NO_FOLLOWER_TICKS`, the PO's reading) in which no
 companion follows that owner (the follow ended, or the companion was removed or lost), the entry is dropped and the door is left open, not closed. A later passage arms nothing. A companion missing from one tick's list in the
 doorway loses the crossing under way, which leaves the door open, the safe side. Entries of
 doors a companion opened are not touched by this. Anyone standing in the doorway holds a door open as in D3.
@@ -191,7 +194,7 @@ In the core, without a server:
 | A player holds it open and walks away later, with no companion near: closed 10 ticks after | `OpenedDoors` |
 | The body that opened it is gone, and no other companion is there: closed by the same rule | `OpenedDoors` |
 | A door found open, opened by no companion, and not reported as the owner's (D9), stays open | `DoorsOnTheWay`, `OpenedDoors` |
-| A door the owner left open: kept until a companion has it in From or To (another world does not count), then closed after 10 ticks, not 9. A stranger's open door is left alone. Shut by somebody meanwhile, or on a stop before a companion came, it is not closed. One a companion opened is not made to wait | `OpenedDoors` |
+| A door the owner left open: kept until a companion that follows that owner has gone through it, into the doorway on one side and out on another (not an approach, a turn back, another world, another owner's or a non-following companion; one switched to follow inside the doorway counts), then closed after 10 free ticks after the exit, not 9. The wait ends after 600 ticks, the exit on the 600th still counting, or after 20 ticks in a row without a follower; a gap of 19 keeps it. A stranger's open door is left alone. Shut by somebody meanwhile, or on a stop before a companion came, it is not closed. One a companion opened is not made to wait | `OpenedDoors` |
 | A door that is gone or shut meanwhile is forgotten. One in a chunk not loaded is kept, nothing is loaded, and it is closed once the chunk is there | `OpenedDoors` |
 | A refused door, or one that is shut again on the same step, is not tried again within 200 ticks: not on another step, not from another side, not on a new route. At 200 ticks it is. Another body may try it meanwhile, and the same place in another world is another door | `DoorsOnTheWay` |
 | After a refusal it searches at once, and the search reads that door as it stands: shut, it is a wall; opened by somebody within the 200 ticks, it is a way | `WayRound` |
@@ -224,7 +227,7 @@ First, issue [#125](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/125
 |---|---|---|
 | 1 | Core: `DoorsOnTheWay`, `OpenedDoors` and the port `Doors`. Nothing uses them yet | The unit tests |
 | 2 | Paper: the terrain as if opened. Only its check uses it | The new terrain check; the two of today unchanged |
-| 3 | The behaviour, in the core and on Paper, in one change, so that no version opens doors that it does not close (the reports and `following` of D9 are wired here). In the core, `WayRound` is given both terrains: the one as it is for the straight walk, the one as if opened for the search. It tells the step it is on and the cells that are still ahead, and searches again after a refusal. On Paper: the port `Doors`, the event, the sound, and every closing of D3 and D4. Heuristics M7 and N1, the architecture description and the manual test plan change with it | The unit tests of `WayRound`; the `follow_…` and `door_…` checks; a walk through a house and a pen, seen in a client |
+| 3 | The behaviour, in the core and on Paper, in one change, so that no version opens doors that it does not close (the reports and `following` of D9 are wired here; the adapter supplies the complete roster of companions that follow, every tick, not only those that move or were ticked without fault: the 20-tick grace is the safety net, not the rule). In the core, `WayRound` is given both terrains: the one as it is for the straight walk, the one as if opened for the search. It tells the step it is on and the cells that are still ahead, and searches again after a refusal. On Paper: the port `Doors`, the event, the sound, and every closing of D3 and D4. Heuristics M7 and N1, the architecture description and the manual test plan change with it | The unit tests of `WayRound`; the `follow_…` and `door_…` checks; a walk through a house and a pen, seen in a client |
 | 4 | NeoForge: the same, when it has a walker | The same checks by the same names |
 
 ## 7. Open questions

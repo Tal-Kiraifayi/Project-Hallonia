@@ -749,6 +749,39 @@ class OpenedDoorsTest {
         assertEquals(List.of(DOOR), doors.closes);
     }
 
+    // Rule (the PO's reading): following is asked at the exit only; one switched to follow in the doorway counts.
+    // Catches: a copy that asks about following on entry too.
+    @Test
+    void aCompanionSwitchedToFollowInTheDoorwayArmsIt() {
+        theOwnerLeftItOpen();
+        tick(1, follower(FIRST, null, at(9.5, 10.5), WEST, DOOR_CELL), farFollower());
+        tick(1, follower(FIRST, null, at(10.5, 10.5), DOOR_CELL, EAST), farFollower());
+        tick(1, follower(FIRST, OWNER, at(11.5, 10.5), EAST, null), farFollower());
+        tick(10, farFollower());
+        assertEquals(List.of(DOOR), doors.closes);
+    }
+
+    // Rule: the 600th tick still counts a crossing that ends on it; one that ends on the 601st is too late.
+    // Catches: an expiry that is looked at before the tick's crossing, or one a tick late.
+    @Test
+    void aCrossingEndingOnTheSixHundredthTickStillCounts() {
+        theOwnerLeftItOpen();
+        tick(597, farFollower());
+        walksThrough(FIRST, OWNER, farFollower());
+        tick(10, farFollower());
+        assertEquals(List.of(DOOR), doors.closes);
+    }
+
+    @Test
+    void aCrossingEndingOnTheSixHundredAndFirstTickIsTooLate() {
+        theOwnerLeftItOpen();
+        tick(598, farFollower());
+        walksThrough(FIRST, OWNER, farFollower());
+        tick(30, farFollower());
+        assertEquals(List.of(), doors.closes);
+        assertEquals("open", doors.data.get(DOOR));
+    }
+
     @Test
     void aPassAfterTheWaitClosesNothing() {
         theOwnerLeftItOpen();
