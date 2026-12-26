@@ -58,7 +58,7 @@ The game's mobs open no fence gate. For gates the ruling goes further than the g
 
 ### D2. Who decides and who acts
 
-**Two small classes in the core decide from plain values.** `DoorsOnTheWay`, one for each body, says when to open. `OpenedDoors`, one for the server, keeps every door that a companion opened and says when to close it. **A port, `Doors`, acts:** is there a closed one here that a hand may open, open it, close it, which players are near it. Paper writes the port with the behaviour. The NeoForge mod writes it when it has a walker (`docs/shared-core-design.md:56`).
+**Two small classes in the core decide from plain values.** `DoorsOnTheWay`, one for each body, says when to open. `OpenedDoors`, one for the server, keeps every door that a companion opened and says when to close it. **A port, `Doors`, acts:** is there a closed one here that a hand may open, open it, close it, what stands at this place now, which players are near it, and is the space free that it would fill when closed. Paper writes the port with the behaviour. The NeoForge mod writes it when it has a walker (`docs/shared-core-design.md:56`).
 
 - Not chosen: the rule in the Paper adapter. It would be written again for NeoForge.
 - Not chosen: the errand. Following is no errand, and needs doors most.
@@ -71,9 +71,13 @@ The game's mobs open no fence gate. For gates the ruling goes further than the g
 
 - a companion who has it in From or To, or who is on a route, within 2 blocks of the door, with the door further on;
 - a player within 2 blocks of it on the side the last companion came from. That player may be about to follow. One who is through already does not hold it open;
-- anything alive in the doorway, so that it closes on nobody.
+- anything alive whose body reaches into the space that the closed door would fill: both halves of a door, a gate at its full height. This is asked anew in the tick in which it would close, of every creature and not only of players, by their bodies and not by the middle of them. If the answer cannot be had, the door is not closed in that tick.
 
-It leaves the list when it is closed, or when it is found shut or gone. While its chunk is not loaded it stays in the list and nothing is done: no chunk is loaded to close a door. It is looked at again once the chunk is there.
+**Whose door it is.** The list knows a door by its world and its place, a door by its lower half, and keeps what stood there when the companion opened it: which block, facing where. On every tick it compares. If the door is shut, gone, or is another block, it leaves the list: somebody else has had a hand in it, and what stands there now is theirs. So a door that a player shut and opened again is not closed for them.
+
+It leaves the list when it is closed, too. While its chunk is not loaded it stays in the list and nothing is done: no chunk is loaded to close a door. It is looked at again in the first tick in which the chunk is there, and in between nobody can have used it by playing.
+
+What cannot be told apart, and is accepted: a door shut and opened again within one tick, and an equal door put in the same place within one tick or, by a tool, in a chunk that is not loaded. Such a door may be closed though no companion opened it.
 
 The list is looked at on every tick of the plugin, whether or not any companion is there.
 
@@ -85,9 +89,9 @@ The 10 ticks keep a door from swinging to and fro when the leader walks to and f
 
 ### D4. A stop in between
 
-**The doors are kept in the list, not with a body or an order.** So nothing has to be done for them when an order stops, or when a body dies, is removed, or is put somewhere: that companion no longer wants the door, and it closes 10 ticks later by the same rule. When the plugin stops, every door in the list is closed at once, but not one with somebody in its doorway or one in a chunk that is not loaded. Those stay open, as after a crash.
+**The doors are kept in the list, not with a body or an order.** So nothing has to be done for them when an order stops, or when a body dies, is removed, or is put somewhere: that companion no longer wants the door, and it closes 10 ticks later by the same rule. When the plugin stops, every door in the list is closed at once, without the 10 ticks, but the space is asked for just the same. One that is not free, or in a chunk that is not loaded, stays open.
 
-- After a crash of the server a door can stay open. That is accepted: it is one open door, and a saved list could shut a door that somebody opened since. To be looked at again if play shows it.
+- After a crash of the server, every door that is in the list at that moment stays open. That is accepted: it is few doors, those that a companion went through in the last second or that somebody held open, and a saved list could shut a door that somebody opened since. To be looked at again if play shows it.
 
 ### D5. Double doors
 
@@ -120,7 +124,9 @@ In the core, without a server:
 | A closed door in From or To is opened, once for each step. An open one is not | `DoorsOnTheWay` |
 | Closed after 10 ticks in which nobody wanted it, not after 9; the count starts over when somebody does | `OpenedDoors` |
 | Wanted by a companion: in From, in To, further on the route within 2 blocks; not when they stand beside it with no way through it | `OpenedDoors` |
-| Wanted by a player on the side the companion came from, not by one on the far side; wanted by anything alive in the doorway | `OpenedDoors` |
+| Wanted by a player on the side the companion came from, not by one on the far side | `OpenedDoors` |
+| In the tick in which it would close, the space is not free, or that is not known: it stays open, and closes once it is free. The same when the plugin stops, where it then stays open | `OpenedDoors` |
+| Shut and opened again by somebody, or replaced by another door: not closed. The same place in two worlds is two doors | `OpenedDoors` |
 | Two companions in a row, more than 3 blocks apart: closed after the second. The second turns back before the door: closed all the same | `OpenedDoors` |
 | A companion comes through the other way, a second one or the same one coming back: a player behind them holds the door, one on the first side does not | `OpenedDoors` |
 | A player holds it open and walks away later, with no companion near: closed 10 ticks after | `OpenedDoors` |
@@ -139,7 +145,8 @@ On a server, by the same names on both platforms once both have a walker:
 | `follow_leaves_copper_and_iron_doors_shut` | The body says that it finds no way |
 | `follow_opens_one_leaf_of_a_double_door` | The other leaf never moved |
 | `follow_leaves_a_cancelled_door_shut` | A listener cancels; the door never opened, and the listener was asked no more than once in 200 ticks (Paper) |
-| `door_closed_when_the_body_goes` | Shut after a death in the doorway, after a removal and after being brought to its owner, each time 10 ticks later; and at once when the companions are stopped |
+| `door_closed_when_the_body_goes` | Shut after a death in the doorway, after a removal and after being brought to its owner, each time 10 ticks later; and at once when the plugin stops. Removing the last companion is not a stop |
+| `door_does_not_close_on_a_body` | A player's or an animal's body reaches into the doorway, its middle outside the cell: the door stays open, and shuts once they are gone |
 | `door_opening_is_told_to_the_game` | A listener for the game event hears one opening and one closing, and a gate opens away from the body |
 
 The sound is heard only in a client, so it is a case in the manual test plan.
