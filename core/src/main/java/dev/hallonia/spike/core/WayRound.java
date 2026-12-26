@@ -199,7 +199,9 @@ public final class WayRound {
     /**
      * Straight at its leader while the step its middle takes next is one {@link Steps} allows; a search at once when
      * it is not. In the air with nowhere to land within a safe drop, it keeps on as it is. Falling into a lower cell,
-     * it aims at that cell's middle until it is down there, as on a route ({@link #isFallingInto}).
+     * it aims at that cell's middle until it is down there, as on a route ({@link #isFallingInto}). No headway in the
+     * air is no obstacle: a fall that has carried it nowhere across for a tick (it aimed back at a step it was over)
+     * is no reason to search, so it walks on at the leader until it is down.
      */
     private Stride straight(Terrain terrain, Position leader, double stopDistance, boolean blocked) {
         Optional<Cell> here = standingCell(terrain);
@@ -220,6 +222,9 @@ public final class WayRound {
         Optional<Cell> ahead = Steps.next(terrain, here.get(), towards[0], towards[1]);
         if (ahead.isPresent() && Steps.isClimb(here.get(), ahead.get())) {
             return Stride.straight(leader, true);
+        }
+        if (isInTheAir()) {
+            return Stride.straight(leader, false);
         }
         return search(terrain, leader, stopDistance);
     }
