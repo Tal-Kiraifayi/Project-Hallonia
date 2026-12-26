@@ -4,7 +4,7 @@
 - **Answers:** issue [#426](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/426). Known today as LIM-5
   ([known issues](known-issues.md)); the exception is #270 (a second login); HAL-DEF-16 gave the rule that a recovery
   must not lose what a companion holds.
-- **Read at:** `cbc7fa1f` (main), and the leave after the AI app was closed on `c53bb998` (pull request #424, a
+- **Read at:** `c7b571f5` (main), and the leave after the AI app was closed on `c53bb998` (pull request #424, a
   draft). Facts about our code are Verified by reading. Paper classes are in
   `spikes/body-paper/src/main/java/dev/hallonia/spike/paper/`, the mod's in
   `spikes/body-neoforge/src/main/java/dev/hallonia/spike/`, the core's in
@@ -25,7 +25,7 @@ place, so those are the last two columns.
 |---|---|---|---|---|---|---|
 | Owner logs out [a] | Lost; a new kit [k] | Lost | Lost | Forgotten [w] | Given back | 30 min, memory [p] |
 | Second login [s] | Kept up to 120 s, then as a log-out | Kept | Kept | Paused, kept [u] | Woken | Not touched |
-| AI app closed (#424) [l] | Lost, owner still online | Lost | Lost | Forgotten | Given back | Kept, not used [c] |
+| AI app closed (#424) [l] | Lost, owner still online | Lost | Lost | Forgotten | Given back | Kept [c] |
 | `/companion fresh` [f] | Lost; a new kit | Full | New | Forgotten | Given back | Not touched |
 | New body after trouble [r] | Kept | Kept | Kept | Paused, kept | Woken | Same place |
 | New companion after trouble [x] | Handed over | Kept | Kept | Forgotten, owner told | Woken | Same place |
@@ -37,36 +37,36 @@ place, so those are the last two columns.
 After a loss, the next join makes a new companion: full health, new hunger, a new kit.
 
 - [a] `DemoMode.java:403-413` calls `CompanionSession.java:183-185`; `leave` 226-235; `takeOut` 389-404;
-  `DemoCompanion.java:452-461` (`remove`).
-- [k] The kit and rations are given in the constructor, `DemoCompanion.java:163-166`, on every join and every
+  `DemoCompanion.java:461-470` (`remove`).
+- [k] The kit and rations are given in the constructor, `DemoCompanion.java:164-167`, on every join and every
   `fresh`; `CompanionPack.java:176-190`.
-- [w] `Workload.java:398` (`forgetAll`), called first in `remove`, `DemoCompanion.java:455`.
-- [p] `CompanionSession.java:80` and 233; the rule is `JoinRule.java:10-33`.
+- [w] `Workload.java:436` (`forgetAll`), called first in `remove`, `DemoCompanion.java:464`. [p]
+  `CompanionSession.java:80` and 233; the rule is `JoinRule.java:10-33`.
 - [s] `DemoMode.java:395-400` and 408-409; `CompanionSession.java:200-215`; the limit at a tick, 246-251; the
   re-bind, 123-130.
-- [u] `DemoCompanion.java:471-481` (`pause`): the meal's food goes back into the pack, the errand is paused.
+- [u] `DemoCompanion.java:480-490` (`pause`): the meal's food goes back into the pack, the errand is paused.
 - [l] On `c53bb998`: `DemoMode.java:396` (`leaveFor`) closes the screens, then takes the owner's ordinary leave.
-- [c] No command brings it back: with no companion every word answers the help text, `CompanionCommand.java:97-100`.
-  Only the next login makes one, a new one with a new kit.
+- [c] No command brings it back: with no companion every word answers the help text, `CompanionCommand.java:98-101`.
+  Only the next login makes one, a new one with a new kit, at the kept place if that is still good.
 - [f] `DemoMode.java:387-389`; `CompanionSession.java:159-173`.
 - [r] `BodyPresence.java:242` (`remakeInPlace`); the companion object stays, so all it has stays.
-- [x] `CompanionSession.java:289-312`; `CompanionReplacement.java:34-45`; `DemoCompanion.java:182` and 193-201. This
+- [x] `CompanionSession.java:289-312`; `CompanionReplacement.java:34-45`; `DemoCompanion.java:182` and 195-203. This
   is the one path today that moves a pack; what the new pack does not take is dropped beside the owner. Its rule
   is the one to keep: nothing lost, nothing doubled, the owner told.
-- [d] `DemoCompanion.java:712-722` (`lettingGo`) does not touch the pack. That the dead body drops nothing: Hypothesis.
-- [h] `Respawn.java:130-134`; full health, `KeptHealth.java:7-8`.
+- [d] `DemoCompanion.java:721-731` (`lettingGo`) does not touch the pack. That the dead body drops nothing of what
+  it wears is read for the mod (`IronKit.java:114-115`) and a Hypothesis on Paper; if it did, the next body,
+  dressed from the pack, would wear the same items a second time.
+- [h] `Respawn.java:130-134`; full health, `KeptHealth.java:7-8`. [v] `KeptHealth.java:10-28`.
 - [t] The plugin's stop, `SpikePlugin.java:132-136` (headless source set), `DemoMode.java:363-371`,
-  `CompanionSession.java:319-324`. A reload is a stop and a start.
-- [o] `SpikePlugin.java:138-139`: the worlds are saved after the plugins are stopped.
+  `CompanionSession.java:319-324`. A reload is a stop and a start. [o] The worlds are saved after it, 138-139.
 - [n] Nothing runs. The body is never written to a save (`CompanionBody.java:34`); one found saved is removed
   (`SavedBodies.java:54-65`).
 - [m] The bed's mark is in its chunk's saved data (`WorldBeds.java:25-29`) and is undone at the next start or as
   its area loads.
 - [g] No handler for a change of world. The body stands (`FollowSteering.java:117`) or goes with its area
-  (`BodyPresence.java:368-384`, `DemoCompanion.java:692-709`); `/companion come` fetches it.
-- [v] `KeptHealth.java:10-28`.
+  (`BodyPresence.java:368-384`, `DemoCompanion.java:703-720`); `/companion come` fetches it.
 - Screens: a click on a pack screen is the owner's only (`PackScreens.java:28-41`); a replacement and the leave
-  of #424 close the pack and request screens first (`DemoMode.java:172-186`, `RequestScreens.java:87`).
+  of #424 close the pack and request screens first (`DemoMode.java:172-186`, `RequestScreens.java:88`).
 
 **NeoForge.** The mod's companion has no pack, hunger, work or bed (`DemoEvents.java:39-41` and 51-52). Each new
 body is given the six kit items again (`IronKit.java:109-110` and 143-147); nobody can take them off it, so nothing
@@ -76,7 +76,7 @@ is lost or doubled yet. That changes the day the pack moves into the core (TD-29
 |---|---|---|
 | Owner logs out | Body out; place kept 30 min; next join a new body, full health, the kit | 72-79 |
 | Second login | Body and health kept up to 120 s | 27-36 |
-| AI app closed, `/companion fresh` | Not built: the mod has no AI loop and no command | 15 |
+| AI app closed, `/companion fresh` | Not built: no AI loop; its only command code refuses a summon | 15 |
 | New body or new companion after trouble | Same place, facing and health; the kit again | 43-54 |
 | Death | Stays gone until the owner leaves and joins again | 59-64 |
 | Server stop | Every body out, nothing written | 95-97 |
@@ -98,7 +98,7 @@ is lost or doubled yet. That changes the day the pack moves into the core (TD-29
 
 **A. In memory** (today, and the second-login wait). **B. In the owner's own saved data**: on Paper the player's
 persistent data container, on the mod a data attachment on the player; both are written into the player's own
-file with their inventory and ender chest. **C. In the world's saved data**: either the body stays in the world
+file with their inventory and ender chest (S12). **C. In the world's saved data**: either the body stays in the world
 and is saved with its chunk, as a pet is, or one record for the whole world. **D. A file of ours** in the plugin's
 folder, written as `KeptIdsFile` writes (a new file, forced to disk, moved over the old one).
 
@@ -119,11 +119,11 @@ folder, written as `KeptIdsFile` writes (a new file, forced to disk, moved over 
   that copies or resets a player. C: a body standing in the world. D: one file a player, easy to read and easy
   to forget in a backup.
 
-What decides it is whom the pack trades with. The owner puts items in and takes them out by hand; that is the one
-move a player can repeat on purpose. Only B has both sides of that move in one file, written in one step (S3), so
-no crash and no restored backup can leave an item on both sides or on neither. C and D both put the pack in
-another file than the owner's inventory. The game has the same answer for the same need: the ender chest is in the
-player's file (S9).
+What decides it is whom the pack trades with. The owner puts items in and takes them out, by hand or on the
+request screen; that is the one move a player can repeat on purpose. Only B has both sides of that move in one
+file, written in one step (S3), so no crash and no restored backup can leave an item on both sides or on neither.
+C and D both put the pack in another file than the owner's inventory. The game has the same answer for the same
+need: the ender chest is in the player's file (S9).
 
 B's weak side: a player's data cannot be written while they are offline (S1). Today that costs nothing, since a
 companion changes its pack only while its owner is online (it is not ticked during the second-login wait,
@@ -158,7 +158,7 @@ Windows 9 and 10 are the game's own; a player and an operator know them from the
 
 ## 5. As a player and as a server operator
 
-- **A player** compares with four things. A tamed pet stays in the world and can die while you are away. A chest
+- **A player** compares with four things. A tamed pet stays in the world and can die while you are away (Hypothesis: not read in a source). A chest
   stays where it is and anyone can open it. An ender chest follows you and nobody else can reach it. Your own
   inventory drops when you die. A companion's pack today is none of these: it vanishes. With option B it is the
   ender chest: yours, safe, wherever you are. A player expects the companion to come back as it went: same
@@ -243,31 +243,33 @@ own serialiser (both adopted); `KeptIdsFile`'s file pattern is not reused, for t
 
 ## 9. Outside sources
 
-Paper's source is <https://github.com/PaperMC/Paper> (`main`); its pages are under <https://docs.papermc.io/paper/>.
+Paper's source is <https://github.com/PaperMC/Paper> (`main`); its pages are under <https://docs.papermc.io/paper/>;
+NeoForge's are under <https://docs.neoforged.net/docs/datastorage/>. All Verified unless a line says Hypothesis.
 
-- **S1, Verified.** Players, entities, chunks, worlds and items have a persistent data container; an offline
-  player's is read-only. `dev/pdc/` in Paper's pages.
-- **S2, Verified.** `ItemStack.serializeAsBytes` and `serializeItemsAsBytes` store the game's data version; reading
-  gives items "migrated to this version of Minecraft if needed". `paper-api/.../inventory/ItemStack.java`.
-- **S2b, Hypothesis.** Reading bytes written by a newer game version fails. No source found.
-- **S3, Verified.** A player's file is written to a temporary file that replaces the old one, kept as `.dat_old`;
-  nothing is written with `players.disableSaving`. `PlayerDataStorage.java.patch` in Paper's server patches.
-- **S4, Verified.** Players are saved every `player-auto-save.rate` ticks (default `ticks-per.autosave`, 6000);
-  chunks by `auto-save-interval`, a few each tick. `reference/global-configuration/` and
-  `reference/world-configuration/`. That a chunk and a player's file can so be from different moments after a
-  crash: Hypothesis.
+- **S1.** Players, entities, chunks, worlds and items have a persistent data container; an offline player's is
+  read-only. Paper's page `dev/pdc/`.
+- **S2.** `ItemStack.serializeAsBytes` and `serializeItemsAsBytes` store the game's data version; reading gives items
+  "migrated to this version of Minecraft if needed" (`paper-api`, `ItemStack.java`). **S2b, Hypothesis:** reading
+  bytes written by a newer game version fails; no source found.
+- **S3.** A player's file is written to a temporary file that replaces the old one, kept as `.dat_old`; nothing is
+  written with `players.disableSaving`. `PlayerDataStorage.java.patch`.
+- **S4.** Players are saved every `player-auto-save.rate` ticks (default `ticks-per.autosave`, 6000); chunks by
+  `auto-save-interval`, a few each tick. Paper's pages `reference/global-configuration/` and
+  `reference/world-configuration/`. Hypothesis: so a chunk and a player's file differ in age after a crash.
 - **S5, Hypothesis.** A plugin's folder is outside the world folder. Paper's pages do not say it.
-- **S6, Verified.** NeoForge data attachments sit on entities (players too), chunks and levels, are kept only with
-  a serializer, and are "not copied on player death" unless `copyOnDeath` is set.
-  <https://docs.neoforged.net/docs/datastorage/attachments/>
-- **S7, Verified.** NeoForge saved data is a file under the world folder's `data`, written only after `setDirty`.
-  <https://docs.neoforged.net/docs/datastorage/saveddata/>
-- **S8, Verified.** "NeoForge does not support data fixers" (the same page). That a mod must therefore upgrade its
-  own stored items: Hypothesis.
-- **S9, Verified.** Ender chest items are in the player's own data; a dropped item is gone after 6000 ticks.
+- **S6.** NeoForge data attachments sit on entities (players too), chunks and levels, are kept only with a
+  serializer, and are "not copied on player death" unless `copyOnDeath` is set. Page `attachments/`.
+- **S7.** NeoForge saved data is a file under the world folder's `data`, written only after `setDirty`. Page
+  `saveddata/`.
+- **S8.** "NeoForge does not support data fixers" (the same page). Hypothesis: so a mod upgrades its own stored
+  items.
+- **S9.** Ender chest items are in the player's own data; a dropped item is gone after 6000 ticks.
   <https://minecraft.wiki/w/Ender_Chest>, <https://minecraft.wiki/w/Item_(entity)>
-- **S10, Verified.** The quit event comes before the player's last save ("in case plugins need to modify it"),
+- **S10.** The quit event comes before the player's last save ("in case plugins need to modify it"),
   `PlayerList.java.patch`; at a stop the plugins are disabled before the players are saved,
   `MinecraftServer.java.patch`.
-- **S11, Hypothesis.** A tamed pet stays in the world and is saved with its chunk when its owner logs out. The
-  wiki's Wolf page does not say it.
+- **S12.** Paper writes an entity's container into that entity's own saved data, under `BukkitValues`
+  (`CraftEntity.java`, `storeBukkitValues`, called from the entity's save in `Entity.java.patch`); NeoForge writes
+  an entity's attachments the same way, under `neoforge:attachments` (its `Entity.java.patch`, branch `1.21.x`,
+  and `AttachmentHolder.java`). For a player that is the player's file. The recommendation rests on this row;
+  that it holds on 26.3 as on the branches read is a Hypothesis until a played case shows it.
