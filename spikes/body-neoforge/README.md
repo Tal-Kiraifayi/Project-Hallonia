@@ -363,7 +363,7 @@ The session keeps where a companion stood when their owner leaves, and the next 
 5. **A warden needs anger as well as a target.** `increaseAngerAt` then `setAttackTarget`, both public.
 6. **The vanilla attack call is useless on a mannequin; a damage source works.** Weapon damage needs the attack-damage attribute added. Neither that attribute nor follow range is marked syncable, so neither is sent to clients.
 7. **A real vanilla brain cannot simply sit beside the mannequin.** Sensors write to `body.getBrain()`, the entity's own brain, which is a protected field. Replacing it worked here by reflection. A real mod would need an access transformer on NeoForge and internals on Paper. The nearest-entity sensor also needs the follow-range attribute added.
-8. **The Paper spike's vex check rests on its limit alone.** Its arena is the open room that the vex here left through the floor or the roof in 6 runs of 12, and it gets by with its 2,000-tick limit. If this check's scene holds, the bound origin and the closed room, the same scene on Paper would let that limit come down. Nothing is changed there for it; it is listed in [known issues](../../docs/known-issues.md).
+8. **The Paper spike's vex check has this scene in a draft, not yet run on a server.** Its arena was the open room that the vex here left through the floor or the roof in 6 runs of 12, and it got by with its 2,000-tick limit alone. The draft gives it the bound origin and the closed room, and keeps the limit. If the scene holds there, the limit could come down; that waits for server runs. Listed in [known issues](../../docs/known-issues.md) (HAL-CHK-7).
 
 ## The shared core in the mod
 
