@@ -27,16 +27,14 @@
   `vanilla_brain_on_mannequin` (two sensors, four memories), given six of the game's `DoNothing` behaviours, so that its
   scheduler has something to run; it accepts any `LivingEntity` (Verified: the game's source). C is a floor: a real
   brain has more behaviours and memories, and our walking and fighting on top.
-- **D is only a yardstick.** A villager looks for beds, work and other villagers. Its path-finding is not in its brain's
-  tick but in a separate step, `Mob#serverAiStep` (Verified), while ours is in our tick. The two must not be set side by
-  side as if they were the same work.
+- **D is only a yardstick,** and no result of it changes the route. A villager also looks for beds, work and other
+  villagers. The search for its path is asked for inside its brain's tick (`MoveToTargetSink`), but following that path
+  is a separate step, `Mob#serverAiStep` (Verified). In our tick both are in one.
 - **Where the brain could really be cheaper:** we look for an attacker on every tick (`Fight#nearestAttacker`, all
   entities within 10 blocks); the game's sensors look once in 20 ticks by default (Verified: `Sensor`). That is a
   choice, not a gift of the brain: our code could look less often too, at the price of a later reaction.
 
-### What can be measured where
-
-| | Paper | NeoForge |
+| Can it be measured? | Paper | NeoForge |
 |---|---|---|
 | **A** | Yes, all five scenes | Not yet: the mod's companion stands and sneaks, no more |
 | **B** | Yes | In part: the look for an attacker, written again in check code (about ten lines) |
@@ -63,15 +61,15 @@ With another number of companions the shares stay and the time for each changes.
 | 1 | B is at most 0.5 ms | The brain cannot save enough to matter: record 11 goes to the owner |
 | 2 | B is over 0.5 ms, C less than 0.5 ms cheaper | Time does not speak for the brain: as row 1 |
 | 3 | B is over 0.5 ms, C at least 0.5 ms cheaper | Look around less often, measure again; see below |
-| 4 | A is "too much" in any scene | A defect to mend, not a reason to change route |
+| 4 | A is "too much" in a scene, or the worst search tick is | A defect to mend, not a reason to change route |
 | 5 | A is between "good" and "too much" | An issue for the slowest scene; no change of route |
-| 6 | The range (section 3) crosses a bar | Ten more jobs, once; then "not decided", said so |
+| 6 | The range (section 3) crosses a bar | Ten more jobs, once; then "not decided" |
 
 - Row 3: if C still wins after that, record 11 is written anew with server time on the brain's side. Row 4: walking,
   fighting and searching are the same code on both routes.
 - Each platform is read by itself. If they disagree, record 11 says so, and the owner decides with both numbers.
-- **Why now and not from the baseline:** story S0.7.2 proposes Epic 0's thresholds from the baseline. These serve only
-  issue #24, and a bar chosen after the numbers are seen can be bent to fit them.
+- Story S0.7.2 takes Epic 0's thresholds from the baseline. These serve only issue #24, and are set first so that the
+  numbers cannot bend them.
 
 ## 3. How: the tool
 
@@ -82,8 +80,8 @@ With another number of companions the shares stay and the time for each changes.
   saving and garbage collection, so small differences drown.
 - **spark explains a bad number, it gives no verdict.** It samples every 4 ms by default [3], so it gives shares, not a
   percentile. It is free of safe-point bias on Linux and macOS only [4]. It uploads its report unless told
-  `--save-to-file` [3], so that is always given. Paper brings it along; on NeoForge it is one more mod, and 1.10.199
-  names 26.3 [8].
+  `--save-to-file` [3], so that is always given. Paper brings it along; on NeoForge it is one more mod (1.10.199 names
+  26.3 [8]).
 - **JFR,** Java's own recorder, is for garbage collection. It aims at no more than 1% [5]; its sampler sees only Java
   code and can miss samples without saying so [6]. The game's own tick event holds a smoothed average (Verified:
   `MinecraftServer`), no use for percentiles.
@@ -102,7 +100,7 @@ With another number of companions the shares stay and the time for each changes.
 
 All companions of a run stand round **one** stand-in owner on one floor, as they would in play: they see and push each
 other, which arenas of their own would hide. That one owner can have 25 in a check is a Hypothesis. The counts are 1, 5,
-25 and 50: one companion, one session, one full connection, two of them.
+25 and 50: one companion, one session, one full connection, two of them. The scenes:
 
 | Scene | What happens | Kept going by |
 |---|---|---|
@@ -129,20 +127,22 @@ search, and the worst tick, are reported by themselves.
 - **The noise floor:** two blocks of the same thing are compared as if they were different, and no smaller difference is
   reported as one. Ticks with a garbage collection are kept, counted and also reported apart.
 
+**The figures:**
+
 - **For each job:** the median, 99th percentile and worst tick of all companions together, and the mean and 95th, which
   story S0.5.4 asks for. The 99th is taken over both blocks: one block's 600 ticks hold only 6 above it.
 - **Over the jobs:** one start of the server is one sample, since ticks of one server are not independent [9]. Reported:
   the middle job's value and a 95% bootstrap range over the jobs.
 - **How many jobs:** ten. With both sides on the same machine, ten machines found slowdowns in every case of a cloud
-  study, and twenty found one under 10% in about four of five [10]. If the range crosses a bar, row 6 of the decision
-  table applies.
+  study, and twenty found one under 10% in about four of five [10]. Ten are enough here if the same thing measured twice
+  differs by less than 0.5 ms over all jobs; if not, or if the range crosses a bar, row 6 applies.
 
-### Which machine for which number
+**Which machine for which number:**
 
 - **GitHub's machines:** 4 cores, 16 GB, a new virtual machine for each job [11]. Trust differences and ratios inside a
   job, never the milliseconds of one job.
 - **The owner's PC, no game running:** a real computer, with Windows and more on it. Trust its milliseconds, for a
-  server like it, if a second day says the same. Each run there needs the PO's go.
+  server like it, if a second day says the same.
 - **How uneven GitHub's are (Tested):** the same check on the same commit, 15 machines ([trial run
   24](https://github.com/Tal-Kiraifayi/Project-Hallonia/actions/runs/52013235481)): the median cost of a log line was 13
   to 80 microseconds, six times apart. It ran unwarmed beside about 400 other checks; a quiet run should be better.
@@ -174,8 +174,7 @@ sets up both servers and runs jobs side by side.
 - **Raw file,** `server-time-ticks.tsv`, one line for each tick: `block`, `scene`, `count`, `arm`, `tick`, `all_ns`,
   `slowest_ns`, `server_tick_ns`, `gc_ms`. About 4,800 lines. Beside it, `server-time-machine.tsv`: commit, seed,
   processor, cores, Java, heap, cost of a clock read, fixed search.
-- **It never passes or fails on a time.** It fails only if a scene did not hold (a body gone, an attacker in the idle
-  scene, a tick missing).
+- **It never passes or fails on a time,** only if a scene did not hold: a body gone, an attacker in the idle scene.
 
 **Then:** slice 2, B in part and C on NeoForge, in one server. Slice 3, A on Paper, all scenes and counts. Slice 4, D on
 both. Slice 5, A on NeoForge, once the mod's companion walks and fights (S0.4.2).
@@ -192,13 +191,13 @@ both. Slice 5, A on NeoForge, once the mod's companion walks and fights (S0.4.2)
 ## Questions for the owner
 
 **1. How many companions should one server carry without players feeling it?**
-- **25 (recommended).** One player with every companion they may have, or five players with five each.
+- **25 (recommended).** One player with five full squads, or five players with five each.
 - 50. Two such players, or ten with five each. Each companion may then cost half as much.
 - 100. A busy public server. Companions might have to react a little later to stay cheap.
 
 **2. How much of the server's working time may all those companions use together?**
-- **A twentieth on a normal tick, a tenth on a bad one (recommended).** Nobody should notice them.
-- A tenth, and a quarter on a bad one. Fine on a small server; a full one may stutter sooner.
+- **A twentieth most of the time, a tenth at bad moments (recommended).** Nobody should notice them.
+- A tenth, and a quarter at bad moments. Fine on a small server; a full one may stutter sooner.
 - As little as can be. Companions may think less often, so they notice an attacker later.
 
 **3. On NeoForge a companion only stands beside you today. When is it measured enough to decide?**
@@ -225,8 +224,9 @@ both. Slice 5, A on NeoForge, once the mod's companion walks and fights (S0.4.2)
 |---|---|---|---|
 | Repetition | "Statistically rigorous Java performance evaluation" [9] | Adapt | Random blocks inside one start |
 | Shared machines | "Software microbenchmarking in the cloud" [10] | Adopt | Both sides on one machine, random order |
+| Tick measure | spark's profile [3] | Adapt | Its 4 ms samples give no percentile; own clock, as in the log's check |
 | Profiler | spark, Paper's preferred one [2] | Adopt | For explaining only |
-| Benchmark harness | JMH [7] | Deviate | Our tick needs a running server; revisit for core searches |
+| Benchmark harness | JMH [7] | Adopt, later | For the core's search; our tick needs a running server |
 
 ## Sources
 
@@ -239,7 +239,7 @@ All read on 2026-12-26. [12] is the page for 26.2; that the method is in the API
 5. JEP 328, Flight Recorder: https://openjdk.org/jeps/328
 6. JEP 509, JFR CPU-time profiling: https://openjdk.org/jeps/509
 7. JMH: https://github.com/openjdk/jmh
-8. spark's versions for NeoForge: https://modrinth.com/mod/spark/versions
+8. spark's versions for NeoForge: https://api.modrinth.com/v2/project/spark/version
 9. Georges and others, 2007, section 4.2: https://dri.es/files/oopsla07-georges.pdf
 10. Laaber and others, 2019: https://research.chalmers.se/publication/511491/file/511491_Fulltext.pdf
 11. GitHub's runners: https://docs.github.com/en/actions/reference/runners/github-hosted-runners
