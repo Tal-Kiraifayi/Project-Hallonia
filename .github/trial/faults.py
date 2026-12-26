@@ -1,6 +1,7 @@
-# Not counted: four Paper starts for the two checks of #189 that the run before did not show. There the stalls of several checks
-# fell on each other, and the call was open again before its own stall had ended. Here each check is disturbed alone:
-# start a and c with the mend of #320 (the check must pass), b and d without it (the check must fail).
+# Not counted: four Paper starts for the two checks of #189 that the runs before did not show. After a stall this Paper runs
+# only about 5 late ticks at once (35 ticks in the 1.5 s after a stall of 1.8 s), so 40 ticks are over about 1.75 s after it.
+# An answer 1.9 s after the stall is inside the 2 seconds the checks allow, and too late for a limit of 40 ticks alone.
+# Start a and c with the mend of #320 (the check must pass), b and d with the lines from before it (the check must fail).
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit fits)
 import re, shutil, subprocess, sys
 from pathlib import Path
@@ -49,7 +50,7 @@ DISTURBED = [
     (CHECKS + "LoopChecks.java",
      'waitCall = LoopHttp.send(port, LoopHttp.post(port, LoopHttp.toolCall("wait_for_event")));',
      """waitCall = LoopHttp.send(port, LoopHttp.post(port, LoopHttp.toolCall("wait_for_event"))).thenApplyAsync(answer -> {
-                    LoopHttp.pause(1_500);
+                    LoopHttp.pause(1_900);
                     return answer;
                 });"""),
     (CHECKS + "LoopChecks.java",
@@ -59,7 +60,7 @@ DISTURBED = [
     (CHECKS + "AiOrderChecks.java",
      'waiting = LoopHttp.inTheBackground(() -> callTool(waitPort, "wait_for_event", Map.of(), busy));',
      """waiting = LoopHttp.inTheBackground(() -> {
-                        LoopHttp.pause(3_000);
+                        LoopHttp.pause(3_700);
                         return callTool(waitPort, "wait_for_event", Map.of(), busy);
                     });"""),
     (CHECKS + "AiOrderChecks.java",
@@ -76,6 +77,12 @@ DISTURBED = [
      "            onMain(() -> " + STALL.rstrip(";") + ");\n            LoopHttp.pause(11_000);\n"
      '            requestQueued("fetch wood");\n            Typed fiveWords = '),
 ]
+OLD_WAIT_LIMIT = (CHECKS + "AiOrderChecks.java",
+    """            expect(own.loop().loop().hasOpenWait(), "the AI's wait call was no longer open once the body was dead");\n""",
+    """            if (!own.loop().loop().hasOpenWait()) {
+                return tick - KILL_AT > 40 ? end(Outcome.fail("the AI's wait call was not open 40 ticks after the kill")) : null;
+            }
+""")
 MENDS_OUT = [
     (CHECKS + "LoopChecks.java", "return ticksPassed && clockPassed", "return ticksPassed"),
     (CHECKS + "LoopChecks.java", "} else if (!attempt.refused()) {", "} else if (false && !attempt.refused()) {"),
@@ -98,8 +105,8 @@ STARTS = {
     "a": {"edits": QUIT_ALONE, "proofs": [("#189 quit, stalled", QUIT, "PASS", r".")]},
     "b": {"edits": QUIT_ALONE + MENDS_OUT[:1], "proofs": [("#189 quit, stalled, mend out", QUIT, "FAIL", r"no answer 40 ticks")]},
     "c": {"edits": DEAD_ALONE, "proofs": [("#189 dead, stalled", DEAD, "PASS", r".")]},
-    "d": {"edits": DEAD_ALONE + MENDS_OUT[2:3],
-          "proofs": [("#189 dead, stalled, mend out", DEAD, "FAIL", r"wait call was no longer open once the body was dead")]},
+    "d": {"edits": DEAD_ALONE + MENDS_OUT[2:3] + [OLD_WAIT_LIMIT],
+          "proofs": [("#189 dead, stalled, mend out", DEAD, "FAIL", r"was not open 40 ticks after the kill")]},
 }
 # The judge's own line for a check, whole (spikes/check_results.py).
 JUDGED = {"FAIL": "  {}: failed", "ERROR": "  {}: the check itself threw; see its detail in the results"}
@@ -148,7 +155,7 @@ def one_start(root, out, name, start, counted, say):
     finally:
         for file, content in originals.items():
             (root / file).write_bytes(content)
-    say(f"exit status {status} (a failure is expected)")
+    say(f"exit status {status}")
     if log.is_file():
         say(f"'can't keep up' lines in the server log: {log.read_text(encoding='utf-8', errors='replace').count(chr(39) + 't keep up')}")
     if not results.is_file():
@@ -164,7 +171,8 @@ def one_start(root, out, name, start, counted, say):
         cells = now.get(check, [check, "missing", "", ""])
         # The judge says nothing of a check that passed.
         told = judged.count(JUDGED[wanted].format(check)) if wanted in JUDGED else 1
-        shown = (status != 0 and told == 1 and before == ("missing" if check == OUTSIDE_ROW else "PASS") and cells[1] == wanted
+        # A start whose checks must all pass ends well; one with a check that must fail does not.
+        shown = ((status != 0) == (wanted != "PASS") and told == 1 and before == ("missing" if check == OUTSIDE_ROW else "PASS") and cells[1] == wanted
                  and re.search(pattern, cells[3], re.S))
         say(f"{what}: {'SHOWN' if shown else 'NOT SHOWN'}; {check}: {before} in the counted pass, {cells[1]} here"
             + ("" if shown else f"; the judge's line {told} time(s); detail: {cells[3][:1200]}"))
