@@ -315,7 +315,9 @@ final class SleepPlaceChecks {
     /**
      * Walled in, in water, with the empty bed and the floor beside its owner's bed out of reach: it finds no way to
      * either and stays awake. The steering has a body in water jump, to swim up. Deep, in water two blocks deep, it so
-     * floats. Shallow, in the 0.39 blocks of water over a waterlogged slab, the game takes that for a jump from the
+     * floats: at the surface it jumps, so it is in the water on most of the ticks and out of it for the top of each
+     * jump, never down on the floor (the first run on a server, 5 of 5: in the water on 31 of 41 ticks, 2.73 blocks
+     * up; Hypothesis: the jump, read in the steering, not tried). Shallow, in the 0.39 blocks of water over a waterlogged slab, the game takes that for a jump from the
      * ground (read in its code: up to 0.4), so it hops, and is on the ground and in water at once each time it lands.
      */
     private static final class NotInWater extends Scene {
@@ -325,8 +327,10 @@ final class SleepPlaceChecks {
         private static final double AFLOAT_ABOVE = 1.5;
         private final String id;
         private final boolean deep;
-        /** Counted from the tick it settled on. */
+        /** Counted from the tick it settled on, as is how many ticks were counted and the lowest it was. */
         private int inTheWater;
+        private int counted;
+        private double lowest = Double.MAX_VALUE;
         private int onTheGroundInIt;
         private int settledAt = -1;
 
@@ -402,15 +406,18 @@ final class SleepPlaceChecks {
                 return null;
             }
             boolean wet = body.isInWater();
+            counted++;
+            lowest = Math.min(lowest, body.getLocation().getY() - Arena.FLOOR_Y);
             inTheWater += wet ? 1 : 0;
             onTheGroundInIt += wet && body.isOnGround() ? 1 : 0;
             if (tick < settledAt + STAYS_AWAKE_FOR) {
                 return null;
             }
             double height = body.getLocation().getY() - Arena.FLOOR_Y;
-            boolean asStaged = deep ? height > AFLOAT_ABOVE && inTheWater > STAYS_AWAKE_FOR : onTheGroundInIt > 0;
+            boolean asStaged = deep ? lowest > AFLOAT_ABOVE && inTheWater * 2 > counted : onTheGroundInIt > 0;
             boolean triedBoth = setOffForABed() && Collections.frequency(said, TO_THE_FLOOR) == 1;
-            String staged = deep ? Checks.fmt("%.2f blocks over the arena's floor, afloat above %.1f asked", height,
+            String staged = deep ? Checks.fmt("%.2f blocks over the arena's floor, the lowest of %d ticks %.2f, "
+                    + "afloat above %.1f asked, and in the water on more than half", height, counted, lowest,
                     AFLOAT_ABOVE) : "on the ground in the water on " + onTheGroundInIt + " of them, 1 or more asked";
             String detail = Checks.fmt("it set off for the bed: %b and for the floor once: %b, and stopped walking at "
                 + "tick %d; it stayed awake on that tick and the %d after, in the water on %d of them; %s; "
