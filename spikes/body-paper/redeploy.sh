@@ -55,10 +55,17 @@ ask_the_rule() {
   DEPLOYED=${DEPLOYED%%:*}
 }
 
-# Puts the installed jar back as it was before the install: the kept copy, or no jar when there was none.
+# Puts the installed jar back as it was before the install: the kept copy, or no jar when there was none. If the copy
+# back fails, the kept copy stays where it is (the exit trap leaves it) and its path is printed.
 restore_prior_jar() {
+  local status=0
   if [ "$HAD_PRIOR_JAR" = yes ]; then
-    cp "$PRIOR_JAR" "$INSTALLED_JAR"
+    cp "$PRIOR_JAR" "$INSTALLED_JAR" || status=$?
+    if [ "$status" -ne 0 ]; then
+      KEEP_PRIOR_JAR=yes
+      echo "restore failed (status $status); the jar installed before is kept at $PRIOR_JAR" >&2
+      exit 1
+    fi
     echo "the jar installed before was restored in $TARGET/plugins" >&2
   else
     rm -f "$INSTALLED_JAR"
@@ -95,7 +102,9 @@ if [ "$DEPLOYED" != "$FIRST" ]; then
   exit 1
 fi
 PRIOR_JAR=$(mktemp)
-trap 'rm -f "$PRIOR_JAR"' EXIT
+KEEP_PRIOR_JAR=no
+# The kept copy goes with the script, except after a restore that failed: then it is the only copy left.
+trap 'if [ "$KEEP_PRIOR_JAR" != yes ]; then rm -f "$PRIOR_JAR"; fi' EXIT
 if [ -f "$INSTALLED_JAR" ]; then
   cp "$INSTALLED_JAR" "$PRIOR_JAR"
   HAD_PRIOR_JAR=yes

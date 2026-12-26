@@ -910,6 +910,27 @@ if [ "$1" = installPlugin ] && [ -f "$(dirname "$0")/install-mode" ]; then
 fi
 """
 NO_PYTHON = "#!/usr/bin/env bash\nexit 9\n"
+FAILING_RESTORE_CP = """#!/usr/bin/env bash
+case "$2" in
+  *hallonia-body-spike.jar) case "$1" in *new.jar) ;; *) exit 1 ;; esac ;;
+esac
+exec "REAL_CP" "$@"
+"""
+
+# The matrix of the install step: the installer fails before copying, copies then fails, or the check refuses, each
+# with and without a jar installed before; and the install that succeeds.
+INSTALL_MATRIX = {
+    "installer fails before copying, prior jar": "test_an_installer_that_fails_before_copying_leaves_the_prior_jar",
+    "installer fails before copying, no prior jar":
+        "test_an_installer_that_fails_before_copying_with_no_prior_jar_leaves_none",
+    "installer copies then fails, prior jar": "test_an_installer_that_copies_then_fails_restores_the_prior_jar",
+    "installer copies then fails, no prior jar":
+        "test_an_installer_that_copies_then_fails_with_no_prior_jar_leaves_none",
+    "check refuses, prior jar": "test_a_refused_check_restores_the_prior_jar",
+    "check refuses, no prior jar": "test_a_refused_check_with_no_prior_jar_leaves_none",
+    "success": "test_a_good_install_replaces_the_prior_jar",
+}
+
 
 
 class RedeployScriptTest(unittest.TestCase):
@@ -1089,6 +1110,26 @@ class RedeployScriptTest(unittest.TestCase):
         self.assertIsNone(self.asked_to_verify())
         self.assertIn("restored", done.stdout + done.stderr)
 
+    def test_an_installer_that_fails_before_copying_with_no_prior_jar_leaves_none(self):
+        self.setup_install("fail", None)
+        self.assert_failed_and_restored(None)
+
+    def test_a_failed_restore_keeps_the_prior_jar_and_names_where(self):
+        self.setup_install("copy-fail", b"prior good jar\n")
+        stand_ins = self.tmp / "failing-cp"
+        stand_ins.mkdir()
+        # Fails only for a copy onto the installed jar from anything but the installer's own jar: the restore.
+        self.write_executable(stand_ins / "cp", FAILING_RESTORE_CP.replace("REAL_CP", shutil.which("cp")))
+        env = dict(os.environ, PATH=str(stand_ins) + os.pathsep + os.environ.get("PATH", ""))
+        done = self.run_script((DEPLOY_C, 0), (DEPLOY_C, 0), env=env)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertNotIn("installed into", done.stdout + done.stderr)
+        named = re.search(r"restore failed \(status \d+\); the jar installed before is kept at (\S+)", done.stderr)
+        self.assertIsNotNone(named, done.stderr)
+        kept = subprocess.run([shutil.which("bash"), "-c", 'cat "$1" && rm -f "$1"', "_", named.group(1)],
+                              capture_output=True)
+        self.assertEqual((kept.returncode, kept.stdout), (0, b"prior good jar\n"))
+
     def test_an_installer_that_fails_before_copying_leaves_the_prior_jar(self):
         self.setup_install("fail", b"prior good jar\n")
         self.assert_failed_and_restored(b"prior good jar\n")
@@ -1120,6 +1161,11 @@ class RedeployScriptTest(unittest.TestCase):
                 done = self.run_script((DEPLOY_C, 0), (DEPLOY_C, 0))
                 self.assertNotEqual(done.returncode, 0)
                 self.assertNotIn("installed into", done.stdout + done.stderr)
+
+    def test_the_install_matrix_is_complete(self):
+        for case, name in INSTALL_MATRIX.items():
+            with self.subTest(case):
+                self.assertTrue(callable(getattr(self, name, None)), name)
 
     def test_the_script_names_no_settings_file(self):
         text = (HERE / "body-paper" / "redeploy.sh").read_text(encoding="utf-8")
