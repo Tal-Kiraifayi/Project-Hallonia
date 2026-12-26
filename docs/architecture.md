@@ -755,6 +755,10 @@ classDiagram
         +ask(Pose) void
         +update(BodyPose, boolean, boolean) void
     }
+    class BooleanSupplier {
+        <<interface>>
+    }
+    class Appearance
     class Workplaces
     class Worker {
         <<record>>
@@ -772,14 +776,16 @@ classDiagram
     ThroughLeaves --> TreeHands
     ThroughLeaves ..> FollowSteering
     Sleep ..> FollowSteering
-    Posture --> Sleep
+    Posture --> BooleanSupplier
+    Appearance --> Posture
+    Appearance ..> Sleep
     Posture --> Owner
     Worker --> FollowSteering
     Approach ..> Worker
     WalkToSpot ..> Worker
 ```
 
-Notice that `WalkToSpot` is not an `Approach`: it reports in `Approach`'s states but has its own rule for being there, and the stride (plain steering or `ThroughLeaves`) is passed in.
+Notice that `WalkToSpot` is not an `Approach`: it reports in `Approach`'s states but has its own rule for being there, and the stride (plain steering or `ThroughLeaves`) is passed in. `Posture` asks a `BooleanSupplier` whether the companion is asleep: on Paper `Appearance` passes it `Sleep`'s `isAsleep`, and the core's `SessionCompanion`, which the NeoForge spike uses, passes one that always says false.
 
 Code: [FollowSteering](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/FollowSteering.java), [Walker](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Walker.java), [Approach](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Approach.java), [WalkToSpot](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/WalkToSpot.java), [ThroughLeaves](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/ThroughLeaves.java), [Sleep](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Sleep.java), [Posture](../core/src/main/java/dev/hallonia/spike/core/Posture.java), [BodyPose](../core/src/main/java/dev/hallonia/spike/core/BodyPose.java), [Pose](../core/src/main/java/dev/hallonia/spike/core/Pose.java), [Workplaces](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Workplaces.java), [WayRound](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/WayRound.java), [BlockTerrain](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/BlockTerrain.java), [NoWayNotice](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/NoWayNotice.java), [StandingPlace](../core/src/main/java/dev/hallonia/spike/core/StandingPlace.java), [Terrain](../core/src/main/java/dev/hallonia/spike/core/Terrain.java), [WayFinder](../core/src/main/java/dev/hallonia/spike/core/WayFinder.java), [Steps](../core/src/main/java/dev/hallonia/spike/core/Steps.java), [StraightAhead](../core/src/main/java/dev/hallonia/spike/core/StraightAhead.java), [Destination](../core/src/main/java/dev/hallonia/spike/core/Destination.java), [Route](../core/src/main/java/dev/hallonia/spike/core/Route.java), [Step](../core/src/main/java/dev/hallonia/spike/core/Step.java), [Cell](../core/src/main/java/dev/hallonia/spike/core/Cell.java), [StuckSteps](../core/src/main/java/dev/hallonia/spike/core/StuckSteps.java), [SearchBackoff](../core/src/main/java/dev/hallonia/spike/core/SearchBackoff.java), [LastStanding](../core/src/main/java/dev/hallonia/spike/core/LastStanding.java), [NearbyCells](../core/src/main/java/dev/hallonia/spike/core/NearbyCells.java).
 
@@ -1299,6 +1305,7 @@ classDiagram
     class RequestScreens
     class DemoCompanion
     class Arrival
+    class CompanionOrders
     class GatherWood
     class HarvestCrops
     class CraftErrand
@@ -1322,8 +1329,9 @@ classDiagram
     CraftCommand ..> CraftErrand
     SmeltCommand ..> ItemWords
     SmeltCommand ..> SmeltErrand
-    GatherCommand ..> GatherWood
-    GatherCommand ..> HarvestCrops
+    GatherCommand ..> CompanionOrders
+    CompanionOrders ..> GatherWood
+    CompanionOrders ..> HarvestCrops
 ```
 
 Notice that a new behaviour adds one `Subcommand` class and one entry in `CompanionCommand`'s map, and the command class itself does not change shape.
@@ -1462,7 +1470,7 @@ The unit tests of core are separate: plain JUnit tests under [core/src/test](../
 
 ### 2.11 The NeoForge spike
 
-The NeoForge spike proves the companion body claims on a headless NeoForge server. It is a mod (`SpikeMod`) that runs `Checks.all()` through a `SpikeRun` on a server tick event. It has its own copies of `Check`, `SpikeRun` and `Arena`, written against Minecraft's own types. Decision 0002 records why they are copied and not shared. It does not use core or the Paper adapter.
+The NeoForge spike proves the companion body claims on a headless NeoForge server. It is a mod (`SpikeMod`) that runs `Checks.all()` through a `SpikeRun` on a server tick event. It has its own copies of `Check`, `SpikeRun` and `Arena`, written against Minecraft's own types. Decision 0002 records why they are copied and not shared. It uses the shared core and its own adapters, and does not use the Paper adapter.
 
 ```mermaid
 classDiagram
@@ -1521,13 +1529,14 @@ Classes that sit in no diagram of their own, or are used by many:
 
 ## 3. One flow end to end: gather wood, up to the companion's report
 
-A player types `/companion gather wood 8`. The command finds `GatherCommand` in its map, which starts a `GatherWood` errand. From then on the server's per-tick timer drives it through `DemoMode.tick()`, until the count is reached and the errand reports to the owner.
+A player types `/companion gather wood 8`. The command finds `GatherCommand` in its map, which hands the order to `CompanionOrders`, which starts a `GatherWood` errand through the companion's `Workload`. From then on the server's per-tick timer drives it through `DemoMode.tick()`, until the count is reached and the errand reports to the owner.
 
 ```mermaid
 sequenceDiagram
     participant Player
     participant CC as CompanionCommand
     participant GC as GatherCommand
+    participant CO as CompanionOrders
     participant DC as DemoCompanion
     participant W as Workload
     participant CE as CurrentErrand
@@ -1540,12 +1549,15 @@ sequenceDiagram
     Player->>CC: /companion gather wood 8
     CC->>CC: onCommand then runBehaviourCommand
     CC->>GC: run(player, companion, words)
-    GC->>GW: new GatherWood(count)
-    GC->>DC: start(errand)
-    DC->>W: schedule(newErrand)
+    GC->>CO: apply(companion, GATHER, arguments, TYPED)
+    CO->>GW: new GatherWood(count)
+    CO->>W: schedule(errand)
     W->>CE: start(newErrand, worker)
     CE->>GW: name()
-    GC->>Player: sendMessage "Ranger will gather 8 logs"
+    W-->>CO: Optional of WorkOutcome
+    opt the order was carried out
+        CO->>Owner: tellOwner "Ranger will gather 8 logs"
+    end
     loop every server tick
         DM->>DC: tick() through TickGuard
         DC->>DC: each part through TickParts; restOrFollow()
@@ -1554,25 +1566,29 @@ sequenceDiagram
         CE->>GW: tick(worker)
         GW->>GW: pickup.tick, then WorkArea.ownerIsFar
         alt owner too far, or no tree in range when seeking
-            GW->>GS: report(worker, putAway, reason, tallyForLog, tallyForOwner)
+            GW->>GS: report(worker, putAway, code, why, tallyForLog, tallyForOwner)
             GS->>Owner: tell("Ranger has stopped gathering wood ...")
-            GS-->>GW: false
+            GS-->>GW: ErrandEnding
+            GW->>GW: keeps the ending
             GW-->>CE: false
             CE->>CE: say "errand finished: gather wood"
+            CE->>GW: ending()
+            GW-->>CE: ErrandEnding
         else seek, approach, work or collect
             GW->>GW: when seeking, TreeChoice.refusal(name, tree, eyeHeight) before it walks
             GW->>F: tick(worker, tree)
             F->>TH: start(worker, log, true) or hit(worker)
             opt count reached
-                GW->>GS: report(worker, putAway, reason, tallyForLog, tallyForOwner)
-                GS-->>GW: false
+                GW->>GS: report(worker, putAway, code, why, tallyForLog, tallyForOwner)
+                GS-->>GW: ErrandEnding
+                GW->>GW: keeps the ending
                 GW-->>CE: false
             end
         end
     end
 ```
 
-Notice that `CurrentErrand.work` drops the errand when `tick` returns false, and that `GatherStop.report` always returns false, so reporting is what ends the errand.
+Notice that `CurrentErrand.work` drops the errand when `tick` returns false, and that `GatherStop.report` returns the `ErrandEnding`, not a flag: `GatherWood.stop` keeps it and returns false from `tick`, so reporting is what ends the errand, and `CurrentErrand` then reads the ending for the finished outcome.
 
 Methods and lines, from the code:
 
