@@ -15,7 +15,7 @@ import org.bukkit.GameRules;
 import org.bukkit.World;
 
 /**
- * Runs every check at once, each in its own arena, then writes the results and stops the server.
+ * Runs the checks, each in its own arena and up to {@link #ARENAS_IN_HAND} at a time, then writes the results and stops the server.
  *
  * @platform.paper headless-freeze: With nobody online Paper treats every entity as inactive, so headless runs
  *     set the entity activation ranges in spigot.yml to 0. Not needed in play: a companion is near its owner.
@@ -28,8 +28,8 @@ final class SpikeRun {
     private static final int SETTLE_TICKS = 60;
     /**
      * How many arenas are forced in and running at once; the next is taken in when one is let go. 130 is a third of
-     * the 395 arenas, and an arena holds about 44 loaded chunks (17413 loaded with all 395 in hand, 26.3, 2026-12-26),
-     * so about 5700 at most, a third of before. The checks' own wall time summed to about 2240 s with all in hand and
+     * the 395 arenas, and an arena holds about 44 loaded chunks, shared edges included (17413 loaded with all 395 in
+     * hand, 26.3, 2026-12-26): a projection of about 5700, not a maximum, as a chunk let go is not unloaded at once. The checks' own wall time summed to about 2240 s with all in hand and
      * the longest took 90 s, so a run lasts about the longest plus the rest over 130: 110 s, not 90 s, of checks.
      */
     static final int ARENAS_IN_HAND = 130;
@@ -72,11 +72,8 @@ final class SpikeRun {
             return;
         }
         serverTick++;
-        for (int index : intake.admit()) {
-            Slot slot = slots.get(index);
-            slot.admittedAt = serverTick;
-            slot.arena.forceChunks(true);
-        }
+        intake.takeIn(index -> slots.get(index).admit(serverTick))
+                .forEach((index, thrown) -> slots.get(index).failBecause("forcing its chunks", thrown));
         slots.forEach(slot -> slot.advance(serverTick));
         slots.forEach(this::letGoOfWhenDone);
         if (slots.stream().allMatch(Slot::isDone)) {
@@ -155,7 +152,7 @@ final class SpikeRun {
 
         /** One server tick of this slot: nothing while it waits or settles, its start, then its own ticks. */
         void advance(int serverTick) {
-            if (admittedAt == 0) {
+            if (admittedAt == 0 || isDone()) {
                 return;
             }
             int startTick = admittedAt + SETTLE_TICKS - 1;
@@ -202,8 +199,20 @@ final class SpikeRun {
 
         /** A throw while letting go is an error of this slot's, its earlier detail kept; the other slots go on. */
         void failBecauseLettingGoThrew(Throwable thrown) {
-            outcome = Check.Outcome.fail(outcome.detail() + "; letting its arena go threw " + thrown);
+            failBecause("letting its arena go", thrown);
+        }
+
+        /** The slot's error, with what it had said before kept. */
+        void failBecause(String what, Throwable thrown) {
+            String before = outcome == null ? "" : outcome.detail() + "; ";
+            outcome = Check.Outcome.fail(before + what + " threw " + thrown);
             crashed = true;
+        }
+
+        /** Forced in at this server tick; if forcing throws, the slot is done and let go by the one release path. */
+        void admit(int serverTick) {
+            admittedAt = serverTick;
+            arena.forceChunks(true);
         }
 
         /** A verdict that rests on an answer nobody taught the stand-in player is none. */

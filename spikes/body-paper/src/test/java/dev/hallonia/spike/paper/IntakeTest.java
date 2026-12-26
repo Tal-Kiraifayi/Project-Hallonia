@@ -42,4 +42,23 @@ class IntakeTest {
 
         assertEquals(List.of(2, 3), intake.admit());
     }
+
+    @Test
+    void aTakeInThatThrowsIsReturnedAndTheRestOfTheBatchIsStillOffered() {
+        Intake intake = new Intake(3, 5);
+        List<Integer> offered = new java.util.ArrayList<>();
+        IllegalStateException force = new IllegalStateException("force");
+
+        var thrown = intake.takeIn(index -> {
+            offered.add(index);
+            if (index == 0) {
+                throw force;
+            }
+        });
+
+        assertEquals(List.of(0, 1, 2), offered);
+        assertEquals(java.util.Map.of(0, force), thrown);
+        intake.released();
+        assertEquals(List.of(3), intake.admit());
+    }
 }

@@ -1,7 +1,10 @@
 package dev.hallonia.spike.paper;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.IntConsumer;
 
 /**
  * Which arenas may be taken in hand now: in the order of the list, as many as there is room for. An arena is in hand
@@ -29,6 +32,22 @@ final class Intake {
             inHand++;
         }
         return admitted;
+    }
+
+    /**
+     * Admits what there is room for and hands each index to {@code takeIn}; one that throws is returned with its throw
+     * and the rest of the batch goes on, so no admitted arena is left unoffered. The count is of all admitted.
+     */
+    Map<Integer, Throwable> takeIn(IntConsumer takeIn) {
+        Map<Integer, Throwable> thrown = new LinkedHashMap<>();
+        for (int index : admit()) {
+            try {
+                takeIn.accept(index);
+            } catch (RuntimeException | Error e) {
+                thrown.put(index, e);
+            }
+        }
+        return thrown;
     }
 
     /** One arena in hand was let go: room for the next. */

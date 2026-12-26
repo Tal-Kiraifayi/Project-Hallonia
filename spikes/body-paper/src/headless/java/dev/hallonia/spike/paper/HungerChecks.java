@@ -1460,7 +1460,7 @@ final class HungerChecks {
      * the first tick the game counts the meal down ({@link HungerChecks#underWayByTheGamesCount}), not at a fixed tick: on Paper a
      * meal can end after a few ticks on a server that falls behind.
      *
-     * <p>All checks of a run start on one tick, and the ticks after it are the slowest of the run: one of them can last
+     * <p>A wave of checks starts on one tick, and the ticks after it are the slowest of the run: one of them can last
      * longer than the 1.65 seconds after which Paper ends this meal by the clock, and then there is nothing left to dress.
      * So the companion is made hungry only at {@link #HUNGRY_AT}, and a meal the clock ended before it could be dressed is
      * staged again, {@link #MEALS} in all. Only the staging is repeated: the first meal that is dressed is judged.

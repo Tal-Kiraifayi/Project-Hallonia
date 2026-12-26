@@ -520,9 +520,8 @@ final class DemoChecks {
         public void start(Arena arena) {
             this.arena = arena;
             spawn = Bukkit.getWorlds().getFirst().getSpawnLocation();
-            spawn.getWorld().addPluginChunkTicket(spawn.getBlockX() >> 4, spawn.getBlockZ() >> 4,
+            held = spawn.getWorld().addPluginChunkTicket(spawn.getBlockX() >> 4, spawn.getBlockZ() >> 4,
                     org.bukkit.plugin.java.JavaPlugin.getPlugin(SpikePlugin.class));
-            held = true;
             demo = newDemo();
             player = new StandInPlayer(arena.at(ScriptedCompanionCheck.OWNER_DX, 0, Arena.FACING_PLUS_X));
             rejoin();
@@ -555,6 +554,12 @@ final class DemoChecks {
         public Outcome onTimeout(Arena arena) {
             letChunkGo();
             return super.onTimeout(arena);
+        }
+
+        /** A throw after the ticket was taken: let it go, only if this check added it. */
+        @Override
+        public void onThrow(Arena arena) {
+            letChunkGo();
         }
 
         /**
@@ -2564,7 +2569,7 @@ final class DemoChecks {
         private static final String LOG_LINE = "SPIKE|demo|Ranger|";
         /**
          * The lines logged during this check's own {@code /companion fresh}, and no others. Every companion of the run is
-         * named Ranger and all checks run at once, so a longer capture would hold the other checks' lines too, in an
+         * named Ranger and up to 130 checks run at once, so a longer capture would hold the other checks' lines too, in an
          * order that differs with the server's speed.
          */
         private final List<String> logged = new ArrayList<>();

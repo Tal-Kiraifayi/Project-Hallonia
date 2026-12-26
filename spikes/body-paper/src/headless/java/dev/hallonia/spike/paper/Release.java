@@ -22,7 +22,7 @@ final class Release {
             } catch (RuntimeException | Error thrown) {
                 if (first == null) {
                     first = thrown;
-                } else {
+                } else if (thrown != first) {
                     first.addSuppressed(thrown);
                 }
             }

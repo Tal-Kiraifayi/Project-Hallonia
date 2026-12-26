@@ -56,4 +56,18 @@ class ReleaseTest {
         assertTrue(otherResult.isEmpty());
         assertEquals(List.of("other cleanup", "other unforce"), ran);
     }
+
+    @Test
+    void theSameInstanceThrownTwiceIsNotAddedToItself() {
+        IllegalStateException same = new IllegalStateException("same");
+
+        var result = new Release().once(() -> {
+            throw same;
+        }, () -> {
+            throw same;
+        });
+
+        assertSame(same, result.orElseThrow());
+        assertEquals(0, same.getSuppressed().length);
+    }
 }
