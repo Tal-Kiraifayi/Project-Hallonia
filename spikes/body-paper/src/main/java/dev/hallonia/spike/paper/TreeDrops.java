@@ -161,7 +161,7 @@ final class TreeDrops {
         if (outOfReach.isEmpty()) {
             return false;
         }
-        outOfReach.forEach(drop -> giveUpOn(worker, drop, "still falling after the wait"));
+        outOfReach.forEach(drop -> giveUpOn(worker, drop, "still falling after a wait of " + FALL_BUDGET + " ticks"));
         waitedForDrops = 0;
         return true;
     }
@@ -207,9 +207,11 @@ final class TreeDrops {
         }
         Block perch = perchOf(drop);
         if (dropTicks > COLLECT_BUDGET) {
-            giveUpOn(worker, drop, "more than " + COLLECT_BUDGET + " ticks spent on it");
+            giveUpOn(worker, drop, "more than " + COLLECT_BUDGET + " ticks spent on it, walking round: "
+                    + goingRound);
         } else if (perch != null && !hands.canBreak(worker, perch)) {
-            giveUpOn(worker, drop, "leaf out of reach");
+            giveUpOn(worker, drop, hands.refused()
+                    ? "it rests on a leaf, and a block of this tree was refused" : "it rests on a leaf out of reach");
         } else if (perch != null) {
             hands.start(worker, perch, false);
         } else {
@@ -284,19 +286,16 @@ final class TreeDrops {
 
     /**
      * Gives the drop up and says so: the line the checks match and count, then one that names why, for the server's log
-     * (issue 224). One given up while still falling was never walked to: the ticks and the walk round are then those of
-     * the last drop it did walk to.
+     * (issue 224).
      */
     private void giveUpOn(Worker worker, Item drop, String reason) {
         drops.giveUp(drop);
         collecting = null;
         ItemStack left = drop.getItemStack();
         worker.say().accept("left " + left.getAmount() + " " + Toolbelt.name(left) + " it could not get to");
-        worker.say().accept(String.format(Locale.ROOT,
-                "gave up on a drop: %s; drop at %s, on the ground: %b; body at %s; ticks on it: %d; walking round: %b;"
-                        + " ticks waited for falling drops: %d",
-                reason, at(drop.getLocation()), drop.isOnGround(), at(worker.body().getLocation()), dropTicks, goingRound,
-                waitedForDrops));
+        worker.say().accept("gave up on a drop: " + reason + "; drop at " + at(drop.getLocation())
+                + (drop.isOnGround() ? " on the ground" : " not on the ground") + ", body at "
+                + at(worker.body().getLocation()));
     }
 
     private static String at(Location where) {
