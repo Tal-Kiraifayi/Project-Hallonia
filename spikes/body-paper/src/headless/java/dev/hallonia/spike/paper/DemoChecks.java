@@ -498,7 +498,7 @@ final class DemoChecks {
     private static final class FirstJoinBesideTheOwnerNotAtTheWorldSpawn extends DemoWithStandInPlayer {
         private static final int VERDICT_AT = 10;
         private Location spawn;
-        private boolean forcedHere;
+        private boolean held;
 
         @Override
         public String id() {
@@ -520,8 +520,9 @@ final class DemoChecks {
         public void start(Arena arena) {
             this.arena = arena;
             spawn = Bukkit.getWorlds().getFirst().getSpawnLocation();
-            forcedHere = !spawn.getWorld().isChunkForceLoaded(spawn.getBlockX() >> 4, spawn.getBlockZ() >> 4);
-            spawn.getWorld().setChunkForceLoaded(spawn.getBlockX() >> 4, spawn.getBlockZ() >> 4, true);
+            spawn.getWorld().addPluginChunkTicket(spawn.getBlockX() >> 4, spawn.getBlockZ() >> 4,
+                    org.bukkit.plugin.java.JavaPlugin.getPlugin(SpikePlugin.class));
+            held = true;
             demo = newDemo();
             player = new StandInPlayer(arena.at(ScriptedCompanionCheck.OWNER_DX, 0, Arena.FACING_PLUS_X));
             rejoin();
@@ -556,10 +557,15 @@ final class DemoChecks {
             return super.onTimeout(arena);
         }
 
-        /** Only if this check forced it: the spawn's chunk can be an arena's, which must stay loaded. */
+        /**
+         * The spawn's chunk is held by a ticket of this check's own, not by the arena's forced chunk: an arena lets its
+         * forced chunks go when its check ends, and a ticket is not undone by that.
+         */
         private void letChunkGo() {
-            if (forcedHere) {
-                spawn.getWorld().setChunkForceLoaded(spawn.getBlockX() >> 4, spawn.getBlockZ() >> 4, false);
+            if (held) {
+                held = false;
+                spawn.getWorld().removePluginChunkTicket(spawn.getBlockX() >> 4, spawn.getBlockZ() >> 4,
+                        org.bukkit.plugin.java.JavaPlugin.getPlugin(SpikePlugin.class));
             }
         }
     }
