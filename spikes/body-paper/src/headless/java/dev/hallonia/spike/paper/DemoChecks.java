@@ -2102,7 +2102,7 @@ final class DemoChecks {
     private static final class SafeReturn extends ScriptedCompanionCheck {
         private static final int KILLED_AT = 5;
         private static final int MONSTER_LEAVES_AT = 150;
-        private static final int VERDICT_AT = 153;
+        private static final int VERDICT_AT = 170;
         private Zombie monster;
         private boolean awayWhileMonsterNear;
         private boolean saidDelayed;

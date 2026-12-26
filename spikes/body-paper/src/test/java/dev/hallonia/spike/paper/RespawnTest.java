@@ -71,7 +71,9 @@ class RespawnTest {
         }
         assertEquals("Wren is dead. Wren cannot manifest here", respawn.comeLine());
         ground[0] = true;
-        respawn.tick();
+        for (int tick = 0; tick < Resurrection.TRY_EVERY_TICKS && respawn.isUnderway(); tick++) {
+            respawn.tick();
+        }
         assertEquals(List.of("Wren was killed. They come back at your bed in 5 seconds, once no monster is within 10 blocks"
                 + " there.", "Wren cannot manifest here", "Wren is resurrected now at your bed."), told);
     }
@@ -93,7 +95,9 @@ class RespawnTest {
             respawn.tick();
         }
         ground[0] = true;
-        respawn.tick();
+        for (int tick = 0; tick < Resurrection.TRY_EVERY_TICKS && respawn.isUnderway(); tick++) {
+            respawn.tick();
+        }
         assertEquals(1, letGoCalls[0]);
     }
 
@@ -137,7 +141,9 @@ class RespawnTest {
             respawn.tick();
         }
         ground[0] = true;
-        respawn.tick();
+        for (int tick = 0; tick < Resurrection.TRY_EVERY_TICKS && respawn.isUnderway(); tick++) {
+            respawn.tick();
+        }
     }
 
     /** The same owner, but dead. */
@@ -227,6 +233,76 @@ class RespawnTest {
             @Override
             public void tell(String message) {
                 told.add(message);
+            }
+        };
+    }
+
+    /**
+     * Known issue #413: a companion that cannot come back yet asked for its home, which can load the chunk of a far
+     * bed, on every tick. Over 1000 ticks of waiting for ground there are 50 tries, each reading the respawn point once
+     * for the monster question (this test's newBody is a stub, which leaves out the read of the ground try); one more
+     * read is for the line told when the hold begins, and one for the line told when it is killed.
+     */
+    @Test
+    void aReturnHeldForGroundAsksForItsHomeOnceInTheWait() {
+        int[] asked = {0};
+        Owner counting = countingRespawnPoint(ownerWithABed(new ArrayList<>()), asked);
+        Respawn respawn = new Respawn("Wren", counting, new Hunger(), logged -> {
+        }, () -> {
+        }, () -> false);
+        respawn.tick();
+        int ticks = 1000;
+        for (int tick = 0; tick < Resurrection.COUNTDOWN_TICKS - 1 + ticks; tick++) {
+            respawn.tick();
+        }
+        int readForTheKilledLine = 1;
+        int readForTheHoldLine = 1;
+        int readInTheWait = ticks / Resurrection.TRY_EVERY_TICKS;
+        assertEquals(readForTheKilledLine + readInTheWait + readForTheHoldLine, asked[0]);
+    }
+
+    /** The same owner, counting each time its respawn point is read. */
+    private static Owner countingRespawnPoint(Owner living, int[] reads) {
+        return new Owner() {
+            @Override
+            public Location location() {
+                return living.location();
+            }
+
+            @Override
+            public boolean isSleeping() {
+                return living.isSleeping();
+            }
+
+            @Override
+            public boolean isSneaking() {
+                return living.isSneaking();
+            }
+
+            @Override
+            public boolean isDead() {
+                return living.isDead();
+            }
+
+            @Override
+            public Optional<RespawnPoint> respawnPoint() {
+                reads[0]++;
+                return living.respawnPoint();
+            }
+
+            @Override
+            public boolean hasId(UUID entityId) {
+                return living.hasId(entityId);
+            }
+
+            @Override
+            public boolean isTargetOf(Mob mob) {
+                return living.isTargetOf(mob);
+            }
+
+            @Override
+            public void tell(String message) {
+                living.tell(message);
             }
         };
     }

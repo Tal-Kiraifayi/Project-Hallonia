@@ -11,7 +11,8 @@ import java.util.function.Supplier;
  * Coming back after dying: the try the core's {@link Arrival} is aimed at ({@link Arrival#aimAt}), at the owner's
  * respawn point or the world's spawn ({@link Home}), which only Paper reads. Where it waits is named as it is tried, so
  * a respawn point set or lost meanwhile is named; the words of both its lines are the core's
- * ({@link Arrival#waitingAt}).
+ * ({@link Arrival#waitingAt}). The return tries once in {@link dev.hallonia.spike.core.Resurrection#TRY_EVERY_TICKS}
+ * ticks, with no limit, for as long as there is no ground at its home (known issue HAL-DEF-18).
  */
 final class HomeArrival {
     private HomeArrival() {
