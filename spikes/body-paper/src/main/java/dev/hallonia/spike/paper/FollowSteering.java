@@ -4,6 +4,7 @@ import dev.hallonia.spike.core.HorizontalDistance;
 import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.Standing;
 import dev.hallonia.spike.core.WalkingBody;
+import dev.hallonia.spike.core.WayRound;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;

@@ -559,7 +559,7 @@ classDiagram
         +isLeftBehind() boolean
     }
     class WayRound {
-        +stride(Location, double, boolean) Stride
+        +stride(Position, double, boolean) Stride
         +noteWhereItStands() void
         +put() void
         +forget() void
@@ -575,7 +575,7 @@ classDiagram
     }
     class Stride["WayRound.Stride"] {
         <<record>>
-        +aim Location
+        +aim Position
         +jump boolean
     }
     class NoWayNotice {
@@ -673,7 +673,8 @@ classDiagram
     WayRound *-- SearchBackoff
     WayRound *-- LastStanding
     WayRound ..> Stride
-    WayRound ..> BlockTerrain
+    WayRound ..> Ground
+    WayRound ..> WalkingBody
     WayRound ..> ReachablePlace
     WayRound ..> WayFinder
     WayRound ..> Steps
@@ -711,7 +712,7 @@ classDiagram
     StandingPlace ..> Cell
 ```
 
-Notice that the rules are in core and the game is on one side of one port: `WayFinder`, `Steps` and `StraightAhead` see the world only through `Terrain`, and of the way-finding classes only `BlockTerrain` reads blocks; `StandingPlace`, in core since it moved, looks for ground below a spot through `Terrain` too. `WayRound` is the one class that holds the state of a way round, and `FollowSteering` creates and holds it.
+Notice that the rules are in core and the game is on one side of one port: `WayFinder`, `Steps` and `StraightAhead` see the world only through `Terrain`, and of the way-finding classes only `BlockTerrain` reads blocks; `StandingPlace`, in core since it moved, looks for ground below a spot through `Terrain` too. `WayRound` is the one class that holds the state of a way round. It is in core: it is given a `WalkingBody`, a `Ground`, the game's time and `Position`s, and names no game class. `FollowSteering` creates and holds it, and turns the game's `Location` into a `Position` and back.
 
 Walking for work, and lying down:
 
@@ -1638,7 +1639,7 @@ Where the tags are on main (each cell is the number of lines in the file that ca
 | `CompanionBody`, `Companions`, `BodyEntry`, `SavedBodies`, `SummonRefusal` | 3, 1, 2, 2, 1 | `attack-attribute`, `not-saved`, `body-entry`, `summon-refusal`, `hidden-description`, `companion-tag` (NeoForge: built and tested headless, in the mod's `BodyEntry`, `SummonRefusal`, `MannequinMaker` and `Companions`, with the core's `HeldBodies`: the set of held ids, the refusal at entry of a tagged entity that comes from a save or whose id is not held, and the refusal of a tagged mannequin's summon before it runs; Paper: `body-entry` built in `BodyEntry`, for mannequins only, and tested headless; `body-entry-saved` built in `SavedBodies` and tested headless; `summon-refusal` built in `SummonRefusal`, which reads the command's text with the core's `SummonText`, for the forms people type, and tested headless) |
 | `WorldGround`, `HomeArrival`, `Locations`, `ReachablePlace`, `PlayerFixtures` | 3, 1, 1, 2, 2 | `home-world-loaded`, `ground-chunk-loaded`, `standing-near`, `join-world`, `standing-reach`, `tree-fixtures` (`ReachablePlace` is in the core. NeoForge: `ground-chunk-loaded` and `standing-near` built in `LevelGround`, `join-world` in `Levels`, `standing-reach` in `LevelTerrain`; the other two Not built) |
 | `FollowSteering`, `Walker`, `Sleep` | 12, 1, 3 | `jump-when-blocked`, `way-round`, `keep-up-reach`, `put-body`, `turn`, `sprint`, `walk`, `sleep` (NeoForge: `way-round`, `keep-up-reach` and `put-body` Not built) |
-| `WayRound`, `BlockTerrain`, `Home` | 6, 8, 2 | `stuck-clock`, `stuck-world`, `in-the-air`, `way-terrain`, `way-terrain-chunk`, `standing-place`, `standing-within-a-chunk`, `harmful-blocks`, `water-cell`, `world-spawn` (NeoForge: `way-terrain`, `way-terrain-chunk`, `harmful-blocks` and `water-cell` built, in `LevelTerrain`; `standing-place` and `standing-within-a-chunk` Not built) |
+| `WayRound` (in core), `BlockTerrain`, `Home` | 6, 8, 2 | `stuck-clock`, `stuck-world`, `in-the-air`, `way-terrain`, `way-terrain-chunk`, `standing-place`, `standing-within-a-chunk`, `harmful-blocks`, `water-cell`, `world-spawn` (NeoForge: `way-terrain`, `way-terrain-chunk`, `harmful-blocks` and `water-cell` built, in `LevelTerrain`; `standing-place` and `standing-within-a-chunk` Not built) |
 | `LevelTerrain` (NeoForge) | 4 | `way-terrain`, `way-terrain-chunk`, `harmful-blocks`, `water-cell`, all built |
 | `PlayerOwner`, `LevelGround`, `Levels`, `MannequinBody`, `MannequinMaker`, `Skins`, `Companions`, `BodyEntry`, `SummonRefusal`, `MannequinChecks`, `BodyMadeAsItsChunkBecomesFullCheck`, `PresenceSlowsRemakingCheck` (NeoForge) | 1, 2, 1, 6, 4, 1, 1, 1, 1, 1, 1, 1 | `owner`, `ground-chunk-loaded`, `standing-near`, `join-world`, `unloaded-body`, `body-health`, `body-removal`, `body-place`, `pose-asked`, `pose`, `body-made-at`, `name-plate`, `hidden-description`, `skin`, `companion-tag`, `not-saved`, `body-entry`, `summon-refusal`, `chunk-unload-by-scene`, `chunk-full-by-scene`; built, and tested headless but for `owner` against a real player |
 | `ShieldArm`, `ShieldRule` | 3, 2 | `shield-raise`, `shield-wear`, `shield-block` |

@@ -1,21 +1,5 @@
-package dev.hallonia.spike.paper;
+package dev.hallonia.spike.core;
 
-import dev.hallonia.spike.core.Cell;
-import dev.hallonia.spike.core.Destination;
-import dev.hallonia.spike.core.Ground;
-import dev.hallonia.spike.core.HorizontalDistance;
-import dev.hallonia.spike.core.LastStanding;
-import dev.hallonia.spike.core.Position;
-import dev.hallonia.spike.core.ReachablePlace;
-import dev.hallonia.spike.core.Route;
-import dev.hallonia.spike.core.SearchBackoff;
-import dev.hallonia.spike.core.Step;
-import dev.hallonia.spike.core.Steps;
-import dev.hallonia.spike.core.StraightAhead;
-import dev.hallonia.spike.core.StuckSteps;
-import dev.hallonia.spike.core.Terrain;
-import dev.hallonia.spike.core.WalkingBody;
-import dev.hallonia.spike.core.WayFinder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -50,16 +34,19 @@ import java.util.function.LongSupplier;
  * it cannot get back to where it can stand; the log then names the step it was last stuck on. Walking back that
  * has not got there in {@link #RECHECK_TICKS} ticks is given up.
  *
- * @platform.paper stuck-clock: World#getGameTime times how long a step is left out. Tested headless.
+ * @platform.paper stuck-clock: World#getGameTime times how long a step is left out. Not tested headless: no server
+ *     check was found that leaves a step out and waits for the time to pass. Unit tested in core, with a clock the
+ *     test sets.
  * @platform.neoforge stuck-clock: Level.getGameTime(). Not built.
  * @platform.paper stuck-world: World#getName names the world a step was stuck in, so that a body brought to another
  *     world by {@code /companion come} does not leave out the same cells there. Unit tested in core.
  * @platform.neoforge stuck-world: Level.dimension().location().toString(). Not built.
  * @platform.paper in-the-air: Entity#isOnGround tells a body in the air, half way up a jump or falling, from one
- *     standing where it cannot stand. Tested headless.
- * @platform.neoforge in-the-air: Entity.onGround(). Not built.
+ *     standing where it cannot stand. The server checks that jump and drop probably pass through it; none was found
+ *     for a body in the air with nowhere to land. Unit tested in core, with a fake body.
+ * @platform.neoforge in-the-air: Entity.onGround(), answered by the mod's MannequinBody. Not tested headless.
  */
-final class WayRound {
+public final class WayRound {
     static final int RECHECK_TICKS = 40;
     static final double LEADER_MOVED = 2.0;
     /** Hallonia's own: this close to the middle of a cell, it is there and aims at the next. */
@@ -76,7 +63,7 @@ final class WayRound {
     /** The destination is a block's height above or below the leader, at most, as the design asks. */
     private static final int HEIGHT_SLACK = 1;
 
-    enum Mode {
+    public enum Mode {
         /** The plain steering: straight at the leader. */
         STRAIGHT,
         /** Walking a route, cell by cell. */
@@ -90,9 +77,9 @@ final class WayRound {
     }
 
     /** What the body does this tick: walk towards a point, jumping or not, or stand where it is. */
-    record Stride(Position aim, boolean jump) {
+    public record Stride(Position aim, boolean jump) {
         /** The plain steering's stride: straight at the leader, jumping whenever it makes no headway. */
-        static Stride straight(Position leader, boolean blocked) {
+        public static Stride straight(Position leader, boolean blocked) {
             return new Stride(leader, blocked);
         }
 
@@ -100,7 +87,7 @@ final class WayRound {
             return new Stride(null, false);
         }
 
-        boolean stands() {
+        public boolean stands() {
             return aim == null;
         }
     }
@@ -134,23 +121,23 @@ final class WayRound {
     private boolean outOfReach;
 
     /** {@code gameTime} is the game's time, in ticks, of the world the body is in. */
-    WayRound(WalkingBody body, Ground ground, LongSupplier gameTime) {
+    public WayRound(WalkingBody body, Ground ground, LongSupplier gameTime) {
         this.body = body;
         this.ground = ground;
         this.gameTime = gameTime;
     }
 
-    Mode mode() {
+    public Mode mode() {
         return mode;
     }
 
     /** How many searches it has made, for the checks: one costs up to 2,000 cells. */
-    int searches() {
+    public int searches() {
         return searches;
     }
 
     /** Why it has no way, or cannot keep up, for the log: what the last search came to, or where its leader is. */
-    String reason() {
+    public String reason() {
         return reason;
     }
 
@@ -158,7 +145,7 @@ final class WayRound {
      * Looked at every tick it follows, before it strides: where its middle is, and the cell it is in if a body can
      * stand there ({@link LastStanding}).
      */
-    void noteWhereItStands() {
+    public void noteWhereItStands() {
         Position at = at();
         lastStanding.at(at.x(), at.z());
         Cell middle = at.cell();
@@ -168,7 +155,7 @@ final class WayRound {
     }
 
     /** Its body was put somewhere, not walked there: where it last stood, and any route it had, are from before. */
-    void put() {
+    public void put() {
         lastStanding.put();
         forget();
     }
@@ -177,7 +164,7 @@ final class WayRound {
      * The leader is close enough, or the steering was stopped: whatever route it had is done with, and so is the wait
      * between searches that found nothing. Following again is a new time of following, and its first wait the first.
      */
-    void forget() {
+    public void forget() {
         backoff.startOver();
         mode = Mode.STRAIGHT;
         legs = List.of();
@@ -188,7 +175,7 @@ final class WayRound {
     }
 
     /** Its leader is out of every reach (another world, or further than it can be kept moving): it stands. */
-    void leftBehind(String why) {
+    public void leftBehind(String why) {
         mode = Mode.BEHIND;
         legs = List.of();
         outOfReach = true;
@@ -196,7 +183,7 @@ final class WayRound {
     }
 
     /** One tick of walking towards a leader that is further than {@code stopDistance}, and within reach. */
-    Stride stride(Position leader, double stopDistance, boolean blocked) {
+    public Stride stride(Position leader, double stopDistance, boolean blocked) {
         if (outOfReach) {
             forget();
         }
