@@ -21,6 +21,14 @@ public final class Resurrection {
     /** 5 seconds of game ticks: a respawned companion's wait, Hallonia's own number. */
     public static final int COUNTDOWN_TICKS = 100;
 
+    /**
+     * How often, in ticks, the game is asked whether a monster is near the place while the return waits: once a second,
+     * the rhythm {@link Arrival#RETRY_TICKS} already keeps for a place with no ground. The place is the owner's bed,
+     * anchor or the world's spawn, which the game may load to answer for, however far the owner is; so the question is
+     * not asked on every tick of a wait that may last minutes. The first question after the countdown is not delayed.
+     */
+    public static final int MONSTER_ASKED_EVERY_TICKS = 20;
+
     /** What holds the return once its countdown has ended, and the part its owner is told of it. */
     public enum Hold {
         /** A monster within the clearance of the place it comes back. */
@@ -42,6 +50,8 @@ public final class Resurrection {
     /** 0 while it has not begun; otherwise the ticks left, held at 1 while the return is held. */
     private int countdown;
     private Hold hold;
+    /** Ticks until the monster question is asked again; 0 means the next tick asks. */
+    private int ticksToAskAgain;
     private final Set<Hold> told = EnumSet.noneOf(Hold.class);
 
     /** True from the first tick dead until it is back. */
@@ -53,12 +63,16 @@ public final class Resurrection {
     public void begin() {
         countdown = COUNTDOWN_TICKS;
         hold = null;
+        ticksToAskAgain = 0;
         told.clear();
     }
 
     /**
      * One tick after it has begun. When the countdown has ended, it asks whether a monster is near the place, and if none
-     * is, tries to come back there. Gives the part its owner is told this tick: a hold that begins, or the return.
+     * is, tries to come back there. While held, the monster question is asked once in
+     * {@link #MONSTER_ASKED_EVERY_TICKS} ticks: a hold by a monster waits out the ticks between, and a hold for ground
+     * goes on trying to come back every tick, which {@link Arrival} paces, with the last answer of no monster. Gives
+     * the part its owner is told this tick: a hold that begins, or the return.
      *
      * @param monsterNear asked only once the countdown has ended
      * @param comeBack puts the body back; false if there was no ground there, to be tried again on a later tick
@@ -68,8 +82,16 @@ public final class Resurrection {
             countdown--;
             return Optional.empty();
         }
-        if (monsterNear.getAsBoolean()) {
-            return heldBy(Hold.MONSTERS);
+        if (ticksToAskAgain > 0) {
+            ticksToAskAgain--;
+            if (hold == Hold.MONSTERS) {
+                return Optional.empty();
+            }
+        } else {
+            ticksToAskAgain = MONSTER_ASKED_EVERY_TICKS - 1;
+            if (monsterNear.getAsBoolean()) {
+                return heldBy(Hold.MONSTERS);
+            }
         }
         if (!comeBack.getAsBoolean()) {
             return heldBy(Hold.NO_GROUND);

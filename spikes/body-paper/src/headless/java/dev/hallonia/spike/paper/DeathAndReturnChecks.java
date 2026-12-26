@@ -272,7 +272,7 @@ final class DeathAndReturnChecks {
     private static final class ReturnHeldByAMonster extends KilledBesideItsOwner {
         private static final int COME_AT = 120;
         private static final int MONSTER_LEAVES_AT = 130;
-        private static final int VERDICT_AT = 140;
+        private static final int VERDICT_AT = 150;
         private Zombie monster;
 
         @Override

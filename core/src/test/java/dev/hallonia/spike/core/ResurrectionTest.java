@@ -62,6 +62,7 @@ class ResurrectionTest {
         countDown();
         assertEquals(Optional.of(DeathLines.monsterNearby), resurrection.tick(MONSTER, GROUND));
         assertEquals(Optional.empty(), resurrection.tick(MONSTER, GROUND));
+        waitWithoutBeingAsked(Resurrection.MONSTER_ASKED_EVERY_TICKS - 2, GROUND);
         assertEquals(Optional.of(Hold.MONSTERS), resurrection.hold());
         assertEquals(Optional.of(DeathLines.resurrectedStatus), resurrection.tick(NO_MONSTER, GROUND));
     }
@@ -88,8 +89,10 @@ class ResurrectionTest {
         countDown();
         assertEquals(Optional.of(DeathLines.monsterNearby), resurrection.tick(MONSTER, GROUND));
         assertEquals(List.of(DeathLines.deathNotice, DeathLines.monsterNearby), resurrection.heardOnCome());
+        waitWithoutBeingAsked(Resurrection.MONSTER_ASKED_EVERY_TICKS - 1, NO_GROUND);
         assertEquals(Optional.of(DeathLines.noValidLocation), resurrection.tick(NO_MONSTER, NO_GROUND));
         assertEquals(List.of(DeathLines.deathNotice, DeathLines.noValidLocation), resurrection.heardOnCome());
+        waitWithoutBeingAsked(Resurrection.MONSTER_ASKED_EVERY_TICKS - 1, NO_GROUND);
         assertEquals(Optional.empty(), resurrection.tick(MONSTER, GROUND));
         assertEquals(List.of(DeathLines.deathNotice, DeathLines.monsterNearby), resurrection.heardOnCome());
     }
@@ -98,6 +101,7 @@ class ResurrectionTest {
     void eachDeathTellsItsHoldsAgain() {
         countDown();
         resurrection.tick(MONSTER, GROUND);
+        waitWithoutBeingAsked(Resurrection.MONSTER_ASKED_EVERY_TICKS - 1, GROUND);
         resurrection.tick(NO_MONSTER, GROUND);
         countDown();
         assertEquals(Optional.of(DeathLines.monsterNearby), resurrection.tick(MONSTER, GROUND));
@@ -127,5 +131,70 @@ class ResurrectionTest {
     @Test
     void beforeItHasBegunTheWholeCountdownIsLeft() {
         assertEquals(Resurrection.COUNTDOWN_TICKS, resurrection.ticksLeft());
+    }
+
+    /** Ticks {@code ticks} times with a monster question that fails the test if it is asked, and the given ground. */
+    private void waitWithoutBeingAsked(int ticks, BooleanSupplier ground) {
+        BooleanSupplier notAsked = () -> {
+            throw new AssertionError("the monster question was asked in the wait");
+        };
+        for (int tick = 0; tick < ticks; tick++) {
+            assertEquals(Optional.empty(), resurrection.tick(notAsked, ground), "tick " + tick + " of the wait");
+        }
+    }
+
+    @Test
+    void theMonsterQuestionIsAskedOnceInTheWaitWhileAMonsterHoldsItOverALongWait() {
+        countDown();
+        int[] asked = {0};
+        int ticks = 1000;
+        for (int tick = 0; tick < ticks; tick++) {
+            resurrection.tick(() -> {
+                asked[0]++;
+                return true;
+            }, GROUND);
+        }
+        assertEquals(ticks / Resurrection.MONSTER_ASKED_EVERY_TICKS, asked[0]);
+    }
+
+    @Test
+    void theMonsterQuestionIsAskedOnceInTheWaitWhileNoGroundHoldsItAndGroundIsStillTriedEveryTick() {
+        countDown();
+        int[] monsterAsked = {0};
+        int[] groundTried = {0};
+        int ticks = 1000;
+        for (int tick = 0; tick < ticks; tick++) {
+            resurrection.tick(() -> {
+                monsterAsked[0]++;
+                return false;
+            }, () -> {
+                groundTried[0]++;
+                return false;
+            });
+        }
+        assertEquals(ticks / Resurrection.MONSTER_ASKED_EVERY_TICKS, monsterAsked[0]);
+        assertEquals(ticks, groundTried[0]);
+    }
+
+    @Test
+    void theFirstQuestionAfterTheCountdownComesWithNoDelay() {
+        countDown();
+        List<String> asked = new ArrayList<>();
+        resurrection.tick(() -> asked.add("monster"), GROUND);
+        assertEquals(List.of("monster"), asked);
+    }
+
+    @Test
+    void itComesBackWithinTheWaitOnceTheMonsterIsGone() {
+        countDown();
+        assertEquals(Optional.of(DeathLines.monsterNearby), resurrection.tick(MONSTER, GROUND));
+        int ticksUntilBack = 0;
+        Optional<DeathLines> told = Optional.empty();
+        while (told.isEmpty() && ticksUntilBack <= Resurrection.MONSTER_ASKED_EVERY_TICKS) {
+            ticksUntilBack++;
+            told = resurrection.tick(NO_MONSTER, GROUND);
+        }
+        assertEquals(Optional.of(DeathLines.resurrectedStatus), told);
+        assertTrue(ticksUntilBack <= Resurrection.MONSTER_ASKED_EVERY_TICKS, "back after " + ticksUntilBack + " ticks");
     }
 }
