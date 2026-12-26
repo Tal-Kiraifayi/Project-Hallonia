@@ -40,6 +40,14 @@ interface Errand {
         return Map.of();
     }
 
+    /**
+     * The line the owner hears once, when the errand is taken on from an order they gave, or empty if the errand says
+     * nothing then. The gather errands' line is said by {@link CompanionOrders}; a craft and a smelt say theirs here.
+     */
+    default Optional<String> takenOnLine(String companionName) {
+        return Optional.empty();
+    }
+
     /** What it is doing, for the owner, for example "gathering wood". */
     default String doing() {
         return name();

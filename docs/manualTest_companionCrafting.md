@@ -16,8 +16,10 @@ Current build: `bb5fa51`, on `main` since 2026-12-05. Since run 1 one thing chan
 |---|---|
 | Pass | 35 |
 | Partial | 8 |
-| Not run | 3 |
-| **Total** | **46** |
+| Not run | 5 |
+| **Total** | **48** |
+
+**The taken-on line (2026-12-26, owner: "Yes, like gather").** A craft or a smelt the owner orders, typed or chosen on the request screen, is answered at once with one short line, as a gather is: "Ranger will craft 4 stick.", "Ranger will smelt 2 charcoal.", or with no count "Ranger will smelt all the charcoal they can." It is said when the job is taken on (also when it waits for the unit in hand), once, and not when the order is refused; a job taken up again from the backlog says nothing new. The chat lines quoted in the cases below that were run before this change come after that line now; their results are as recorded. CRF-13 and SML-15 are the cases for the line itself.
 
 **The cases that need a person most** are REQ-04 to REQ-10: how a click on the request screen reaches the server was worked out by reading Paper's code and could not be run without a client. In run 1, REQ-04 to REQ-07, REQ-09 and REQ-10 passed; REQ-08 is still to do. If REQ-04 or REQ-07 fails, every other case can still be run with the `/companion craft` and `/companion smelt` commands.
 
@@ -107,6 +109,7 @@ Evidence: the server log records every step as `SPIKE|demo|Ranger|...` lines, fo
 | CRF-10 | A follow order sets it aside | As CRF-02, and `/companion follow` while it walks. Then `/companion resume`. | It turns back to you. The log says `errand shelved: <name>`, not `errand ended early`. Chat: "Ranger has put <what they were doing> aside ... /companion resume sends them back, /companion drop forgets it." The pack is unchanged. After `/companion resume` it walks back to the crafting table and carries on. | | Not run | | Expectation changed on 2026-12-05: until then a follow order ended the errand. The result below was for the old expectation, seen on `29e5c8f`, and does not count for this one. Old note: Run 1, at 5 ticks a second: the server log has `errand ended early` one second after `going to a crafting table`, and the planks and sticks were still there for the next craft. Whether it turned back to the player was not watched. |
 | CRF-11 | Wrong words | `/companion craft`, `/companion craft nosuchitem`, `/companion craft stick 999` | Three plain chat answers: how to use the command, "The game has no item called nosuchitem.", and the allowed count | | Pass | `29e5c8f` | Run 1: the three answers as expected; the count line is "The count is a number from 1 to 64." |
 | CRF-12 | Worn items are not ingredients | Pack: only its kit and bread. `/companion craft stick` | Refused as CRF-06. It still wears its kit and holds its sword and shield. | D-12 | Pass | `29e5c8f` | Run 1: refused as CRF-06; `/data get entity ... equipment` listed the helmet, chestplate, leggings, boots, sword and shield. It crafts from the top four rows only. |
+| CRF-13 | The taken-on line | Pack: 1 oak log. `/companion craft stick 4`, and again by choosing the sticks line on the request screen | Chat: "Ranger will craft 4 stick." first, then "Ranger crafted 4 stick from 2 oak_planks. Look in their pack." The line is said once for each order. | | Not run | | Backed by the headless check `craft_taken_on_says_a_line` (Hypothesis until it has run). |
 
 ### Smelting
 
@@ -126,6 +129,7 @@ Evidence: the server log records every step as `SPIKE|demo|Ranger|...` lines, fo
 | SML-12 | A follow order sets it aside | `/companion follow` during a smelt. Then `/companion resume`. | It comes back to you. The log says `errand shelved: <name>`. Chat: "Ranger has put <what they were doing> aside ... /companion resume sends them back, /companion drop forgets it." What is in the furnace stays in the furnace. After `/companion resume` it walks back to the furnace and carries on. | | Not run | | Expectation changed on 2026-12-05: until then a follow order ended the errand. The result below was for the old expectation, seen on `29e5c8f`, and does not count for this one. Old note: Run 1, with the player 11 blocks away: the server log has `errand ended early`; Ranger came to the player; the furnace still held 8 oak logs and 1 charcoal. |
 | SML-13 | Furnace broken during a smelt | Break the furnace during a smelt | Chat: "Ranger cannot smelt charcoal: the furnace is gone." The furnace drops what it held, as it does for anyone. | | Pass | `29e5c8f` | Run 1, furnace broken by command (`/setblock ... air destroy`): chat as expected; a furnace and 9 oak logs lay on the ground. |
 | SML-14 | The furnace screen from a distance | In SML-01, stand more than 8 blocks from the furnace when you click the line | The furnace screen still opens and stays open | D-12 | Pass | `29e5c8f` | Run 1, with Ranger told to hold beside the furnace and the player 13 blocks from it: the furnace screen opened and stayed open for the whole seven and a half minutes. In creative mode the game's own reach for an open container is about 9 blocks (an estimate from the game's code), so the player stood well beyond that. Expected from reading the server code; never run. |
+| SML-15 | The taken-on line | Pack: 3 oak logs, a furnace within 8 blocks. `/companion smelt charcoal`, then `/companion smelt charcoal 2` once that has ended | Chat: "Ranger will smelt all the charcoal they can." first, then at the end its smelted line; for the second order "Ranger will smelt 2 charcoal." No line is repeated after a `/companion follow` and `/companion resume`, a fight or a rejoin. | | Not run | | Backed by the headless check `smelt_taken_on_says_a_line` (Hypothesis until it has run). |
 
 ### Fuel
 

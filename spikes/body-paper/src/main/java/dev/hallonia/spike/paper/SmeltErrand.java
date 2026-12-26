@@ -5,6 +5,7 @@ import dev.hallonia.spike.core.Formula;
 import dev.hallonia.spike.core.FuelRule;
 import dev.hallonia.spike.core.GiveBack;
 import dev.hallonia.spike.core.Smelting;
+import dev.hallonia.spike.core.WorkLines;
 import dev.hallonia.spike.core.Stock;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -109,6 +110,12 @@ final class SmeltErrand implements Errand {
             arguments.put("count", count);
         }
         return arguments;
+    }
+
+    @Override
+    public Optional<String> takenOnLine(String companionName) {
+        return Optional.of(count == ALL ? WorkLines.willSmeltAll(companionName, wanted)
+                : WorkLines.willSmelt(companionName, wanted, count));
     }
 
     @Override

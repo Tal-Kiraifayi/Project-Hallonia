@@ -310,7 +310,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      * it did not take the errand on; its owner has been told why.
      */
     boolean start(Errand newErrand) {
-        return take(newErrand).isPresent();
+        return takeQuietly(newErrand).isPresent();
     }
 
     /**
@@ -318,6 +318,15 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      * decision log's {@code order_typed} line (loop contract, section 5); empty if it did not take the errand on.
      */
     Optional<TypedOrder> take(Errand newErrand) {
+        Optional<TypedOrder> taken = takeQuietly(newErrand);
+        // As a gather: one line, when the job is taken on from the owner's order (also after the unit in hand), none
+        // when it is refused (its own line was said) or when a job is taken up again from the backlog.
+        taken.flatMap(order -> newErrand.takenOnLine(name())).ifPresent(this::tellOwner);
+        return taken;
+    }
+
+    /** {@link #take} without the taken-on line: the work given as work, not as the owner's order. */
+    private Optional<TypedOrder> takeQuietly(Errand newErrand) {
         Optional<WorkOutcome> weighed = work.schedule(newErrand);
         if (weighed.isEmpty()) {
             // The fallback for an order the tables cannot weigh: this entry point hands it on as E-06 row 14, since the

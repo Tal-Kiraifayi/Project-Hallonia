@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.CraftPlan;
+import dev.hallonia.spike.core.WorkLines;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -69,6 +70,11 @@ final class CraftErrand implements Errand {
         arguments.put("item", wanted);
         arguments.put("count", count);
         return arguments;
+    }
+
+    @Override
+    public Optional<String> takenOnLine(String companionName) {
+        return Optional.of(WorkLines.willCraft(companionName, wanted, count));
     }
 
     @Override
