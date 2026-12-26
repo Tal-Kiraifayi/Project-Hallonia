@@ -2,7 +2,7 @@
 
 Describes main at 1d2a770.
 
-Recounted or corrected at `5f3a103b` on 2026-12-25 (known-issues row L-D): the Java file counts and packages in the module table, which paper types are public, and which ports live in core; the suite figures in section 2.3 were dated to the stamp, not recounted. Nothing else was re-read for that change, so the stamp above stays.
+Recounted or corrected at `5f3a103b` on 2026-12-25 (known-issues row L-D): the Java file counts and packages in the module table, which paper types are public, and which ports live in core; the suite figures in section 2.3 were dated to the stamp, not recounted. Nothing else was re-read for that change. A static review of the whole document against the code at `a47877dd`, also on 2026-12-25, then corrected statements in sections 2.1, 2.2, 2.3, 2.7, 2.9, 2.10, 2.11, 3 and 4 (contracts, references between classes, and counts of registered checks and tagged lines). It ran nothing and did not check every figure or historical statement, so the stamp above stays.
 
 ## Purpose
 
