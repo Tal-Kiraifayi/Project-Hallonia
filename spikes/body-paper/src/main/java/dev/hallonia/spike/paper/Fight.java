@@ -10,8 +10,10 @@ import org.bukkit.Location;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.damage.DamageSource;
 import org.bukkit.damage.DamageType;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Mob;
+import org.bukkit.entity.Tameable;
 
 /**
  * How a companion fights: which mob it turns on, closing in, facing it, striking when in reach and when its
@@ -51,15 +53,34 @@ final class Fight {
         opponent = null;
     }
 
-    /** The nearest mob in sight range that is after the companion or its owner. */
+    /**
+     * The nearest mob in sight range that is after the companion, its owner or an animal its owner has tamed. Nothing
+     * that is after only a player, another companion or an animal that is not the owner's counts. The owner's own
+     * tamed animals are never the one it turns on, whoever they are after.
+     *
+     * @platform.paper defend-pets: Mob#getTarget, and Tameable#isTamed and getOwnerUniqueId for "tamed by its owner",
+     *     a sitting pet too (the game's own tamed state and owner, not the sitting pose). Tested with proxies; the
+     *     server checks have not run.
+     * @platform.neoforge defend-pets: TamableAnimal#isTame and getOwnerUUID, and Mob#getTarget. Not built.
+     */
     Mob nearestAttacker(Mannequin body) {
         Location here = body.getLocation();
         return body.getNearbyEntities(NOTICE_RANGE, NOTICE_RANGE, NOTICE_RANGE).stream()
                 .filter(Mob.class::isInstance)
                 .map(Mob.class::cast)
-                .filter(mob -> !mob.isDead() && (body.equals(mob.getTarget()) || owner.isTargetOf(mob)))
+                .filter(mob -> !mob.isDead() && !isOwnersPet(mob) && isAfterOneItDefends(mob, body))
                 .min(Comparator.comparingDouble(mob -> mob.getLocation().distanceSquared(here)))
                 .orElse(null);
+    }
+
+    /** Itself, its owner and the owner's pets are one rule: the nearest attacker of any of them comes first. */
+    private boolean isAfterOneItDefends(Mob mob, Mannequin body) {
+        return body.equals(mob.getTarget()) || owner.isTargetOf(mob) || isOwnersPet(mob.getTarget());
+    }
+
+    /** What the game says: a tameable that is tamed, by this owner. Sitting or not does not matter. */
+    private boolean isOwnersPet(Entity entity) {
+        return entity instanceof Tameable pet && pet.isTamed() && owner.hasId(pet.getOwnerUniqueId());
     }
 
     /** Logs a change of opponent, including to none. */
