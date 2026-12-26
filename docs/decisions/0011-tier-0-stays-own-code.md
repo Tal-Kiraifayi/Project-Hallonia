@@ -5,7 +5,7 @@
 - **Disposition:** Deviate. The parts of it that move a body, turn it and let it fight accept only a `Mob`, and a companion's body, a mannequin, is not one.
 - **Issue:** [#24](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/24), from the [AI decision design](../ai-decision-design.md), section 2, "Tier 0 option: the vanilla Brain".
 
-Labels: **Read** is read in the game's decompiled 26.3 source, the Paper API 26.3 or this repository on `main` at `6edfaf8a`. **Tested** is seen in a server check. **Estimate** is neither.
+Labels: **Verified** is read in the game's decompiled 26.3 source, the Paper API 26.3 or this repository on `main` at `6edfaf8a`. **Tested** is seen in a server check. **Hypothesis** is neither.
 
 ## Context
 
@@ -15,7 +15,7 @@ What that check shows (Tested): the game's sensor for nearby entities fills its 
 
 ## What was counted
 
-| Question | Answer (Read) |
+| Question | Answer (Verified) |
 |---|---|
 | What is the body? | `Mannequin` extends `Avatar`, which extends `LivingEntity`. It is not a `Mob` |
 | How many stock behaviours are there? | 90 classes in the folder `net.minecraft.world.entity.ai.behavior`; how they were counted is below the table |
