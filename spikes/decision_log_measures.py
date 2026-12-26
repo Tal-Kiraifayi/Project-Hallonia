@@ -84,6 +84,9 @@ TIERS = {
     'wait_replaced': 0, 'event_sent': 'ai', 'event_dropped': 0, 'order_received': 'ai', 'server_busy': 0,
     'order_typed': 'owner', 'table_row': 1,
 }
+# The one place the tier 0 kinds are named: the lines of game code (contract, section 5). The count and the report's
+# sentence both come from here, so a kind added to TIERS as 0 is counted and named, and the two cannot disagree.
+TIER_0_KINDS = tuple(kind for kind, tier in TIERS.items() if tier == 0)
 # The contract's section 2: the fields of each kind of event, on its event_made line.
 EVENT_FIELDS = {
     'request': ('words',),
@@ -355,7 +358,7 @@ def tier_counts(records):
             counts['ai'] += 1
         elif kind == 'order_typed':
             counts['owner'] += 1
-        elif tier == 0:
+        elif kind in TIER_0_KINDS:
             counts[0] += 1
     return counts
 
@@ -449,8 +452,8 @@ def report(found):
     total = sum(tiers.values())
     shares = ', '.join(f'{tier}: {count} ({count / total:.0%})' if total else f'{tier}: 0' for tier, count in tiers.items())
     lines.append(f'Lines by tier: {shares}')
-    lines.append('  Tier 0 is counted from the companion_made, companion_ended, client_connected, wait_replaced, '
-                 'event_dropped and server_busy lines (loop contract, section 5).')
+    lines.append(f'  Tier 0 is counted from the {", ".join(TIER_0_KINDS[:-1])} and {TIER_0_KINDS[-1]} lines '
+                 '(loop contract, section 5).')
     lines.append('  The shares are of lines, so one decision can appear at two tiers (a typed order weighed by the table '
                  'is a table_row line at tier 1 and an order_typed line at tier owner).')
     lines.append('  Tiers 2 and 3 cannot be told apart in this log: the server sees neither which model answered nor '

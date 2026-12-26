@@ -252,7 +252,7 @@ A restart in either record fails the hour. `/companion fresh`, the owner leaving
 
 **The pace.** The results give the count of requests and the longest gap between two. Fewer than 20 requests in the 60 minutes (open point h2: "60 minutes is 20 to 30 requests") is stated in the results. Whether the hour then stands is the owner's ruling. A request that got "No AI is attached to Ranger." is not kept and writes no line (design, open point a2; contract, W1), so neither number holds it: the results give the hand record's count of such requests beside the log's.
 
-**Counted by hand from the cut copy,** because the script does not print them (the `server_busy` lines are printed, and are listed here for the hour's window and for each one's `event_id`):
+**Counted by hand from the cut copy,** because the script does not print them, except the count of `server_busy` lines, which it prints and which the last row here checks against the hour's window:
 
 | Number | How |
 |---|---|

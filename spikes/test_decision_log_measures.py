@@ -618,28 +618,34 @@ class StrictLinesTest(LogTest):
         self.assertEqual(result.returncode, 2)
         self.assertIn(':1: tier', result.stderr)
 
-    def test_server_busy_lines_are_counted_by_tool_and_are_tier_0(self):
-        # Contract section 6: each server_busy answer writes one line. Three lines here: give_order twice, wait_for_event
-        # once, get_status none. Section 5: tier 0 lines are companion_made, companion_ended, client_connected,
-        # wait_replaced, event_dropped and server_busy; here 3 server_busy + 1 companion_ended + 1 wait_replaced = 5.
-        # attached and gone are ai, not counted by tier (ai is order_received only).
-        days = [attached('10:00:00.000'),
+    def test_server_busy_lines_are_counted_by_tool_and_all_six_tier_0_kinds_are_counted(self):
+        # Contract section 6: each server_busy answer writes one line: give_order twice, wait_for_event once, get_status
+        # none. Section 5 names six tier 0 kinds: companion_made, companion_ended, client_connected, wait_replaced,
+        # event_dropped, server_busy. One each of the first five plus 3 server_busy = 8. attached, gone and the request
+        # are not tier 0 and add nothing; dropping any one kind from the rule gives 7 or fewer.
+        days = [made('09:59:00.000'),
+                line('client_connected', '09:59:30.000', 0, None, client={'name': 'claude-code', 'version': '2.1.335'}),
+                attached('10:00:00.000'),
                 line('server_busy', '10:00:10.000', 0, tool='give_order', event_id='1-1', word='follow'),
                 line('server_busy', '10:00:11.000', 0, tool='give_order', event_id='1-1', word='follow'),
                 line('server_busy', '10:00:12.000', 0, tool='wait_for_event', event_id='1-2'),
                 line('wait_replaced', '10:00:13.000', 0),
+                request('10:00:14.000', '1-3'), dropped('10:00:15.000', '1-3', 'queue_full'),
                 gone('10:30:00.000'), ended('10:31:00.000')]
         path = self.day('2026-12-08.jsonl', days)
         found = self.measures(path)
+        self.assertIn('server_busy', found, 'the measures must carry the server busy count')
         self.assertEqual(found['server_busy'], {'count': 3, 'give_order': 2, 'wait_for_event': 1, 'get_status': 0})
-        self.assertEqual(found['tiers'][0], 5)
+        self.assertEqual(found['tiers'][0], 8)
         result = self.run_script(path)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('Server busy answers: 3 (give_order: 2, wait_for_event: 1, get_status: 0)', result.stdout)
 
     def test_a_log_with_no_server_busy_line_prints_none(self):
         path = self.day('2026-12-08.jsonl', [attached('10:00:00.000'), gone('10:30:00.000')])
-        self.assertEqual(self.measures(path)['server_busy']['count'], 0)
+        found = self.measures(path)
+        self.assertIn('server_busy', found, 'the measures must carry the server busy count')
+        self.assertEqual(found['server_busy']['count'], 0)
         self.assertIn('Server busy answers: 0 (give_order: 0, wait_for_event: 0, get_status: 0)',
                       self.run_script(path).stdout)
 
