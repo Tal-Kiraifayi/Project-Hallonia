@@ -3,7 +3,7 @@
 # Paper runs in two passes on a cache miss: pass 1 only makes the world and is not counted; a gate fails the job unless a real
 # overworld exists; pass 2 is counted. A garbage-collection stall on a fresh world made the counted pass fail on the runner.
 # The world is cached after a successful counted pass only. On a hit there is no pass 1.
-# The owner accepted the Minecraft EULA for runs of this workflow in this repository (the same account only; a fork accepts nothing).
+# The owner accepted the Minecraft EULA for the trial of this workflow. Accepting it for these runs is part of the proposed amendment (the owner's account only; a fork accepts nothing).
 # Status and decision: docs/decisions/0003-server-checks-stay-out-of-ci.md (amendment, proposed).
 name: Server checks
 
