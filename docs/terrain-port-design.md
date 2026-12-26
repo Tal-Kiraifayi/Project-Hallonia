@@ -62,7 +62,7 @@ These rows are read from today's code, before the move. The tests take their exp
 | S3 | Straight | On the ground, no standing cell | Search | 208 |
 | S4 | Straight | The next step is not one it can take | Search | 211-213 |
 | S5 | Straight | No headway, and the step ahead is a climb | Walks at the leader and jumps | 217-220 |
-| S6 | Straight | On the ground, no headway, and no climb ahead | Search. In the air no headway is no obstacle: it walks at the leader, no search. Not in the move: it came with #42 | 222 |
+| S6 | Straight | No headway, and no climb ahead | Search, unless it is falling: off the ground, its feet not in water, and lower than a tick ago. Then it walks at the leader, no jump, no search, and is judged again when it is down. Going up in a jump it searches; the way down of a jump is a fall. S2a, S4 and S5 come first, in a fall too. The exception was not in the move: it came with #42 | 222 |
 | R1 | On a route | The leader has moved: by the rule of D7, against where they were at the last search | Search | 226-228, 401-403 |
 | R2 | On a route | Cells are reached: each less than 0.5 across from its middle, and down after a drop | Every cell reached is passed in the same tick. The 40 ticks start over, and this tick is the first of them for the cell that is next | 230-237, 248-250 |
 | R3 | On a route | The last cell is reached, and the route led to the leader | As E3, then as in Straight, in the same tick and as if it made headway, even if it makes none: with a climb ahead that is S1, not S5 | 253-259 |

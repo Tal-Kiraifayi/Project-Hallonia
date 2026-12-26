@@ -37,7 +37,7 @@ class WayRoundTest {
     private static final Position RAISED_LEADER = at(9.5, 1.0, 0.5);
     private static final Position LONG_LEADER = at(40.5, 1.0, 0.5);
 
-    /** FollowSteering's own: less than this across in a tick, after more than so many ticks of walking, is no headway. */
+    /** FollowSteering's own: under this across in a tick, after more than so many ticks of walking, is no headway. */
     private static final double NO_PROGRESS = 0.003;
     private static final int TICKS_BEFORE_BLOCKED = 5;
     /**
