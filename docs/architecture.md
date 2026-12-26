@@ -1449,7 +1449,7 @@ The other check groups, each a class with a static `all()` that `Checks.all()` a
 | Group | What it checks (read from the names of its checks) | File |
 |---|---|---|
 | `TargetingChecks` | how mobs pick the companion as a target | [TargetingChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/TargetingChecks.java) |
-| `MovementChecks` | walking, obstacles, knockback | [MovementChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/MovementChecks.java) |
+| `MovementChecks` | walking, obstacles, knockback, the push of one hit and the slide after walking, each against the game's rule | [MovementChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/MovementChecks.java) |
 | `CombatChecks` | damage and retaliation, attack attribute, armour | [CombatChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/CombatChecks.java) |
 | `DemoBodyChecks` | swing, pose, screens, follow over a wall, the worn pack row | [DemoBodyChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/DemoBodyChecks.java) |
 | `ItemUseChecks` | shield and eating | [ItemUseChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/ItemUseChecks.java) |
