@@ -1042,12 +1042,13 @@ final class DemoChecks {
 
     /**
      * Their owner joins 30 blocks up over the pit of lava, off the middle of their block, where the only ground the
-     * search can reach is what the check conjures: single stone blocks under the level of their feet, taken away at the
-     * end with the pit.
+     * search can reach is what the check conjures: single stone blocks under the level of their feet. The pit and the
+     * stones are put back to what was there ({@link PutBack}) on the finish, a timeout and a throw ({@link #onThrow}):
+     * the stones are above the height the arena clears, so nothing else would take them away.
      */
     private abstract static class JoinsHighOverThePit extends DemoWithStandInPlayer {
         private static final String WAITING = "Ranger is waiting: there is no ground under you they can stand on.";
-        private final List<Block> built = new ArrayList<>();
+        private final PutBack putBack = new PutBack();
 
         /**
          * Builds the pit and gives the place over it where their owner is to join: so far off the middle of their
@@ -1055,7 +1056,7 @@ final class DemoChecks {
          */
         final Location highOverThePit(Arena arena, double ahead, double across) {
             this.arena = arena;
-            built.addAll(ArrivalChecks.WaitsForGround.lavaPit(arena));
+            ArrivalChecks.WaitsForGround.lavaPit(arena, putBack);
             return ArrivalChecks.WaitsForGround.highOverThePit(arena).add(ahead, 0.0, across);
         }
 
@@ -1067,9 +1068,8 @@ final class DemoChecks {
 
         /** A stone block so many columns ahead of their owner and across, its top at the level of their feet. */
         final Block conjureStone(Location owner, int ahead, int across) {
-            Block stone = owner.getBlock().getRelative(ahead, -1, across);
+            Block stone = putBack.record(owner.getBlock().getRelative(ahead, -1, across));
             stone.setType(Material.STONE);
-            built.add(stone);
             return stone;
         }
 
@@ -1083,9 +1083,25 @@ final class DemoChecks {
         }
 
         final Outcome finish(Outcome outcome) {
-            demo.removeAll();
-            built.forEach(block -> block.setType(Material.AIR));
+            leaveNothing();
             return outcome;
+        }
+
+        /** A throw in the start or the tick: the harness has the check put back what it set, as a finish does. */
+        @Override
+        public final void onThrow(Arena arena) {
+            leaveNothing();
+        }
+
+        /** Takes the demo's bodies out and puts back every block set, whatever taking the bodies out throws. */
+        private void leaveNothing() {
+            try {
+                if (demo != null) {
+                    demo.removeAll();
+                }
+            } finally {
+                putBack.putBack();
+            }
         }
     }
 
