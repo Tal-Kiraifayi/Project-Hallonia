@@ -1,5 +1,6 @@
 # TRIAL: the checks that need a Minecraft server, on GitHub's machines. See docs/decisions/0003-server-checks-stay-out-of-ci.md.
-# The owner accepted the Minecraft EULA for this trial only: 10 counted runs, 2026-12-25.
+# The owner accepted the Minecraft EULA for the 10 runs of the trial (2026-12-25), then for further runs that only their own
+# account starts, which count as proof for a merge (2026-12-26).
 # It starts only on a push to the trial branch of this repository by the owner's account. No pull request, fork or
 # schedule starts it, and a copy of this file accepts nothing on anyone else's behalf.
 name: Server checks (trial)
@@ -12,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # Trial run 10: run 9's pull requests at their last commits, and #392 (the rehearsal, branch rehearsal/run-10).
-  BASELINE: 5c76c6f878201f000b95a01d0cae1be91112a7c1
-  # The data reload check runs on a machine of its own, on #392's own last commit and nothing else.
-  RELOAD_COMMIT: f5e0bb061e5bf0aaa6db3d5b063f605d3199541e
+  # Pull request #395 at its frozen head, for all three kinds: four passes of each, on a machine of its own each.
+  BASELINE: c3ec89650b8559ff296092e7d245df01e81c5666
+  # The data reload check runs alone, on the same commit.
+  RELOAD_COMMIT: c3ec89650b8559ff296092e7d245df01e81c5666
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
@@ -30,7 +31,7 @@ jobs:
       fail-fast: false
       matrix:
         platform: [paper, neoforge, reload]
-        run: [1]
+        run: [1, 2, 3, 4]
     steps:
       # The tested code is that commit, not this branch: this branch only adds the workflow.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -258,9 +259,9 @@ jobs:
         id: fault
         # Also after a counted pass that failed (run 8 lost its proofs to one check): the script asks that each proof's own
         # check passed there. Without a results file the step stops at its first command.
-        if: ${{ !cancelled() && matrix.platform == 'paper' && (steps.counted.outcome == 'success' || steps.counted.outcome == 'failure') }}
+        if: ${{ !cancelled() && matrix.platform == 'paper' && matrix.run == 1 && (steps.counted.outcome == 'success' || steps.counted.outcome == 'failure') }}
         continue-on-error: true
-        timeout-minutes: 14
+        timeout-minutes: 26
         working-directory: spikes/body-paper
         run: |
           set -euo pipefail

@@ -1,24 +1,109 @@
-# Trial run 10, not counted: a Paper start with a fault made on purpose, to see the new check fail for its own reason.
-# The 14 faults of run 9 were shown there and are not made again.
+# Not counted: two Paper starts that show what the checks of #320 do under a stall and with attempts nobody answers.
+# Start a: the disturbances alone; the four checks of #189 must pass, and the endpoint check of #190 must say it could not be shown.
+# Start b: the same disturbances with the mends of #320 taken out; now the four fail, and the endpoint check wrongly passes.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit fits)
 import re, shutil, subprocess, sys
 from pathlib import Path
 
-MAIN = "src/main/java/dev/hallonia/spike/paper/"
+CHECKS = "src/headless/java/dev/hallonia/spike/paper/"
 
 # A row that is there only when a stand-in player was asked something untaught outside any check (#391).
 OUTSIDE_ROW = "stand_in_untaught_calls_outside_a_check"
 
+# A server tick held for 1.8 s: under the 2 s at which the game gives up late ticks, so about 36 of them come in a burst.
+STALL = "LoopHttp.pause(1_800);"
+# The stalls, the slow threads beside them, and attempts to the machine's own addresses that get no answer: a listener whose
+# queue is full takes no more, and the machine then drops the attempt in silence, as a firewall would. No firewall is touched.
+DISTURBED = [
+    (CHECKS + "LoopHttp.java", "    private LoopHttp() {\n    }\n", """    private LoopHttp() {
+    }
+
+    static void pause(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException stopped) {
+            throw new IllegalStateException(stopped);
+        }
+    }
+
+    private static final List<AutoCloseable> KEPT_OPEN = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    private static InetSocketAddress silent(InetAddress address) throws IOException {
+        java.net.ServerSocket full = new java.net.ServerSocket(0, 1, address);
+        KEPT_OPEN.add(full);
+        InetSocketAddress place = new InetSocketAddress(address, full.getLocalPort());
+        for (int tried = 0; tried < 10; tried++) {
+            Socket filler = new Socket();
+            KEPT_OPEN.add(filler);
+            try {
+                filler.connect(place, 500);
+            } catch (SocketTimeoutException nobodyAnswers) {
+                return place;
+            }
+        }
+        throw new IllegalStateException("the listener's queue never filled");
+    }
+"""),
+    (CHECKS + "LoopHttp.java", "socket.connect(new InetSocketAddress(address, port), REFUSAL_LIMIT_MILLIS);",
+     "socket.connect(address.isLoopbackAddress() ? new InetSocketAddress(address, port) : silent(address), REFUSAL_LIMIT_MILLIS);"),
+    (CHECKS + "LoopChecks.java",
+     'waitCall = LoopHttp.send(port, LoopHttp.post(port, LoopHttp.toolCall("wait_for_event")));',
+     """waitCall = LoopHttp.send(port, LoopHttp.post(port, LoopHttp.toolCall("wait_for_event"))).thenApplyAsync(answer -> {
+                    LoopHttp.pause(1_500);
+                    return answer;
+                });"""),
+    (CHECKS + "LoopChecks.java",
+     "                demo.onQuit(new PlayerQuitEvent(player.asPlayer(), Component.empty()));\n                quitAt = tick;\n",
+     "                " + STALL + "\n"
+     "                demo.onQuit(new PlayerQuitEvent(player.asPlayer(), Component.empty()));\n                quitAt = tick;\n"),
+    (CHECKS + "AiOrderChecks.java",
+     'waiting = LoopHttp.inTheBackground(() -> callTool(waitPort, "wait_for_event", Map.of(), busy));',
+     """waiting = LoopHttp.inTheBackground(() -> {
+                        LoopHttp.pause(1_000);
+                        return callTool(waitPort, "wait_for_event", Map.of(), busy);
+                    });"""),
+    (CHECKS + "AiOrderChecks.java",
+     "                deadBody = companion.body();\n                deadBody.setHealth(0.0);\n",
+     "                " + STALL + "\n                deadBody = companion.body();\n                deadBody.setHealth(0.0);\n"),
+    (CHECKS + "AiOrderChecks.java", "                body.setHealth(0.0);\n                killedAfter = lastTick;\n",
+     "                body.setHealth(0.0);\n                " + STALL + "\n                killedAfter = lastTick;\n"),
+    (CHECKS + "AiOrderChecks.java",
+     '            onMain(() -> owner.type("ask", "fetch", "wood"));\n            expectEqual(1, queued(), "requests queued before the typed come");\n',
+     '            LoopHttp.pause(6_000);\n            onMain(() -> owner.type("ask", "fetch", "wood"));\n'
+     '            expectEqual(1, queued(), "requests queued before the typed come");\n'),
+    (CHECKS + "AwayOrderChecks.java",
+     '            requestQueued("fetch wood");\n            Typed fiveWords = ',
+     "            onMain(() -> " + STALL.rstrip(";") + ");\n            LoopHttp.pause(11_000);\n"
+     '            requestQueued("fetch wood");\n            Typed fiveWords = '),
+]
+MENDS_OUT = [
+    (CHECKS + "LoopChecks.java", "return ticksPassed && clockPassed", "return ticksPassed"),
+    (CHECKS + "LoopChecks.java", "} else if (!attempt.refused()) {", "} else if (false && !attempt.refused()) {"),
+    (CHECKS + "AiOrderChecks.java", "                if (!own.loop().loop().hasOpenWait()) {\n                    long limit = ",
+     "                if (false) {\n                    long limit = "),
+    (CHECKS + "AiOrderChecks.java", "companionTicksSinceKill >= 1 && !readyToCome;", "companionTicksSinceKill >= 1 && false;"),
+    (CHECKS + "AwayOrderChecks.java", "            // the words are typed before the line due on their 200th own tick however long the thread took.\n            return true;",
+     "            // the words are typed before the line due on their 200th own tick however long the thread took.\n            return false;"),
+]
+QUIT, DEAD, COME, AWAY = ("loop_wait_ends_when_owner_quits", "loop_order_while_dead_in_return",
+                          "loop_typed_come_while_dead_keeps_request", "loop_typed_order_to_a_companion_away_tells_too_far_away")
+ENDPOINT = "loop_endpoint_on_loopback_only"
+
 # Each start: edits (file, exact old text found once, new text) and proofs (name, check, wanted verdict, pattern in its detail).
 STARTS = {
     "a": {
-        "edits": [
-            # The reload is heard and no request screen is closed for it.
-            (MAIN + "RequestScreens.java", "        closeScreens(screen -> true);", "        closeScreens(screen -> false);"),
-        ],
+        "edits": DISTURBED,
+        "proofs": [("#189 stalled", check, "PASS", r".") for check in (QUIT, DEAD, COME, AWAY)]
+        + [("#190 not answered", ENDPOINT, "FAIL", r"could not be shown .*no answer within 5000 ms")],
+    },
+    "b": {
+        "edits": DISTURBED + MENDS_OUT,
         "proofs": [
-            ("#392", "loop_request_screen_open_at_a_reload_takes_nothing_more", "FAIL",
-             r"the old screen took the line: true, the hand-over: true"),
+            ("#189 stalled, mend out", QUIT, "FAIL", r"no answer 40 ticks"),
+            ("#189 stalled, mend out", DEAD, "FAIL", r"wait call was no longer open once the body was dead"),
+            ("#189 stalled, mend out", COME, "FAIL", r"not still dead when come was typed"),
+            ("#189 stalled, mend out", AWAY, "FAIL", r"not before the line told once after 10 seconds away"),
+            ("#190 not answered, mend out", ENDPOINT, "PASS", r"took no connection"),
         ],
     },
 }
@@ -70,6 +155,8 @@ def one_start(root, out, name, start, counted, say):
         for file, content in originals.items():
             (root / file).write_bytes(content)
     say(f"exit status {status} (a failure is expected)")
+    if log.is_file():
+        say(f"'can't keep up' lines in the server log: {log.read_text(encoding='utf-8', errors='replace').count(chr(39) + 't keep up')}")
     if not results.is_file():
         say("INCONCLUSIVE: this start wrote no results")
         return True
@@ -81,7 +168,8 @@ def one_start(root, out, name, start, counted, say):
     for what, check, wanted, pattern in start["proofs"]:
         before = counted.get(check, ["", "missing"])[1]
         cells = now.get(check, [check, "missing", "", ""])
-        told = judged.count(JUDGED[wanted].format(check))
+        # The judge says nothing of a check that passed.
+        told = judged.count(JUDGED[wanted].format(check)) if wanted in JUDGED else 1
         shown = (status != 0 and told == 1 and before == ("missing" if check == OUTSIDE_ROW else "PASS") and cells[1] == wanted
                  and re.search(pattern, cells[3], re.S))
         say(f"{what}: {'SHOWN' if shown else 'NOT SHOWN'}; {check}: {before} in the counted pass, {cells[1]} here"
