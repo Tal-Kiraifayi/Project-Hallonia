@@ -303,7 +303,9 @@ final class MovementChecks {
         private double healthBefore = Double.NaN;
         private double startX;
         private double startZ;
-        private double xWhenStillBegins;
+        private Location last;
+        /** The farthest it moved across in one tick of the last {@link #STILL_FOR}. */
+        private double mostMoveWhileStill;
 
         @Override
         public String id() {
@@ -345,9 +347,11 @@ final class MovementChecks {
                 healthBefore = mannequin.getHealth();
                 zombie.attack(mannequin);
             }
-            if (tick == HIT_AT + WATCH_FOR - STILL_FOR) {
-                xWhenStillBegins = mannequin.getLocation().getX();
+            Location now = mannequin.getLocation();
+            if (tick > HIT_AT + WATCH_FOR - STILL_FOR) {
+                mostMoveWhileStill = Math.max(mostMoveWhileStill, FollowSteering.horizontalDistance(last, now));
             }
+            last = now;
             if (tick < HIT_AT + WATCH_FOR) {
                 return null;
             }
@@ -361,19 +365,21 @@ final class MovementChecks {
             double sideways = Math.abs(rest.getZ() - startZ);
             boolean right = Math.abs(pushed - expected) <= TOLERANCE;
             boolean straight = sideways <= MOST_SIDEWAYS;
-            boolean still = Math.abs(rest.getX() - xWhenStillBegins) < NO_PROGRESS;
+            boolean still = mostMoveWhileStill < NO_PROGRESS;
             boolean once = damages.equals(List.of("ENTITY_ATTACK")) && mannequin.getHealth() < healthBefore;
             boolean sceneHeld = attribute(mannequin, Attribute.ARMOR) == 0.0
                     && attribute(mannequin, Attribute.KNOCKBACK_RESISTANCE) == 0.0
                     && attribute(zombie, Attribute.ATTACK_KNOCKBACK) == 0.0
                     && zombie.getEquipment().getItemInMainHand().getType() == Material.AIR;
             String detail = Checks.fmt("pushed %.3f blocks along -X, the rule at %.1f gives %.3f (within %.2f asked):"
-                            + " %b; sideways %.3f (at most %.2f): %b; at rest for the last %d ticks: %b;"
+                            + " %b; sideways %.3f (at most %.2f): %b; moved at most %.4f in a tick of the"
+                            + " last %d (under %.3f asked): %b;"
                             + " damage events %s, health %.1f to %.1f, exactly one ENTITY_ATTACK that took health: %b;"
                             + " armour %.1f, knockback resistance %.1f, zombie's attack knockback %.1f, zombie holding %s (all 0 and"
                             + " AIR asked): %b; the rule at 1.0 gives %.3f",
-                    pushed, HIT_STRENGTH, expected, TOLERANCE, right, sideways, MOST_SIDEWAYS, straight, STILL_FOR,
-                    still, damages, healthBefore, mannequin.getHealth(), once, attribute(mannequin, Attribute.ARMOR),
+                    pushed, HIT_STRENGTH, expected, TOLERANCE, right, sideways, MOST_SIDEWAYS, straight,
+                    mostMoveWhileStill, STILL_FOR, NO_PROGRESS, still, damages, healthBefore,
+                    mannequin.getHealth(), once, attribute(mannequin, Attribute.ARMOR),
                     attribute(mannequin, Attribute.KNOCKBACK_RESISTANCE),
                     attribute(zombie, Attribute.ATTACK_KNOCKBACK),
                     zombie.getEquipment().getItemInMainHand().getType(), sceneHeld, pushDistance(1.0));
@@ -420,6 +426,8 @@ final class MovementChecks {
      */
     private static final class SlideAfterWalking implements Check {
         private static final int WALK_TICKS = 80;
+        /** A check's ticks start at 1, so the pushes are on ticks 1 to 80 and the last one's move is seen on the next. */
+        private static final int STOPPED_AT = WALK_TICKS + 1;
         private static final int WATCH_AFTER_STOP = 100;
         private static final double SPEED_TOLERANCE = 0.005;
         private static final double SLIDE_TOLERANCE = 0.05;
@@ -440,7 +448,7 @@ final class MovementChecks {
 
         @Override
         public int timeoutTicks() {
-            return WALK_TICKS + WATCH_AFTER_STOP + 20;
+            return STOPPED_AT + WATCH_AFTER_STOP + 20;
         }
 
         @Override
@@ -458,7 +466,7 @@ final class MovementChecks {
         public Outcome tick(Arena arena, int tick) {
             ice.tick(tick);
             stone.tick(tick);
-            if (tick < WALK_TICKS + WATCH_AFTER_STOP) {
+            if (tick < STOPPED_AT + WATCH_AFTER_STOP) {
                 return null;
             }
             boolean sceneHeld = ice.floor().equals(Material.ICE.name()) && stone.floor().equals(Material.STONE.name());
@@ -487,9 +495,9 @@ final class MovementChecks {
                 double x = mannequin.getLocation().getX();
                 lastMove = x - lastX;
                 lastX = x;
-                if (tick < WALK_TICKS) {
+                if (tick <= WALK_TICKS) {
                     pushForward(mannequin);
-                } else if (tick == WALK_TICKS) {
+                } else if (tick == STOPPED_AT) {
                     stoppedAtX = x;
                     speedAtStop = mannequin.getVelocity().getX();
                 }
