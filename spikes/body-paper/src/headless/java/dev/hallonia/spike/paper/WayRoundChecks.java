@@ -393,6 +393,7 @@ final class WayRoundChecks {
         private int pennedAgainAt = -1;
         private int toldAgainAt = -1;
         private int jumpsWhilePenned;
+        private Location toldAgainFrom;
 
         @Override
         public String id() {
@@ -414,6 +415,12 @@ final class WayRoundChecks {
         public void start(Arena arena) {
             penAround(arena, PEN_DX, 0);
             startCompanion(arena, OWNER_START_DX, 0);
+        }
+
+        /** The line their owner is told when no way is found, with the block they wait in, written out here. */
+        static String noWayAt(Location stood) {
+            return Checks.fmt("Ranger cannot find a way to you. They wait at %d %d %d.", stood.getBlockX(),
+                    stood.getBlockY(), stood.getBlockZ());
         }
 
         /** Fences in the eight blocks round one, conjured by command. */
@@ -449,18 +456,18 @@ final class WayRoundChecks {
             }
             if (toldAgainAt < 0 && pennedAgainAt >= 0 && owner.told().size() > toldBeforeArrival) {
                 toldAgainAt = tick;
+                toldAgainFrom = body().getLocation();
             }
             if (toldAgainAt < 0 || tick < toldAgainAt + VERDICT_AFTER_TOLD_AGAIN) {
                 return null;
             }
-            String said = "Ranger cannot find a way to you. They wait here.";
             String detail = Checks.fmt("told %d time(s) before the fence was taken out, moved %.2f blocks while it waited; came"
                             + " %d ticks after the fence was taken out, told %d time(s) by then; penned again at tick %d, told again"
                             + " at tick %d; logged no way %d time(s); %s; log: %s",
                     toldBeforeFenceOut, movedWhileWaiting, arrivedAt - FENCE_TAKEN_OUT_AT, toldBeforeArrival, pennedAgainAt,
                     toldAgainAt, timesSaid("no way to its owner"), watched(), log());
             return verdict(toldBeforeFenceOut == 1 && movedWhileWaiting < 0.3 && arrivedAt - FENCE_TAKEN_OUT_AT <= ARRIVE_WITHIN
-                    && toldBeforeArrival == 1 && owner.told().equals(List.of(said, said)) && timesSaid("no way to its owner") == 2
+                    && toldBeforeArrival == 1 && owner.told().equals(List.of(noWayAt(standingAt), noWayAt(toldAgainFrom))) && timesSaid("no way to its owner") == 2
                     && jumps == 0 && jumpsWhilePenned == 0, detail);
         }
 
@@ -899,7 +906,8 @@ final class WayRoundChecks {
             int searches = companion.steering().searches() - searchesBefore;
             String detail = Checks.fmt("%d searches in the %d ticks from its first; owner told: %s; log: %s", searches, WATCH_FOR,
                     owner.told(), log());
-            return verdict(searches == 5 && owner.told().equals(List.of("Ranger cannot find a way to you. They wait here.")) && jumps == 0, detail);
+            String said = NoWayWaits.noWayAt(body().getLocation());
+            return verdict(searches == 5 && owner.told().equals(List.of(said)) && jumps == 0, detail);
         }
     }
 
