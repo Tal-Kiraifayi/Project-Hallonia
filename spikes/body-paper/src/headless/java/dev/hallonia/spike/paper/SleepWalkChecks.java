@@ -1,11 +1,22 @@
 package dev.hallonia.spike.paper;
 
+import static dev.hallonia.spike.paper.SleepScene.TO_THE_FLOOR;
+import static dev.hallonia.spike.paper.SleepScene.bed;
+import static dev.hallonia.spike.paper.SleepScene.feetCell;
+import static dev.hallonia.spike.paper.SleepScene.isMarked;
+import static dev.hallonia.spike.paper.SleepScene.isSamePlace;
+import static dev.hallonia.spike.paper.SleepScene.liesBesideTheOwnersBed;
+import static dev.hallonia.spike.paper.SleepScene.liesOnBed;
+import static dev.hallonia.spike.paper.SleepScene.markAsAPlayer;
+import static dev.hallonia.spike.paper.SleepScene.verdict;
+import static dev.hallonia.spike.paper.SleepScene.wallRound;
+
 import dev.hallonia.spike.core.BedSide;
 import dev.hallonia.spike.core.Cell;
 import dev.hallonia.spike.core.loop.EventDetail;
+import dev.hallonia.spike.paper.SleepScene.Scene;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import org.bukkit.Location;
@@ -22,7 +33,7 @@ import org.bukkit.event.entity.EntityTeleportEvent;
 
 /**
  * Lying down in a bed by walking to it and lying down from beside it (issue #44, docs/lie-down-in-a-bed-design.md,
- * section 5: the first seven of the design's checks, the others come in a second round; and five for what may change
+ * section 5: seven of the design's checks, the others are in {@link SleepPlaceChecks}; and five for what may change
  * or throw on the way). Each ticks the sleep as {@code sleep_in_empty_bed} does ({@link PluginRuleChecks}), a body and
  * its steering and a {@link Sleep}, except the last, which needs the companion's own tick for an area that unloads.
  *
@@ -32,9 +43,6 @@ import org.bukkit.event.entity.EntityTeleportEvent;
 final class SleepWalkChecks {
     /** The most a body walking or sprinting moves across in a tick (the long-walk checks measured 0.281). */
     private static final double MOST_A_SPRINT_MOVES = 0.3;
-    private static final double SAME_PLACE = 0.05;
-    private static final String SET_OFF_FOR_A_BED = "going to an empty bed";
-    private static final String TO_THE_FLOOR = "going to lie down by its owner's bed";
     private static final String STAGED = "staged by the check";
 
     private SleepWalkChecks() {
@@ -59,20 +67,6 @@ final class SleepWalkChecks {
                 new GivesTheBedBackWhenItsAreaUnloads());
     }
 
-    /** A bed with its foot at (dx, dz) and its head one block on along +X, at height dy (1 is where a body stands). */
-    private static Block bed(Arena arena, int dx, int dy, int dz, boolean occupied) {
-        Block head = null;
-        for (Bed.Part part : Bed.Part.values()) {
-            Bed data = (Bed) Material.RED_BED.createBlockData();
-            data.setFacing(BlockFace.EAST);
-            data.setPart(part);
-            data.setOccupied(occupied);
-            Block block = arena.blockWithoutUpdates(part == Bed.Part.HEAD ? dx + 1 : dx, dy, dz, data);
-            head = part == Bed.Part.HEAD ? block : head;
-        }
-        return head;
-    }
-
     private static void fill(Arena arena, int dx1, int dz1, int dx2, int dz2, int dy, Material material) {
         for (int dx = dx1; dx <= dx2; dx++) {
             for (int dz = dz1; dz <= dz2; dz++) {
@@ -81,93 +75,10 @@ final class SleepWalkChecks {
         }
     }
 
-    /** A wall two blocks tall round the rectangle's edge, not to be walked through or jumped. */
-    private static void wallRound(Arena arena, int dx1, int dz1, int dx2, int dz2) {
-        for (int dx = dx1; dx <= dx2; dx++) {
-            for (int dz = dz1; dz <= dz2; dz++) {
-                if (dx == dx1 || dx == dx2 || dz == dz1 || dz == dz2) {
-                    arena.block(dx, 1, dz, Material.STONE);
-                    arena.block(dx, 2, dz, Material.STONE);
-                }
-            }
-        }
-    }
-
-    private static Check.Outcome verdict(boolean pass, String detail) {
-        return ScriptedCompanionCheck.verdict(pass, detail);
-    }
-
-    private static boolean isMarked(Block head) {
-        return ((Bed) head.getBlockData()).isOccupied();
-    }
-
-    /** What a player's lying down does to the bed, as far as the sleep reads it: the head block is marked. */
-    private static void markAsAPlayer(Block head) {
-        Bed data = (Bed) head.getBlockData();
-        data.setOccupied(true);
-        head.setBlockData(data, false);
-    }
-
     private static void turnRound(Block head) {
         Bed data = (Bed) head.getBlockData();
         data.setFacing(data.getFacing().getOppositeFace());
         head.setBlockData(data, false);
-    }
-
-    private static boolean isSamePlace(Location a, Location b) {
-        return a.distanceSquared(b) < SAME_PLACE * SAME_PLACE;
-    }
-
-    /** True if the point is within 0.05 of where a body lies in the bed whose head this is. */
-    private static boolean liesOnBed(Location at, Block head) {
-        return Math.abs(at.getX() - (head.getX() + 0.5)) < SAME_PLACE
-                && Math.abs(at.getZ() - (head.getZ() + 0.5)) < SAME_PLACE
-                && Math.abs(at.getY() - (head.getY() + 0.6875)) < SAME_PLACE;
-    }
-
-    /** True if the point is on the floor one block to the side of the owner's head block, as {@code sleep_on_floor}. */
-    private static boolean liesBesideTheOwnersBed(Location at, Block ownerBed) {
-        return Math.abs(at.getX() - (ownerBed.getX() + 0.5)) < SAME_PLACE
-                && Math.abs(Math.abs(at.getZ() - (ownerBed.getZ() + 0.5)) - 1.0) < SAME_PLACE
-                && Math.abs(at.getY() - ownerBed.getY()) < SAME_PLACE;
-    }
-
-    private static Cell feetCell(Location at) {
-        return new Cell(at.getBlockX(), at.getBlockY(), at.getBlockZ());
-    }
-
-    /** A body, its steering and a sleep, ticked with its owner's bed as the owner's block. */
-    private abstract static class Scene implements Check {
-        final List<String> said = new ArrayList<>();
-        Mannequin body;
-        FollowSteering steering;
-        Sleep sleep;
-        Block ownerBed;
-
-        void begin(Arena arena, Block owners, double bodyDx, double bodyDz) {
-            ownerBed = owners;
-            body = arena.mannequin(bodyDx, bodyDz);
-            steering = new FollowSteering(body);
-            sleep = new Sleep(said::add);
-        }
-
-        void tickSleep() {
-            sleep.ownerInBed(true);
-            sleep.tick(body, steering, ownerBed);
-        }
-
-        boolean setOffForABed() {
-            return said.contains(SET_OFF_FOR_A_BED);
-        }
-
-        String log() {
-            return String.join(" / ", said);
-        }
-
-        @Override
-        public Outcome onTimeout(Arena arena) {
-            return Outcome.fail("never lay down; log: " + log());
-        }
     }
 
     /**
