@@ -71,7 +71,9 @@ Two cells matter on each tick, **From** and **To**. On a route they are the two 
 
 **A refusal.** Two things count as one: a plugin forbids the opening (D6), or the door is shut again, by redstone, a plugin or a player, while the body is still on the step for which it opened it. `DoorsOnTheWay` remembers the door, by its world and its place, for 200 ticks, the time for which a step that a body was stuck on is left out. In that time this body does not try that door again, from any side, and no event is raised for it. The route is given up and it searches at once, with that door read as it stands: a wall while it is shut, a way if somebody has opened it since. Each body remembers for itself, since a plugin may answer differently for another.
 
-If the body stands in the doorway when that happens, its own cell is no place to stand while the door is shut. Then it does what it does today wherever it finds itself so: it walks to the nearest place it can get to (`paper/ReachablePlace.java`), on the side where the shut leaf leaves room, and searches from there. It does not wait in the doorway.
+**Refused in the doorway.** If the body stands in the door's cell when it is shut, that cell is no place to stand, and the walk back of today takes over: to the cell it last stood in, if a body can stand there, else to the nearest it can get to (`paper/WayRound.java:342-355`). Neither is sure to get it out. The remembered cell may lie across the leaf, since the way to it is not looked at. And the search for the nearest place refuses every way that begins in a closed door's cell (`paper/BlockTerrain.java:203-229`). So it may stand in the doorway, or press against the leaf, until somebody opens the door or the 200 ticks are up. After that its next search, no more than 40 ticks later, reads the door as if opened: its cell is a place to stand again, and it opens the door and goes on. If a plugin forbids that, the same begins again. This is accepted: it takes somebody who shuts the door on the body twice, or once with a plugin that then forbids it, and it ends by itself after some 12 seconds.
+
+- Not chosen: a sweep of its own to get out of a closed door, with the shut leaf's true shape. It is more rules on both platforms for a case that ends by itself. To be looked at again if play shows it.
 
 - Not chosen: to leave it to the steps that a body was stuck on (`core/StuckSteps.java`). They are kept by the two cells of the step, so the same door would be tried again from another side.
 
@@ -79,7 +81,7 @@ If the body stands in the doorway when that happens, its own cell is no place to
 
 - a companion who has it in From or To, or who is on a route, within 2 blocks of the door, with the door further on;
 - a player within 2 blocks of it on the side the last companion came from. That player may be about to follow. One who is through already does not hold it open;
-- anything alive whose body reaches into the space that the closed door would fill: both halves of a door, a gate at its full height. This is asked anew in the tick in which it would close, of every creature and not only of players, by their bodies and not by the middle of them. If the answer cannot be had, the door is not closed in that tick.
+- anything alive whose body reaches into the space that the closed door would fill: both halves of a door, a gate at its full height. This is asked anew in the tick in which it would close, of every creature and not only of players, by their bodies and not by the middle of them. If the answer cannot be had, the door counts as wanted. So it closes 10 ticks after the body has left.
 
 **Whose door it is.** The list knows a door by its world and its place, a door by its lower half, and keeps the block's data as it was just after the companion opened it. On every tick it compares. If anything in it differs, the door shut, gone, replaced, turned, or its redstone power changed, it leaves the list: somebody else has had a hand in it, and what stands there now is theirs. So a door that a player shut and opened again is not closed for them.
 
@@ -93,11 +95,11 @@ A door that stood open and was opened by no companion is not touched (question 1
 
 The 10 ticks keep a door from swinging to and fro when the leader walks to and fro. The number is an estimate, to be set by play.
 
-**What differs from the game.** The list is shared, so that a second companion needs no memory of the first. Only a door that a companion opened is closed, not one it found open, nor one that somebody else has moved since. Nothing is closed on a body. A player's way cannot be read, so the side they stand on is used. A door that was shut in front of the body is not opened again for 200 ticks. The closing waits 10 ticks.
+**What differs from the game.** The list is shared, so that a second companion needs no memory of the first. Only a door that a companion opened is closed, not one it found open, nor one that somebody else has moved since. Nothing is closed on a body. A player's way cannot be read, so the side they stand on is used. A door that was shut in front of the body is not tried again by that body for 200 ticks after the refusal. The closing waits 10 ticks.
 
 ### D4. A stop in between
 
-**The doors are kept in the list, not with a body or an order.** So nothing has to be done for them when an order stops, or when a body dies, is removed, or is put somewhere: that companion no longer wants the door, and it closes 10 ticks later by the same rule. When the plugin stops, every door in the list is closed at once, without the 10 ticks, but the space is asked for just the same. One that is not free, or in a chunk that is not loaded, stays open.
+**The doors are kept in the list, not with a body or an order.** So nothing has to be done for them when an order stops, or when a body dies, is removed, or is put somewhere: that companion no longer wants the door, and it closes 10 ticks later by the same rule. When the plugin stops, every door in the list is closed at once, without the 10 ticks, but it is compared, and the space is asked for, just the same. One that somebody else has moved since the last tick is left as it is. One that is not free, or in a chunk that is not loaded, stays open.
 
 - After a crash of the server, every door that is in the list at that moment stays open. That is accepted: it is few doors, those that a companion went through in the last second or that somebody held open, and a saved list could shut a door that somebody opened since. To be looked at again if play shows it.
 
@@ -107,7 +109,7 @@ The 10 ticks keep a door from swinging to and fro when the leader walks to and f
 
 ### D6. Protected places on Paper
 
-**The adapter raises `EntityInteractEvent` before it opens, and leaves the door shut if a plugin cancels.** That is a refusal (D3): for this body and this door the event is raised no more than once in 200 ticks. Nothing is raised for the closing.
+**The adapter raises `EntityInteractEvent` before it opens, and leaves the door shut if a plugin cancels.** That is a refusal (D3): for 200 ticks after it the event is not raised again for this body and this door. A door that was opened and closed behind the body is no refusal: coming back at once, it asks again. Nothing is raised for the closing.
 
 - This follows the adapter's own rule: raise the event the server raises when something that is not a player does the same (`paper/BlockChanges.java:11-15`). For blocks that is `EntityChangeBlockEvent`; for doors it is this one.
 - Whether plugins should be asked in the owner's name is an open product question already (`paper/BlockChanges.java:17-20`). It is one question for blocks and doors, and is not answered here.
@@ -133,7 +135,7 @@ In the core, without a server:
 | Closed after 10 ticks in which nobody wanted it, not after 9; the count starts over when somebody does | `OpenedDoors` |
 | Wanted by a companion: in From, in To, further on the route within 2 blocks; not when they stand beside it with no way through it | `OpenedDoors` |
 | Wanted by a player on the side the companion came from, not by one on the far side | `OpenedDoors` |
-| In the tick in which it would close, the space is not free, or that is not known: it stays open, and closes once it is free. The same when the plugin stops, where it then stays open | `OpenedDoors` |
+| In the tick in which it would close, the space is not free, or that is not known: it stays open, and closes 10 ticks after it is free. When the plugin stops it stays open; so does one that was changed since the last tick | `OpenedDoors` |
 | Shut and opened again by somebody, replaced by another door, or its redstone power changed: not closed. The same place in two worlds is two doors | `OpenedDoors` |
 | Two companions in a row, more than 3 blocks apart: closed after the second. The second turns back before the door: closed all the same | `OpenedDoors` |
 | A companion comes through the other way, a second one or the same one coming back: a player behind them holds the door, one on the first side does not | `OpenedDoors` |
@@ -143,7 +145,7 @@ In the core, without a server:
 | A door that is gone or shut meanwhile is forgotten. One in a chunk not loaded is kept, nothing is loaded, and it is closed once the chunk is there | `OpenedDoors` |
 | A refused door, or one that is shut again on the same step, is not tried again within 200 ticks: not on another step, not from another side, not on a new route. At 200 ticks it is. Another body may try it meanwhile, and the same place in another world is another door | `DoorsOnTheWay` |
 | After a refusal it searches at once, and the search reads that door as it stands: shut, it is a wall; opened by somebody within the 200 ticks, it is a way | `WayRound` |
-| Refused while it stands in the doorway: it walks to the nearest place it can get to, and searches from there | `WayRound` |
+| Refused while it stands in the doorway, with no way out: it finds no way, and nothing is opened. Once the 200 ticks are up, its next search starts from the door's cell, and it opens the door. With a cell across the leaf remembered: it gives that up after 40 ticks, and the rest is the same | `WayRound`, `DoorsOnTheWay` |
 | A door that a companion opened and that was closed behind them is opened again when they come back at once: that is no refusal | `DoorsOnTheWay` |
 
 On a server, by the same names on both platforms once both have a walker:
@@ -157,7 +159,7 @@ On a server, by the same names on both platforms once both have a walker:
 | `follow_opens_one_leaf_of_a_double_door` | The other leaf never moved |
 | `follow_leaves_a_cancelled_door_shut` | A listener cancels, for a gate standing free and for a door. Neither opened, and for each the listener was asked no more than once in 200 ticks, though the leader moved so that the body came at it from another side (Paper) |
 | `door_closed_when_the_body_goes` | Shut after a death in the doorway, after a removal and after being brought to its owner, each time 10 ticks later; and at once when the plugin stops. Removing the last companion is not a stop |
-| `door_does_not_close_on_a_body` | A player's or an animal's body reaches into the doorway, its middle outside the cell: the door stays open, and shuts once they are gone |
+| `door_does_not_close_on_a_body` | A player's or an animal's body reaches into the doorway, its middle outside the cell: the door stays open, and shuts 10 ticks after they are gone |
 | `door_opening_is_told_to_the_game` | A listener for the game event hears one opening and one closing, and a gate opens away from the body |
 
 The sound is heard only in a client, so it is a case in the manual test plan.
