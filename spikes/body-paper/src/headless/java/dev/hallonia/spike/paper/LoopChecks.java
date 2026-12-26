@@ -1223,9 +1223,17 @@ final class LoopChecks {
         private final CheckEnd ending = new CheckEnd(this);
         private AiLoop started;
         private StandInCompanion standIn;
-        private CompletableFuture<Map<String, Object>> waiting;
+        private CompletableFuture<Reply> waiting;
+        private boolean firstWaitTaken;
         private long firstWaitAt;
         private int nothingYet;
+
+        /**
+         * A wait call's answer with the clock read in the worker thread just before the call and just after it
+         * returned; handed to the tick thread through the future, which publishes it safely.
+         */
+        private record Reply(Map<String, Object> answer, long before, long after) {
+        }
 
         @Override
         public String id() {
@@ -1260,9 +1268,20 @@ final class LoopChecks {
                 if (started == null) {
                     return;
                 }
-                standIn = StandInCompanion.beside(arena);
-                standIn.registerWith(started, ending);
-                // Last, so the loop's log closes after the companion's end line, as the plugin's does.
+                try {
+                    standIn = StandInCompanion.beside(arena);
+                    standIn.registerWith(started, ending);
+                } catch (RuntimeException | Error thrown) {
+                    // The cleanups below do not know the loop yet: stop it here, so its clock and listener do not stay.
+                    try {
+                        started.stop();
+                    } catch (RuntimeException | Error stopFailed) {
+                        thrown.addSuppressed(stopFailed);
+                    }
+                    throw thrown;
+                }
+                // Cleanups run in the order given, so this one is last: the loop's log closes after the companion's
+                // end line, as the plugin's does.
                 ending.onEnd(started::stop);
             });
         }
@@ -1279,21 +1298,26 @@ final class LoopChecks {
             standIn.tick(arena);
             if (waiting == null) {
                 if (standIn.companion().body() != null) {
-                    firstWaitAt = System.nanoTime();
-                    waiting = LoopHttp.inTheBackground(started.loop()::waitForEvent);
+                    waiting = wait1();
                 }
                 return null;
             }
             if (!waiting.isDone()) {
                 return null;
             }
-            Map<String, Object> answer = waiting.join();
+            Reply reply = waiting.join();
+            if (!firstWaitTaken) {
+                firstWaitTaken = true;
+                firstWaitAt = reply.before();
+            }
+            Map<String, Object> answer = reply.answer();
             if (Boolean.TRUE.equals(answer.get("nothing_yet"))) {
                 nothingYet++;
-                waiting = LoopHttp.inTheBackground(started.loop()::waitForEvent);
+                waiting = wait1();
                 return null;
             }
-            long elapsedNanos = System.nanoTime() - firstWaitAt;
+            // The observed reply timing (first call issued to this reply returned), not the moment the event was made.
+            long elapsedNanos = reply.after() - firstWaitAt;
             boolean timer = answer.get("event") instanceof Map<?, ?> event && "timer".equals(event.get("kind"));
             String found = "a wait call answered " + answer + " after " + elapsedNanos / 1_000_000_000L + " seconds and "
                     + nothingYet + " answers of nothing yet";
@@ -1303,6 +1327,15 @@ final class LoopChecks {
             return elapsedNanos >= INTERVAL_NANOS
                     ? Outcome.pass(found)
                     : Outcome.fail("a timer before the interval had run out: " + found);
+        }
+
+        private CompletableFuture<Reply> wait1() {
+            Loop loop = started.loop();
+            return LoopHttp.inTheBackground(() -> {
+                long before = System.nanoTime();
+                Map<String, Object> answer = loop.waitForEvent();
+                return new Reply(answer, before, System.nanoTime());
+            });
         }
 
         @Override
