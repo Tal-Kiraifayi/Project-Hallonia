@@ -1,6 +1,6 @@
 # Lying down: walk to the bed, lie down from beside it
 
-- **Status:** Proposed. Built for the Paper plugin on issue 44, in `Sleep`, `DemoCompanion` and the core's `BedSide`, with 7 of the 18 checks of section 5 written, and five more of what may change or throw on the way; Hypothesis, no server has run it. The other 11 checks, the manual cases and the mod are not done.
+- **Status:** Proposed. Built for the Paper plugin on issue 44, in `Sleep`, `DemoCompanion` and the core's `BedSide`, with all 18 checks of section 5 written (the row for water as two checks, so 19 in all), and five more of what may change or throw on the way; Hypothesis, no server has run it. The manual cases and the mod are not done.
 - **Answers:** issue [#44](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/44). Not issue #47 (a low ceiling over the bed), which needs its own failing check first.
 - **Read at:** `a463a084`. Facts about our code are Verified by reading; nothing was run. Paper classes are in `spikes/body-paper/src/main/java/dev/hallonia/spike/paper/`.
 
@@ -93,9 +93,9 @@ Read in the game's 26.3 source. A player may use a bed from up to 3 blocks acros
 | `sleep_no_way_to_the_bed` | The empty bed walled in; clear floor beside the owner's bed | It lies on that floor; the walled bed is never marked. Fails today |
 | `sleep_no_way_at_all` | Both walled off from the body | It lies where it stood. Fails today |
 | `sleep_after_following_with_no_way` | It stands with no way to its owner; then the owner lies down in a place it can reach, with an empty bed near | It lies in that bed. Guards `forgetTheWayRound()` for the first place: passes today, by the 40 ticks |
-| `sleep_not_in_water` | It stands in shallow water, and in a second run floats in deep water, with no way to either place | It stays awake. Fails today |
+| `sleep_not_in_shallow_water` and `sleep_not_in_deep_water` (one run each) | It stands in shallow water, and in a second run floats in deep water, with no way to either place | It stays awake. Fails today |
 | `sleep_way_round_leaves_the_leash` | An empty bed near the owner's, whose only way leads more than 16 blocks from the owner; clear floor beside the owner's bed | It sets off for the bed once, is called back at the leash, and lies on the floor without trying the bed again. The owner gets up and goes to bed anew, and it sets off for the same bed again. Fails today: it is put on the bed |
-| `sleep_new_body_starts_afresh` | Places 1 and 2 are closed; the companion dies, the owner gets up, the companion is back, and the way to the bed is opened before the owner lies down again | It goes to the bed. Guards the clearing with the body: passes today |
+| `sleep_new_body_starts_afresh` | Places 1 and 2 are closed; the companion dies; while it is away the owner gets up and lies down again, and the way to the bed is opened. With the owner still up as it came back, its first tick would forget the places, and the check would not see the clearing with the body | It goes to the bed. Guards the clearing with the body. Fails today, at its first step: nothing is closed, and it is put on the bed the first night |
 | `sleep_gives_the_bed_back_when_its_area_unloads` | Asleep in an empty bed when its area is unloaded | The bed is no longer marked, with no new body yet. Fails today |
 | `sleep_not_a_bed_closes_nothing` | On its way to an empty bed, the block the owner lies in is no bed for one tick | It goes on to the same bed. Guards the rule: passes today |
 | `sleep_fight_reopens_nothing` | The empty bed walled in, so that place 1 is closed; then a mob comes and is killed while the owner sleeps | It goes back to the floor beside the owner's bed, with no new search for the bed. Fails today |
