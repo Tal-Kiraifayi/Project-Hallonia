@@ -68,6 +68,11 @@ class ToolListResourceTest {
         }
 
         @Override
+        public void leave(String companionKey) {
+            throw new IllegalStateException("not asked in this test");
+        }
+
+        @Override
         public void askOwner(String companionKey, Escalation.Asked.TheOwner asked) {
             throw new IllegalStateException("not asked in this test");
         }

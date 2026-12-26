@@ -10,6 +10,7 @@ import dev.hallonia.spike.core.loop.TypedOrder;
 import dev.hallonia.spike.core.loop.TypedWords;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 /**
  * How the game side tells the AI loop about its companions: one made or ended (the demo on join, quit and
@@ -60,6 +61,14 @@ interface LoopCompanions {
     };
 
     void made(UUID ownerId, String ownerName, DemoCompanion companion, Owner owner, DecisionLines.Made why);
+
+    /**
+     * How a companion leaves while its owner is still here: the one way out the owner's quit takes (the demo's
+     * session). The loop calls it when an AI that drove a companion stays away (contract N15). Nothing by default: the
+     * loop off, or a harness that makes its own companions, has no way to give.
+     */
+    default void leavesBy(Consumer<UUID> leave) {
+    }
 
     void ended(UUID ownerId, DecisionLines.Ended why);
 

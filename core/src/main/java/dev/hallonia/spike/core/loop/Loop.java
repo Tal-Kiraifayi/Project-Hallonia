@@ -40,6 +40,7 @@ public final class Loop {
     private final Duration handOffLimit;
     private final Duration nudgeInterval;
     private final Duration goneAfter;
+    private final Duration leaveAfter;
     private final ReentrantLock lock = new ReentrantLock();
     private final Condition changed = lock.newCondition();
     private final Map<String, TrackedCompanion> companions = new HashMap<>();
@@ -55,6 +56,18 @@ public final class Loop {
     private Instant nudgeFrom;
     /** When the last {@code wait_for_event} call arrived; "gone" by the clock counts from it (contract, section 4). */
     private Instant lastWaitArrived;
+    /**
+     * When the AI app was last heard from: the latest arrival of any message the endpoint read, a wait call and a
+     * {@code stop} included ({@link #heardFrom}); null until one. The leaving of {@link #askWhetherToLeave} counts
+     * from it.
+     */
+    private Instant lastContact;
+    /**
+     * The companion the AI drove as it went gone, who leaves if it stays away ({@link #askWhetherToLeave}); null if it
+     * drove none, if the AI attached again, or once they have left. Compared by instance, so a companion made after the
+     * AI went (a fresh one) is never taken for them.
+     */
+    private TrackedCompanion toLeave;
     /** Changes to gone not yet carried out on the main server thread ({@link #askWhetherGone}). */
     private final List<Going> toCarryOut = new ArrayList<>();
     /**
@@ -87,6 +100,20 @@ public final class Loop {
      */
     public Loop(LoopGame game, int queueLength, Duration waitLimit, Duration handOffLimit, Duration nudgeInterval,
                 Duration goneAfter, LongSupplier monotonicNanos) {
+        this(game, queueLength, waitLimit, handOffLimit, nudgeInterval, goneAfter, LoopSettings.DEFAULTS.leaveAfter(),
+                monotonicNanos);
+    }
+
+    /** With the leave-after time given, and the monotonic clock as {@link System#nanoTime}. */
+    public Loop(LoopGame game, int queueLength, Duration waitLimit, Duration handOffLimit, Duration nudgeInterval,
+                Duration goneAfter, Duration leaveAfter) {
+        this(game, queueLength, waitLimit, handOffLimit, nudgeInterval, goneAfter, leaveAfter, System::nanoTime);
+    }
+
+    /** With every time given: the leave-after time is {@code ai-loop.leave-after-seconds} (contract N15). */
+    public Loop(LoopGame game, int queueLength, Duration waitLimit, Duration handOffLimit, Duration nudgeInterval,
+                Duration goneAfter, Duration leaveAfter, LongSupplier monotonicNanos) {
+        this.leaveAfter = leaveAfter;
         this.monotonicNanos = monotonicNanos;
         this.game = game;
         this.queueLength = queueLength;
@@ -99,7 +126,7 @@ public final class Loop {
 
     public static Loop of(LoopGame game, LoopSettings settings) {
         return new Loop(game, settings.queueLength(), settings.waitLimit(), HandOff.LIMIT, settings.nudgeInterval(),
-                settings.goneAfter());
+                settings.goneAfter(), settings.leaveAfter());
     }
 
     // ---- what the game tells the loop, on the main server thread ----
@@ -326,8 +353,10 @@ public final class Loop {
             openWaits++;
             Instant arrived = game.now();
             lastWaitArrived = arrived;
+            heard(arrived);
             if (!attached) {
                 attached = true;
+                toLeave = null;
                 nudgeFrom = arrived;
                 game.log(DecisionLines.attached(arrived, theOneCandidate(), lastClient));
             }
@@ -352,6 +381,7 @@ public final class Loop {
     public Map<String, Object> stop() {
         lock.lock();
         try {
+            heard(game.now());
             if (attached) {
                 goAway(WentAway.Why.STOP, game.now());
             }
@@ -412,6 +442,7 @@ public final class Loop {
             }
         }
         WentAway wentAway = new WentAway(why, driven, dropped);
+        toLeave = driven.map(companions::get).orElse(null);
         game.log(DecisionLines.gone(now, wentAway));
         for (int i = 0; i < wentAway.dropped().size(); i++) {
             game.log(DecisionLines.eventDropped(now, droppedFor.get(i), wentAway.dropped().get(i),
@@ -435,6 +466,67 @@ public final class Loop {
                 askOwner(kept.companion().key(), owner);
             }
         }
+    }
+
+    /**
+     * The AI app was heard from: a message reached the endpoint, any of them (an {@code initialize}, a {@code ping}, a
+     * tool call, a call that fails or one that is refused as unknown), counted at its arrival. Called by the protocol
+     * for every message it is given, on the listener's threads. It only moves the time {@link #askWhetherToLeave}
+     * counts from, never back.
+     */
+    public void heardFrom() {
+        lock.lock();
+        try {
+            heard(game.now());
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** With the lock held. */
+    private void heard(Instant at) {
+        if (lastContact == null || at.isAfter(lastContact)) {
+            lastContact = at;
+        }
+    }
+
+    /**
+     * The owner's ruling of 2026-12-25 for the AI app closed mid-play, and in no other case: "for up to 200sec then 2"
+     * (keep the last order, then leave), counted "At the last contact" (2026-12-26). Asked once a second on the main
+     * server thread, after {@link #askWhetherGone}. The companion the AI drove as it went gone leaves when both hold:
+     * the AI is gone by the contract's own rule (section 4: {@code stop}, or no wait call open and none arrived for
+     * {@code ai-loop.gone-after-seconds}), and {@code ai-loop.leave-after-seconds} (200) have passed since the app was
+     * last heard from ({@link #heardFrom}), at that limit and not before. Any contact since moves that time on; a wait
+     * call attaches the AI again and ends the count. The owner is told one line ({@link OwnerLine#AI_NOT_BACK}), then
+     * the game takes the companion out as it does when their owner leaves ({@link LoopGame#leave}). Once they have
+     * left, nothing more happens, and a later contact does nothing by itself. A companion no AI ever drove, or one
+     * the loop no longer knows as the same, never leaves by this.
+     *
+     * @param now the time to judge by, the game's ({@link LoopGame#now})
+     * @return the key of the companion who left, if one did
+     */
+    public Optional<String> askWhetherToLeave(Instant now) {
+        TrackedCompanion leaving;
+        lock.lock();
+        try {
+            if (toLeave == null || attached) {
+                return Optional.empty();
+            }
+            if (companions.get(toLeave.key()) != toLeave) {
+                toLeave = null;
+                return Optional.empty();
+            }
+            if (lastContact == null || now.isBefore(lastContact.plus(leaveAfter))) {
+                return Optional.empty();
+            }
+            leaving = toLeave;
+            toLeave = null;
+        } finally {
+            lock.unlock();
+        }
+        game.tellOwner(leaving.key(), OwnerLine.AI_NOT_BACK);
+        game.leave(leaving.key());
+        return Optional.of(leaving.key());
     }
 
     /** One change to gone, waiting for the main server thread. */

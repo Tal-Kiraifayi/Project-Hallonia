@@ -1,0 +1,234 @@
+package dev.hallonia.spike.paper;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.time.InstantSource;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+
+/**
+ * Issue 420, the owner's ruling for the AI app closed mid-play and in no other case: "1, for up to 200sec then 2" (keep
+ * the last order, then leave), the 200 seconds counted "At the last contact (Recommended)" (2026-12-25 and 2026-12-26).
+ * The loop contract's "gone" (section 4) is the condition that the app is closed; the loop's settings are the defaults,
+ * 120 seconds to "gone" and 200 to leaving. The checks move the loop's own clock ({@link MovableClock}) instead of
+ * waiting 200 seconds; the loop's real waits (the wait timer, 5 seconds) and the server's ticks run as they do.
+ *
+ * <p>The owner's lines: "Ranger's AI has gone. They keep their last order." at "gone", and one line at leaving
+ * (contract W5, Proposed). The expected values are the ruling's: the times, what the owner is told, and who is still
+ * there; none comes from running the code.
+ */
+final class AiLeaveChecks {
+    private static final String GONE_LINE = "Ranger's AI has gone. They keep their last order.";
+    private static final String LEAVE_LINE = "Ranger is leaving: their AI has not come back.";
+    private static final long CLOCK_LIMIT_SECONDS = 15;
+
+    private AiLeaveChecks() {
+    }
+
+    static List<Check> all() {
+        return List.of(new LeavesAtTheCount(), new ContactMovesTheCountOn(), new QuietButConnectedAndNeverLedStay());
+    }
+
+    /** A loop clock a check moves forward, never back; starts at the system's time. */
+    static final class MovableClock implements InstantSource {
+        private final AtomicReference<Instant> now = new AtomicReference<>(Instant.now());
+
+        @Override
+        public Instant instant() {
+            return now.get();
+        }
+
+        void advance(long seconds) {
+            now.updateAndGet(was -> was.plus(Duration.ofSeconds(seconds)));
+        }
+    }
+
+    private abstract static class LeaveCheck extends AiGoneChecks.GoneCheck {
+        final MovableClock clock = new MovableClock();
+
+        @Override
+        InstantSource clock() {
+            return clock;
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 3600;
+        }
+
+        boolean companionHere() throws Exception {
+            return onMain(() -> owner.companion() != null);
+        }
+
+        void expectCompanionHere(String when) throws Exception {
+            expect(companionHere(), "the companion was gone " + when);
+        }
+
+        /** Clock time: a line or a state the once-a-second question brings, watched for, never a fixed tick. */
+        void within(java.util.function.BooleanSupplier holds, String otherwise) throws Exception {
+            until(holds, CLOCK_LIMIT_SECONDS, otherwise);
+        }
+
+        List<String> lines(int from) throws Exception {
+            return heardSince(owner, from);
+        }
+
+        boolean goneLineHeard(int from) {
+            try {
+                return lines(from).contains(GONE_LINE);
+            } catch (Exception unreadable) {
+                return false;
+            }
+        }
+
+        boolean companionAbsent() {
+            try {
+                return !companionHere();
+            } catch (Exception unreadable) {
+                return false;
+            }
+        }
+    }
+
+    /** The ruling itself: last contact at 0; "gone" at 120, nothing before; leaves at 200, not before. */
+    private static final class LeavesAtTheCount extends LeaveCheck {
+        @Override
+        public String id() {
+            return "loop_ai_app_closed_companion_leaves_after_the_count";
+        }
+
+        @Override
+        public String claim() {
+            return "An AI app that made one wait call and then nothing: at 119 seconds after it nothing has been told;"
+                    + " at 120 the owner is told \"" + GONE_LINE + "\" and the companion keeps hold; at 199 the"
+                    + " companion is still there; at 200 the owner is told \"" + LEAVE_LINE + "\" and the companion"
+                    + " has left; a later contact brings nothing back";
+        }
+
+        @Override
+        void play() throws Exception {
+            holdTyped();
+            int heard = heardCount(owner);
+            expectEqual(Map.of("nothing_yet", true, "companion", "here"), call("wait_for_event", Map.of()),
+                    "the one wait call");
+            expect(attached(), "not attached after the wait call");
+            clock.advance(119);
+            quietly();
+            expectEqual(List.of(), lines(heard), "the lines 119 seconds after the last contact");
+            expect(attached(), "gone before 120 seconds");
+            clock.advance(1);
+            within(() -> goneLineHeard(heard), "no gone line within " + CLOCK_LIMIT_SECONDS + " seconds of 120");
+            expect(!attached(), "still attached at 120");
+            expectTheOrderKept();
+            clock.advance(79);
+            quietly();
+            expectCompanionHere("at 199 seconds");
+            expectEqual(List.of(GONE_LINE), lines(heard), "the lines at 199 seconds");
+            clock.advance(1);
+            within(this::companionAbsent,
+                    "the companion had not left within " + CLOCK_LIMIT_SECONDS + " seconds of 200");
+            quietly();
+            expectEqual(List.of(GONE_LINE, LEAVE_LINE), lines(heard), "the lines at 200 seconds");
+            call("get_status", Map.of());
+            clock.advance(600);
+            quietly();
+            expect(!companionHere(), "a later contact and 600 more seconds brought the companion back");
+            expectEqual(List.of(GONE_LINE, LEAVE_LINE), lines(heard), "the lines after a later contact");
+            seen.add("one wait call; nothing at 119; told " + GONE_LINE + " at 120; still there at 199; told "
+                    + LEAVE_LINE + " and gone at 200; nothing more after a later get_status and 600 seconds");
+        }
+    }
+
+    /** A contact during the count stops it: the 200 seconds run again from the contact. */
+    private static final class ContactMovesTheCountOn extends LeaveCheck {
+        @Override
+        public String id() {
+            return "loop_ai_app_contact_during_the_count_moves_it_on";
+        }
+
+        @Override
+        public String claim() {
+            return "After \"gone\" at 120, a get_status call at 150 is contact: the companion is still there at 200 and"
+                    + " at 349 (199 after it), and has left at 350, once";
+        }
+
+        @Override
+        void play() throws Exception {
+            holdTyped();
+            int heard = heardCount(owner);
+            call("wait_for_event", Map.of());
+            clock.advance(120);
+            within(() -> goneLineHeard(heard), "no gone line within " + CLOCK_LIMIT_SECONDS + " seconds of 120");
+            clock.advance(30);
+            call("get_status", Map.of());
+            clock.advance(50);
+            quietly();
+            expectCompanionHere("at 200 seconds, after a contact at 150");
+            clock.advance(149);
+            quietly();
+            expectCompanionHere("at 349 seconds, 199 after the contact");
+            expectEqual(List.of(GONE_LINE), lines(heard), "the lines at 349 seconds");
+            clock.advance(1);
+            within(this::companionAbsent,
+                    "the companion had not left within " + CLOCK_LIMIT_SECONDS + " seconds of 350");
+            quietly();
+            expectEqual(List.of(GONE_LINE, LEAVE_LINE), lines(heard), "the lines at 350 seconds");
+            seen.add("gone at 120; get_status at 150; there at 200 and 349; told " + LEAVE_LINE + " and gone at 350");
+        }
+    }
+
+    /**
+     * Nothing leaves while the app is only quiet but connected (a wait call open is contact), and a companion no app
+     * ever led is not touched, however much time passes.
+     */
+    private static final class QuietButConnectedAndNeverLedStay extends LeaveCheck {
+        @Override
+        public String id() {
+            return "loop_ai_app_not_closed_or_never_attached_companion_stays";
+        }
+
+        @Override
+        public String claim() {
+            return "With no app ever attached, 1000 seconds on the loop's clock tell the owner nothing and the"
+                    + " companion stays; once an app attaches, 300 seconds with a wait call open, then two waits one after"
+                    + " another 100 seconds apart, leave the companion there and tell nothing";
+        }
+
+        /** The wait timer at 15 seconds, so a wait call stays open through the listening that follows it. */
+        @Override
+        String settings() {
+            return "  wait-seconds: 15\n";
+        }
+
+        @Override
+        void play() throws Exception {
+            holdTyped();
+            int heard = heardCount(owner);
+            clock.advance(1000);
+            quietly();
+            expectEqual(List.of(), lines(heard), "the lines with no app ever attached");
+            expectCompanionHere("with no app ever attached");
+            CompletableFuture<Map<String, Object>> open = callInTheBackground("wait_for_event");
+            untilAWaitIsOpen();
+            clock.advance(300);
+            quietly();
+            expect(attached(), "not attached with a wait call open");
+            expectCompanionHere("with a wait call open for 300 seconds");
+            open.get(15, TimeUnit.SECONDS);
+            for (int round = 0; round < 2; round++) {
+                CompletableFuture<Map<String, Object>> next = callInTheBackground("wait_for_event");
+                untilAWaitIsOpen();
+                clock.advance(100);
+                next.get(15, TimeUnit.SECONDS);
+            }
+            quietly();
+            expectEqual(List.of(), lines(heard), "the lines while the app kept calling");
+            expectCompanionHere("while the app kept calling");
+            seen.add("never attached: 1000 seconds, told nothing, there; attached: 300 seconds with a wait open and two"
+                    + " waits 100 seconds apart, told nothing, there");
+        }
+    }
+}

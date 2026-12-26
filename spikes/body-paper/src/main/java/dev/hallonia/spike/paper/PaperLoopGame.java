@@ -18,6 +18,7 @@ import dev.hallonia.spike.core.loop.OwnerLine;
 import dev.hallonia.spike.core.loop.Snapshot;
 import dev.hallonia.spike.core.loop.TypedOrder;
 import java.time.Instant;
+import java.time.InstantSource;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
@@ -26,6 +27,7 @@ import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Future;
+import java.util.function.Consumer;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.Plugin;
 
@@ -44,12 +46,16 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
     private final Map<String, Known> companions = new ConcurrentHashMap<>();
     /** The companions whose owner left for a second login: known, but not online, so no candidates. */
     private final WaitingCompanions waiting = new WaitingCompanions();
+    private final InstantSource clock;
+    /** How a companion is taken out as when its owner leaves: the demo's session, told in by {@link #leavesBy}. */
+    private volatile Consumer<UUID> leaver;
     private Loop loop;
 
-    PaperLoopGame(Plugin plugin, LoopSettings settings, DecisionLogFile logFile) {
+    PaperLoopGame(Plugin plugin, LoopSettings settings, DecisionLogFile logFile, InstantSource clock) {
         this.plugin = plugin;
         this.settings = settings;
         this.logFile = logFile;
+        this.clock = clock;
     }
 
     /** The loop these notices go to; set once, before the endpoint opens. */
@@ -62,6 +68,11 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
         companions.put(ownerId.toString(), new Known(ownerName, companion, owner));
         loop.companionMade(ownerId.toString(), why);
         companion.tellEscalationsTo(this);
+    }
+
+    @Override
+    public void leavesBy(Consumer<UUID> leave) {
+        leaver = leave;
     }
 
     @Override
@@ -123,10 +134,11 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
     /**
      * Once a second, on the main server thread, before {@link #askWhetherTimeHasPassed}: whether the AI has gone
      * (contract, section 4), asked of the core with the game's time. The core carries out each change to gone, the
-     * owner's line among it. An AI gone in this second is then asked about no timer, as it is no longer attached.
+     * owner's line among it. Then whether the companion it drove is to leave, as the AI stayed away (N15). An AI gone in this second is then asked about no timer, as it is no longer attached.
      */
     void askWhetherTheAiHasGone() {
         loop.askWhetherGone(now());
+        loop.askWhetherToLeave(now());
     }
 
     /**
@@ -228,7 +240,22 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
 
     @Override
     public Instant now() {
-        return Instant.now().truncatedTo(ChronoUnit.MILLIS);
+        return clock.instant().truncatedTo(ChronoUnit.MILLIS);
+    }
+
+    /**
+     * Their owner's leave, for a companion whose owner is still here: the demo's session takes the companion out as it
+     * does at the owner's quit ({@link DemoMode#leaveFor}), so nothing is done twice and nothing differently. With no
+     * demo to do it, one line says so and nothing else happens.
+     */
+    @Override
+    public void leave(String companionKey) {
+        Consumer<UUID> leave = leaver;
+        if (leave == null) {
+            plugin.getLogger().warning("SPIKE|ai-loop|leave|no demo to take " + companionKey + " out; nothing done");
+            return;
+        }
+        leave.accept(UUID.fromString(companionKey));
     }
 
     /**

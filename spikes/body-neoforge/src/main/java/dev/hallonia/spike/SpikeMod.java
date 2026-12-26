@@ -41,6 +41,9 @@ import org.slf4j.Logger;
  * @platform.neoforge ai-loop-clock: Not built: the AI loop runs on Paper only in Epic 0 (decision 6); see
  *     docs/neoforge-postponed-features.md, feature 2. Whether the AI has gone, then E-06 row 13's question, would be
  *     asked every 20th server tick from the ServerTickEvent the mod already listens to, on the server thread.
+ * @platform.neoforge ai-leave: Not built: the AI loop runs on Paper only in Epic 0 (decision 6); see
+ *     docs/neoforge-postponed-features.md, feature 2. Taking a companion out while its owner is still on the server
+ *     would be the session's ordinary leave ({@link CompanionSession#left}), the one the owner's disconnect event takes.
  * @platform.neoforge ai-loop-settings: Not built: the AI loop runs on Paper only in Epic 0 (decision 6); see
  *     docs/neoforge-postponed-features.md, feature 2, and feature 6 for the settings record. The core's record takes a
  *     plain map; a NeoForge configuration file would fill it.

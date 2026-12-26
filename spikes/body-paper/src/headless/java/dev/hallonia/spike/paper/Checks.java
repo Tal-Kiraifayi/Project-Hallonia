@@ -52,6 +52,7 @@ final class Checks {
         checks.addAll(GameAsksChecks.all());
         checks.addAll(CompanionNameChecks.all());
         checks.addAll(AiGoneChecks.all());
+        checks.addAll(AiLeaveChecks.all());
         checks.addAll(DecisionLogChecks.all());
         checks.addAll(DecisionLogGameChecks.all());
         checks.addAll(UnloadedChunkCheck.all());

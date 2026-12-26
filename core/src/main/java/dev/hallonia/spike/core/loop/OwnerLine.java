@@ -29,6 +29,16 @@ public enum OwnerLine {
         public String text(String companionName) {
             return companionName + "'s AI has gone. They keep their last order.";
         }
+    },
+    /**
+     * Owner ruling of 2026-12-25, for the AI app closed mid-play and no other case: told once, as the companion leaves
+     * because their AI was gone and has not come back (contract W5; Proposed, the words are ours).
+     */
+    AI_NOT_BACK {
+        @Override
+        public String text(String companionName) {
+            return companionName + " is leaving: their AI has not come back.";
+        }
     };
 
     public abstract String text(String companionName);

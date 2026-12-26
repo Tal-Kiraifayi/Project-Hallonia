@@ -55,6 +55,13 @@ public interface LoopGame {
      */
     void askOwner(String companionKey, Escalation.Asked.TheOwner asked);
 
+    /**
+     * Takes this companion out of play as the game does when its owner leaves: the one way out (decision 38 and the
+     * session's ordinary leave), with all it does for what the companion carries, its job in hand, its bed and its kept
+     * place. The loop tells it back as {@link Loop#companionEnded}. Main server thread only.
+     */
+    void leave(String companionKey);
+
     /** Hands work to the main server thread (G-08); the future holds its result. */
     <T> Future<T> onMainThread(Callable<T> work);
 

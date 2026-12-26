@@ -319,6 +319,11 @@ final class AiOrderChecks {
          * set it. The loop ends with the check.
          */
         static OwnLoop start(String settings, LoopChecks.CheckEnd ending) {
+            return start(settings, ending, java.time.InstantSource.system());
+        }
+
+        /** As above, with the clock the loop reads the game's time by: a check's own, which it moves. */
+        static OwnLoop start(String settings, LoopChecks.CheckEnd ending, java.time.InstantSource clock) {
             int port = LoopChecks.freeLoopbackPort();
             YamlConfiguration file = new YamlConfiguration();
             String waitTimer = settings.contains("wait-seconds:") ? "" : "  wait-seconds: 5\n";
@@ -330,7 +335,7 @@ final class AiOrderChecks {
             // The folder first: if it cannot be had, no loop has been started, so no listener is left open.
             Path recordFolder = CheckRecordFolders.fresh();
             AiLoop.Started started =
-                    AiLoop.start(JavaPlugin.getPlugin(SpikePlugin.class), file, CheckRecordFolders.fresh());
+                    AiLoop.start(JavaPlugin.getPlugin(SpikePlugin.class), file, CheckRecordFolders.fresh(), clock);
             SpikePlugin plugin = JavaPlugin.getPlugin(SpikePlugin.class);
             DemoMode demo = new DemoMode(plugin, plugin.heldBodies(), plugin.bedMarks(), started.companions(),
                     recordFolder);
@@ -385,6 +390,11 @@ final class AiOrderChecks {
         void everyTick(int tick) {
         }
 
+        /** The time the loop reads the game's time by; a check that moves time gives its own. */
+        java.time.InstantSource clock() {
+            return java.time.InstantSource.system();
+        }
+
         @Override
         public int timeoutTicks() {
             return 1200;
@@ -393,7 +403,7 @@ final class AiOrderChecks {
         @Override
         public void start(Arena arena) {
             ending.guardedStart(() -> {
-                own = OwnLoop.start(settings(), ending);
+                own = OwnLoop.start(settings(), ending, clock());
                 setUp(arena);
                 script = LoopHttp.inTheBackground(() -> {
                     try {
@@ -1449,7 +1459,7 @@ final class AiOrderChecks {
             GsonJson json = new GsonJson();
             // The decision log's file is opened only by a line written, and a late line is still written after close.
             DecisionLogFile logFile = DecisionLogFile.in(CheckRecordFolders.fresh(), json, plugin.getLogger()::warning);
-            PaperLoopGame game = new PaperLoopGame(plugin, settings, logFile);
+            PaperLoopGame game = new PaperLoopGame(plugin, settings, logFile, java.time.InstantSource.system());
             Loop loop = Loop.of(new FirstHandOffsRefused(game, refused), settings);
             game.tell(loop);
             // Ended in the order the plugin ends its own: the companions, then the listener, then the log.
@@ -1512,6 +1522,11 @@ final class AiOrderChecks {
         @Override
         public String tellOwner(String companionKey, OwnerLine line) {
             return game.tellOwner(companionKey, line);
+        }
+
+        @Override
+        public void leave(String companionKey) {
+            game.leave(companionKey);
         }
 
         @Override

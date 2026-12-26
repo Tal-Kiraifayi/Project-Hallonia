@@ -137,6 +137,7 @@ final class DemoMode implements Listener, CompanionRoster {
                 telling(loop),
                 logOf(plugin), settings.secondLoginWait(), clock);
         this.command = new CompanionCommand(this, requests, loop);
+        loop.leavesBy(this::leaveFor);
         this.testersAreOperators = listensOnThisMachineOnly(Bukkit.getIp());
         this.operators = new VisitOperatorRights(testersAreOperators, rightsRecord(recordFolder),
                 new OperatorRightsById(playersPresent::get), operatorLines(plugin, Level.INFO),
@@ -380,6 +381,21 @@ final class DemoMode implements Listener, CompanionRoster {
         // after a stop that took nothing back, so they do not outlive a changed setting (VisitOperatorRights).
         operators.joined(player.getUniqueId(), player.isOp());
         session.joined(player.getUniqueId(), new PlayerOwner(player));
+    }
+
+    /**
+     * The owner's companion leaves while the owner is still here, because their AI stayed away (loop contract N15): by
+     * the one way out an owner's quit takes ({@code session.left}), with the screens of its pack and its request screen
+     * closed first, as a replacement does ({@link #closingScreensFirst}), since no quit has closed them. What it
+     * carries, its job in hand, its bed and its kept place are then as at a quit. Nothing for an owner with no companion.
+     *
+     * @platform.paper ai-leave: Closing a pack screen is HumanEntity#closeInventory on each viewer, as a replacement
+     *     does; what the player's own client then shows is not tested headless. Tested headless
+     *     (loop_ai_app_closed_companion_leaves_after_the_count).
+     */
+    void leaveFor(UUID ownerId) {
+        Optional.ofNullable(of(ownerId)).ifPresent(companion -> companion.closeScreens(requests));
+        session.left(ownerId);
     }
 
     /** The old companion's errand ends early and its backlog is forgotten; the new one is made beside its owner. */

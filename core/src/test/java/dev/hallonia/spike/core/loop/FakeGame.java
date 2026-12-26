@@ -91,6 +91,15 @@ final class FakeGame implements LoopGame {
         return text;
     }
 
+    /** The companions the loop asked the game to take out, in the order asked. */
+    final List<String> leftPlay = new CopyOnWriteArrayList<>();
+
+    @Override
+    public void leave(String companionKey) {
+        leftPlay.add(companionKey);
+        toldAndAsked.add("leaves:" + companionKey);
+    }
+
     /** What row 14 asked of an owner with no AI to ask, in the order asked. */
     final List<Escalation.Asked.TheOwner> askedOwner = new CopyOnWriteArrayList<>();
     /** Both of the above, in the one order the owner met them: each told line, and each asking as its record. */
