@@ -1,7 +1,9 @@
 package dev.hallonia.spike.core.loop;
 
+import java.util.Arrays;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Which words the owner types after {@code /companion} raise the companion's version (loop contract, section 6,
@@ -15,15 +17,8 @@ import java.util.Set;
  */
 public final class TypedWords {
     /** Each word of the contract's list, and no others, with when it raises the version. */
-    public static final Map<String, String> RAISE_THE_VERSION_WHEN = Map.of(
-            "follow", "the order is set: done",
-            "hold", "the order is set: done",
-            "gather", "taken on: started, or starts after the unit in hand",
-            "resume", "taken on: resumed, busy, or waiting out of range",
-            "craft", "the errand is taken on",
-            "smelt", "the errand is taken on",
-            "drop", "at least one waiting job is forgotten",
-            "come", "it finds ground and the companion is brought");
+    public static final Map<String, String> RAISE_THE_VERSION_WHEN = Arrays.stream(TypedWord.values())
+            .collect(Collectors.toUnmodifiableMap(TypedWord::wire, TypedWord::raisesTheVersionWhen));
     /** The contract's list, and no others. */
     public static final Set<String> RAISE_THE_VERSION = RAISE_THE_VERSION_WHEN.keySet();
     /**

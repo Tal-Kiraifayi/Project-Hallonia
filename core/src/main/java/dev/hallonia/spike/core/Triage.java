@@ -1,5 +1,7 @@
 package dev.hallonia.spike.core;
 
+import dev.hallonia.spike.core.loop.TypedWord;
+import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -56,12 +58,12 @@ public final class Triage {
     }
 
     /** Each order word that the companion knows how to weigh. Nothing is in Delegate or Delete yet. */
-    private static final Map<String, Quadrant> QUADRANT_OF_ORDER = Map.of(
-            "follow", Quadrant.DO,
-            "hold", Quadrant.DO,
-            "gather", Quadrant.SCHEDULE,
-            "craft", Quadrant.SCHEDULE,
-            "smelt", Quadrant.SCHEDULE);
+    private static final Map<TypedWord, Quadrant> QUADRANT_OF_ORDER = new EnumMap<>(Map.of(
+            TypedWord.FOLLOW, Quadrant.DO,
+            TypedWord.HOLD, Quadrant.DO,
+            TypedWord.GATHER, Quadrant.SCHEDULE,
+            TypedWord.CRAFT, Quadrant.SCHEDULE,
+            TypedWord.SMELT, Quadrant.SCHEDULE));
 
     private record Row(Quadrant quadrant, Set<JobInHand> jobs, Decision decision) {
     }
@@ -79,7 +81,7 @@ public final class Triage {
 
     /** The quadrant of an order word, or empty for a word nobody has placed. */
     public static Optional<Quadrant> quadrantOf(String orderWord) {
-        return Optional.ofNullable(QUADRANT_OF_ORDER.get(orderWord));
+        return TypedWord.of(orderWord).map(QUADRANT_OF_ORDER::get);
     }
 
     /** What to do with an order given by this word while this job is in hand. */
