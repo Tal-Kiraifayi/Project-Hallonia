@@ -22,8 +22,9 @@ import org.bukkit.plugin.java.JavaPlugin;
  * docs/lie-down-in-a-bed-design.md, D8): removed while its area is away, asleep in a second bed while the first is
  * away, or stopped with the server before it could. The unload itself is in {@link SleepWalkChecks}.
  *
- * <p>The first four passed in five full runs of five on 2026-12-26, on 9623bd4f (run 51996715669): Tested. Since then
- * the first asks for a bed slept in too, and the last three are new; no server has run that: Hypothesis.
+ * <p>The first four passed in five full runs of five on 2026-12-26, on 73aae51b (run 51996715669, includes 9623bd4f):
+ * Tested. Since then the first asks for a bed slept in too, and the last three are new; no server has run that:
+ * Hypothesis.
  */
 final class BedMarkChecks {
     private static final String UNLOADED = "unloaded with its chunk";
