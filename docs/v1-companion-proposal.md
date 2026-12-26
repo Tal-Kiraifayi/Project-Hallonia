@@ -532,7 +532,7 @@ Each line must pass with Claude connected, on both Paper and NeoForge (Q-01).
 6. **Modes:** Minion and Cohort each work with one companion, and the Cohort capabilities in section 6.5 are demonstrated.
 7. **Scale:** each step in the build order passes before the next: 2 to 5 minions on one session, then 5 Minion sessions, then 2 to 5 Cohort sessions. A sixth session and a sixth minion on a session are refused with a clear message.
 8. **Inventory:** the owner can open the companion's inventory, armour shows on the body and reduces damage, and no item is lost or duplicated across a logout.
-9. **End:** logout removes the companion and releases points, and the app-closed case behaves as the owner decides. For the Epic 0 proof the owner ruled that it keeps its last order ([Epic 0 design](epic-0-proof-of-direction.md), decision 4, 2026-12-06); for V1 itself the owner ruled on 2026-12-25 (section 10, item 5): keep it for up to 200 seconds, then leave.
+9. **End:** logout removes the companion and releases points, and the app-closed case behaves as the owner decides. For the Epic 0 proof the owner ruled that it keeps its last order ([Epic 0 design](epic-0-proof-of-direction.md), decision 4, 2026-12-06); for V1 itself the owner ruled on 2026-12-25 (section 10, item 5): "1, for up to 200sec then 2". Reading: keep it for up to 200 seconds, then leave.
 10. **Errors:** each X-04 case gives a clear message.
 11. **Cross-AI:** the Codex and Copilot bug bash has passed (Q-03).
 
