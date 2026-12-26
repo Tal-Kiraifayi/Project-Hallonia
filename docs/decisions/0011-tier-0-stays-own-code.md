@@ -11,22 +11,22 @@ Labels: **Read** is read in the game's decompiled 26.3 source, the Paper API 26.
 
 Tier 0 is what a companion does on every tick with no model asked: follow, go round, fight, eat, sleep, work. Today it is the project's own code. The design calls that a Deviate from the game's brain, and gives one reason: the check `vanilla_brain_on_mannequin` passed only after the brain took the place of a protected field by reflection. Whether that cost is acceptable was left open.
 
-What that check shows (Tested): two of the game's sensors fill their memories for a mannequin. The brain in it has no behaviours, and the check ticks it by hand (`spikes/body-neoforge/src/main/java/dev/hallonia/spike/Checks.java:927-953`). So it says nothing about whether the game's behaviours work on this body.
+What that check shows (Tested): two of the game's sensors fill their memories for a mannequin. The brain in it has no behaviours, and the check ticks it by hand (`spikes/body-neoforge/src/main/java/dev/hallonia/spike/Checks.java:922-963`). So it says nothing about whether the game's behaviours work on this body.
 
 ## What was counted
 
 | Question | Answer (Read) |
 |---|---|
 | What is the body? | `Mannequin` extends `Avatar`, which extends `LivingEntity`. It is not a `Mob` |
-| How many stock behaviours are there? | 90 classes in `net.minecraft.world.entity.ai.behavior`, helpers left out |
+| How many stock behaviours are there? | 90 classes in the folder `net.minecraft.world.entity.ai.behavior`; how they were counted is below the table |
 | How many accept any `LivingEntity`? | 33 |
 | How many demand a `Mob` or something narrower, such as a villager? | 57 |
 | Which demand a `Mob`, of those tier 0 would need? | Walking to a target (`MoveToTargetSink`), turning to look (`LookAtTargetSink`), choosing whom to fight (`StartAttacking`), closing in (`SetWalkTargetFromAttackTargetIfTargetOutOfReach`), striking (`MeleeAttack`), dropping a target (`StopAttackingIfTargetInvalid`), swimming (`Swim`) |
-| What do the other 33 do? | Most set or clear a memory, such as a walk target. The class that walks to it is `MoveToTargetSink`, so on a mannequin the target is set and nobody goes |
+| What do the other 33 do? | Most set or clear a memory, such as a walk target. The class that walks to it is `MoveToTargetSink`, so on a mannequin the target is set and nobody goes. A few act on any body: sleeping in a bed, waking, mounting, opening doors |
 | Who ticks a brain? | 20 entity classes, each a `Mob`. Nothing ticks a mannequin's |
 | What does Paper's public API offer? | Reading and writing some memories (`MemoryKey`). No brain, sensor, activity or behaviour. Its goals (`MobGoals`) are for a `Mob` |
 
-How the behaviours were counted: for each class, the type its `Behavior<…>` names, or the bound of the type its public factory methods return. The smallest type a class accepts anywhere counts.
+How the behaviours were counted: for each class, the type its `Behavior<…>` names, or the bound of the type its public factory methods return. If a class has several, the widest type counts. Left out: 13 helper classes (the base types and utilities, such as `Behavior`, `GateBehavior` and `TriggerGate`), and the subfolders, one of which holds the warden's own behaviours. Counted with the subfolders, or with fewer helpers left out, the share stays the same: a little over a third accept any `LivingEntity`.
 
 ## What each route costs
 
@@ -39,15 +39,25 @@ How the behaviours were counted: for each class, the type its `Behavior<…>` na
 | Tests without a server | A brain needs a server level to tick | The core's unit tests |
 | At a new Minecraft version | The brain's classes and the protected field are read again | The copied player rules are read again ([decision 4](0004-mechanics-fidelity-by-what-a-player-sees.md)) |
 
-## Why no server time was measured
+## The strongest case for the brain
 
-The issue asks for a cost that is measured, not estimated. The counts above are measured. Server time is not, for one reason: the stock behaviours that a timing would compare cannot be put on this body. A run would time the project's own walking and striking inside the game's scheduler against the same code without it. That number would not change the decision, and it would cost a second build on each platform.
+The brain is more than its behaviours. Its scheduler, its memories and its sensors do work on this body: the check shows two sensors at it. The behaviours that need a `Mob` could be written here, on top of the game's scheduler. Tier 0 needs a scheduler in any case, and the game's is tested and known.
 
-If the owner wants it all the same: the smallest slice is "turn on the nearest attacker and strike it" (`spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Fight.java`), with 1, 5 and 20 bodies, on both platforms.
+What stands against it:
+
+- **Paper has no public way in.** The scheduler would run on NeoForge only, or Paper's rule of no internals goes. With it on one platform, the order in which a companion does things would exist twice, and G-02 asks for the same companion on both.
+- **What is saved is small.** Today's order is two short methods (`DemoCompanion#tickParts` and `restOrFollow`), and the two sensors answer "who is near" and "who hurt me", which both platforms can be asked directly.
+- **What is written here anyway is the large part:** walking, going round, fighting, eating and every errand.
+
+## What the issue asks for and this record does not have
+
+Issue #24 asks for the cost of both routes "measured on both platforms, not estimated". The counts above are measured. **Server time is not, so that point is not met.** On Paper it cannot be measured without breaking the rule on internals. On NeoForge it can: the project's own walking and striking, once inside the game's scheduler and once without it. This record holds that the result would not change the decision, since Paper decides it. That is a judgement, and the owner may want the number all the same.
+
+The smallest run for it: "turn on the nearest attacker and strike it" (`spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Fight.java`, written again for NeoForge), with 1, 5 and 20 bodies.
 
 ## Decision (Proposed)
 
-**Tier 0 stays the project's own code, with its rules in the core.** The game's brain is not used for a companion.
+**Tier 0 stays the project's own code, with its rules in the core.** The game's brain is not used for a companion. Accepting this record also accepts that no server time was measured.
 
 What stays open to use, case by case:
 
@@ -76,5 +86,6 @@ Bad:
 
 ## Alternatives
 
-- **The brain on NeoForge, own code on Paper.** Two sets of behaviour for one companion, against G-02.
+- **The brain on NeoForge, own code on Paper.** Two schedulers for one companion, against G-02: every change to what outranks what is made and tested twice.
+- **The game's scheduler and sensors, with behaviours of our own.** The strongest case, above.
 - **A hidden `Mob` that does the walking, with the mannequin on top.** It would make the stock behaviours usable. The [V1 proposal](../v1-companion-proposal.md) rejected it as a body already: "Two entities to keep in step, two hitboxes, and villager side effects to switch off."
