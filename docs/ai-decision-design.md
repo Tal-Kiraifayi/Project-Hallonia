@@ -73,7 +73,7 @@ This table covers the AI decision design. The spike code's own elements (the cor
 | Wait for the next event (`AI-05`) | Long polling (RFC 6202) | Adopt | AI apps cannot be pushed events in normal use (`AI-05`, Verified) |
 | Late reply discarded (`E-05`) | Optimistic concurrency control (a version stamp on each order) | Adopt | — |
 | Points checked before a start (`PT-05` to `PT-09`) | [Throttling](https://learn.microsoft.com/azure/architecture/patterns/throttling), as quota-based admission control | Adapt | The quota measures AI attention per connection, not request rate |
-| Bots keep their last order when the AI is gone (`X-04`) | [Circuit Breaker](https://learn.microsoft.com/azure/architecture/patterns/circuit-breaker) with graceful degradation | Adapt | When open, the bot keeps their last order instead of failing fast |
+| Bots keep their last order when the AI is gone (`X-04`) | [Circuit Breaker](https://learn.microsoft.com/azure/architecture/patterns/circuit-breaker) with graceful degradation | Adapt | When open, the bot keeps their last order instead of failing fast For the AI app closed mid-play only: superseded for the product by the owner's ruling of 2026-12-25 (spike E-06, section 4.4); this line stands for the proof. |
 | Link code from an in-game command, entered in the AI app | Candidate: OAuth 2.0 Device Authorization Grant (RFC 8628) | Open | Not yet evaluated. Comply or explain requires the check before a custom pairing flow is built. |
 | Minion: one sub-agent, 1 to 5 bots | [Single agent with tools](https://learn.microsoft.com/azure/architecture/ai-ml/guide/ai-agent-design-patterns#start-with-the-right-level-of-complexity) | Adopt | The game's code does the work; one agent reasons |
 | Cohort: one sub-agent per bot | Several independent single agents | Adopt | No coordination between sessions in V1 |
@@ -121,7 +121,7 @@ Checked against Microsoft's [operational standards for AI agents](https://learn.
 | Action permissions by impact (change enablement) | Orders come from a fixed list (`E-01`); points are checked before starts (`PT-05`) | Which orders, if any, need the owner's approval: Open |
 | Least privilege (information security management) | Every tool call is tied to an owner (`T-02`) | A bot must never act on another owner's bots or property: needs a check |
 | Validate output before acting | Unknown orders are refused (`E-01`); late replies discarded (`E-05`) | Covered once built |
-| Iteration caps and fallback | Bots keep their last order when the AI is gone (`X-04`) | A cap on decisions per event, and on retries: Open |
+| Iteration caps and fallback | Bots keep their last order when the AI is gone (`X-04`; For the AI app closed mid-play only: superseded for the product by the owner's ruling of 2026-12-25 (spike E-06, section 4.4); this line stands for the proof) | A cap on decisions per event, and on retries: Open |
 | Runtime safeguards, OWASP LLM01 prompt injection (information security management) | None yet | See risks: in-game text reaches the AI |
 | Memory and retention (information security management) | The AI app's own conversation and memory (`C-04`) | What the server keeps and for how long: part of the `P-07` spike |
 | Evaluation with acceptance thresholds (service validation and testing) | Manual test plans for game behaviour | No evaluation set for AI decisions yet |

@@ -5,6 +5,16 @@
 Exit status 0 to deploy, 1 to refuse, 2 when the arguments are wrong. Asked by hand it takes any commit name;
 spikes/body-paper/redeploy.sh always asks about its worktree's head.
 
+    python spikes/deploy_gate.py verify-jar <the installed jar> <the jar that was built> <the approved commit>
+
+Asked by redeploy.sh after the install (TD-10): "verified" only when the installed jar is byte for byte the built one
+(SHA-256) and the stamp inside it is the approved commit, clean. The stamp is the version line of the jar's plugin.yml,
+`version: 0.0.1+<first 7 characters of the commit>`, with "-dirty" after them when files were changed, and
+`+unknown` when git gave no commit (spikes/body-paper/build.gradle.kts, buildCommit; src/main/resources/plugin.yml).
+Anything else refuses, with one line saying why: a missing or unreadable file, a jar that is not a zip, a missing or
+unreadable stamp, a dirty one, a different commit, different bytes, a commit that is not a full commit name.
+Same exit statuses. It does not read git and does not change the table below.
+
 Decision record 3 (docs/decisions/0003-server-checks-stay-out-of-ci.md): "no build is deployed for testing unless
 that command said AS EXPECTED on its commit". Its amendment of 2026-12-08 has the rule enforced, not only stated.
 The table, hit policy First; C is the commit to deploy:
@@ -42,9 +52,13 @@ The table, hit policy First; C is the commit to deploy:
 - Fail closed: an error this rule does not expect refuses, with a line naming the error's kind.
 """
 
+import hashlib
 import json
+import re
 import sys
+import zipfile
 from dataclasses import dataclass
+from pathlib import Path
 
 import run_record
 
@@ -59,6 +73,12 @@ DOCUMENT_ENDING = ".md"
 # Where a file ending .md is not a document: under ai/, or under any folder named src.
 NOT_DOCUMENTS_FOLDER = "ai"
 SOURCE_FOLDER = "src"
+# Where the build puts its stamp in the jar: the version line of plugin.yml, `version: 0.0.1+<stamp>`.
+STAMP_ENTRY = "plugin.yml"
+STAMP_LINE = re.compile(r"version:[ \t]*['\"]?[^+\s'\"]*\+([^\s'\"]+)['\"]?[ \t]*")
+STAMP_COMMIT_LENGTH = 7
+DIRTY_MARK = "-dirty"
+VERIFY_COMMAND = "verify-jar"
 # The one folder whose files are no documents and still cannot reach the build or the checks.
 ISSUE_FORMS_FOLDER = ".github/ISSUE_TEMPLATE/"
 
@@ -244,6 +264,56 @@ def decide(asked, git, local_record_counts=LOCAL_RECORD_COUNTS):
         return refuse_unexpected(error)
 
 
+def refuse_jar(why):
+    return Answer(False, f"refused: the installed jar is not verified: {why}; do not start the server with it")
+
+
+def sha256_of(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def stamp_in(jar):
+    """The stamp in the jar's plugin.yml, or None when the jar has none. BadZipFile when it is not a zip."""
+    with zipfile.ZipFile(jar) as archive:
+        try:
+            # utf-8-sig: a byte order mark is dropped; splitlines: LF, CRLF and CR endings read the same.
+            text = archive.read(STAMP_ENTRY).decode("utf-8-sig")
+        except KeyError:
+            return None
+    for line in text.splitlines():
+        found = STAMP_LINE.fullmatch(line)
+        if found:
+            return found.group(1)
+    return None
+
+
+def check_installed_jar(installed, built, commit):
+    """Whether the installed jar is the built one and carries the approved commit's clean stamp. Fail closed."""
+    try:
+        if not run_record.FULL_COMMIT.fullmatch(commit):
+            return refuse_jar("the approved commit is not a full commit name")
+        installed, built = Path(installed), Path(built)
+        for label, path in (("installed", installed), ("built", built)):
+            if not path.is_file():
+                return refuse_jar(f"the {label} jar is missing")
+        if sha256_of(installed) != sha256_of(built):
+            return refuse_jar("it differs from the jar that was built (SHA-256)")
+        try:
+            stamp = stamp_in(installed)
+        except zipfile.BadZipFile:
+            return refuse_jar("it is not a readable jar")
+        if stamp is None:
+            return refuse_jar(f"it has no stamp ({STAMP_ENTRY} version)")
+        if stamp.endswith(DIRTY_MARK):
+            return refuse_jar(f"its stamp {stamp} says the build had uncommitted changes")
+        if stamp != commit[:STAMP_COMMIT_LENGTH]:
+            return refuse_jar(f"its stamp {stamp} is not the approved commit {commit[:STAMP_COMMIT_LENGTH]}")
+        return Answer(True, f"verified: the installed jar is the built one and is stamped {stamp}, "
+                            f"the approved commit {commit}")
+    except Exception as error:  # Fail closed, naming only the kind of error.
+        return refuse_jar(f"it could not be read ({type(error).__name__})")
+
+
 def report(answer, out=print):
     """Prints the answer's one line, then the count of record lines that could not be read; returns the exit status."""
     out(answer.line)
@@ -253,6 +323,8 @@ def report(answer, out=print):
 
 
 def main(argv):
+    if len(argv) == 5 and argv[1] == VERIFY_COMMAND:
+        return report(check_installed_jar(*argv[2:]))
     if len(argv) != 3:
         print(__doc__.splitlines()[2], file=sys.stderr)
         return 2

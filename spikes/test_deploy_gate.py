@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -441,6 +442,141 @@ class CommandLineTest(RuleCase):
                 self.assertIn("deploy_gate.py <commit>", done.stderr)
 
 
+# ---- the installed jar: the built one, stamped with the approved commit (TD-10) ----
+
+def plugin_yml(stamp):
+    return f"name: HalloniaBodySpike\nversion: 0.0.1+{stamp}\nmain: dev.hallonia.spike.paper.SpikePlugin\n"
+
+
+class InstalledJarTest(unittest.TestCase):
+    """Small jars made in a temporary folder. The rule: the SHA-256 of the two files is the same, and plugin.yml's
+    version in the installed jar ends +<the first 7 characters of the approved commit>, with nothing after them."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._tmp.name)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def jar(self, name, stamp=C[:7], entries=None):
+        path = self.tmp / name
+        with zipfile.ZipFile(path, "w") as archive:
+            for entry, text in (entries if entries is not None else {"plugin.yml": plugin_yml(stamp)}).items():
+                archive.writestr(entry, text)
+        return path
+
+    def pair(self, **jar_arguments):
+        """The same bytes in two places: the built jar and the installed copy of it."""
+        built = self.jar("built.jar", **jar_arguments)
+        installed = self.tmp / "installed.jar"
+        shutil.copy(built, installed)
+        return installed, built
+
+    def check(self, installed, built, commit=C):
+        return deploy_gate.check_installed_jar(installed, built, commit)
+
+    def assert_refused(self, answer, *words):
+        self.assertFalse(answer.deploy, answer.line)
+        self.assertTrue(answer.line.startswith("refused: "), answer.line)
+        self.assertNotIn("\n", answer.line)
+        for word in words:
+            self.assertIn(word, answer.line)
+
+    def test_the_built_jar_with_the_approved_clean_stamp_is_verified(self):
+        answer = self.check(*self.pair())
+        self.assertEqual((answer.deploy, answer.line),
+                         (True, f"verified: the installed jar is the built one and is stamped {C[:7]}, "
+                                f"the approved commit {C}"))
+
+    def test_other_bytes_refuse_even_when_the_stamp_is_right(self):
+        built = self.jar("built.jar")
+        installed = self.jar("installed.jar", entries={"plugin.yml": plugin_yml(C[:7]), "extra.txt": "x"})
+        self.assert_refused(self.check(installed, built), "differs", "SHA-256")
+
+    def test_right_bytes_with_another_commit_in_the_stamp_refuse(self):
+        self.assert_refused(self.check(*self.pair(stamp=R[:7])), R[:7], C[:7])
+
+    def test_a_dirty_stamp_refuses(self):
+        self.assert_refused(self.check(*self.pair(stamp=C[:7] + "-dirty")), "uncommitted")
+
+    def test_an_unknown_stamp_refuses(self):
+        self.assert_refused(self.check(*self.pair(stamp="unknown")), "unknown")
+
+    def test_no_stamp_refuses(self):
+        for name, entries in (("no plugin.yml", {"other.txt": "x"}),
+                              ("no version line", {"plugin.yml": "name: HalloniaBodySpike\n"}),
+                              ("a version without a stamp", {"plugin.yml": "version: 0.0.1\n"})):
+            with self.subTest(name):
+                self.assert_refused(self.check(*self.pair(entries=entries)), "no stamp")
+
+    def test_line_endings_and_a_byte_order_mark_do_not_matter(self):
+        for name, text in (("LF", plugin_yml(C[:7])), ("CRLF", plugin_yml(C[:7]).replace("\n", "\r\n")),
+                           ("CR", plugin_yml(C[:7]).replace("\n", "\r")), ("BOM", "\ufeff" + plugin_yml(C[:7])),
+                           ("BOM and CRLF", "\ufeff" + plugin_yml(C[:7]).replace("\n", "\r\n"))):
+            with self.subTest(name):
+                self.assertTrue(self.check(*self.pair(entries={"plugin.yml": text})).deploy)
+
+    def test_a_dirty_mark_a_missing_stamp_or_another_commit_still_refuse_with_crlf(self):
+        for stamp, word in ((C[:7] + "-dirty", "uncommitted"), (R[:7], R[:7]), ("unknown", "unknown")):
+            with self.subTest(stamp):
+                text = plugin_yml(stamp).replace("\n", "\r\n")
+                self.assert_refused(self.check(*self.pair(entries={"plugin.yml": text})), word)
+        text = "name: HalloniaBodySpike\r\nversion: 0.0.1\r\n"
+        self.assert_refused(self.check(*self.pair(entries={"plugin.yml": text})), "no stamp")
+
+    def test_a_missing_installed_jar_refuses(self):
+        built = self.jar("built.jar")
+        self.assert_refused(self.check(self.tmp / "absent.jar", built), "installed jar is missing")
+
+    def test_a_missing_built_jar_refuses(self):
+        installed, built = self.pair()
+        built.unlink()
+        self.assert_refused(self.check(installed, built), "built jar is missing")
+
+    def test_a_jar_that_is_not_a_zip_refuses(self):
+        built = self.tmp / "built.jar"
+        built.write_text("not a zip\n", encoding="utf-8")
+        installed = self.tmp / "installed.jar"
+        shutil.copy(built, installed)
+        self.assert_refused(self.check(installed, built), "not a readable jar")
+
+    def test_a_folder_in_place_of_a_jar_refuses(self):
+        built = self.jar("built.jar")
+        folder = self.tmp / "folder"
+        folder.mkdir()
+        self.assert_refused(self.check(folder, built), "missing")
+
+    def test_a_commit_that_is_not_a_full_name_refuses(self):
+        installed, built = self.pair()
+        for commit in ("", C[:7], C[:-1], "HEAD", C.upper(), C + "\n"):
+            with self.subTest(commit=commit):
+                self.assert_refused(self.check(installed, built, commit), "full commit name")
+
+    def test_the_stamp_is_the_first_seven_characters_only(self):
+        # Two commits that share their first 7 characters cannot be told apart by the stamp: the rule's limit.
+        sibling = C[:7] + "9" * 33
+        self.assertTrue(self.check(*self.pair(), sibling).deploy)
+
+    def test_the_command_line_says_the_answer_in_its_exit_status(self):
+        installed, built = self.pair()
+        absent = self.tmp / "absent.jar"
+        for jars, commit, status, start in (((installed, built), C, 0, "verified: "),
+                                            ((installed, built), R, 1, "refused: "),
+                                            ((absent, built), C, 1, "refused: ")):
+            with self.subTest(commit=commit, installed=jars[0].name):
+                done = subprocess.run([sys.executable, str(HERE / "deploy_gate.py"), "verify-jar",
+                                       str(jars[0]), str(jars[1]), commit], capture_output=True, text=True)
+                self.assertEqual(done.returncode, status, done.stdout + done.stderr)
+                self.assertTrue(done.stdout.startswith(start), done.stdout)
+                self.assertEqual(done.stdout.count("\n"), 1, done.stdout)
+
+    def test_the_wrong_count_of_arguments_for_it_is_status_2(self):
+        done = subprocess.run([sys.executable, str(HERE / "deploy_gate.py"), "verify-jar", "a", "b"],
+                              capture_output=True, text=True)
+        self.assertEqual((done.returncode, done.stdout), (2, ""))
+
+
 # ---- with real git: the judge writes the record, the rule reads it ----
 
 def git(folder, *args):
@@ -744,8 +880,15 @@ REFUSAL = "refused: a stand-in refusal from the stubbed rule"
 DEPLOY_C = f"deploying {C}: a stand-in answer"
 DEPLOY_R = f"deploying {R}: a stand-in answer"
 # The stub rule gives the next of its answers each time it is asked, and keeps count in a file beside it.
+# Asked to verify-jar, it keeps the arguments in a file and answers from verify.json, a pass when there is none.
 STUB_RULE = """import json, pathlib, sys
 here = pathlib.Path(__file__).parent
+if sys.argv[1] == "verify-jar":
+    (here / "verify-args").write_text(json.dumps(sys.argv[2:]))
+    verify = here / "verify.json"
+    line, status = json.loads(verify.read_text()) if verify.exists() else ("verified: a stand-in answer", 0)
+    print(line)
+    sys.exit(status)
 answers = json.loads((here / "answers.json").read_text())
 count = here / "asked"
 n = int(count.read_text()) if count.exists() else 0
@@ -758,8 +901,36 @@ sys.exit(status)
 STUB_GRADLEW = """#!/usr/bin/env bash
 printf '%s\\t' "$@" >> "$(dirname "$0")/gradle-was-run"
 echo >> "$(dirname "$0")/gradle-was-run"
+# installPlugin acts as install-mode says: copy, copy-fail (copies, then exits 1), fail (exits 1 first); none by default.
+if [ "$1" = installPlugin ] && [ -f "$(dirname "$0")/install-mode" ]; then
+  mode=$(cat "$(dirname "$0")/install-mode")
+  if [ "$mode" = fail ]; then exit 1; fi
+  cp "$(dirname "$0")/new.jar" "${2#-PserverDir=}/plugins/hallonia-body-spike.jar"
+  if [ "$mode" = copy-fail ]; then exit 1; fi
+fi
 """
 NO_PYTHON = "#!/usr/bin/env bash\nexit 9\n"
+FAILING_RESTORE_CP = """#!/usr/bin/env bash
+case "$2" in
+  *hallonia-body-spike.jar) case "$1" in *new.jar) ;; *) exit 1 ;; esac ;;
+esac
+exec "REAL_CP" "$@"
+"""
+
+# The matrix of the install step: the installer fails before copying, copies then fails, or the check refuses, each
+# with and without a jar installed before; and the install that succeeds.
+INSTALL_MATRIX = {
+    "installer fails before copying, prior jar": "test_an_installer_that_fails_before_copying_leaves_the_prior_jar",
+    "installer fails before copying, no prior jar":
+        "test_an_installer_that_fails_before_copying_with_no_prior_jar_leaves_none",
+    "installer copies then fails, prior jar": "test_an_installer_that_copies_then_fails_restores_the_prior_jar",
+    "installer copies then fails, no prior jar":
+        "test_an_installer_that_copies_then_fails_with_no_prior_jar_leaves_none",
+    "check refuses, prior jar": "test_a_refused_check_restores_the_prior_jar",
+    "check refuses, no prior jar": "test_a_refused_check_with_no_prior_jar_leaves_none",
+    "success": "test_a_good_install_replaces_the_prior_jar",
+}
+
 
 
 class RedeployScriptTest(unittest.TestCase):
@@ -892,6 +1063,122 @@ class RedeployScriptTest(unittest.TestCase):
         self.assertIn("refused: no Python", done.stderr)
         self.assertEqual((self.gradle_runs(), self.times_asked()), ([], 0))
         self.assert_server_unchanged()
+
+    def asked_to_verify(self):
+        args = self.spike.parent / "verify-args"
+        return json.loads(args.read_text()) if args.exists() else None
+
+    def test_the_install_is_verified_against_the_built_jar_and_the_first_commit(self):
+        done = self.run_script((DEPLOY_C, 0), (DEPLOY_C, 0))
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        installed, built, commit = self.asked_to_verify()
+        self.assertEqual(commit, C)
+        self.assertTrue(installed.replace("\\", "/").endswith("server/plugins/hallonia-body-spike.jar"), installed)
+        self.assertTrue(built.replace("\\", "/").endswith("body-paper/build/libs/hallonia-body-spike.jar"), built)
+        self.assertLess(done.stdout.index("verified:"), done.stdout.index("installed into"))
+
+    JAR = "hallonia-body-spike.jar"
+
+    def installed_jar(self):
+        path = self.server / "plugins" / self.JAR
+        return path.read_bytes() if path.exists() else None
+
+    def setup_install(self, mode, prior, refuse_check=False):
+        """The installer's mode, the jar it would install, the jar installed before (None for none), the check."""
+        (self.spike / "install-mode").write_text(mode, encoding="utf-8")
+        (self.spike / "new.jar").write_bytes(b"new jar\n")
+        if prior is not None:
+            (self.server / "plugins" / self.JAR).write_bytes(prior)
+        if refuse_check:
+            (self.spike.parent / "verify.json").write_text(json.dumps(["refused: a stand-in reason", 1]),
+                                                           encoding="utf-8")
+
+    def assert_failed_and_restored(self, prior, reason=None):
+        done = self.run_script((DEPLOY_C, 0), (DEPLOY_C, 0))
+        self.assertNotEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertNotIn("installed into", done.stdout + done.stderr)
+        self.assertEqual(self.installed_jar(), prior)
+        self.assertEqual(sorted(p.name for p in (self.server / "plugins").iterdir()),
+                         sorted(["old.jar"] + ([self.JAR] if prior is not None else [])))
+        if reason:
+            self.assertEqual(done.stdout.count(reason), 1)
+        return done
+
+    def test_an_installer_that_copies_then_fails_restores_the_prior_jar(self):
+        self.setup_install("copy-fail", b"prior good jar\n")
+        done = self.assert_failed_and_restored(b"prior good jar\n")
+        self.assertIsNone(self.asked_to_verify())
+        self.assertIn("restored", done.stdout + done.stderr)
+
+    def test_an_installer_that_fails_before_copying_with_no_prior_jar_leaves_none(self):
+        self.setup_install("fail", None)
+        self.assert_failed_and_restored(None)
+
+    def test_a_failed_restore_keeps_the_prior_jar_and_names_where(self):
+        self.setup_install("copy-fail", b"prior good jar\n")
+        stand_ins = self.tmp / "failing-cp"
+        stand_ins.mkdir()
+        # Fails only for a copy onto the installed jar from anything but the installer's own jar: the restore.
+        self.write_executable(stand_ins / "cp", FAILING_RESTORE_CP.replace("REAL_CP", shutil.which("cp")))
+        # The kept copy is made inside the test's own tree, in a folder whose name has a space in it.
+        scratch = self.tmp / "kept copies here"
+        scratch.mkdir()
+        env = dict(os.environ, PATH=str(stand_ins) + os.pathsep + os.environ.get("PATH", ""), TMPDIR=str(scratch))
+        done = self.run_script((DEPLOY_C, 0), (DEPLOY_C, 0), env=env)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertNotIn("installed into", done.stdout + done.stderr)
+        # The path is the rest of the message's line, so a space in it does not cut it short.
+        named = re.search(r"^restore failed \(status \d+\); the jar installed before is kept at (.+)$", done.stderr,
+                          re.MULTILINE)
+        self.assertIsNotNone(named, done.stderr)
+        bash = shutil.which("bash")
+        path = named.group(1).rstrip("\r")
+        # Exactly one file, directly inside the scratch folder (the folder as a Windows path under Git Bash).
+        folder = subprocess.run([bash, "-c", 'cd "$(dirname "$1")" && { pwd -W 2>/dev/null || pwd; }', "_", path],
+                                capture_output=True, text=True).stdout.strip()
+        name = path.rsplit("/", 1)[-1]
+        self.assertTrue(os.path.samefile(folder, scratch), (folder, path))
+        self.assertEqual([p.name for p in scratch.iterdir()], [name])
+        kept = subprocess.run([bash, "-c", 'cat "$1" && rm -f "$1"', "_", path], capture_output=True)
+        self.assertEqual((kept.returncode, kept.stdout), (0, b"prior good jar\n"))
+        self.assertEqual(list(scratch.iterdir()), [])
+
+    def test_an_installer_that_fails_before_copying_leaves_the_prior_jar(self):
+        self.setup_install("fail", b"prior good jar\n")
+        self.assert_failed_and_restored(b"prior good jar\n")
+
+    def test_an_installer_that_copies_then_fails_with_no_prior_jar_leaves_none(self):
+        self.setup_install("copy-fail", None)
+        self.assert_failed_and_restored(None)
+
+    def test_a_refused_check_restores_the_prior_jar(self):
+        self.setup_install("copy", b"prior good jar\n", refuse_check=True)
+        done = self.assert_failed_and_restored(b"prior good jar\n", "refused: a stand-in reason")
+        self.assertIn("restored", done.stdout + done.stderr)
+
+    def test_a_refused_check_with_no_prior_jar_leaves_none(self):
+        self.setup_install("copy", None, refuse_check=True)
+        self.assert_failed_and_restored(None, "refused: a stand-in reason")
+
+    def test_a_good_install_replaces_the_prior_jar(self):
+        self.setup_install("copy", b"prior good jar\n")
+        done = self.run_script((DEPLOY_C, 0), (DEPLOY_C, 0))
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(self.installed_jar(), b"new jar\n")
+        self.assertIn("installed into", done.stdout)
+
+    def test_a_verification_that_passes_in_words_only_is_a_refusal(self):
+        for line, status in (("verified: but a failing status", 1), ("something else", 0)):
+            with self.subTest(line=line, status=status):
+                (self.spike.parent / "verify.json").write_text(json.dumps([line, status]), encoding="utf-8")
+                done = self.run_script((DEPLOY_C, 0), (DEPLOY_C, 0))
+                self.assertNotEqual(done.returncode, 0)
+                self.assertNotIn("installed into", done.stdout + done.stderr)
+
+    def test_the_install_matrix_is_complete(self):
+        for case, name in INSTALL_MATRIX.items():
+            with self.subTest(case):
+                self.assertTrue(callable(getattr(self, name, None)), name)
 
     def test_the_script_names_no_settings_file(self):
         text = (HERE / "body-paper" / "redeploy.sh").read_text(encoding="utf-8")

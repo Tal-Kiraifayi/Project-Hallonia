@@ -37,7 +37,7 @@ class CompanionOrdersTest {
     /** What the route did: lines to the owner, events for the AI. */
     private static final class Routed {
         final List<String> told = new ArrayList<>();
-        final List<EventDetail> toTheAi = new ArrayList<>();
+        final List<Escalation.Asked.TheAi> toTheAi = new ArrayList<>();
 
         /** The route as the loop runs it, an AI driving the companion or not. */
         Escalate route(boolean driven) {
@@ -68,7 +68,8 @@ class CompanionOrdersTest {
         Routed routed = new Routed();
         assertEquals(REFUSED, CompanionOrders.notWeighed(OrderWord.HOLD, CompanionOrders.WhenRefused.TYPED, routed.route(true)));
         assertEquals(List.of(), routed.told);
-        assertEquals(List.of(new EventDetail.NoRowMatches("new_order", new Escalation.Asked.TheOwner("hold"))),
+        assertEquals(List.of(new Escalation.Asked.TheAi(new EventDetail.NoRowMatches("new_order"),
+                        new Escalation.Asked.TheOwner("hold"))),
                 routed.toTheAi);
     }
 
