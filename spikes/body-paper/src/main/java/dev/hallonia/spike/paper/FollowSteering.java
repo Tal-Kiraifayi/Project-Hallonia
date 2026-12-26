@@ -15,7 +15,7 @@ import org.bukkit.entity.Mannequin;
  * tick, so a hungry companion walks; and it says whether it is sprinting or jumping, because both cost hunger.
  *
  * <p>Following finds a way round. Closing in on a spot or an attacker ({@link #closeIn}) walks straight and
- * jumps whenever it is blocked, as before, and gives up beyond 24 blocks. One walk to a spot goes round:
+ * jumps whenever it is blocked, and gives up beyond 24 blocks. One walk to a spot goes round:
  * to a drop whose straight way is closed by something solid ({@link #walkRoundTo}).
  *
  * @platform.paper jump-when-blocked: The API has no collision flag, so one tick of no forward progress (under
