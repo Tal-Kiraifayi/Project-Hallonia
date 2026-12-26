@@ -31,7 +31,7 @@ final class ThroughLeaves implements WalkToSpot.Stride {
         }
         boolean canWalkThere = worker.steering().closeIn(target, stopDistance);
         if (worker.steering().isWalking() && isStuck(worker)) {
-            Block leaf = leafInTheWay(worker.body().getLocation(), target);
+            Block leaf = leafInTheWay(worker.body().getLocation(), target, worker.body().getWidth() / 2);
             if (leaf != null) {
                 hands.start(worker, leaf, false);
             }
@@ -52,8 +52,12 @@ final class ThroughLeaves implements WalkToSpot.Stride {
         return stuckTicks >= STUCK_TICKS;
     }
 
-    /** A grown leaf one step ahead, at foot or head height: straight on first, then to either side of that. */
-    private static Block leafInTheWay(Location here, Location target) {
+    /**
+     * A grown leaf one step ahead, at foot or head height: straight on first, then to either side of that, and last
+     * across the body's whole width at the face it walks into, to either side of its middle (known issue HAL-DEF-13: a
+     * leaf only the body's side meets). {@code halfWidth} is the body's own, from its bounding box.
+     */
+    private static Block leafInTheWay(Location here, Location target, double halfWidth) {
         double yaw = Math.toRadians(FollowSteering.yawTowards(here, target));
         double stepX = -Math.sin(yaw) * ONE_STEP;
         double stepZ = Math.cos(yaw) * ONE_STEP;
@@ -61,6 +65,15 @@ final class ThroughLeaves implements WalkToSpot.Stride {
             Block ahead = here.clone().add(step[0], 0.0, step[1]).getBlock();
             for (Block inTheWay : List.of(ahead.getRelative(0, 1, 0), ahead)) {
                 // Tree.isGrownLeaf reads nothing in a column that is not loaded.
+                if (Tree.isGrownLeaf(inTheWay)) {
+                    return inTheWay;
+                }
+            }
+        }
+        for (int side : new int[] {1, -1}) {
+            Block ahead = here.clone().add(stepX + side * Math.cos(yaw) * halfWidth, 0.0,
+                    stepZ + side * Math.sin(yaw) * halfWidth).getBlock();
+            for (Block inTheWay : List.of(ahead.getRelative(0, 1, 0), ahead)) {
                 if (Tree.isGrownLeaf(inTheWay)) {
                     return inTheWay;
                 }
