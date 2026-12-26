@@ -35,6 +35,8 @@ final class SpikeRun {
      * the longest took 90 s, so a run lasts about the longest plus the rest over 130: 110 s, not 90 s, of checks.
      */
     static final int ARENAS_IN_HAND = 130;
+    /** An arena whose chunks are not entity-ticking by then is an error, so that the run cannot hang. */
+    private static final int GIVE_UP_TICKS = 600;
     private static final Path RESULTS = Path.of("spike-results.tsv");
 
     private final Logger logger;
@@ -96,7 +98,8 @@ final class SpikeRun {
                 .ifPresent(thrown -> slot.failBecauseLettingGoThrew(thrown));
         intake.released();
         try {
-            logger.info("SPIKE|chunks|" + slot.check.id() + "|" + ChunkCount.line(world));
+            logger.info("SPIKE|chunks|" + slot.check.id() + "|waited=" + slot.waited + " "
+                    + ChunkCount.line(world));
         } catch (RuntimeException counting) {
             logger.log(Level.WARNING, "no chunk count after " + slot.check.id(), counting);
         }
@@ -152,16 +155,38 @@ final class SpikeRun {
             return outcome != null;
         }
 
+        /** The server tick its check started at, 0 until then; and the ticks it waited since it was forced, -1. */
+        int startedAt;
+        int waited = -1;
+
+        /** The arena is settled at 60 ticks and entity-ticking chunks; one that is not by 600 is an error. */
+        private void settleOrStart(int serverTick) {
+            int waitedNow = serverTick - admittedAt + 1;
+            switch (Settling.at(waitedNow, arena::chunksReady, SETTLE_TICKS, GIVE_UP_TICKS)) {
+                case START -> {
+                    startedAt = serverTick;
+                    waited = waitedNow;
+                    start();
+                }
+                case GIVE_UP -> {
+                    waited = waitedNow;
+                    outcome = Check.Outcome.fail("its chunks were not entity-ticking with their entities loaded "
+                            + waitedNow + " ticks after they were forced");
+                    crashed = true;
+                }
+                case WAIT -> { }
+            }
+        }
+
         /** One server tick of this slot: nothing while it waits or settles, its start, then its own ticks. */
         void advance(int serverTick) {
             if (admittedAt == 0 || isDone()) {
                 return;
             }
-            int startTick = admittedAt + SETTLE_TICKS - 1;
-            if (serverTick == startTick) {
-                start();
-            } else if (serverTick > startTick) {
-                tick(serverTick - startTick);
+            if (startedAt == 0) {
+                settleOrStart(serverTick);
+            } else {
+                tick(serverTick - startedAt);
             }
         }
 

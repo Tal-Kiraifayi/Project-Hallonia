@@ -2569,8 +2569,8 @@ final class DemoChecks {
         private static final String LOG_LINE = "SPIKE|demo|Ranger|";
         /**
          * The lines logged during this check's own {@code /companion fresh}, and no others. Every companion of the run is
-         * named Ranger and up to 130 checks run at once, so a longer capture would hold the other checks' lines too, in an
-         * order that differs with the server's speed.
+         * named Ranger and up to 130 checks run at once, so a longer capture would hold the other checks' lines too,
+         * in an order that differs with the server's speed.
          */
         private final List<String> logged = new ArrayList<>();
         private final Handler capture = new Handler() {
