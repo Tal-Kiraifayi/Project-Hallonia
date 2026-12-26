@@ -52,7 +52,7 @@ class HandOffTest {
         CountDownLatch release = new CountDownLatch(1);
         CountDownLatch limitRanOut = new CountDownLatch(1);
         AtomicInteger timesRun = new AtomicInteger();
-        SecondThreadGame game = new SecondThreadGame(mainThread, limitRanOut);
+        SecondThreadGame game = new SecondThreadGame(mainThread, begun, limitRanOut);
         HandOff handOff = new HandOff(game, SHORT_LIMIT);
         Callable<Integer> mutation = () -> {
             timesRun.incrementAndGet();
@@ -142,15 +142,18 @@ class HandOffTest {
     }
 
     /**
-     * A game whose main thread is a thread of its own, and which says when a caller's wait for the work has run out its
-     * limit, so a test need not guess it by time.
+     * A game whose main thread is a thread of its own. A caller's wait for the work starts counting only once the work
+     * has begun, and the game says when that wait has run out its limit, so a test orders the two threads by signals and
+     * never by time: a slow start of the main thread cannot let the limit run out first.
      */
     private static final class SecondThreadGame implements LoopGame {
         private final ExecutorService mainThread;
+        private final CountDownLatch begun;
         private final CountDownLatch limitRanOut;
 
-        SecondThreadGame(ExecutorService mainThread, CountDownLatch limitRanOut) {
+        SecondThreadGame(ExecutorService mainThread, CountDownLatch begun, CountDownLatch limitRanOut) {
             this.mainThread = mainThread;
+            this.begun = begun;
             this.limitRanOut = limitRanOut;
         }
 
@@ -159,6 +162,9 @@ class HandOffTest {
             FutureTask<T> task = new FutureTask<>(work) {
                 @Override
                 public T get(long timeout, TimeUnit unit) throws InterruptedException, ExecutionException, TimeoutException {
+                    if (!begun.await(WAIT_SECONDS, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("the main thread never began the work");
+                    }
                     try {
                         return super.get(timeout, unit);
                     } catch (TimeoutException late) {
