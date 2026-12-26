@@ -6,6 +6,9 @@ from pathlib import Path
 MAIN = "src/main/java/dev/hallonia/spike/paper/"
 HEAD = "src/headless/java/dev/hallonia/spike/paper/"
 
+# A row that is there only when a stand-in player was asked something untaught outside any check (#391).
+OUTSIDE_ROW = "stand_in_untaught_calls_outside_a_check"
+
 # Each start: edits (file, exact old text found once, new text) and proofs (name, check, wanted verdict, pattern in its detail).
 # A check with two lines to prove has one of them changed in each start, so that each line is proved by itself.
 STARTS = {
@@ -54,6 +57,8 @@ STARTS = {
             (MAIN + "Fight.java", "        if (!inReach && mayCloseIn) {", "        if (false) {"),
             (MAIN + "SmeltErrand.java", '"they cannot get to the furnace"', '"they cannot reach the furnace"'),
             (MAIN + "SmeltErrand.java", '"none of their own"', '"none"'),
+            # The answer stays false, so nothing else changes: only that nobody taught it.
+            (HEAD + "StandInPlayer.java", 'case "isSleeping", "isDead":', 'case "isSleeping":'),
         ],
         "proofs": [
             ("#383", "demo_fight_walks_to_a_mob_that_walks_in", "FAIL", r"^noticed \d+ ticks .* asked\): true; the companion -?0\.\d\d blocks nearer by its first strike, at least [\d.]+"
@@ -61,6 +66,9 @@ STARTS = {
             ("#386 furnace", "craft_and_smelt_no_way_to_the_workplace", "FAIL", r"cannot get to the crafting table.*cannot reach the furnace"),
             ("#386 fuel", "smelt_nothing_to_smelt_and_fuel_already_in", "FAIL",
              r"hold nothing that smelts into it.*fuel used: none\b(?! of)"),
+            ("#391 in a check", "loop_order_while_dead_in_return", "ERROR",
+             r"^its stand-in player was not taught Entity\.isDead; the check's own verdict was pass: "),
+            ("#391 outside", OUTSIDE_ROW, "ERROR", r"^Entity\.isDead$"),
         ],
     },
 }
@@ -124,7 +132,7 @@ def one_start(root, out, name, start, counted, say):
         before = counted.get(check, ["", "missing"])[1]
         cells = now.get(check, [check, "missing", "", ""])
         told = judged.count(JUDGED[wanted].format(check))
-        shown = (status != 0 and told == 1 and before == "PASS" and cells[1] == wanted
+        shown = (status != 0 and told == 1 and before == ("missing" if check == OUTSIDE_ROW else "PASS") and cells[1] == wanted
                  and re.search(pattern, cells[3], re.S))
         say(f"{what}: {'SHOWN' if shown else 'NOT SHOWN'}; {check}: {before} in the counted pass, {cells[1]} here"
             + ("" if shown else f"; the judge's line {told} time(s); detail: {cells[3][:1200]}"))

@@ -12,8 +12,8 @@ permissions:
   contents: read
 
 env:
-  # Trial run 9: run 8's 23 pull requests, #383 with its new scene, and #390 (the rehearsal, branch rehearsal/run-8).
-  BASELINE: 3a878ae5fbbb5ed9c47bae4c87e446bc9d453d51
+  # Trial run 9: run 8's 23 pull requests, #383 with its new scene, #390 and #391 (the rehearsal, branch rehearsal/run-8).
+  BASELINE: 09b3ac3d0dd55cb56bfffc3e15c15bc17b7b784d
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
