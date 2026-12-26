@@ -328,7 +328,8 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
 
     /**
      * On death it drops what it was doing, and forgets what waited: a dead body neither sleeps, eats nor works.
-     * It comes back where {@code home} tries: the adapter's home try (the owner's respawn point or the world's spawn).
+     * It comes back where {@code home} tries: the adapter's home try (the owner's respawn point or the world's spawn, or beside
+     * the owner when they are away from home).
      * A death ends any run of suspect losses, with nothing said.
      */
     public void letGo(Supplier<Arrival.Attempt> home) {
@@ -419,7 +420,18 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
      * A new body where it is aimed ({@link Arrival}). False, and no body, while there is no ground there to stand on.
      */
     public boolean spawnBody() {
-        Optional<Standing> place = arrival.place();
+        return spawnAt(arrival.place());
+    }
+
+    /**
+     * {@link #spawnBody} for a caller that paces its own tries ({@link Arrival#placeAsAsked}): the return after
+     * a death, asked once in {@link Resurrection#TRY_EVERY_TICKS} ticks.
+     */
+    public boolean spawnBodyAsAsked() {
+        return spawnAt(arrival.placeAsAsked());
+    }
+
+    private boolean spawnAt(Optional<Standing> place) {
         if (place.isEmpty()) {
             return false;
         }

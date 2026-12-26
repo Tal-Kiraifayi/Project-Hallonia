@@ -11,16 +11,24 @@ import java.util.function.Supplier;
  * Coming back after dying: the try the core's {@link Arrival} is aimed at ({@link Arrival#aimAt}), at the owner's
  * respawn point or the world's spawn ({@link Home}), which only Paper reads. Where it waits is named as it is tried, so
  * a respawn point set or lost meanwhile is named; the words of both its lines are the core's
- * ({@link Arrival#waitingAt}).
+ * ({@link Arrival#waitingAt}). The return tries once in {@link dev.hallonia.spike.core.Resurrection#TRY_EVERY_TICKS}
+ * ticks, with no limit, for as long as there is no ground at its home (known issue HAL-DEF-18).
  */
 final class HomeArrival {
     private HomeArrival() {
     }
 
-    /** Each try: the nearest standing place to the owner's home as it is now ({@link StandingPlace#nearest}). */
-    static Supplier<Arrival.Attempt> tries(String name, Owner owner, Ground ground) {
+    /**
+     * Each try: beside the owner as they are now, if they are away from home, else the nearest standing place to their
+     * home, as the try's one answer ({@link ReturnPlace#last}, set by the enemy question that opens every try) has it.
+     */
+    static Supplier<Arrival.Attempt> tries(String name, Owner owner, ReturnPlace place, Ground ground) {
         return () -> {
-            Home home = Home.of(owner);
+            ReturnPlace.Place now = place.last();
+            if (now.isBesideTheOwner()) {
+                return Arrival.besideOwnerTry(name, ground, owner);
+            }
+            Home home = now.home();
             return Arrival.waitingAt(name, home.called(), nearest(ground, home));
         };
     }

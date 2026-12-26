@@ -178,6 +178,16 @@ public final class Arrival {
     }
 
     /**
+     * A try the caller paces itself: made now, whatever is left of the wait between tries, which it ends. The return
+     * after a death asks this once in {@link Resurrection#TRY_EVERY_TICKS} ticks, so the retry wait of {@link #place},
+     * which counts the calls it gets, is not added to its own.
+     */
+    public Optional<Standing> placeAsAsked() {
+        ticksToRetry = 0;
+        return place();
+    }
+
+    /**
      * Beside its owner at once, whatever the wait: {@code /companion come}, an order the owner has just given. With no
      * ground there its owner is told so, each time they call; the wait for the next body, and its retries, are its own.
      */
@@ -190,6 +200,15 @@ public final class Arrival {
     }
 
     private Attempt besideOwner() {
+        return besideOwnerTry(name, ground, owner);
+    }
+
+    /**
+     * A try at the place beside the owner as it is now, with its two lines for no ground there: the one told
+     * ({@link #waitingLine}) and the one logged. Asked afresh at each try by a return that is aimed beside its owner
+     * only when the owner is away from home ({@link ReturnRule}).
+     */
+    public static Attempt besideOwnerTry(String name, Ground ground, Owner owner) {
         return Attempt.waiting(StandingPlace.besideOwner(ground, owner), waitingLine(name),
                 "waiting: no ground beside its owner to stand on");
     }
