@@ -1,5 +1,7 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.BedMark;
+import dev.hallonia.spike.core.BedMarks;
 import dev.hallonia.spike.core.BedSide;
 import dev.hallonia.spike.core.Cell;
 import dev.hallonia.spike.core.TickParts;
@@ -67,6 +69,8 @@ final class Sleep {
         ASLEEP, NOTHING_CHANGED, FLOOR_LOST, DISPLACED
     }
 
+    /** The server's one set of marked beds, which gives a bed back also when this companion cannot. */
+    private final BedMarks marks;
     private final Consumer<String> say;
     /** Places with no way to them, kept until the owner gets up: a fight or the leash wakes it, and leaves them. */
     private boolean noWayToABed;
@@ -86,14 +90,15 @@ final class Sleep {
     private boolean asleep;
     private int ticks;
     /**
-     * What lying down has changed and nothing has put back yet: the bed marked occupied, and which way it faced; the
-     * gravity taken away. Kept apart from the place, so that putting one back again is tried after a throw.
+     * What lying down has changed and nothing has put back yet: the bed marked occupied, and the gravity taken away.
+     * Kept apart from the place, so that putting one back again is tried after a throw. The bed is given back without
+     * this companion when its chunk unloads ({@link BedMarks}); this is then a mark that no longer stands.
      */
-    private Block markedBed;
-    private BlockFace markedFacing;
+    private BedMark marked;
     private boolean weightless;
 
-    Sleep(Consumer<String> say) {
+    Sleep(BedMarks marks, Consumer<String> say) {
+        this.marks = marks;
         this.say = say;
     }
 
@@ -122,8 +127,6 @@ final class Sleep {
     void tick(Mannequin body, FollowSteering steering, Block ownerBed) {
         ticks++;
         if (asleep && isBedGone()) {
-            // The mark went with the bed: nothing to give back.
-            markedBed = null;
             wake(body);
         }
         if (asleep) {
@@ -253,9 +256,8 @@ final class Sleep {
             return place == Place.FLOOR ? LyingDown.FLOOR_LOST : LyingDown.NOTHING_CHANGED;
         }
         if (place == Place.BED) {
-            markedBed = bed;
-            markedFacing = bedFacing;
-            setOccupied(bed, true);
+            marked = WorldBeds.markOf(bed);
+            marks.take(marked);
         }
         weightless = true;
         body.setGravity(false);
@@ -440,32 +442,19 @@ final class Sleep {
     }
 
     /**
-     * True when the bed it lies in is no longer a head block, facing as it did, marked occupied. Read only while the
-     * bed's column is loaded: a bed in a column that is not cannot be told, and asking would load it.
+     * True when the bed it lies in is no longer the bed it marked: broken, turned or unmarked, or given back because
+     * its chunk unloaded while the body was elsewhere.
      */
     private boolean isBedGone() {
-        if (place != Place.BED || !LoadedColumn.isLoaded(bed)) {
-            return false;
-        }
-        return !(bed.getBlockData() instanceof Bed now && now.getPart() == Bed.Part.HEAD && now.isOccupied()
-                && now.getFacing() == bedFacing);
+        return place == Place.BED && !marks.stands(marked);
     }
 
-    /** Unmarks the bed it marked, if it has marked one, only if the block is still a bed head facing the same way. */
+    /** Gives back the bed it marked, if it has marked one: only its own mark, and no chunk is loaded for it. */
     private void giveTheBedBack() {
-        if (markedBed == null) {
-            return;
+        if (marked != null) {
+            marks.giveBack(marked);
+            marked = null;
         }
-        if (!LoadedColumn.isLoaded(markedBed)) {
-            // Writing the bed would load its chunk, and a body would be made in an area let go. The mark is kept and
-            // given back at the next call once the chunk is loaded: the new body's first tick, before it chooses a bed.
-            return;
-        }
-        if (markedBed.getBlockData() instanceof Bed now && now.getPart() == Bed.Part.HEAD
-                && now.getFacing() == markedFacing) {
-            setOccupied(markedBed, false);
-        }
-        markedBed = null;
     }
 
     private static BlockFace[] sidesOf(BlockFace facing) {
@@ -501,14 +490,5 @@ final class Sleep {
 
     private static Location centre(Block block) {
         return block.getLocation().add(0.5, 0.0, 0.5);
-    }
-
-    private static void setOccupied(Block head, boolean occupied) {
-        // The bed is marked in the tick it was last seen to be empty, in a column seen loaded. Giving it back is asked
-        // only of a loaded column (giveTheBedBack): a write to a chunk let go loads it (Hypothesis, not tried).
-        if (head.getBlockData() instanceof Bed bed) {
-            bed.setOccupied(occupied);
-            head.setBlockData(bed, false);
-        }
     }
 }
