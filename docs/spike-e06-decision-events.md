@@ -53,11 +53,12 @@ Two rules sit beside the table in [Workload.java](../spikes/body-paper/src/main/
 | Pose (fighting, owner sneaking, resting) | Proposal decisions 7 and 9 | Posture | Owner, 2026-12-03: "poses should be driven by game ai" |
 | Step blocked, stuck, no route yet | M4, M7 | Way round, A* search, back-off 40 to 400 ticks | Movement, within a tick |
 | Body unloaded with its chunk | Architecture 2.1 | Waits where it stood | Engine state, nothing to decide |
-| Bot dies | Proposal 10.10 (Open) | Forgets the job and backlog; returns home after 5 seconds once safe | Safety; where it returns is Open (section 8) |
+| Bot dies | Proposal 10.10; ruling of 2026-12-25 (section 4.4) | Forgets the job and backlog; returns home after 5 seconds once safe | Safety. Where it returns: the owner's home. By the Reading in section 4.4 of ruling 3, beside the player once safe while adventuring; not built |
 | Owner joins or logs out | `O-05`, `O-06` (Confirmed) | Arrives; leaves | Confirmed invariant |
 | Reply arrives after a newer order | `E-05` | Not built | Invariant: discarded |
 | Points limit, mode lock, link code invalid, sixth session | `PT-05` to `PT-09`, `X-04` | Not built | Invariants, server side (`PT-13`); never the AI's |
-| AI app closed, allowance used up, tool call not approved | `X-04`, `B-05` | Not built | No AI to ask: graceful degradation, the bot keeps their last order. Proposal 10.5 still asks "or leaves?" |
+| AI allowance used up, tool call not approved | `X-04`, `B-05` | Not built | No AI to ask: graceful degradation, the bot keeps their last order. The ruling of 2026-12-25 does not cover these two cases |
+| AI app closed mid-play | `X-04`, `B-05`; proposal 10.5 | Built today: the bot keeps their last order | No AI to ask: graceful degradation. By the Reading in section 4.4 of the ruling of 2026-12-25 (this case only): keep it for up to 200 seconds, then leave; not built |
 
 ### 4.2 Tier 1: a row in a table
 
@@ -85,14 +86,18 @@ Two rules sit beside the table in [Workload.java](../spikes/body-paper/src/main/
 | Something that may be built or used by someone (unclear) | L2, L7, T3 (Owner) | Fixtures only | Owner: in a nuanced case, ask "are you sure we should do this?" |
 | An order word no row knows | Triage no-match | `ASK_OWNER` | Functional escalation |
 
-### 4.4 Open: the owner's call before any tier
+### 4.4 The owner's call before any tier: answered, 2026-12-25
 
-| Event | Source | Why Open |
-|---|---|---|
-| Night: home by dusk, or stay out when told | Heuristics section 9; C6, D3 | Marked Open by the owner's heuristics |
-| A villager or pet is attacked | C3; heuristics section 9 | "Decide whom it defends. Today: itself and its owner only" |
-| Where and when a bot returns after death | Proposal 10.10 | Open; the demo placeholder is the owner's home |
-| AI app closed mid-play: keep the last order, or leave | Proposal 10.5 | Open in the proposal, recommended "keep" |
+The owner ruled on the four events on 2026-12-25, on button cards. Each row gives the owner's words, then a **Reading:** that is this document's wording and not the owner's. Nothing below is built. Two terms in the rulings are not defined (section 8, open questions). The tier of each event is **to be set**: the placement rule of section 2 does not give it from the ruling alone, because rule 2 asks whether the answer is known from inputs the game already has, so the owner could write it as a rule, and "player activity" and "adventuring" have no definition yet.
+
+| Event | Source | Owner's words (2026-12-25) | Reading | Tier |
+|---|---|---|---|---|
+| Night: home by dusk, or stay out when told | Heuristics section 9; C6, D3 | "It should mirror the player activity i would think" | Reading: the companion does what the player does: it stays out while the player is out and goes home when the player does. The earlier default of C6, home before dark unless told, no longer applies | To be set |
+| A villager or pet is attacked | C3; heuristics section 9 | "Owner's pets too (Recommended)" | Reading: the card option meant that it also protects the owner's tamed animals. Villagers are left out. Whom it defends: itself, its owner, and the owner's tamed animals | To be set |
+| Where and when a bot returns after death | Proposal 10.10 | "3, when adventuring for now, mechanics can evolve later" | Reading: option 3 was "Beside you, once safe". While adventuring, it returns beside the player once safe. Otherwise the demo's rule stays: the owner's home, once safe. The owner expects the mechanics to change later | To be set |
+| AI app closed mid-play: keep the last order, or leave | Proposal 10.5 | "1, for up to 200sec then 2" | Reading: option 1 was "Keep the last order" and option 2 "Leave". The companion keeps the last order for up to 200 seconds, then leaves. The start of the 200 seconds is not said (section 8, open questions) | To be set |
+
+The 2026-12-06 ruling of the Epic 0 design (decision 4) was given for the proof and stands for the proof; the 2026-12-25 ruling is the product's rule. Code, checks and test plans still do the 2026-12-06 rule until the new one is built.
 
 ## 5. The first tier 1 table: companion events
 
@@ -166,7 +171,18 @@ All eight accepted as proposed. Owner, 2026-12-06: "Accept all as proposed". Fol
 4. **Triage and Workload:** fold Workload's two side rules into the table as rows 2 and 3. Accepted: [#38](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/38), test [#39](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/39).
 5. **Order list:** the AI's order list is the typed command words (one path, proposal 6.3), the same for Minion and Cohort, with `NO_CHANGE` added and `GUARD_HERE` left out until guard is defined. Accepted. Auto has none (`A-07`).
 6. **`FOLLOW`:** means "come back and set the job aside", since following itself is automatic. Accepted.
-7. **Section 4.4:** night, defending others, return after death, and AI app closed each get the owner's ruling, or a spike of their own. Accepted: [#40](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/40).
+7. **Section 4.4:** night, defending others, return after death, and AI app closed each get the owner's ruling, or a spike of their own. Accepted: [#40](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/40). Answered by the owner on 2026-12-25, each ruling placed in section 4.4 (and in the section 4.1 rows for death and app closed):
+   - [x] **Night:** "It should mirror the player activity i would think" (owner, 2026-12-25). Reading: stays out while the player is out, goes home when the player does.
+   - [x] **Defending others:** "Owner's pets too (Recommended)" (owner, 2026-12-25). Reading: also protects the owner's tamed animals; villagers are left out.
+   - [x] **Return after death:** "3, when adventuring for now, mechanics can evolve later" (owner, 2026-12-25). Reading: option 3 was "Beside you, once safe"; beside the player while adventuring, otherwise the demo's rule (the owner's home, once safe).
+   - [x] **AI app closed mid-play:** "1, for up to 200sec then 2" (owner, 2026-12-25). Reading: option 1 was "Keep the last order", option 2 "Leave"; keep the last order for up to 200 seconds, then leave.
+
+   Tiers: to be set for all four. No table row is added until they are.
+
+   **Open questions for the owner** (nothing is built yet):
+   1. What is "adventuring" (ruling 3)? Which situations count, and who decides it?
+   2. What is "player activity" (ruling 1)? Out where, and how is it seen: the player outside the walls, awake, away from home, or something else?
+   3. From what moment do the 200 seconds of ruling 4 count: the app closing, or the game's own "gone" line (which comes after 120 seconds with no wait call open)?
 8. **Section 7:** fix the four document disagreements as one documentation task. Accepted: [#41](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/41).
 
 ## 9. Done when (from #22)
@@ -182,6 +198,6 @@ All eight accepted as proposed. Owner, 2026-12-06: "Accept all as proposed". Fol
 | The table | DMN decision table, hit policy First | Adopt | Already the form of Triage |
 | Orders by urgency and importance | Eisenhower matrix | Adopt | The owner's (heuristics section 8) |
 | No-match row, escalation target | ITIL functional escalation | Adapt | The target depends on whether an AI drives the bot |
-| AI absent | Graceful degradation (Circuit Breaker) | Adopt | `X-04`: the bot keeps their last order |
+| AI absent | Graceful degradation (Circuit Breaker) | Adopt | `X-04`: the bot keeps their last order. For the AI app closed mid-play only, by the Reading in section 4.4 of the ruling of 2026-12-25: for up to 200 seconds, then leaves |
 | Limits | Requirements section 11: limits deferred, early numbers in settings | Adopt | Health, durability, pack and timer limits |
 | Placement rule (section 2) | Tiered decision model, AI decision design section 2 | Adopt | — |

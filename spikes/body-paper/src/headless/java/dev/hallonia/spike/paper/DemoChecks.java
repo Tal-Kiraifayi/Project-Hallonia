@@ -65,6 +65,7 @@ final class DemoChecks {
     static List<Check> all() {
         return List.of(
                 new Fight(),
+                new WalksToAMobThatWalksIn(),
                 new SleepsWithOwner(),
                 new HoldStaysAwake(),
                 new MobWakesIt(),
@@ -577,9 +578,8 @@ final class DemoChecks {
         private static final int GONE_AT = 20;
         private static final int REJOIN_AFTER_QUIT = 5;
         private HeldArea area;
+        private GoneWithItsArea watch;
         private Location stood;
-        private int quitAt = -1;
-        private boolean fullWhenGone;
         private double keptFromWhereItStood = -1.0;
 
         @Override
@@ -601,20 +601,19 @@ final class DemoChecks {
         @Override
         public void start(Arena arena) {
             area = HeldArea.besideArena(arena);
+            watch = new GoneWithItsArea(area);
             join(arena);
         }
 
         @Override
         public Outcome tick(Arena arena, int tick) {
-            if (quitAt < 0 && tick > GONE_AT && companion.body() != null && !companion.body().isValid()) {
+            watch.look(tick, companion.body(), () -> {
                 stood = companion.body().getLocation();
-                fullWhenGone = area.isFull();
                 quit();
-                quitAt = tick;
                 keptFromWhereItStood = demo.keptPlaceOf(player.id())
                         .map(kept -> FollowSteering.horizontalDistance(kept, stood)).orElse(-1.0);
-            }
-            if (quitAt < 0) {
+            });
+            if (!watch.seen()) {
                 demo.tick();
             }
             if (tick == COME_AT) {
@@ -624,14 +623,14 @@ final class DemoChecks {
             }
             if (tick == GONE_AT) {
                 player.moveTo(arena.at(ScriptedCompanionCheck.OWNER_DX, 0, Arena.FACING_PLUS_X));
-                area.letGo();
+                watch.letGo(tick);
             }
-            if (quitAt < 0) {
+            if (!watch.seen()) {
                 return tick > GONE_AT + UNLOAD_WITHIN ? finish(Outcome.fail(Checks.fmt("their body never"
                         + " went with their area, let go at tick %d, %d ticks before; the area still full: %b", GONE_AT,
                         tick - GONE_AT, area.isFull()))) : null;
             }
-            if (tick < quitAt + REJOIN_AFTER_QUIT) {
+            if (tick < watch.seenAt() + REJOIN_AFTER_QUIT) {
                 return null;
             }
             rejoin();
@@ -640,8 +639,8 @@ final class DemoChecks {
             double stoodFromOwner = FollowSteering.horizontalDistance(stood, owner);
             double fromBeside = FollowSteering.horizontalDistance(at, besideAnOwnerFacingPlusX(owner));
             double fromWhereItStood = FollowSteering.horizontalDistance(at, stood);
-            expect(!fullWhenGone, "the area was still full on the tick their body was first seen gone, so it did not go"
-                    + " because the area unloaded");
+            expect(!watch.fullWhenGone(), "the area was still full on the tick their body was first seen gone, so it"
+                    + " did not go because the area unloaded");
             expect(keptFromWhereItStood >= 0.0 && keptFromWhereItStood < 0.01, Checks.fmt("the place kept when their"
                     + " owner left was %.2f blocks from where they stood (-1: none kept)", keptFromWhereItStood));
             expect(stoodFromOwner > 16.0, Checks.fmt("the scene: they stood %.1f blocks from where their owner joined"
@@ -652,7 +651,7 @@ final class DemoChecks {
                     + " area not full then, and their owner left in that tick; the place kept was %.2f blocks from"
                     + " where they stood, %.1f from where their owner joined again; they appeared %.2f blocks from the"
                     + " place beside them",
-                    quitAt - GONE_AT, keptFromWhereItStood, stoodFromOwner, fromBeside)));
+                    watch.seenAt() - GONE_AT, keptFromWhereItStood, stoodFromOwner, fromBeside)));
         }
 
         private Outcome finish(Outcome outcome) {
@@ -1042,12 +1041,13 @@ final class DemoChecks {
 
     /**
      * Their owner joins 30 blocks up over the pit of lava, off the middle of their block, where the only ground the
-     * search can reach is what the check conjures: single stone blocks under the level of their feet, taken away at the
-     * end with the pit.
+     * search can reach is what the check conjures: single stone blocks under the level of their feet. The pit and the
+     * stones are put back to what was there ({@link PutBack}) on the finish, a timeout and a throw ({@link #onThrow}):
+     * the stones are above the height the arena clears, so nothing else would take them away.
      */
     private abstract static class JoinsHighOverThePit extends DemoWithStandInPlayer {
         private static final String WAITING = "Ranger is waiting: there is no ground under you they can stand on.";
-        private final List<Block> built = new ArrayList<>();
+        private final PutBack putBack = new PutBack();
 
         /**
          * Builds the pit and gives the place over it where their owner is to join: so far off the middle of their
@@ -1055,7 +1055,7 @@ final class DemoChecks {
          */
         final Location highOverThePit(Arena arena, double ahead, double across) {
             this.arena = arena;
-            built.addAll(ArrivalChecks.WaitsForGround.lavaPit(arena));
+            ArrivalChecks.WaitsForGround.lavaPit(arena, putBack);
             return ArrivalChecks.WaitsForGround.highOverThePit(arena).add(ahead, 0.0, across);
         }
 
@@ -1067,9 +1067,8 @@ final class DemoChecks {
 
         /** A stone block so many columns ahead of their owner and across, its top at the level of their feet. */
         final Block conjureStone(Location owner, int ahead, int across) {
-            Block stone = owner.getBlock().getRelative(ahead, -1, across);
+            Block stone = putBack.record(owner.getBlock().getRelative(ahead, -1, across));
             stone.setType(Material.STONE);
-            built.add(stone);
             return stone;
         }
 
@@ -1083,9 +1082,25 @@ final class DemoChecks {
         }
 
         final Outcome finish(Outcome outcome) {
-            demo.removeAll();
-            built.forEach(block -> block.setType(Material.AIR));
+            leaveNothing();
             return outcome;
+        }
+
+        /** A throw in the start or the tick: the harness has the check put back what it set, as a finish does. */
+        @Override
+        public final void onThrow(Arena arena) {
+            leaveNothing();
+        }
+
+        /** Takes the demo's bodies out and puts back every block set, whatever taking the bodies out throws. */
+        private void leaveNothing() {
+            try {
+                if (demo != null) {
+                    demo.removeAll();
+                }
+            } finally {
+                putBack.putBack();
+            }
         }
     }
 
@@ -1774,6 +1789,107 @@ final class DemoChecks {
         public Outcome onTimeout(Arena arena) {
             HandlerList.unregisterAll(this);
             return Outcome.fail("the zombie was still alive after " + timeoutTicks() + " ticks; log: " + log());
+        }
+    }
+
+    /**
+     * Known issue HAL-CHK-21, CMB-03's "Ranger walks to the mob" for a mob that walks in. The zombie is put 13 blocks
+     * off, beyond the 10 at which the companion notices a mob, and takes the companion's body as its target through
+     * the hunt goal the check gives it. It stands for about 20 ticks first, as a zombie just put down does (known issue
+     * HAL-CHK-20), so the measure begins on the tick the companion notices it: it has walked in to there by then.
+     *
+     * <p>The rule: the body strikes once its box grown by the reach 3.0 meets the zombie's, 3.6 between their middles.
+     * The companion walks 0.216 blocks a tick (speed 0.1, input damping 0.98, over the ground's drag of 1 less 0.546)
+     * and the zombie 0.117 (speed 0.23 as a mob is moved: its square, over the same drag). So of what the two close
+     * from the notice to the first strike, about 7 blocks in about 21 ticks, the companion's share is 0.216 over 0.333;
+     * one that stands leaves all of it to the zombie, about 60 ticks. Asserted: each has at least 0.7 of its share, and
+     * the strike comes within 35 ticks of the notice.
+     */
+    private static final class WalksToAMobThatWalksIn extends ScriptedCompanionCheck {
+        private static final int MOB_ARRIVES_AT = 10;
+        /** From the owner; the companion stands 2 blocks beside the owner, so 13 from the companion. */
+        private static final int ZOMBIE_FROM_OWNER = 15;
+        /** Between their middles at the notice: 10 to its box ({@code Fight.NOTICE_RANGE}) and both halves. */
+        private static final double NOTICED_WITHIN = 10.7;
+        /** The reach the fight rule strikes from ({@code Fight.STRIKE_REACH}), and half of each body's width. */
+        private static final double STRIKES_FROM = 3.0 + 0.6;
+        /** A walking body's blocks a tick: 0.1 times 0.98, over 1 less 0.546, the drag of stone (0.6) times 0.91. */
+        private static final double COMPANION_PER_TICK = 0.216;
+        /** A zombie's blocks a tick: its speed 0.23 squared, over the same drag. */
+        private static final double ZOMBIE_PER_TICK = 0.117;
+        private static final double COMPANION_SHARE = COMPANION_PER_TICK / (COMPANION_PER_TICK + ZOMBIE_PER_TICK);
+        /** Slack under each share, for the start-up ticks and the strike's tick. Written here. */
+        private static final double LEAST_OF_THE_RULE = 0.7;
+        /** Between the rule's 21 ticks and the 60 of a companion that stands. Written here. */
+        private static final int STRIKE_BY = 35;
+        private Zombie zombie;
+        private int noticedAt = -1;
+        private Location bodyAtNotice;
+        private Location zombieAtNotice;
+        private boolean targetedAtNotice;
+
+        @Override
+        public String id() {
+            return "demo_fight_walks_to_a_mob_that_walks_in";
+        }
+
+        @Override
+        public String claim() {
+            return "The demo companion walks toward a zombie that walks toward it: from the tick it notices it to"
+                    + " its first strike, within 35 ticks, it covers at least 0.7 of the part of the way that the two"
+                    + " walking speeds give it, and the zombie at least 0.7 of its own";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 200;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            startCompanion(arena, OWNER_DX, 0);
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == MOB_ARRIVES_AT) {
+                zombie = arena.mob(Zombie.class, OWNER_DX + ZOMBIE_FROM_OWNER, 0);
+                HuntCompanionGoal.attachTo(zombie);
+            }
+            if (noticedAt < 0 && fresh.stream().anyMatch(line -> line.startsWith("opponent "))) {
+                noticedAt = tick;
+                bodyAtNotice = body().getLocation();
+                zombieAtNotice = zombie.getLocation();
+                targetedAtNotice = body().equals(zombie.getTarget());
+            }
+            return fresh.stream().anyMatch(line -> line.startsWith("struck")) ? verdictAtFirstStrike(tick) : null;
+        }
+
+        private Outcome verdictAtFirstStrike(int tick) {
+            double gap = FollowSteering.horizontalDistance(bodyAtNotice, zombieAtNotice);
+            double companionNearer = gap - FollowSteering.horizontalDistance(body().getLocation(), zombieAtNotice);
+            double zombieNearer = gap - FollowSteering.horizontalDistance(zombie.getLocation(), bodyAtNotice);
+            double toClose = gap - STRIKES_FROM;
+            double companionAsked = LEAST_OF_THE_RULE * toClose * COMPANION_SHARE;
+            double zombieAsked = LEAST_OF_THE_RULE * toClose * (1.0 - COMPANION_SHARE);
+            int ticks = tick - noticedAt;
+            boolean staged = targetedAtNotice && gap <= NOTICED_WITHIN && gap > STRIKES_FROM * 2;
+            boolean companionWalked = companionNearer >= companionAsked;
+            boolean zombieWalked = zombieNearer >= zombieAsked;
+            boolean soon = ticks <= STRIKE_BY;
+            String detail = Checks.fmt("noticed %d ticks after it was put, with the body as its target: %b, %.2f blocks"
+                            + " off (over %.2f, at most %.2f asked): %b; the companion %.2f blocks nearer by its first"
+                            + " strike, at least %.2f asked: %b; the zombie %.2f blocks nearer, at least %.2f asked:"
+                            + " %b; %d ticks from the notice to the strike, at most %d asked: %b",
+                    noticedAt - MOB_ARRIVES_AT, targetedAtNotice, gap, STRIKES_FROM * 2, NOTICED_WITHIN, staged,
+                    companionNearer, companionAsked, companionWalked, zombieNearer, zombieAsked, zombieWalked,
+                    ticks, STRIKE_BY, soon);
+            return verdict(staged && companionWalked && zombieWalked && soon, detail);
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return Outcome.fail("no strike within " + timeoutTicks() + " ticks; log: " + log());
         }
     }
 

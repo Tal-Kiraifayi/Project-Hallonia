@@ -57,8 +57,24 @@ public final class Escalation {
 
     /** Who is asked, and with what. */
     public sealed interface Asked {
-        /** The AI, as an event through the wait tool. */
-        record TheAi(EventDetail event) implements Asked {
+        /**
+         * The AI, as an event through the wait tool. {@code withNoAi} is who would be asked instead should the AI go
+         * before the event is delivered (loop contract, N7 and section 6): only row 14 has one, and every other event
+         * asks nobody. It is never sent; the loop keeps it with the queued event ({@link QueuedEvent}).
+         */
+        record TheAi(EventDetail event, Asked withNoAi) implements Asked {
+            public TheAi {
+                Objects.requireNonNull(event, "event");
+                Objects.requireNonNull(withNoAi, "withNoAi");
+                if (withNoAi instanceof TheAi) {
+                    throw new IllegalArgumentException("with no AI, row 14 cannot ask the AI");
+                }
+            }
+
+            /** An event whose no-AI answer is nobody (every kind but row 14's). */
+            public TheAi(EventDetail event) {
+                this(event, new Nobody());
+            }
         }
 
         /** The owner, in chat, with the line an order the triage table cannot weigh has always had. */
@@ -81,8 +97,8 @@ public final class Escalation {
      *   <li>"Escalate: goal finished" (row 6): the AI gets {@code goal_finished} with how the errand ended.</li>
      *   <li>"Escalate: timer" (row 13): the AI gets {@code timer}.</li>
      *   <li>"Escalate" (row 14, no row matches): the AI gets {@code no_row_matches}, its {@code what} the event's
-     *   name. The event keeps who would be asked with no AI, for an AI that goes before it is delivered (loop
-     *   contract, N7).</li>
+     *   name. The answer keeps who would be asked with no AI, for an AI that goes before the event is delivered
+     *   (loop contract, N7).</li>
      * </ul> With no AI driving the companion (open point f2; decision 28, extended to rows 6, 13 and 14 by the Epic 0
      * design's S0.2.3 (Proposed), for a companion the calls do not act on), rows 6 and 13 ask nobody; row 14 goes to
      * the owner in chat as today's ask-the-owner does, which is for an order word the triage table cannot weigh, and
@@ -103,7 +119,7 @@ public final class Escalation {
             case ESCALATE_GOAL_FINISHED -> goalFinished(raised, driven);
             case ESCALATE_TIMER -> driven ? new Asked.TheAi(new EventDetail.Timer()) : NOBODY;
             case NO_ROW -> driven
-                    ? new Asked.TheAi(new EventDetail.NoRowMatches(raised.what(), noRowWithNoAi(raised)))
+                    ? new Asked.TheAi(new EventDetail.NoRowMatches(raised.what()), noRowWithNoAi(raised))
                     : noRowWithNoAi(raised);
             case USE_TRIAGE, SET_JOB_ASIDE, STOP_JOB_FOR_GOOD, CARRY_ON, START_NEXT, TAKE_UP_OLDEST_NEAR, WAIT_FOR_OWNER_NEAR ->
                     NOBODY;

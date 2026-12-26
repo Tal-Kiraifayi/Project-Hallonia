@@ -68,7 +68,7 @@ Class names are the names in the code. The top-level types in the flat paper pac
 
 ### 2.1 Companion body, owner and roster
 
-`DemoCompanion` is the companion. It holds the parts (pack, hunger, fight, errand and so on) and runs one `tick()` per game tick. It knows its owner only as an `Owner`, so the checks can run it with a stand-in. Three parts carry the body. `BodyPresence` owns the one body: making it, losing it with its area, letting it go when it dies, and taking it out, with the place and the health kept from an unload and the time away; it answers the companion's presence. A body found gone with its chunk while the ground still reads that chunk loaded is a suspect loss: up to 16 in a row are remade at once, and from the 17th the next body waits, 1 second doubling to 20, until a body stays 5 seconds, with one line in the log when the remaking slows and one when it is at once again; the count and the wait are the core's `RemakeBackoff` ([decision 10](decisions/0010-presence-slows-remaking-a-body-read-as-gone.md)). It is the core's, over the body's ports `BodyLife` and `BodyState`; each body is made through `BodyMaker`, and what happens while the companion is dead is passed in as `BodyPresence.DeathReturn` (on Paper: `MannequinBody`, `MannequinMaker` and `Respawn`). `Appearance` is how the body looks: skin, pose, swing and dressing. `Stance` is follow or hold, and the walking that carries it out. None of the three knows `DemoCompanion`: what a body's coming and going means for the rest of the companion is passed to `BodyPresence` as `BodyPresence.BodyChanges`, and each body is handed to `Appearance` and `Stance` when they act on it. The workload is reached as `companion.workload()`. `CompanionBody` makes the mannequin. `Companions` tags the body so the rules can tell it from other mannequins. `DemoMode` gives each joining player one companion and is the `CompanionRoster` the command and the screens ask, both through the core's `CompanionSession`, which `DemoMode` gives its companions' maker, its words, the join rule, its log and the AI loop as listener. The session keeps, in memory only, where each owner's companion stood when the owner left and when the owner left; on each join it asks the core's `JoinRule` where the companion is aimed (the Epic 0 design, decision 38) and hands the answer, the places to try in order, to the companion's `arrive`. `makeFresh(Player)` on the roster ends a player's companion, errand and all, and gives them a new one beside them.
+`DemoCompanion` is the companion. It holds the parts (pack, hunger, fight, errand and so on) and runs one `tick()` per game tick. It knows its owner only as an `Owner`, so the checks can run it with a stand-in. Three parts carry the body. `BodyPresence` owns the one body: making it, losing it with its area, letting it go when it dies, and taking it out, with the place and the health kept from an unload and the time away; it answers the companion's presence. A body found gone with its chunk while the ground still reads that chunk loaded is a suspect loss: up to 16 in a row are remade at once, and from the 17th the next body waits, 1 second doubling to 20, until a body stays 5 seconds, with one line in the log when the remaking slows and one when it is at once again; the count and the wait are the core's `RemakeBackoff` ([decision 10](decisions/0010-presence-slows-remaking-a-body-read-as-gone.md)). It is the core's, over the body's ports `BodyLife` and `BodyState`; each body is made through `BodyMaker`, and what happens while the companion is dead is passed in as `BodyPresence.DeathReturn` (on Paper: `MannequinBody`, `MannequinMaker` and `Respawn`). `Appearance` is how the body looks: skin, pose, swing and dressing. `Stance` is follow or hold, and the walking that carries it out. None of the three knows `DemoCompanion`: what a body's coming and going means for the rest of the companion is passed to `BodyPresence` as `BodyPresence.BodyChanges`, and each body is handed to `Appearance` and `Stance` when they act on it. The workload is reached as `companion.workload()`, a `WorkView` that reads it and tells it `resume`, `drop` and `timePassed`; an order or an errand goes through `DemoCompanion.order` or `schedule`. `CompanionBody` makes the mannequin. `Companions` tags the body so the rules can tell it from other mannequins. `DemoMode` gives each joining player one companion and is the `CompanionRoster` the command and the screens ask, both through the core's `CompanionSession`, which `DemoMode` gives its companions' maker, its words, the join rule, its log and the AI loop as listener. The session keeps, in memory only, where each owner's companion stood when the owner left and when the owner left; on each join it asks the core's `JoinRule` where the companion is aimed (the Epic 0 design, decision 38) and hands the answer, the places to try in order, to the companion's `arrive`. `makeFresh(Player)` on the roster ends a player's companion, errand and all, and gives them a new one beside them.
 
 A companion whose tick still throws after its new body is replaced (`CompanionReplacement`, made by `CompanionMaker` for the session). The new `DemoCompanion` takes the old one's place through the core's `BodyPresence.takeThePlaceOf`, goes on with its `BodyTrouble`, and gets no starting kit. What the old one has is handed over in `DemoCompanion.takeOver`, after the new body stands and before it is dressed: the pack slot by slot (`PackHandOver`, over the core's `SlotHandOver`, which has no game types and drops what the new pack will not take beside the owner), the hunger (`Hunger.takeOver`), follow or hold, and the skin. `DemoMode` closes every open screen of the old pack and the owner's request screen for it before anything moves, and the old pack is marked handed over so that no screen or tidying writes to it again.
 
@@ -131,7 +131,8 @@ classDiagram
         +start(Errand) boolean
         +presence() Presence
         +comeToOwner() boolean
-        +workload() Workload
+        +workload() WorkView
+        +schedule(Errand) Optional
     }
     class BodyPresence~B~ {
         +presence() Presence
@@ -399,6 +400,17 @@ classDiagram
         +tick(Worker) boolean
         +pause(Worker) void
     }
+    class WorkView {
+        <<interface>>
+        +hasErrand() boolean
+        +waitingJobs() int
+        +inHand() Optional
+        +waiting() List
+        +resume() WorkOutcome
+        +tellBacklog() void
+        +drop() boolean
+        +timePassed() void
+    }
     class Workload {
         +schedule(Errand) boolean
         +obey(String) boolean
@@ -453,6 +465,7 @@ classDiagram
     class CompanionPack
     class Hunger
     DemoCompanion *-- Workload
+    Workload ..|> WorkView
     DemoCompanion *-- BodyPresence
     DemoCompanion *-- Worker
     Workload *-- CurrentErrand
@@ -1449,7 +1462,7 @@ The other check groups, each a class with a static `all()` that `Checks.all()` a
 | Group | What it checks (read from the names of its checks) | File |
 |---|---|---|
 | `TargetingChecks` | how mobs pick the companion as a target | [TargetingChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/TargetingChecks.java) |
-| `MovementChecks` | walking, obstacles, knockback | [MovementChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/MovementChecks.java) |
+| `MovementChecks` | walking, obstacles, knockback, the push of one hit and the slide after walking, each against the game's rule | [MovementChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/MovementChecks.java) |
 | `CombatChecks` | damage and retaliation, attack attribute, armour | [CombatChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/CombatChecks.java) |
 | `DemoBodyChecks` | swing, pose, screens, follow over a wall, the worn pack row | [DemoBodyChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/DemoBodyChecks.java) |
 | `ItemUseChecks` | shield and eating | [ItemUseChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/ItemUseChecks.java) |
@@ -1599,7 +1612,7 @@ Methods and lines, from the code:
 |---|---|---|
 | Command is looked up | `CompanionCommand.runBehaviourCommand` calls `subcommand.run` | [CompanionCommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CompanionCommand.java) |
 | Errand is started | `GatherCommand.run` calls `companion.start(new GatherWood(count))` | [GatherCommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/GatherCommand.java) |
-| Errand is weighed and held | `DemoCompanion.start` calls `Workload.schedule`, which asks `Triage` and, for a free hand, calls `CurrentErrand.start` | [DemoCompanion](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/DemoCompanion.java), [Workload](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Workload.java), [CurrentErrand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CurrentErrand.java) |
+| Errand is weighed and held | `DemoCompanion.start` calls `take`, which calls `Workload.schedule` and escalates an errand the table cannot weigh; `CompanionOrders.gather` calls `DemoCompanion.schedule`, which calls `Workload.schedule` without that escalation. `Workload.schedule` asks `Triage` and, for a free hand, calls `CurrentErrand.start` | [DemoCompanion](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/DemoCompanion.java), [Workload](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Workload.java), [CurrentErrand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CurrentErrand.java) |
 | Per tick | `DemoMode.tick` calls the core's `CompanionSession.tick`, which runs each companion's tick inside its `TickGuard`; on Paper the companion's tick runs its parts through `TickParts`, so a part that throws does not stop the others and the first throw leaves at the end of the tick (#269, step 1; the mod does not yet) | [DemoMode](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/DemoMode.java) |
 | Per tick | `SpikePlugin.startDemo` schedules `demo::tick` every tick | [SpikePlugin](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/SpikePlugin.java) |
 | Tree choice | `GatherWood.seek` calls `TreeChoice.refusal` before it walks to a tree | [TreeChoice](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/TreeChoice.java) |
