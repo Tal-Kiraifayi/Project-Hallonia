@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.CompanionEvents;
+import dev.hallonia.spike.core.GameTime;
 import dev.hallonia.spike.core.loop.DecisionLines;
 import dev.hallonia.spike.core.loop.EventDetail;
 import dev.hallonia.spike.core.loop.Loop;
@@ -66,7 +67,8 @@ final class LoopChecks {
                 new SettingOutOfRangeLogged(),
                 new OffOpensNoPort(),
                 new PortTakenServerRunsOn(),
-                new ClockRunsWithTheLoop());
+                new ClockRunsWithTheLoop(),
+                new ClockTaskRunsToATimerEvent());
     }
 
     static AiLoop pluginsLoop() {
@@ -1238,6 +1240,143 @@ final class LoopChecks {
                 started.stop();
             }
             return Outcome.fail("timed out; wrong " + wrong);
+        }
+    }
+
+    /**
+     * TD-8 (#136): the server's scheduler running the loop's own clock task, started by {@link AiLoop#start}, through
+     * to a {@code timer} event. A loop built from settings cannot have an interval under a minute, so this takes the
+     * least the settings give (1 minute of wall time) and is the slow one of the loop checks. It passes when an AI
+     * that keeps waiting is given a {@code timer} at least 60 seconds after its first wait call; nothing in the check
+     * asks row 13's question. How to see it fail: the README row.
+     */
+    private static final class ClockTaskRunsToATimerEvent implements Check {
+        /** The least {@code nudge-minutes} takes, in wall time. */
+        private static final long INTERVAL_NANOS = TimeUnit.MINUTES.toNanos(1);
+        /** The interval in ticks, doubled: room for a server that ticks slower than 20 a second. */
+        private static final int LIMIT_TICKS = 2 * 60 * GameTime.TICKS_PER_SECOND;
+        private final CheckEnd ending = new CheckEnd(this);
+        private AiLoop started;
+        private StandInCompanion standIn;
+        private CompletableFuture<Reply> waiting;
+        private boolean firstWaitTaken;
+        private long firstWaitAt;
+        private int nothingYet;
+
+        /**
+         * A wait call's answer with the clock read in the worker thread just before the call and just after it
+         * returned; handed to the tick thread through the future, which publishes it safely.
+         */
+        private record Reply(Map<String, Object> answer, long before, long after) {
+        }
+
+        @Override
+        public String id() {
+            return "loop_clock_task_runs_to_a_timer_event";
+        }
+
+        @Override
+        public String claim() {
+            return "With the loop started as the plugin starts it and an AI waiting, the scheduler's own clock task gives "
+                    + "the open wait call a timer event once the interval (1 minute, the least the settings give) has "
+                    + "run out, and not before";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return LIMIT_TICKS;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            ending.guardedStart(() -> {
+                YamlConfiguration file = new YamlConfiguration();
+                try {
+                    file.loadFromString("ai-loop:\n  port: " + freeLoopbackPort()
+                            + "\n  wait-seconds: 5\n  nudge-minutes: 1\n");
+                } catch (InvalidConfigurationException unreadable) {
+                    throw new IllegalStateException("the check's settings text did not load", unreadable);
+                }
+                // A folder of the check's own, so its decision-log lines do not mix with the plugin's day file (TD-16).
+                started = AiLoop.start(JavaPlugin.getPlugin(SpikePlugin.class), file, CheckRecordFolders.fresh())
+                        .running().orElse(null);
+                if (started == null) {
+                    return;
+                }
+                try {
+                    standIn = StandInCompanion.beside(arena);
+                    standIn.registerWith(started, ending);
+                } catch (RuntimeException | Error thrown) {
+                    // The cleanups below do not know the loop yet: stop it here, so its clock and listener do not stay.
+                    try {
+                        started.stop();
+                    } catch (RuntimeException | Error stopFailed) {
+                        thrown.addSuppressed(stopFailed);
+                    }
+                    throw thrown;
+                }
+                // Cleanups run in the order given, so this one is last: the loop's log closes after the companion's
+                // end line, as the plugin's does.
+                ending.onEnd(started::stop);
+            });
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            return ending.guarded(() -> step(arena));
+        }
+
+        private Outcome step(Arena arena) {
+            if (started == null) {
+                return Outcome.fail("the loop did not start");
+            }
+            standIn.tick(arena);
+            if (waiting == null) {
+                if (standIn.companion().body() != null) {
+                    waiting = timedWait();
+                }
+                return null;
+            }
+            if (!waiting.isDone()) {
+                return null;
+            }
+            Reply reply = waiting.join();
+            if (!firstWaitTaken) {
+                firstWaitTaken = true;
+                firstWaitAt = reply.before();
+            }
+            Map<String, Object> answer = reply.answer();
+            if (Boolean.TRUE.equals(answer.get("nothing_yet"))) {
+                nothingYet++;
+                waiting = timedWait();
+                return null;
+            }
+            // The observed reply timing (first call issued to this reply returned), not the moment the event was made.
+            long elapsedNanos = reply.after() - firstWaitAt;
+            boolean timer = answer.get("event") instanceof Map<?, ?> event && "timer".equals(event.get("kind"));
+            String found = "a wait call answered " + answer + " after " + elapsedNanos / 1_000_000_000L + " seconds and "
+                    + nothingYet + " answers of nothing yet";
+            if (!timer) {
+                return Outcome.fail(found);
+            }
+            return elapsedNanos >= INTERVAL_NANOS
+                    ? Outcome.pass(found)
+                    : Outcome.fail("a timer before the interval had run out: " + found);
+        }
+
+        private CompletableFuture<Reply> timedWait() {
+            Loop loop = started.loop();
+            return LoopHttp.inTheBackground(() -> {
+                long before = System.nanoTime();
+                Map<String, Object> answer = loop.waitForEvent();
+                return new Reply(answer, before, System.nanoTime());
+            });
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            ending.end();
+            return Outcome.fail("timed out with no timer: " + nothingYet + " wait calls answered nothing yet");
         }
     }
 }
