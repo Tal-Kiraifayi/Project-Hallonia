@@ -519,7 +519,7 @@ Not checked on a live body: peaceful, and starvation on easy and hard. Every che
 
 ### Crafting and smelting
 
-17 checks, all pass; 2 more are drafted and not yet run (marked in the table). The game does the work: its own recipes, a real crafting table and a real furnace already in the world.
+17 checks, all pass; 2 more, marked in the table, passed in two full runs on 2026-12-26. The game does the work: its own recipes, a real crafting table and a real furnace already in the world.
 
 | Check | Result |
 |---|---|
@@ -537,8 +537,8 @@ Not checked on a live body: peaceful, and starvation on easy and hard. Every che
 | `smelt_kindling_first` | 2 logs, 2 saplings: saplings in at ticks 19 and 119, the first charcoal at 219. No log burnt. |
 | `smelt_no_furnace` | No furnace: refused at tick 6, 3 logs still in the pack |
 | `smelt_single_log` | 1 log, a furnace: refused, the log still a log, nothing left in the furnace |
-| `craft_and_smelt_no_way_to_the_workplace` | Drafted and not yet run. 3 planks, 2 sticks and 3 logs; a table and a furnace behind a wall 4 blocks high: the craft ends "they cannot get to the crafting table" and then the smelt "they cannot get to the furnace", each told to the owner, and the pack holds as much of each item as before, bread apart; how long the walks last is not asserted |
-| `smelt_nothing_to_smelt_and_fuel_already_in` | Drafted and not yet run. 1 log and no cod: a smelt for cooked_cod is refused with "they hold nothing that smelts into it (cod)"; then, in a furnace already holding 1 coal, the log is smelted with no fuel of the companion's own: "smelted 1 charcoal, fuel used: none of their own" |
+| `craft_and_smelt_no_way_to_the_workplace` | Tested: passed in two full runs on 2026-12-26; each of its two lines was changed by itself and the check failed on it. 3 planks, 2 sticks and 3 logs; a table and a furnace behind a wall 4 blocks high: the craft ends "they cannot get to the crafting table" and then the smelt "they cannot get to the furnace", each told to the owner, and the pack holds as much of each item as before, bread apart; how long the walks last is not asserted |
+| `smelt_nothing_to_smelt_and_fuel_already_in` | Tested: passed in two full runs on 2026-12-26; each of its two lines was changed by itself and the check failed on it. 1 log and no cod: a smelt for cooked_cod is refused with "they hold nothing that smelts into it (cod)"; then, in a furnace already holding 1 coal, the log is smelted with no fuel of the companion's own: "smelted 1 charcoal, fuel used: none of their own" |
 | `request_menu` | Pack 2 oak logs, owner carrying 1 coal and 1 stick. The list a client would be sent: `4 oak_planks for 1 oak_log`, `2 charcoal for 2 oak_log`, `4 torch for 1 coal + 1 stick`. Choosing the planks line made 4 planks. With the price in the trade slots, a click on the result moved the price to the pack and made 4 torches. |
 | `request_hand_over_needs_room` | Every slot full, one of them with a single plain oak plank. A named oak plank handed over for sticks: refused with "Ranger has no room in its pack for 1 oak_planks. Nothing was taken.", the plank still in the trade slot with its name, the pack as it was. With one slot freed: accepted, and the plank is in the pack with its name. |
 | `request_choice_off_the_list` | A list of 2 lines: choosing line -1, line 2 or the largest number starts nothing and throws nothing; line 0 is an errand |
