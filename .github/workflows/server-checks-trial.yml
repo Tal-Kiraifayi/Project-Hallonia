@@ -12,8 +12,10 @@ permissions:
   contents: read
 
 env:
-  # Trial run 9: run 8's 23 pull requests, #383 with its new scene, #390 and #391 (the rehearsal, branch rehearsal/run-8).
-  BASELINE: 09b3ac3d0dd55cb56bfffc3e15c15bc17b7b784d
+  # Trial run 10: run 9's pull requests at their last commits, and #392 (the rehearsal, branch rehearsal/run-10).
+  BASELINE: 5c76c6f878201f000b95a01d0cae1be91112a7c1
+  # The data reload check runs on a machine of its own, on #392's own last commit and nothing else.
+  RELOAD_COMMIT: f5e0bb061e5bf0aaa6db3d5b063f605d3199541e
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
@@ -22,18 +24,18 @@ jobs:
     if: github.repository == 'Tal-Kiraifayi/Project-Hallonia' && github.actor == 'Tal-Kiraifayi'
     name: ${{ matrix.platform }} run ${{ matrix.run }}
     runs-on: ubuntu-latest
-    # 30 for the counted pass, as before, and room for the two starts with faults (12 each), the reload check (6) and files.
-    timeout-minutes: 70
+    # 30 for the counted pass, as before, and room for the one start with a fault (12) and files.
+    timeout-minutes: 55
     strategy:
       fail-fast: false
       matrix:
-        platform: [paper, neoforge]
+        platform: [paper, neoforge, reload]
         run: [1]
     steps:
       # The tested code is that commit, not this branch: this branch only adds the workflow.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ env.BASELINE }}
+          ref: ${{ matrix.platform == 'reload' && env.RELOAD_COMMIT || env.BASELINE }}
           persist-credentials: false
       # The script of the starts with faults is this branch's; it is moved out of the tested tree at once.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -65,7 +67,7 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
       - name: Paper, set up the check server as its README describes
-        if: matrix.platform == 'paper'
+        if: matrix.platform == 'paper' || matrix.platform == 'reload'
         working-directory: spikes/body-paper
         run: |
           mkdir -p server/plugins/bStats
@@ -213,6 +215,22 @@ jobs:
         working-directory: spikes/body-neoforge
         run: ./gradlew headlessChecks -x downloadAssets
 
+      # The proof of #392: it failed in run 9 on the code before (live=true cached=false). Both the book asked for anew and the
+      # one held since before the reload must have the new recipe, and the judge must accept the run.
+      - name: Paper, the data reload check alone, on the commit of #392
+        if: matrix.platform == 'reload'
+        timeout-minutes: 15
+        working-directory: spikes/body-paper
+        run: |
+          set -euo pipefail
+          [ "$(git rev-parse HEAD)" = "$RELOAD_COMMIT" ]
+          status=0
+          ./gradlew --console=plain headlessChecks -Preload || status=$?
+          { echo "## Reload check, exit status $status"; cat server/spike-results.tsv; } | tee -a "$GITHUB_STEP_SUMMARY"
+          wanted='live=true cached=true; formulas for bedrock: 0 before, 1 from the book after, 1 from the book held since before'
+          row=$(awk -F '\t' '$1 == "recipe_reload_refresh" && $2 == "PASS"' server/spike-results.tsv)
+          [ "$status" -eq 0 ] && [[ "$row" == *"$wanted"* ]]
+
       - name: Peak memory of the whole machine
         if: always()
         run: |
@@ -234,15 +252,15 @@ jobs:
             spikes/body-neoforge/run/spike-results.tsv
 
       # Not counted, and last: the counted pass is judged and its files are uploaded before this begins, and nothing here
-      # can turn the job red. Two more starts of the same server folder with faults put in on purpose, to see each new
-      # check fail for its own reason (.github/trial/faults.py says which faults, and what proves each).
-      - name: Paper, two starts with faults made on purpose (not counted)
+      # can turn the job red. One more start of the same server folder with a fault put in on purpose, to see the check that
+      # is new since run 9 fail for its own reason (.github/trial/faults.py says which fault, and what proves it).
+      - name: Paper, a start with a fault made on purpose (not counted)
         id: fault
         # Also after a counted pass that failed (run 8 lost its proofs to one check): the script asks that each proof's own
         # check passed there. Without a results file the step stops at its first command.
         if: ${{ !cancelled() && matrix.platform == 'paper' && (steps.counted.outcome == 'success' || steps.counted.outcome == 'failure') }}
         continue-on-error: true
-        timeout-minutes: 27
+        timeout-minutes: 14
         working-directory: spikes/body-paper
         run: |
           set -euo pipefail
@@ -253,25 +271,7 @@ jobs:
           python3 "$RUNNER_TEMP/faults.py" . "$out" "$out/counted/spike-results.tsv"
           cat "$out/report.txt" >> "$GITHUB_STEP_SUMMARY"
 
-      # Not counted either: the check of a data reload (#390), alone in a server start and a world of its own. It is expected
-      # to fail on today's code, so its exit status is only written down. Skipped if a start with faults may still run.
-      - name: Paper, the data reload check alone (not counted)
-        id: reload
-        if: ${{ !cancelled() && matrix.platform == 'paper' && steps.fault.outcome != 'skipped' }}
-        continue-on-error: true
-        timeout-minutes: 6
-        working-directory: spikes/body-paper
-        run: |
-          out="$RUNNER_TEMP/second-start/reload"; mkdir -p "$out"
-          if grep -q 'took over 12 minutes' "$RUNNER_TEMP/second-start/report.txt" 2>/dev/null; then echo "not started"; exit 0; fi
-          git diff --quiet || { echo "the sources are not as checked out; not started"; exit 1; }
-          rm -f server/spike-results.tsv build/headless-server.log
-          status=0
-          ./gradlew --console=plain headlessChecks -Preload > "$out/gradle.txt" 2>&1 || status=$?
-          cp server/spike-results.tsv build/headless-server.log "$out/" || true
-          { echo "## Reload check, exit status $status"; cat "$out/spike-results.tsv"; } | tee -a "$GITHUB_STEP_SUMMARY"
-
-      - name: Paper, keep the files of the starts with faults (not counted)
+      - name: Paper, keep the files of the start with a fault (not counted)
         if: always() && matrix.platform == 'paper' && steps.fault.outcome != 'skipped'
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
