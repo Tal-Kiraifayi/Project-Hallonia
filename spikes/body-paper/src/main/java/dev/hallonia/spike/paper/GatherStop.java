@@ -20,6 +20,16 @@ final class GatherStop {
     /** The same for every gathering errand: it does not work further from its owner than the leash. */
     static final Reason OWNER_FAR = new Reason("owner too far", "you are more than " + (int) WorkArea.LEASH + " blocks away");
 
+    /** The log word of the wood errand: its stop line starts "gather stopped". */
+    static final String GATHER_WORD = "gather";
+    /** The log word of the crops errand: its stop line starts "harvest stopped". */
+    static final String HARVEST_WORD = "harvest";
+
+    /** The start of every stop line in the log, before its colon, for example "gather stopped". The checks match by it. */
+    static String stoppedPrefix(String logWord) {
+        return logWord + " stopped";
+    }
+
     private final String logWord;
     private final String errandWords;
 
@@ -38,9 +48,14 @@ final class GatherStop {
                         String tallyForOwner) {
         putAway.accept(worker);
         worker.steering().stop();
-        worker.say().accept(stoppedPrefix(logWord) + ": " + why.forLog() + "; " + tallyForLog);
+        worker.say().accept(logLine(why, tallyForLog));
         worker.owner().tell(ownerLine(worker.name(), why, tallyForOwner));
         return ending(code, why, tallyForOwner);
+    }
+
+    /** The stop line for the log, for example "gather stopped: pack full; 1 log gathered". */
+    String logLine(Reason why, String tallyForLog) {
+        return stoppedPrefix(logWord) + ": " + why.forLog() + "; " + tallyForLog;
     }
 
     /** "Ranger has stopped gathering wood: their pack is full. They picked up 1 log." */

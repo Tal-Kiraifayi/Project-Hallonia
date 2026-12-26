@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.hallonia.spike.core.loop.EventDetail.ReasonCode;
 import org.junit.jupiter.api.Test;
@@ -33,18 +34,18 @@ class GatherStopTest {
         }
     }
 
-    /** The checks match the stop line by {@link GatherStop#stoppedPrefix}: it is the text the line starts with, today's words. */
+    /** The checks match the stop line by {@link GatherStop#stoppedPrefix}; the line the errand logs starts with it, in today's words. */
     @Test
-    void theStopLineStartsWithTheSharedPrefixForEachLogWord() {
+    void theLoggedStopLineStartsWithTheSharedPrefixForEachLogWord() {
         GatherStop.Reason why = new GatherStop.Reason("pack full", "their pack is full");
         assertEquals("gather stopped", GatherStop.stoppedPrefix(GatherStop.GATHER_WORD));
         assertEquals("harvest stopped", GatherStop.stoppedPrefix(GatherStop.HARVEST_WORD));
-        for (String word : new String[] {GatherStop.GATHER_WORD, GatherStop.HARVEST_WORD}) {
-            java.util.List<String> said = new java.util.ArrayList<>();
-            // the builder's own text, as report() says it, without a worker: prefix, colon, reason
-            said.add(GatherStop.stoppedPrefix(word) + ": " + why.forLog() + "; 1 log gathered");
-            assertEquals(word + " stopped: pack full; 1 log gathered", said.get(0));
-        }
+        GatherStop gather = new GatherStop(GatherStop.GATHER_WORD, "gathering wood");
+        GatherStop harvest = new GatherStop(GatherStop.HARVEST_WORD, "gathering crops");
+        assertEquals("gather stopped: pack full; 1 log gathered", gather.logLine(why, "1 log gathered"));
+        assertEquals("harvest stopped: pack full; 2 plants harvested", harvest.logLine(why, "2 plants harvested"));
+        assertTrue(gather.logLine(why, "x").startsWith(GatherStop.stoppedPrefix(GatherStop.GATHER_WORD)));
+        assertTrue(harvest.logLine(why, "x").startsWith(GatherStop.stoppedPrefix(GatherStop.HARVEST_WORD)));
     }
 
     /** The stop line names the companion by the name it is given, whatever it is. */
