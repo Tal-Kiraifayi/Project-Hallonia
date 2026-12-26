@@ -1248,8 +1248,8 @@ final class WayRoundChecks {
         public String claim() {
             if (!fenced) {
                 return "Walking straight at its owner, with no fence to put it on a way round and without one search,"
-                        + " the demo companion falls twice, off a platform onto a step and off the step onto the floor, no"
-                        + " more than a safe drop each time, and takes no damage";
+                        + " the demo companion falls twice, off a platform onto a step and off the step onto the floor,"
+                        + " no more than a safe drop each time, and takes no damage";
             }
             return "Going round to its owner by two drops of three in a row, off a platform onto a step and off the step, the"
                     + " demo companion lands on the step before it takes the second, takes no damage and stands within the stop"
@@ -1306,8 +1306,8 @@ final class WayRoundChecks {
             int searches = companion.steering().searches() - searchesBefore;
             boolean straight = !wentRound && searches == 0 && landings.equals(STEP_THEN_FLOOR);
             String detail = Checks.fmt("falls over half a block: %s; %d searches since its owner moved; health %.1f"
-                            + " before, %.1f after; arrived %d ticks after its owner moved, %.2f blocks from them; %s; trail:"
-                            + " %s; log: %s", fallen, searches, startHealth,
+                            + " before, %.1f after; arrived %d ticks after its owner moved, %.2f blocks from them; %s;"
+                            + " trail: %s; log: %s", fallen, searches, startHealth,
                     body().getHealth(), arrivedAt - OWNER_MOVES_AT, distanceToOwner(), watched(), trail(), log());
             return verdict(longestFall <= Steps.SAFE_DROP + 0.01 && body().getHealth() == startHealth && timesSaid("took") == 0
                     && (fenced ? wentRound : straight) && owner.told().isEmpty(), detail);
