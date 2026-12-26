@@ -39,8 +39,8 @@ class WholeNumbersTest {
     }
 
     /**
-     * WholeNumbers.java:5-6: a Long counts, and both ends of the range are in it. 4294967296 is 2^32: narrowed to an int
-     * it would be 0, which is inside [0, 1].
+     * WholeNumbers.java:5-6: a Long counts, and both ends of the range are in it. 4294967296 is 2^32: narrowed to an
+     * int it would be 0, which is inside [0, 1].
      */
     @Test
     void aLongBeyondAnIntIsComparedAsALongNotNarrowed() {
