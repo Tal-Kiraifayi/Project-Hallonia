@@ -142,7 +142,7 @@ No case has failed. Three things seen in run 1 that are not failures:
 
 - **A warning on rejoining.** The server logged `moved too quickly!` for the player at most rejoins, 34 lines over 25 joins, on `29e5c8f`. Nothing was seen to go wrong in the client. Cause not looked into.
 - **REQ-14's wording.** The tooltip of a tool does not end with the crafting table line: the game adds its own attack damage and speed lines below it. The expectation now says the tooltip contains the line.
-- **The no-fuel message.** When nothing has been smelted yet it reads "they have no fuel left after 0 (they burn ...)" (SML-07, FUE-03). "After 0" is correct and reads oddly.
+- **The no-fuel message.** When nothing has been smelted yet it reads "it has no fuel left after 0 (it burns ...)" (SML-07, FUE-03). "After 0" is correct and reads oddly.
 
 ## Run log
 
