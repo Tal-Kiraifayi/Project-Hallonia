@@ -101,7 +101,7 @@ class WorkloadTest {
         assertEquals(logged.triaged.get(0), logged.triaged.get(1));
     }
 
-    /** Side by side: 8 waiting, a plot in hand, a follow waiting for the seed. A hand-over is put off, a job goes on. */
+    /** Side by side: 8 waiting, a plot in hand, a follow waiting for it. A hand-over is put off, a job goes on. */
     @Test
     void withAFullBacklogAndAnOrderWaitingForThePlotAHandOverIsPutOffAndAJobWithoutItemsIsQueued() {
         for (int job = 1; job <= Backlog.MOST_WAITING; job++) {
