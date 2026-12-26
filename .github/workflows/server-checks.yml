@@ -1,0 +1,224 @@
+# Server checks: the headless checks that need a Minecraft server, on GitHub's machines. Started by hand, on a branch chosen at the start.
+# It tests the commit it is started on. No push, pull request or schedule starts it.
+# Paper runs in two passes on a cache miss: pass 1 only makes the world and is not counted; a gate fails the job unless a real
+# overworld exists; pass 2 is counted. A garbage-collection stall on a fresh world made the counted pass fail on the runner.
+# The world is cached after a successful counted pass only. On a hit there is no pass 1.
+# The owner accepted the Minecraft EULA for runs of this workflow in this repository (the same account only; a fork accepts nothing).
+# Status and decision: docs/decisions/0003-server-checks-stay-out-of-ci.md (amendment, proposed).
+name: Server checks
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run per branch at a time; a run that is going is never cancelled.
+concurrency:
+  group: server-checks-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  PAPER_JAR: paper-26.3-273.jar
+  PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
+
+jobs:
+  server-checks:
+    if: github.event.repository.fork == false && github.actor == github.repository_owner
+    name: ${{ matrix.platform }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [paper, neoforge]
+    steps:
+      # The tested code is the commit the run was started on.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-read-only: true
+
+      - name: Record the machine, and its memory use from here on
+        run: |
+          nproc; free -m; df -h / | tail -1
+          nohup sh -c 'while :; do free -m | awk "NR==2 {print \$3}"; sleep 2; done' > "$RUNNER_TEMP/memory-used-mb.txt" 2>/dev/null &
+          # The NeoForge build starts its judge as "python".
+          mkdir -p "$RUNNER_TEMP/bin"
+          ln -s "$(command -v python3)" "$RUNNER_TEMP/bin/python"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Paper, set up the check server as its README describes
+        if: matrix.platform == 'paper'
+        working-directory: spikes/body-paper
+        run: |
+          mkdir -p server/plugins/bStats
+          cd server
+          curl -fsSL -o "$PAPER_JAR" "https://fill-data.papermc.io/v1/objects/$PAPER_SHA256/$PAPER_JAR"
+          echo "$PAPER_SHA256  $PAPER_JAR" | sha256sum --check
+          java -Dpaperclip.patchonly=true -jar "$PAPER_JAR"
+          echo 'eula=true' > eula.txt
+          printf '%s\n' 'level-type=minecraft\:flat' 'server-port=25641' 'server-ip=127.0.0.1' 'online-mode=true' \
+            'pause-when-empty-seconds=0' 'level-name=world' > server.properties
+          {
+            echo 'world-settings:'
+            echo '  default:'
+            echo '    entity-activation-range:'
+            for kind in animals monsters raiders misc water villagers flying-monsters; do echo "      $kind: 0"; done
+          } > spigot.yml
+          echo 'enabled: false' > plugins/bStats/config.yml
+          touch .hallonia-check-server
+
+      # The Paper check world is kept from run to run, as on a workstation. A fresh world stalls the server in garbage
+      # collection. The world comes from a cache; a miss makes it in pass 1, and the gate before the counted pass fails the
+      # job when there is no world. The cache key holds no commit and no plugin.
+      - name: Paper, the key of the world cache
+        id: shape
+        if: matrix.platform == 'paper'
+        working-directory: spikes/body-paper/server
+        # Every file the setup step writes before the first start that can shape the world: the whole of both.
+        run: |
+          set -euo pipefail
+          hash=$(cat server.properties spigot.yml | sha256sum | cut -c1-16)
+          [[ "$hash" =~ ^[0-9a-f]{16}$ ]] || { echo "::error::world settings hash is not 16 hex characters: '$hash'"; exit 1; }
+          echo "hash=$hash" >> "$GITHUB_OUTPUT"
+
+      - name: Paper, restore the kept world
+        id: world
+        if: matrix.platform == 'paper'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: spikes/body-paper/server/world
+          key: paper-world-v2-${{ env.PAPER_SHA256 }}-${{ steps.shape.outputs.hash }}
+
+      # The GC logs and load samples are kept as evidence, and pass 1's results are moved aside.
+      - name: Paper, pass 1 (cache miss only; makes the world; not counted)
+        if: matrix.platform == 'paper' && steps.world.outputs.cache-hit != 'true'
+        working-directory: spikes/body-paper
+        env:
+          JAVA_TOOL_OPTIONS: -Xlog:gc*,safepoint:file=${{ runner.temp }}/paper-gc/pass1/gc-%p.log:time,uptime,level,tags
+        run: |
+          mkdir -p "$RUNNER_TEMP/paper-gc/pass1" "$RUNNER_TEMP/paper-gc/pass1-results"
+          (while :; do { date +%T; uptime; } >> "$RUNNER_TEMP/paper-gc/pass1/load-samples.txt" 2>/dev/null || true; sleep 2; done) &
+          sampler=$!
+          status=0
+          ./gradlew check headlessChecks || status=$?
+          kill "$sampler" 2>/dev/null || true
+          # Contained: the exit code is recorded, never returned, so this step is green and pass 2 always runs.
+          echo "$status" > "$RUNNER_TEMP/paper-gc/pass1-exit-code.txt"
+          # Pass 1's results, moved aside before pass 2 writes its own.
+          mv server/spike-results.tsv build/headless-server.log build/demo_start_*.log "$RUNNER_TEMP/paper-gc/pass1-results/" 2>/dev/null || true
+          # Where the memory samples stood at the end of pass 1, so the peak line can be pass 2's.
+          wc -l < "$RUNNER_TEMP/memory-used-mb.txt" > "$RUNNER_TEMP/paper-gc/pass1-memory-lines.txt" 2>/dev/null || true
+          exit 0
+
+      # The gate: runs on a hit and on a miss (no `always()`, so it is skipped only after a failed step, which already fails the job).
+      - name: Paper, gate - the counted pass needs a kept world
+        if: matrix.platform == 'paper'
+        working-directory: spikes/body-paper
+        env:
+          FROM_CACHE: ${{ steps.world.outputs.cache-hit }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/paper-gc"
+          # Terrain, not just any .mca: a non-empty region file of the overworld, in either layout this Paper may use
+          # (the folder layout is also written to the logs, to learn which one it is), and level.dat.
+          terrain=$(find server/world/region server/world/dimensions/minecraft/overworld/region \
+            -maxdepth 1 -name '*.mca' -size +0c 2>/dev/null | wc -l)
+          if [ "$FROM_CACHE" = 'true' ]; then source='cache'; else source='pass 1'; fi
+          {
+            echo "world source: $source"
+            echo "non-empty overworld terrain region files: $terrain"
+            echo "level.dat: $([ -s server/world/level.dat ] && echo present || echo missing)"
+            echo "all region files: $(find server/world -name '*.mca' 2>/dev/null | wc -l)"
+            echo "size: $(du -sh server/world 2>/dev/null | cut -f1)"
+            echo "layout (top two levels):"; find server/world -maxdepth 2 2>/dev/null | sort
+          } | tee "$RUNNER_TEMP/paper-gc/world-before-counted-pass.txt"
+          if [ "$terrain" -eq 0 ] || [ ! -s server/world/level.dat ]; then
+            echo "::error::no kept world: the counted pass would run on a fresh world"
+            exit 1
+          fi
+
+      - name: Paper, the counted pass (kept world)
+        id: counted
+        if: matrix.platform == 'paper'
+        working-directory: spikes/body-paper
+        env:
+          JAVA_TOOL_OPTIONS: -Xlog:gc*,safepoint:file=${{ runner.temp }}/paper-gc/counted/gc-%p.log:time,uptime,level,tags
+        run: |
+          mkdir -p "$RUNNER_TEMP/paper-gc/counted"
+          (while :; do { date +%T; uptime; } >> "$RUNNER_TEMP/paper-gc/counted/load-samples.txt" 2>/dev/null || true; sleep 2; done) &
+          sampler=$!
+          status=0
+          ./gradlew check headlessChecks || status=$?
+          kill "$sampler" 2>/dev/null || true
+          exit "$status"
+
+      # Only a world a counted pass succeeded on, and only when it was not restored (a hit already holds it).
+      - name: Paper, save the kept world
+        if: success() && matrix.platform == 'paper' && steps.counted.outcome == 'success' && steps.world.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: spikes/body-paper/server/world
+          key: paper-world-v2-${{ env.PAPER_SHA256 }}-${{ steps.shape.outputs.hash }}
+
+      - name: Paper, keep the GC and load logs
+        if: always() && matrix.platform == 'paper'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: paper-gc-logs
+          retention-days: 14
+          if-no-files-found: warn
+          path: ${{ runner.temp }}/paper-gc
+
+      - name: NeoForge, set up the check server as its README describes
+        if: matrix.platform == 'neoforge'
+        working-directory: spikes/body-neoforge
+        run: |
+          mkdir -p run build/moddev "$RUNNER_TEMP/no-assets"
+          echo 'eula=true' > run/eula.txt
+          printf '%s\n' 'level-type=minecraft\:flat' 'server-port=25642' 'server-ip=127.0.0.1' 'online-mode=true' \
+            'pause-when-empty-seconds=0' > run/server.properties
+          printf '%s\n' "assets_root=$RUNNER_TEMP/no-assets" 'asset_index=34' > build/moddev/minecraft_assets.properties
+
+      # Maven Central once answered HTTP 429 while the build resolved its own plugins. This only resolves and downloads
+      # (the plugin classpath, which configuring the build resolves, and runtimeClasspath), retried; the checks are not retried.
+      - name: NeoForge, resolve the dependencies (retried)
+        if: matrix.platform == 'neoforge'
+        working-directory: spikes/body-neoforge
+        run: |
+          for pause in 20 60 0; do
+            ./gradlew dependencies --configuration runtimeClasspath && exit 0
+            echo "dependency resolution failed; pause ${pause}s before the next try"; sleep "$pause"
+          done
+          exit 1
+
+      - name: NeoForge, run the checks
+        if: matrix.platform == 'neoforge'
+        working-directory: spikes/body-neoforge
+        run: ./gradlew headlessChecks -x downloadAssets
+
+      - name: Peak memory of the whole machine
+        if: always()
+        run: |
+          # From the end of Paper pass 1 on (no such file for NeoForge, so the whole file there).
+          skip=$(cat "$RUNNER_TEMP/paper-gc/pass1-memory-lines.txt" 2>/dev/null || echo 0)
+          echo "peak memory used, MB $(tail -n +$((skip + 1)) "$RUNNER_TEMP/memory-used-mb.txt" | sort -n | tail -1)" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.platform }}
+          retention-days: 14
+          if-no-files-found: warn
+          path: |
+            spikes/body-paper/server/spike-results.tsv
+            spikes/body-paper/build/headless-server.log
+            spikes/body-paper/build/demo_start_*.log
+            spikes/body-neoforge/run/spike-results.tsv

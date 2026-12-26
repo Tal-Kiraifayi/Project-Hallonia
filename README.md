@@ -37,6 +37,8 @@ From `spikes/body-paper`, run `./gradlew check headlessChecks`. Steps and prereq
 
 CI (`.github/workflows/checks.yml`) runs the build, the unit tests and the script tests. It does not run the server checks: [decision 3](docs/decisions/0003-server-checks-stay-out-of-ci.md). CI also scans the full history for secrets on every pull request and every push to `main`, with the rules in [`.gitleaks.toml`](.gitleaks.toml).
 
+**On GitHub (proposed, awaiting the owner; [decision 3, amendment](docs/decisions/0003-server-checks-stay-out-of-ci.md)).** The workflow `.github/workflows/server-checks.yml` runs both spikes' headless checks on GitHub's machines. It starts only by hand, from the Actions tab or `gh workflow run server-checks.yml --ref <branch>`, and only for the repository owner's account. Read the result in each job's log: the judge's last lines, for Paper "346 checks: 342 passed, 4 failed; 4 known gaps, 0 accepted either way" and for NeoForge "81 checks: 79 passed, 2 failed; 2 known gaps, 0 accepted either way" in the trial, and the Paper gate's "world source" line (`cache` or `pass 1`). A watchdog or a failed gate is a failed run, never a pass. Until accepted, the workstation run is the only one that counts.
+
 A pre-commit hook scans your staged changes for secrets before each commit. Turn it on for your clone with `git config core.hooksPath .githooks`. It needs [gitleaks installed](https://github.com/gitleaks/gitleaks#installing); without it, the hook refuses every commit. The CI check is the control and the hook is the early warning: the hook can be skipped, and the CI check cannot.
 
 ## Verified versions
