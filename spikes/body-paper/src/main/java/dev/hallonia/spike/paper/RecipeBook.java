@@ -38,7 +38,7 @@ import org.bukkit.inventory.ShapelessRecipe;
  *     its pattern and a ShapelessRecipe its ingredients, each an Ingredient listing its items. Not built.
  * @platform.paper recipe-reload: ServerResourcesReloadedEvent, called on the main thread as the last step of
  *     MinecraftServer#reloadResources, when the new recipes are in place (read in the 26.3 server's code). It covers
- *     /minecraft:reload and Bukkit#reloadData. Not run.
+ *     /minecraft:reload and Bukkit#reloadData. Tested with Bukkit#reloadData.
  * @platform.neoforge recipe-reload: No recipe book is built yet, so nothing can go stale. Not built.
  */
 final class RecipeBook {
