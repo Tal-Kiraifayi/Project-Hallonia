@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -212,6 +213,22 @@ class LoopSettingsTest {
         assertTrue(settings.drives("alex_1"));
         assertTrue(settings.drives("ALEX_1"));
         assertFalse(settings.drives("Steve"));
+    }
+
+    /**
+     * Contract section 11, lines 301, 307 and 308: the keys are {@code wait-seconds}, {@code nudge-minutes} and {@code
+     * gone-after-seconds}, so the nudge interval is the one setting counted in minutes (LoopSettings.java:62, "{@code
+     * nudge-minutes} of wall time"). 17 seconds, 3 minutes (180 seconds) and 137 seconds, each from its own key.
+     * Catches a unit mix-up (minutes taken as seconds, seconds as minutes) and two settings read into each other's
+     * field.
+     */
+    @Test
+    void eachTimeSettingIsReadInItsOwnUnit() {
+        LoopSettings settings = read(Map.of("wait-seconds", 17, "nudge-minutes", 3, "gone-after-seconds", 137));
+        assertEquals(List.of(), lines);
+        assertEquals(Duration.ofSeconds(17), settings.waitLimit());
+        assertEquals(Duration.ofSeconds(180), settings.nudgeInterval());
+        assertEquals(Duration.ofSeconds(137), settings.goneAfter());
     }
 
     private static int valueOf(String key, LoopSettings settings) {

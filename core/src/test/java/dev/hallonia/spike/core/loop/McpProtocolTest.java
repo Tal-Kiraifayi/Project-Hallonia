@@ -1,8 +1,10 @@
 package dev.hallonia.spike.core.loop;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigInteger;
 import java.util.ArrayList;
@@ -222,5 +224,18 @@ class McpProtocolTest {
         withOrders.handle(request(6L, "tools/call", Map.of("name", "give_order", "arguments", "not an object")));
         withOrders.handle(request(7L, "tools/call", Map.of("name", "give_order")));
         assertEquals(List.of(sent, Map.of(), Map.of()), seen);
+    }
+
+    /**
+     * Loop contract line 286: "A request body over 64 KiB is refused with 413" (HttpRules.java:70, "Over 64 KiB is
+     * refused"), so 65,536 bytes is read, 65,537 is refused, and the endpoint states 65,536 as its longest body.
+     * Catches the endpoint stating or applying a limit other than the written one, or one that disagrees with itself.
+     */
+    @Test
+    void theEndpointReadsABodyOf64KiBAndRefusesOneByteMore() {
+        McpEndpoint endpoint = new McpEndpoint(25580, protocol);
+        assertFalse(endpoint.bodyTooLarge(65_536));
+        assertTrue(endpoint.bodyTooLarge(65_537));
+        assertEquals(65_536L, endpoint.longestBody());
     }
 }
