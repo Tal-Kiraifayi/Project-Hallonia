@@ -409,7 +409,7 @@ classDiagram
     class CurrentErrand {
         +start(Errand, Worker) void
         +takeUp(Errand, Worker) void
-        +work(Worker) boolean
+        +work(Worker) Optional~GoalFinished~
         +pause(Worker) void
         +setAside(Worker) Errand
         +endEarly(Worker) void
@@ -434,11 +434,11 @@ classDiagram
         +say Consumer
     }
     class Report {
-        +refuse(Worker, String, String) boolean
-        +done(Worker, String) void
+        +refuse(Worker, String, ReasonCode, String) ErrandEnding
+        +done(Worker, ReasonCode, String) ErrandEnding
     }
     class GatherStop {
-        +report(Worker, Consumer, Reason, String, String) boolean
+        +report(Worker, Consumer, ReasonCode, Reason, String, String) ErrandEnding
     }
     class CraftErrand
     class SmeltErrand
@@ -552,7 +552,7 @@ classDiagram
     class FollowSteering {
         +tick(Location) void
         +closeIn(Location, double) boolean
-        +putAt(Location) void
+        +putAt(Location) boolean
         +stop() void
         +isWalking() boolean
         +hasNoWay() boolean
@@ -718,7 +718,7 @@ Walking for work, and lying down:
 classDiagram
     class FollowSteering {
         +closeIn(Location, double) boolean
-        +putAt(Location) void
+        +putAt(Location) boolean
         +stop() void
         +isWalking() boolean
     }
@@ -961,8 +961,8 @@ classDiagram
         +smeltingInto(String) Optional
     }
     class PackCrafter {
-        +craft(CraftPlan, PackStore, World) String
-        +refusalFor(CraftPlan, PackStore, World) String
+        +craft(CraftPlan, PackStore, World) Optional~Refusal~
+        +refusalFor(CraftPlan, PackStore, World) Optional~Refusal~
     }
     class PackFuel {
         +kindOf(Material) Optional
@@ -1061,7 +1061,7 @@ classDiagram
         +kindForOwner() String
     }
     class TreeChoice {
-        +refusal(Tree, double) Refusal
+        +refusal(String, Tree, double) Refusal
     }
     class PlayerFixtures {
         +firstOn(Tree) String
@@ -1288,7 +1288,7 @@ classDiagram
     class Subcommand {
         <<interface>>
         +usage() String
-        +run(Player, DemoCompanion, List) void
+        +run(Player, DemoCompanion, List) Optional~TypedOrder~
         +options() List
     }
     class HungerCommand
