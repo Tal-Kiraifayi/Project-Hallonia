@@ -1,0 +1,65 @@
+package dev.hallonia.spike.core;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+/** Doors for the tests: each is "closed" or "open" (or any text a test sets); a place with none is unloaded. */
+final class FakeDoors implements Doors {
+    final Map<Place, String> data = new HashMap<>();
+    final Set<Place> forbidden = new HashSet<>();
+    final Map<Place, Space> space = new HashMap<>();
+    final List<Position> players = new ArrayList<>();
+    final List<Place> openTries = new ArrayList<>();
+    final List<Place> closes = new ArrayList<>();
+    Cell lastCameFrom;
+
+    void closedDoor(Place place) {
+        data.put(place, "closed");
+    }
+
+    void openDoor(Place place) {
+        data.put(place, "open");
+    }
+
+    @Override
+    public boolean isClosedAndOpenable(Place place) {
+        return "closed".equals(data.get(place));
+    }
+
+    @Override
+    public boolean open(Place place, Cell cameFrom) {
+        openTries.add(place);
+        lastCameFrom = cameFrom;
+        if (forbidden.contains(place)) {
+            return false;
+        }
+        data.put(place, "open");
+        return true;
+    }
+
+    @Override
+    public void close(Place place) {
+        closes.add(place);
+        data.put(place, "closed");
+    }
+
+    @Override
+    public Optional<String> dataAt(Place place) {
+        return Optional.ofNullable(data.get(place));
+    }
+
+    @Override
+    public List<Position> playersNear(Place place) {
+        return players;
+    }
+
+    @Override
+    public Space spaceWhenClosed(Place place) {
+        return space.getOrDefault(place, Space.FREE);
+    }
+}

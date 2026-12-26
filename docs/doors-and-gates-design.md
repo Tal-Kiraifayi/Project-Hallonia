@@ -1,6 +1,6 @@
 # Doors and gates: design
 
-Status: **Proposed, not built.** The ruling in section 1 is the owner's. Every decision in section 4 is Proposed. Issue 45, backlog for Epic 4 (Bots); Epic 0 adds no body behaviour.
+Status: **Proposed, not built.** The ruling in section 1 is the owner's. Every decision in section 4 is Proposed. Issue 45, backlog for Epic 4 (Bots); Epic 0 adds no body behaviour. Pull request 1 of section 6 is written: `DoorsOnTheWay`, `OpenedDoors` and the port `Doors` in the core, with their unit tests; nothing uses them yet.
 
 This note changes no code. Repository lines are read on `main` at `6edfaf8a`. The game's rules are read in its decompiled source, 26.1.2 and 26.3 (the version the Paper plugin builds against), named by class and method. Anything not read or not tried is marked "not verified".
 
