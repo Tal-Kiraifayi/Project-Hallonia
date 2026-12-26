@@ -241,7 +241,8 @@ class McpProtocolTest {
         Map<String, Object> noDescription = Map.of("name", "wait_for_event", "inputSchema", SCHEMA);
         List<Map<String, Object>> whole = List.of(FILE.get(0), FILE.get(2));
         assertEquals(whole, ToolEntries.served(whole, TOOLS));
-        assertThrows(IllegalArgumentException.class, () -> ToolEntries.served(List.of(noDescription, FILE.get(2)), TOOLS));
+        assertThrows(IllegalArgumentException.class,
+                () -> ToolEntries.served(List.of(noDescription, FILE.get(2)), TOOLS));
     }
 
     /**
