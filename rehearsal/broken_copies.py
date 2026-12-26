@@ -10,25 +10,14 @@ RESULTS = Path("core/build/test-results/test")
 
 # row, what is broken, old text, new text, and which of its places (0 is the first)
 COPIES = [
-    ("S2", "searches in the air instead of going on",
-     "return isInTheAir() ? Stride.straight(leader, false) : search(terrain, leader, stopDistance);",
-     "return search(terrain, leader, stopDistance);", 0),
-    ("R5", "gives up one stuck route later", "++stuckRoutes >= MOST_STUCK_ROUTES", "++stuckRoutes > MOST_STUCK_ROUTES", 0),
-    ("R5", "leaves no step out", "stuckSteps.remember(at().world(), stuckOn, gameTime.getAsLong());", "", 0),
-    ("R5", "gives up in the air too", "MOST_STUCK_ROUTES && here.isPresent()", "MOST_STUCK_ROUTES", 0),
-    ("B2", "gives up though it stands", "return stands ? search(", "return false ? search(", 0),
-    ("B3", "searches though it does not stand", "return stands ? search(", "return true ? search(", 0),
-    ("X1", "walks back in the air", "return isInTheAir() ? Stride.stand() : walkBack(terrain);",
-     "return walkBack(terrain);", 0),
-    ("X2", "no nearest place", ".or(() -> ReachablePlace.nearestItCanGetTo(terrain, at));", ".or(Optional::empty);", 0),
-    ("X2", "stands with no word", 'return noWay("nowhere it can stand within reach", middleCell(), false);',
-     "return Stride.stand();", 0),
-    ("X3", "says no way instead of behind", "return standBehind(Mode.BEHIND,", "return standBehind(Mode.NO_WAY,", 0),
-    ("X3", "the wait does not double", "backoff.foundNothing();", "", 0),
-    ("X5", "the wait does not double", "backoff.foundNothing();", "", 1),
-    ("X6", "aims at the leader", "return new Stride(middleOf(start), false);", "return new Stride(leader, false);", 0),
-    ("X6", "the wait does not go back", "backoff.startOver();\n        towards", "towards", 0),
-    ("E4", "keeps where it last stood", "lastStanding.put();", "", 0),
+    ("S2a", "walks at the leader while it falls", "if (isFallingInto(here.get(), at.y())) {", "if (false) {", 0),
+    ("S2a", "walks at the middle until it stands", ".filter(from -> !new Step(from, landing).isDownAt(feet))",
+     ".filter(from -> landing.y() < from.y())", 0),
+    ("S2a", "asks only how high it is", "lastStanding.cell().filter(from -> !new Step(from, landing).isDownAt(feet)).isPresent()",
+     "feet - landing.y() > 1.0", 0),
+    ("S2a", "asks it on the ground too", "return isInTheAir() && lastStanding.cell()", "return lastStanding.cell()", 0),
+    ("S2a", "jumps while it falls", "return Stride.straight(middleOf(here.get()), false);",
+     "return Stride.straight(middleOf(here.get()), blocked);", 0),
 ]
 
 
