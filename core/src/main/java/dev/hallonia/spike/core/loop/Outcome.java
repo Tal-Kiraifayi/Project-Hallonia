@@ -27,7 +27,7 @@ public enum Outcome {
     DONE,
     /** {@code gather}, started at once. */
     STARTED,
-    /** {@code gather}, starting when the unit in hand is done. */
+    /** {@code gather}, starting when the unit in hand is done; {@code follow} or {@code hold} once a seed is back. */
     STARTS_AFTER_UNIT,
     /** {@code gather}: no room on the backlog for what would be set aside. Nothing moves. */
     REFUSED_BACKLOG_FULL,

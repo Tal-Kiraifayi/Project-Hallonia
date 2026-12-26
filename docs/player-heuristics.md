@@ -347,7 +347,8 @@ Two things follow at once:
 | Quadrant | Orders in it | The job in hand | The companion |
 |---|---|---|---|
 | Do (urgent and important) | follow, hold | None | Obeys at once |
-| Do | follow, hold | Any | Obeys at once. The job goes on the backlog as it is, with its place and what is left of it |
+| Do | follow, hold | Any, except a plot harvested and not yet planted | Obeys at once. The job goes on the backlog as it is, with its place and what is left of it |
+| Do | follow, hold | A plot harvested and not yet planted | Plants the seed back, then obeys. Says so at once. Hypothesis: built, no server has run it |
 | Schedule (important, not urgent) | gather, craft, smelt | None | Starts it |
 | Schedule | gather, craft, smelt | Can be put down cleanly | Starts it. The job in hand goes on the backlog |
 | Schedule | gather, craft, smelt | Leaves a mess if dropped now (a tree part cut, a plot not planted again) | Finishes this tree or plot, puts the rest on the backlog, then starts the new errand. Says so once |
@@ -395,7 +396,7 @@ The owner's own way of playing. It overrides anything above. Twenty-five rows ar
 | Lying down in a bed | Owner, 2026-12-06: "Yes to all.", to this ruling as it was put: "Bed placement: walk to the bed and lie down from beside it." It is not put on a bed from a distance. Not built that way yet; issues 44 and 47 | Owner, 2026-12-06 |
 | A drop on the way | Owner, 2026-12-06: "Yes to all.", to this ruling as it was put: "Drops over 3 blocks: keep, go round, else wait." As built: it does not walk off a drop of more than 3 blocks | Owner, 2026-12-06 |
 | The stuck line | Owner, 2026-12-06: "Yes to all.", to this ruling as it was put: "'Cannot find a way' line: add the place it waits; the wording stays the owner's." The wording, confirmed the same day: "Ranger cannot find a way to you. It waits at x y z." Built with #59, as "They wait at x y z.": every line a player is shown says "they" (the owner, 2026-12-08). Not yet seen in a client. | Owner, 2026-12-06 |
-| Follow against a step in hand | Owner, 2026-12-06: "Yes to all.", to this ruling as it was put: "Follow against a step in hand: finish the plant-back, then follow." A follow given in the middle of a harvest waits for the seed to go back (F2), then is obeyed. Not built: today follow sets the job aside at once | Owner, 2026-12-06 |
+| Follow against a step in hand | Owner, 2026-12-06: "Yes to all.", to this ruling as it was put: "Follow against a step in hand: finish the plant-back, then follow." A follow given in the middle of a harvest waits for the seed to go back (F2), then is obeyed. Built, evidence Hypothesis: no server has run its check (`triage_follow_mid_plot`) | Owner, 2026-12-06 |
 | Night | Open: home by dusk, or stay out when told? | |
 | Chat | Open: how much may it say? | |
 

@@ -16,7 +16,6 @@ import dev.hallonia.spike.core.SlotHandOver;
 import dev.hallonia.spike.core.Standing;
 import dev.hallonia.spike.core.TickParts;
 import dev.hallonia.spike.core.Triage;
-import dev.hallonia.spike.core.loop.Effect;
 import dev.hallonia.spike.core.loop.Escalation;
 import dev.hallonia.spike.core.loop.TypedOrder;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
@@ -293,16 +292,13 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
 
     /**
      * Follow or hold, obeyed at once: the owner has said what they want now. An errand in hand is set aside on
-     * the backlog as it is ({@link Workload}), and nothing waiting is taken up again until the owner says so. Returns
-     * what it did to the work in hand, or empty if the triage table did not weigh it; its owner is told nothing here
-     * ({@link CompanionOrders} says who is told what).
+     * the backlog as it is ({@link Workload}), and nothing waiting is taken up again until the owner says so. With a
+     * crop harvested and its seed not yet back, it is obeyed once the seed is planted. Returns the outcome with what
+     * it did to the work in hand, or empty if the triage table did not weigh it; its owner is told nothing here
+     * ({@link CompanionOrders} says who is told what), but that the plot comes first.
      */
-    Optional<List<Effect>> order(Stance.Order newOrder) {
-        Optional<List<Effect>> obeyed = work.obey(newOrder.word());
-        if (obeyed.isPresent()) {
-            stance.obeyed(newOrder);
-        }
-        return obeyed;
+    Optional<WorkOutcome> order(Stance.Order newOrder) {
+        return work.obey(newOrder.word(), () -> stance.obeyed(newOrder));
     }
 
     /**
@@ -524,6 +520,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         parts.run(() -> fight.noteOpponent(attacker, body));
         if (attacker != null) {
             boolean fought = parts.ask(() -> {
+                work.carryOutWhatWaits();
                 work.pause();
                 meal.interrupt(body);
                 sleep.wake(body);
@@ -566,6 +563,10 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             // tested here).
             if (stance.isFollowing() && owner.isSleeping() && stance.ownerWithinLeash(body)
                     && Tag.BEDS.isTagged(ownerBed.getType())) {
+                work.carryOutWhatWaits();
+                if (!stance.isFollowing()) {
+                    return false; // The order that waited was to hold: it stays at its post, awake.
+                }
                 work.pause();
                 sleep.tick(body, steering, ownerBed);
                 return true;

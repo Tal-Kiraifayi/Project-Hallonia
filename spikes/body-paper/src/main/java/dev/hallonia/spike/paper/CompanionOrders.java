@@ -5,7 +5,6 @@ import dev.hallonia.spike.core.CompanionEvents;
 import dev.hallonia.spike.core.DeathLines;
 import dev.hallonia.spike.core.Plural;
 import dev.hallonia.spike.core.Presence;
-import dev.hallonia.spike.core.loop.Effect;
 import dev.hallonia.spike.core.loop.Escalation;
 import dev.hallonia.spike.core.loop.Order;
 import dev.hallonia.spike.core.loop.OrderResult;
@@ -138,19 +137,14 @@ final class CompanionOrders {
             return outcomeOnly(Outcome.REFUSED_NOT_ARRIVED);
         }
         Optional<WorkOutcome> done = switch (word) {
-            case FOLLOW -> obeyed(companion.order(Stance.Order.FOLLOW));
-            case HOLD -> obeyed(companion.order(Stance.Order.HOLD));
+            case FOLLOW -> companion.order(Stance.Order.FOLLOW);
+            case HOLD -> companion.order(Stance.Order.HOLD);
             case GATHER -> gather(companion, order.get());
             case RESUME -> Optional.of(companion.workload().resume());
             case NO_CHANGE -> Optional.of(WorkOutcome.of(Outcome.NO_CHANGE));
         };
         return done.map(weighed -> new OrderResult(weighed.outcome(), weighed.effects(), List.of()))
                 .orElseGet(() -> notWeighed(word, whenRefused, companion::escalated));
-    }
-
-    /** Empty if the triage table did not weigh it. */
-    private static Optional<WorkOutcome> obeyed(Optional<List<Effect>> effects) {
-        return effects.map(done -> new WorkOutcome(Outcome.DONE, done));
     }
 
     /**
