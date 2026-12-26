@@ -79,7 +79,12 @@ jobs:
         id: shape
         if: matrix.platform == 'paper'
         working-directory: spikes/body-paper/server
-        run: echo "hash=$({ grep '^level-' server.properties; cat spigot.yml; } | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+        # Every file the setup step writes before the first start that can shape the world: the whole of both.
+        run: |
+          set -euo pipefail
+          hash=$(cat server.properties spigot.yml | sha256sum | cut -c1-16)
+          [[ "$hash" =~ ^[0-9a-f]{16}$ ]] || { echo "::error::world settings hash is not 16 hex characters: '$hash'"; exit 1; }
+          echo "hash=$hash" >> "$GITHUB_OUTPUT"
 
       - name: Paper, restore the kept world
         id: world
@@ -87,7 +92,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: spikes/body-paper/server/world
-          key: paper-world-v1-${{ env.PAPER_SHA256 }}-${{ steps.shape.outputs.hash }}
+          key: paper-world-v2-${{ env.PAPER_SHA256 }}-${{ steps.shape.outputs.hash }}
 
       # Still diagnosis only (remove after it): the GC logs and load samples, and pass 1's results moved aside.
       - name: Paper, pass 1 (cache miss only; makes the world; not counted)
@@ -118,14 +123,20 @@ jobs:
           FROM_CACHE: ${{ steps.world.outputs.cache-hit }}
         run: |
           mkdir -p "$RUNNER_TEMP/paper-gc"
-          regions=$(find server/world -name '*.mca' 2>/dev/null | wc -l)
+          # Terrain, not just any .mca: a non-empty region file of the overworld, in either layout this Paper may use
+          # (the folder layout is also written to the logs, to learn which one it is), and level.dat.
+          terrain=$(find server/world/region server/world/dimensions/minecraft/overworld/region \
+            -maxdepth 1 -name '*.mca' -size +0c 2>/dev/null | wc -l)
           if [ "$FROM_CACHE" = 'true' ]; then source='cache'; else source='pass 1'; fi
           {
             echo "world source: $source"
-            echo "region files: $regions"
+            echo "non-empty overworld terrain region files: $terrain"
+            echo "level.dat: $([ -s server/world/level.dat ] && echo present || echo missing)"
+            echo "all region files: $(find server/world -name '*.mca' 2>/dev/null | wc -l)"
             echo "size: $(du -sh server/world 2>/dev/null | cut -f1)"
+            echo "layout (top two levels):"; find server/world -maxdepth 2 2>/dev/null | sort
           } | tee "$RUNNER_TEMP/paper-gc/world-before-counted-pass.txt"
-          if [ "$regions" -eq 0 ]; then
+          if [ "$terrain" -eq 0 ] || [ ! -s server/world/level.dat ]; then
             echo "::error::no kept world: the counted pass would run on a fresh world"
             exit 1
           fi
@@ -151,7 +162,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: spikes/body-paper/server/world
-          key: paper-world-v1-${{ env.PAPER_SHA256 }}-${{ steps.shape.outputs.hash }}
+          key: paper-world-v2-${{ env.PAPER_SHA256 }}-${{ steps.shape.outputs.hash }}
 
       - name: Paper, keep the GC and load logs
         if: always() && matrix.platform == 'paper'
