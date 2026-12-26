@@ -6,17 +6,25 @@ import static dev.hallonia.spike.paper.SleepScene.liesOnBed;
 
 import dev.hallonia.spike.core.BedMark;
 import dev.hallonia.spike.core.Cell;
+import java.util.ArrayList;
 import java.util.List;
+import org.bukkit.Chunk;
+import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.entity.ArmorStand;
+import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Pose;
+import org.bukkit.entity.Villager;
+import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
  * No bed a companion marked stays marked when the companion can no longer give it back itself (issue #44,
  * docs/lie-down-in-a-bed-design.md, D8): removed while its area is away, asleep in a second bed while the first is
- * away, or stopped with the server before it could. The unload itself is in {@link SleepWalkChecks}. None has run on a
- * server yet: Hypothesis.
+ * away, or stopped with the server before it could. The unload itself is in {@link SleepWalkChecks}.
+ *
+ * <p>The first four passed in five full runs of five on 2026-12-26, on 9623bd4f (run 51996715669): Tested. Since then
+ * the first asks for a bed slept in too, and the last three are new; no server has run that: Hypothesis.
  */
 final class BedMarkChecks {
     private static final String UNLOADED = "unloaded with its chunk";
@@ -34,7 +42,8 @@ final class BedMarkChecks {
      */
     static List<Check> all() {
         return List.of(new LeftByAStopSeenAtTheStart(), new LeftByAStop(), new RemovedWhileItsAreaIsAway(),
-                new SecondBedWhileTheFirstIsAway());
+                new SecondBedWhileTheFirstIsAway(), new RecordFromAnotherChunk(), new ReplacedAndSleptIn(),
+                new CalledWhileAsleep());
     }
 
     private static WorldBeds beds() {
@@ -50,10 +59,23 @@ final class BedMarkChecks {
         beds().record(WorldBeds.markOf(head));
     }
 
+    /**
+     * A villager asleep in this bed, by the game's own sleep: no check can put a real player in a bed, as none is on
+     * the server ({@link SpikeRun}). With no mind of its own it does not get up. The arena takes it away.
+     */
+    private static Villager sleeperIn(Arena arena, Block head) {
+        Villager sleeper = arena.track(arena.world.spawn(head.getLocation().add(0.5, 1.0, 0.5), Villager.class));
+        sleeper.setAI(false);
+        sleeper.sleep(head.getLocation());
+        return sleeper;
+    }
+
     /** The plugin's look at the start, asked again by the check on beds of its own arena. */
     private static final class LeftByAStopSeenAtTheStart implements Check {
         private Block left;
         private Block someoneElses;
+        private Block sleptIn;
+        private Villager sleeper;
 
         @Override
         public String id() {
@@ -64,7 +86,7 @@ final class BedMarkChecks {
         public String claim() {
             return "Looking through the loaded chunks as the plugin does when it starts, a bed that a companion of an "
                     + "earlier run left marked is free again and its record gone; a bed marked by someone else stays "
-                    + "marked";
+                    + "marked, and so does one with such a record that someone sleeps in";
         }
 
         @Override
@@ -76,8 +98,13 @@ final class BedMarkChecks {
         public void start(Arena arena) {
             left = bed(arena, 0, 1, 0, true);
             someoneElses = bed(arena, 0, 1, 3, true);
+            sleptIn = bed(arena, 0, 1, -3, false);
+            sleeper = sleeperIn(arena, sleptIn);
             leaveARecordOf(left);
-            boolean staged = isMarked(left) && recordedBy(left).size() == 1;
+            leaveARecordOf(sleptIn);
+            boolean staged = isMarked(left) && isMarked(sleptIn) && sleeper.isSleeping()
+                    && recordedBy(left).contains(WorldBeds.markOf(left))
+                    && recordedBy(sleptIn).contains(WorldBeds.markOf(sleptIn));
             if (!staged) {
                 throw new IllegalStateException("cannot stage a bed left marked with its record");
             }
@@ -88,10 +115,12 @@ final class BedMarkChecks {
         public Outcome tick(Arena arena, int tick) {
             boolean free = !isMarked(left);
             boolean othersStays = isMarked(someoneElses);
-            int records = recordedBy(left).size();
-            return ScriptedCompanionCheck.verdict(free && othersStays && records == 0, Checks.fmt("the bed left marked "
-                    + "is free: %b; records left: %d (0 asked); someone else's is still marked: %b", free, records,
-                    othersStays));
+            boolean sleptInStays = isMarked(sleptIn) && sleeper.isSleeping();
+            int records = recordedBy(left).size() + recordedBy(sleptIn).size();
+            return ScriptedCompanionCheck.verdict(free && othersStays && sleptInStays && records == 0, Checks.fmt("the "
+                    + "bed left marked is free: %b; records left: %d (0 asked); someone else's is still marked: %b; "
+                    + "the one a villager sleeps in is still marked, and it sleeps on: %b", free, records, othersStays,
+                    sleptInStays));
         }
     }
 
@@ -367,6 +396,236 @@ final class BedMarkChecks {
                     log());
             return verdict(wasInBedA() && broughtToB && markedB && loadsUntilHeld == 0 && bedWatch.wentAndCameFreeOnce()
                     && freeAThen && freeB && broughtToA && markedAAgain, detail);
+        }
+    }
+
+    /**
+     * A chunk copied or moved from elsewhere brings its record: here the arena's chunk has the record of a bed that
+     * stands, marked, in an area that is let go. Written to fail on the code that took each record as its own chunk's,
+     * which loaded that area and freed the bed. The look is the one the plugin takes at each load and at its start.
+     */
+    private static final class RecordFromAnotherChunk implements Check {
+        private HeldArea area;
+        private BedAsItsChunkGoesAndComes bedWatch;
+        private Block elsewhere;
+        private int[] record;
+
+        @Override
+        public String id() {
+            return "bed_mark_record_from_another_chunk_is_dropped";
+        }
+
+        @Override
+        public String claim() {
+            return "A chunk whose record names a marked bed in another chunk, as a copied chunk's does, loses that "
+                    + "record; the other chunk is not loaded for it and the bed there stays marked";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return HeldArea.UNLOAD_WITHIN;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            area = HeldArea.besideArena(arena);
+            elsewhere = area.bed(0, 0, true);
+            record = BedMark.toNumbers(List.of(WorldBeds.markOf(elsewhere)));
+            bedWatch = BedAsItsChunkGoesAndComes.watch(elsewhere);
+            area.letGo();
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            if (area.isFull()) {
+                return null;
+            }
+            Chunk copied = arena.at(0, 0, Arena.FACING_PLUS_X).getChunk();
+            copied.getPersistentDataContainer().set(WorldBeds.RECORD, PersistentDataType.INTEGER_ARRAY, record);
+            JavaPlugin.getPlugin(SpikePlugin.class).bedMarkUpkeep().undoWhatIsLeftIn(copied);
+            int loads = bedWatch.loads();
+            boolean dropped = !copied.getPersistentDataContainer().has(WorldBeds.RECORD);
+            area.hold();
+            boolean stays = isMarked(elsewhere);
+            putBack();
+            return ScriptedCompanionCheck.verdict(loads == 0 && dropped && stays, Checks.fmt("the other chunk let go "
+                    + "by tick %d; its loads by the look: %d (0 asked); the record dropped: %b; the bed there still "
+                    + "marked: %b", tick, loads, dropped, stays));
+        }
+
+        private void putBack() {
+            if (bedWatch != null) {
+                bedWatch.stop();
+            }
+            if (area != null) {
+                area.putBack();
+            }
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            putBack();
+            return Outcome.fail("timed out: the other chunk was never let go");
+        }
+
+        @Override
+        public void onThrow(Arena arena) {
+            putBack();
+        }
+    }
+
+    /**
+     * Between two looks of a sleeping companion its bed is broken, one is put back the same way round, and someone goes
+     * to sleep in it: by the block alone nothing has changed. Written to fail on the code that looked at the block
+     * alone, which slept on, and freed the bed as it woke.
+     */
+    private static final class ReplacedAndSleptIn implements Check {
+        private final List<String> said = new ArrayList<>();
+        private Mannequin body;
+        private FollowSteering steering;
+        private Sleep sleep;
+        private Block ownerBed;
+        private Block emptyBed;
+        private Villager sleeper;
+        private int asleepAt = -1;
+        private boolean staged;
+
+        @Override
+        public String id() {
+            return "sleep_bed_replaced_and_slept_in_is_left_to_the_sleeper";
+        }
+
+        @Override
+        public String claim() {
+            return "When the bed it sleeps in is replaced by one the same way round and someone else sleeps in that, "
+                    + "all between two of its looks, the companion gets up and the bed stays marked";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return LIES_WITHIN + ASLEEP_FOR + 20;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            ownerBed = bed(arena, 0, 1, 0, true);
+            emptyBed = bed(arena, 0, 1, 3, false);
+            body = arena.mannequin(-2, 1);
+            steering = new FollowSteering(body);
+            sleep = new Sleep(arena.beds, said::add);
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            sleep.ownerInBed(true);
+            sleep.tick(body, steering, ownerBed);
+            if (asleepAt < 0) {
+                asleepAt = sleep.isAsleep() ? tick : -1;
+                return null;
+            }
+            if (tick == asleepAt + ASLEEP_FOR) {
+                boolean inIt = SleepWalkChecks.liesOnBed(body.getLocation(), emptyBed) && isMarked(emptyBed);
+                arena.block(0, 1, 3, Material.AIR);
+                arena.block(1, 1, 3, Material.AIR);
+                emptyBed = bed(arena, 0, 1, 3, false);
+                sleeper = sleeperIn(arena, emptyBed);
+                staged = inIt && sleeper.isSleeping() && isMarked(emptyBed) && recordedBy(emptyBed).size() == 1;
+                return null;
+            }
+            if (tick <= asleepAt + ASLEEP_FOR) {
+                return null;
+            }
+            boolean up = said.contains("woke up");
+            boolean stays = isMarked(emptyBed) && sleeper.isSleeping();
+            int records = recordedBy(emptyBed).size();
+            sleep.wake(body);
+            return ScriptedCompanionCheck.verdict(staged && up && stays && records == 0, Checks.fmt("asleep at tick "
+                    + "%d; its bed replaced and slept in by a villager at tick %d, as asked: %b; on the next tick it "
+                    + "was up: %b, the bed marked and the villager asleep: %b, records left: %d (0 asked); log: %s",
+                    asleepAt, asleepAt + ASLEEP_FOR, staged, up, stays, records, String.join(" / ", said)));
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return Outcome.fail("never lay down; log: " + String.join(" / ", said));
+        }
+    }
+
+    /**
+     * Its owner, in bed, calls it while it sleeps in another bed: {@code /companion come}. Written to fail on the code
+     * that looked at the bed alone, which left the bed marked with nobody in it and the body asleep in the air.
+     */
+    private static final class CalledWhileAsleep extends ScriptedCompanionCheck {
+        private Block ownerBed;
+        private Block emptyBed;
+        private int calledAt = -1;
+        private int asleepAt = -1;
+        private boolean markedWhileAsleep;
+        private boolean brought;
+        private boolean freeOnceCalled;
+        private boolean upOnceCalled;
+
+        @Override
+        public String id() {
+            return "sleep_called_while_asleep_gives_the_bed_back";
+        }
+
+        @Override
+        public String claim() {
+            return "Brought to its owner's side while it sleeps, its owner still in bed, the companion is up and its "
+                    + "bed free on the next tick; then it walks back and lies in the bed again";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return OWNER_TO_BED_AT + 2 * LIES_WITHIN + ASLEEP_FOR + 20;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            ownerBed = bed(arena, 0, 1, -3, false);
+            emptyBed = bed(arena, 0, 1, 3, false);
+            startCompanion(arena, -4, 0);
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == OWNER_TO_BED_AT) {
+                owner.lieIn(ownerBed);
+            }
+            boolean inTheBed = has(Pose.SLEEPING) && SleepWalkChecks.liesOnBed(body().getLocation(), emptyBed);
+            if (asleepAt < 0) {
+                asleepAt = inTheBed ? tick : -1;
+                return null;
+            }
+            if (tick == asleepAt + ASLEEP_FOR) {
+                markedWhileAsleep = isMarked(emptyBed);
+                brought = companion.comeToOwner() && !SleepWalkChecks.liesOnBed(body().getLocation(), emptyBed);
+                calledAt = tick;
+                return null;
+            }
+            if (calledAt >= 0 && tick == calledAt + 1) {
+                freeOnceCalled = !isMarked(emptyBed);
+                upOnceCalled = !has(Pose.SLEEPING);
+                return null;
+            }
+            if (calledAt < 0 || !inTheBed) {
+                return null;
+            }
+            boolean markedAgain = isMarked(emptyBed);
+            return verdict(markedWhileAsleep && brought && freeOnceCalled && upOnceCalled && markedAgain, scene()
+                    + Checks.fmt("in the bed again at tick %d, marked: %b; log: %s", tick, markedAgain, log()));
+        }
+
+        private String scene() {
+            return Checks.fmt("asleep in the bed at tick %d, marked: %b; called at tick %d and brought: %b; on the "
+                    + "next tick the bed free: %b, the companion up: %b; ", asleepAt, markedWhileAsleep, calledAt,
+                    brought, freeOnceCalled, upOnceCalled);
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return Outcome.fail("timed out; " + scene() + "log: " + log());
         }
     }
 }

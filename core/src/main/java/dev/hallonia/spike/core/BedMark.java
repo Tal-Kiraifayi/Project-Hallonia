@@ -37,12 +37,19 @@ public record BedMark(String world, Cell head, int facingX, int facingZ) {
         return numbers;
     }
 
-    /** The marks {@link #toNumbers} wrote, in this world. Numbers left over after the last whole mark are no mark. */
-    public static List<BedMark> fromNumbers(String world, int[] numbers) {
+    /**
+     * The marks {@link #toNumbers} wrote for this chunk, which reaches from {@code minY} up to below {@code maxY}. A
+     * mark whose bed is not in the chunk is left out: the record came with a chunk copied or moved from elsewhere, and
+     * says nothing of the bed at that place. Numbers left over after the last whole mark are no mark.
+     */
+    public static List<BedMark> fromNumbers(String world, int chunkX, int chunkZ, int minY, int maxY, int[] numbers) {
         List<BedMark> marks = new ArrayList<>();
         for (int at = 0; at + NUMBERS_EACH <= numbers.length; at += NUMBERS_EACH) {
-            marks.add(new BedMark(world, new Cell(numbers[at], numbers[at + 1], numbers[at + 2]), numbers[at + 3],
-                    numbers[at + 4]));
+            BedMark mark = new BedMark(world, new Cell(numbers[at], numbers[at + 1], numbers[at + 2]), numbers[at + 3],
+                    numbers[at + 4]);
+            if (mark.isIn(world, chunkX, chunkZ) && mark.head.y() >= minY && mark.head.y() < maxY) {
+                marks.add(mark);
+            }
         }
         return marks;
     }

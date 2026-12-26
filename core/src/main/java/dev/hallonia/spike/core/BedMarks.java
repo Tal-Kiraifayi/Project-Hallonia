@@ -14,7 +14,8 @@ import java.util.Set;
  *   <tr><th>When</th><th>What is done</th></tr>
  *   <tr><td>A companion lies down</td><td>1. The mark into the record in the bed's chunk. 2. The bed marked</td></tr>
  *   <tr><td>It gets up, dies or is removed; its chunk unloads (asked while the chunk is still loaded); the plugin
- *       stops</td><td>1. The bed unmarked, if it is still that bed and marked. 2. The mark out of the record</td></tr>
+ *       stops</td><td>1. The bed unmarked, if it is still that bed, marked, and nobody else sleeps in it. 2. The mark
+ *       out of the record</td></tr>
  *   <tr><td>A chunk loads, or was loaded before the plugin started, with a mark in its record that nobody holds</td>
  *       <td>The same: a server that was stopped hard saved it so</td></tr>
  * </table>
@@ -23,7 +24,8 @@ import java.util.Set;
  * record is only for the stop in which nothing runs, as for the operator rights ({@link VisitOperatorRights}).
  *
  * <p>A mark is held by its object, not by its value: a companion whose mark was given back must not free the same bed
- * when another companion has marked it since. Asked and changed on the server thread only.
+ * when another companion has marked it since. A bed there that a player sleeps in is theirs, whatever the mark says: it
+ * was broken and put back, and only the record is put right. Asked and changed on the server thread only.
  */
 public final class BedMarks {
     private final MarkedBeds beds;
@@ -35,17 +37,24 @@ public final class BedMarks {
 
     /**
      * Marks an empty bed, in a chunk that is loaded, as taken. It is held from the start, so that what a throw leaves
-     * half done is given back too.
+     * half done is given back too. A mark still held for the same bed is dropped: the bed was empty, so it had been
+     * replaced, and it is this companion's now.
      */
     public void take(BedMark mark) {
+        if (held.removeIf(mark::equals)) {
+            beds.forget(mark);
+        }
         held.add(mark);
         beds.record(mark);
         beds.setTaken(mark, true);
     }
 
-    /** True while this mark is held and the bed is as it was marked. False once its chunk is not loaded. */
+    /**
+     * True while this mark is held, the bed is as it was marked and nobody else sleeps in it. False once its chunk is
+     * not loaded.
+     */
     public boolean stands(BedMark mark) {
-        return held.contains(mark) && beds.isLoaded(mark) && beds.isTaken(mark);
+        return held.contains(mark) && beds.isLoaded(mark) && isOurs(mark);
     }
 
     /**
@@ -97,8 +106,12 @@ public final class BedMarks {
         parts.finish();
     }
 
+    private boolean isOurs(BedMark mark) {
+        return beds.isTaken(mark) && !beds.isSleptIn(mark);
+    }
+
     private void undo(BedMark mark) {
-        if (beds.isTaken(mark)) {
+        if (isOurs(mark)) {
             beds.setTaken(mark, false);
         }
         beds.forget(mark);
