@@ -97,7 +97,10 @@ class BuildVersionsTest(unittest.TestCase):
 
     def test_wrappers_with_different_checksums_still_agree(self):
         """build_versions.py:15: "Not compared: the wrappers' distributionSha256Sum". Only the checksum differs."""
-        self.write(NEOFORGE_WRAPPER, WRAPPER.format(version='9.8.2').replace('=0123', '=4567'))
+        wrapper = WRAPPER.format(version='9.8.2')
+        other_checksum = wrapper.replace('distributionSha256Sum=0123', 'distributionSha256Sum=4567')
+        self.assertNotEqual(other_checksum, wrapper)
+        self.write(NEOFORGE_WRAPPER, other_checksum)
         result = self.run_script()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 

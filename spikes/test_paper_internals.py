@@ -66,7 +66,8 @@ class CountTest(unittest.TestCase):
         self.assertEqual(self.count(run(self.main, self.core)), 1)
 
     def test_a_name_split_by_whitespace_is_reported_with_the_line_it_starts_on(self):
-        """paper_internals.py:19-20: "Each match is one place, printed as file:line: text with the line it starts on"."""
+        """paper_internals.py:19-20: "Each match is one place, printed as file:line: text with the line it starts
+        on"."""
         path = self.write('Bad.java', 'import net .\n    minecraft.world.Level;\n')
         result = run(self.main, self.core)
         self.assertEqual(result.stdout, f'{path}:1: import net .\nPaper internals used: 1\n')

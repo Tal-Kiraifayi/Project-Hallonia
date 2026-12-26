@@ -146,7 +146,8 @@ class CommandLineTest(unittest.TestCase):
         self.assertIn("did not finish", done.stdout)
 
     def test_an_id_given_on_the_command_line_has_to_be_in_the_results(self):
-        """check_results.py:36-37: "An id given on the command line has to be in the results"."""
+        """check_results.py:36-37: "An id given on the command line has to be in the results"; the line's wording is
+        check_results.py:94, "was asked for and did not run"."""
         passing = results(plain="PASS", gap="FAIL", shaky="PASS")
         self.assertEqual(self.run_it(passing, "plain").returncode, 0)
         done = self.run_it(passing, "plain", "not_in_the_results")
@@ -158,7 +159,9 @@ class RunRecordStampTest(unittest.TestCase):
     def test_a_64_character_stamp_is_recorded_whole_and_one_of_63_is_refused(self):
         """run_record.py:31 "64 for SHA-256" (a full commit is 40 or 64 hex digits) and :14 "clean    false when the
         stamp ends "-dirty"". Only run_record.run_git is replaced, so no live git is used and nothing reaches the real
-        run record; append and the stamp parsing are the real ones."""
+        run record; append and the stamp parsing are the real ones. A stamp of 63 is refused for being no full commit
+        (run_record.py:67, "the build's stamp is not a full commit"), not for any other failure, and the record's
+        bytes stay as they were."""
         with tempfile.TemporaryDirectory() as folder:
             def git_says(args, _folder):
                 if "--show-prefix" in args:
@@ -178,10 +181,11 @@ class RunRecordStampTest(unittest.TestCase):
                 self.assertEqual(written["commit"], "a" * 64)
                 self.assertIs(written["clean"], False)
 
+                before = record.read_bytes()
                 check_results.record_the_run(Path(folder), ["a" * 63], "summary", "AS EXPECTED")
                 self.assertEqual(warned.getvalue().count("\n"), 1)
-                self.assertIn("not recorded", warned.getvalue())
-                self.assertEqual(len(record.read_text(encoding="utf-8").splitlines()), 1)
+                self.assertIn("not a full commit", warned.getvalue())
+                self.assertEqual(record.read_bytes(), before)
 
 
 class SplitArgumentsTest(unittest.TestCase):
