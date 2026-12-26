@@ -52,7 +52,7 @@ The mod's body, `MannequinBody`, answers it too, in the same change. It is a `Bo
 
 ## 3. The state machine, as the unit tests must hold it
 
-These rows are read from today's code, before the move. The tests take their expected values from here, not from the moved class. "Search" ends in one of the rows X1 to X6. "Its standing cell" is the cell its middle is in, if a body can stand there; else the cell it will land in, no more than a safe drop below (`WayRound.java:413-436`).
+These rows are read from today's code, before the move. The tests take their expected values from here, not from the moved class. "Search" ends in one of the rows X1 to X6. "Its standing cell" is the cell its middle is in, if a body can stand there; else the first cell below that it can stand in, if every cell on the way down has room for it. In the air it looks a safe drop and one cell down; on the ground a safe drop down, and only if the cell its middle is in has room too (`WayRound.java:413-436`).
 
 | Row | In | When | Then | Lines |
 |---|---|---|---|---|
@@ -66,7 +66,7 @@ These rows are read from today's code, before the move. The tests take their exp
 | R2 | On a route | A cell is reached: less than 0.5 across from its middle, and down after a drop | The next cell; its 40 ticks start over | 230-233, 248-250 |
 | R3 | On a route | The last cell is reached, and the route led to the leader | As E3, then as in Straight, in the same tick | 253-259 |
 | R4 | On a route | The last cell is reached, and the route only led towards them | Search; the count of stuck routes starts over | 254-256 |
-| R5 | On a route | More than 40 ticks on one cell | That step is left out, and one more stuck route is counted. With 5 or more counted and a standing cell: no way, "stuck on 5 routes in a row". Otherwise search | 237-238, 266-275 |
+| R5 | On a route | More than 40 ticks on one cell | That step is left out, and one more stuck route is counted. With 5 or more counted and a standing cell: no way, "stuck on N routes in a row", with the count. Otherwise search | 237-238, 266-275 |
 | R6 | On a route | None of these | Walks at the cell's middle. It jumps if the step needs a jump and it makes no headway or is less than 1.2 from the middle | 240, 277-281 |
 | B1 | Walking back | It stands, less than 0.2 across from the cell's middle | Search | 362-365 |
 | B2 | Walking back | More than 40 ticks, and it stands | Search | 366-367 |
@@ -83,16 +83,16 @@ These rows are read from today's code, before the move. The tests take their exp
 | X6 | Search | A route with steps | On the route, its first cell; the wait goes back to 40 | 330-334 |
 | E1 | Any | Told that its leader is out of every reach | Behind | 180-185 |
 | E2 | Behind, from E1 | Asked for a stride again | As E3, then as in Straight | 189-191 |
-| E3 | Any | The walk ends, or it is told to forget | Straight; the route, the last search, the wait's length and the count of stuck routes start over. The steps left out stay left out | 169-177 |
+| E3 | Any | The walk ends, or it is told to forget | Straight; the route, the last search, the wait's length, the count of stuck routes and the step it was last stuck on (which a reason names) start over. The steps left out stay left out | 169-177 |
 | E4 | Any | The body was put somewhere | Where it last stood is forgotten, then as E3 | 160-163 |
-| N1 | Any, each tick it follows or walks to a spot | Its middle is in a cell where a body can stand | That cell is remembered as the last it stood in. In any other cell the memory stays | 150-157 |
+| N1 | Any, each tick it follows or walks to a spot | Its middle is in a cell where a body can stand | That cell is remembered as the last it stood in. In a cell where it cannot stand the memory stays. Before either, on every such tick: if its middle is more than 1 block across from where it was at the last look, it was put there, and the memory is forgotten (`LastStanding.java:24`) | 150-157 |
 
 Two counts are easy to get wrong:
 
 - **Stuck routes** start over in R4 and in E3, and nowhere else. A new route after R1 does not start them over, so "in a row" means since the last time it walked straight or reached the end of a leg.
 - **Searches,** which checks read, are counted in X3 to X6 only: X1 and X2 end before the way-finder is asked (`WayRound.java:306`).
 
-**Nobody checks these today:** S2, R5, B2, B3, X1, X3, X5, E4, and in X2 both the walk to the nearest place and the end with nowhere to go. No server check names them, and no unit test can reach them while the class needs a Paper body. For S6 no check was found that means to reach it. Two notes in the class say "Tested headless" of the stuck clock and of telling a body in the air (`WayRound.java:47`, `:52-53`); no such check was found for either. The pull request that moves the class corrects both.
+**Nobody checks these today:** S2, R5, B2, B3, X1, X3, X5, E4, and in X2 both the walk to the nearest place and the end with nowhere to go. No server check names them, and no unit test can reach them while the class needs a Paper body. For S6 no check was found that means to reach it. A note in the class says "Tested headless" of the stuck clock (`WayRound.java:47`); no such check was found. Another says it of telling a body in the air (`:52-53`). The checks that jump and drop probably pass through that, but none was found for a body in the air with nowhere to land. The pull request that moves the class corrects the first note and narrows the second.
 
 ## 4. The order of the work
 
@@ -100,7 +100,7 @@ Each pull request changes no behaviour. Each is shown by the unit tests, and by 
 
 | # | Change | Shown by |
 |---|---|---|
-| 1 | `hasRoomFrom` joins `Terrain`, on both platforms and in the core's test ground. `ReachablePlace` moves to the core with unit tests, and takes a `Position`. The helpers of `WayRound` and `TreeDrops` take `Terrain` | Unit tests; `terrain_refuses_an_unloaded_chunk` on both platforms; `gather_straight_way_reads_no_unloaded_chunk_and_loads_none`; `follow_from_inside_a_fence_cell` |
+| 1 | `hasRoomFrom` joins `Terrain`, on both platforms and in the core's test ground. `ReachablePlace` moves to the core with unit tests, and takes a `Terrain` and a `Position`. The helpers of `WayRound` and `TreeDrops` take `Terrain` | Unit tests; `terrain_refuses_an_unloaded_chunk` on both platforms; `gather_straight_way_reads_no_unloaded_chunk_and_loads_none`; `follow_from_inside_a_fence_cell` |
 | 2 | `WayRound` moves to the core, in two commits. First, where it is, it takes `WalkingBody`, `Ground`, the time and `Position`s, and `FollowSteering` converts. After that commit it names no Paper type. Then the file and `StrideTest` move, with a unit test for every row of section 3. The documents that call it a Paper class change with it: the [architecture description](architecture.md) and the table of ports in the [shared core design](shared-core-design.md). M9 closes | The unit tests; for each case that nobody checks today, a broken copy of the class that makes its test fail; `WayRoundChecks`, `FollowFarChecks`, `FollowProofChecks` and `gather_walks_round_to_a_drop_behind_the_trunk` |
 
 Both need a run of the server checks, so neither can be finished while the computer that runs them is in use.
