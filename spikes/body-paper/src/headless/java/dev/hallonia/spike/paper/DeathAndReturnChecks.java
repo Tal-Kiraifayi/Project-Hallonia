@@ -548,7 +548,7 @@ final class DeathAndReturnChecks {
                 return null;
             }
             return finish(owner.told().equals(List.of(KILLED_BESIDE_OWNER, "Ranger cannot resurrect until monsters are gone",
-                    RETURNED_BESIDE_OWNER)) && monster.isValid(), "held seen on tick " + heldSeenAt + ", monster taken"
+                    RETURNED_BESIDE_OWNER)), "held seen on tick " + heldSeenAt + ", monster taken"
                     + " away on tick " + monsterGoneAt);
         }
 
@@ -623,10 +623,11 @@ final class DeathAndReturnChecks {
             double fromOwner = body().getLocation().distance(owner.location());
             double ownerFromBed = FollowSteering.horizontalDistance(owner.location(), bedFloor.place());
             boolean pass = owner.told().equals(List.of(KILLED_AT_BED, "Ranger cannot resurrect until monsters are gone",
-                    RETURNED_BESIDE_OWNER)) && fromOwner < BESIDE && ownerFromBed > 128.0 && monster.isValid();
+                    RETURNED_BESIDE_OWNER)) && fromOwner < BESIDE && ownerFromBed > 128.0 && monster.isValid()
+                    && tick == heldSeenAt + Resurrection.TRY_EVERY_TICKS;
             String detail = Checks.fmt("held seen and owner moved on tick %d, %.0f blocks from the bed; body %.1f blocks from"
-                    + " its owner; zombie still there: %b; owner told: %s; log: %s", heldSeenAt, ownerFromBed, fromOwner,
-                    monster.isValid(), owner.told(), log());
+                    + " its owner; zombie still there: %b; back on tick %d; owner told: %s; log: %s", heldSeenAt, ownerFromBed, fromOwner,
+                    monster.isValid(), tick, owner.told(), log());
             finish();
             return verdict(pass, detail);
         }
