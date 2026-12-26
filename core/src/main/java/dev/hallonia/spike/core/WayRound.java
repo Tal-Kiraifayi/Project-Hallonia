@@ -451,7 +451,10 @@ public final class WayRound {
         return body.standing().at();
     }
 
-    /** The terrain of the world it is in. Empty if the ground has no such world: then it stands. */
+    /**
+     * The terrain of the world it is in. Empty if the ground has no such world: a stride that asks for
+     * it then stands.
+     */
     private Optional<Terrain> terrain() {
         return ground.terrainOf(at().world());
     }

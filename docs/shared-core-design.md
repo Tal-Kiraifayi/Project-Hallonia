@@ -19,7 +19,7 @@ Sources: requirement G-02 (Confirmed: "one shared Java core, each with a thin ad
 
 One break of the dependency rule (nothing inner names anything outer) besides the ports: 13 production classes name the demo's companion class. Eleven read only its name, to put it in a line the owner is shown; two inventory screens use its type. (Eight more files name it and are the demo itself: the demo mode and the commands.)
 
-Two things that look like breaks and are not: a rule class that builds its own terrain adapter (`StandingPlace`; `WayRound` did too, and is now in the core, given a `Ground`), and a recipe book fetched from a static. All of those are adapter classes. They are a construction habit to tidy when the classes are next changed; so is this one, which came with the body's presence: the presence hands itself to the maker of its death return. (`StandingPlace` was tidied when it moved into the core: it is handed its ground and builds no adapter.)
+Two things that look like breaks and are not: a rule class that built its own terrain adapter (`StandingPlace` and `WayRound` did, until they moved into the core, where each is handed its ground), and a recipe book fetched from a static. All of those are adapter classes. They are a construction habit to tidy when the classes are next changed; so is this one, which came with the body's presence: the presence hands itself to the maker of its death return.
 
 ## 2. The target
 
