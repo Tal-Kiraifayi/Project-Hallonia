@@ -5,6 +5,7 @@ import dev.hallonia.spike.core.StraightWay;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -160,7 +161,7 @@ final class TreeDrops {
         if (outOfReach.isEmpty()) {
             return false;
         }
-        outOfReach.forEach(drop -> giveUpOn(worker, drop));
+        outOfReach.forEach(drop -> giveUpOn(worker, drop, "still falling after a wait of " + FALL_BUDGET + " ticks"));
         waitedForDrops = 0;
         return true;
     }
@@ -205,8 +206,12 @@ final class TreeDrops {
             goingRound = false;
         }
         Block perch = perchOf(drop);
-        if (dropTicks > COLLECT_BUDGET || (perch != null && !hands.canBreak(worker, perch))) {
-            giveUpOn(worker, drop);
+        if (dropTicks > COLLECT_BUDGET) {
+            giveUpOn(worker, drop, "more than " + COLLECT_BUDGET + " ticks spent on it, walking round: "
+                    + goingRound);
+        } else if (perch != null && !hands.canBreak(worker, perch)) {
+            giveUpOn(worker, drop, hands.refused()
+                    ? "it rests on a leaf, and a block of this tree was refused" : "it rests on a leaf out of reach");
         } else if (perch != null) {
             hands.start(worker, perch, false);
         } else {
@@ -279,11 +284,22 @@ final class TreeDrops {
         return waitForFalling(worker, tree);
     }
 
-    private void giveUpOn(Worker worker, Item drop) {
+    /**
+     * Gives the drop up and says so: the line the checks match and count, then one that names why, for the server's log
+     * (issue 224).
+     */
+    private void giveUpOn(Worker worker, Item drop, String reason) {
         drops.giveUp(drop);
         collecting = null;
         ItemStack left = drop.getItemStack();
         worker.say().accept("left " + left.getAmount() + " " + Toolbelt.name(left) + " it could not get to");
+        worker.say().accept("gave up on a drop: " + reason + "; drop at " + at(drop.getLocation())
+                + (drop.isOnGround() ? " on the ground" : " not on the ground") + ", body at "
+                + at(worker.body().getLocation()));
+    }
+
+    private static String at(Location where) {
+        return String.format(Locale.ROOT, "%.2f %.2f %.2f", where.getX(), where.getY(), where.getZ());
     }
 
     /** The grown leaf block a drop has come to rest on, or null if it rests on anything else. */
