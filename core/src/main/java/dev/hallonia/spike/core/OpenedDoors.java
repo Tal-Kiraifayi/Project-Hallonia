@@ -38,6 +38,11 @@ public final class OpenedDoors {
      * forgotten, left open. A hypothesis, the PO's reversible choice, open to the owner's veto.
      */
     public static final int WAIT_FOR_A_COMPANION_TICKS = 600;
+    /**
+     * Hallonia's own, the PO's reading: ticks in a row with no companion following the owner after which the wait is
+     * dropped, door left open. A shorter gap, such as a new way being found, keeps it.
+     */
+    public static final int NO_FOLLOWER_TICKS = 20;
 
     /**
      * A companion this tick: where they are, their From cell and To cell (empty if they stand still), and the cells of
@@ -62,6 +67,7 @@ public final class OpenedDoors {
         private final UUID waitsForTheCompanionOf;
         private boolean waitingForACompanion;
         private int waited;
+        private int withoutAFollower;
 
         private Entry(Cell cameFrom, String data, UUID owner) {
             this.cameFrom = cameFrom;
@@ -121,9 +127,12 @@ public final class OpenedDoors {
 
     /** True if the door leaves the list: closed, or changed by somebody else. */
     private boolean settle(Doors.Place place, Entry door, List<Companion> companions) {
-        if (door.waitingForACompanion && (++door.waited >= WAIT_FOR_A_COMPANION_TICKS
-                || companions.stream().noneMatch(companion -> follows(companion, door)))) {
-            return true; // The wait is over, or nobody follows that owner now: forgotten, left open.
+        if (door.waitingForACompanion) {
+            door.withoutAFollower = companions.stream().anyMatch(companion -> follows(companion, door))
+                    ? 0 : door.withoutAFollower + 1;
+            if (++door.waited >= WAIT_FOR_A_COMPANION_TICKS || door.withoutAFollower >= NO_FOLLOWER_TICKS) {
+                return true; // The wait is over, or nobody has followed that owner for long: forgotten, left open.
+            }
         }
         Optional<String> data = doors.dataAt(place);
         if (data.isEmpty()) {
@@ -161,7 +170,8 @@ public final class OpenedDoors {
 
     /**
      * Whoever comes out of the doorway on another side than they went in went through: their side counts now. True if
-     * one of them follows the owner who left this door open.
+     * one of them follows the owner who left this door open. A companion missing from one tick's list loses the
+     * crossing under way, as one not seen on the tick before is not judged; that only leaves the door open.
      */
     private boolean noteWhoWentThrough(Doors.Place place, Entry door, List<Companion> companions) {
         Map<UUID, Cell> stillIn = new HashMap<>();

@@ -676,13 +676,25 @@ class OpenedDoorsTest {
         assertEquals(List.of(), doors.closes);
     }
 
-    // Rule: when nobody follows that owner any more, the wait is dropped, the door left open, before the 600 ticks.
-    // Catches: a copy that closes it, or keeps asking about it.
+    // Rule: a gap of 19 ticks with no follower keeps the wait: a later passage closes the door.
+    // Catches: a copy that drops it at the first tick without a follower.
     @Test
-    void whenTheFollowEndsTheWaitIsDroppedWithoutClosing() {
+    void aGapOfNineteenTicksKeepsTheWait() {
         theOwnerLeftItOpen();
         tick(5, farFollower());
-        tick(1);
+        tick(19);
+        walksThrough(FIRST, OWNER);
+        tick(10);
+        assertEquals(List.of(DOOR), doors.closes);
+    }
+
+    // Rule: 20 ticks in a row with no follower drop the wait, the door left open, and it is asked about no more.
+    // Catches: a copy that closes it, or keeps asking about it.
+    @Test
+    void twentyTicksWithoutAFollowerDropTheWaitWithoutClosing() {
+        theOwnerLeftItOpen();
+        tick(5, farFollower());
+        tick(20);
         assertEquals(List.of(), doors.closes);
         doors.dataReads.clear();
         tick(20, farFollower());
@@ -690,12 +702,25 @@ class OpenedDoorsTest {
         assertEquals("open", doors.data.get(DOOR));
     }
 
+    // Rule: a companion missing from one tick's list in the doorway loses the crossing: the door stays open.
+    // Catches: a copy that guesses the crossing from a position it did not see.
+    @Test
+    void aCompanionLostInTheDoorwayLeavesItOpen() {
+        theOwnerLeftItOpen();
+        tick(1, follower(FIRST, OWNER, at(9.5, 10.5), WEST, DOOR_CELL), farFollower());
+        tick(1, follower(FIRST, OWNER, at(10.5, 10.5), DOOR_CELL, EAST), farFollower());
+        tick(1, farFollower());
+        tick(1, follower(FIRST, OWNER, at(11.5, 10.5), EAST, null), farFollower());
+        tick(30, farFollower());
+        assertEquals(List.of(), doors.closes);
+    }
+
     // Rule: a pass after the follow ended arms nothing.
     // Catches: a copy that keeps the entry after the companion is gone.
     @Test
     void aLaterUnrelatedPassDoesNotArmADroppedWait() {
         theOwnerLeftItOpen();
-        tick(1);
+        tick(20);
         walksThrough(FIRST, OWNER);
         tick(30);
         assertEquals(List.of(), doors.closes);
@@ -708,7 +733,7 @@ class OpenedDoorsTest {
         Doors.Place other = new Doors.Place(WORLD, new Cell(20, 64, 20));
         doors.openDoor(other);
         opened.leftOpenByTheOwner(other, OWNER, WEST, "open");
-        tick(10);
+        tick(20);
         assertEquals(List.of(DOOR), doors.closes);
         assertEquals("open", doors.data.get(other));
     }
@@ -728,6 +753,9 @@ class OpenedDoorsTest {
     void aPassAfterTheWaitClosesNothing() {
         theOwnerLeftItOpen();
         tick(600, farFollower());
+        doors.dataReads.clear();
+        tick(5, farFollower());
+        assertEquals(List.of(), doors.dataReads);
         walksThrough(FIRST, OWNER);
         tick(30);
         assertEquals(List.of(), doors.closes);

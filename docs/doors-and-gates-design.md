@@ -121,8 +121,8 @@ not closed, even if the owner has gone on.
 of 2026-12-26, question "You leave a door open and no companion of yours comes through it. After how long does the
 companion stop caring about that door and leave it open for good?", answer "30 seconds". Everything else in this
 section is the PO's reading, reversible and open to the owner's veto: that only a companion of that owner counts, that
-it must follow, that it must go through and not only come near, that the wait is dropped when no companion follows
-that owner, and that each leaf is a door. The reasons are the PO's: a companion that follows is seconds behind, or has
+it must follow, that it must go through and not only come near, that the wait is dropped after 20 ticks without a follower
+of that owner, and that each leaf is a door. The reasons are the PO's: a companion that follows is seconds behind, or has
 been moved to the owner by the leash (Hypothesis).
 
 **What arms the closing.** A real passage, not an intent. The class already sees a body go into the doorway from one
@@ -135,8 +135,9 @@ of the owner it follows now, empty if none. Filling it only for a following comp
 section 6; the core does not judge what following is.
 
 **The wait ends by itself.** After 600 ticks (30 s, `OpenedDoors.WAIT_FOR_A_COMPANION_TICKS`, the owner's own number)
-with no passage, or as soon as no companion in the tick follows that owner (the follow ended, or the companion was
-removed or lost), the entry is dropped and the door is left open, not closed. A later passage arms nothing. Entries of
+with no passage, or after 20 ticks in a row (`OpenedDoors.NO_FOLLOWER_TICKS`, the PO's reading) in which no
+companion follows that owner (the follow ended, or the companion was removed or lost), the entry is dropped and the door is left open, not closed. A later passage arms nothing. A companion missing from one tick's list in the
+doorway loses the crossing under way, which leaves the door open, the safe side. Entries of
 doors a companion opened are not touched by this. Anyone standing in the doorway holds a door open as in D3.
 
 **Double doors.** Each leaf is its own door (D5). One report for each leaf the owner went through is the duty of
