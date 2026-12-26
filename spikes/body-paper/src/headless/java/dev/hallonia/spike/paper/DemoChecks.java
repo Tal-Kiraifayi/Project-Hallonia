@@ -65,6 +65,7 @@ final class DemoChecks {
     static List<Check> all() {
         return List.of(
                 new Fight(),
+                new WalksToAMobThatWalksIn(),
                 new SleepsWithOwner(),
                 new HoldStaysAwake(),
                 new MobWakesIt(),
@@ -1774,6 +1775,115 @@ final class DemoChecks {
         public Outcome onTimeout(Arena arena) {
             HandlerList.unregisterAll(this);
             return Outcome.fail("the zombie was still alive after " + timeoutTicks() + " ticks; log: " + log());
+        }
+    }
+
+    /**
+     * Known issue HAL-CHK-21, CMB-03's "Ranger walks to the mob" for a mob that walks in. The rule: the body strikes
+     * once its box grown by the reach 3.0 meets the zombie's, 3.6 between their middles, so of the start gap 8.0 the
+     * two close 4.4; the companion walks 0.216 blocks a tick (speed 0.1, input damping 0.98, over the ground's drag of
+     * 1 less 0.546) and the zombie 0.117 (speed 0.23 as a mob is moved: its square, over the same drag), so the
+     * companion's share is 4.4 times 0.216 over 0.333, 2.85 blocks, in about 15 ticks; one that stands leaves all 4.4
+     * to the zombie, 39 ticks.
+     *
+     * <p>The zombie takes the companion's body as its target through the hunt goal the check gives it, and has its AI
+     * off on its spawn tick only, so its attack starts at once and it walks in from its first tick. Asserted, at the
+     * first strike: the companion is at least 0.7 of the rule's 2.85 blocks nearer where the zombie was put, the zombie
+     * walked at least 0.7 of the rule's 1.55 (it was not held), and the strike came within 25 ticks of its arrival.
+     */
+    private static final class WalksToAMobThatWalksIn extends ScriptedCompanionCheck {
+        private static final int MOB_ARRIVES_AT = 10;
+        /** The gap as put: the body 2 blocks beside the owner, the zombie 10 on from the owner (written here). */
+        private static final double START_GAP = 8.0;
+        private static final double STAGED_WITHIN = 0.01;
+        /** The reach the fight rule strikes from ({@code Fight.STRIKE_REACH} in the plugin's source), written here. */
+        private static final double STRIKE_REACH = 3.0;
+        /** Half the body's width and half the zombie's, 0.3 each: the boxes' extra to the reach between middles. */
+        private static final double BOXES_HALF_WIDTHS = 0.6;
+        /** A walking body's blocks a tick: 0.1 times 0.98, over 1 less 0.546, the drag of stone (0.6) times 0.91. */
+        private static final double COMPANION_PER_TICK = 0.216;
+        /** A zombie's blocks a tick: its speed 0.23 squared, over the same drag. */
+        private static final double ZOMBIE_PER_TICK = 0.117;
+        private static final double CLOSED_BETWEEN_THEM = START_GAP - STRIKE_REACH - BOXES_HALF_WIDTHS;
+        private static final double COMPANION_SHARE = CLOSED_BETWEEN_THEM * COMPANION_PER_TICK
+                / (COMPANION_PER_TICK + ZOMBIE_PER_TICK);
+        private static final double ZOMBIE_SHARE = CLOSED_BETWEEN_THEM - COMPANION_SHARE;
+        /** Slack under the rule's shares, for the start-up ticks and the strike's tick: 0.7 of each. Written here. */
+        private static final double LEAST_OF_THE_RULE = 0.7;
+        /** The rule gives about 15 ticks from the arrival; a companion that stands takes 39. Written here. */
+        private static final int STRIKE_BY = 25;
+        private Zombie zombie;
+        private Location startedAt;
+        private Location zombiePutAt;
+        private double startGap = Double.NaN;
+
+        @Override
+        public String id() {
+            return "demo_fight_walks_to_a_mob_that_walks_in";
+        }
+
+        @Override
+        public String claim() {
+            return "The demo companion walks toward a zombie that walks in from its first tick with it as its target,"
+                    + " at least 0.7 of the 2.85 blocks the walking speeds give it of the 4.4 the two close, before"
+                    + " its first strike, which comes within 25 ticks of the zombie's arrival";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 200;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            startCompanion(arena, OWNER_DX, 0);
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick < MOB_ARRIVES_AT) {
+                return null;
+            }
+            if (tick == MOB_ARRIVES_AT) {
+                startedAt = body().getLocation();
+                zombie = arena.mob(Zombie.class, OWNER_DX + 10, 0);
+                zombie.setAI(false);
+                HuntCompanionGoal.attachTo(zombie);
+                zombiePutAt = zombie.getLocation();
+                startGap = FollowSteering.horizontalDistance(startedAt, zombiePutAt);
+                return null;
+            }
+            if (tick == MOB_ARRIVES_AT + 1) {
+                zombie.setAI(true);
+            }
+            if (fresh.stream().noneMatch(line -> line.startsWith("struck"))) {
+                return null;
+            }
+            return verdictAtFirstStrike(tick - MOB_ARRIVES_AT);
+        }
+
+        private Outcome verdictAtFirstStrike(int ticksSinceArrival) {
+            double nearer = startGap - FollowSteering.horizontalDistance(body().getLocation(), zombiePutAt);
+            double zombieWalked = FollowSteering.horizontalDistance(zombiePutAt, zombie.getLocation());
+            double nearerAsked = LEAST_OF_THE_RULE * COMPANION_SHARE;
+            double zombieAsked = LEAST_OF_THE_RULE * ZOMBIE_SHARE;
+            boolean staged = Math.abs(startGap - START_GAP) <= STAGED_WITHIN;
+            boolean walkedToward = nearer >= nearerAsked;
+            boolean zombieCameIn = zombieWalked >= zombieAsked;
+            boolean soon = ticksSinceArrival <= STRIKE_BY;
+            String detail = Checks.fmt("start gap %.2f (%.2f asked): %b; the companion %.2f blocks nearer where the"
+                            + " zombie was put, at least %.2f asked (%.1f of the rule's %.2f): %b; the zombie walked"
+                            + " %.2f blocks, at least %.2f asked (%.1f of the rule's %.2f): %b; first strike %d ticks"
+                            + " after it arrived, at most %d asked: %b",
+                    startGap, START_GAP, staged, nearer, nearerAsked, LEAST_OF_THE_RULE, COMPANION_SHARE, walkedToward,
+                    zombieWalked, zombieAsked, LEAST_OF_THE_RULE, ZOMBIE_SHARE, zombieCameIn, ticksSinceArrival,
+                    STRIKE_BY, soon);
+            return verdict(staged && walkedToward && zombieCameIn && soon, detail);
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return Outcome.fail("no strike within " + timeoutTicks() + " ticks; log: " + log());
         }
     }
 
