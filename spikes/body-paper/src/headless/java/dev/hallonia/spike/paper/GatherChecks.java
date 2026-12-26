@@ -979,17 +979,20 @@ final class GatherChecks {
     }
 
     /**
-     * A grown leaf at head height that only the body's side meets (known issue HAL-DEF-13). On the tick the first log
-     * breaks, its drop is put down 1.7 across from the trunk's row and the body on the same line, 3 blocks before it,
-     * facing it. The body's middle is then 0.2 from the edge of its column, so its side reaches 0.1 into the next one,
-     * where the leaf stands a column ahead; the middle's line meets nothing. A second leaf stands 0.5 from the body's
-     * other side, and must still be there at the end. Both leaves are not persistent, as {@link Tree#isGrownLeaf}
-     * wants, and each has a spruce log on top of it, over the body's head, so that it does not decay ({@link
-     * #keepTopLeaf} says why). On code before the mend the body should stall, the leaf intact, and give the drop up
-     * after 80 ticks.
+     * A grown leaf at head height that only the body's side meets (known issue HAL-DEF-13). The scene of {@link
+     * StopsWhenPackFull}, room in the pack for one more log, so that one log is cut and fetched and the rest of the
+     * tree stands. On the tick that log breaks, its drop is put down 1.7 across from the trunk's row, and the body on
+     * the same line, 3 blocks before it, facing it. The body's middle is then 0.2 from the edge of its column, so its
+     * side reaches 0.1 into the next one, where the leaf stands a column ahead; the middle's line meets nothing. A
+     * second leaf stands 0.5 from the body's other side, and must still be there at the end. Both leaves are not
+     * persistent, as {@link Tree#isGrownLeaf} wants, and each has a spruce log on top of it, over the body's head, so
+     * that it does not decay ({@link #keepTopLeaf} says why).
+     *
+     * <p>On code before the mend the body should stall and give the drop up after 80 ticks, and the line that says so
+     * names the leaf it is pressed against. It then cuts another log and may meet the leaf on that walk, so the leaf's
+     * state at the end tells nothing about the stall.
      */
     private static final class BreaksALeafOnlyItsSideMeets extends GatherCheck {
-        private static final int LOGS = 3;
         private static final double BODY_DX = -1.0;
         /** The row's middle: 0.2 from its column's edge on the leaf's side, 1.7 across from the trunk's row. */
         private static final double ROW_DZ = -1.7;
@@ -1020,17 +1023,14 @@ final class GatherChecks {
 
         @Override
         int wanted() {
-            return 1;
+            return ROOM_FOR_ONE_TREE;
         }
 
         @Override
         void scene(Arena arena) {
-            foot = plantTree(arena, TREE_DX, 0, LOGS);
+            foot = treeWithRoomForOneMoreLog(arena, this);
             leaf = leafUnderALog(arena, LEAF_DZ);
             nearMiss = leafUnderALog(arena, NEAR_MISS_DZ);
-            startCompanion(arena, OWNER_DX, 0);
-            give(Material.IRON_AXE, 1);
-            give(Material.OAK_SAPLING, 1);
         }
 
         /** A grown leaf at head height in the row's column {@link #LEAF_DX}, and a spruce log on top of it. */
@@ -1061,18 +1061,22 @@ final class GatherChecks {
 
         @Override
         Outcome judge(Arena arena) {
+            int standing = logsStanding(foot, ROOM_FOR_ONE_TREE);
             boolean leafBroken = timesSaid("broke oak_leaves by hand") == 1 && leaf.getType() == Material.AIR;
             String detail = Checks.fmt("body put at z %.2f, %.2f from the edge of its column; the leaf its side meets"
                             + " is now %s (%s); the leaf out of its width is now %s; leaves broken by the companion:"
-                            + " %d; oak logs picked up: %d, in the pack: %d, lying in the arena: %d; it left a drop:"
-                            + " %d time(s); walks round: %d; log: %s",
+                            + " %d; logs of the tree still there: %d of 4; oak logs picked up: %d, in the pack: %d (63"
+                            + " before), lying in the arena: %d; it left a drop: %d time(s); walks round: %d; log: %s",
                     bodyZ, Math.min(bodyZ - Math.floor(bodyZ), Math.ceil(bodyZ) - bodyZ), leaf.getType(),
-                    leafBroken ? "broken by the companion" : "stalled with the leaf intact or gone by itself",
-                    nearMiss.getType(), timesSaid("broke oak_leaves"), pickedUp("oak_log"), inPack(Material.OAK_LOG),
-                    lyingInArena(arena, Material.OAK_LOG), timesSaid("left "), walksRound(), log());
-            return verdict(staged && leafBroken && nearMiss.getType() == Material.OAK_LEAVES && pickedUp("oak_log") == 1
-                    && inPack(Material.OAK_LOG) == 1 && lyingInArena(arena, Material.OAK_LOG) == 0
-                    && timesSaid("left ") == 0 && timesSaid("gave up on a drop") == 0 && walksRound() == 0, detail);
+                    leafBroken ? "broken by the companion" : "not broken by the companion",
+                    nearMiss.getType(), timesSaid("broke oak_leaves"), standing, pickedUp("oak_log"),
+                    inPack(Material.OAK_LOG), lyingInArena(arena, Material.OAK_LOG), timesSaid("left "), walksRound(),
+                    log());
+            return verdict(staged && leafBroken && nearMiss.getType() == Material.OAK_LEAVES
+                    && standing == ROOM_FOR_ONE_TREE - 1 && pickedUp("oak_log") == 1
+                    && inPack(Material.OAK_LOG) == ONE_SHORT_OF_A_STACK + 1
+                    && lyingInArena(arena, Material.OAK_LOG) == 0 && timesSaid("left ") == 0
+                    && timesSaid("gave up on a drop") == 0 && walksRound() == 0, detail);
         }
 
         /** The leaves and the logs on top of them are taken down, so that they do not stay in the world. */
