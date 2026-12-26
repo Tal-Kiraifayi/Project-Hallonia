@@ -165,40 +165,6 @@ jobs:
           path: spikes/body-paper/server/world
           key: paper-world-v2-${{ env.PAPER_SHA256 }}-${{ steps.shape.outputs.hash }}
 
-      # Not counted: a second start of the same server folder, for two proofs that an ordinary pass does not give.
-      # 1. #324: with the loop's question about the time taken out, its check must fail with "timed out with no timer".
-      # 2. #328: a file in a folder, left in each check's record folder by the first start, must be gone after this one.
-      - name: Paper, a second start with one fault made on purpose (not counted)
-        if: matrix.platform == 'paper' && steps.counted.outcome == 'success'
-        working-directory: spikes/body-paper
-        run: |
-          set -euo pipefail
-          out="$RUNNER_TEMP/paper-gc"
-          mkdir -p "$out/counted-results" "$out/fault-results"
-          cp server/spike-results.tsv build/headless-server.log "$out/counted-results/"
-          cp build/demo_start_*.log "$out/counted-results/" 2>/dev/null || true
-          loop=src/main/java/dev/hallonia/spike/paper/AiLoop.java
-          [ "$(grep -c 'game.askWhetherTimeHasPassed();' "$loop")" -eq 1 ]
-          sed -i '/game.askWhetherTimeHasPassed();/d' "$loop"
-          records=server/plugins/HalloniaBodySpike/check-records
-          slots=0
-          for slot in "$records"/demo-*/; do
-            mkdir -p "${slot}planted/deeper"; echo old > "${slot}planted/deeper/old.txt"; slots=$((slots + 1))
-          done
-          status=0
-          ./gradlew headlessChecks || status=$?
-          cp server/spike-results.tsv build/headless-server.log "$out/fault-results/"
-          {
-            echo "second start, exit status (a failure is expected): $status"
-            echo "record folders planted: $slots; planted files left: $(find "$records" -name old.txt | wc -l)"
-            grep '^loop_clock_task_runs_to_a_timer_event' server/spike-results.tsv || echo 'no row for the clock task check'
-            echo 'checks whose verdict differs from the counted pass:'
-            diff <(cut -f1,2 "$out/counted-results/spike-results.tsv" | sort) <(cut -f1,2 server/spike-results.tsv | sort) || true
-          } | tee "$out/second-start.txt" | tee -a "$GITHUB_STEP_SUMMARY"
-          # What the last step keeps by name is the counted pass.
-          cp "$out/counted-results/spike-results.tsv" server/spike-results.tsv
-          cp "$out/counted-results/headless-server.log" build/headless-server.log
-
       - name: Paper, keep the GC and load logs
         if: always() && matrix.platform == 'paper'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -254,3 +220,89 @@ jobs:
             spikes/body-paper/build/headless-server.log
             spikes/body-paper/build/demo_start_*.log
             spikes/body-neoforge/run/spike-results.tsv
+
+      # Not counted, and last: the counted pass is judged and its files are uploaded before this begins, and nothing here
+      # can turn the job red. A second start of the same server folder, for two proofs an ordinary pass does not give:
+      # 1. #324: with the loop's question about the time taken out, its check must fail with "timed out with no timer".
+      # 2. #328: a file two folders deep, left in each check's record folder, must be gone after the next start.
+      - name: Paper, a second start with one fault made on purpose (not counted)
+        id: fault
+        if: matrix.platform == 'paper' && steps.counted.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 12
+        working-directory: spikes/body-paper
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          out="$RUNNER_TEMP/second-start"; mkdir -p "$out/counted"
+          report() { echo "$*" | tee -a "$out/report.txt" "$GITHUB_STEP_SUMMARY"; }
+
+          # Nothing of the counted pass stays where the second start writes: what is found there afterwards is its own.
+          mv server/spike-results.tsv build/headless-server.log build/demo_start_*.log "$out/counted/"
+
+          loop=src/main/java/dev/hallonia/spike/paper/AiLoop.java
+          [ "$(grep -c 'game.askWhetherTimeHasPassed();' "$loop")" -eq 1 ]
+          sed -i '/game.askWhetherTimeHasPassed();/d' "$loop"
+          [ "$(grep -c 'game.askWhetherTimeHasPassed();' "$loop" || true)" -eq 0 ]
+
+          slots=(server/plugins/HalloniaBodySpike/check-records/demo-[0-9]*/)
+          if [ "${#slots[@]}" -eq 0 ]; then report "INCONCLUSIVE: the counted pass left no record folder"; exit 1; fi
+          for slot in "${slots[@]}"; do
+            mkdir -p "${slot}planted/deeper"; echo old > "${slot}planted/deeper/old.txt"
+            [ -s "${slot}planted/deeper/old.txt" ]
+            echo "$slot" >> "$out/planted.txt"
+          done
+          sleep 1; touch "$out/begun"; sleep 1
+
+          status=0
+          ./gradlew headlessChecks || status=$?
+          report "second start: exit status $status (a failure is expected)"
+          if [ ! -s server/spike-results.tsv ]; then report "INCONCLUSIVE: the second start wrote no results"; exit 1; fi
+
+          # Shown only if the check passed in the counted pass, waited at least once in this one, and nothing else changed.
+          check=loop_clock_task_runs_to_a_timer_event
+          verdicts() { awk -F'\t' 'NR > 1 {print $1 "\t" $2}' "$1" | LC_ALL=C sort; }
+          verdicts "$out/counted/spike-results.tsv" > "$out/counted.txt"
+          verdicts server/spike-results.tsv > "$out/second.txt"
+          detail=$(awk -F'\t' -v id="$check" '$1 == id {print $4}' server/spike-results.tsv)
+          report "#324, its row in the second start: ${detail:-none}"
+          differ=0
+          diff "$out/counted.txt" "$out/second.txt" > "$out/verdicts.diff" || differ=$?
+          [ "$differ" -le 1 ]
+          printf '%s\tPASS\n' "$check" > "$out/before.txt"; printf '%s\tFAIL\n' "$check" > "$out/after.txt"
+          only_it=no
+          if diff <(LC_ALL=C comm -23 "$out/counted.txt" "$out/second.txt") "$out/before.txt" > /dev/null \
+            && diff <(LC_ALL=C comm -13 "$out/counted.txt" "$out/second.txt") "$out/after.txt" > /dev/null; then only_it=yes; fi
+          if [ "$status" -ne 0 ] && [ "$only_it" = yes ] \
+            && [[ "$detail" =~ ^timed\ out\ with\ no\ timer:\ [1-9][0-9]*\ wait\ calls ]]; then
+            report "#324: SHOWN, the check fails without the question, and it is the only verdict that changed"
+          else
+            report "#324: NOT SHOWN; verdicts that differ (< counted, > second start):"
+            report "$(cat "$out/verdicts.diff")"
+          fi
+
+          emptied=0; kept=0; unused=0; missing=0
+          while read -r slot; do
+            if [ ! -d "$slot" ]; then missing=$((missing + 1)); report "  gone altogether: $slot"
+            elif [ ! -e "${slot}planted" ]; then emptied=$((emptied + 1))
+            elif [ -n "$(find "$slot" -newer "$out/begun" -print -quit)" ]; then
+              kept=$((kept + 1)); report "  used again, planted file still there: $slot"
+            else unused=$((unused + 1)); report "  not used again: $slot"; fi
+          done < "$out/planted.txt"
+          said="${#slots[@]} planted, $emptied emptied, $kept used and not emptied, $unused not used again, $missing gone"
+          if [ "$emptied" -gt 0 ] && [ "$kept" -eq 0 ] && [ "$missing" -eq 0 ]; then report "#328: SHOWN; $said"
+          else report "#328: NOT SHOWN; $said"; fi
+
+      - name: Paper, keep the second start's files (not counted)
+        if: always() && matrix.platform == 'paper' && steps.fault.outcome != 'skipped'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: paper-second-start-${{ matrix.run }}
+          retention-days: 14
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/second-start
+            spikes/body-paper/server/spike-results.tsv
+            spikes/body-paper/build/headless-server.log
+            spikes/body-paper/build/demo_start_*.log
