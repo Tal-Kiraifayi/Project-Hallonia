@@ -37,4 +37,14 @@ class WholeNumbersTest {
         assertFalse(WholeNumbers.isInRange(Map.of("a", 30), 0, 1440));
         assertFalse(WholeNumbers.isInRange(null, 0, 1440));
     }
+
+    /**
+     * WholeNumbers.java:5-6: a Long counts, and both ends of the range are in it. 4294967296 is 2^32: narrowed to an
+     * int it would be 0, which is inside [0, 1].
+     */
+    @Test
+    void aLongBeyondAnIntIsComparedAsALongNotNarrowed() {
+        assertFalse(WholeNumbers.isInRange(4294967296L, 0, 1));
+        assertTrue(WholeNumbers.isInRange(4294967296L, 4294967296L, 4294967296L));
+    }
 }
