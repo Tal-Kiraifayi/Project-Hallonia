@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.BedMarks;
 import dev.hallonia.spike.core.HeldBodies;
 import java.util.ArrayList;
 import java.util.List;
@@ -45,12 +46,15 @@ final class Arena {
     final World world;
     /** The plugin's one set of held body ids, which the entry rule asks ({@link BodyEntry}). */
     final HeldBodies held;
+    /** The plugin's one set of marked beds, which it tells of each chunk ({@link BedMarkUpkeep}). */
+    final BedMarks beds;
     private final int centerX;
     private final List<Entity> spawned = new ArrayList<>();
 
-    Arena(World world, int index, HeldBodies held) {
+    Arena(World world, int index, HeldBodies held, BedMarks beds) {
         this.world = world;
         this.held = held;
+        this.beds = beds;
         this.centerX = index * SPACING + 8;
     }
 
@@ -109,6 +113,11 @@ final class Arena {
                 block(dx, 0, dz, material);
             }
         }
+    }
+
+    /** Whether a block is the arena's own: its floor, its roof, or in the room between them. */
+    static boolean isItsOwn(int dx, int dy, int dz) {
+        return Math.abs(dx) <= HALF_LENGTH && dy >= 0 && dy <= ROOF_DY && Math.abs(dz) <= HALF_WIDTH;
     }
 
     /** dy 0 is the floor, dy 1 is the block an entity stands in. */

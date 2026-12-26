@@ -1,12 +1,9 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Arrival;
-import dev.hallonia.spike.core.CompanionEvents;
 import dev.hallonia.spike.core.DeathLines;
 import dev.hallonia.spike.core.Plural;
 import dev.hallonia.spike.core.Presence;
-import dev.hallonia.spike.core.loop.Effect;
-import dev.hallonia.spike.core.loop.Escalation;
 import dev.hallonia.spike.core.loop.Order;
 import dev.hallonia.spike.core.loop.OrderResult;
 import dev.hallonia.spike.core.loop.OrderWord;
@@ -68,7 +65,7 @@ final class CompanionOrders {
              */
             @Override
             void cannotWeigh(OrderWord word, Escalate escalate) {
-                escalate.escalated(CompanionEvents.Decision.NO_ROW, new Escalation.Raised.TypedOrder(word.wire()));
+                DemoCompanion.escalateUnweighed(word.wire(), escalate);
             }
         },
         AI_ORDER {
@@ -138,8 +135,8 @@ final class CompanionOrders {
             return outcomeOnly(Outcome.REFUSED_NOT_ARRIVED);
         }
         Optional<WorkOutcome> done = switch (word) {
-            case FOLLOW -> obeyed(companion.order(Stance.Order.FOLLOW));
-            case HOLD -> obeyed(companion.order(Stance.Order.HOLD));
+            case FOLLOW -> companion.order(Stance.Order.FOLLOW);
+            case HOLD -> companion.order(Stance.Order.HOLD);
             case GATHER -> gather(companion, order.get());
             case RESUME -> Optional.of(companion.workload().resume());
             case NO_CHANGE -> Optional.of(WorkOutcome.of(Outcome.NO_CHANGE));
@@ -148,22 +145,21 @@ final class CompanionOrders {
                 .orElseGet(() -> notWeighed(word, whenRefused, companion::escalated));
     }
 
-    /** Empty if the triage table did not weigh it. */
-    private static Optional<WorkOutcome> obeyed(Optional<List<Effect>> effects) {
-        return effects.map(done -> new WorkOutcome(Outcome.DONE, done));
-    }
-
     /**
      * Started, or started after the unit in hand: the owner then hears what it will gather (contract, section 3). Empty if
      * the triage table did not weigh it.
      */
     private static Optional<WorkOutcome> gather(DemoCompanion companion, Order order) {
-        Errand errand = order.kind() == Order.Kind.WOOD ? new GatherWood(order.count()) : new HarvestCrops(order.count());
-        Optional<WorkOutcome> weighed = companion.schedule(errand);
+        Optional<WorkOutcome> weighed = companion.schedule(gatherErrand(order));
         if (weighed.isPresent() && weighed.get().carriedOut()) {
             companion.tellOwner(willGatherLine(companion.name(), order));
         }
         return weighed;
+    }
+
+    /** The errand a checked {@code gather} order stands for. */
+    static Errand gatherErrand(Order order) {
+        return order.kind() == Order.Kind.WOOD ? new GatherWood(order.count()) : new HarvestCrops(order.count());
     }
 
     /**

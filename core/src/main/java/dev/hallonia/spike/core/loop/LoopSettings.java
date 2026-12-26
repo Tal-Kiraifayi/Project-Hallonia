@@ -42,10 +42,6 @@ public record LoopSettings(boolean enabled, int port, int waitSeconds, int nudge
         return DEFAULTS;
     }
 
-    public LoopSettings withEnabled(boolean newEnabled) {
-        return new LoopSettings(newEnabled, port, waitSeconds, nudgeMinutes, goneAfterSeconds, queueLength, logDays, owner);
-    }
-
     public LoopSettings withPort(int newPort) {
         return new LoopSettings(enabled, newPort, waitSeconds, nudgeMinutes, goneAfterSeconds, queueLength, logDays, owner);
     }

@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Cell;
 import dev.hallonia.spike.core.StraightWay;
+import dev.hallonia.spike.core.Terrain;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -39,10 +40,10 @@ final class TreeDrops {
      * Where a walk round to a drop stops: the pickup's certain reach less Hallonia's own margin of 0.2, for the body
      * still moving on the tick it stops and a drop still settling: 1.425 - 0.2 = 1.225. The margin is as much as the
      * way round allows, in tenths: it looks for a cell whose middle is within this less 0.5 of the drop
-     * ({@link WayRound}), 0.725, which must not be less than the 0.707 from any point of a column to its middle, so that
-     * a drop lying where a body can stand always has a cell to walk to; 1.425 - 0.5 - 0.707 = 0.218 at most. A distance
-     * across only: a drop lying lower than the pickup reaches down (0.5 below the body's feet) is not taken from here
-     * (known issue HAL-DEF-12).
+     * ({@link dev.hallonia.spike.core.WayRound}), 0.725, which must not be less than the 0.707 from any point of a
+     * column to its middle, so that a drop lying where a body can stand always has a cell to walk to; 1.425 - 0.5 -
+     * 0.707 = 0.218 at most. A distance across only: a drop lying lower than the pickup reaches down (0.5 below the
+     * body's feet) is not taken from here (known issue HAL-DEF-12).
      */
     static final double ROUND_STOP_DISTANCE = PICKUP_CERTAIN_REACH - 0.2;
     /**
@@ -58,7 +59,7 @@ final class TreeDrops {
      * walked to nor taken (known issue HAL-DEF-10).
      */
     static final double ROUND_START_DISTANCE = PICKUP_CERTAIN_REACH - ROUND_START_MARGIN;
-    /** How far from the trunk it looks. Kept as it was; the crop errand looks 2.5 blocks from its plot. */
+    /** How far from the trunk it looks. The crop errand looks 2.5 blocks from its plot. */
     private static final double COLLECT_RADIUS = 4.0;
     /** For each drop on its own, not for all that fell together as in {@link HarvestCrops}. */
     private static final int COLLECT_BUDGET = 80;
@@ -262,12 +263,12 @@ final class TreeDrops {
      * A column whose chunk is not loaded is closed, and nothing in it is read. Package-private for its check,
      * gather_straight_way_reads_no_unloaded_chunk_and_loads_none.
      *
-     * @platform.paper way-terrain-chunk: the terrain's own loaded test (BlockTerrain#isLoaded, World#isChunkLoaded) once
+     * @platform.paper way-terrain-chunk: the world's own loaded test (World#isChunkLoaded, which loads nothing) once
      *     for the column, before either height's block is read, so the straight way loads no chunk. Tested headless
      *     (gather_straight_way_reads_no_unloaded_chunk_and_loads_none).
      */
-    static boolean isSolidButForLeaves(BlockTerrain terrain, World world, Cell cell) {
-        if (!terrain.isLoaded(cell.x(), cell.z())) {
+    static boolean isSolidButForLeaves(Terrain terrain, World world, Cell cell) {
+        if (!world.isChunkLoaded(cell.x() >> 4, cell.z() >> 4)) {
             return true;
         }
         for (int up = 0; up <= 1; up++) {

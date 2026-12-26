@@ -3,10 +3,13 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.Article;
 import dev.hallonia.spike.core.Compass;
 import dev.hallonia.spike.core.Plural;
+import dev.hallonia.spike.core.loop.Order;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -38,8 +41,8 @@ import org.bukkit.inventory.ItemStack;
  * cut it had to leave. The work at the trunk is {@link Felling}, the hand there {@link TreeHands}, and the
  * planting, with its platform notes, {@link Planting}. This class is the order of the work.
  *
- * <p>Known limits: it walks in a straight line (there is no route-finding yet) and gives up on a tree it
- * cannot walk to; it does not check that it can see a block before breaking it.
+ * <p>Known limits: it walks to a trunk in a straight line and gives up on a tree it cannot walk to that way (a walk to
+ * a drop can go round, {@link TreeDrops}); it does not check that it can see a block before breaking it.
  */
 final class GatherWood implements Errand {
     /** Why it stopped: a few words for the log, and the same in a sentence for the owner. */
@@ -96,6 +99,15 @@ final class GatherWood implements Errand {
     @Override
     public String orderWord() {
         return "gather";
+    }
+
+    /** The order's kind and how many logs are wanted, as the decision log writes them. */
+    @Override
+    public Map<String, Object> arguments() {
+        Map<String, Object> arguments = new LinkedHashMap<>();
+        arguments.put(Order.KIND, "wood");
+        arguments.put(Order.COUNT, wanted);
+        return arguments;
     }
 
     @Override

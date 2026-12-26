@@ -78,6 +78,19 @@ class CompanionEventsTest {
         }
     }
 
+    /** A plot harvested and not planted gets the answers of a tree cut into, in every event and state. */
+    @Test
+    void aPlotHarvestedAndNotPlantedGetsTheAnswersOfMidUnitInEveryEvent() {
+        for (Event event : Event.values()) {
+            for (State state : statesWhere(JobInHand.MID_UNIT, null, null, null)) {
+                State plot = new State(JobInHand.HARVESTED_NOT_PLANTED, state.backlogHasRoom(), state.nextErrandWaits(),
+                        state.waiting());
+                assertEquals(CompanionEvents.decide(event, state), CompanionEvents.decide(event, plot),
+                        event + " " + plot);
+            }
+        }
+    }
+
     /** First match: a next errand that waits is started before anything on the backlog is looked at. */
     @Test
     void row4AnErrandEndedWithANextErrandWaitingStartsIt() {

@@ -93,6 +93,8 @@ public final class CompanionEvents {
     }
 
     private static final Set<JobInHand> ANY_JOB = EnumSet.allOf(JobInHand.class);
+    /** A unit that must be finished (a tree cut into, a plot not yet planted): the events treat both alike. */
+    private static final Set<JobInHand> UNIT_IN_HAND = EnumSet.of(JobInHand.MID_UNIT, JobInHand.HARVESTED_NOT_PLANTED);
     private static final Set<Waiting> ANY_WAITING = EnumSet.allOf(Waiting.class);
     private static final Set<Boolean> YES = Set.of(true);
     private static final Set<Boolean> NO = Set.of(false);
@@ -112,9 +114,9 @@ public final class CompanionEvents {
             // 1
             new Row(Event.NEW_ORDER, ANY_JOB, EITHER, EITHER, ANY_WAITING, Decision.USE_TRIAGE),
             // 2: walking away is not an order, but it is the owner's to make (E-06, section 4.2)
-            new Row(Event.OWNER_FAR, EnumSet.of(JobInHand.MID_UNIT), YES, EITHER, ANY_WAITING, Decision.SET_JOB_ASIDE),
+            new Row(Event.OWNER_FAR, UNIT_IN_HAND, YES, EITHER, ANY_WAITING, Decision.SET_JOB_ASIDE),
             // 3
-            new Row(Event.OWNER_FAR, EnumSet.of(JobInHand.MID_UNIT), NO, EITHER, ANY_WAITING, Decision.STOP_JOB_FOR_GOOD),
+            new Row(Event.OWNER_FAR, UNIT_IN_HAND, NO, EITHER, ANY_WAITING, Decision.STOP_JOB_FOR_GOOD),
             // 3a
             new Row(Event.OWNER_FAR, EnumSet.of(JobInHand.NONE, JobInHand.TIDY), EITHER, EITHER, ANY_WAITING,
                     Decision.CARRY_ON),

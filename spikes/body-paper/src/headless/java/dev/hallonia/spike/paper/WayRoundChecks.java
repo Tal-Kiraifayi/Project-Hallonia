@@ -45,7 +45,8 @@ final class WayRoundChecks {
                 new FenceLineOnABaseAtASlant(),
                 new PutInAFenceCell(),
                 new DownASlabDropUnhurt(),
-                new DownTwoDropsOnAWayRound(),
+                new DownTwoDropsOnAWayRound(true),
+                new DownTwoDropsOnAWayRound(false),
                 new ClosingInLeavesTheWayRound(),
                 new SearchesSoonAfterItsOwnerCameClose());
     }
@@ -393,6 +394,7 @@ final class WayRoundChecks {
         private int pennedAgainAt = -1;
         private int toldAgainAt = -1;
         private int jumpsWhilePenned;
+        private Location toldAgainFrom;
 
         @Override
         public String id() {
@@ -414,6 +416,12 @@ final class WayRoundChecks {
         public void start(Arena arena) {
             penAround(arena, PEN_DX, 0);
             startCompanion(arena, OWNER_START_DX, 0);
+        }
+
+        /** The line their owner is told when no way is found, with the block they wait in, written out here. */
+        static String noWayAt(Location stood) {
+            return Checks.fmt("Ranger cannot find a way to you. They wait at %d %d %d.", stood.getBlockX(),
+                    stood.getBlockY(), stood.getBlockZ());
         }
 
         /** Fences in the eight blocks round one, conjured by command. */
@@ -449,18 +457,20 @@ final class WayRoundChecks {
             }
             if (toldAgainAt < 0 && pennedAgainAt >= 0 && owner.told().size() > toldBeforeArrival) {
                 toldAgainAt = tick;
+                toldAgainFrom = body().getLocation();
             }
             if (toldAgainAt < 0 || tick < toldAgainAt + VERDICT_AFTER_TOLD_AGAIN) {
                 return null;
             }
-            String said = "Ranger cannot find a way to you. They wait here.";
             String detail = Checks.fmt("told %d time(s) before the fence was taken out, moved %.2f blocks while it waited; came"
                             + " %d ticks after the fence was taken out, told %d time(s) by then; penned again at tick %d, told again"
                             + " at tick %d; logged no way %d time(s); %s; log: %s",
                     toldBeforeFenceOut, movedWhileWaiting, arrivedAt - FENCE_TAKEN_OUT_AT, toldBeforeArrival, pennedAgainAt,
                     toldAgainAt, timesSaid("no way to its owner"), watched(), log());
             return verdict(toldBeforeFenceOut == 1 && movedWhileWaiting < 0.3 && arrivedAt - FENCE_TAKEN_OUT_AT <= ARRIVE_WITHIN
-                    && toldBeforeArrival == 1 && owner.told().equals(List.of(said, said)) && timesSaid("no way to its owner") == 2
+                    && toldBeforeArrival == 1
+                    && owner.told().equals(List.of(noWayAt(standingAt), noWayAt(toldAgainFrom)))
+                    && timesSaid("no way to its owner") == 2
                     && jumps == 0 && jumpsWhilePenned == 0, detail);
         }
 
@@ -899,7 +909,8 @@ final class WayRoundChecks {
             int searches = companion.steering().searches() - searchesBefore;
             String detail = Checks.fmt("%d searches in the %d ticks from its first; owner told: %s; log: %s", searches, WATCH_FOR,
                     owner.told(), log());
-            return verdict(searches == 5 && owner.told().equals(List.of("Ranger cannot find a way to you. They wait here.")) && jumps == 0, detail);
+            String said = NoWayWaits.noWayAt(body().getLocation());
+            return verdict(searches == 5 && owner.told().equals(List.of(said)) && jumps == 0, detail);
         }
     }
 
@@ -1203,12 +1214,13 @@ final class WayRoundChecks {
      * puts the companion on a way round before it reaches the edge, so it takes both drops as legs of a route. Each
      * drop costs nothing; carried past the step before it lands, it falls six at once and takes 3. A body walking off
      * an edge keeps moving across while it falls ({@link Walker}), so it must keep aiming at the step until it is down
-     * on it. The platform, the fence and the step are conjured by command on the arena's stone floor, with the arena's
+     * on it. Without the fence (issue 42) it walks straight at its owner and must do the same: it lands on the step.
+     * The platform, the fence and the step are conjured by command on the arena's stone floor, with the arena's
      * roof taken off over them; the stand-in owner is moved by the check in one step.
      *
      * <pre>
      *   platform  stone at dy 1 to 6, dx -13 to -6, dz -3 to 3: floor at 7
-     *   fence     oak fences at dy 7 along dx -10, dz -3 to 2: a gap at dz 3
+     *   fence     oak fences at dy 7 along dx -10, dz -3 to 2: a gap at dz 3 (not in the check without a fence)
      *   step      stone at dy 1 to 3, dx -5, dz -3 to 3: floor at 4
      *   owner     moved from (-13, -2) on the platform to (5, -2) on the arena floor; the companion starts at (-11, -2)
      * </pre>
@@ -1217,6 +1229,8 @@ final class WayRoundChecks {
         private static final double PLATFORM_ABOVE = 6.0;
         /** The step is one block wide: walking off the platform, a body carried on towards the next leg passes it. */
         private static final int STEP_DX = -5;
+        /** Where the two falls end, above the arena's floor block: on the step (stone at dy 1 to 3), then the floor. */
+        private static final List<Long> STEP_THEN_FLOOR = List.of(4L, 1L);
         private static final int ARRIVE_WITHIN = 300;
         private static final int WATCH_FROM_TICK = 5;
         private double startHealth = -1.0;
@@ -1226,14 +1240,27 @@ final class WayRoundChecks {
         private String groundWhere = "";
         private String leftAt = "";
         private final List<String> fallen = new ArrayList<>();
+        private final boolean fenced;
+        /** How high it landed after each fall over half a block, in whole blocks above the arena's floor block. */
+        private final List<Long> landings = new ArrayList<>();
+        private int searchesBefore;
+
+        DownTwoDropsOnAWayRound(boolean fenced) {
+            this.fenced = fenced;
+        }
 
         @Override
         public String id() {
-            return "follow_down_two_drops_on_a_way_round";
+            return fenced ? "follow_down_two_drops_on_a_way_round" : "follow_down_two_drops_walking_straight";
         }
 
         @Override
         public String claim() {
+            if (!fenced) {
+                return "Walking straight at its owner, with no fence to put it on a way round and without one search,"
+                        + " the demo companion falls twice, off a platform onto a step and off the step onto the floor,"
+                        + " no more than a safe drop each time, and takes no damage";
+            }
             return "Going round to its owner by two drops of three in a row, off a platform onto a step and off the step, the"
                     + " demo companion lands on the step before it takes the second, takes no damage and stands within the stop"
                     + " distance of its owner";
@@ -1258,7 +1285,7 @@ final class WayRoundChecks {
                     }
                 }
             }
-            for (int dz = -3; dz <= 2; dz++) {
+            for (int dz = -3; dz <= 2 && fenced; dz++) {
                 arena.block(-10, 7, dz, Material.OAK_FENCE);
             }
             for (int dz = -3; dz <= 3; dz++) {
@@ -1275,6 +1302,7 @@ final class WayRoundChecks {
                 startHealth = body().getHealth();
             }
             if (tick == OWNER_MOVES_AT) {
+                searchesBefore = companion.steering().searches();
                 owner.moveTo(arena.at(5, -2, 90.0F));
             }
             watch(arena, tick);
@@ -1285,11 +1313,14 @@ final class WayRoundChecks {
             if (arrivedAt < 0) {
                 return null;
             }
-            String detail = Checks.fmt("falls over half a block: %s; health %.1f before, %.1f after; arrived %d ticks after"
-                            + " its owner moved, %.2f blocks from them; %s; trail: %s; log: %s", fallen, startHealth,
+            int searches = companion.steering().searches() - searchesBefore;
+            boolean straight = !wentRound && searches == 0 && landings.equals(STEP_THEN_FLOOR);
+            String detail = Checks.fmt("falls over half a block: %s; %d searches since its owner moved; health %.1f"
+                            + " before, %.1f after; arrived %d ticks after its owner moved, %.2f blocks from them; %s;"
+                            + " trail: %s; log: %s", fallen, searches, startHealth,
                     body().getHealth(), arrivedAt - OWNER_MOVES_AT, distanceToOwner(), watched(), trail(), log());
             return verdict(longestFall <= Steps.SAFE_DROP + 0.01 && body().getHealth() == startHealth && timesSaid("took") == 0
-                    && wentRound && owner.told().isEmpty(), detail);
+                    && (fenced ? wentRound : straight) && owner.told().isEmpty(), detail);
         }
 
         /**
@@ -1309,6 +1340,7 @@ final class WayRoundChecks {
             if (!Double.isNaN(fallFrom) && fallFrom - feet > 0.5) {
                 fallen.add(Checks.fmt("%.3f from %s to %s", fallFrom - feet, leftAt, where(arena)));
                 longestFall = Math.max(longestFall, fallFrom - feet);
+                landings.add(Math.round(feet - Arena.FLOOR_Y));
             }
             fallFrom = Double.NaN;
             groundFeet = feet;

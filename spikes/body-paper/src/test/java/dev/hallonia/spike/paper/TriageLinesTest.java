@@ -50,6 +50,8 @@ class TriageLinesTest {
         assertEquals("Nothing waits: Wren has no jobs set aside.", new TriageLines("Wren").nothingWaits());
         assertEquals("Wren will finish the oak at 3 101 8 first, then gather crops.",
                 new TriageLines("Wren").finishUnitFirst(unit, crops));
+        assertEquals("Wren will finish the oak at 3 101 8 first, then follow.",
+                new TriageLines("Wren").finishPlotFirst(unit, "follow"));
         assertEquals("Wren has put gathering wood aside with 3 of 8 logs. They go back to it afterwards.",
                 new TriageLines("Wren").setAsideForAnErrand(wood));
         assertEquals("Wren has put gathering wood aside: the oak at 3 101 8 is part cut. /companion resume sends them back,"

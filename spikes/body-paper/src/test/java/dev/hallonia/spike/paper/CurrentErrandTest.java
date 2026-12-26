@@ -207,6 +207,18 @@ class CurrentErrandTest {
         assertEquals(Triage.JobInHand.NONE, current.jobInHand());
     }
 
+    /** A plot harvested whose seed is not yet back is its own job in hand; a tree stays mid-unit (issue 60). */
+    @Test
+    void aPlotWhoseSeedIsNotBackIsHarvestedNotPlantedAndATreeStaysMidUnit() {
+        CurrentErrand current = new CurrentErrand(told -> {
+        });
+        current.start(new HalfDoneErrand(true, true), WORKER);
+        assertEquals(Triage.JobInHand.HARVESTED_NOT_PLANTED, current.jobInHand());
+
+        current.start(new HalfDoneErrand(true, false), WORKER);
+        assertEquals(Triage.JobInHand.MID_UNIT, current.jobInHand());
+    }
+
     private static void countThrows(CurrentErrand current, int times) {
         for (int throwCount = 0; throwCount < times; throwCount++) {
             assertFalse(current.threw(), "the limit was reached early, at throw " + (throwCount + 1));
@@ -216,9 +228,15 @@ class CurrentErrandTest {
     /** A stand-in errand that is in the middle of a piece of work, or not; it asks nothing of any worker. */
     private static final class HalfDoneErrand implements Errand {
         private final boolean halfDone;
+        private final boolean seedToPlant;
 
         HalfDoneErrand(boolean halfDone) {
+            this(halfDone, false);
+        }
+
+        HalfDoneErrand(boolean halfDone, boolean seedToPlant) {
             this.halfDone = halfDone;
+            this.seedToPlant = seedToPlant;
         }
 
         @Override
@@ -233,7 +251,8 @@ class CurrentErrandTest {
 
         @Override
         public Optional<PartDone> partDone() {
-            return halfDone ? Optional.of(new PartDone("an oak", "is part cut", null)) : Optional.empty();
+            return halfDone ? Optional.of(new PartDone("an oak", "is part cut", null, seedToPlant))
+                    : Optional.empty();
         }
 
         @Override

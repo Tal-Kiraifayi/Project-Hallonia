@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Arrival;
+import dev.hallonia.spike.core.BedMarks;
 import dev.hallonia.spike.core.BodyPresence;
 import dev.hallonia.spike.core.BodyReset;
 import dev.hallonia.spike.core.BodyTrouble;
@@ -16,7 +17,6 @@ import dev.hallonia.spike.core.SlotHandOver;
 import dev.hallonia.spike.core.Standing;
 import dev.hallonia.spike.core.TickParts;
 import dev.hallonia.spike.core.Triage;
-import dev.hallonia.spike.core.loop.Effect;
 import dev.hallonia.spike.core.loop.Escalation;
 import dev.hallonia.spike.core.loop.TypedOrder;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
@@ -77,7 +77,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     private final Hunger hunger = new Hunger();
     private final HungerUpkeep hungerUpkeep;
     private final Meal meal;
-    private final Sleep sleep = new Sleep(this::say);
+    private final Sleep sleep;
     /** How their body looks: the skin, the pose, the swing and the dressing. */
     private final Appearance appearance;
     private final Fight fight;
@@ -109,18 +109,19 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     /**
      * A companion with the name they are given, and no body until they arrive ({@link #arrive},
      * {@link #arriveBesideOwner}). Their bodies' ids go in {@code held}, the plugin's one set, which its entry rule
-     * asks ({@link BodyEntry}).
+     * asks ({@link BodyEntry}); the beds they lie in go in {@code beds}, the plugin's one set too ({@link BedMarks}).
      */
-    DemoCompanion(HeldBodies held, String name, Owner owner, Consumer<String> events) {
-        this(held, name, owner, events, CompanionEvents.TABLE);
+    DemoCompanion(HeldBodies held, BedMarks beds, String name, Owner owner, Consumer<String> events) {
+        this(held, beds, name, owner, events, CompanionEvents.TABLE);
     }
 
     /**
      * For the checks only: a companion whose events table is the one given, so that a check can show the workload acts
      * on whatever its table answers. In play every companion has the core's own table.
      */
-    DemoCompanion(HeldBodies held, String name, Owner owner, Consumer<String> events, CompanionEvents.Table table) {
-        this(held, name, owner, events, table, new BodyTrouble(), true);
+    DemoCompanion(HeldBodies held, BedMarks beds, String name, Owner owner, Consumer<String> events,
+                  CompanionEvents.Table table) {
+        this(held, beds, name, owner, events, table, new BodyTrouble(), true);
     }
 
     /**
@@ -128,15 +129,16 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      * trouble, has its skin, and gets no starting kit and no rations; what it has is handed over
      * ({@link #takeThePlaceOf}).
      */
-    static DemoCompanion replacing(HeldBodies held, String name, Owner owner, Consumer<String> events,
+    static DemoCompanion replacing(HeldBodies held, BedMarks beds, String name, Owner owner, Consumer<String> events,
                                    DemoCompanion old) {
-        DemoCompanion next = new DemoCompanion(held, name, owner, events, CompanionEvents.TABLE, old.trouble, false);
+        DemoCompanion next = new DemoCompanion(held, beds, name, owner, events, CompanionEvents.TABLE, old.trouble,
+                false);
         // Before its first body is made, which wears it.
         next.appearance.skinOf(old.appearance);
         return next;
     }
 
-    private DemoCompanion(HeldBodies held, String name, Owner owner, Consumer<String> events,
+    private DemoCompanion(HeldBodies held, BedMarks beds, String name, Owner owner, Consumer<String> events,
                           CompanionEvents.Table table, BodyTrouble trouble, boolean startingKit) {
         this.name = name;
         this.trouble = trouble;
@@ -147,6 +149,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         this.hungerUpkeep = new HungerUpkeep(name, hunger, this::say, this.owner::tell);
         this.fight = new Fight(this.owner, hunger, this::say);
         this.healthWatch = new HealthWatch(this::say, hungerUpkeep);
+        this.sleep = new Sleep(beds, this::say);
         this.appearance = new Appearance(this.owner, sleep, pack, this::say);
         this.presence = new BodyPresence<>(name, this.owner, GROUND, new MannequinMaker(held, name, appearance), this::say,
                 new BodyChangesHere(), made -> new Respawn(name, this.owner, hunger, this::say,
@@ -293,16 +296,13 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
 
     /**
      * Follow or hold, obeyed at once: the owner has said what they want now. An errand in hand is set aside on
-     * the backlog as it is ({@link Workload}), and nothing waiting is taken up again until the owner says so. Returns
-     * what it did to the work in hand, or empty if the triage table did not weigh it; its owner is told nothing here
-     * ({@link CompanionOrders} says who is told what).
+     * the backlog as it is ({@link Workload}), and nothing waiting is taken up again until the owner says so. With a
+     * crop harvested and its seed not yet back, it is obeyed once the seed is planted. Returns the outcome with what
+     * it did to the work in hand, or empty if the triage table did not weigh it; its owner is told nothing here
+     * ({@link CompanionOrders} says who is told what), but that the plot comes first.
      */
-    Optional<List<Effect>> order(Stance.Order newOrder) {
-        Optional<List<Effect>> obeyed = work.obey(newOrder.word());
-        if (obeyed.isPresent()) {
-            stance.obeyed(newOrder);
-        }
-        return obeyed;
+    Optional<WorkOutcome> order(Stance.Order newOrder) {
+        return work.obey(newOrder.word(), () -> stance.obeyed(newOrder));
     }
 
     /**
@@ -310,7 +310,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      * it did not take the errand on; its owner has been told why.
      */
     boolean start(Errand newErrand) {
-        return take(newErrand).isPresent();
+        return takeQuietly(newErrand).isPresent();
     }
 
     /**
@@ -318,14 +318,28 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      * decision log's {@code order_typed} line (loop contract, section 5); empty if it did not take the errand on.
      */
     Optional<TypedOrder> take(Errand newErrand) {
+        // As a gather says its line: once, for the owner's order. The errand tells it when its own first checks have
+        // passed, so a job refused at the start (here, or by its ingredients or its table or furnace) is heard alone.
+        newErrand.tellWhenChecksPass(name(), this::tellOwner);
+        return takeQuietly(newErrand);
+    }
+
+    /** {@link #take} without the taken-on line: the work given as work, not as the owner's order. */
+    private Optional<TypedOrder> takeQuietly(Errand newErrand) {
         Optional<WorkOutcome> weighed = work.schedule(newErrand);
         if (weighed.isEmpty()) {
-            // The fallback for an order the tables cannot weigh: this entry point hands it on as E-06 row 14, since the
-            // triage table's answer is not an events-table decision. The route says who is asked, the owner or an AI.
-            escalated(CompanionEvents.Decision.NO_ROW, new Escalation.Raised.TypedOrder(newErrand.orderWord()));
+            escalateUnweighed(newErrand.orderWord(), this::escalated);
         }
         return weighed.filter(WorkOutcome::carriedOut)
                 .map(taken -> new TypedOrder(newErrand.orderWord(), newErrand.arguments(), taken.outcome()));
+    }
+
+    /**
+     * The fallback for an order the tables cannot weigh, the one rule for every way in: it is handed on as E-06 row 14,
+     * since the triage table's answer is not an events-table decision. The route says who is asked, the owner or an AI.
+     */
+    static void escalateUnweighed(String orderWord, Escalate escalate) {
+        escalate.escalated(CompanionEvents.Decision.NO_ROW, new Escalation.Raised.TypedOrder(orderWord));
     }
 
     /**
@@ -436,8 +450,14 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     /** The companion is gone: its owner left, it was made fresh, or the plugin stopped. Its work goes with it. */
     @Override
     public void remove() {
-        work.forgetAll();
-        presence.remove(gone -> sleep.wake(gone.mannequin()));
+        // Each on its own: whatever throws, the bed is given back and the body is taken out of the world.
+        TickParts parts = new TickParts();
+        parts.run(work::forgetAll);
+        parts.run(() -> presence.remove(gone -> {
+            parts.run(() -> sleep.ownerInBed(false));
+            parts.run(() -> sleep.wake(gone.mannequin()));
+        }));
+        parts.finish();
     }
 
     /**
@@ -519,11 +539,14 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             // A slime's touch can be the last hit. A dead body does no work; the next tick starts its return.
             return;
         }
+        // Before any fight: once its owner is up the places it found no way to are forgotten, in a fight too.
+        parts.run(() -> sleep.ownerInBed(stance.isFollowing() && owner.isSleeping()));
         // Looking that throws counts as no attacker; one that was found is fought even if noting it throws.
         Mob attacker = parts.ask(() -> stance.ownerWithinLeash(body) ? fight.nearestAttacker(body) : null, null);
         parts.run(() -> fight.noteOpponent(attacker, body));
         if (attacker != null) {
             boolean fought = parts.ask(() -> {
+                work.carryOutWhatWaits();
                 work.pause();
                 meal.interrupt(body);
                 sleep.wake(body);
@@ -566,7 +589,13 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             // tested here).
             if (stance.isFollowing() && owner.isSleeping() && stance.ownerWithinLeash(body)
                     && Tag.BEDS.isTagged(ownerBed.getType())) {
+                work.carryOutWhatWaits();
+                if (!stance.isFollowing()) {
+                    return false; // The order that waited was to hold: it stays at its post, awake.
+                }
                 work.pause();
+                // As it sets off for bed, as for a fight: a meal in hand is not carried to bed.
+                meal.interrupt(body);
                 sleep.tick(body, steering, ownerBed);
                 return true;
             }
@@ -575,7 +604,10 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         if (asleep) {
             return;
         }
-        parts.run(() -> sleep.wake(body));
+        // Beyond the leash is asked for itself: that the sleep was not asked for is no proof, the same line is reached
+        // when the block the owner lies in is not a bed, and when the question throws. A throw counts as within.
+        boolean beyondLeash = parts.ask(() -> !stance.ownerWithinLeash(body), false);
+        parts.run(() -> sleep.leave(body, steering, beyondLeash));
         boolean follows = parts.ask(() -> {
             if (!work.hasErrand()) {
                 work.idle();
@@ -642,24 +674,38 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             // Each on its own, and none of them stops the new body: something is failing, that is why it is made.
             Mannequin body = gone.mannequin();
             TickParts parts = new TickParts();
+            // First, so that a wake that throws does not keep the places it found no way to into the next body's night.
+            parts.run(() -> sleep.ownerInBed(false));
             parts.run(() -> sleep.wake(body));
             parts.run(() -> meal.interrupt(body));
             parts.run(work::pause);
+            logWhatWouldNotStop("for its new body", parts);
+        }
+
+        private void logWhatWouldNotStop(String when, TickParts parts) {
             try {
                 parts.finish();
             } catch (RuntimeException wouldNotStop) {
-                new TickParts().run(() -> say("for its new body, something would not stop: " + wouldNotStop));
+                new TickParts().run(() -> say(when + ", something would not stop: " + wouldNotStop));
             }
         }
 
         @Override
         public void leavingWithItsArea(Standing stood, MannequinBody body) {
-            if (stance.isFollowing() && !work.hasErrand()) {
-                steering.whyOutOfReach(owner.location())
-                        .ifPresent(why -> noWay.leftBehind(Locations.location(stood), why));
-            }
-            meal.interrupt(body.mannequin());
-            work.pause();
+            // Each on its own, and none of them keeps the body from being let go: it has left the world already.
+            TickParts parts = new TickParts();
+            parts.run(() -> {
+                if (stance.isFollowing() && !work.hasErrand()) {
+                    steering.whyOutOfReach(owner.location())
+                            .ifPresent(why -> noWay.leftBehind(Locations.location(stood), why));
+                }
+            });
+            parts.run(() -> meal.interrupt(body.mannequin()));
+            parts.run(work::pause);
+            // Up from its sleep. The bed was given back as the chunk unloaded (BedMarkUpkeep): nothing is written now.
+            parts.run(() -> sleep.ownerInBed(false));
+            parts.run(() -> sleep.wake(body.mannequin()));
+            logWhatWouldNotStop("as its area unloaded", parts);
         }
 
         @Override
@@ -667,9 +713,12 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             // First: a death ends the trouble also if something below throws.
             bodyReset.startOver();
             Mannequin body = gone.mannequin();
-            sleep.wake(body);
-            meal.interrupt(body);
-            work.forgetAll();
+            TickParts parts = new TickParts();
+            parts.run(() -> sleep.ownerInBed(false));
+            parts.run(() -> sleep.wake(body));
+            parts.run(() -> meal.interrupt(body));
+            parts.run(work::forgetAll);
+            parts.finish();
         }
     }
 }
