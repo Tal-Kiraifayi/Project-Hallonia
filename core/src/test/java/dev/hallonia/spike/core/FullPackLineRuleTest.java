@@ -60,7 +60,7 @@ class FullPackLineRuleTest {
     }
 
     /**
-     * FullPackLineRule.java:27-28: "An ending timed before the last long line, as after the clock is set back, tells
+     * FullPackLineRule.java:28-29: "An ending timed before the last long line, as after the clock is set back, tells
      * the short line and leaves the count where it is ... a clock set back neither repeats the long line nor moves the
      * count back". The long line at 10:00 puts the next at 40:00 (30 minutes from the long line). 09:00 is short and
      * the count stays at 10:00; 39:00 is still short; 40:00 is long. Catches a rule that moves its count back to
