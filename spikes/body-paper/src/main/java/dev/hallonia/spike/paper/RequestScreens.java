@@ -4,6 +4,7 @@ import dev.hallonia.spike.core.DeathLines;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.Stock;
 import dev.hallonia.spike.core.TickParts;
+import dev.hallonia.spike.core.loop.TypedOrder;
 import io.papermc.paper.event.server.ServerResourcesReloadedEvent;
 import java.util.HashMap;
 import java.util.List;
@@ -146,12 +147,14 @@ final class RequestScreens implements Listener {
     /** The owner's items handed over for the line clicked, and its errand; or why not, told to the owner, and nothing. */
     private static Optional<Errand> handedOver(Player player, Screen screen, MerchantRecipe chosen,
                                                MerchantInventory tradeSlots) {
-        return switch (screen.menu.handOver(chosen.getResult().getType(), tradeSlots, screen.companion.pack())) {
+        return switch (screen.menu.handOver(chosen.getResult().getType(), tradeSlots, screen.companion.pack(),
+                screen.companion::roomForAnErrand)) {
             case RequestMenu.HandOver.Accepted accepted -> Optional.of(accepted.errand());
             case RequestMenu.HandOver.Refused refused -> {
                 player.sendMessage(Component.text(refused.why()));
                 yield Optional.empty();
             }
+            case RequestMenu.HandOver.RefusedAndTold ignored -> Optional.empty();
         };
     }
 
@@ -170,7 +173,8 @@ final class RequestScreens implements Listener {
      * ({@link Errand#orderWord}), weighed by the same triage table and noted to the AI loop by the same rule as that word
      * typed ({@link LoopCompanions#ownerOrdered}): taken on, it raises the version and does to queued events what a typed
      * order does (contract, section 6; N11). A screen may not be closed from inside one of its own events, so that waits
-     * for the next tick.
+     * for the next tick. A hand-over asks first whether the backlog has room ({@link DemoCompanion#roomForAnErrand}),
+     * the same rule that refuses the errand, so that a refused one moves no items; a refused smelt opens no furnace.
      *
      * @param order the errand the screen's action makes, run only if the companion is there; empty if it made none
      */
@@ -180,10 +184,12 @@ final class RequestScreens implements Listener {
             return;
         }
         order.get().ifPresent(errand -> {
-            loop.ownerOrdered(player.getUniqueId(), companion.take(errand));
+            Optional<TypedOrder> taken = companion.take(errand);
+            loop.ownerOrdered(player.getUniqueId(), taken);
             Bukkit.getScheduler().runTask(plugin, () -> {
                 player.closeInventory();
-                if (errand instanceof SmeltErrand) {
+                // A refused smelt has no furnace to show: the companion is not going to use one.
+                if (taken.isPresent() && errand instanceof SmeltErrand) {
                     showFurnace(player, companion);
                 }
             });

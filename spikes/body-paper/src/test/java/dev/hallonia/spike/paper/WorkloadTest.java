@@ -76,6 +76,32 @@ class WorkloadTest {
         assertFalse(waiting().contains("gather crops"));
     }
 
+    /** The request screen asks this before it moves the owner's items: the same rule as the refusal, told once. */
+    @Test
+    void roomForANewErrandIsAskedWithTheRuleThatRefusesItAndTellsOnceWhenThereIsNone() {
+        for (int job = 1; job <= Backlog.MOST_WAITING + 1; job++) {
+            work.schedule(new Job("job " + job));
+        }
+        assertEquals(Backlog.MOST_WAITING, work.waitingJobs());
+        assertEquals(1, inHand().size());
+        owner.told.clear();
+
+        assertFalse(work.roomForANewErrand());
+        assertEquals(1, owner.told.size());
+        assertTrue(owner.told.getFirst().contains("already has 8 jobs"), owner.told.getFirst());
+        assertEquals(Backlog.MOST_WAITING, work.waitingJobs());
+
+        owner.told.clear();
+        assertEquals(Outcome.REFUSED_BACKLOG_FULL, work.schedule(new Job("one too many")).orElseThrow().outcome());
+        assertEquals(1, owner.told.size());
+    }
+
+    @Test
+    void roomForANewErrandIsThereWithNothingInHandAndTellsNothing() {
+        assertTrue(work.roomForANewErrand());
+        assertEquals(List.of(), owner.told);
+    }
+
     @Test
     void theJobInHandIsSetAsideBeforeTheOneThatWaitedForIt() {
         harvestAPlot();

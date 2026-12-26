@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.Backlog;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.RequestList;
 import dev.hallonia.spike.core.loop.DecisionLogFile;
@@ -136,6 +137,7 @@ final class AiOrderChecks {
                 new TypedWordThatComesToNothingKeepsRequest(),
                 new RequestScreenOrderAsTyped(),
                 new RequestScreenAfterAReload(),
+                new RequestScreenWithAFullBacklog(),
                 new TypedComeWhileDeadKeepsRequest());
     }
 
@@ -1822,6 +1824,126 @@ final class AiOrderChecks {
 
         private int queued() throws Exception {
             return onMain(() -> own.loop().loop().queued(owner.key()).size());
+        }
+    }
+
+    /**
+     * With a full backlog (8 waiting and one in hand) a craft handed over on the request screen and a smelt line
+     * picked on it are refused, and the refusal leaves everything as it was: the owner's items stay in the price
+     * slots and in their inventory, the pack is the same, the furnace's screen is not opened, and the owner hears
+     * the full-backlog line once for each. Before the mend the items went into the pack first and the refusal came
+     * after, and a refused smelt opened the furnace. The pack holds 2 oak logs and the stand-in carries 1 coal and
+     * 1 stick, put there directly, so that the torch line, which needs the owner's items, and a smelt from the
+     * pack alone are on the screen; a furnace stands in reach of the companion's body. The companion is not ticked, so the
+     * nine stand-in jobs stay as they are.
+     */
+    private static final class RequestScreenWithAFullBacklog extends AiPlayCheck {
+        private static final int RESULT_SLOT = 2;
+        private static final int TICKS_TO_WATCH = 4;
+        private TypedScene owner;
+        private Inventory priceSlots;
+        private int lastTick;
+
+        @Override
+        public String id() {
+            return "loop_request_screen_full_backlog_refusal_moves_nothing";
+        }
+
+        @Override
+        public String claim() {
+            return "With 8 jobs waiting and one in hand, a craft handed over on the request screen and a smelt line "
+                    + "picked on it are refused with the full-backlog line, once each: the owner's items stay where "
+                    + "they were, the pack is unchanged and the furnace's screen is not opened";
+        }
+
+        @Override
+        void setUp(Arena arena) {
+            owner = TypedScene.joined(arena, own.demo, StandInPlayer.NAME);
+            PackStore.of(owner.companion().pack()).add(Material.OAK_LOG, 2);
+            owner.player.carry(new ItemStack(Material.COAL, 1), new ItemStack(Material.STICK, 1));
+            arena.block((int) ScriptedCompanionCheck.OWNER_DX + 2, 1, 2, Material.FURNACE);
+            priceSlots = Bukkit.createInventory(null, 9);
+            priceSlots.setItem(0, new ItemStack(Material.COAL, 1));
+            priceSlots.setItem(1, new ItemStack(Material.STICK, 1));
+        }
+
+        @Override
+        void everyTick(int tick) {
+            lastTick = tick;
+        }
+
+        @Override
+        void play() throws Exception {
+            call("wait_for_event", Map.of());
+            DemoCompanion companion = onMain(() -> owner.companion());
+            int smeltLine = onMain(() -> {
+                owner.type("trade");
+                for (int i = 0; i < Backlog.MOST_WAITING + 1; i++) {
+                    companion.start(new LoopChecks.Chores("chores " + i));
+                }
+                return lineOfFirst(true);
+            });
+            expect(smeltLine >= 0, "no smelt from the pack alone was on the screen");
+            expectEqual(Backlog.MOST_WAITING, onMain(companion.workload()::waitingJobs),
+                    "jobs waiting before the screen's orders");
+            expect(onMain(() -> companion.body() != null
+                    && Workplaces.nearest(companion.body().getLocation(), Material.FURNACE) != null),
+                    "no furnace in reach of the body, so the furnace's screen would prove nothing");
+            String packBefore = onMain(this::pack);
+            String carriedBefore = onMain(this::carried);
+            int openedBefore = onMain(() -> owner.player.opened().size());
+
+            List<String> heardCraft = onMain(() -> {
+                int from = owner.player.heard().size();
+                InventoryClickEvent click = new InventoryClickEvent(screenWith(owner.player, priceSlots,
+                        new MerchantRecipe(new ItemStack(Material.TORCH, 4), 1)), InventoryType.SlotType.RESULT,
+                        RESULT_SLOT, ClickType.LEFT, InventoryAction.PICKUP_ALL);
+                own.demo.requests().onResultClicked(click);
+                return owner.heardSince(from);
+            });
+            expectEqual(List.of(BACKLOG_FULL), heardCraft, "lines for the torch handed over");
+            expectEqual("1 coal, 1 stick", onMain(() -> Items.stockOf(priceSlots.getContents()).toString()),
+                    "the price slots after the refused hand-over");
+            expectEqual(packBefore, onMain(this::pack), "the pack after the refused hand-over");
+            expectEqual(carriedBefore, onMain(this::carried), "what the owner carries after the refused hand-over");
+
+            List<String> heardSmelt = onMain(() -> {
+                int from = owner.player.heard().size();
+                own.demo.requests().onLineChosen(new TradeSelectEvent(screenOf(owner.player), smeltLine));
+                return owner.heardSince(from);
+            });
+            int pickedAt = lastTick;
+            until(() -> lastTick >= pickedAt + TICKS_TO_WATCH, 30, "the scene did not run on for the ticks to watch");
+            expectEqual(List.of(BACKLOG_FULL), heardSmelt, "lines for the smelt line picked");
+            expectEqual(packBefore, onMain(this::pack), "the pack after the refused smelt");
+            expectEqual(openedBefore, onMain(() -> owner.player.opened().size()),
+                    "screens opened by inventory after the refusals");
+            expectEqual(Backlog.MOST_WAITING, onMain(companion.workload()::waitingJobs),
+                    "jobs waiting after the refusals");
+            seen.add("torch handed over and smelt line " + smeltLine + " picked with 8 waiting and one in hand: heard "
+                    + heardCraft + " and " + heardSmelt + "; items, pack and furnace screen unchanged");
+        }
+
+        /** The first line that needs nothing from the owner and is a smelt ({@code smelted}) or a craft. */
+        private int lineOfFirst(boolean smelted) {
+            DemoCompanion companion = owner.companion();
+            List<RequestList.Offer> offers = RequestMenu.of(companion.name(), companion.pack(),
+                    Items.stockOf(owner.player.asPlayer().getInventory().getStorageContents()),
+                    RecipeBook.ofServer()).offers();
+            for (int line = 0; line < offers.size(); line++) {
+                if (!offers.get(line).needsOwnersItems() && offers.get(line).smelted() == smelted) {
+                    return line;
+                }
+            }
+            return -1;
+        }
+
+        private String pack() {
+            return Items.stockOf(owner.companion().pack().storage()).toString();
+        }
+
+        private String carried() {
+            return Items.stockOf(owner.player.asPlayer().getInventory().getStorageContents()).toString();
         }
     }
 

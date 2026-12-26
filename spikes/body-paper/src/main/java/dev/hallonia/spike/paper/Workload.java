@@ -229,12 +229,25 @@ final class Workload implements WorkView {
         return Optional.of(takeOn(errand, decision));
     }
 
-    /** Carries out the triage table's answer for a new errand, one of the three that take it on, if there is room. */
-    private WorkOutcome takeOn(Errand errand, Decision decision) {
-        Worker worker = currentWorker.get();
+    /**
+     * Whether the backlog has room for what a new errand would set aside: the job in hand, and one that waits for the
+     * unit in hand. The one rule of that room, asked by {@link #takeOn} and, before anything is moved for an errand, by
+     * the request screen ({@link DemoCompanion#roomForAnErrand}). With no room the owner is told so, once, and the
+     * errand is refused. Changes nothing else.
+     */
+    boolean roomForANewErrand() {
         int toSetAside = (hasErrand() ? 1 : 0) + (next == null ? 0 : 1);
         if (!backlog.hasRoomFor(toSetAside)) {
             tellOwner(lines.backlogFull());
+            return false;
+        }
+        return true;
+    }
+
+    /** Carries out the triage table's answer for a new errand, one of the three that take it on, if there is room. */
+    private WorkOutcome takeOn(Errand errand, Decision decision) {
+        Worker worker = currentWorker.get();
+        if (!roomForANewErrand()) {
             return WorkOutcome.of(Outcome.REFUSED_BACKLOG_FULL);
         }
         List<Effect> effects = new ArrayList<>();

@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -51,6 +52,10 @@ final class RequestMenu {
 
         /** {@code why} is a line for the owner. */
         record Refused(String why) implements HandOver {
+        }
+
+        /** Refused, and the owner has been told why by whoever refused it: nothing is left to say. */
+        record RefusedAndTold() implements HandOver {
         }
     }
 
@@ -116,6 +121,14 @@ final class RequestMenu {
      * errand that makes the item is returned. Otherwise nothing moves and the answer says why.
      */
     HandOver handOver(Material result, Inventory tradeSlots, CompanionPack pack) {
+        return handOver(result, tradeSlots, pack, () -> true);
+    }
+
+    /**
+     * As above, and last before anything moves, {@code roomForTheErrand} is asked: false is a refusal the asker has
+     * told the owner of already ({@link HandOver.RefusedAndTold}), the items staying in the slots.
+     */
+    HandOver handOver(Material result, Inventory tradeSlots, CompanionPack pack, BooleanSupplier roomForTheErrand) {
         RequestList.Offer offer = offerOf(result);
         if (offer == null) {
             return new HandOver.Refused(name + " no longer offers that. Close this and ask again.");
@@ -131,6 +144,9 @@ final class RequestMenu {
         if (!store.hasRoomForItems(parts.stream().map(Part::items).toList())) {
             return new HandOver.Refused(name + " has no room in their pack for " + offer.fromOwner()
                     + ". Nothing was taken.");
+        }
+        if (!roomForTheErrand.getAsBoolean()) {
+            return new HandOver.RefusedAndTold();
         }
         parts.forEach(part -> move(part, tradeSlots, store));
         return new HandOver.Accepted(errandFor(offer));
