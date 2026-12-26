@@ -216,7 +216,7 @@ class LoopSettingsTest {
     }
 
     /**
-     * Contract section 11, lines 301, 307 and 308: the keys are {@code wait-seconds}, {@code nudge-minutes} and {@code
+     * Contract section 8, lines 301, 307 and 308: the keys are {@code wait-seconds}, {@code nudge-minutes} and {@code
      * gone-after-seconds}, so the nudge interval is the one setting counted in minutes (LoopSettings.java:62, "{@code
      * nudge-minutes} of wall time"). 17 seconds, 3 minutes (180 seconds) and 137 seconds, each from its own key.
      * Catches a unit mix-up (minutes taken as seconds, seconds as minutes) and two settings read into each other's
