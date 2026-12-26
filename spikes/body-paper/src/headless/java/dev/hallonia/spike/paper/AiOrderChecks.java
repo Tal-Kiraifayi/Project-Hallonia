@@ -1842,7 +1842,8 @@ final class AiOrderChecks {
         private static final int TICKS_TO_WATCH = 4;
         private TypedScene owner;
         private Inventory priceSlots;
-        private int lastTick;
+        /** Written on the server thread each tick, read by the check's own thread. */
+        private volatile int lastTick;
 
         @Override
         public String id() {
@@ -1893,20 +1894,28 @@ final class AiOrderChecks {
             String carriedBefore = onMain(this::carried);
             int openedBefore = onMain(() -> owner.player.opened().size());
 
+            int closedBefore = onMain(owner.player::screensClosed);
+            boolean[] craftCancelled = new boolean[1];
             List<String> heardCraft = onMain(() -> {
                 int from = owner.player.heard().size();
                 InventoryClickEvent click = new InventoryClickEvent(screenWith(owner.player, priceSlots,
                         new MerchantRecipe(new ItemStack(Material.TORCH, 4), 1)), InventoryType.SlotType.RESULT,
                         RESULT_SLOT, ClickType.LEFT, InventoryAction.PICKUP_ALL);
                 own.demo.requests().onResultClicked(click);
+                craftCancelled[0] = click.isCancelled();
                 return owner.heardSince(from);
             });
+            expect(craftCancelled[0], "the click on the torch's result was not cancelled");
             expectEqual(List.of(BACKLOG_FULL), heardCraft, "lines for the torch handed over");
             expectEqual("1 coal, 1 stick", onMain(() -> Items.stockOf(priceSlots.getContents()).toString()),
                     "the price slots after the refused hand-over");
             expectEqual(packBefore, onMain(this::pack), "the pack after the refused hand-over");
             expectEqual(carriedBefore, onMain(this::carried), "what the owner carries after the refused hand-over");
 
+            int turnAt = lastTick;
+            until(() -> lastTick >= turnAt + 1, 30, "the scene did not run a tick after the refused hand-over");
+            expectEqual(closedBefore, onMain(owner.player::screensClosed),
+                    "screens closed after the refused hand-over and a turn of the scheduler");
             List<String> heardSmelt = onMain(() -> {
                 int from = owner.player.heard().size();
                 own.demo.requests().onLineChosen(new TradeSelectEvent(screenOf(owner.player), smeltLine));

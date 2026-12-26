@@ -145,11 +145,12 @@ final class RequestMenu {
             return new HandOver.Refused(name + " has no room in their pack for " + offer.fromOwner()
                     + ". Nothing was taken.");
         }
-        if (!roomForTheErrand.test(errandFor(offer))) {
+        Errand errand = errandFor(offer);
+        if (!roomForTheErrand.test(errand)) {
             return new HandOver.RefusedAndTold();
         }
         parts.forEach(part -> move(part, tradeSlots, store));
-        return new HandOver.Accepted(errandFor(offer));
+        return new HandOver.Accepted(errand);
     }
 
     /** As much of each trade slot as the offer asks for. Nothing is moved yet. */

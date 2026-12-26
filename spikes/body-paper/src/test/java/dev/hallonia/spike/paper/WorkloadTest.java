@@ -101,8 +101,57 @@ class WorkloadTest {
         assertEquals(logged.triaged.get(0), logged.triaged.get(1));
     }
 
+    /** Side by side: 8 waiting, a plot in hand, a follow waiting for the seed. A hand-over is put off, a job goes on. */
     @Test
-    void roomForANewErrandIsThereWithNothingInHandAndTellsNothing() {
+    void withAFullBacklogAndAnOrderWaitingForThePlotAHandOverIsPutOffAndAJobWithoutItemsIsQueued() {
+        for (int job = 1; job <= Backlog.MOST_WAITING; job++) {
+            work.schedule(new Job("job " + job));
+        }
+        harvestAPlot();
+        obey("follow");
+        owner.told.clear();
+
+        assertFalse(work.roomBeforeMovingFor("gather"));
+        assertEquals(1, owner.told.size());
+        assertTrue(owner.told.getFirst().contains("is finishing"), owner.told.getFirst());
+        assertFalse(owner.told.getFirst().contains("jobs waiting"), owner.told.getFirst());
+
+        assertEquals(Outcome.STARTS_AFTER_UNIT, work.schedule(new Job("new job")).orElseThrow().outcome());
+        plantItBack();
+        assertEquals(List.of("new job"), inHand());
+    }
+
+    @Test
+    void roomBeforeMovingForIsThereWith8WaitingAndTheHandEmpty() {
+        for (int job = 1; job <= Backlog.MOST_WAITING + 1; job++) {
+            work.schedule(new Job("job " + job));
+        }
+        obey("hold");
+        assertEquals(Backlog.MOST_WAITING, work.waitingJobs());
+        assertEquals(List.of(), inHand());
+        owner.told.clear();
+
+        assertTrue(work.roomBeforeMovingFor("gather"));
+        assertEquals(List.of(), owner.told);
+    }
+
+    @Test
+    void roomBeforeMovingForRefusesWith7WaitingOneInHandAndOneWaitingForIt() {
+        for (int job = 1; job <= Backlog.MOST_WAITING - 1; job++) {
+            work.schedule(new Job("job " + job));
+        }
+        harvestAPlot();
+        assertEquals(Outcome.STARTS_AFTER_UNIT, work.schedule(new Job("next job")).orElseThrow().outcome());
+        assertEquals(Backlog.MOST_WAITING - 1, work.waitingJobs());
+        owner.told.clear();
+
+        assertFalse(work.roomBeforeMovingFor("gather"));
+        assertEquals(1, owner.told.size());
+        assertTrue(owner.told.getFirst().contains("already has 8 jobs"), owner.told.getFirst());
+    }
+
+    @Test
+    void roomBeforeMovingForIsThereWithNothingInHandAndTellsNothing() {
         assertTrue(work.roomBeforeMovingFor("gather"));
         assertEquals(List.of(), owner.told);
     }

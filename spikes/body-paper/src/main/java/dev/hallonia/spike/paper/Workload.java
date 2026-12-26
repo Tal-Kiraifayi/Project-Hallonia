@@ -218,8 +218,7 @@ final class Workload implements WorkView {
      */
     Optional<WorkOutcome> schedule(Errand errand) {
         Decision decision = triage(errand.orderWord());
-        if (decision != Decision.START_NOW && decision != Decision.START_NOW_SHELVING_JOB
-                && decision != Decision.FINISH_UNIT_THEN_START) {
+        if (!takesOn(decision)) {
             return Optional.empty();
         }
         if (waitsForSeed()) {
@@ -229,39 +228,51 @@ final class Workload implements WorkView {
         return Optional.of(takeOn(errand, decision));
     }
 
-    /**
-     * Whether the backlog has room for what a new errand would set aside: the job in hand, and one that waits for the
-     * unit in hand. The one rule of that room, asked by {@link #takeOn} and, before anything is moved for an errand, by
-     * the request screen ({@link DemoCompanion#roomForAnErrand}). With no room the owner is told so, once, and the
-     * errand is refused. Changes nothing else.
-     */
-    private boolean roomForANewErrand() {
-        int toSetAside = (hasErrand() ? 1 : 0) + (next == null ? 0 : 1);
-        if (!backlog.hasRoomFor(toSetAside)) {
-            tellOwner(lines.backlogFull());
-            return false;
-        }
-        return true;
+    /** The three answers of the triage table that take an errand on. */
+    private static boolean takesOn(Decision decision) {
+        return decision == Decision.START_NOW || decision == Decision.START_NOW_SHELVING_JOB
+                || decision == Decision.FINISH_UNIT_THEN_START;
     }
 
     /**
-     * {@link #roomForANewErrand} asked by the request screen before it moves anything for an errand. A refusal is
-     * logged as {@link #schedule} logs it, by the same {@link #triage} that writes the triage line, once, and told
-     * once; the errand is then not given to {@link #schedule}.
+     * Whether the backlog has room for what a new errand would set aside: the job in hand, and one that waits for the
+     * unit in hand. The one rule of that room, asked by {@link #takeOn} and by {@link #roomBeforeMovingFor}. It tells
+     * and logs nothing: whoever refuses tells.
+     */
+    private boolean hasRoomForANewErrand() {
+        int toSetAside = (hasErrand() ? 1 : 0) + (next == null ? 0 : 1);
+        return backlog.hasRoomFor(toSetAside);
+    }
+
+    /**
+     * Asked by the request screen before it moves anything for an errand ({@link DemoCompanion#roomForAnErrand}).
+     * With room, true. With none, the order is weighed as {@link #schedule} weighs it, once, and if the table takes
+     * it on, it is refused as {@link #takeOn} refuses it: the owner told once. If the table does not weigh it, true:
+     * {@link #schedule} then answers as it always did. The exception: while an order waits for the seed of the plot in
+     * hand, {@link #schedule} only queues the errand and weighs it again in its turn, when the order has emptied the
+     * hand, so there may be room by then. A hand-over is put off then (false, the owner told that the plot is being
+     * finished and to ask again); an errand that needs none of the owner's items goes on to {@link #schedule}.
      */
     boolean roomBeforeMovingFor(String orderWord) {
-        int toSetAside = (hasErrand() ? 1 : 0) + (next == null ? 0 : 1);
-        if (backlog.hasRoomFor(toSetAside)) {
+        if (hasRoomForANewErrand()) {
             return true;
         }
-        triage(orderWord);
-        return roomForANewErrand();
+        if (waitsForSeed()) {
+            tellOwner(lines.finishingBeforeTakingItems(current.inHand().orElseThrow().partDone().orElseThrow()));
+            return false;
+        }
+        if (!takesOn(triage(orderWord))) {
+            return true;
+        }
+        tellOwner(lines.backlogFull());
+        return false;
     }
 
     /** Carries out the triage table's answer for a new errand, one of the three that take it on, if there is room. */
     private WorkOutcome takeOn(Errand errand, Decision decision) {
         Worker worker = currentWorker.get();
-        if (!roomForANewErrand()) {
+        if (!hasRoomForANewErrand()) {
+            tellOwner(lines.backlogFull());
             return WorkOutcome.of(Outcome.REFUSED_BACKLOG_FULL);
         }
         List<Effect> effects = new ArrayList<>();
