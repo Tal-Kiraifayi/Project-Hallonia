@@ -1,112 +1,23 @@
-# Not counted: four Paper starts for the two checks of #189 that the runs before did not show. After a stall this Paper runs
-# only about 5 late ticks at once (35 ticks in the 1.5 s after a stall of 1.8 s), so 40 ticks are over about 1.75 s after it.
-# An answer 1.9 s after the stall is inside the 2 seconds the checks allow, and too late for a limit of 40 ticks alone.
-# Start a and c with the mend of #320 (the check must pass), b and d with the lines from before it (the check must fail).
+# Not counted: one Paper start for the check way_terrain_closed_door_beside_the_way (#237, pull request #400), with its mend taken out.
+# The mend is in BlockTerrain.isClearBetween: a closed door refuses room only in a column the sweep enters (isEntered). Without it,
+# a closed door in a column of the hull that the body never enters refuses room again, as before the mend, and the check must fail.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit fits)
 import re, shutil, subprocess, sys
 from pathlib import Path
 
-CHECKS = "src/headless/java/dev/hallonia/spike/paper/"
+MAIN = "src/main/java/dev/hallonia/spike/paper/"
 
 # A row that is there only when a stand-in player was asked something untaught outside any check (#391).
 OUTSIDE_ROW = "stand_in_untaught_calls_outside_a_check"
 
-# A server tick held for 1.8 s: under the 2 s at which the game gives up late ticks, so about 36 of them come in a burst.
-STALL = "LoopHttp.pause(1_800);"
-# The stalls, the slow threads beside them, and attempts to the machine's own addresses that get no answer: a listener whose
-# queue is full takes no more, and the machine then drops the attempt in silence, as a firewall would. No firewall is touched.
-DISTURBED = [
-    (CHECKS + "LoopHttp.java", "    private LoopHttp() {\n    }\n", """    private LoopHttp() {
-    }
-
-    static void pause(long millis) {
-        try {
-            Thread.sleep(millis);
-        } catch (InterruptedException stopped) {
-            throw new IllegalStateException(stopped);
-        }
-    }
-
-    private static final List<AutoCloseable> KEPT_OPEN = new java.util.concurrent.CopyOnWriteArrayList<>();
-
-    private static InetSocketAddress silent(InetAddress address) throws IOException {
-        java.net.ServerSocket full = new java.net.ServerSocket(0, 1, address);
-        KEPT_OPEN.add(full);
-        InetSocketAddress place = new InetSocketAddress(address, full.getLocalPort());
-        for (int tried = 0; tried < 10; tried++) {
-            Socket filler = new Socket();
-            KEPT_OPEN.add(filler);
-            try {
-                filler.connect(place, 500);
-            } catch (SocketTimeoutException nobodyAnswers) {
-                return place;
-            }
-        }
-        throw new IllegalStateException("the listener's queue never filled");
-    }
-"""),
-    (CHECKS + "LoopHttp.java", "socket.connect(new InetSocketAddress(address, port), REFUSAL_LIMIT_MILLIS);",
-     "socket.connect(address.isLoopbackAddress() ? new InetSocketAddress(address, port) : silent(address), REFUSAL_LIMIT_MILLIS);"),
-    (CHECKS + "LoopChecks.java",
-     'waitCall = LoopHttp.send(port, LoopHttp.post(port, LoopHttp.toolCall("wait_for_event")));',
-     """waitCall = LoopHttp.send(port, LoopHttp.post(port, LoopHttp.toolCall("wait_for_event"))).thenApplyAsync(answer -> {
-                    LoopHttp.pause(1_900);
-                    return answer;
-                });"""),
-    (CHECKS + "LoopChecks.java",
-     "                demo.onQuit(new PlayerQuitEvent(player.asPlayer(), Component.empty()));\n                quitAt = tick;\n",
-     "                " + STALL + "\n"
-     "                demo.onQuit(new PlayerQuitEvent(player.asPlayer(), Component.empty()));\n                quitAt = tick;\n"),
-    (CHECKS + "AiOrderChecks.java",
-     'waiting = LoopHttp.inTheBackground(() -> callTool(waitPort, "wait_for_event", Map.of(), busy));',
-     """waiting = LoopHttp.inTheBackground(() -> {
-                        LoopHttp.pause(3_700);
-                        return callTool(waitPort, "wait_for_event", Map.of(), busy);
-                    });"""),
-    (CHECKS + "AiOrderChecks.java",
-     "                deadBody = companion.body();\n                deadBody.setHealth(0.0);\n",
-     "                " + STALL + "\n                deadBody = companion.body();\n                deadBody.setHealth(0.0);\n"),
-    (CHECKS + "AiOrderChecks.java", "                body.setHealth(0.0);\n                killedAfter = lastTick;\n",
-     "                body.setHealth(0.0);\n                " + STALL + "\n                killedAfter = lastTick;\n"),
-    (CHECKS + "AiOrderChecks.java",
-     '            onMain(() -> owner.type("ask", "fetch", "wood"));\n            expectEqual(1, queued(), "requests queued before the typed come");\n',
-     '            LoopHttp.pause(6_000);\n            onMain(() -> owner.type("ask", "fetch", "wood"));\n'
-     '            expectEqual(1, queued(), "requests queued before the typed come");\n'),
-    (CHECKS + "AwayOrderChecks.java",
-     '            requestQueued("fetch wood");\n            Typed fiveWords = ',
-     "            onMain(() -> " + STALL.rstrip(";") + ");\n            LoopHttp.pause(11_000);\n"
-     '            requestQueued("fetch wood");\n            Typed fiveWords = '),
-]
-OLD_WAIT_LIMIT = (CHECKS + "AiOrderChecks.java",
-    """            expect(own.loop().loop().hasOpenWait(), "the AI's wait call was no longer open once the body was dead");\n""",
-    """            if (!own.loop().loop().hasOpenWait()) {
-                return tick - KILL_AT > 40 ? end(Outcome.fail("the AI's wait call was not open 40 ticks after the kill")) : null;
-            }
-""")
-MENDS_OUT = [
-    (CHECKS + "LoopChecks.java", "return ticksPassed && clockPassed", "return ticksPassed"),
-    (CHECKS + "LoopChecks.java", "} else if (!attempt.refused()) {", "} else if (false && !attempt.refused()) {"),
-    (CHECKS + "AiOrderChecks.java", "                if (!own.loop().loop().hasOpenWait()) {\n                    long limit = ",
-     "                if (false) {\n                    long limit = "),
-    (CHECKS + "AiOrderChecks.java", "companionTicksSinceKill >= 1 && !readyToCome;", "companionTicksSinceKill >= 1 && false;"),
-    (CHECKS + "AwayOrderChecks.java", "            // the words are typed before the line due on their 200th own tick however long the thread took.\n            return true;",
-     "            // the words are typed before the line due on their 200th own tick however long the thread took.\n            return false;"),
-]
-QUIT, DEAD, COME, AWAY = ("loop_wait_ends_when_owner_quits", "loop_order_while_dead_in_return",
-                          "loop_typed_come_while_dead_keeps_request", "loop_typed_order_to_a_companion_away_tells_too_far_away")
-ENDPOINT = "loop_endpoint_on_loopback_only"
+DOOR = "way_terrain_closed_door_beside_the_way"
+MEND_OUT = (MAIN + "BlockTerrain.java", "if (isEntered && isClosedDoor(block)) {", "if (isClosedDoor(block)) {")
 
 # Each start: edits (file, exact old text found once, new text) and proofs (name, check, wanted verdict, pattern in its detail).
-PAUSE = DISTURBED[0]
-QUIT_ALONE = [PAUSE] + [edit for edit in DISTURBED if edit[0].endswith("LoopChecks.java")]
-DEAD_ALONE = [PAUSE] + [edit for edit in DISTURBED if edit[0].endswith("AiOrderChecks.java") and ("waitPort" in edit[1] or "deadBody = " in edit[1])]
-assert len(QUIT_ALONE) == 3 and len(DEAD_ALONE) == 3
+# "only": no other verdict may differ from the counted pass; the known gaps fail in both, so they do not differ.
 STARTS = {
-    "a": {"edits": QUIT_ALONE, "proofs": [("#189 quit, stalled", QUIT, "PASS", r".")]},
-    "b": {"edits": QUIT_ALONE + MENDS_OUT[:1], "proofs": [("#189 quit, stalled, mend out", QUIT, "FAIL", r"no answer 40 ticks")]},
-    "c": {"edits": DEAD_ALONE, "proofs": [("#189 dead, stalled", DEAD, "PASS", r".")]},
-    "d": {"edits": DEAD_ALONE + MENDS_OUT[2:3] + [OLD_WAIT_LIMIT],
-          "proofs": [("#189 dead, stalled, mend out", DEAD, "FAIL", r"was not open 40 ticks after the kill")]},
+    "a": {"edits": [MEND_OUT], "only": True,
+          "proofs": [("#237 closed door beside the way, mend out", DOOR, "FAIL", r"closed door in the corner column")]},
 }
 # The judge's own line for a check, whole (spikes/check_results.py).
 JUDGED = {"FAIL": "  {}: failed", "ERROR": "  {}: the check itself threw; see its detail in the results"}
@@ -180,6 +91,8 @@ def one_start(root, out, name, start, counted, say):
     others = sorted(check for check in counted.keys() | now.keys()
                     if check not in proved and counted.get(check, ["", "missing"])[1] != now.get(check, ["", "missing"])[1])
     say(f"other verdicts that changed with these faults: {len(others)}")
+    if start.get("only"):
+        say("ONLY THIS CHECK FAILED" if not others else "NOT ONLY THIS CHECK")
     for check in others:
         say(f"  {check}: {counted.get(check, ['', 'missing'])[1]} -> {now.get(check, ['', 'missing'])[1]}")
     return True
