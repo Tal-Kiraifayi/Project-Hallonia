@@ -120,14 +120,14 @@ One zombie usually dies before it lands a hit: the headless check took 3 strikes
 - [ ] **CMB-13** `/companion swing`. One arm swing.
 - [ ] **CMB-11** `/gamemode survival`, punch it. Knock back and a red flash. Back to creative.
 
-**11. Food** (`/difficulty peaceful` first, so nothing interrupts)
+**11. Food** (the cases below set their own difficulty: peaceful refills food)
 
 - [ ] **EAT-02** `/damage @e[type=minecraft:mannequin,limit=1,sort=nearest] 12`. The sword goes away, it holds bread and eats for about a second and a half, then holds the sword again. Say what you see and hear. Fallback: take its shield and sword off and let a zombie hit it.
 - [ ] **EAT-03** It eats a second bread, then stops with 2 health still missing. Two bread are gone from the pack.
 - [ ] **EAT-07** Bread in the pack. `/difficulty easy`, then `/companion hunger 15` so that it starts a meal (damage alone at full food does not, and peaceful refills food). Walk away while it eats. It follows and finishes the meal.
 - [ ] **EAT-04** Bread in the pack. `/difficulty easy`, then `/companion hunger 15` so that it starts a meal, and run `/companion mob zombie` while it eats. It stops eating, takes its sword and fights. That bread is still in the pack.
 - [ ] **EAT-06** `/give @s cooked_beef 4`. Swap it for the bread in the pack. Damage it by 8. It eats one beef.
-- [ ] **EAT-05** Take all food out and damage it by 8. It does not eat and nothing else goes wrong. Put the bread back.
+- [ ] **EAT-05** Take all food out, `/difficulty easy`, `/companion hunger 15` (it would eat now if it had food). It does not eat and nothing else goes wrong. Put the bread back.
 
 ## Part 3: the rest
 

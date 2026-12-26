@@ -71,13 +71,13 @@ Commands used below:
 
 ### What runs it down
 
-On easy, with `/companion hunger 20` first (saturation 0), so that the food level itself moves. Four exhaustion cost one food point.
+On easy, with `/companion hunger 20` first (saturation 0), so that the food level itself moves. More than four exhaustion costs one food point.
 
 | ID | Case | Steps | Expected | Req | Result | Build | Note |
 |---|---|---|---|---|---|---|---|
 | HUN-10 | Peaceful refills it | `/difficulty peaceful`, `/companion hunger 10`, wait 6 seconds, `/companion hunger` | Food is back at 20: one point every half second. Switch back to easy afterwards. | D-11 | Not run | | The arithmetic is checked headless (`hunger_arithmetic`). A live body on peaceful is not: the headless world is on normal. |
 | HUN-11 | Walking is free | Walk about for a minute with Ranger close behind (never more than 8 blocks), then `/companion hunger` | Food 20, exhaustion 0.00. Walking costs a player nothing either. | D-11 | Not run | | `hunger_walk_is_free` passes. |
-| HUN-12 | Sprinting costs | Fly ahead so that Ranger runs after you from more than 8 blocks behind, for 50 blocks or more. `/companion hunger` | Exhaustion has risen by about 0.1 for each block it ran, and the food level has dropped by one for every 40 blocks. Log: "hungrier: food 19 of 20". | D-11 | Not run | | `hunger_sprint_drain`: 14.25 blocks cost 1.424, against a player's 1.425. |
+| HUN-12 | Sprinting costs | Fly ahead so that Ranger runs after you from more than 8 blocks behind, for 50 blocks or more. `/companion hunger` | Exhaustion has risen by about 0.1 for each block it ran, and the food level has dropped by one for about every 40 blocks. Log: "hungrier: food 19 of 20". | D-11 | Not run | | `hunger_sprint_drain`: 14.25 blocks cost 1.424, against a player's 1.425. |
 | HUN-13 | Too hungry to sprint | Take its food out. `/companion hunger 7`, fly 20 blocks off and watch it come. Then `/companion hunger 6` and do the same. | At 7 it runs. At 6 it only walks, visibly slower, and chat says once that it is too hungry to sprint. | D-11 | Not run | | Needs eyes or a recording. `hunger_sprint_at_seven` and `hunger_no_sprint_when_low` pass: 0.2806 against 0.2159 blocks a tick. |
 | HUN-14 | Jumping costs | Lead it over a one-block step ten times, staying within 8 blocks. `/companion hunger` | Exhaustion is up by 0.05 a jump, about 0.5 | | Not run | | `hunger_jump_cost` passes for one jump. |
 | HUN-15 | Water costs | Lead it through 20 blocks of water. `/companion hunger` | Exhaustion is up by about 0.01 a block, less the stretches where it bobs out of the water | | Not run | | `hunger_swim_cost` passes. Low value by hand: the numbers are small. |
@@ -106,7 +106,7 @@ Ranger decides by itself when to eat (D-7). The rules, all Proposed: unhurt, it 
 | HUN-33 | A fight interrupts a meal | `/companion hunger 10`, and spawn a zombie while it is eating | It stops eating, takes its sword and fights. Log: "stopped eating". The bread is still in the pack. | | Not run | | Same as EAT-04, on the new code. |
 | HUN-34 | Eats on the move | `/companion hunger 10`, walk away while it eats | It follows you and finishes the meal | | Not run | | Same as EAT-07. |
 | HUN-35 | Nothing to eat | Take all food out, `/companion hunger 10` | It does not eat, and nothing else goes wrong | | Not run | | |
-| HUN-36 | The piece being eaten is out of the pack | `/companion hunger 10`, and open the pack while it eats, without clicking | The bread stack shows 7 while one piece is in its hand, and 7 after the meal. A click in the pack stops the meal: the log says "stopped eating" and the stack shows 8 again. | | Not run | | New in `64c1f4f`. Backed by the two `hunger_meal_cut_short` checks. That a click in the pack stops a meal is read from code. |
+| HUN-36 | The piece being eaten is out of the pack | Exactly 8 bread in the pack and no other food, full health. Trial 1, no click: `/companion hunger 15`, and open the pack while it eats, without clicking. Reset (8 bread again, then `/companion hunger 15`). Trial 2, interrupted: open the pack while it eats and click in it. | The bread stack shows 7 while one piece is in its hand, and 7 after the meal. A click in the pack stops the meal: the log says "stopped eating" and the stack shows 8 again. | | Not run | | New in `64c1f4f`. Backed by the two `hunger_meal_cut_short` checks. That a click in the pack stops a meal is read from code. |
 
 ### Healing and starving
 
@@ -126,7 +126,7 @@ With the food taken out of the pack unless a step says otherwise, so that a meal
 | ID | Case | Steps | Expected | Req | Result | Build | Note |
 |---|---|---|---|---|---|---|---|
 | HUN-50 | Returns fed | `/companion hunger 3`, then the `/kill` line from Setup. After it returns: `/companion hunger`, and open the pack. | Food 20, saturation 5.0, exhaustion 0.00, as a respawned player. The gauge shows 20. Log: "returned fed". | D-11 | Not run | | `hunger_after_return` passes. |
-| HUN-51 | Killed while eating | Have the `/kill` line ready in the chat history (up arrow). `/companion hunger 3`, and kill it during the second and a half it is eating | Log: "stopped eating", then "killed". After it returns it has all its bread and holds its sword. | | Not run | | Same check. |
+| HUN-51 | Killed while eating | Put the bread back in the pack. Have the `/kill` line ready in the chat history (up arrow). `/companion hunger 3`, and when it holds a piece of bread in its hand, kill it during the second and a half it is eating | Log: "stopped eating", then "killed". After it returns it has all its bread and holds its sword. | | Not run | | Same check. |
 
 ## What the headless checks already prove
 
