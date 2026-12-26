@@ -938,8 +938,8 @@ final class LoopChecks {
             }
             LoopLog log = LoopLog.listen();
             AiLoop.Started[] attempt = new AiLoop.Started[1];
-            Path logFolder = CheckRecordFolders.fresh();
             try {
+                Path logFolder = CheckRecordFolders.fresh();
                 tasks = TasksLeft.by(() ->
                         attempt[0] = AiLoop.start(JavaPlugin.getPlugin(SpikePlugin.class), file, logFolder));
             } catch (RuntimeException thrown) {
