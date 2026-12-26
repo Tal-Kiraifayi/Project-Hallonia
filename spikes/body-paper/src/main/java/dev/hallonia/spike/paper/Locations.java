@@ -33,6 +33,11 @@ final class Locations {
         return new Standing(position(at), facing(at));
     }
 
+    /** The game's place for a position, in the loaded world of its name; its world is null if none is loaded. */
+    static Location location(Position at) {
+        return new Location(Bukkit.getWorld(at.world()), at.x(), at.y(), at.z());
+    }
+
     /** The game's place for a standing place, in the loaded world of its name; its world is null if none is loaded. */
     static Location location(Standing place) {
         Position at = place.at();

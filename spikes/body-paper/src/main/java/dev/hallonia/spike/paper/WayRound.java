@@ -2,7 +2,10 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Cell;
 import dev.hallonia.spike.core.Destination;
+import dev.hallonia.spike.core.Ground;
+import dev.hallonia.spike.core.HorizontalDistance;
 import dev.hallonia.spike.core.LastStanding;
+import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.ReachablePlace;
 import dev.hallonia.spike.core.Route;
 import dev.hallonia.spike.core.SearchBackoff;
@@ -11,13 +14,14 @@ import dev.hallonia.spike.core.Steps;
 import dev.hallonia.spike.core.StraightAhead;
 import dev.hallonia.spike.core.StuckSteps;
 import dev.hallonia.spike.core.Terrain;
+import dev.hallonia.spike.core.WalkingBody;
 import dev.hallonia.spike.core.WayFinder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-import org.bukkit.Location;
-import org.bukkit.entity.Mannequin;
+import java.util.function.Function;
+import java.util.function.LongSupplier;
 
 /**
  * Going round what it cannot cross, for one body that follows a leader. While the straight line works it has
@@ -86,9 +90,9 @@ final class WayRound {
     }
 
     /** What the body does this tick: walk towards a point, jumping or not, or stand where it is. */
-    record Stride(Location aim, boolean jump) {
+    record Stride(Position aim, boolean jump) {
         /** The plain steering's stride: straight at the leader, jumping whenever it makes no headway. */
-        static Stride straight(Location leader, boolean blocked) {
+        static Stride straight(Position leader, boolean blocked) {
             return new Stride(leader, blocked);
         }
 
@@ -108,7 +112,9 @@ final class WayRound {
         }
     }
 
-    private final Mannequin body;
+    private final WalkingBody body;
+    private final Ground ground;
+    private final LongSupplier gameTime;
     private final StuckSteps stuckSteps = new StuckSteps();
     private final SearchBackoff backoff = new SearchBackoff();
     private final LastStanding lastStanding = new LastStanding();
@@ -120,15 +126,18 @@ final class WayRound {
     private int stuckRoutes;
     private int searches;
     private Step lastStuck;
-    private Location searchedFor;
+    private Position searchedFor;
     private String reason = "";
     /** True while the route it walks is a leg towards a leader beyond its reach, not the way to them. */
     private boolean towards;
     /** True while it is behind because its leader is out of every reach, not because a search found no way nearer. */
     private boolean outOfReach;
 
-    WayRound(Mannequin body) {
+    /** {@code gameTime} is the game's time, in ticks, of the world the body is in. */
+    WayRound(WalkingBody body, Ground ground, LongSupplier gameTime) {
         this.body = body;
+        this.ground = ground;
+        this.gameTime = gameTime;
     }
 
     Mode mode() {
@@ -150,10 +159,10 @@ final class WayRound {
      * stand there ({@link LastStanding}).
      */
     void noteWhereItStands() {
-        Location at = body.getLocation();
-        lastStanding.at(at.getX(), at.getZ());
-        Cell middle = middleCell();
-        if (new BlockTerrain(body.getWorld()).standingHeight(middle).isPresent()) {
+        Position at = at();
+        lastStanding.at(at.x(), at.z());
+        Cell middle = at.cell();
+        if (terrain().filter(terrain -> terrain.standingHeight(middle).isPresent()).isPresent()) {
             lastStanding.standsIn(middle);
         }
     }
@@ -187,14 +196,14 @@ final class WayRound {
     }
 
     /** One tick of walking towards a leader that is further than {@code stopDistance}, and within reach. */
-    Stride stride(Location leader, double stopDistance, boolean blocked) {
+    Stride stride(Position leader, double stopDistance, boolean blocked) {
         if (outOfReach) {
             forget();
         }
         return switch (mode) {
-            case STRAIGHT -> straight(leader, stopDistance, blocked);
+            case STRAIGHT -> onTerrain(terrain -> straight(terrain, leader, stopDistance, blocked));
             case ON_ROUTE -> alongRoute(leader, stopDistance, blocked);
-            case BACK -> walkingBack(leader, stopDistance, blocked);
+            case BACK -> onTerrain(terrain -> walkingBack(terrain, leader, stopDistance, blocked));
             case NO_WAY, BEHIND -> waiting(leader, stopDistance);
         };
     }
@@ -203,14 +212,13 @@ final class WayRound {
      * Straight at its leader while the step its middle takes next is one {@link Steps} allows; a search at once when
      * it is not. In the air with nowhere to land within a safe drop, it keeps on as it is.
      */
-    private Stride straight(Location leader, double stopDistance, boolean blocked) {
-        BlockTerrain terrain = new BlockTerrain(body.getWorld());
+    private Stride straight(Terrain terrain, Position leader, double stopDistance, boolean blocked) {
         Optional<Cell> here = standingCell(terrain);
         if (here.isEmpty()) {
             return isInTheAir() ? Stride.straight(leader, false) : search(terrain, leader, stopDistance);
         }
-        Location at = body.getLocation();
-        if (!StraightAhead.towards(at.getX(), at.getZ(), leader.getX(), leader.getZ()).isOpenFrom(terrain, here.get())) {
+        Position at = at();
+        if (!StraightAhead.towards(at.x(), at.z(), leader.x(), leader.z()).isOpenFrom(terrain, here.get())) {
             return search(terrain, leader, stopDistance);
         }
         if (!blocked) {
@@ -224,11 +232,11 @@ final class WayRound {
         return search(terrain, leader, stopDistance);
     }
 
-    private Stride alongRoute(Location leader, double stopDistance, boolean blocked) {
+    private Stride alongRoute(Position leader, double stopDistance, boolean blocked) {
         if (hasMoved(leader)) {
-            return search(new BlockTerrain(body.getWorld()), leader, stopDistance);
+            return searchAgain(leader, stopDistance);
         }
-        Location here = body.getLocation();
+        Position here = at();
         while (nextLeg < legs.size() && isAt(legs.get(nextLeg), here)) {
             nextLeg++;
             ticksOnLeg = 0;
@@ -247,38 +255,42 @@ final class WayRound {
      * down at that cell ({@link Step#isDownAt}). Falling, it is carried across; were the next leg taken while it is
      * still high over a narrow step, it would be carried past the step and fall the next drop too, as one fall.
      */
-    private boolean isAt(Leg leg, Location here) {
-        return FollowSteering.horizontalDistance(here, middleOf(leg.cell())) < AT_CELL && leg.step().isDownAt(here.getY());
+    private boolean isAt(Leg leg, Position here) {
+        return across(here, middleOf(leg.cell())) < AT_CELL && leg.step().isDownAt(here.y());
     }
 
-    /** At the end of a way to its leader it walks straight again, asking each stride; at the end of a leg towards them it looks again. */
-    private Stride endOfRoute(Location leader, double stopDistance) {
+    /**
+     * At the end of a way to its leader it walks straight again, asking each stride; at the end of a leg towards them
+     * it looks again.
+     */
+    private Stride endOfRoute(Position leader, double stopDistance) {
         if (towards) {
             stuckRoutes = 0;
-            return search(new BlockTerrain(body.getWorld()), leader, stopDistance);
+            return searchAgain(leader, stopDistance);
         }
         forget();
-        return straight(leader, stopDistance, false);
+        return onTerrain(terrain -> straight(terrain, leader, stopDistance, false));
     }
 
     /**
      * Stuck on a step: it is left out of the searches for a while, and a route that keeps doing this is given up,
      * once it stands where a body can stand.
      */
-    private Stride searchAfterStuck(Step stuckOn, Location leader, double stopDistance) {
-        stuckSteps.remember(body.getWorld().getName(), stuckOn, body.getWorld().getGameTime());
+    private Stride searchAfterStuck(Step stuckOn, Position leader, double stopDistance) {
+        stuckSteps.remember(at().world(), stuckOn, gameTime.getAsLong());
         lastStuck = stuckOn;
-        BlockTerrain terrain = new BlockTerrain(body.getWorld());
-        Optional<Cell> here = standingCell(terrain);
-        if (++stuckRoutes >= MOST_STUCK_ROUTES && here.isPresent()) {
-            return noWay(String.format(Locale.ROOT, "stuck on %d routes in a row", stuckRoutes), here.get(), true);
-        }
-        return search(terrain, leader, stopDistance);
+        return onTerrain(terrain -> {
+            Optional<Cell> here = standingCell(terrain);
+            if (++stuckRoutes >= MOST_STUCK_ROUTES && here.isPresent()) {
+                return noWay(String.format(Locale.ROOT, "stuck on %d routes in a row", stuckRoutes), here.get(), true);
+            }
+            return search(terrain, leader, stopDistance);
+        });
     }
 
-    private Stride strideOnto(Leg leg, Location here, boolean blocked) {
-        Location aim = middleOf(leg.cell());
-        boolean jump = leg.jump() && (blocked || FollowSteering.horizontalDistance(here, aim) < JUMP_FROM);
+    private Stride strideOnto(Leg leg, Position here, boolean blocked) {
+        Position aim = middleOf(leg.cell());
+        boolean jump = leg.jump() && (blocked || across(here, aim) < JUMP_FROM);
         return new Stride(aim, jump);
     }
 
@@ -286,12 +298,12 @@ final class WayRound {
      * Standing with no way, it looks again when the wait since its last search is up ({@link SearchBackoff}): the
      * wait doubles after each search in a row that found nothing, and starts over when its leader has moved.
      */
-    private Stride waiting(Location leader, double stopDistance) {
+    private Stride waiting(Position leader, double stopDistance) {
         if (hasMoved(leader)) {
             backoff.startOver();
         }
         if (++ticksSinceSearch >= backoff.waitTicks()) {
-            return search(new BlockTerrain(body.getWorld()), leader, stopDistance);
+            return searchAgain(leader, stopDistance);
         }
         return Stride.stand();
     }
@@ -300,7 +312,7 @@ final class WayRound {
      * A search from the cell it stands in. With its middle where it cannot stand, it walks back first; in the air
      * with nowhere to land within a safe drop, it waits to land.
      */
-    private Stride search(Terrain terrain, Location leader, double stopDistance) {
+    private Stride search(Terrain terrain, Position leader, double stopDistance) {
         Optional<Cell> here = standingCell(terrain);
         if (here.isEmpty()) {
             return isInTheAir() ? Stride.stand() : walkBack(terrain);
@@ -308,19 +320,20 @@ final class WayRound {
         searches++;
         Cell start = here.get();
         double radius = Math.max(stopDistance - AT_CELL, AT_CELL);
-        Route route = WayFinder.find(terrain, start, Destination.near(leader.getX(), leader.getY(), leader.getZ(), radius, HEIGHT_SLACK),
-                stuckSteps.leftOutAt(body.getWorld().getName(), body.getWorld().getGameTime()));
-        searchedFor = leader.clone();
+        Route route = WayFinder.find(terrain, start,
+                Destination.near(leader.x(), leader.y(), leader.z(), radius, HEIGHT_SLACK),
+                stuckSteps.leftOutAt(at().world(), gameTime.getAsLong()));
+        searchedFor = leader;
         ticksSinceSearch = 0;
         if (route.outcome() == Route.Outcome.TOWARDS && !route.getsNearer()) {
             backoff.foundNothing();
-            return standBehind(Mode.BEHIND, String.format(Locale.ROOT, "no way nearer after looking at %d cells; %s", route.expanded(),
-                    describeStart(start, true)));
+            return standBehind(Mode.BEHIND, String.format(Locale.ROOT, "no way nearer after looking at %d cells; %s",
+                    route.expanded(), describeStart(start, true)));
         }
         if (!route.isFound() && !route.getsNearer()) {
             backoff.foundNothing();
-            return noWay(String.format(Locale.ROOT, "%s after looking at %d cells", route.outcome().name().toLowerCase(Locale.ROOT).replace('_', ' '),
-                    route.expanded()), start, true);
+            return noWay(String.format(Locale.ROOT, "%s after looking at %d cells",
+                    route.outcome().name().toLowerCase(Locale.ROOT).replace('_', ' '), route.expanded()), start, true);
         }
         backoff.startOver();
         towards = !route.isFound();
@@ -333,7 +346,7 @@ final class WayRound {
         legs = legsOf(terrain, start, route.steps());
         nextLeg = 0;
         ticksOnLeg = 0;
-        return strideOnto(legs.get(0), body.getLocation(), false);
+        return strideOnto(legs.get(0), at(), false);
     }
 
     /**
@@ -342,13 +355,13 @@ final class WayRound {
      * to. With neither, it has no way.
      */
     private Stride walkBack(Terrain terrain) {
-        Location at = body.getLocation();
+        Position at = at();
         Optional<Cell> back = lastStanding.cell().filter(cell -> terrain.standingHeight(cell).isPresent())
-                .or(() -> ReachablePlace.nearestItCanGetTo(terrain, Locations.position(at)));
+                .or(() -> ReachablePlace.nearestItCanGetTo(terrain, at));
         if (back.isEmpty()) {
             return noWay("nowhere it can stand within reach", middleCell(), false);
         }
-        double rise = terrain.standingHeight(back.get()).getAsDouble() - at.getY();
+        double rise = terrain.standingHeight(back.get()).getAsDouble() - at.y();
         mode = Mode.BACK;
         legs = List.of(new Leg(new Step(middleCell(), back.get()), rise > Steps.STEP_HEIGHT));
         nextLeg = 0;
@@ -357,28 +370,32 @@ final class WayRound {
     }
 
     /** Walking back: once its middle stands in a cell, near enough its middle that its whole body is in it, it searches. */
-    private Stride walkingBack(Location leader, double stopDistance, boolean blocked) {
-        BlockTerrain terrain = new BlockTerrain(body.getWorld());
+    private Stride walkingBack(Terrain terrain, Position leader, double stopDistance, boolean blocked) {
         Leg back = legs.get(0);
-        Location at = body.getLocation();
+        Position at = at();
         boolean stands = terrain.standingHeight(middleCell()).isPresent();
-        if (stands && FollowSteering.horizontalDistance(at, middleOf(back.cell())) < IN_CELL) {
+        if (stands && across(at, middleOf(back.cell())) < IN_CELL) {
             return search(terrain, leader, stopDistance);
         }
         if (++ticksOnLeg > RECHECK_TICKS) {
             return stands ? search(terrain, leader, stopDistance)
-                    : noWay(String.format(Locale.ROOT, "not back where it can stand after %d ticks", RECHECK_TICKS), middleCell(), false);
+                    : noWay(String.format(Locale.ROOT, "not back where it can stand after %d ticks", RECHECK_TICKS),
+                            middleCell(), false);
         }
         return strideOnto(back, at, blocked);
     }
 
-    /** It stands with no way, and says so once ({@link NoWayNotice}); the log says where it started and whether it can stand there. */
+    /**
+     * It stands with no way. The log says where the search started and whether a body can stand there (the plugin
+     * says it once, in {@code NoWayNotice}).
+     */
     private Stride noWay(String why, Cell start, boolean startStands) {
         return standBehind(Mode.NO_WAY, why + "; " + describeStart(start, startStands));
     }
 
     private static String describeStart(Cell start, boolean stands) {
-        return String.format(Locale.ROOT, "start %d %d %d, %s", start.x(), start.y(), start.z(), stands ? "a standing place" : "not a standing place");
+        return String.format(Locale.ROOT, "start %d %d %d, %s", start.x(), start.y(), start.z(),
+                stands ? "a standing place" : "not a standing place");
     }
 
     /** It stands. The log's reason names the step it was last stuck on, if any, so the cause can be read. */
@@ -400,8 +417,9 @@ final class WayRound {
         return legs;
     }
 
-    private boolean hasMoved(Location leader) {
-        return searchedFor == null || searchedFor.getWorld() != leader.getWorld() || searchedFor.distance(leader) > LEADER_MOVED;
+    private boolean hasMoved(Position leader) {
+        return searchedFor == null || !searchedFor.world().equals(leader.world())
+                || Math.sqrt(searchedFor.squaredDistanceTo(leader)) > LEADER_MOVED;
     }
 
     /**
@@ -438,24 +456,46 @@ final class WayRound {
     }
 
     private boolean isInTheAir() {
-        return !body.isOnGround();
+        return !body.isOnTheGround();
+    }
+
+    /** Where its middle is, at its feet. */
+    private Position at() {
+        return body.standing().at();
+    }
+
+    /** The terrain of the world it is in. Empty if the ground has no such world: then it stands. */
+    private Optional<Terrain> terrain() {
+        return ground.terrainOf(at().world());
+    }
+
+    private Stride onTerrain(Function<Terrain, Stride> stride) {
+        return terrain().map(stride).orElseGet(Stride::stand);
+    }
+
+    private Stride searchAgain(Position leader, double stopDistance) {
+        return onTerrain(terrain -> search(terrain, leader, stopDistance));
     }
 
     /** The cell its middle is in, at its feet. */
     private Cell middleCell() {
-        Location at = body.getLocation();
-        return new Cell(at.getBlockX(), at.getBlockY(), at.getBlockZ());
+        return at().cell();
     }
 
     /** The nearest of the eight directions across, from the body towards the leader, as (dx, dz). */
-    private int[] directionTowards(Location leader) {
-        Location here = body.getLocation();
-        double angle = Math.atan2(leader.getZ() - here.getZ(), leader.getX() - here.getX());
+    private int[] directionTowards(Position leader) {
+        Position here = at();
+        double angle = Math.atan2(leader.z() - here.z(), leader.x() - here.x());
         double eighth = Math.round(angle / (Math.PI / 4.0)) * (Math.PI / 4.0);
         return new int[] {(int) Math.round(Math.cos(eighth)), (int) Math.round(Math.sin(eighth))};
     }
 
-    private Location middleOf(Cell cell) {
-        return new Location(body.getWorld(), cell.middleX(), cell.y(), cell.middleZ());
+    private Position middleOf(Cell cell) {
+        return new Position(at().world(), cell.middleX(), cell.y(), cell.middleZ());
+    }
+
+    /** Straight across, height not asked. */
+    private static double across(Position a, Position b) {
+        return HorizontalDistance.between(a.x(), a.z(), b.x(), b.z());
     }
 }
