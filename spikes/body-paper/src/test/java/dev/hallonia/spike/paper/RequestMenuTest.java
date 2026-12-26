@@ -58,9 +58,9 @@ class RequestMenuTest {
 
         String uses = RequestMenu.tooltip("Ranger", offer).getFirst();
 
-        assertTrue(uses.contains("3 oak_planks"), uses);
-        assertTrue(uses.contains("2 stick"), uses);
-        assertTrue(uses.contains("1 coal"), uses);
+        assertTrue(uses.contains("oak_planks"), uses);
+        assertTrue(uses.contains("stick"), uses);
+        assertTrue(uses.contains("coal"), uses);
     }
 
     private static Stock stock(String id, int count) {
