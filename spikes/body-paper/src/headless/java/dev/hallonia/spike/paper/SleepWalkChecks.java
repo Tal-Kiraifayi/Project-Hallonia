@@ -42,7 +42,7 @@ import org.bukkit.event.entity.EntityTeleportEvent;
  * <p>The design's seven are built to fail on the code before the walk, where the body was put on the bed from wherever
  * it stood after 40 ticks. On 2026-12-26, on b0a4165, the check of an area that unloads failed in five full runs of
  * five and the eleven before it passed in all five. With the bed given back in the unload (D8 of the design) all
- * thirteen passed in five of five the same day, on 9623bd4f (run 51996715669): Tested.
+ * thirteen passed in five of five the same day, on 73aae51b (run 51996715669, includes 9623bd4f): Tested.
  */
 final class SleepWalkChecks {
     /** The most a body walking or sprinting moves across in a tick (the long-walk checks measured 0.281). */
