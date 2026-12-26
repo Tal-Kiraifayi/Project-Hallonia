@@ -19,7 +19,7 @@ import org.bukkit.entity.Mannequin;
  * tick, so a hungry companion walks; and it says whether it is sprinting or jumping, because both cost hunger.
  *
  * <p>Following finds a way round. Closing in on a spot or an attacker ({@link #closeIn}) walks straight and
- * jumps whenever it is blocked, as before, and gives up beyond 24 blocks. Two walks to a spot go round
+ * jumps whenever it is blocked, and gives up beyond 24 blocks. Two walks to a spot go round
  * ({@link #walkRoundTo}): to a drop whose straight way is closed by something solid, and to the cell beside a bed or
  * on the floor by the owner's bed, from which it lies down.
  *

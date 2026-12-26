@@ -59,7 +59,7 @@ final class TreeDrops {
      * walked to nor taken (known issue HAL-DEF-10).
      */
     static final double ROUND_START_DISTANCE = PICKUP_CERTAIN_REACH - ROUND_START_MARGIN;
-    /** How far from the trunk it looks. Kept as it was; the crop errand looks 2.5 blocks from its plot. */
+    /** How far from the trunk it looks. The crop errand looks 2.5 blocks from its plot. */
     private static final double COLLECT_RADIUS = 4.0;
     /** For each drop on its own, not for all that fell together as in {@link HarvestCrops}. */
     private static final int COLLECT_BUDGET = 80;
