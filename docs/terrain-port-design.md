@@ -12,10 +12,10 @@
 |---|---|
 | The core has the port `Terrain`: eight questions about cells, in plain numbers. Two adapters answer it: `BlockTerrain` on Paper, `LevelTerrain` on NeoForge | `Terrain.java:20-62` |
 | The core also has the port `Ground`, which gives the terrain of a world by its name. Both platforms answer it: `WorldGround` and `LevelGround` | `Ground.java:9-24` |
-| `new BlockTerrain` stands in 10 places in production code: 7 in `WayRound`, 1 each in `ReachablePlace`, `TreeDrops` and `WorldGround` | `WayRound.java:154, 205, 227, 256, 269, 292, 359`; `ReachablePlace.java:30`; `TreeDrops.java:243`; `WorldGround.java:30` |
+| A `BlockTerrain` is made in 10 places in production code: 7 in `WayRound`, 1 each in `ReachablePlace`, `TreeDrops` and `WorldGround` | `WayRound.java:154, 205, 227, 256, 269, 292, 359`; `ReachablePlace.java:30`; `TreeDrops.java:243`; `WorldGround.java:30` |
 | `BlockTerrain` holds its world and nothing else, so it keeps no answer that could go stale | `BlockTerrain.java:121` |
 | Everything `WayRound` decides with is in the core already: `Steps`, `StraightAhead`, `WayFinder`, `StuckSteps`, `SearchBackoff`, `LastStanding`, `Destination`, `Route`. Only the state machine that drives them is on Paper | `WayRound.java:3-12` |
-| `WayRound` has no unit test. 16 server checks and 4 more for long walks cover it from outside | `WayRoundChecks.java:38-53`, `FollowFarChecks.java:30` |
+| `WayRound`'s state machine has no unit test; `StrideTest` covers only its small `Stride` record. 16 server checks, and 4 more for long walks, cover it from outside | `WayRoundChecks.java:34-50`, `FollowFarChecks.java:30` |
 
 What `WayRound` takes from Paper is little: where the body is, whether it is on the ground, the name of its world, and that world's game time.
 
@@ -23,7 +23,7 @@ What `WayRound` takes from Paper is little: where the body is, whether it is on 
 
 **D1. Reuse the port that hands out terrain.** `WayRound` is given a `Ground` and asks it for the terrain of the world its body is in, each time it needs one, as it makes a new `BlockTerrain` each time today. No new factory. If the ground has no such world, the body stands. A body is always in a loaded world, so this is a safe answer and not a path anyone takes.
 
-**D2. One new question on `Terrain`: `hasRoomFrom`.** It asks whether a body can move straight from where it stands, not from a cell's middle, to a cell. `BlockTerrain` has it (`BlockTerrain.java:203`); `ReachablePlace` needs it, and `WayRound` needs `ReachablePlace`. `LevelTerrain` gets the same one line over the sweep it already has (`LevelTerrain.java:171`), and its unloaded-chunk check asks the question as Paper's does. A second port for one question would split two adapters that are kept as twins.
+**D2. One new question on `Terrain`: `hasRoomFrom`.** It asks whether a body can move straight from where it stands, not from a cell's middle, to a cell. `BlockTerrain` has it (`BlockTerrain.java:203`); `ReachablePlace` needs it, and `WayRound` needs `ReachablePlace`. `LevelTerrain` gets the same one line over the sweep it already has (`LevelTerrain.java:171`), and its unloaded-chunk check asks the question as Paper's does. A second port for one question would split two adapters that are kept as twins. Three grounds in the core's tests answer `Terrain` too and get it: `BlockWorld`, the wrapper in `FakeGround`, and the one in `StraightWayTest`. Two comments that say the mod has no such question are corrected (`BlockTerrain.java:61-62`, the mod's `UnloadedChunkCheck.java:19`).
 
 **D3. `ReachablePlace` moves to the core.** It then uses only core types. Its rule, the nearest place the body can get to in one straight walk, is Hallonia's own.
 
@@ -38,50 +38,61 @@ public interface WalkingBody extends BodyState {
 }
 ```
 
+The mod's body, `MannequinBody`, answers it too, in the same change. It is a `BodyState` already and the game tells it whether it is on the ground. So the port is shaped by two platforms, as decision 1 asks.
+
 **D6. The game's time is a `LongSupplier`.** Two reads need it, both for how long a stuck step is left out. Pull request [#332](https://github.com/Tal-Kiraifayi/Project-Hallonia/pull/332) gives `Loop` its clock the same way. The adapter supplies the time of the world the body is in. The other waits count calls, not time, and stay as they are.
 
-**D7. A stride's aim is a `Position`.** `FollowSteering` turns it into Paper's `Location` in one place. Three things must stay exactly as they are:
+**D7. Places are `Position`s.** The leader that `WayRound` is given, the leader it last searched for, a stride's aim, and the place that `ReachablePlace` starts from. `FollowSteering` turns Paper's `Location` into one, and a stride's aim back, each in one place; its two ways to pick a stride (`FollowSteering.java:47-53`) take a `Position` as well. `StrideTest` moves with the class and gives its places a world, since a `Position` has one. Three things must stay exactly as they are:
 
-- The leader counts as moved when they are in another world or more than 2 blocks away, height counted (`WayRound.java:401-403`). A `Position` compares worlds by name where Paper compared the world itself. The two differ only if a world is unloaded and loaded again under the same name; then no new search is made for that reason alone.
+- The leader counts as moved when they are in another world or more than 2 blocks away, height counted (`WayRound.java:401-403`), or when there is no search to compare with. The distance is taken as today, not squared, so that nothing changes at the edge. A `Position` compares worlds by name where Paper compared the world itself. The two differ only if a world is unloaded and loaded again under the same name; then no new search is made for that reason alone.
 - The words of each reason. The log shows them, and checks read them.
 - What `FollowSteering` tells others: going round, no way, behind, and the count of searches.
 
-**After it,** `new BlockTerrain` stands in 2 production places: `WorldGround`, and `TreeDrops`, a Paper class that reads its own world. The checks make their own, as now.
+**After it,** a `BlockTerrain` is made in 2 production places: `WorldGround`, and `TreeDrops`, a Paper class that reads its own world. The checks make their own, as now.
 
 ## 3. The state machine, as the unit tests must hold it
 
-These rows are read from today's code, before the move. The tests take their expected values from here, not from the moved class. "Search" ends in one of the rows X1 to X6.
+These rows are read from today's code, before the move. The tests take their expected values from here, not from the moved class. "Search" ends in one of the rows X1 to X6. "Its standing cell" is the cell its middle is in, if a body can stand there; else the cell it will land in, no more than a safe drop below (`WayRound.java:413-436`).
 
 | Row | In | When | Then | Lines |
 |---|---|---|---|---|
-| S1 | Straight | It stands in a cell, the next step is open, it makes headway | Walks at the leader | 204-216 |
-| S2 | Straight | In the air, nowhere to land within a safe drop | Keeps on as it is | 207-208 |
-| S3 | Straight | On the ground where it cannot stand | Search | 208 |
+| S1 | Straight | It has a standing cell, the next step is open, it makes headway | Walks at the leader, no jump | 204-216 |
+| S2 | Straight | In the air, no standing cell | Keeps on as it is, no jump | 207-208 |
+| S3 | Straight | On the ground, no standing cell | Search | 208 |
 | S4 | Straight | The next step is not one it can take | Search | 211-213 |
 | S5 | Straight | No headway, and the step ahead is a climb | Walks at the leader and jumps | 217-220 |
 | S6 | Straight | No headway, and no climb ahead | Search | 222 |
 | R1 | On a route | The leader has moved more than 2 blocks since the search | Search | 226-228 |
-| R2 | On a route | A cell is reached: within 0.5 across, and down after a drop | The next cell | 230-233, 248-250 |
-| R3 | On a route | The last cell is reached, and the route led to the leader | Straight, in the same tick | 253-259 |
+| R2 | On a route | A cell is reached: less than 0.5 across from its middle, and down after a drop | The next cell; its 40 ticks start over | 230-233, 248-250 |
+| R3 | On a route | The last cell is reached, and the route led to the leader | As E3, then as in Straight, in the same tick | 253-259 |
 | R4 | On a route | The last cell is reached, and the route only led towards them | Search; the count of stuck routes starts over | 254-256 |
-| R5 | On a route | More than 40 ticks on one cell | That step is left out. At the 5th such route in a row, standing in a cell: no way. Otherwise search | 237-238, 266-275 |
-| B1 | Walking back | It stands, within 0.2 of the cell's middle | Search | 362-365 |
+| R5 | On a route | More than 40 ticks on one cell | That step is left out, and one more stuck route is counted. With 5 or more counted and a standing cell: no way, "stuck on 5 routes in a row". Otherwise search | 237-238, 266-275 |
+| R6 | On a route | None of these | Walks at the cell's middle. It jumps if the step needs a jump and it makes no headway or is less than 1.2 from the middle | 240, 277-281 |
+| B1 | Walking back | It stands, less than 0.2 across from the cell's middle | Search | 362-365 |
 | B2 | Walking back | More than 40 ticks, and it stands | Search | 366-367 |
 | B3 | Walking back | More than 40 ticks, and it does not stand | No way: "not back where it can stand after 40 ticks" | 366-368 |
-| W1 | No way, or behind | The leader has moved | The wait starts over at 40 ticks | 288-290 |
-| W2 | No way, or behind | The wait is up | Search | 291-293 |
-| X1 | Search | In the air, nowhere to land | Stands; the mode stays | 302-304 |
-| X2 | Search | On the ground where it cannot stand | Walks back to the cell it last stood in, else to the nearest it can get to; with neither, no way: "nowhere it can stand within reach" | 304, 342-355 |
-| X3 | Search | The leader is beyond the search's reach, and nothing gets it nearer | Behind: "no way nearer"; the next wait doubles | 313-317 |
-| X4 | Search | No route, and nothing gets it nearer | No way; the next wait doubles | 318-322 |
-| X5 | Search | A route with no steps | Straight, to the middle of the cell it is in | 325-329 |
-| X6 | Search | A route with steps | On the route | 330-334 |
+| B4 | Walking back | None of these | Walks at that cell's middle, with the jump rule of R6 | 370 |
+| W1 | No way, or behind | The leader has moved, or it was told to forget since its last search | The length of the wait goes back to 40 ticks; the ticks already waited still count. Then W2 or W3 | 288-290, 401-403 |
+| W2 | No way, or behind | It has waited that long since it last searched or gave up | Search | 291-293 |
+| W3 | No way, or behind | It has not | Stands | 294 |
+| X1 | Search | In the air, no standing cell | Stands; the mode stays | 302-304 |
+| X2 | Search | On the ground, no standing cell | Walks back to the cell it last stood in, if a body can still stand there; else to the nearest it can get to; with neither, no way: "nowhere it can stand within reach". The wait does not grow | 304, 342-355 |
+| X3 | Search | The leader is beyond the search's reach, and nothing gets it nearer | Behind: "no way nearer"; the next wait doubles, to 400 at most | 313-317 |
+| X4 | Search | No route, and nothing gets it nearer | No way; the next wait doubles, to 400 at most | 318-322 |
+| X5 | Search | A route with no steps | Straight, to the middle of the cell it is in; the wait goes back to 40 | 325-329 |
+| X6 | Search | A route with steps | On the route, its first cell; the wait goes back to 40 | 330-334 |
 | E1 | Any | Told that its leader is out of every reach | Behind | 180-185 |
-| E2 | Behind, from E1 | Asked for a stride again | Everything is forgotten, then as in Straight | 189-191 |
-| E3 | Any | The walk ends, or it is told to forget | Straight; route, wait and stuck routes start over. The steps left out stay left out | 169-177 |
+| E2 | Behind, from E1 | Asked for a stride again | As E3, then as in Straight | 189-191 |
+| E3 | Any | The walk ends, or it is told to forget | Straight; the route, the last search, the wait's length and the count of stuck routes start over. The steps left out stay left out | 169-177 |
 | E4 | Any | The body was put somewhere | Where it last stood is forgotten, then as E3 | 160-163 |
+| N1 | Any, each tick it follows or walks to a spot | Its middle is in a cell where a body can stand | That cell is remembered as the last it stood in. In any other cell the memory stays | 150-157 |
 
-**Nobody checks these today:** S2, R5, B2, B3, X1, X3, X5 and E4, and the end of X2 with nowhere to go. No server check names them, and no unit test can reach them while the class needs a Paper body. The class's note calls its stuck clock "Tested headless" (`WayRound.java:47`); no such check was found. The pull request that moves the class corrects the note.
+Two counts are easy to get wrong:
+
+- **Stuck routes** start over in R4 and in E3, and nowhere else. A new route after R1 does not start them over, so "in a row" means since the last time it walked straight or reached the end of a leg.
+- **Searches,** which checks read, are counted in X3 to X6 only: X1 and X2 end before the way-finder is asked (`WayRound.java:306`).
+
+**Nobody checks these today:** S2, R5, B2, B3, X1, X3, X5, E4, and in X2 both the walk to the nearest place and the end with nowhere to go. No server check names them, and no unit test can reach them while the class needs a Paper body. For S6 no check was found that means to reach it. Two notes in the class say "Tested headless" of the stuck clock and of telling a body in the air (`WayRound.java:47`, `:52-53`); no such check was found for either. The pull request that moves the class corrects both.
 
 ## 4. The order of the work
 
@@ -89,8 +100,8 @@ Each pull request changes no behaviour. Each is shown by the unit tests, and by 
 
 | # | Change | Shown by |
 |---|---|---|
-| 1 | `hasRoomFrom` joins `Terrain`, on both platforms and in the core's test ground. `ReachablePlace` moves to the core with unit tests. The helpers of `WayRound` and `TreeDrops` take `Terrain` | Unit tests; `terrain_refuses_an_unloaded_chunk` on both platforms; `gather_straight_way_reads_no_unloaded_chunk_and_loads_none`; `follow_from_inside_a_fence_cell` |
-| 2 | `WayRound` moves to the core, in two commits: first it takes `WalkingBody`, `Ground` and the time where it is; then the file moves, with a unit test for every row of section 3. M9 closes | The unit tests; for each of the nine unchecked cases a broken copy of the class that makes its test fail; `WayRoundChecks` and `FollowFarChecks` |
+| 1 | `hasRoomFrom` joins `Terrain`, on both platforms and in the core's test ground. `ReachablePlace` moves to the core with unit tests, and takes a `Position`. The helpers of `WayRound` and `TreeDrops` take `Terrain` | Unit tests; `terrain_refuses_an_unloaded_chunk` on both platforms; `gather_straight_way_reads_no_unloaded_chunk_and_loads_none`; `follow_from_inside_a_fence_cell` |
+| 2 | `WayRound` moves to the core, in two commits. First, where it is, it takes `WalkingBody`, `Ground`, the time and `Position`s, and `FollowSteering` converts. After that commit it names no Paper type. Then the file and `StrideTest` move, with a unit test for every row of section 3. The documents that call it a Paper class change with it: the [architecture description](architecture.md) and the table of ports in the [shared core design](shared-core-design.md). M9 closes | The unit tests; for each case that nobody checks today, a broken copy of the class that makes its test fail; `WayRoundChecks`, `FollowFarChecks`, `FollowProofChecks` and `gather_walks_round_to_a_drop_behind_the_trunk` |
 
 Both need a run of the server checks, so neither can be finished while the computer that runs them is in use.
 
@@ -108,9 +119,9 @@ The [door design](https://github.com/Tal-Kiraifayi/Project-Hallonia/pull/373) pu
 
 | Measure | Today | After |
 |---|---|---|
-| Production places with `new BlockTerrain` | 10 | 2 |
+| Production places that make a `BlockTerrain` | 10 | 2 |
 | Methods outside `BlockTerrain` that take one | 6 | 0 |
-| Rows of section 3 with a unit test | 0 of 26 | 26 of 26 |
+| Rows of section 3 with a unit test | 0 of 30 | 30 of 30 |
 
 ## 7. Standards
 
