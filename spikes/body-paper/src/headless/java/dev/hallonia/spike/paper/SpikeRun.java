@@ -26,11 +26,19 @@ import org.bukkit.World;
  */
 final class SpikeRun {
     private static final int SETTLE_TICKS = 60;
+    /**
+     * How many arenas are forced in and running at once; the next is taken in when one is let go. 130 is a third of
+     * the 395 arenas, and an arena holds about 44 loaded chunks (17413 loaded with all 395 in hand, 26.3, 2026-12-26),
+     * so about 5700 at most, a third of before. The checks' own wall time summed to about 2240 s with all in hand and
+     * the longest took 90 s, so a run lasts about the longest plus the rest over 130: 110 s, not 90 s, of checks.
+     */
+    static final int ARENAS_IN_HAND = 130;
     private static final Path RESULTS = Path.of("spike-results.tsv");
 
     private final Logger logger;
     private final World world;
     private final List<Slot> slots = new ArrayList<>();
+    private final Intake intake;
     private int serverTick;
     private boolean finished;
 
@@ -42,6 +50,7 @@ final class SpikeRun {
         for (int i = 0; i < checks.size(); i++) {
             slots.add(new Slot(checks.get(i), new Arena(world, i, held, beds)));
         }
+        intake = new Intake(ARENAS_IN_HAND, slots.size());
     }
 
     /**
@@ -63,18 +72,12 @@ final class SpikeRun {
             return;
         }
         serverTick++;
-        if (serverTick == 1) {
-            slots.forEach(slot -> slot.arena.forceChunks(true));
+        for (int index : intake.admit()) {
+            Slot slot = slots.get(index);
+            slot.admittedAt = serverTick;
+            slot.arena.forceChunks(true);
         }
-        if (serverTick < SETTLE_TICKS) {
-            return;
-        }
-        if (serverTick == SETTLE_TICKS) {
-            slots.forEach(Slot::start);
-            return;
-        }
-        int checkTick = serverTick - SETTLE_TICKS;
-        slots.forEach(slot -> slot.tick(checkTick));
+        slots.forEach(slot -> slot.advance(serverTick));
         slots.forEach(this::letGoOfWhenDone);
         if (slots.stream().allMatch(Slot::isDone)) {
             finish();
@@ -92,6 +95,7 @@ final class SpikeRun {
         }
         slot.release.once(slot.arena::cleanup, () -> slot.arena.forceChunks(false))
                 .ifPresent(thrown -> slot.failBecauseLettingGoThrew(thrown));
+        intake.released();
         try {
             logger.info("SPIKE|chunks|" + slot.check.id() + "|" + ChunkCount.line(world));
         } catch (RuntimeException counting) {
@@ -142,8 +146,24 @@ final class SpikeRun {
             this.arena = arena;
         }
 
+        /** The server tick it was forced in at, 0 while it waits for room; its settle and ticks count from there. */
+        int admittedAt;
+
         boolean isDone() {
             return outcome != null;
+        }
+
+        /** One server tick of this slot: nothing while it waits or settles, its start, then its own ticks. */
+        void advance(int serverTick) {
+            if (admittedAt == 0) {
+                return;
+            }
+            int startTick = admittedAt + SETTLE_TICKS - 1;
+            if (serverTick == startTick) {
+                start();
+            } else if (serverTick > startTick) {
+                tick(serverTick - startTick);
+            }
         }
 
         void start() {
