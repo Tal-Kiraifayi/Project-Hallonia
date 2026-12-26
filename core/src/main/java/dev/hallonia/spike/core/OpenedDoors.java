@@ -17,8 +17,9 @@ import java.util.UUID;
  * leaves the list. Nothing is held by a body or an order, so a stop, a death or a removal needs nothing done. Call
  * {@link #tick} on every tick of the plugin, with or without companions, and {@link #stop} when it stops.
  *
- * <p>The side is set anew only by a companion who went through: into the door's cell from one side, and out of it on
- * another. One who comes near, or turns back in the doorway, wants the door but sets no side.
+ * <p>The side is set anew only by a companion who went through: into the doorway from the cell on one side, and out of
+ * it on another. That is seen from where the body is on each tick, not from From and To, which can lag behind it. One
+ * who comes near, turns back in the doorway, is put elsewhere from it or is first seen inside sets no side.
  *
  * <p>Not in the design: near is from the feet to the middle of the door's floor, height included, and exactly
  * {@link #NEAR_BLOCKS} is near. A player on the door's own line, neither side, holds nothing.
@@ -39,7 +40,7 @@ public final class OpenedDoors {
     private static final class Entry {
         private Cell cameFrom;
         private final String data;
-        /** Who is in the door's cell now, with the cell beside it that they came in from. */
+        /** Who is in the doorway now, with the cell beside it that they came in from. */
         private final Map<UUID, Cell> cameInFrom = new HashMap<>();
         private int unwanted;
 
@@ -51,8 +52,8 @@ public final class OpenedDoors {
 
     private final Doors doors;
     private final Map<Doors.Place, Entry> entries = new LinkedHashMap<>();
-    /** Every companion as they were on the tick before, by their id. */
-    private final Map<UUID, Companion> before = new HashMap<>();
+    /** Where every companion was on the tick before, by their id. */
+    private final Map<UUID, Position> before = new HashMap<>();
 
     public OpenedDoors(Doors doors) {
         this.doors = doors;
@@ -67,7 +68,7 @@ public final class OpenedDoors {
     public void tick(List<Companion> companions) {
         entries.entrySet().removeIf(entry -> settle(entry.getKey(), entry.getValue(), companions));
         before.clear();
-        companions.forEach(companion -> before.put(companion.id(), companion));
+        companions.forEach(companion -> before.put(companion.id(), companion.at()));
     }
 
     /** The plugin stops: closes at once every door that is unchanged and free, and forgets all. */
@@ -87,6 +88,7 @@ public final class OpenedDoors {
         if (data.isEmpty()) {
             // Nobody can want it there, so the time counts. All the rest is asked on its return.
             door.unwanted++;
+            door.cameInFrom.clear();
             return false;
         }
         if (!data.get().equals(door.data)) {
@@ -105,23 +107,23 @@ public final class OpenedDoors {
         return true;
     }
 
-    /** Whoever comes out of the door's cell on another side than they went in went through: their side counts now. */
+    /** Whoever comes out of the doorway on another side than they went in went through: their side counts now. */
     private void noteWhoWentThrough(Doors.Place place, Entry door, List<Companion> companions) {
         Map<UUID, Cell> stillIn = new HashMap<>();
         for (Companion companion : companions) {
-            boolean isInThisWorld = companion.at().world().equals(place.world());
-            Cell cameInFrom = door.cameInFrom.get(companion.id());
-            if (isInThisWorld && companion.from().equals(place.cell())) {
-                Companion last = before.get(companion.id());
-                if (cameInFrom == null && last != null && last.at().world().equals(place.world())
-                        && isBeside(last.from(), place.cell())) {
-                    cameInFrom = last.from();
-                }
-                if (cameInFrom != null) {
-                    stillIn.put(companion.id(), cameInFrom);
-                }
-            } else if (isInThisWorld && cameInFrom != null && isBeside(companion.from(), place.cell())
-                    && !isSameColumn(companion.from(), cameInFrom)) {
+            Position last = before.get(companion.id());
+            if (last == null || !isOneMove(last, companion.at())) {
+                continue;
+            }
+            Cell was = last.cell();
+            Cell is = companion.at().cell();
+            Cell cameInFrom = isInDoorway(was, place) ? door.cameInFrom.get(companion.id()) : was;
+            if (!companion.at().world().equals(place.world()) || cameInFrom == null) {
+                continue;
+            }
+            if (isInDoorway(is, place)) {
+                stillIn.put(companion.id(), cameInFrom);
+            } else if (isInDoorway(was, place) && !isSameColumn(is, cameInFrom)) {
                 door.cameFrom = cameInFrom;
             }
         }
@@ -129,8 +131,18 @@ public final class OpenedDoors {
         door.cameInFrom.putAll(stillIn);
     }
 
-    private static boolean isBeside(Cell one, Cell other) {
-        return Math.abs(one.x() - other.x()) + Math.abs(one.z() - other.z()) == 1;
+    /** In the door's cell or the one above it: the door's upper half, or the height of a jump in a gate. */
+    private static boolean isInDoorway(Cell cell, Doors.Place place) {
+        int above = cell.y() - place.cell().y();
+        return isSameColumn(cell, place.cell()) && (above == 0 || above == 1);
+    }
+
+    /** Within one tick: in the same cell or the next, no more than one block up or down. Else it was put there. */
+    private static boolean isOneMove(Position last, Position now) {
+        Cell from = last.cell();
+        Cell to = now.cell();
+        return last.world().equals(now.world()) && Math.abs(from.y() - to.y()) <= 1
+                && Math.abs(from.x() - to.x()) + Math.abs(from.z() - to.z()) <= 1;
     }
 
     private static boolean isSameColumn(Cell one, Cell other) {

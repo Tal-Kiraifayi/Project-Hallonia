@@ -79,7 +79,7 @@ So it may stay in the doorway, or press against the leaf, for as long as nobody 
 
 - Not chosen: to leave it to the steps that a body was stuck on (`core/StuckSteps.java`). They are kept by the two cells of the step, so the same door would be tried again from another side.
 
-**Closing.** A door that a companion opened goes into `OpenedDoors`, with the side the companion came from. Each time a companion goes through while it is in the list, the same one or another, the side is set anew, to theirs. Through means into its cell on one side and out on another: who comes near, or turns back, sets no side. It is closed once nobody has wanted it for 10 ticks in a row. It is wanted by:
+**Closing.** A door that a companion opened goes into `OpenedDoors`, with the side the companion came from. Each time a companion goes through while it is in the list, the same one or another, the side is set anew, to theirs. Through means that the body goes into its cell on one side and out on another, seen from where it is on each tick, as From and To can lag behind it: who comes near, turns back, or is put elsewhere from the doorway sets no side, and what was seen before its chunk was unloaded does not count. It is closed once nobody has wanted it for 10 ticks in a row. It is wanted by:
 
 - a companion who has it in From or To, or who is on a route, within 2 blocks of the door, with the door further on;
 - a player within 2 blocks of it on the side the last companion came from. That player may be about to follow. One who is through already does not hold it open;

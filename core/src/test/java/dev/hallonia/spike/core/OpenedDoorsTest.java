@@ -240,6 +240,74 @@ class OpenedDoorsTest {
         assertEquals(List.of(), doors.closes);
     }
 
+    // Rule: ... also when that place is over or under the cell beside the door.
+    // Catches: a copy that does not look at the height.
+    @Test
+    void aCompanionPutAboveOrBelowTheOtherSideSetsNoSide() {
+        doors.players.add(at(9.0, 10.5));
+        for (int height : List.of(84, 66, 62)) {
+            tick(1, companion(SECOND, at(11.5, 10.5), EAST, DOOR_CELL));
+            tick(1, companion(SECOND, at(10.5, 10.5), DOOR_CELL, WEST));
+            tick(1, companion(SECOND, new Position(WORLD, 9.5, height, 10.5), new Cell(9, height, 10), null));
+        }
+        tick(30);
+        assertEquals(List.of(), doors.closes);
+    }
+
+    // Rule: a step up on the way out, jumped from the doorway, is a way through.
+    // Catches: a copy that takes only the door's own height.
+    @Test
+    void aStepUpOnTheWayOutIsAWayThrough() {
+        Cell up = new Cell(9, 65, 10);
+        tick(1, companion(SECOND, at(11.5, 10.5), EAST, DOOR_CELL));
+        tick(1, companion(SECOND, at(10.5, 10.5), DOOR_CELL, up));
+        tick(1, companion(SECOND, new Position(WORLD, 10.2, 65.1, 10.5), DOOR_CELL, up));
+        tick(1, companion(SECOND, new Position(WORLD, 9.9, 65.2, 10.5), DOOR_CELL, up));
+        tick(1, companion(SECOND, new Position(WORLD, 9.5, 65, 10.5), up, null));
+        doors.players.add(at(9.0, 10.5));
+        tick(10);
+        assertEquals(List.of(DOOR), doors.closes);
+    }
+
+    // Rule: the side is set by where the body goes, not by From and To: the route is given up in the doorway.
+    // Catches: a copy that reads the way through from the steps of a route.
+    @Test
+    void aRouteGivenUpInTheDoorwayStillSetsTheSideOfOneWhoGoesOn() {
+        tick(1, companion(SECOND, at(11.5, 10.5), EAST, DOOR_CELL));
+        tick(1, companion(SECOND, at(10.9, 10.5), EAST, DOOR_CELL));
+        tick(1, companion(SECOND, at(10.5, 10.5), EAST, null));
+        tick(1, companion(SECOND, at(9.9, 10.5), EAST, null));
+        doors.players.add(at(9.0, 10.5));
+        tick(10);
+        assertEquals(List.of(DOOR), doors.closes);
+    }
+
+    // Rule: who is first seen in the doorway sets no side.
+    // Catches: a copy that takes the side opposite the way out for theirs.
+    @Test
+    void oneFirstSeenInTheDoorwaySetsNoSide() {
+        doors.players.add(at(9.0, 10.5));
+        tick(1, companion(SECOND, at(10.5, 10.5), DOOR_CELL, WEST));
+        tick(1, companion(SECOND, at(9.5, 10.5), WEST, null));
+        tick(30);
+        assertEquals(List.of(), doors.closes);
+    }
+
+    // Rule: what was seen before the chunk was unloaded is no proof of a way through after it.
+    // Catches: a copy that remembers across the gap who was in the doorway.
+    @Test
+    void oneSeenInTheDoorwayBeforeAnUnloadDidNotGoThrough() {
+        doors.players.add(at(9.0, 10.5));
+        tick(1, companion(SECOND, at(11.5, 10.5), EAST, DOOR_CELL));
+        tick(1, companion(SECOND, at(10.5, 10.5), DOOR_CELL, WEST));
+        doors.data.remove(DOOR);
+        tick(3);
+        doors.openDoor(DOOR);
+        tick(1, companion(SECOND, at(9.5, 10.5), WEST, null));
+        tick(30);
+        assertEquals(List.of(), doors.closes);
+    }
+
     // Rule: two companions at once, more than 3 blocks apart: held for the second, and closed 10 ticks after them.
     // Catches: a copy that looks at one companion only, or closes behind the first.
     @Test
