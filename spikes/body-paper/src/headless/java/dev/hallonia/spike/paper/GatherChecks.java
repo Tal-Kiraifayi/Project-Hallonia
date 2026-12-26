@@ -1002,12 +1002,17 @@ final class GatherChecks {
         private static final int LEAF_DZ = -1;
         private static final int NEAR_MISS_DZ = -3;
         private static final double NEAR_THE_TRUNK = 2.5;
+        /** How far from its place or its line the body or the drop may be: under the 0.1 its side reaches over. */
+        private static final double OFF_BY_AT_MOST = 0.02;
         private Block foot;
         private Block leaf;
         private Block nearMiss;
         private boolean broken;
         private boolean staged;
-        private double bodyZ = Double.NaN;
+        private boolean putInPlace;
+        private double lineZ;
+        /** The farthest the body was from its line while the leaf stood and the drop was not given up. */
+        private double offTheLine;
 
         @Override
         public String id() {
@@ -1044,6 +1049,9 @@ final class GatherChecks {
         @Override
         void watch(Arena arena, int tick, List<String> fresh) {
             broken |= !breakTicks(fresh, "oak_log").isEmpty();
+            if (staged && leaf.getType() == Material.OAK_LEAVES && timesSaid("gave up on a drop") == 0) {
+                offTheLine = Math.max(offTheLine, Math.abs(body().getLocation().getZ() - lineZ));
+            }
             if (!broken || staged) {
                 return;
             }
@@ -1051,10 +1059,13 @@ final class GatherChecks {
             Item drop = arena.world.getNearbyEntitiesByType(Item.class, trunk.add(0.0, 0.5, 0.0), NEAR_THE_TRUNK,
                     item -> item.getItemStack().getType() == Material.OAK_LOG).stream().findFirst().orElse(null);
             if (drop != null) {
-                drop.teleport(arena.at(DROP_DX, ROW_DZ, 0.0F));
+                Location dropAt = arena.at(DROP_DX, ROW_DZ, 0.0F);
+                Location bodyAt = arena.at(BODY_DX, ROW_DZ, Arena.FACING_PLUS_X);
+                putInPlace = drop.teleport(dropAt) && body().teleport(bodyAt)
+                        && FollowSteering.horizontalDistance(drop.getLocation(), dropAt) <= OFF_BY_AT_MOST
+                        && FollowSteering.horizontalDistance(body().getLocation(), bodyAt) <= OFF_BY_AT_MOST;
                 drop.setVelocity(new Vector());
-                body().teleport(arena.at(BODY_DX, ROW_DZ, Arena.FACING_PLUS_X));
-                bodyZ = body().getLocation().getZ();
+                lineZ = bodyAt.getZ();
                 staged = true;
             }
         }
@@ -1063,16 +1074,18 @@ final class GatherChecks {
         Outcome judge(Arena arena) {
             int standing = logsStanding(foot, ROOM_FOR_ONE_TREE);
             boolean leafBroken = timesSaid("broke oak_leaves by hand") == 1 && leaf.getType() == Material.AIR;
-            String detail = Checks.fmt("body put at z %.2f, %.2f from the edge of its column; the leaf its side meets"
-                            + " is now %s (%s); the leaf out of its width is now %s; leaves broken by the companion:"
-                            + " %d; logs of the tree still there: %d of 4; oak logs picked up: %d, in the pack: %d (63"
-                            + " before), lying in the arena: %d; it left a drop: %d time(s); walks round: %d; log: %s",
-                    bodyZ, Math.min(bodyZ - Math.floor(bodyZ), Math.ceil(bodyZ) - bodyZ), leaf.getType(),
-                    leafBroken ? "broken by the companion" : "not broken by the companion",
+            String detail = Checks.fmt("body and drop put in place: %b, on the line z %.2f, body off it by at most"
+                            + " %.3f (%.2f asked); the leaf its side meets at %d %d %d is now %s (%s); the leaf out of"
+                            + " its width is now %s; leaves broken by the companion: %d; logs of the tree still there:"
+                            + " %d of 4; oak logs picked up: %d, in the pack: %d (63 before), lying in the arena: %d;"
+                            + " it left a drop: %d time(s); walks round: %d; log: %s",
+                    putInPlace, lineZ, offTheLine, OFF_BY_AT_MOST, leaf.getX(), leaf.getY(), leaf.getZ(),
+                    leaf.getType(), leafBroken ? "broken by the companion" : "not broken by the companion",
                     nearMiss.getType(), timesSaid("broke oak_leaves"), standing, pickedUp("oak_log"),
                     inPack(Material.OAK_LOG), lyingInArena(arena, Material.OAK_LOG), timesSaid("left "), walksRound(),
                     log());
-            return verdict(staged && leafBroken && nearMiss.getType() == Material.OAK_LEAVES
+            return verdict(putInPlace && offTheLine <= OFF_BY_AT_MOST && leafBroken
+                    && nearMiss.getType() == Material.OAK_LEAVES
                     && standing == ROOM_FOR_ONE_TREE - 1 && pickedUp("oak_log") == 1
                     && inPack(Material.OAK_LOG) == ONE_SHORT_OF_A_STACK + 1
                     && lyingInArena(arena, Material.OAK_LOG) == 0 && timesSaid("left ") == 0
