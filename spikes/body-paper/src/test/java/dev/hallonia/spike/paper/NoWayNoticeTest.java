@@ -42,8 +42,9 @@ class NoWayNoticeTest {
     }
 
     /**
-     * NoWayNotice.java:11 to 12, "The log gets where it stands and why". Only containment is asserted: the body's
-     * block coordinates (the owner stands at 0 100 0, so they cannot come from the owner) and the reason.
+     * NoWayNotice.java:11 to 12, "The log gets where it stands and why". Only what the line holds is asserted, not its
+     * wording: the body's block coordinates in order (the owner stands at 0 100 0, so they cannot come from the
+     * owner) and the reason.
      */
     @Test
     void leftBehindLogsWhereTheBodyStandsAndWhy() {
@@ -53,7 +54,7 @@ class NoWayNoticeTest {
         notice.leftBehind(new Location(null, 3.5, 101.0, 8.5), "range Q7");
 
         assertEquals(1, logged.size());
-        assertTrue(logged.get(0).contains("3 101 8"), logged.get(0));
+        assertTrue(logged.get(0).matches(".*\\b3\\D+101\\D+8\\b.*"), logged.get(0));
         assertTrue(logged.get(0).contains("range Q7"), logged.get(0));
     }
 
