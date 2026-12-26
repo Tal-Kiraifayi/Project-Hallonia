@@ -20,8 +20,8 @@ import org.bukkit.inventory.PlayerInventory;
  * {@code Player}, and the public API cannot make one with nobody online, so this answers the few questions
  * the handlers ask (who, where, sneaking) and writes down what they do to it (chat lines, screens opened and closed,
  * operator rights). It is never asleep and never dead: it has no bed to lie in and no way to die. Every other question
- * gets an empty answer: false, 0 or null, and {@link UntaughtCalls} writes the call down, for the run to list at its
- * end.
+ * gets an empty answer: false, 0 or null, and {@link UntaughtCalls} writes the call down: the run then
+ * gives the check an error, whatever its verdict was, so an empty answer is never taken for a right one.
  *
  * <p>It is a stand-in for the handlers only. It must not be handed to the server itself, which expects its
  * own player class.

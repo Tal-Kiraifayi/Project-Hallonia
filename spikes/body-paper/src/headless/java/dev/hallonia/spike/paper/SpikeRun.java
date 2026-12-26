@@ -82,11 +82,18 @@ final class SpikeRun {
         List<String> lines = new ArrayList<>();
         lines.add("id\tresult\tclaim\tdetail");
         for (Slot slot : slots) {
+            slot.failOnUntaughtCalls();
             String result = slot.crashed ? "ERROR" : slot.outcome.pass() ? "PASS" : "FAIL";
             logger.info("SPIKE|" + slot.check.id() + "|" + result + "|" + slot.outcome.detail());
             lines.add(String.join("\t", slot.check.id(), result, slot.check.claim(), slot.outcome.detail()));
             slot.arena.cleanup();
             slot.arena.forceChunks(false);
+        }
+        // No check can be named for these, so they get a row of their own, which is in no list of expected results.
+        List<String> outside = UntaughtCalls.of(UntaughtCalls.OUTSIDE);
+        if (!outside.isEmpty()) {
+            lines.add(String.join("\t", "stand_in_untaught_calls_outside_a_check", "ERROR",
+                    "No stand-in player is asked something it was not taught", String.join(", ", outside)));
         }
         try {
             Files.write(RESULTS, lines);
@@ -103,7 +110,7 @@ final class SpikeRun {
         final Check check;
         final Arena arena;
         Check.Outcome outcome;
-        /** True if the check threw. That is a broken check, which must not pass for a known gap. */
+        /** True if the check threw or its stand-in made up an answer: broken, which must not pass for a known gap. */
         boolean crashed;
 
         Slot(Check check, Arena arena) {
@@ -146,6 +153,16 @@ final class SpikeRun {
                 putBack();
             } finally {
                 UntaughtCalls.leave();
+            }
+        }
+
+        /** A verdict that rests on an answer nobody taught the stand-in player is none. */
+        void failOnUntaughtCalls() {
+            List<String> calls = UntaughtCalls.of(check.id());
+            if (!calls.isEmpty()) {
+                outcome = Check.Outcome.fail("its stand-in player was not taught " + String.join(", ", calls)
+                        + "; the check's own verdict was " + (outcome.pass() ? "pass: " : "fail: ") + outcome.detail());
+                crashed = true;
             }
         }
 
