@@ -319,11 +319,12 @@ final class AiOrderChecks {
          * set it. The loop ends with the check.
          */
         static OwnLoop start(String settings, LoopChecks.CheckEnd ending) {
-            return start(settings, ending, java.time.InstantSource.system());
+            return start(settings, ending, java.time.InstantSource.system(), System::nanoTime);
         }
 
         /** As above, with the clock the loop reads the game's time by: a check's own, which it moves. */
-        static OwnLoop start(String settings, LoopChecks.CheckEnd ending, java.time.InstantSource clock) {
+        static OwnLoop start(String settings, LoopChecks.CheckEnd ending, java.time.InstantSource clock,
+                             java.util.function.LongSupplier monotonicNanos) {
             int port = LoopChecks.freeLoopbackPort();
             YamlConfiguration file = new YamlConfiguration();
             String waitTimer = settings.contains("wait-seconds:") ? "" : "  wait-seconds: 5\n";
@@ -335,7 +336,8 @@ final class AiOrderChecks {
             // The folder first: if it cannot be had, no loop has been started, so no listener is left open.
             Path recordFolder = CheckRecordFolders.fresh();
             AiLoop.Started started =
-                    AiLoop.start(JavaPlugin.getPlugin(SpikePlugin.class), file, CheckRecordFolders.fresh(), clock);
+                    AiLoop.start(JavaPlugin.getPlugin(SpikePlugin.class), file, CheckRecordFolders.fresh(), clock,
+                            monotonicNanos);
             SpikePlugin plugin = JavaPlugin.getPlugin(SpikePlugin.class);
             DemoMode demo = new DemoMode(plugin, plugin.heldBodies(), plugin.bedMarks(), started.companions(),
                     recordFolder);
@@ -395,6 +397,11 @@ final class AiOrderChecks {
             return java.time.InstantSource.system();
         }
 
+        /** The monotonic clock the loop counts leaving on; a check that moves time moves this with {@link #clock}. */
+        java.util.function.LongSupplier monotonicNanos() {
+            return System::nanoTime;
+        }
+
         @Override
         public int timeoutTicks() {
             return 1200;
@@ -403,7 +410,7 @@ final class AiOrderChecks {
         @Override
         public void start(Arena arena) {
             ending.guardedStart(() -> {
-                own = OwnLoop.start(settings(), ending, clock());
+                own = OwnLoop.start(settings(), ending, clock(), monotonicNanos());
                 setUp(arena);
                 script = LoopHttp.inTheBackground(() -> {
                     try {

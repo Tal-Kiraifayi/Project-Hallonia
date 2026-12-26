@@ -138,7 +138,7 @@ final class PaperLoopGame implements LoopGame, LoopCompanions {
      */
     void askWhetherTheAiHasGone() {
         loop.askWhetherGone(now());
-        loop.askWhetherToLeave(now());
+        loop.askWhetherToLeave();
     }
 
     /**

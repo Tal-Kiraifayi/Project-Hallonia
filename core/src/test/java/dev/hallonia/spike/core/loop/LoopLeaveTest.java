@@ -13,6 +13,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -34,10 +35,22 @@ class LoopLeaveTest {
     private static final Instant T0 = Instant.parse("2026-12-26T10:15:30.120Z");
 
     private final FakeGame game = new FakeGame();
+    /** The monotonic clock the count runs on, moved with the game's wall clock by {@link #at}; never by real time. */
+    private final AtomicLong monotonic = new AtomicLong();
     /** A wait call with nothing queued ends at once. */
-    private final Loop loop = new Loop(game, 16, Duration.ofMillis(1), Duration.ofMillis(100), Duration.ofMinutes(5),
-            GONE_AFTER, LEAVE_AFTER);
+    private final Loop loop = loopWith(Duration.ofMillis(1), GONE_AFTER, LEAVE_AFTER);
     private final ExecutorService calls = Executors.newCachedThreadPool();
+
+    private Loop loopWith(Duration waitLimit, Duration goneAfter, Duration leaveAfter) {
+        return new Loop(game, 16, waitLimit, Duration.ofMillis(100), Duration.ofMinutes(5), goneAfter, leaveAfter,
+                System::nanoTime, monotonic::get);
+    }
+
+    /** Both clocks to {@code time}: the wall clock the game reads and the monotonic one the count runs on. */
+    private void at(Instant time) {
+        game.now = time;
+        monotonic.set(Duration.between(T0, time).toNanos());
+    }
 
     @AfterEach
     void stopCalls() {
@@ -49,22 +62,22 @@ class LoopLeaveTest {
         loop.companionMade(KEY, DecisionLines.Made.JOINED);
     }
 
-    private void waitCallAt(Instant at) {
-        game.now = at;
+    private void waitCallAt(Instant time) {
+        at(time);
         loop.waitForEvent();
     }
 
     /** Another message than a wait call arrives at {@code at}: a ping, a status call, anything the app sends. */
-    private void heardAt(Instant at) {
-        game.now = at;
+    private void heardAt(Instant time) {
+        at(time);
         loop.heardFrom();
     }
 
     /** One run of the plugin's once-a-second task at {@code at}: whether gone, then whether to leave. */
-    private Optional<String> secondAt(Instant at) {
-        game.now = at;
-        loop.askWhetherGone(at);
-        return loop.askWhetherToLeave(at);
+    private Optional<String> secondAt(Instant time) {
+        at(time);
+        loop.askWhetherGone(time);
+        return loop.askWhetherToLeave();
     }
 
     @Test
@@ -137,17 +150,17 @@ class LoopLeaveTest {
     /** The AI that is quiet but connected: a wait call that is open is contact, however long, and nothing leaves. */
     @Test
     void notWhileAWaitCallIsOpenHoweverLong() throws Exception {
-        Loop longWait = new Loop(game, 16, Duration.ofSeconds(30), Duration.ofMillis(100), Duration.ofMinutes(5),
-                GONE_AFTER, LEAVE_AFTER);
+        Loop longWait = loopWith(Duration.ofSeconds(30), GONE_AFTER, LEAVE_AFTER);
         game.candidates.add(KEY);
         longWait.companionMade(KEY, DecisionLines.Made.JOINED);
-        game.now = T0;
+        at(T0);
         Future<?> open = calls.submit(longWait::waitForEvent);
         while (!longWait.hasOpenWait()) {
             Thread.sleep(5);
         }
-        longWait.askWhetherGone(T0.plus(Duration.ofHours(10)));
-        assertEquals(Optional.empty(), longWait.askWhetherToLeave(T0.plus(Duration.ofHours(10))));
+        at(T0.plus(Duration.ofHours(10)));
+        longWait.askWhetherGone(game.now);
+        assertEquals(Optional.empty(), longWait.askWhetherToLeave());
         assertTrue(longWait.isAttached());
         assertEquals(List.of(), game.leftPlay);
         longWait.raise(KEY, new EventDetail.Request(PersonText.byOwner("that ends the call")));
@@ -157,35 +170,78 @@ class LoopLeaveTest {
     /** Both must hold: the time since the last contact alone does not make a companion leave while attached. */
     @Test
     void notWhileTheAiIsNotGoneEvenWhenTheTimeHasPassed() {
-        Loop slowToGo = new Loop(game, 16, Duration.ofMillis(1), Duration.ofMillis(100), Duration.ofMinutes(5),
-                Duration.ofSeconds(600), LEAVE_AFTER);
+        Loop slowToGo = loopWith(Duration.ofMillis(1), Duration.ofSeconds(600), LEAVE_AFTER);
         game.candidates.add(KEY);
         slowToGo.companionMade(KEY, DecisionLines.Made.JOINED);
-        game.now = T0;
+        at(T0);
         slowToGo.waitForEvent();
-        game.now = T0.plus(LEAVE_AFTER).plusSeconds(100);
+        at(T0.plus(LEAVE_AFTER).plusSeconds(100));
         slowToGo.askWhetherGone(game.now);
-        assertEquals(Optional.empty(), slowToGo.askWhetherToLeave(game.now));
+        assertEquals(Optional.empty(), slowToGo.askWhetherToLeave());
         assertTrue(slowToGo.isAttached());
         assertEquals(List.of(), game.leftPlay);
         Instant gone = T0.plusSeconds(600);
-        game.now = gone;
+        at(gone);
         slowToGo.askWhetherGone(gone);
-        assertEquals(Optional.of(KEY), slowToGo.askWhetherToLeave(gone), "gone, and over 200 since the contact");
+        assertEquals(Optional.of(KEY), slowToGo.askWhetherToLeave(), "gone, and over 200 since the contact");
         assertEquals(List.of(GONE_LINE, LEAVE_LINE, LEAVES), game.toldAndAsked);
     }
 
-    /** {@code stop} is gone at once and a contact: the 200 seconds run from it. */
+    /**
+     * {@code stop} is a deliberate call: the companion keeps the last order as on main (N10), however long. Only silence
+     * leads to leaving; an app that calls again after the stop and then falls silent is counted afresh.
+     */
     @Test
-    void aStopIsGoneAtOnceAndTheCountRunsFromIt() {
+    void aStopIsNotTheAppClosedAndTheCompanionKeepsTheLastOrder() {
         companionHere();
         waitCallAt(T0);
         Instant stopped = T0.plusSeconds(30);
-        game.now = stopped;
+        at(stopped);
         loop.stop();
-        assertEquals(Optional.empty(), secondAt(stopped.plusSeconds(1)));
-        assertEquals(Optional.empty(), secondAt(stopped.plus(LEAVE_AFTER).minusMillis(1)));
-        assertEquals(Optional.of(KEY), secondAt(stopped.plus(LEAVE_AFTER)));
+        assertEquals(Optional.empty(), secondAt(stopped.plus(LEAVE_AFTER)));
+        assertEquals(Optional.empty(), secondAt(stopped.plus(Duration.ofHours(10))));
+        assertEquals(List.of(GONE_LINE), game.told);
+        assertEquals(List.of(), game.leftPlay);
+        Instant back = stopped.plus(Duration.ofHours(11));
+        heardAt(back);
+        assertEquals(Optional.empty(), secondAt(back.plusSeconds(500)), "a contact that is no wait call");
+        Instant waited = back.plusSeconds(600);
+        waitCallAt(waited);
+        assertEquals(Optional.empty(), secondAt(waited.plus(GONE_AFTER)));
+        assertEquals(Optional.of(KEY), secondAt(waited.plus(LEAVE_AFTER)));
+        assertEquals(List.of(GONE_LINE, GONE_LINE, LEAVE_LINE), game.told);
+    }
+
+    /** The leave time below the gone time: "gone" comes later, and only then does the companion leave. */
+    @Test
+    void whenLeaveAfterIsBelowGoneAfterNothingLeavesBeforeGone() {
+        Loop quick = loopWith(Duration.ofMillis(1), Duration.ofSeconds(120), Duration.ofSeconds(60));
+        game.candidates.add(KEY);
+        quick.companionMade(KEY, DecisionLines.Made.JOINED);
+        at(T0);
+        quick.waitForEvent();
+        at(T0.plusSeconds(119));
+        quick.askWhetherGone(game.now);
+        assertEquals(Optional.empty(), quick.askWhetherToLeave(), "60 passed but the AI is not gone");
+        assertEquals(List.of(), game.toldAndAsked);
+        at(T0.plusSeconds(120));
+        quick.askWhetherGone(game.now);
+        assertEquals(Optional.of(KEY), quick.askWhetherToLeave());
+        assertEquals(List.of(GONE_LINE, LEAVE_LINE, LEAVES), game.toldAndAsked);
+    }
+
+    /** Two companions of one owner, both gone with the AI: it drove neither as the one candidate, so none leaves. */
+    @Test
+    void twoCompanionsGoneTogetherLeaveNeitherBecauseTheAiDroveNoneOfThem() {
+        game.candidates.add(KEY);
+        game.candidates.add("owner-b");
+        loop.companionMade(KEY, DecisionLines.Made.JOINED);
+        loop.companionMade("owner-b", DecisionLines.Made.JOINED);
+        waitCallAt(T0);
+        assertEquals(Optional.empty(), secondAt(T0.plus(GONE_AFTER)));
+        assertEquals(Optional.empty(), secondAt(T0.plus(Duration.ofHours(1))));
+        assertEquals(List.of(), game.leftPlay);
+        assertEquals(List.of(), game.told);
     }
 
     /** A companion no AI ever drove, as the demo's own commands make one, never leaves by this. */
@@ -252,15 +308,17 @@ class LoopLeaveTest {
     void theTimeIsTheSettingsLeaveAfterSeconds() {
         LoopSettings sixty = LoopSettings.read(Map.of("gone-after-seconds", 60, "leave-after-seconds", 60,
                 "wait-seconds", 5), line -> { });
-        Loop fromSettings = Loop.of(game, sixty);
+        Loop fromSettings = Loop.of(game, sixty, monotonic::get);
         game.candidates.add(KEY);
         fromSettings.companionMade(KEY, DecisionLines.Made.JOINED);
         fromSettings.raise(KEY, new EventDetail.Request(PersonText.byOwner("so the wait call ends at once")));
-        game.now = T0;
+        at(T0);
         fromSettings.waitForEvent();
-        fromSettings.askWhetherGone(T0.plusSeconds(59));
-        assertEquals(Optional.empty(), fromSettings.askWhetherToLeave(T0.plusSeconds(59)));
-        fromSettings.askWhetherGone(T0.plusSeconds(60));
-        assertEquals(Optional.of(KEY), fromSettings.askWhetherToLeave(T0.plusSeconds(60)));
+        at(T0.plusSeconds(59));
+        fromSettings.askWhetherGone(game.now);
+        assertEquals(Optional.empty(), fromSettings.askWhetherToLeave());
+        at(T0.plusSeconds(60));
+        fromSettings.askWhetherGone(game.now);
+        assertEquals(Optional.of(KEY), fromSettings.askWhetherToLeave());
     }
 }

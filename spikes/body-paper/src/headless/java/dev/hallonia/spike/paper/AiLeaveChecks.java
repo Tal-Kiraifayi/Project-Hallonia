@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -32,16 +33,26 @@ final class AiLeaveChecks {
         return List.of(new LeavesAtTheCount(), new ContactMovesTheCountOn(), new QuietButConnectedAndNeverLedStay());
     }
 
-    /** A loop clock a check moves forward, never back; starts at the system's time. */
+    /**
+     * A loop clock a check moves forward, never back; starts at the system's time. The wall time ({@link #instant}) and
+     * the monotonic time the count of leaving runs on ({@link #nanos}) move together.
+     */
     static final class MovableClock implements InstantSource {
         private final AtomicReference<Instant> now = new AtomicReference<>(Instant.now());
+        private final long startNanos = System.nanoTime();
+        private final AtomicLong skewNanos = new AtomicLong();
 
         @Override
         public Instant instant() {
             return now.get();
         }
 
+        long nanos() {
+            return startNanos + skewNanos.get();
+        }
+
         void advance(long seconds) {
+            skewNanos.addAndGet(Duration.ofSeconds(seconds).toNanos());
             now.updateAndGet(was -> was.plus(Duration.ofSeconds(seconds)));
         }
     }
@@ -52,6 +63,11 @@ final class AiLeaveChecks {
         @Override
         InstantSource clock() {
             return clock;
+        }
+
+        @Override
+        java.util.function.LongSupplier monotonicNanos() {
+            return clock::nanos;
         }
 
         @Override

@@ -19,6 +19,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.LongSupplier;
 import java.util.logging.Logger;
 import org.bukkit.configuration.Configuration;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -96,6 +97,15 @@ final class AiLoop {
      * forward, to see what the loop does at a time that would take minutes to wait for.
      */
     static Started start(JavaPlugin plugin, Configuration settingsFile, Path dataFolder, InstantSource clock) {
+        return start(plugin, settingsFile, dataFolder, clock, System::nanoTime);
+    }
+
+    /**
+     * As above, with the clock the count of leaving runs on ({@link System#nanoTime}'s contract), so that a
+     * jump of the wall clock cannot make a companion leave early; a check moves its own forward with its clock.
+     */
+    static Started start(JavaPlugin plugin, Configuration settingsFile, Path dataFolder, InstantSource clock,
+                         LongSupplier monotonicNanos) {
         Logger log = plugin.getLogger();
         LoopSettings settings = LoopSettingsFile.read(settingsFile, log);
         EndpointStart start = EndpointStart.of(settings);
@@ -104,7 +114,7 @@ final class AiLoop {
             return new Started(Optional.empty());
         }
         try {
-            return new Started(Optional.of(open(plugin, settings, log, dataFolder, clock)));
+            return new Started(Optional.of(open(plugin, settings, log, dataFolder, clock, monotonicNanos)));
         } catch (IOException | RuntimeException cannotStart) {
             log.warning(LoopLines.notStarted(settings.port(), String.valueOf(cannotStart.getMessage())));
             return new Started(Optional.empty());
@@ -112,11 +122,11 @@ final class AiLoop {
     }
 
     private static AiLoop open(JavaPlugin plugin, LoopSettings settings, Logger log, Path dataFolder,
-                               InstantSource clock) throws IOException {
+                               InstantSource clock, LongSupplier monotonicNanos) throws IOException {
         GsonJson json = new GsonJson();
         DecisionLogFile logFile = DecisionLogFile.in(dataFolder, json, log::warning);
         PaperLoopGame game = new PaperLoopGame(plugin, settings, logFile, clock);
-        Loop loop = Loop.of(game, settings);
+        Loop loop = Loop.of(game, settings, monotonicNanos);
         game.tell(loop);
         List<Tool> tools = Tool.of(loop);
         List<Map<String, Object>> entries = ToolEntries.served(ToolListResource.read(plugin), tools);
