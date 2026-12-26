@@ -298,6 +298,42 @@ class WayRoundTest {
     }
 
     /**
+     * S2a is for a fall only. Jumping at a block it climbs, it drifts sideways, and its middle is over a lower row
+     * while it still rises: it walks at the leader. Catches a copy that asks only for a lower cell below it: it would
+     * turn back, off the climb.
+     */
+    @Test
+    void driftingOverALowerRowInAJumpItStillWalksAtTheLeader() {
+        island();
+        blocks.solid(1, 1, 0);
+        blocks.fill(0, -1, 1, 8, -1, 1);
+        Position leader = at(6.5, 1.0, 1.55);
+        body.moveTo(0.7, 1.0, 0.94);
+        round.noteWhereItStands();
+        body.onTheGround = false;
+        body.moveTo(0.7, 1.8, 1.01);
+        round.noteWhereItStands();
+
+        Stride stride = walk(leader);
+
+        assertEquals(leader, stride.aim());
+        assertEquals(0, round.searches());
+    }
+
+    /**
+     * S2a from a floor half a block up in its cell: it falls from that floor on, not only once it is below the cell.
+     * Catches a copy that measures from the cell's own height: it is carried on for the first half block.
+     */
+    @Test
+    void offAFloorHalfABlockUpItFallsFromThatFloorOn() {
+        walksOffThePlatformOverTheStep();
+        blocks.block(-1, 3, 0, BlockWorld.FENCE);
+        body.moveTo(0.3, 4.3, 0.5);
+
+        assertEquals(at(0.5, 1.0, 0.5), walk(LEADER).aim());
+    }
+
+    /**
      * S3. On the ground, its middle in a fence's cell: it searches, and a search from there walks it back (X2). Catches
      * a copy that goes on straight at the leader from a cell it cannot stand in.
      */
