@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 import dev.hallonia.spike.core.PartTrouble;
+import dev.hallonia.spike.core.Triage;
 import dev.hallonia.spike.core.loop.EventDetail;
 import java.util.Arrays;
 import java.util.List;
@@ -183,9 +184,66 @@ class CurrentErrandTest {
         assertSame(errand, current.inHand().orElseThrow());
     }
 
+    /**
+     * CurrentErrand.java:37, "What is in hand, as the triage table sees it", with core Triage.java:35-41: TIDY "can
+     * be put down now without leaving a mess", MID_UNIT is a job whose putting down "would leave something the house
+     * rules say must be finished" (Errand.java:54-55, a piece of work in the middle of which setting it aside would
+     * leave it half done). Catches the three states mixed up: nothing in hand read as a job, a job with a piece half
+     * done read as tidy, and one with none read as mid-unit.
+     */
+    @Test
+    void whatIsInHandIsNoneTidyOrMidUnitByWhetherAPieceIsHalfDone() {
+        CurrentErrand current = new CurrentErrand(told -> {
+        });
+        assertEquals(Triage.JobInHand.NONE, current.jobInHand());
+
+        current.start(new HalfDoneErrand(false), WORKER);
+        assertEquals(Triage.JobInHand.TIDY, current.jobInHand());
+
+        current.start(new HalfDoneErrand(true), WORKER);
+        assertEquals(Triage.JobInHand.MID_UNIT, current.jobInHand());
+
+        current.endEarly(WORKER);
+        assertEquals(Triage.JobInHand.NONE, current.jobInHand());
+    }
+
     private static void countThrows(CurrentErrand current, int times) {
         for (int throwCount = 0; throwCount < times; throwCount++) {
             assertFalse(current.threw(), "the limit was reached early, at throw " + (throwCount + 1));
+        }
+    }
+
+    /** A stand-in errand that is in the middle of a piece of work, or not; it asks nothing of any worker. */
+    private static final class HalfDoneErrand implements Errand {
+        private final boolean halfDone;
+
+        HalfDoneErrand(boolean halfDone) {
+            this.halfDone = halfDone;
+        }
+
+        @Override
+        public String name() {
+            return "gather wood";
+        }
+
+        @Override
+        public String orderWord() {
+            return "gather";
+        }
+
+        @Override
+        public Optional<PartDone> partDone() {
+            return halfDone ? Optional.of(new PartDone("an oak", "is part cut", null)) : Optional.empty();
+        }
+
+        @Override
+        public boolean tick(Worker worker) {
+            return true;
+        }
+
+        @Override
+        public ErrandEnding ending() {
+            return new ErrandEnding(EventDetail.ReasonCode.COUNT_REACHED, "", "");
         }
     }
 
