@@ -542,7 +542,9 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         // Before any fight: once its owner is up the places it found no way to are forgotten, in a fight too.
         parts.run(() -> sleep.ownerInBed(stance.isFollowing() && owner.isSleeping()));
         // Looking that throws counts as no attacker; one that was found is fought even if noting it throws.
-        Mob attacker = parts.ask(() -> withinLeashOrOutForTheNight(body) ? fight.nearestAttacker(body) : null, null);
+        Mob attacker = parts.ask(() -> attackerNow(body), null);
+        // Past the leash on the walk to bed it defends itself within reach and goes after nothing.
+        boolean mayCloseIn = stance.isFollowing() && stance.ownerWithinLeash(body);
         parts.run(() -> fight.noteOpponent(attacker, body));
         if (attacker != null) {
             boolean fought = parts.ask(() -> {
@@ -550,7 +552,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
                 work.pause();
                 meal.interrupt(body);
                 sleep.wake(body);
-                fight.engage(body, steering, attacker, stance.isFollowing());
+                fight.engage(body, steering, attacker, mayCloseIn);
                 return true;
             }, false);
             if (!fought) {
@@ -565,8 +567,20 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     }
 
     /**
+     * The mob it fights now: within the leash of its owner, the nearest that is after it or its owner; past the leash
+     * on the walk to a bed at night, or in one, only one already within strike reach, with no pursuit (owner,
+     * 2026-12-26: the leash yields for the walk to bed only). Afterwards it goes on to its bed.
+     */
+    private Mob attackerNow(Mannequin body) {
+        if (stance.ownerWithinLeash(body)) {
+            return fight.nearestAttacker(body);
+        }
+        return sleep.isOutForTheNight() && stance.ownerInTheWorld(body) ? fight.nearestAttackerInReach(body) : null;
+    }
+
+    /**
      * Within the leash of its owner, or on its way to a bed at night, or in one: the leash yields to the walk to bed
-     * only (owner, 2026-12-26, a free bed within 30 blocks of the owner's bed), so a fight on that walk is fought too.
+     * only (owner, 2026-12-26, a free bed within 30 blocks of the owner's bed).
      */
     private boolean withinLeashOrOutForTheNight(Mannequin body) {
         return stance.ownerWithinLeash(body) || (sleep.isOutForTheNight() && stance.ownerInTheWorld(body));

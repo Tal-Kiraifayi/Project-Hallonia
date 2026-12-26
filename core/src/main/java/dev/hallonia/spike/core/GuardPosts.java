@@ -12,8 +12,10 @@ import java.util.Map;
  * ({@link BedMarks}). Asked and changed on the server thread only.
  */
 public final class GuardPosts {
-    /** How far from the bed a post is: the ring beyond the cells beside it. */
-    static final int DISTANCE = 2;
+    /** How far from the bed the nearest posts are: the ring beyond the cells beside it. */
+    public static final int DISTANCE = 2;
+    /** The farthest ring a post is taken from, when those nearer have no reachable post. */
+    public static final int FARTHEST = 4;
     /** How far from the bed's height a post may stand, up or down. */
     static final int HEIGHT_SLACK = 1;
 
@@ -28,16 +30,21 @@ public final class GuardPosts {
      * block up or down.
      */
     public static List<Cell> cellsAround(Cell head, int dx, int dz) {
+        return cellsAround(head, dx, dz, DISTANCE);
+    }
+
+    /** As {@link #cellsAround(Cell, int, int)}, for the ring {@code out} blocks from the bed, from 2 to 4. */
+    public static List<Cell> cellsAround(Cell head, int dx, int dz, int out) {
         Cell foot = head.offset(-dx, 0, -dz);
         int low = Math.min(head.x(), foot.x());
         int high = Math.max(head.x(), foot.x());
         int near = Math.min(head.z(), foot.z());
         int far = Math.max(head.z(), foot.z());
         List<Cell> cells = new ArrayList<>();
-        for (int x = low - DISTANCE; x <= high + DISTANCE; x++) {
-            for (int z = near - DISTANCE; z <= far + DISTANCE; z++) {
-                int out = Math.max(Math.max(low - x, x - high), Math.max(near - z, z - far));
-                if (out == DISTANCE) {
+        for (int x = low - out; x <= high + out; x++) {
+            for (int z = near - out; z <= far + out; z++) {
+                int outHere = Math.max(Math.max(low - x, x - high), Math.max(near - z, z - far));
+                if (outHere == out) {
                     for (int rise = -HEIGHT_SLACK; rise <= HEIGHT_SLACK; rise++) {
                         cells.add(new Cell(x, head.y() + rise, z));
                     }
@@ -62,6 +69,18 @@ public final class GuardPosts {
         }
         held.put(holder, new Post(world, cell));
         return true;
+    }
+
+    /** Every post in this box of this world is given up: a scene of the checks has ended, and what held them is gone. */
+    public void releaseWithin(String world, int minX, int maxX, int minZ, int maxZ) {
+        held.values().removeIf(post -> post.world().equals(world) && post.cell().x() >= minX && post.cell().x() <= maxX
+                && post.cell().z() >= minZ && post.cell().z() <= maxZ);
+    }
+
+    /** The cell this holder has, or null. */
+    public Cell postOf(Object holder) {
+        Post post = held.get(holder);
+        return post == null ? null : post.cell();
     }
 
     /** The holder has no post any more. Safe when it had none. */

@@ -8,10 +8,14 @@ import static dev.hallonia.spike.paper.SleepScene.isMarked;
 import static dev.hallonia.spike.paper.SleepScene.liesOnBed;
 import static dev.hallonia.spike.paper.SleepScene.standsAtAPostOf;
 
+import dev.hallonia.spike.core.Cell;
+import dev.hallonia.spike.core.GuardPosts;
 import java.util.ArrayList;
 import java.util.List;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Creeper;
+import org.bukkit.Location;
+import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Pose;
 
@@ -28,18 +32,21 @@ final class NightGuardChecks {
     }
 
     static List<Check> all() {
-        return List.of(new WalksToABedFarOff(), new MonsterNearTheBed(), new TwoGuardsTwoPosts());
+        return List.of(new WalksToABedFarOff(), new NoPursuitPastTheLeash(), new MonsterNearTheBed(),
+                new TwoGuardsTwoPosts());
     }
 
     /**
      * The only empty bed is 28 blocks from the owner's, along the arena, and the body starts on the owner's far side,
      * 26 blocks from the bed: out of the old range of 8, past the leash of 16 and further than the walk's
-     * straight-line reach of 24, which this check fails on. The leash yields to the walk to bed: it walks there and lies in it.
+     * straight-line reach of 24, which this check fails on. The leash yields to the walk to bed: it walks there and
+     * lies in it.
      */
     private static final class WalksToABedFarOff extends ScriptedCompanionCheck {
         private Block ownerBed;
         private Block emptyBed;
         private double farthest;
+        private double startDistance = -1.0;
 
         @Override
         public String id() {
@@ -69,6 +76,10 @@ final class NightGuardChecks {
             if (tick == OWNER_TO_BED_AT_TICK) {
                 owner.lieIn(ownerBed);
             }
+            if (startDistance < 0) {
+                // Before the first step that counts: the way starts further from its goal than the old reach.
+                startDistance = FollowSteering.horizontalDistance(body().getLocation(), emptyBed.getLocation());
+            }
             farthest = Math.max(farthest,
                     FollowSteering.horizontalDistance(body().getLocation(), owner.location()));
             if (!has(Pose.SLEEPING)) {
@@ -77,11 +88,13 @@ final class NightGuardChecks {
             boolean inTheBed = liesOnBed(body().getLocation(), emptyBed);
             boolean marked = isMarked(emptyBed);
             boolean far = farthest > BED_BEYOND_THE_OLD_REACH;
+            boolean staged = startDistance > BED_BEYOND_THE_OLD_REACH;
             String detail = Checks.fmt("it set off for the bed %d time(s), 1 asked; lay down at tick %d in the bed: "
                     + "%b, marked: %b; the farthest it was from its owner was %.1f blocks, more than %.0f asked; "
-                    + "log: %s", timesSaid(SET_OFF_FOR_A_BED), tick, inTheBed, marked, farthest,
-                    BED_BEYOND_THE_OLD_REACH, String.join(" / ", said));
-            return verdict(timesSaid(SET_OFF_FOR_A_BED) == 1 && inTheBed && marked && far, detail);
+                    + "staged: the way started %.1f blocks from the bed, more than %.0f asked: %b; log: %s",
+                    timesSaid(SET_OFF_FOR_A_BED), tick, inTheBed, marked, farthest, BED_BEYOND_THE_OLD_REACH,
+                    startDistance, BED_BEYOND_THE_OLD_REACH, staged, String.join(" / ", said));
+            return verdict(staged && timesSaid(SET_OFF_FOR_A_BED) == 1 && inTheBed && marked && far, detail);
         }
 
         @Override
@@ -93,6 +106,75 @@ final class NightGuardChecks {
         private static final int OWNER_TO_BED_AT_TICK = 5;
         /** The old walk gave up at 24 blocks; the bed is 28 from the owner's and 26 from the body at the start. */
         private static final double BED_BEYOND_THE_OLD_REACH = 24.0;
+    }
+
+    /**
+     * Out past the leash on the walk to bed, a mob that is after it and stands 5 blocks off its way, beyond its
+     * reach, is not gone after: the leash yields for the walk to bed only, and a fight out there defends itself
+     * within reach. It walks on
+     * and lies in the bed. (Within the leash it would close in: the mob is set on it only once it is out.)
+     */
+    private static final class NoPursuitPastTheLeash extends ScriptedCompanionCheck {
+        private static final double SAFE_GAP = 4.0;
+        private Block ownerBed;
+        private Block emptyBed;
+        private Creeper creeper;
+        private double closest = Double.MAX_VALUE;
+        private boolean wasOut;
+
+        @Override
+        public String id() {
+            return "sleep_does_not_pursue_past_the_leash";
+        }
+
+        @Override
+        public String claim() {
+            return "Past 16 blocks from its owner on the walk to bed, a mob after it that stands out of its reach is "
+                    + "not gone after: the companion walks on, never strikes, never comes within "
+                    + "4 blocks of it, and lies in the bed";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 900;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            ownerBed = bed(arena, -15, 1, 0, true);
+            emptyBed = bed(arena, 13, 1, 0, false);
+            creeper = arena.mob(Creeper.class, 3, 5);
+            creeper.setAI(false);
+            startCompanion(arena, -14, 2);
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == 5) {
+                owner.lieIn(ownerBed);
+            }
+            double fromOwner = FollowSteering.horizontalDistance(body().getLocation(), owner.location());
+            if (fromOwner > WorkArea.LEASH + 0.5) {
+                wasOut = true;
+                creeper.setTarget(body());
+                closest = Math.min(closest, body().getLocation().distance(creeper.getLocation()));
+            }
+            if (!has(Pose.SLEEPING)) {
+                return null;
+            }
+            boolean inTheBed = liesOnBed(body().getLocation(), emptyBed);
+            String detail = Checks.fmt("it went out past the leash and the mob was set on it there: %b; the closest it "
+                    + "came to the mob was %.2f blocks, more than %.1f asked; it struck %d time(s), 0 asked; it lay "
+                    + "down at tick %d in the bed: %b; log: %s", wasOut, closest, SAFE_GAP, timesSaid("struck"), tick,
+                    inTheBed, String.join(" / ", said));
+            return verdict(wasOut && closest > SAFE_GAP && timesSaid("struck") == 0 && inTheBed, detail);
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return Outcome.fail("never lay down; the closest it came to the mob was " + closest + "; log: "
+                    + String.join(" / ", said));
+        }
     }
 
     /**
@@ -160,20 +242,23 @@ final class NightGuardChecks {
     }
 
     /**
-     * Two companions of one owner, no bed to go to: each stands guard at a post of its own, no two in one cell, none
-     * beside the bed where the owner gets up, and neither is a player, so that what counts for skipping the night, the
-     * players in the world, is the same with them standing there as without (read from the game's code, not run).
+     * Two companions of one owner, no bed to go to, both set to want the same post first (the nearest to each is one
+     * cell): the first takes it and the second takes another, in a different cell, and neither is beside the bed where
+     * the owner gets up. Judged by the posts these two hold, not by a count of all posts: the checks share one book.
+     * Neither companion is a player, which is all this check shows of the night's skip: it does not show that a night
+     * is skipped, which the game decides by the players asleep and is read from its code, not run.
      */
     private static final class TwoGuardsTwoPosts implements Check {
         private final List<String> firstSaid = new ArrayList<>();
         private final List<String> secondSaid = new ArrayList<>();
-        private org.bukkit.entity.Mannequin first;
-        private org.bukkit.entity.Mannequin second;
+        private Mannequin first;
+        private Mannequin second;
         private FollowSteering firstSteering;
         private FollowSteering secondSteering;
         private Sleep firstSleep;
         private Sleep secondSleep;
         private Block ownerBed;
+        private Location secondStart;
         private int playersBefore;
         private int bothAt = -1;
 
@@ -184,8 +269,8 @@ final class NightGuardChecks {
 
         @Override
         public String claim() {
-            return "Two companions of one owner with no bed to go to each stand guard at a post of their own, none "
-                    + "beside the owner's bed, and the players in the world are as many as before";
+            return "Two companions of one owner with no bed to go to, both wanting the same post first, each stand "
+                    + "guard at a post of their own, in different cells, none beside the owner's bed";
         }
 
         @Override
@@ -196,8 +281,9 @@ final class NightGuardChecks {
         @Override
         public void start(Arena arena) {
             ownerBed = bed(arena, 0, 1, 0, true);
-            first = arena.mannequin(-5, 1);
-            second = arena.mannequin(-5, -1);
+            first = arena.mannequin(-5, 0.2);
+            second = arena.mannequin(-5, -0.2);
+            secondStart = second.getLocation();
             firstSteering = new FollowSteering(first);
             secondSteering = new FollowSteering(second);
             firstSleep = new Sleep(arena.beds, firstSaid::add);
@@ -218,30 +304,64 @@ final class NightGuardChecks {
             if (tick < bothAt + 20) {
                 return null;
             }
+            Cell firstPost = firstSleep.guardPost();
+            Cell secondPost = secondSleep.guardPost();
+            Cell wantedFirst = nearestPostTo(secondStart);
+            boolean staged = firstPost != null && firstPost.equals(wantedFirst);
             boolean atPosts = standsAtAPostOf(first.getLocation(), ownerBed)
                     && standsAtAPostOf(second.getLocation(), ownerBed);
-            boolean apart = !feetCell(first.getLocation()).equals(feetCell(second.getLocation()));
+            boolean apart = secondPost != null && !secondPost.equals(firstPost)
+                    && !feetCell(first.getLocation()).equals(feetCell(second.getLocation()));
             boolean awake = !firstSleep.isAsleep() && !secondSleep.isAsleep();
-            int posts = arena.beds.posts().count();
             int playersAfter = first.getWorld().getPlayers().size();
             boolean notPlayers = !(((Object) first) instanceof Player) && !(((Object) second) instanceof Player);
-            String detail = Checks.fmt("both on guard at tick %d, 20 ticks on both at a post by the owner's bed: %b, "
-                    + "in two different cells: %b, awake: %b; posts held: %d, 2 asked; players in the world before "
-                    + "%d and after %d, neither companion a player: %b; first: %s; second: %s", bothAt, atPosts, apart,
-                    awake, posts, playersBefore, playersAfter, notPlayers, String.join(" / ", firstSaid),
-                    String.join(" / ", secondSaid));
+            String detail = Checks.fmt("both on guard at tick %d; staged, the first holds %s, the post nearest the "
+                    + "second at the start, %s: %b; the second holds %s; 20 ticks on both at a post by the owner's "
+                    + "bed: %b, in different cells: %b, awake: %b; players in the world before %d and after %d, "
+                    + "neither companion a player: %b (this does not show that the night is skipped); first: %s; "
+                    + "second: %s",
+                    bothAt, firstPost, wantedFirst, staged, secondPost, atPosts, apart, awake, playersBefore,
+                    playersAfter, notPlayers, String.join(" / ", firstSaid), String.join(" / ", secondSaid));
+            wakeBoth();
+            return new Outcome(staged && atPosts && apart && awake && playersBefore == playersAfter && notPlayers,
+                    detail);
+        }
+
+        /** The ring-2 cell at the owner's bed's height nearest this place. */
+        private Cell nearestPostTo(Location at) {
+            org.bukkit.block.data.type.Bed data = (org.bukkit.block.data.type.Bed) ownerBed.getBlockData();
+            Cell head = new Cell(ownerBed.getX(), ownerBed.getY(), ownerBed.getZ());
+            Cell nearest = null;
+            double nearestDistance = Double.MAX_VALUE;
+            for (Cell cell : GuardPosts.cellsAround(head, data.getFacing().getModX(), data.getFacing().getModZ())) {
+                double across = cell.middleX() - at.getX();
+                double along = cell.middleZ() - at.getZ();
+                double distance = across * across + along * along;
+                if (cell.y() == head.y() && distance < nearestDistance) {
+                    nearest = cell;
+                    nearestDistance = distance;
+                }
+            }
+            return nearest;
+        }
+
+        private void wakeBoth() {
+            firstSleep.ownerInBed(false);
+            secondSleep.ownerInBed(false);
             firstSleep.wake(first);
             secondSleep.wake(second);
-            boolean released = arena.beds.posts().count() == 0;
-            return new Outcome(atPosts && apart && awake && posts == 2
-                    && playersBefore == playersAfter && notPlayers && released,
-                    detail + Checks.fmt("; posts held after they get up: %d, 0 asked", arena.beds.posts().count()));
         }
 
         @Override
         public Outcome onTimeout(Arena arena) {
+            wakeBoth();
             return Outcome.fail("never both on guard; first: " + String.join(" / ", firstSaid) + "; second: "
                     + String.join(" / ", secondSaid));
+        }
+
+        @Override
+        public void onThrow(Arena arena) {
+            wakeBoth();
         }
     }
 }

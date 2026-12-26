@@ -119,4 +119,35 @@ class NightRulesTest {
     void theFirstTickAtZeroHasATurn() {
         assertTrue(new SearchTurns().take(0));
     }
+
+    @Test
+    void theRingsFurtherOutAreTheirOwnCells() {
+        List<Cell> three = GuardPosts.cellsAround(OWNER, 1, 0, 3);
+        assertTrue(three.contains(new Cell(3, 64, 0)));
+        assertFalse(three.contains(new Cell(2, 64, 0)));
+        assertEquals(26 * 3, three.size(), "8 by 7 columns less the 6 by 5 inside");
+    }
+
+    @Test
+    void aGuardsPostIsToldByItsHolder() {
+        GuardPosts posts = new GuardPosts();
+        Object one = new Object();
+        Object two = new Object();
+        posts.claim("w", new Cell(2, 64, 0), one);
+        posts.claim("w", new Cell(-3, 64, 1), two);
+        assertEquals(new Cell(2, 64, 0), posts.postOf(one));
+        assertEquals(new Cell(-3, 64, 1), posts.postOf(two));
+        posts.releaseWithin("w", 0, 10, -5, 5);
+        assertEquals(1, posts.count(), "the one outside the box stays");
+        assertEquals(new Cell(-3, 64, 1), posts.postOf(two));
+        posts.releaseWithin("other", -10, 10, -5, 5);
+        assertEquals(1, posts.count(), "another world's box frees nothing here");
+    }
+
+    @Test
+    void theColumnRuleAndTheBedRuleAreOne() {
+        assertTrue(BedReach.isWithinAcross(30, 0));
+        assertFalse(BedReach.isWithinAcross(22, 22));
+        assertEquals(BedReach.isWithinAcross(21, 21), BedReach.isWithin(OWNER, new Cell(21, 64, 21)));
+    }
 }

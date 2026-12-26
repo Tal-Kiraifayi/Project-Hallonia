@@ -62,6 +62,21 @@ final class Fight {
                 .orElse(null);
     }
 
+    /**
+     * As {@link #nearestAttacker}, among those already within strike reach: for a body out past its owner's leash on the
+     * walk to bed, which defends itself and goes no further after anything.
+     */
+    Mob nearestAttackerInReach(Mannequin body) {
+        Location here = body.getLocation();
+        return body.getNearbyEntities(NOTICE_RANGE, NOTICE_RANGE, NOTICE_RANGE).stream()
+                .filter(Mob.class::isInstance)
+                .map(Mob.class::cast)
+                .filter(mob -> !mob.isDead() && (body.equals(mob.getTarget()) || owner.isTargetOf(mob))
+                        && body.getBoundingBox().expand(STRIKE_REACH).overlaps(mob.getBoundingBox()))
+                .min(Comparator.comparingDouble(mob -> mob.getLocation().distanceSquared(here)))
+                .orElse(null);
+    }
+
     /** Logs a change of opponent, including to none. */
     void noteOpponent(Mob attacker, Mannequin body) {
         if (Objects.equals(attacker, opponent)) {

@@ -20,11 +20,14 @@ public final class BedReach {
     private BedReach() {
     }
 
+    /** True if a bed this far from the owner's, across and along, is in range: the one rule of the 30 blocks. */
+    public static boolean isWithinAcross(double across, double along) {
+        return across * across + along * along <= (double) RANGE * RANGE;
+    }
+
     /** True if the bed whose head is here is within reach of the owner's bed. */
     public static boolean isWithin(Cell ownerBed, Cell bed) {
-        double across = (double) bed.x() - ownerBed.x();
-        double along = (double) bed.z() - ownerBed.z();
-        return across * across + along * along <= (double) RANGE * RANGE
+        return isWithinAcross((double) bed.x() - ownerBed.x(), (double) bed.z() - ownerBed.z())
                 && Math.abs(bed.y() - ownerBed.y()) <= HEIGHT;
     }
 }

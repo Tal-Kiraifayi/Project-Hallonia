@@ -9,8 +9,10 @@ import dev.hallonia.spike.core.GuardPosts;
 import dev.hallonia.spike.core.MonsterClearance;
 import dev.hallonia.spike.core.TickParts;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import org.bukkit.Location;
@@ -68,6 +70,8 @@ final class Sleep {
      */
     private static final double STOP_AND_START = 0.4;
     private static final int MOST_TRIES_A_TICK = 4;
+    /** Posts given up, each by a search for a way, before it stands where it is. */
+    private static final int MOST_POSTS_TRIED = 4;
     /** How near where it was put a body must be to be there: a plugin may send a move elsewhere. */
     private static final double PUT_WITHIN = 0.05;
     /**
@@ -100,7 +104,9 @@ final class Sleep {
     private final Consumer<String> say;
     /** Places with no way to them, kept until the owner gets up: a fight or the leash wakes it, and leaves them. */
     private boolean noWayToABed;
-    private boolean noWayToThePost;
+    /** The posts it found no way to, until the owner gets up; it tries the others before it stands where it is. */
+    private final Set<Cell> closedPosts = new HashSet<>();
+    private boolean retriedBesideTheBed;
     /** Once on guard, always on guard until the owner gets up: a bed free in the night is not gone to. */
     private boolean onGuard;
     /** The bed it last set off for: after a fight it looks at that bed again, and does not scan for another. */
@@ -161,7 +167,8 @@ final class Sleep {
         ownerLyingInBed = inBed;
         if (!inBed) {
             noWayToABed = false;
-            noWayToThePost = false;
+            closedPosts.clear();
+            retriedBesideTheBed = false;
             onGuard = false;
             outForTheNight = false;
             lastBed = null;
@@ -361,7 +368,9 @@ final class Sleep {
     private void closeThePlace() {
         noWayToABed |= place == Place.BED;
         lastBed = place == Place.BED ? null : lastBed;
-        noWayToThePost |= place == Place.GUARD_POST;
+        if (place == Place.GUARD_POST) {
+            closedPosts.add(post);
+        }
         forgetPlace();
     }
 
@@ -403,7 +412,13 @@ final class Sleep {
         }
         onGuard = true;
         outForTheNight = false;
-        Optional<Cell> chosen = noWayToThePost ? Optional.empty() : postFor(here, ownerBed, terrain, body.getWorld());
+        Optional<Cell> chosen = postFor(here, ownerBed, terrain, body.getWorld());
+        if (chosen.isEmpty() && !retriedBesideTheBed && isBesideTheBed(terrain, here, ownerBed)) {
+            // Standing where the owner gets up is no place to stay: the posts are tried once more, then it stays.
+            retriedBesideTheBed = true;
+            closedPosts.clear();
+            chosen = postFor(here, ownerBed, terrain, body.getWorld());
+        }
         if (chosen.isPresent()) {
             place = Place.GUARD_POST;
             post = chosen.get();
@@ -478,27 +493,51 @@ final class Sleep {
                         monster.getZ() - at.getZ()));
     }
 
-    /** The post nearest {@code from} that it can stand at, is not in water and no other companion holds. */
+    /**
+     * The post nearest {@code from}, in the nearest ring that has one: a cell it can stand at, not in water, that no
+     * other companion holds and it has found no way to. At most {@link #MOST_POSTS_TRIED} are given up before it stops
+     * looking, so that the searches for a way stay few.
+     */
     private Optional<Cell> postFor(Location from, Block ownerBed, BlockTerrain terrain, World world) {
-        if (!(ownerBed.getBlockData() instanceof Bed owners)) {
+        if (!(ownerBed.getBlockData() instanceof Bed owners) || closedPosts.size() >= MOST_POSTS_TRIED) {
             return Optional.empty();
         }
-        Cell nearest = null;
-        double nearestDistance = Double.MAX_VALUE;
-        for (Cell cell : GuardPosts.cellsAround(cellOf(ownerBed), owners.getFacing().getModX(),
-                owners.getFacing().getModZ())) {
-            double across = cell.middleX() - from.getX();
-            double along = cell.middleZ() - from.getZ();
-            double up = cell.y() - from.getY();
-            double distance = across * across + along * along + up * up;
-            if (distance < nearestDistance && terrain.standingHeight(cell).isPresent()
-                    && !terrain.isWater(cell.x(), cell.y(), cell.z())
-                    && !marks.posts().isHeldByAnother(world.getName(), cell, this)) {
-                nearest = cell;
-                nearestDistance = distance;
+        for (int out = GuardPosts.DISTANCE; out <= GuardPosts.FARTHEST; out++) {
+            Cell nearest = null;
+            double nearestDistance = Double.MAX_VALUE;
+            for (Cell cell : GuardPosts.cellsAround(cellOf(ownerBed), owners.getFacing().getModX(),
+                    owners.getFacing().getModZ(), out)) {
+                double across = cell.middleX() - from.getX();
+                double along = cell.middleZ() - from.getZ();
+                double up = cell.y() - from.getY();
+                double distance = across * across + along * along + up * up;
+                if (distance < nearestDistance && !closedPosts.contains(cell) && terrain.standingHeight(cell).isPresent()
+                        && !terrain.isWater(cell.x(), cell.y(), cell.z())
+                        && !marks.posts().isHeldByAnother(world.getName(), cell, this)) {
+                    nearest = cell;
+                    nearestDistance = distance;
+                }
+            }
+            if (nearest != null) {
+                return Optional.of(nearest);
             }
         }
-        return Optional.ofNullable(nearest);
+        return Optional.empty();
+    }
+
+    /** True if where the body stands is a cell beside the owner's bed, where the owner gets up. */
+    private static boolean isBesideTheBed(BlockTerrain terrain, Location here, Block ownerBed) {
+        if (!(ownerBed.getBlockData() instanceof Bed owners)) {
+            return false;
+        }
+        Cell feet = new Cell(here.getBlockX(), here.getBlockY(), here.getBlockZ());
+        return BedSide.isBeside(terrain, cellOf(ownerBed), owners.getFacing().getModX(), owners.getFacing().getModZ(),
+                feet);
+    }
+
+    /** The guard's post as the book of posts holds it, for the checks; null if it has none. */
+    Cell guardPost() {
+        return marks.posts().postOf(this);
     }
 
     /** On guard: it stands, awake, facing its owner's bed. */
@@ -530,7 +569,7 @@ final class Sleep {
         double nearestDistance = Double.MAX_VALUE;
         for (int dx = -BedReach.RANGE; dx <= BedReach.RANGE; dx++) {
             for (int dz = -BedReach.RANGE; dz <= BedReach.RANGE; dz++) {
-                if (dx * dx + dz * dz > BedReach.RANGE * BedReach.RANGE
+                if (!BedReach.isWithinAcross(dx, dz)
                         || !LoadedColumn.isLoaded(ownerBed.getRelative(dx, 0, dz))) {
                     continue;
                 }
