@@ -80,7 +80,7 @@ The body is put only on ground it can stand on, never in the air. Where it is ai
 | `/companion fresh` (an operator's test command) | Beside its owner | `Arrival.aimBesideOwner` |
 | Joining | By `JoinRule` (decision 38): where its body last stood when its owner left, or the nearest standing place to it, only when that place is in the owner's world, within 16 blocks of them straight across and they were away for less than `companion.kept-place-minutes` (30 by default), and the standing place found near it is itself within 16 blocks of the owner at that try; otherwise, and with no place kept (the first join since the server started, or the owner left while it was dead), near the owner: beside them, else the nearest standing place within 16 blocks of them. With none, it waits and the owner is told once | `Arrival.aimOnJoining` |
 | After dying | At home | `HomeArrival.tries` through `Arrival.aimAt` |
-| Its body unloaded with its chunk | Where it stood, once that chunk is loaded again. Putting it back says nothing, since it has not gone anywhere; a body that was following an owner out of its reach when it unloaded has by then told them that it cannot keep up (`NoWayNotice.leftBehind`, see 2.3) | `Arrival.aimWhereItStood` |
+| Its body unloaded with its chunk | Where it stood, once that chunk is loaded again. Putting it back says nothing, since it has not gone anywhere; a body that was following an owner out of its reach, with no errand in hand, when it unloaded has by then told them that it cannot keep up (`NoWayNotice.leftBehind`, see 2.3) | `Arrival.aimWhereItStood` |
 
 The rule's table, first row that holds: (1) no place kept, (2) the kept place in another world, (3) more than 16 blocks from the owner, (4) the owner away for the expiry or longer, or the expiry 0: near the owner; (5) otherwise: the kept place, then near the owner; anything else (a place no row can read): near the owner. "16 blocks" is measured as the work area measures its own 16 blocks, straight across with height not asked (`HorizontalDistance`, in core, which `FollowSteering.horizontalDistance` also calls), exactly 16 counting as within. The time away is wall-clock time from the quit to the join, through the clock `DemoMode` is given; exactly the expiry counts as expired. Every place found, at every try, is taken only if `JoinRule.withinAChunk` says it is within 16 blocks of where the owner is then, so a companion appears within 16 blocks of their owner whatever place is tried. The setting is read once at start-up from the `companion` section of the plugin's settings file into the core's `CompanionSettings` (`DemoMode.withSettingsFile`, which the plugin's start calls), as the loop's are: both readers ask the core's `WholeNumbers` for a whole number in a range, and both clean text from the file with the core's `LogText`. `Home` is now only where a companion comes back after dying.
 
@@ -394,6 +394,7 @@ classDiagram
         <<interface>>
         +name() String
         +orderWord() String
+        +ending() ErrandEnding
         +partDone() Optional
         +tick(Worker) boolean
         +pause(Worker) void
@@ -501,7 +502,7 @@ classDiagram
     GatherStop ..> Worker
 ```
 
-Notice that every errand type implements the same `Errand` interface, whose only required methods are `name`, `orderWord`, `tick` and `ending` (`arguments`, `doing`, `progress`, `partDone` and `pause` have defaults), that `CurrentErrand` is the class that calls `tick` and `pause` on it, and that `Workload` is the class that decides what is in hand.
+Notice that every errand type implements the same `Errand` interface, whose only required methods are `name`, `orderWord`, `tick` and `ending` (`arguments`, `doing`, `progress`, `partDone` and `pause` have defaults), that `CurrentErrand` is the class that calls `tick`, `pause` and `ending` on it, and that `Workload` is the class that decides what is in hand.
 
 The errand lifecycle, from the `Errand` comment: a fight, a meal or the owner going to bed pauses the errand and it is picked up again afterwards. A new order is weighed against it (`Workload`): the errand may be set aside on the backlog, as it is, and taken up again later, carrying on from where it was. The companion's death ends it and forgets what waited.
 
@@ -1335,7 +1336,7 @@ classDiagram
 
 Notice that a new behaviour adds one `Subcommand` class and one entry in `CompanionCommand`'s map, and the command class itself does not change shape.
 
-Code: [CompanionCommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CompanionCommand.java), [Subcommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Subcommand.java), [CraftCommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CraftCommand.java), [SmeltCommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/SmeltCommand.java), [GatherCommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/GatherCommand.java), [HungerCommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/HungerCommand.java), [ItemWords](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/ItemWords.java).
+Code: [CompanionCommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CompanionCommand.java), [Subcommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Subcommand.java), [CraftCommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CraftCommand.java), [SmeltCommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/SmeltCommand.java), [GatherCommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/GatherCommand.java), [CompanionOrders](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/CompanionOrders.java), [HungerCommand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/HungerCommand.java), [ItemWords](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/ItemWords.java).
 
 ### 2.10 The headless check harness
 
@@ -1557,7 +1558,8 @@ sequenceDiagram
     CE->>GW: name()
     W-->>CO: Optional of WorkOutcome
     opt the order was carried out
-        CO->>Owner: tellOwner "Ranger will gather 8 logs"
+        CO->>DC: tellOwner("Ranger will gather 8 logs ...")
+        DC->>Owner: tell("Ranger will gather 8 logs ...")
     end
     loop every server tick
         DM->>DC: tick() through TickGuard
