@@ -2,8 +2,8 @@ package dev.hallonia.spike.core;
 
 /**
  * The short line a companion answers with when it takes on a craft or a smelt, written once for both platforms. It is
- * the craft and smelt counterpart of the "will gather" line: said once, when the job is taken on, and not when it is
- * refused (the owner, 2026-12-26, "Yes, like gather"). Items go by their game id, as in the companion's other craft
+ * the craft and smelt counterpart of the "will gather" line: said once, when the job's own first checks have passed, and
+ * not when it is refused (the owner, 2026-12-26, "Yes, like gather"). Items go by their game id, as in the companion's other craft
  * and smelt lines.
  */
 public final class WorkLines {
