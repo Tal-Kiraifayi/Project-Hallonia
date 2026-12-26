@@ -19,8 +19,8 @@ import org.bukkit.event.entity.EntityDamageEvent;
  * companion's. The wolf stands 2 blocks beside the companion and the zombie 8 blocks off, inside the notice range its
  * rule has for the companion and its owner.
  *
- * @platform.paper defend-pets-checks: Wolf#setTamed, setOwner (an offline player's id) and setSitting, and Mob#setTarget on a zombie
- *     with its AI off. Hypothesis: not yet run on a server.
+ * @platform.paper defend-pets-checks: Wolf#setTamed, setOwner (an offline player's id) and setSitting, and
+ *     Mob#setTarget on a zombie with its AI off. Hypothesis: not yet run on a server.
  * @platform.neoforge defend-pets-checks: TamableAnimal#tame and setOrderedToSit. Not built.
  */
 final class DefendPetsChecks {
