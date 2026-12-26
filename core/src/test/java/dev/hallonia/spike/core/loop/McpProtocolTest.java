@@ -231,6 +231,21 @@ class McpProtocolTest {
     }
 
     /**
+     * ToolEntries.java:9-11: the file's entries each have a name, a description and an inputSchema, and a file that
+     * "holds an entry not in that form" is refused. Both tools that exist have an entry; one entry lacks only its
+     * description. The same list with the whole entry is served unchanged. It catches the description no longer
+     * being required.
+     */
+    @Test
+    void anEntryThatLacksOnlyItsDescriptionIsRefused() {
+        Map<String, Object> noDescription = Map.of("name", "wait_for_event", "inputSchema", SCHEMA);
+        List<Map<String, Object>> whole = List.of(FILE.get(0), FILE.get(2));
+        assertEquals(whole, ToolEntries.served(whole, TOOLS));
+        assertThrows(IllegalArgumentException.class,
+                () -> ToolEntries.served(List.of(noDescription, FILE.get(2)), TOOLS));
+    }
+
+    /**
      * ToolEntries.java:10-11: "A file that leaves out a tool that exists, or holds an entry not in that form, is a
      * build defect and refused here." Every tool is in the file and valid; only an entry for no tool is malformed, so
      * a check that filters to the existing tools before it validates would let this pass.
