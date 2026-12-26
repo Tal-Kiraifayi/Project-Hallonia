@@ -3,10 +3,13 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.Article;
 import dev.hallonia.spike.core.Compass;
 import dev.hallonia.spike.core.Plural;
+import dev.hallonia.spike.core.loop.Order;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -96,6 +99,15 @@ final class GatherWood implements Errand {
     @Override
     public String orderWord() {
         return "gather";
+    }
+
+    /** The order's kind and how many logs are wanted, as the decision log writes them. */
+    @Override
+    public Map<String, Object> arguments() {
+        Map<String, Object> arguments = new LinkedHashMap<>();
+        arguments.put(Order.KIND, "wood");
+        arguments.put(Order.COUNT, wanted);
+        return arguments;
     }
 
     @Override

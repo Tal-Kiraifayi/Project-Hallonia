@@ -1,11 +1,9 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Arrival;
-import dev.hallonia.spike.core.CompanionEvents;
 import dev.hallonia.spike.core.DeathLines;
 import dev.hallonia.spike.core.Plural;
 import dev.hallonia.spike.core.Presence;
-import dev.hallonia.spike.core.loop.Escalation;
 import dev.hallonia.spike.core.loop.Order;
 import dev.hallonia.spike.core.loop.OrderResult;
 import dev.hallonia.spike.core.loop.OrderWord;
@@ -67,7 +65,7 @@ final class CompanionOrders {
              */
             @Override
             void cannotWeigh(OrderWord word, Escalate escalate) {
-                escalate.escalated(CompanionEvents.Decision.NO_ROW, new Escalation.Raised.TypedOrder(word.wire()));
+                DemoCompanion.escalateUnweighed(word.wire(), escalate);
             }
         },
         AI_ORDER {
@@ -152,12 +150,16 @@ final class CompanionOrders {
      * the triage table did not weigh it.
      */
     private static Optional<WorkOutcome> gather(DemoCompanion companion, Order order) {
-        Errand errand = order.kind() == Order.Kind.WOOD ? new GatherWood(order.count()) : new HarvestCrops(order.count());
-        Optional<WorkOutcome> weighed = companion.schedule(errand);
+        Optional<WorkOutcome> weighed = companion.schedule(gatherErrand(order));
         if (weighed.isPresent() && weighed.get().carriedOut()) {
             companion.tellOwner(willGatherLine(companion.name(), order));
         }
         return weighed;
+    }
+
+    /** The errand a checked {@code gather} order stands for. */
+    static Errand gatherErrand(Order order) {
+        return order.kind() == Order.Kind.WOOD ? new GatherWood(order.count()) : new HarvestCrops(order.count());
     }
 
     /**
