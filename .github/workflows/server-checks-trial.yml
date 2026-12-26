@@ -13,10 +13,11 @@ permissions:
   contents: read
 
 env:
-  # Pull request #395 at its frozen head, for all three kinds: four passes of each, on a machine of its own each.
-  BASELINE: c3ec89650b8559ff296092e7d245df01e81c5666
-  # The data reload check runs alone, on the same commit.
-  RELOAD_COMMIT: c3ec89650b8559ff296092e7d245df01e81c5666
+  # Pull request #408 (integrate/next-ten: #396 #397 #399 #400 #402 #403 #404 #405 #407 #406 #394 on #395, and main at #395) at its head:
+  # five passes of Paper and of NeoForge, on a machine of its own each.
+  BASELINE: b0a4165560aba88ca390077b5062eca9397199b0
+  # The data reload check runs alone, four times, on the same commit.
+  RELOAD_COMMIT: b0a4165560aba88ca390077b5062eca9397199b0
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
@@ -25,31 +26,22 @@ jobs:
     if: github.repository == 'Tal-Kiraifayi/Project-Hallonia' && github.actor == 'Tal-Kiraifayi'
     name: ${{ matrix.platform }} run ${{ matrix.run }}
     runs-on: ubuntu-latest
-    # 30 for the counted pass, as before, and room for the one start with a fault (12) and files.
+    # 30 for the counted pass, as before, and room for files.
     timeout-minutes: 55
     strategy:
       fail-fast: false
       matrix:
-        platform: [paper]
-        run: [1]
+        platform: [paper, neoforge, reload]
+        run: [1, 2, 3, 4, 5]
+        exclude:
+          - platform: reload
+            run: 5
     steps:
       # The tested code is that commit, not this branch: this branch only adds the workflow.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ matrix.platform == 'reload' && env.RELOAD_COMMIT || env.BASELINE }}
           persist-credentials: false
-      # The script of the starts with faults is this branch's; it is moved out of the tested tree at once.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: trial-branch
-          sparse-checkout: .github/trial
-          persist-credentials: false
-      - name: Take the script out of the tested tree
-        run: |
-          mv trial-branch/.github/trial/faults.py "$RUNNER_TEMP/faults.py"
-          rm -rf trial-branch
-          [ -z "$(git status --porcelain)" ]
-          python3 "$RUNNER_TEMP/faults.py" spikes/body-paper --check
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -251,37 +243,3 @@ jobs:
             spikes/body-paper/build/headless-server.log
             spikes/body-paper/build/demo_start_*.log
             spikes/body-neoforge/run/spike-results.tsv
-
-      # Not counted, and last: the counted pass is judged and its files are uploaded before this begins, and nothing here
-      # can turn the job red. One more start of the same server folder with a fault put in on purpose, to see the check that
-      # is new since run 9 fail for its own reason (.github/trial/faults.py says which fault, and what proves it).
-      - name: Paper, a start with a fault made on purpose (not counted)
-        id: fault
-        # Also after a counted pass that failed (run 8 lost its proofs to one check): the script asks that each proof's own
-        # check passed there. Without a results file the step stops at its first command.
-        if: ${{ !cancelled() && matrix.platform == 'paper' && matrix.run == 1 && (steps.counted.outcome == 'success' || steps.counted.outcome == 'failure') }}
-        continue-on-error: true
-        timeout-minutes: 26
-        working-directory: spikes/body-paper
-        run: |
-          set -euo pipefail
-          shopt -s nullglob
-          out="$RUNNER_TEMP/second-start"; mkdir -p "$out/counted"
-          # Nothing of the counted pass stays where these starts write: what is found there afterwards is their own.
-          mv server/spike-results.tsv build/headless-server.log build/demo_start_*.log "$out/counted/"
-          python3 "$RUNNER_TEMP/faults.py" . "$out" "$out/counted/spike-results.tsv"
-          cat "$out/report.txt" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Paper, keep the files of the start with a fault (not counted)
-        if: always() && matrix.platform == 'paper' && steps.fault.outcome != 'skipped'
-        continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: paper-second-start-${{ matrix.run }}
-          retention-days: 14
-          if-no-files-found: warn
-          path: |
-            ${{ runner.temp }}/second-start
-            spikes/body-paper/server/spike-results.tsv
-            spikes/body-paper/build/headless-server.log
-            spikes/body-paper/build/demo_start_*.log
