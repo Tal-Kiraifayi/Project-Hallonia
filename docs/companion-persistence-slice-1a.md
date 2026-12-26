@@ -32,12 +32,16 @@ so that a throw does not stop the next, all in one tick:
 4. With a live body: keep its health once (`KeptHealth`), aim the next body beside the owner, take the body out.
    With no live body nothing is taken out and nothing is aimed: see the list below. That a dead body still reads
    as dead after the game has cleared it away is a Hypothesis; the fourth check shows it.
-5. Mark it put away; tell the loop that it waits (`LoopCompanions.waits`), not that it ended; tell the owner one
-   line: it has left with its pack, `/companion come` brings it back, its job was dropped.
+5. Mark it put away; tell the loop so, by a telling of its own (`SessionListener`, beside `waits`): the loop
+   keeps the companion as known and not a candidate, as it does for one that waits (`PaperLoopGame.java:87-94`),
+   and does not hear that it ended. Tell the owner one line: it has left with its pack, `/companion come` brings
+   it back, its job was dropped, and logging out before it is back loses what it carries (HAL-DEF-16 asks for
+   that warning; the last part goes once the stored record is built).
 
 **T2, come back** (`/companion come` by the owner; in 1b also the loop's request). Only if put away with the same
-number. The mark goes, the loop is told it is back, the companion is ticked again. Nothing else: its own tick
-makes the body (`BodyPresence.java:163-181`), at the kept health, with no kit, since no companion is made.
+number. The mark goes, the loop is told it came back (the second telling), the companion is ticked again. Nothing
+else: its own tick makes the body (`BodyPresence.java:163-181`), at the kept health, with no kit, since no companion
+is made.
 
 What it was when put away decides the rest; a contact or `come` never gets round a death or a hold:
 
@@ -52,14 +56,17 @@ What it was when put away decides the rest; a contact or `come` never gets round
 ## 2. The rest
 
 **Other ways out while put away:** a quit, the stop and a throw end it as today. `fresh` and every word but `come`
-answer one line, "it has left; `/companion come` brings it back" (until 1c). A second login keeps it, put away.
+answer one line, "it has left; `/companion come` brings it back" (until 1c). A second login keeps it, put away: the
+join's `isBack` (`CompanionSession.java:123-130`) is not told for it, so it does not become a candidate by a login.
 
-**Files:** core `CompanionSession`, `SessionMember`, `SessionCompanion`, `BodyPresence` and their tests; Paper
-`DemoCompanion`, `DemoMode`, `CompanionCommand`, `CompanionPack`, `PackScreens`; the checks' file of #424,
-`expected-results.tsv`, the README; `known-issues.md` (LIM-5), the loop contract (N15). About 16. The mod: Not
-built, but for the core's part.
+**Files:** core `CompanionSession`, `SessionMember`, `SessionListener`, `SessionCompanion`, `BodyPresence`, the loop's
+`Loop` (the leave decided and the candidate taken off in one step) and their tests; Paper `DemoCompanion`, `DemoMode`,
+`CompanionCommand`, `CompanionPack`, `PackScreens`, `LoopCompanions`, `PaperLoopGame`; the checks' file of #424,
+`expected-results.tsv`, the README; `known-issues.md` (LIM-5), the loop contract (N15). About 20. The mod: Not built,
+but for the core's part.
 
-**Unit tests (core):** each transition and each case of the list above; a return with an old number does nothing.
+**Unit tests (core):** each transition and each case of the list above; a return with an old number does nothing; a
+second login while put away tells no `isBack`.
 
 **Server checks.** Each names what it must fail on.
 

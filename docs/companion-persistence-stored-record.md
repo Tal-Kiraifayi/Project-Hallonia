@@ -60,15 +60,17 @@ whole moves.
 ## 3. Size, and a record that cannot be read
 
 "A few kB" was a guess with no bound. A pack of boxes full of written books can be megabytes, and the game
-refuses a player's file with a byte array of 16,777,216 bytes or more (S13, Hypothesis): the whole player would
-fail to load before the plugin could do anything.
+refuses a byte array of 16,777,216 bytes or more as it reads saved data (S13): the whole player could fail to
+load before the plugin could do anything.
 
 - **The bound:** the encoded record is at most 1,048,576 bytes (Proposed: a sixteenth of the limit). It is
   measured before a move is accepted: our own moves, the companion's pick-ups and what its work puts in the pack.
   Over the bound, or any failure to encode: the move is refused, the item stays where it was (on the ground for
   a pick-up), the owner is told once, the last good record stays.
-- A put-down by the game's own hand cannot be refused beforehand: the tidying measures after it and gives back
-  what was put down last until the record fits.
+- A put-down or a drag by the game's own hand is measured in its handler, before the items move: the pack as it
+  is plus the whole stack on the cursor, which is never less than the result. Over the bound, the event is
+  cancelled and the item stays on the cursor. The tidying measures again as a second guard and gives back what
+  was put down last until the record fits.
 - **Three answers of a read, told apart:** *missing* (no record: the first companion, with the kit); *empty* (a
   record with no items: a companion with nothing, no kit); *damaged* (bytes that do not decode, a format number
   not known, items from a newer game, S2b: no companion is made, nothing is written, the owner and the log are

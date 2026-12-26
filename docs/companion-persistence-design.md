@@ -120,9 +120,9 @@ folder, written as `KeptIdsFile` writes (a new file, forced to disk, moved over 
   when the plugin is. C: a body left standing, or a record nobody reads. D: the file stays; nobody reads it.
 - **A game version upgrade.** A: nothing kept. B and D: the items are upgraded as we read them (S2); the mod must
   do that itself (S8). C: a saved body is upgraded by the game, a record as B.
-- **Size, and what an operator sees.** A: nothing. B: a few kB in each player's file, which follows every tool
-  that copies or resets a player. C: a body standing in the world. D: one file a player, easy to read and easy
-  to forget in a backup.
+- **Size, and what an operator sees.** A: nothing. B: a part of each player's file, bounded at 1 MB (the stored
+  record's page), which follows every tool that copies or resets a player. C: a body standing in the world. D: one
+  file a player, easy to read and easy to forget in a backup.
 
 What decides it is whom the pack trades with. The owner puts items in and takes them out, by hand or on the
 request screen; that is the one move a player can repeat on purpose. Only B has both sides of that move in one
@@ -134,11 +134,11 @@ request screen's slots is in neither inventory then, and a stored copy written a
 than the inventory beside it. So B narrows the windows of section 4; it closes them only with the rules of the
 stored record's page: who has an item at each step, and which moves our own code makes whole.
 
-B's other weak sides: the record must stay far below the size at which the game refuses a player's file (the
-same page, section 3), a player's data cannot be written while they are offline (S1). Today that costs nothing, since a
-companion changes its pack only while its owner is online (it is not ticked during the second-login wait,
-`CompanionSession.java:246-251`). A companion that works while its owner is away, a later epic, would need
-option C's first form and a new decision.
+B's other weak sides. The record must stay far below the size at which the server refuses a player's file (S13; the
+same page, section 3). And a player's data cannot be written while they are offline (S1); today that costs nothing,
+since a companion changes its pack only while its owner is online (it is not ticked during the second-login wait,
+`CompanionSession.java:246-251`). A companion that works while its owner is away, a later epic, would need option C's
+first form and a new decision.
 
 ## 4. Ways items could be doubled or lost (question 3)
 
@@ -246,12 +246,12 @@ operator's command to look into a pack; a pack moved between servers; the kept p
 **Standards:** the player's own data is the game's pattern for the ender chest and the item bytes are Paper's
 serialiser (both adopted); `KeptIdsFile`'s pattern is not reused, for the reason in section 3.
 
-## 8. The owner's answers (Confirmed, 2026-12-26) and what is still hers
+## 8. The owner's answers (Confirmed, 2026-12-26) and what is still the owner's
 
 Asked on button cards, each answered as recommended:
 
 1. **The pack when a companion leaves by itself:** "Kept for its return (Recommended)".
-2. **How it comes back:** "AI app or command (Recommended)", put to her as "It returns beside you when its AI app
+2. **How it comes back:** "AI app or command (Recommended)", put to the owner as "It returns beside you when its AI app
    talks again, or when you type /companion come".
 3. **After 200 silent seconds:** "Leave, as you ruled (Recommended)". The ruling of 2026-12-25 stands.
 4. **`/companion fresh`:** "Keep the pack, no new kit (Recommended)".
@@ -298,7 +298,7 @@ NeoForge's are under <https://docs.neoforged.net/docs/datastorage/>. All Verifie
   an entity's attachments the same way, under `neoforge:attachments` (its `Entity.java.patch`, branch `1.21.x`,
   and `AttachmentHolder.java`). For a player that is the player's file. The recommendation rests on this row;
   that it holds on 26.3 as on the branches read is a Hypothesis until a played case shows it.
-- **S13, Hypothesis** (from the static review, not read in a source here). The game refuses a byte array of
-  16,777,216 bytes or more when it reads a player's file, and then that player cannot load.
+- **S13.** Paper refuses a byte array of 16,777,216 bytes or more as it reads saved data (`ByteArrayTag.java.patch`:
+  `checkArgument(length < 1 << 24)`). Hypothesis: that the player then cannot load, and what the mod's game does.
 - **S14, Hypothesis.** An item on the cursor, or in a trade screen's slots, is not in the player's file; the game
   puts it back or drops it when the screen closes.
