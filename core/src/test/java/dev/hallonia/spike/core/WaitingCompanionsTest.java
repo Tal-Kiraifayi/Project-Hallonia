@@ -40,6 +40,16 @@ class WaitingCompanionsTest {
         assertFalse(waiting.isWaiting("a"));
     }
 
+    /** WaitingCompanions.java:7: the companions are held "by key"; :9: "A companion's end clears its wait." */
+    @Test
+    void theEndOfOneCompanionLeavesTheWaitOfAnotherKey() {
+        waiting.waits("a");
+        waiting.waits("b");
+        waiting.ended("a");
+        assertFalse(waiting.isWaiting("a"));
+        assertTrue(waiting.isWaiting("b"));
+    }
+
     @Test
     void toldTwiceToWaitIsOneWaitAndOneReturnEndsIt() {
         waiting.waits("a");
