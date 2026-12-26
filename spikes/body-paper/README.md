@@ -928,25 +928,25 @@ On peaceful a companion's food level never drops, as a player's does not. To see
 
 | Command | What it does |
 |---|---|
-| `/companion follow`, `/companion hold` | Follow you, or stand still. Obeyed at once: an errand in hand is set aside as it is, to wait on its backlog |
+| `/companion follow`, `/companion hold` | Follow you, or stand still. Obeyed at once: an errand in hand is set aside as it is, to wait on its backlog; with the backlog full it ends early instead |
 | `/companion backlog` | Lists the errands set aside, oldest first, one sentence each, with the place of a tree or plot left half done |
-| `/companion resume` | Sends it back to the oldest waiting errand within 16 blocks of you; of one further off it tells you where it is |
+| `/companion resume` | Sends it back to the oldest waiting errand within 16 blocks of you; of one further off it tells you where it is. While it is busy with an errand it says so and finishes that first |
 | `/companion drop` | Forgets every waiting errand, and names each tree or plot left half done that nothing will now finish |
 | `/companion come` | Brings it to you |
 | `/companion swing` | One arm swing |
 | `/companion pose <pose>` | `standing`, `sneaking`, `sleeping`, `swimming` and the other poses a companion accepts. For looking only: it lasts while the companion stands idle and is dropped when it walks or fights. |
-| `/companion skin <choice>` | `own` copies your skin; `alex`, `ari`, `efe`, `kai`, `makena`, `noor`, `steve`, `sunny`, `zuri` are built in; anything else is looked up as a player name |
-| `/companion kit` | Iron armour, sword, shield and 8 bread. It starts with this kit; the command gives it again (bread only if it has none). |
+| `/companion skin <choice>` | `own` copies your skin; `alex`, `ari`, `efe`, `kai`, `makena`, `noor`, `steve`, `sunny`, `zuri` are built in; anything else is looked up as a player name, which must be 1 to 16 letters, digits or underscores |
+| `/companion kit` | Iron armour, sword, shield and 8 bread. It starts with this kit; the command gives it again (bread only if it has none, and only as much as the pack has room for). |
 | `/companion pack`, or right-click it | Opens its pack |
 | `/companion trade`, or sneak and right-click it | Opens the request screen: a trade list of what it can make from its pack, and what it could make with items you carry. Choose a line to ask for it. |
 | `/companion mob <type>` | Spawns `zombie`, `skeleton`, `slime` (medium), `spider`, `creeper`, `witch`, `pillager` or `vindicator` 8 blocks in front of you. Switches a peaceful world to easy first. Operators only. |
 | `/companion fresh` | Operators only, for testing. Makes the companion as new: any errand ends, and it has its starting kit, 8 bread and nothing else, full health and food, the order to follow, and stands beside you. What was in its pack is gone. Saves leaving and joining again before each test case. |
-| `/companion hunger` | Reads its food level, saturation, exhaustion and health. `/companion hunger <0-20> [saturation]` sets them for testing. `/companion hunger give <food> [count]` puts food in its pack. |
+| `/companion hunger` | Reads its food level, saturation, exhaustion and health. `/companion hunger <0-20> [saturation]` sets the food level and saturation for testing (saturation 0 if not given, and never above the food level), clears the exhaustion and leaves the health as it is. `/companion hunger give <food> [count]` puts food in its pack. |
 | `/companion craft <item> [count]` | Makes an item from its pack, by game id (`/companion craft stick 4`). It crafts what is missing on the way, and walks to a crafting table within 8 blocks when the recipe needs one. |
 | `/companion smelt <item> [count]` | Smelts what its pack holds at a furnace within 8 blocks (`/companion smelt charcoal`). With no count, everything. |
-| `/companion gather wood [count]` | Fells trees within 16 blocks of you until it has that many logs (8 if you give none). It takes only a tree it can take whole, leaves a trunk of 7 logs or more, and replants it. |
-| `/companion gather crops [count]` | Harvests that many ripe plants within 16 blocks of you and plants each one again. |
-| `/companion ask <words>` | Puts a request in your own words to the companion's AI ([AI loop endpoint](#ai-loop-endpoint)). Taken, it is answered by the AI's order. With no AI attached, or another player's companion driven, you are told "No AI is attached to Ranger." and nothing is kept. Paper only for now. |
+| `/companion gather wood [count]` | Fells trees within 16 blocks of you until it has that many logs (8 if you give none). It takes only a tree it can take whole, leaves a trunk of 7 logs or more, and replants where the trunk stood if it has a sapling of that kind and one can grow there. |
+| `/companion gather crops [count]` | Harvests that many ripe plants within 16 blocks of you and plants each one again if it has the seed and the crop can grow there. Wheat sometimes drops no seed, and then that plot stays empty unless the pack already held a seed. |
+| `/companion ask <words>` | Puts a request in your own words to the companion's AI ([AI loop endpoint](#ai-loop-endpoint)). Taken, it is answered by the AI's order. With no AI attached, or another player's companion driven, you are told "No AI is attached to Ranger." and nothing is kept. While the companion is away or has not arrived, you are told that instead. Paper only for now. |
 
 ### Following rules
 
