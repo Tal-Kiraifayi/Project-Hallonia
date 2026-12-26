@@ -46,7 +46,7 @@ The brain is more than its behaviours. Its memories and one of its sensors are s
 What stands against it:
 
 - **Paper has no public way in.** The scheduler would run on NeoForge only, or the target of no Paper internals goes. With it on one platform, the order in which a companion does things would be written twice, and the two can drift apart. G-02 does not forbid that in so many words. It asks for one shared core with thin adapters, and that order is a rule, not an adapter's work.
-- **What is saved is small.** Today's order is two short methods (`DemoCompanion#tickParts` and `restOrFollow`), and the two sensors answer "who is near" and "who hurt me", which both platforms can be asked directly.
+- **What is saved is small.** Today's order is two short methods (`DemoCompanion#tickParts` and `restOrFollow`), and today's fight needs neither sensor: it asks the world for the mobs nearby and takes the nearest that targets the companion or their owner (`Fight#nearestAttacker`).
 - **What is written here anyway is the large part:** walking, going round, fighting, eating and every errand.
 
 ## What the issue asks for and this record does not have
