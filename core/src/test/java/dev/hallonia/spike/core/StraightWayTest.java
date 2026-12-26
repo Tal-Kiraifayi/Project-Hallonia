@@ -35,6 +35,11 @@ class StraightWayTest {
             return isOpen(x, z) && isOpen(x + dx, z + dz) && feet >= floorOf(x, z) && feet >= floorOf(x + dx, z + dz);
         }
 
+        @Override
+        public boolean hasRoomFrom(double x, double z, Cell to, double feet) {
+            throw new UnsupportedOperationException("the straight way does not ask for room from where a body stands");
+        }
+
         // The look down a column's five questions: the straight way never asks them.
         @Override
         public int lowestHeight() {

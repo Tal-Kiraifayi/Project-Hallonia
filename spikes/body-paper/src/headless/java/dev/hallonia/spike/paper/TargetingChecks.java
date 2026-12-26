@@ -130,8 +130,9 @@ final class TargetingChecks {
         /**
          * The vex's limit for its first attack. A vex starts a charge only on a roll of 1 in 4, made every other tick
          * (VexChargeAttackGoal.canUse, reducedTickDelay(7), in the game's 26.1.2 source), and only while its move control
-         * is idle and it is more than 2 blocks from its target; its first charge came as late as tick 311 in 25 runs. From
-         * those, an estimate and no more: no charge in 2,000 ticks about once in 3 x 10^11 runs.
+         * is idle and it is more than 2 blocks from its target; its first charge came as late as tick 311 in 25 runs
+         * in the open room, before the closed one. From those, an estimate and no more: no charge in 2,000 ticks
+         * about once in 3 x 10^11 runs.
          */
         private static final int VEX_LIMIT = 2000;
         /**
@@ -150,6 +151,11 @@ final class TargetingChecks {
          * limit, and what it rests on: {@link #PHANTOM_LIMIT}.
          */
         private static final int PHANTOM_START_UP = 13;
+        /** The vex's reach round its origin: nextInt(15) - 7 in x and z, nextInt(11) - 5 in y (VexRandomMoveGoal). */
+        private static final int VEX_PICK_XZ = 7;
+        private static final int VEX_PICK_Y = 5;
+        /** The mannequin stands in the block over the floor, the vex's origin. */
+        private static final int MANNEQUIN_DY = 1;
         /** Ticks to keep watching for damage after the first attack, when that runs past tick 400. */
         private static final int WATCH_AFTER_ATTACK = 100;
         private final String id;
@@ -163,6 +169,8 @@ final class TargetingChecks {
         private int firstAttackAt = -1;
         private String firstAttack;
         private boolean listening;
+        /** From before the first block round the room is laid until the last is air again. */
+        private boolean roomClosed;
 
         HuntGoal(String id, Class<? extends Mob> type, int distance, Material weapon) {
             this.id = id;
@@ -204,6 +212,11 @@ final class TargetingChecks {
             if (weapon != null) {
                 mob.getEquipment().setItemInMainHand(new ItemStack(weapon));
             }
+            if (mob instanceof Vex vex) {
+                roomClosed = true;
+                fillRoundTheRoom(arena, Material.STONE);
+                vex.setBound(mannequin.getLocation());
+            }
             HuntCompanionGoal.attachTo(mob);
             if (SHOOTERS.contains(type)) {
                 Checks.listen(this);
@@ -227,6 +240,27 @@ final class TargetingChecks {
             phantom.getEquipment().setHelmet(new ItemStack(Material.CARVED_PUMPKIN));
         }
 
+        /**
+         * The vex's scene, as in the NeoForge check: bound to the mannequin's block, as an evoker binds its vex, in a
+         * room closed round the mannequin. A vex flies through blocks and picks any empty point up to 7 blocks from its
+         * origin in x and z and 5 in y (from its own block with no origin), so every block in that reach outside the
+         * arena is made solid. In the NeoForge check's open room the vex left in 6 runs of 12. Air again as the check
+         * ends: the world is kept, and a later check in this place may need the air under its floor.
+         *
+         * @platform.paper vex-bound-origin: Vex#setBound(Location). Hypothesis: not yet run on a server.
+         */
+        private static void fillRoundTheRoom(Arena arena, Material material) {
+            for (int dx = -VEX_PICK_XZ; dx <= VEX_PICK_XZ; dx++) {
+                for (int dz = -VEX_PICK_XZ; dz <= VEX_PICK_XZ; dz++) {
+                    for (int dy = MANNEQUIN_DY - VEX_PICK_Y; dy <= MANNEQUIN_DY + VEX_PICK_Y; dy++) {
+                        if (!Arena.isItsOwn(dx, dy, dz)) {
+                            arena.block(dx, dy, dz, material);
+                        }
+                    }
+                }
+            }
+        }
+
         /** The game fires this as the projectile enters the world, in the middle of a server tick. */
         @EventHandler
         public void onLaunch(ProjectileLaunchEvent event) {
@@ -243,16 +277,17 @@ final class TargetingChecks {
         @Override
         public Outcome tick(Arena arena, int tick) {
             this.tick = tick;
-            try {
-                Outcome outcome = watch();
-                if (outcome != null) {
-                    stopListening();
-                }
-                return outcome;
-            } catch (RuntimeException | Error e) {
-                stopListening();
-                throw e;
+            Outcome outcome = watch();
+            if (outcome != null) {
+                putBack(arena);
             }
+            return outcome;
+        }
+
+        /** Also when the scene threw as it was built, with the stone half laid. */
+        @Override
+        public void onThrow(Arena arena) {
+            putBack(arena);
         }
 
         private Outcome watch() {
@@ -278,7 +313,7 @@ final class TargetingChecks {
 
         @Override
         public Outcome onTimeout(Arena arena) {
-            stopListening();
+            putBack(arena);
             if (firstAttackAt >= 0) {
                 return missed();
             }
@@ -290,10 +325,14 @@ final class TargetingChecks {
                     + "every attack missed", acquiredAt, firstAttackAt, firstAttack, tick));
         }
 
-        private void stopListening() {
+        private void putBack(Arena arena) {
             if (listening) {
                 HandlerList.unregisterAll(this);
                 listening = false;
+            }
+            if (roomClosed) {
+                fillRoundTheRoom(arena, Material.AIR);
+                roomClosed = false;
             }
         }
     }

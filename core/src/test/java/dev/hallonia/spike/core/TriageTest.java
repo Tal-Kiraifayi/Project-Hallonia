@@ -48,6 +48,17 @@ class TriageTest {
     }
 
     @Test
+    void rowDoHarvestedNotPlantedObeysAfterTheStep() {
+        assertEquals(Decision.OBEY_AFTER_STEP, Triage.decide(Quadrant.DO, JobInHand.HARVESTED_NOT_PLANTED));
+    }
+
+    @Test
+    void rowScheduleHarvestedNotPlantedFinishesTheUnitFirst() {
+        assertEquals(Decision.FINISH_UNIT_THEN_START,
+                Triage.decide(Quadrant.SCHEDULE, JobInHand.HARVESTED_NOT_PLANTED));
+    }
+
+    @Test
     void rowScheduleWithNothingInHandStartsNow() {
         assertEquals(Decision.START_NOW, Triage.decide(Quadrant.SCHEDULE, JobInHand.NONE));
     }
@@ -88,5 +99,7 @@ class TriageTest {
         assertEquals(Decision.OBEY_NOW_SHELVING_JOB, Triage.decide("follow", JobInHand.MID_UNIT));
         assertEquals(Decision.FINISH_UNIT_THEN_START, Triage.decide("gather", JobInHand.MID_UNIT));
         assertEquals(Decision.START_NOW_SHELVING_JOB, Triage.decide("smelt", JobInHand.TIDY));
+        assertEquals(Decision.OBEY_AFTER_STEP, Triage.decide("hold", JobInHand.HARVESTED_NOT_PLANTED));
+        assertEquals(Decision.OBEY_AFTER_STEP, Triage.decide("follow", JobInHand.HARVESTED_NOT_PLANTED));
     }
 }

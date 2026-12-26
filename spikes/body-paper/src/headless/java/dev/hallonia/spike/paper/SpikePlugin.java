@@ -1,6 +1,8 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.BedMarks;
 import dev.hallonia.spike.core.HeldBodies;
+import dev.hallonia.spike.core.TickParts;
 import java.nio.file.Path;
 import java.time.InstantSource;
 import java.util.ArrayList;
@@ -28,6 +30,10 @@ public final class SpikePlugin extends JavaPlugin {
     private DemoMode demo;
     /** The ids of the companion bodies made on this server: one set, handed to the maker and to the entry rule. */
     private final HeldBodies heldBodies = new HeldBodies();
+    private final WorldBeds worldBeds = new WorldBeds();
+    /** The beds companions have marked and not given back: one set, handed to the maker and told of each chunk. */
+    private final BedMarks bedMarks = new BedMarks(worldBeds);
+    private final BedMarkUpkeep bedMarkUpkeep = new BedMarkUpkeep(bedMarks, worldBeds);
     /** What the rule for saved bodies has said since the plugin started, for the checks to read. */
     private final List<String> savedBodyLines = new ArrayList<>();
     private final SavedBodies savedBodies = new SavedBodies(heldBodies, line -> {
@@ -63,6 +69,20 @@ public final class SpikePlugin extends JavaPlugin {
         return heldBodies;
     }
 
+    /** The plugin's one set of marked beds. The checks hand it to what they make. */
+    BedMarks bedMarks() {
+        return bedMarks;
+    }
+
+    /** The blocks and records under {@link #bedMarks}; a check stages with it what a hard stop leaves. */
+    WorldBeds worldBeds() {
+        return worldBeds;
+    }
+
+    BedMarkUpkeep bedMarkUpkeep() {
+        return bedMarkUpkeep;
+    }
+
     SavedBodies savedBodies() {
         return savedBodies;
     }
@@ -83,6 +103,15 @@ public final class SpikePlugin extends JavaPlugin {
         savedBodies.atStart(Bukkit.getWorlds());
     }
 
+    /**
+     * In both modes: a bed a companion marked is given back as its chunk unloads, and one that a hard stop left marked
+     * as its chunk loads, or now if it is loaded already ({@link BedMarkUpkeep}).
+     */
+    private void giveBedsBack() {
+        Bukkit.getPluginManager().registerEvents(bedMarkUpkeep, this);
+        bedMarkUpkeep.atStart(Bukkit.getWorlds());
+    }
+
     /** The one start of the loop: the plugin hands in its configuration; {@link AiLoop#start} does the rest. */
     private void startAiLoop() {
         aiLoop = AiLoop.start(this, getConfig());
@@ -91,18 +120,26 @@ public final class SpikePlugin extends JavaPlugin {
     private void startChecks() {
         startAiLoop();
         refuseUnheldBodies();
+        giveBedsBack();
         Bukkit.getPluginManager().registerEvents(new RecipeBook.Reloads(), this);
         Bukkit.getPluginManager().registerEvents(new ShieldRule((body, damage) -> { }), this);
-        SpikeRun run = new SpikeRun(getLogger(), Bukkit.getWorlds().getFirst(), Checks.all(), heldBodies);
+        SpikeRun run = new SpikeRun(getLogger(), Bukkit.getWorlds().getFirst(), Checks.all(), heldBodies, bedMarks);
         Bukkit.getScheduler().runTaskTimer(this, run::tick, 1L, 1L);
     }
 
+    /** Each on its own: a companion that cannot be ended leaves no bed marked. */
     @Override
     public void onDisable() {
-        if (demo != null) {
-            demo.removeAll();
-        }
-        aiLoop.running().ifPresent(AiLoop::stop);
+        TickParts parts = new TickParts();
+        parts.run(() -> {
+            if (demo != null) {
+                demo.removeAll();
+            }
+        });
+        // The worlds are saved after the plugins are stopped, so what is given back here is saved.
+        parts.run(bedMarks::giveAllBack);
+        parts.run(() -> aiLoop.running().ifPresent(AiLoop::stop));
+        parts.finish();
     }
 
     private void startDemo() {
@@ -111,9 +148,10 @@ public final class SpikePlugin extends JavaPlugin {
         DemoMode.takeBackRightsLeftFromAStop(this, recordFolder);
         startAiLoop();
         refuseUnheldBodies();
+        giveBedsBack();
         Bukkit.getPluginManager().registerEvents(new RecipeBook.Reloads(), this);
-        demo = DemoMode.withSettingsFile(this, heldBodies, aiLoop.companions(), getConfig(), getLogger()::warning,
-                InstantSource.system(), recordFolder);
+        demo = DemoMode.withSettingsFile(this, heldBodies, bedMarks, aiLoop.companions(), getConfig(),
+                getLogger()::warning, InstantSource.system(), recordFolder);
         demo.start();
         getCommand("companion").setExecutor(demo.command());
         Bukkit.getPluginManager().registerEvents(new ShieldRule(demo::noteBlocked), this);

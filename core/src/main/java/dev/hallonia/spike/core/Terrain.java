@@ -9,7 +9,8 @@ import java.util.OptionalDouble;
  *
  * <p>The first two are about one cell. The third is about the edge between two: a board set upright at the side
  * of a cell, a pane, or the end of a thin wall a corner would cut past, is in neither cell's middle and still
- * stops a body crossing from one to the other. The last five are what the look straight down a column for a standing
+ * stops a body crossing from one to the other. The fourth is the third's sweep from where a body stands, not from a
+ * cell's middle. The last five are what the look straight down a column for a standing
  * place asks.
  */
 public interface Terrain {
@@ -31,6 +32,14 @@ public interface Terrain {
      * collide with on the way. Whether it can stand at either end is the other two questions'.
      */
     boolean hasRoomAcross(int x, int z, int dx, int dz, double feet);
+
+    /**
+     * True if a body standing where it is, its middle at (x, z) and its feet at {@code feet}, can move straight across
+     * to the middle of the cell's column touching nothing it would collide with: the sweep of {@link #hasRoomAcross},
+     * from the body's own place rather than a cell's middle. A rail the body is pressed against, and moves away from,
+     * does not count.
+     */
+    boolean hasRoomFrom(double x, double z, Cell to, double feet);
 
     /** The lowest height a block can be at in this world: nothing is looked for below it. */
     int lowestHeight();

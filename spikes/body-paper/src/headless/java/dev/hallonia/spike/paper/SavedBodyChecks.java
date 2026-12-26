@@ -74,7 +74,7 @@ final class SavedBodyChecks {
     }
 
     /** A floor whose chunk is let go once the scene stands on it, then held again, and judged once it is full. */
-    private abstract static class LoadedAgain implements Check {
+    abstract static class LoadedAgain implements Check {
         private final double floorDz;
         HeldArea area;
         private int letGoAt = -1;

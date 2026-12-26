@@ -12,9 +12,9 @@ import org.bukkit.Location;
  * and why; the owner gets the sentence. Each is said again only after it has reached its owner since.
  */
 final class NoWayNotice {
-    static final String NO_WAY = " cannot find a way to you. They wait here.";
-    /** Filled with where it waits, as whole-block coordinates. */
-    static final String CANNOT_KEEP_UP = " cannot keep up with you. They wait at %d %d %d.";
+    /** Both are filled with where it waits, as whole-block coordinates. */
+    private static final String NO_WAY = " cannot find a way to you. They wait at %d %d %d.";
+    private static final String CANNOT_KEEP_UP = " cannot keep up with you. They wait at %d %d %d.";
 
     /** The name of the companion it speaks for. */
     private final String name;
@@ -29,9 +29,18 @@ final class NoWayNotice {
         this.say = say;
     }
 
+    /** The sentence its owner gets when it finds no way to them, standing at this place. */
+    static String cannotFindAWay(String name, Location at) {
+        return sentence(name, NO_WAY, at);
+    }
+
     /** The sentence its owner gets when it cannot keep up, standing at this place. */
     static String cannotKeepUp(String name, Location at) {
-        return name + String.format(Locale.ROOT, CANNOT_KEEP_UP, at.getBlockX(), at.getBlockY(), at.getBlockZ());
+        return sentence(name, CANNOT_KEEP_UP, at);
+    }
+
+    private static String sentence(String name, String words, Location at) {
+        return name + String.format(Locale.ROOT, words, at.getBlockX(), at.getBlockY(), at.getBlockZ());
     }
 
     /** Call each tick it follows, after the steering has had its tick. */
@@ -39,7 +48,7 @@ final class NoWayNotice {
         if (steering.hasNoWay() && !toldNoWay) {
             toldNoWay = true;
             log("no way to its owner", steering, bodyAt);
-            owner.tell(name + NO_WAY);
+            owner.tell(cannotFindAWay(name, bodyAt));
         } else if (steering.isLeftBehind()) {
             leftBehind(bodyAt, steering.reason());
         } else if (!steering.isWalking()) {

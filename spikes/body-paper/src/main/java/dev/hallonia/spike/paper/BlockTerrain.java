@@ -59,8 +59,7 @@ import org.bukkit.util.BoundingBox;
  * pads as their own kinds, and big mobs. A shape the API gives as several boxes, each thinner than half the body,
  * is not taken as a floor even where together they would hold it. The mod's terrain, {@code LevelTerrain} in the
  * NeoForge spike, is this class's twin over the game's own shapes: the same rules in the same order, held to the same
- * checks by the same ids; its half of the tags below is in that class. It has no {@link #hasRoomFrom}, which only
- * steering asks.
+ * checks by the same ids; its half of the tags below is in that class.
  *
  * @platform.paper way-terrain: Block#getCollisionShape with VoxelShape#getBoundingBoxes for the floor and
  *     VoxelShape#overlaps for the body's room, and the boxes for its sweep across an edge or from where it stands,
@@ -198,19 +197,22 @@ final class BlockTerrain implements Terrain {
      * True if a body standing where it is, its middle at (x, z) and its feet at {@code feet}, can move straight across
      * to the middle of the cell's column touching nothing it would collide with: the sweep of {@link #hasRoomAcross},
      * from the body's own place rather than a cell's middle. Its sides are taken in by {@link #TOUCHING}, so that a
-     * rail the body is pressed against, and moves away from, does not count. For {@link ReachablePlace}.
+     * rail the body is pressed against, and moves away from, does not count. For
+     * {@link dev.hallonia.spike.core.ReachablePlace}.
      */
-    boolean hasRoomFrom(double x, double z, Cell to, double feet) {
+    @Override
+    public boolean hasRoomFrom(double x, double z, Cell to, double feet) {
         return isClearBetween(x, z, to.middleX(), to.middleZ(), feet, HALF_WIDTH - TOUCHING);
     }
 
     /**
      * The body's box, {@code halfWidth} each side of its middle and 1.8 tall from its feet, swept from one point to another.
-     * Each column the sweep covers is asked whether it is loaded before any block of that column is read, and one that
-     * is not means no room: the start's and the end's columns, and across a corner the two beside them too, which can lie in a
-     * chunk that is neither the start's nor the end's where four chunks meet. The loaded test is per column of the box
-     * that holds the sweep (the hull), not of the swept shape, so a column of the box the body never enters can refuse
-     * room at the rim of the loaded land (issue #237).
+     * Each column of the box that holds the sweep (the hull) is asked whether it is loaded before any block of that
+     * column is read, and one that is not means no room: the start's and the end's columns, and across a corner the
+     * two beside them too, which can lie in a chunk that is neither the start's nor the end's where four chunks meet.
+     * So a column the body never enters can still refuse room at the rim of the loaded land (issue #237). A closed door
+     * refuses room only in a column the sweep enters. Every other block is judged by its shape and not by its column:
+     * one that a piston is moving reaches into the next.
      */
     private boolean isClearBetween(double fromX, double fromZ, double toX, double toZ, double feet, double halfWidth) {
         BoundingBox footprint = new BoundingBox(fromX - halfWidth, feet + TOUCHING, fromZ - halfWidth,
@@ -222,9 +224,11 @@ final class BlockTerrain implements Terrain {
                 if (!isLoaded(bx, bz)) {
                     return false;
                 }
+                BoundingBox column = new BoundingBox(bx, hull.getMinY(), bz, bx + 1, hull.getMaxY(), bz + 1);
+                boolean isEntered = isInSweep(column, hull, footprint, toX - fromX, toZ - fromZ);
                 for (int by = (int) Math.floor(hull.getMinY()); by < hull.getMaxY(); by++) {
                     Block block = world.getBlockAt(bx, by, bz);
-                    if (isClosedDoor(block)) {
+                    if (isEntered && isClosedDoor(block)) {
                         return false;
                     }
                     for (BoundingBox local : block.getCollisionShape().getBoundingBoxes()) {

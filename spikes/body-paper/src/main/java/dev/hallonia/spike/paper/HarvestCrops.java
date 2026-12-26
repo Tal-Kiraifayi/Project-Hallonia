@@ -1,8 +1,11 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Plural;
+import dev.hallonia.spike.core.loop.Order;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -87,6 +90,15 @@ final class HarvestCrops implements Errand {
         return "gather";
     }
 
+    /** The order's kind and how many plants are wanted, as the decision log writes them. */
+    @Override
+    public Map<String, Object> arguments() {
+        Map<String, Object> arguments = new LinkedHashMap<>();
+        arguments.put(Order.KIND, "crops");
+        arguments.put(Order.COUNT, wanted);
+        return arguments;
+    }
+
     @Override
     public String doing() {
         return "gathering crops";
@@ -104,7 +116,7 @@ final class HarvestCrops implements Errand {
             return Optional.empty();
         }
         return Optional.of(new PartDone("the " + describe().replace(" at ", " plot at "), "is harvested and not planted again",
-                middleOf(plot)));
+                middleOf(plot), true));
     }
 
     @Override

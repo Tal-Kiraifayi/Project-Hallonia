@@ -12,10 +12,17 @@ import org.bukkit.entity.Mob;
 import org.junit.jupiter.api.Test;
 
 /**
- * The line told when a following companion cannot keep up, written out in full. A place needs no world here: only its
- * blocks are read.
+ * The lines told when a following companion finds no way, or cannot keep up, written out in full. A place needs no
+ * world here: only its blocks are read.
  */
 class NoWayNoticeTest {
+    /** The owner's words of 2026-12-06 (#59), with "they" by their rule of 2026-12-08. Blocks below 0 round down. */
+    @Test
+    void theCannotFindAWayLineSaysWhereTheyWait() {
+        assertEquals("Wren cannot find a way to you. They wait at -4 64 8.",
+                NoWayNotice.cannotFindAWay("Wren", new Location(null, -3.5, 64.0, 8.5)));
+    }
+
     /** It names the companion by the name it is given, whatever it is. */
     @Test
     void theCannotKeepUpLineCarriesTheNameGiven() {

@@ -1,5 +1,6 @@
 package dev.hallonia.spike.paper;
 
+import dev.hallonia.spike.core.BedMarks;
 import dev.hallonia.spike.core.HeldBodies;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -32,12 +33,12 @@ final class SpikeRun {
     private int serverTick;
     private boolean finished;
 
-    SpikeRun(Logger logger, World world, List<Check> checks, HeldBodies held) {
+    SpikeRun(Logger logger, World world, List<Check> checks, HeldBodies held, BedMarks beds) {
         this.logger = logger;
         world.setDifficulty(Difficulty.NORMAL);
         keepTheWeatherClear(world);
         for (int i = 0; i < checks.size(); i++) {
-            slots.add(new Slot(checks.get(i), new Arena(world, i, held)));
+            slots.add(new Slot(checks.get(i), new Arena(world, i, held, beds)));
         }
     }
 

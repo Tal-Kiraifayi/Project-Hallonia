@@ -21,7 +21,7 @@ It fits heuristic N1, "Doors and gates are closed behind you" (`docs/player-heur
 | On Paper a closed door of any kind is a wall by a test of its own, since its thin shape alone would let a body through | `paper/BlockTerrain.java:53-55`, `paper/BlockTerrain.java:345-348` |
 | A closed fence gate is a wall by its shape: 1.5 blocks tall | `paper/BlockTerrain.java:112-117` |
 | The NeoForge mod restates the same rules in `LevelTerrain`. It has no walker yet, so nothing there would open a door | `neoforge/LevelTerrain.java:306-308`, `spikes/body-neoforge/README.md:273` |
-| `WayRound` walks straight while the next step is allowed, and searches when it is not | `paper/WayRound.java:201-227` |
+| `WayRound` walks straight while the next step is allowed, and searches when it is not | `core/WayRound.java`, `straight` (moved from Paper; the line numbers were of the old file) |
 | A step the body was stuck on is left out of the searches for 200 ticks | `core/StuckSteps.java:17` |
 
 So an owner in a house with one closed door cannot be reached, and the companion says that it cannot find a way.

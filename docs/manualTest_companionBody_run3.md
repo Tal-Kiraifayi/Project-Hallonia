@@ -89,11 +89,11 @@ Stay on peaceful, in creative, by day.
 
 **9. Sleep** (peaceful, `/give @s red_bed 2`, `/time set night`)
 
-- [ ] **SLP-01** Place two beds a few blocks apart and sleep in one. Ranger walks to the other and lies in it: head on the pillow, lined up with the bed, on top of the covers. `F5`, then `F2`. Say if it lies crooked, floats or sinks, and whether its arm moves twice as it lies down.
+- [ ] **SLP-01** Place two beds a few blocks apart and sleep in one. Ranger walks all the way to the other and lies in it from beside it, with no jump at the end: head on the pillow, lined up with the bed, on top of the covers. `F5`, then `F2`. Say if it jumps at the end, lies crooked, floats or sinks, and whether its arm moves twice as it lies down.
 - [ ] **APP-04** While it is dark: Ranger is lit like any player, with no black or glowing parts.
 - [ ] **SLP-03** Leave the bed. It stands up and follows you.
 - [ ] **SLP-04** Right-click the bed it used. You can sleep in it.
-- [ ] **SLP-02** Break the second bed, `/time set night`, sleep. Ranger lies on the floor right beside your bed, parallel to it, head level with your pillow. `F2`.
+- [ ] **SLP-02** Break the second bed, `/time set night`, sleep. Ranger walks all the way to the floor right beside your bed, with no jump at the end, and lies there, parallel to it, head level with your pillow. `F2`.
 - [ ] **SLP-07** Stay in bed. Morning comes as it does without a companion.
 - [ ] **SLP-06** `/time set night`, `/companion hold`, sleep. It stays standing where it is. Then `/companion follow`.
 - [ ] **SLP-08** Put your bed in a nook with a wall on both long sides and sleep. It lies where it stands, turned parallel to your bed.
