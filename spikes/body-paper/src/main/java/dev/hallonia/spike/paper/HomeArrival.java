@@ -18,10 +18,17 @@ final class HomeArrival {
     private HomeArrival() {
     }
 
-    /** Each try: the nearest standing place to the owner's home as it is now ({@link StandingPlace#nearest}). */
-    static Supplier<Arrival.Attempt> tries(String name, Owner owner, Ground ground) {
+    /**
+     * Each try: beside the owner as they are now, if they are away from home, else the nearest standing place to their
+     * home, as the try's one answer ({@link ReturnPlace#last}, set by the enemy question that opens every try) has it.
+     */
+    static Supplier<Arrival.Attempt> tries(String name, Owner owner, ReturnPlace place, Ground ground) {
         return () -> {
-            Home home = Home.of(owner);
+            ReturnPlace.Place now = place.last();
+            if (now.isBesideTheOwner()) {
+                return Arrival.besideOwnerTry(name, ground, owner);
+            }
+            Home home = now.home();
             return Arrival.waitingAt(name, home.called(), nearest(ground, home));
         };
     }

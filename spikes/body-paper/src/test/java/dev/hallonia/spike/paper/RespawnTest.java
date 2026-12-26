@@ -28,14 +28,14 @@ class RespawnTest {
     @Test
     void theKilledLineReadsInFull() {
         assertEquals("Ranger was killed. They come back at your bed in 5 seconds, once no monster is within 10 blocks there.",
-                Respawn.killedLine("Ranger", new Home(null, "your bed")));
+                Respawn.killedLine("Ranger", "your bed"));
     }
 
     /** The line names the companion by the name it is given, whatever it is. */
     @Test
     void theKilledLineCarriesTheNameGiven() {
         assertEquals("Wren was killed. They come back at your bed in 5 seconds, once no monster is within 10 blocks there.",
-                Respawn.killedLine("Wren", new Home(null, "your bed")));
+                Respawn.killedLine("Wren", "your bed"));
     }
 
     /**
@@ -45,7 +45,7 @@ class RespawnTest {
      */
     @Test
     void theKilledLineSaysTheCountdownInSeconds() {
-        Matcher number = SECONDS.matcher(Respawn.killedLine("Ranger", new Home(null, "your bed")));
+        Matcher number = SECONDS.matcher(Respawn.killedLine("Ranger", "your bed"));
         assertTrue(number.find(), "the killed line names no seconds");
         int expected = (Resurrection.COUNTDOWN_TICKS + GAME_TICKS_PER_SECOND - 1) / GAME_TICKS_PER_SECOND;
         assertEquals(expected, Integer.parseInt(number.group(1)));
@@ -240,8 +240,10 @@ class RespawnTest {
     /**
      * Known issue #413: a companion that cannot come back yet asked for its home, which can load the chunk of a far
      * bed, on every tick. Over 1000 ticks of waiting for ground there are 50 tries, each reading the respawn point once
-     * for the monster question (this test's newBody is a stub, which leaves out the read of the ground try); one more
-     * read is for the line told when the hold begins, and one for the line told when it is killed.
+     * for the home of that try (this test's newBody is a stub, which leaves out the arrival, which reads the same
+     * answer); the line told when the hold begins reads that answer too, and one read is for the line told when it is
+     * killed. A {@code /companion come} during the hold names no place and reads nothing; during the countdown it
+     * names one and reads once.
      */
     @Test
     void aReturnHeldForGroundAsksForItsHomeOnceInTheWait() {
@@ -256,9 +258,25 @@ class RespawnTest {
             respawn.tick();
         }
         int readForTheKilledLine = 1;
-        int readForTheHoldLine = 1;
         int readInTheWait = ticks / Resurrection.TRY_EVERY_TICKS;
-        assertEquals(readForTheKilledLine + readInTheWait + readForTheHoldLine, asked[0]);
+        assertEquals(readForTheKilledLine + readInTheWait, asked[0]);
+        int before = asked[0];
+        respawn.comeLine();
+        respawn.comeLine();
+        assertEquals(before, asked[0], "a hold's lines name no place: nothing is looked up");
+    }
+
+    @Test
+    void aComeInTheCountdownNamesTheHomeAndReadsItOnce() {
+        int[] asked = {0};
+        Respawn respawn = new Respawn("Wren", countingRespawnPoint(ownerWithABed(new ArrayList<>()), asked), new Hunger(),
+                logged -> {
+                }, () -> {
+                }, () -> false);
+        respawn.tick();
+        int before = asked[0];
+        assertEquals("Wren is dead. Resurrection at your bed in 00:05", respawn.comeLine());
+        assertEquals(before + 1, asked[0]);
     }
 
     /** The same owner, counting each time its respawn point is read. */

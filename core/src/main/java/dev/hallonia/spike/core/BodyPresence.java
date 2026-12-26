@@ -328,7 +328,8 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
 
     /**
      * On death it drops what it was doing, and forgets what waited: a dead body neither sleeps, eats nor works.
-     * It comes back where {@code home} tries: the adapter's home try (the owner's respawn point or the world's spawn).
+     * It comes back where {@code home} tries: the adapter's home try (the owner's respawn point or the world's spawn, or beside
+     * the owner when they are away from home).
      * A death ends any run of suspect losses, with nothing said.
      */
     public void letGo(Supplier<Arrival.Attempt> home) {

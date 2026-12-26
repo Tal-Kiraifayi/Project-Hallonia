@@ -429,6 +429,9 @@ final class ArrivalChecks {
         @Override
         public void start(Arena arena) {
             startCompanion(arena, OWNER_DX, 0);
+            // The world's spawn may be farther than 128 blocks from this arena (#419: then it comes back beside its owner):
+            // this owner has a fall-back spawn of its own, 10 blocks from it, and the world's is not touched.
+            owner.withFallBackSpawn(arena.at(OWNER_DX + 10, 0, 0.0F));
         }
 
         @Override

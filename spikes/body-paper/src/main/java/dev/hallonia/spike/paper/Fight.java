@@ -6,12 +6,18 @@ import java.util.Comparator;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import org.bukkit.Location;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.damage.DamageSource;
 import org.bukkit.damage.DamageType;
+import org.bukkit.entity.AbstractVillager;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.IronGolem;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Mob;
+import org.bukkit.entity.Snowman;
+import org.bukkit.entity.Tameable;
 
 /**
  * How a companion fights: which mob it turns on, closing in, facing it, striking when in reach and when its
@@ -51,15 +57,19 @@ final class Fight {
         opponent = null;
     }
 
-    /** The nearest mob in sight range that is after the companion or its owner. */
+    /**
+     * The nearest mob in sight range that is after the companion, its owner or an animal its owner has tamed. What is
+     * after the companion or its owner is fought as it always was, a pet of the owner's too. For a pet's sake alone it
+     * spares what a pet may fight with and the owner would not want hit: any tamed animal (anyone's, the owner's own
+     * pets too), a golem a village or a player made, a villager or a wandering trader.
+     *
+     * @platform.paper defend-pets: Mob#getTarget, and Tameable#isTamed and getOwnerUniqueId for "tamed by its owner",
+     *     a sitting pet too (the game's own tamed state and owner, not the sitting pose); IronGolem, Snowman, a golem
+     *     of copper by its type's name, and AbstractVillager. Tested with proxies; the server checks have not run.
+     * @platform.neoforge defend-pets: TamableAnimal#isTame and getOwnerUUID, and Mob#getTarget. Not built.
+     */
     Mob nearestAttacker(Mannequin body) {
-        Location here = body.getLocation();
-        return body.getNearbyEntities(NOTICE_RANGE, NOTICE_RANGE, NOTICE_RANGE).stream()
-                .filter(Mob.class::isInstance)
-                .map(Mob.class::cast)
-                .filter(mob -> !mob.isDead() && (body.equals(mob.getTarget()) || owner.isTargetOf(mob)))
-                .min(Comparator.comparingDouble(mob -> mob.getLocation().distanceSquared(here)))
-                .orElse(null);
+        return nearestAttacker(body, mob -> true);
     }
 
     /**
@@ -67,14 +77,40 @@ final class Fight {
      * walk to bed, which defends itself and goes no further after anything.
      */
     Mob nearestAttackerInReach(Mannequin body) {
+        return nearestAttacker(body, mob -> body.getBoundingBox().expand(STRIKE_REACH).overlaps(mob.getBoundingBox()));
+    }
+
+    private Mob nearestAttacker(Mannequin body, Predicate<Mob> counts) {
         Location here = body.getLocation();
         return body.getNearbyEntities(NOTICE_RANGE, NOTICE_RANGE, NOTICE_RANGE).stream()
                 .filter(Mob.class::isInstance)
                 .map(Mob.class::cast)
-                .filter(mob -> !mob.isDead() && (body.equals(mob.getTarget()) || owner.isTargetOf(mob))
-                        && body.getBoundingBox().expand(STRIKE_REACH).overlaps(mob.getBoundingBox()))
+                .filter(mob -> !mob.isDead() && isAfterOneItDefends(mob, body) && counts.test(mob))
                 .min(Comparator.comparingDouble(mob -> mob.getLocation().distanceSquared(here)))
                 .orElse(null);
+    }
+
+    /** Itself, its owner and the owner's pets are one rule: the nearest attacker of any of them comes first. */
+    private boolean isAfterOneItDefends(Mob mob, Mannequin body) {
+        boolean afterItselfOrItsOwner = body.equals(mob.getTarget()) || owner.isTargetOf(mob);
+        return afterItselfOrItsOwner || (isOwnersPetHere(mob.getTarget(), body) && !isSparedForAPet(mob));
+    }
+
+    /** A pet counts as one to defend only while it is valid and in the companion's world; no further distance limit. */
+    private boolean isOwnersPetHere(Entity entity, Mannequin body) {
+        return isOwnersPet(entity) && entity.isValid() && entity.getWorld().equals(body.getWorld());
+    }
+
+    /** Any tamed animal, a golem a village or a player made, a villager or a trader: not hit for a pet's sake. */
+    private static boolean isSparedForAPet(Mob mob) {
+        return mob instanceof Tameable pet && pet.isTamed()
+                || mob instanceof IronGolem || mob instanceof Snowman || mob instanceof AbstractVillager
+                || mob.getType().name().equals("COPPER_GOLEM");
+    }
+
+    /** What the game says: a tameable that is tamed, by this owner. Sitting or not does not matter. */
+    private boolean isOwnersPet(Entity entity) {
+        return entity instanceof Tameable pet && pet.isTamed() && owner.hasId(pet.getOwnerUniqueId());
     }
 
     /** Logs a change of opponent, including to none. */
