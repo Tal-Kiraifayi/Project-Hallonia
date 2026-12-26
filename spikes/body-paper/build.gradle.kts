@@ -140,6 +140,8 @@ val serverLog = layout.buildDirectory.file("headless-server.log")
 val python = providers.gradleProperty("python").getOrElse("python")
 // -Plong adds the one check that takes seven and a half minutes (45 logs to charcoal).
 val withLongCheck = providers.gradleProperty("long").isPresent
+// -Preload runs the one check that reloads the server's data, alone: a reload changes the whole server (issue #333).
+val reloadCheckAlone = providers.gradleProperty("reload").isPresent
 // The run's own limit (TD-31): Gradle's task timeout ends a run that passes it, the server's process with it (Gradle
 // user manual, "Task timeouts"). Whole minutes; -PcheckRunLimitMinutes=<minutes> gives another.
 val runLimitMinutes = 10L
@@ -225,6 +227,9 @@ val headlessRun = tasks.register<Exec>("headlessRun") {
         if (withLongCheck) {
             asked += "-Dhallonia.spike.long=true"
         }
+        if (reloadCheckAlone) {
+            asked += "-Dhallonia.spike.reload=true"
+        }
         commandLine(asked + listOf("-jar", paper.name, "--nogui", "--world", "world"))
     }
 }
@@ -251,6 +256,8 @@ val demoStartCheck = tasks.register<Exec>("demoStartCheck") {
     description = "Starts the server twice in demo mode and adds a row for each start to spike-results.tsv."
     dependsOn(headlessRun)
     isIgnoreExitValue = true
+    // The reload check's run has one row; the demo's two would break its total.
+    onlyIf { !reloadCheckAlone }
     doFirst {
         commandLine(python, startCheck, serverJava.get(), paperJar(), results, layout.buildDirectory.get().asFile)
     }
@@ -262,8 +269,12 @@ tasks.register<Exec>("headlessChecks") {
     dependsOn(demoStartCheck)
     // The build's stamp, so the judge records the run against the commit the plugin was built from (decision record 3
     // and its amendment; ../run_record.py).
-    val judge = mutableListOf<Any>(python, file("../check_results.py"), results, file("expected-results.tsv"),
-        "--stamp=$buildStamp")
+    // The reload check's run is judged on its own list and is never put in the run record the deploy gate reads.
+    val judge = mutableListOf<Any>(python, file("../check_results.py"), results,
+        file(if (reloadCheckAlone) "expected-reload-results.tsv" else "expected-results.tsv"))
+    if (!reloadCheckAlone) {
+        judge += "--stamp=$buildStamp"
+    }
     if (withLongCheck) {
         // Asked for by name, so that a long run in which it did not run is not taken for a pass.
         judge += "smelt_45_spruce_logs"
