@@ -8,7 +8,13 @@
 #   1. ask the rule; on a refusal print its line and stop, having built and changed nothing;
 #   2. build the jar;
 #   3. ask the rule again;
-#   4. install into the folder given only if the second answer is a deploy for the same commit as the first.
+#   4. install into the folder given only if the second answer is a deploy for the same commit as the first;
+#   5. verify the installed jar (TD-10): `deploy_gate.py verify-jar` must say it is the jar that was built (SHA-256)
+#      and that its stamp is the commit of the first answer, clean. installPlugin can rebuild, so a jar can be
+#      installed that the rule never approved.
+# Before the install the jar already installed is kept aside (absent, or a copy). If the install fails, or the check
+# refuses, that state is put back and the script stops: after any failure the plugins folder holds what it held
+# before the script started.
 # The folder needs no check server's mark: installPlugin is not guarded, and the test server is never marked
 # (check_server.py, which guards only the run of the checks).
 # Each answer's line names the commit and the run it relied on. It never stops or starts a server: those steps stay
@@ -49,8 +55,45 @@ ask_the_rule() {
   DEPLOYED=${DEPLOYED%%:*}
 }
 
+# Puts the installed jar back as it was before the install: the kept copy, or no jar when there was none. If the copy
+# back fails, the kept copy stays where it is (the exit trap leaves it) and its path is printed.
+restore_prior_jar() {
+  local status=0
+  if [ "$HAD_PRIOR_JAR" = yes ]; then
+    cp "$PRIOR_JAR" "$INSTALLED_JAR" || status=$?
+    if [ "$status" -ne 0 ]; then
+      KEEP_PRIOR_JAR=yes
+      echo "restore failed (status $status); the jar installed before is kept at $PRIOR_JAR" >&2
+      exit 1
+    fi
+    echo "the jar installed before was restored in $TARGET/plugins" >&2
+  else
+    rm -f "$INSTALLED_JAR"
+    echo "no jar was installed before; none is left in $TARGET/plugins" >&2
+  fi
+}
+
+# Asks whether the installed jar is the built one and is stamped with the approved commit. Fail closed: only an exit
+# status of 0 together with a "verified" first line passes; anything else restores the prior state and stops.
+verify_installed_jar() {
+  local status=0 answer first
+  answer=$("$PYTHON" "$SPIKE/../deploy_gate.py" verify-jar "$INSTALLED_JAR" "$BUILT_JAR" "$FIRST") || status=$?
+  printf '%s\n' "$answer"
+  first=${answer%%$'\n'*}
+  case "$status:$first" in
+    "0:verified: "*) ;;
+    *)
+      restore_prior_jar
+      echo "refused: the installed jar was not verified; nothing is deployed" >&2
+      exit 1
+      ;;
+  esac
+}
+
 ask_the_rule
 FIRST=$DEPLOYED
+BUILT_JAR="$SPIKE/build/libs/hallonia-body-spike.jar"
+INSTALLED_JAR="$TARGET/plugins/hallonia-body-spike.jar"
 cd "$SPIKE"
 ./gradlew jar
 ask_the_rule
@@ -58,5 +101,22 @@ if [ "$DEPLOYED" != "$FIRST" ]; then
   echo "refused: the commit changed while the jar was built, from $FIRST to $DEPLOYED; nothing was installed" >&2
   exit 1
 fi
-./gradlew installPlugin "-PserverDir=$TARGET"
+PRIOR_JAR=$(mktemp)
+KEEP_PRIOR_JAR=no
+# The kept copy goes with the script, except after a restore that failed: then it is the only copy left.
+trap 'if [ "$KEEP_PRIOR_JAR" != yes ]; then rm -f "$PRIOR_JAR"; fi' EXIT
+if [ -f "$INSTALLED_JAR" ]; then
+  cp "$INSTALLED_JAR" "$PRIOR_JAR"
+  HAD_PRIOR_JAR=yes
+else
+  HAD_PRIOR_JAR=no
+fi
+INSTALL_STATUS=0
+./gradlew installPlugin "-PserverDir=$TARGET" || INSTALL_STATUS=$?
+if [ "$INSTALL_STATUS" -ne 0 ]; then
+  restore_prior_jar
+  echo "refused: installPlugin failed (status $INSTALL_STATUS); nothing is deployed" >&2
+  exit 1
+fi
+verify_installed_jar
 echo "installed into $TARGET; start the server there"
