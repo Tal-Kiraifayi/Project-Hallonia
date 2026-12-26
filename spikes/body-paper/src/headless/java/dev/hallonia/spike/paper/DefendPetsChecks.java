@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.bukkit.Bukkit;
+import org.bukkit.entity.Mob;
 import org.bukkit.entity.Wolf;
 import org.bukkit.entity.Zombie;
 import org.bukkit.event.EventHandler;
@@ -18,6 +19,9 @@ import org.bukkit.event.entity.EntityDamageEvent;
  * off too, so it keeps its target, never retaliates and never reaches the wolf: any damage the wolf takes is the
  * companion's. The wolf stands 2 blocks beside the companion and the zombie 8 blocks off, inside the notice range its
  * rule has for the companion and its owner.
+ *
+ * <p>The targets are set by the scene, not natural behaviour: a zombie strikes back at a wolf but does not hunt a
+ * sitting one, and a pet's own AI is off here. What is proved is the companion's rule, not how mobs choose.
  *
  * @platform.paper defend-pets-checks: Wolf#setTamed, setOwner (an offline player's id) and setSitting, and
  *     Mob#setTarget on a zombie with its AI off. Hypothesis: not yet run on a server.
@@ -35,33 +39,54 @@ final class DefendPetsChecks {
     private DefendPetsChecks() {
     }
 
+    /** Whom the owner's wolf is after, or what is after it. */
+    private enum WolfTarget { NONE, ZOMBIE, COMPANION }
+
     static List<Check> all() {
         return List.of(
-                new Scene("defend_pets_owners_sitting_wolf_is_defended", true, true, false),
-                new Scene("defend_pets_another_players_wolf_is_left_alone", false, false, false),
-                new Scene("defend_pets_a_wolf_set_on_a_zombie_is_defended_not_hit", true, false, true));
+                new Scene("defend_pets_owners_sitting_wolf_is_defended", true, true, WolfTarget.NONE, false),
+                new Scene("defend_pets_another_players_wolf_is_left_alone", false, false, WolfTarget.NONE, false),
+                new Scene("defend_pets_a_wolf_set_on_a_zombie_is_defended_not_hit", true, false, WolfTarget.ZOMBIE,
+                        false),
+                new Scene("defend_pets_never_hits_an_owners_wolf_that_is_after_the_companion", true, false,
+                        WolfTarget.COMPANION, false),
+                new Scene("defend_pets_leaves_another_players_wolf_that_is_after_the_owners_wolf", true, false,
+                        WolfTarget.NONE, true));
     }
 
-    /** One tamed wolf beside the companion, a zombie that is after the wolf, and what the companion does about it. */
+    /**
+     * One tamed wolf beside the companion and an attacker after the wolf, and what the companion does about it. The
+     * attacker is a zombie, or with {@code otherWolfAttacks} another player's tamed wolf (a real pair in the game:
+     * wolves of different owners can fight), which for a pet's sake the companion never turns on.
+     */
     private static final class Scene extends ScriptedCompanionCheck implements Listener {
         private final String id;
         private final boolean ownedByTheOwner;
         private final boolean sitting;
-        private final boolean wolfGoesForZombie;
+        private final WolfTarget wolfTarget;
+        private final boolean otherWolfAttacks;
         private final List<String> wolfDamage = new ArrayList<>();
+        private UUID wolfOwnerId;
         private Wolf wolf;
-        private Zombie zombie;
-        private int zombieAt = -1;
-        private boolean zombieAfterTheWolf;
-        private boolean zombieAfterTheBodyAtNotice;
+        private Mob attacker;
+        private int attackerAt = -1;
+        private boolean staged;
+        private boolean attackerKeptItsTarget = true;
+        private boolean afterTheBodyAtNotice;
         private int noticedAt = -1;
         private double wolfHealthAtStart;
 
-        Scene(String id, boolean ownedByTheOwner, boolean sitting, boolean wolfGoesForZombie) {
+        Scene(String id, boolean ownedByTheOwner, boolean sitting, WolfTarget wolfTarget, boolean otherWolfAttacks) {
             this.id = id;
             this.ownedByTheOwner = ownedByTheOwner;
             this.sitting = sitting;
-            this.wolfGoesForZombie = wolfGoesForZombie;
+            this.wolfTarget = wolfTarget;
+            this.otherWolfAttacks = otherWolfAttacks;
+        }
+
+        /** The companion is to deal with the attacker, rather than leave it. */
+        private boolean companionActs() {
+            return ownedByTheOwner && !otherWolfAttacks;
         }
 
         @Override
@@ -71,25 +96,33 @@ final class DefendPetsChecks {
 
         @Override
         public String claim() {
-            String wolfIs = (sitting ? "a sitting" : "a standing") + " tamed wolf of " + (ownedByTheOwner
-                    ? "its owner" : "another player") + (wolfGoesForZombie ? ", set on the zombie," : "");
-            return ownedByTheOwner
-                    ? "With " + wolfIs + " beside the demo companion and a zombie after the wolf, the companion"
-                            + " notices the zombie, strikes only it, kills it,"
-                            + " and the wolf takes no damage and is never named in a strike line"
-                    : "With " + wolfIs + " beside the demo companion and a zombie after the wolf, the companion for "
-                            + WATCH_FOR + " ticks notices no opponent and strikes nothing";
+            String wolfIs = (sitting ? "a sitting" : "a standing") + " tamed wolf of "
+                    + (ownedByTheOwner ? "its owner" : "another player")
+                    + (wolfTarget == WolfTarget.ZOMBIE ? ", set on the zombie," : "")
+                    + (wolfTarget == WolfTarget.COMPANION ? ", after the companion," : "");
+            String attackerIs = otherWolfAttacks ? "another player's tamed wolf" : "a zombie";
+            String scene = "With " + wolfIs + " beside the demo companion and " + attackerIs
+                    + " after the wolf (set by the scene), ";
+            return companionActs()
+                    ? scene + "the companion notices the zombie, strikes only it, kills it, and the wolf takes no"
+                            + " damage and is never named in a strike line"
+                    : scene + "the companion for " + WATCH_FOR + " ticks notices no opponent and strikes nothing";
         }
 
         @Override
         public int timeoutTicks() {
-            return ownedByTheOwner ? 400 : 20 + WATCH_FOR;
+            return companionActs() ? 400 : 20 + WATCH_FOR;
         }
 
         @Override
         public void start(Arena arena) {
             startCompanion(arena, OWNER_DX, 0);
             Checks.listen(this);
+        }
+
+        @Override
+        public void onThrow(Arena arena) {
+            HandlerList.unregisterAll(this);
         }
 
         @EventHandler(priority = EventPriority.MONITOR)
@@ -102,58 +135,74 @@ final class DefendPetsChecks {
         @Override
         Outcome observe(Arena arena, int tick, List<String> fresh) {
             if (tick == 5) {
-                putWolfAndZombie(arena);
+                put(arena);
                 return null;
             }
-            if (zombie == null) {
+            if (attacker == null) {
                 return null;
             }
+            attackerKeptItsTarget &= attacker.isDead() || wolf.equals(attacker.getTarget());
             if (noticedAt < 0 && fresh.stream().anyMatch(line -> line.startsWith("opponent "))) {
                 noticedAt = tick;
-                zombieAfterTheBodyAtNotice = body().equals(zombie.getTarget());
+                afterTheBodyAtNotice = body().equals(attacker.getTarget());
             }
-            if (ownedByTheOwner) {
-                return zombie.isDead() ? conclude(tick) : null;
+            if (companionActs()) {
+                return attacker.isDead() ? conclude(tick) : null;
             }
-            return tick - zombieAt >= WATCH_FOR ? conclude(tick) : null;
+            return tick - attackerAt >= WATCH_FOR ? conclude(tick) : null;
         }
 
-        private void putWolfAndZombie(Arena arena) {
+        private void put(Arena arena) {
             double bodyDx = body().getLocation().getX() - arena.x(0);
             double bodyDz = body().getLocation().getZ() - arena.z(0);
+            wolfOwnerId = ownedByTheOwner ? owner.id() : UUID.randomUUID();
             wolf = arena.mob(Wolf.class, bodyDx, bodyDz + WOLF_DX);
             wolf.setTamed(true);
-            wolf.setOwner(Bukkit.getOfflinePlayer(ownedByTheOwner ? owner.id() : UUID.randomUUID()));
+            wolf.setOwner(Bukkit.getOfflinePlayer(wolfOwnerId));
             wolf.setSitting(sitting);
             wolf.setAI(false);
             wolfHealthAtStart = wolf.getHealth();
-            zombie = arena.mob(Zombie.class, bodyDx + ZOMBIE_DX, bodyDz);
-            zombie.setAI(false);
-            zombie.setTarget(wolf);
-            if (wolfGoesForZombie) {
-                wolf.setTarget(zombie);
+            if (otherWolfAttacks) {
+                Wolf other = arena.mob(Wolf.class, bodyDx + ZOMBIE_DX, bodyDz);
+                other.setTamed(true);
+                other.setOwner(Bukkit.getOfflinePlayer(UUID.randomUUID()));
+                other.setAI(false);
+                attacker = other;
+            } else {
+                Zombie zombie = arena.mob(Zombie.class, bodyDx + ZOMBIE_DX, bodyDz);
+                zombie.setAI(false);
+                attacker = zombie;
             }
-            zombieAt = 5;
-            zombieAfterTheWolf = wolf.equals(zombie.getTarget());
+            attacker.setTarget(wolf);
+            switch (wolfTarget) {
+                case ZOMBIE -> wolf.setTarget(attacker);
+                case COMPANION -> wolf.setTarget(body());
+                case NONE -> { }
+            }
+            attackerAt = 5;
+            staged = wolf.isTamed() && wolf.isSitting() == sitting && wolfOwnerId.equals(wolf.getOwnerUniqueId())
+                    && wolf.equals(attacker.getTarget()) && wolfHealthAtStart > 0
+                    && (wolfTarget != WolfTarget.ZOMBIE || attacker.equals(wolf.getTarget()))
+                    && (wolfTarget != WolfTarget.COMPANION || body().equals(wolf.getTarget()));
         }
 
         private Outcome conclude(int tick) {
             HandlerList.unregisterAll(this);
             int strikes = timesSaid("struck");
-            long strikesOnTheZombie = said.stream().filter(line -> line.startsWith("struck ZOMBIE")).count();
-            boolean staged = zombieAfterTheWolf && wolf.isTamed() && wolf.isSitting() == sitting
-                    && wolfHealthAtStart > 0;
-            String seen = Checks.fmt("staged (zombie after the wolf, wolf tamed, sitting %b): %b; the opponent noticed"
-                            + " at tick %d, with the zombie after the companion's body at that moment: %b;"
-                            + " %d strikes, %d of them on the zombie; the zombie is %s; the wolf took %s, health"
-                            + " %.1f of %.1f at the start; at tick %d",
-                    sitting, staged, noticedAt, zombieAfterTheBodyAtNotice, strikes, strikesOnTheZombie,
-                    zombie.isDead() ? "dead" : "alive", wolfDamage, wolf.getHealth(), wolfHealthAtStart, tick);
-            if (!ownedByTheOwner) {
-                return verdict(staged && noticedAt < 0 && strikes == 0, seen);
+            long onTheAttacker = said.stream().filter(line -> line.startsWith("struck ZOMBIE")).count();
+            String seen = Checks.fmt("staged (wolf owner id as given, tamed, sitting %b, the targets as the scene sets"
+                            + " them, wolf health above 0): %b; the attacker stayed after the wolf throughout: %b; the"
+                            + " opponent noticed at tick %d, with the attacker after the companion's body at that moment:"
+                            + " %b; %d strikes, %d of them on the zombie; the attacker is %s; the wolf took %s,"
+                            + " health %.1f of %.1f at the start; at tick %d",
+                    sitting, staged, attackerKeptItsTarget, noticedAt, afterTheBodyAtNotice, strikes, onTheAttacker,
+                    attacker.isDead() ? "dead" : "alive", wolfDamage, wolf.getHealth(), wolfHealthAtStart, tick);
+            if (!companionActs()) {
+                return verdict(staged && attackerKeptItsTarget && noticedAt < 0 && strikes == 0
+                        && wolfDamage.isEmpty(), seen);
             }
-            boolean right = staged && noticedAt >= 0 && !zombieAfterTheBodyAtNotice && strikes > 0
-                    && strikesOnTheZombie == strikes && wolfDamage.isEmpty() && wolf.getHealth() == wolfHealthAtStart;
+            boolean right = staged && noticedAt >= 0 && !afterTheBodyAtNotice && strikes > 0
+                    && onTheAttacker == strikes && wolfDamage.isEmpty() && wolf.getHealth() == wolfHealthAtStart;
             return verdict(right, seen);
         }
 

@@ -12,11 +12,13 @@ import java.util.UUID;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.entity.Cow;
+import org.bukkit.entity.IronGolem;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Mob;
 import org.bukkit.entity.Skeleton;
 import org.bukkit.entity.Villager;
+import org.bukkit.entity.WanderingTrader;
 import org.bukkit.entity.Wolf;
 import org.bukkit.entity.Zombie;
 import org.junit.jupiter.api.Test;
@@ -35,6 +37,10 @@ class FightDefendsPetsTest {
                 case "hashCode" -> System.identityHashCode(proxy);
                 default -> null;
             });
+
+    private static final World OTHER_WORLD = (World) Proxy.newProxyInstance(World.class.getClassLoader(),
+            new Class<?>[] {World.class}, (proxy, method, args) -> method.getName().equals("equals")
+                    ? proxy == args[0] : method.getName().equals("hashCode") ? System.identityHashCode(proxy) : null);
 
     @Test
     void aMobAfterTheOwnersTamedWolfIsFought() {
@@ -57,6 +63,55 @@ class FightDefendsPetsTest {
         scene.mob(Zombie.class, 3, scene.wolf(false, null, 0));
         scene.mob(Zombie.class, 3, scene.wolf(false, OWNER, 1));
         assertNull(scene.attacker());
+    }
+
+    @Test
+    void aTamedAnimalWithNoOwnerIsNotTheOwnersPet() {
+        Scene scene = new Scene();
+        scene.mob(Zombie.class, 3, scene.wolf(true, null, 0));
+        assertNull(scene.attacker());
+    }
+
+    @Test
+    void forAPetsSakeItNeverTurnsOnATamedAnimalAGolemOrAVillager() {
+        for (Class<? extends Mob> kind : List.of(Wolf.class, IronGolem.class, Villager.class, WanderingTrader.class)) {
+            Scene scene = new Scene();
+            Wolf mine = scene.wolf(true, OWNER, 0);
+            Mob attacker = scene.mob(kind, 3, mine);
+            if (attacker instanceof Wolf other) {
+                scene.tame(other, UUID.randomUUID());
+            }
+            assertNull(scene.attacker(), kind.getSimpleName());
+        }
+    }
+
+    @Test
+    void aPetThatIsNoLongerValidOrIsInAnotherWorldIsNotDefended() {
+        Scene gone = new Scene();
+        Wolf removed = gone.wolf(true, OWNER, 0);
+        gone.mob(Zombie.class, 3, removed);
+        ((Fake) Proxy.getInvocationHandler(removed)).valid = false;
+        assertNull(gone.attacker());
+        Scene elsewhere = new Scene();
+        Wolf away = elsewhere.wolf(true, OWNER, 0);
+        elsewhere.mob(Zombie.class, 3, away);
+        ((Fake) Proxy.getInvocationHandler(away)).world = OTHER_WORLD;
+        assertNull(elsewhere.attacker());
+    }
+
+    @Test
+    void whatIsAfterTheCompanionOrItsOwnerIsFoughtWhateverItIs() {
+        Scene scene = new Scene();
+        IronGolem golem = scene.mob(IronGolem.class, 3, scene.body);
+        assertSame(golem, scene.attacker());
+    }
+
+    @Test
+    void anAngeredWildAnimalAfterThePetIsFought() {
+        Scene scene = new Scene();
+        Wolf wild = scene.wolf(false, null, 3);
+        wild.setTarget(scene.wolf(true, OWNER, 0));
+        assertSame(wild, scene.attacker());
     }
 
     @Test
@@ -128,6 +183,12 @@ class FightDefendsPetsTest {
             return add(fake.as(type));
         }
 
+        void tame(Wolf wolf, UUID owner) {
+            Fake fake = (Fake) Proxy.getInvocationHandler(wolf);
+            fake.tamed = true;
+            fake.owner = owner;
+        }
+
         private <T extends Entity> T add(T entity) {
             seen.add(entity);
             return entity;
@@ -151,6 +212,8 @@ class FightDefendsPetsTest {
         private Entity target;
         private boolean tamed;
         private UUID owner;
+        private boolean valid = true;
+        private World world = WORLD;
 
         Fake(Class<?> type, double at, List<Entity> seen) {
             this.at = at;
@@ -168,8 +231,10 @@ class FightDefendsPetsTest {
                 case "equals" -> proxy == args[0];
                 case "hashCode" -> System.identityHashCode(proxy);
                 case "toString" -> "fake at " + at;
-                case "getLocation" -> new Location(WORLD, at, 0, 0);
+                case "getLocation" -> new Location(world, at, 0, 0);
                 case "isDead" -> false;
+                case "isValid" -> valid;
+                case "getWorld" -> world;
                 case "getTarget" -> target;
                 case "setTarget" -> {
                     target = (Entity) args[0];
