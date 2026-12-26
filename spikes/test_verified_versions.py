@@ -245,6 +245,14 @@ class CommentLineTest(RepositoryTest):
         self.assert_differences(
             'spikes/body-neoforge/gradle.properties: neoforge.version 26.3.0.120, the declaration says 26.3.0.119')
 
+    def test_white_space_before_the_key_is_skipped(self):
+        """verified_versions.py:63: "White space before the key and around "=" is skipped, as java.util.Properties.load
+        does": an indented key is read, so the file passes (an unread key would stop the script with status 2)."""
+        for indent in (' ', '    ', '\t', ' \t '):
+            with self.subTest(indent=repr(indent)):
+                self.write('spikes/body-neoforge/gradle.properties', indent + NEOFORGE_PROPERTIES.split('\n')[1] + '\n')
+                self.assert_passes()
+
     def test_a_colon_or_a_bare_space_as_the_separator_is_not_read_and_stops_the_script(self):
         """verified_versions.py:66: "A ":" or a bare space as the separator is not read: such a file stops the script",
         that is, exit 2 (lines 22-24), though the declaration agrees with the version written."""
@@ -265,6 +273,16 @@ class CommentLineTest(RepositoryTest):
                   API_VERSION_LINE + "api-version: '26.2'\n")
         self.assert_nothing_compared(
             'spikes/body-paper/src/main/resources/plugin.yml: api-version found 2 times, not once')
+
+    def test_a_nested_api_version_is_not_read(self):
+        """verified_versions.py:74: "A top-level key, so at the start of its line": an indented api-version, under
+        another key, is no second api-version and is never the one read. With none at the top the script stops (2)."""
+        nested = "commands:\n  companion:\n    api-version: '26.2'\n"
+        self.edit('spikes/body-paper/src/main/resources/plugin.yml', 'commands:\n  companion:\n', nested)
+        self.assert_passes()
+        self.edit('spikes/body-paper/src/main/resources/plugin.yml', API_VERSION_LINE, '')
+        self.edit('spikes/body-paper/src/main/resources/plugin.yml', "api-version: '26.2'", "api-version: '26.3'")
+        self.assertEqual(self.run_script().returncode, 2)
 
     def test_an_old_minecraft_range_in_a_comment_line_is_ignored(self):
         self.edit('spikes/body-neoforge/src/main/resources/META-INF/neoforge.mods.toml', MINECRAFT_RANGE_LINE,
