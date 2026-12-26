@@ -251,7 +251,8 @@ jobs:
       # Quote this line with the judge line of the same platform on the pull request: it says which run and attempt they came from.
       - name: Run id and attempt of this result
         if: always()
-        run: echo "platform ${{ matrix.platform }}: run id ${{ github.run_id }}, attempt ${{ github.run_attempt }}, commit ${{ github.sha }}" | tee -a "$GITHUB_STEP_SUMMARY"
+        run: |
+          echo "platform ${{ matrix.platform }}: run id ${{ github.run_id }}, attempt ${{ github.run_attempt }}, commit ${{ github.sha }}" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Peak memory of the whole machine
         if: always()
