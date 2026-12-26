@@ -1,10 +1,12 @@
 # What a companion keeps when it goes away, and how it comes back
 
-- **Status:** Proposed. A design page with evidence; no product code. Nothing here was run.
+- **Status:** Proposed, but for the owner's four answers in section 8, which are Confirmed. A design page with
+  evidence; no product code. Nothing here was run. Two more pages: [slice 1a](companion-persistence-slice-1a.md)
+  and [the stored record](companion-persistence-stored-record.md).
 - **Answers:** issue [#426](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/426). Known today as LIM-5
   ([known issues](known-issues.md)); the exception is #270 (a second login); HAL-DEF-16 gave the rule that a recovery
   must not lose what a companion holds.
-- **Read at:** `c7b571f5` (main), and the leave after the AI app was closed on `c53bb998` (pull request #424, a
+- **Read at:** `ed66bb4a` (main), and the leave after the AI app was closed on `c53bb998` (pull request #424, a
   draft). Facts about our code are Verified by reading. Paper classes are in
   `spikes/body-paper/src/main/java/dev/hallonia/spike/paper/`, the mod's in
   `spikes/body-neoforge/src/main/java/dev/hallonia/spike/`, the core's in
@@ -37,26 +39,29 @@ place, so those are the last two columns.
 After a loss, the next join makes a new companion: full health, new hunger, a new kit.
 
 - [a] `DemoMode.java:403-413` calls `CompanionSession.java:183-185`; `leave` 226-235; `takeOut` 389-404;
-  `DemoCompanion.java:461-470` (`remove`).
-- [k] The kit and rations are given in the constructor, `DemoCompanion.java:164-167`, on every join and every
+  `DemoCompanion.java:464-473` (`remove`). `remove` does not end a meal: the piece in the hand, taken out of the
+  pack as the meal began (`Meal.java:119-124`), goes with the body. It keeps no health either
+  (`BodyPresence.java:221-226`); the next body starts full (458-463).
+- [k] The kit and rations are given in the constructor, `DemoCompanion.java:167-170`, on every join and every
   `fresh`; `CompanionPack.java:176-190`.
-- [w] `Workload.java:436` (`forgetAll`), called first in `remove`, `DemoCompanion.java:464`. [p]
+- [w] `Workload.java:436` (`forgetAll`), called first in `remove`, `DemoCompanion.java:467`. [p]
   `CompanionSession.java:80` and 233; the rule is `JoinRule.java:10-33`.
 - [s] `DemoMode.java:395-400` and 408-409; `CompanionSession.java:200-215`; the limit at a tick, 246-251; the
   re-bind, 123-130.
-- [u] `DemoCompanion.java:480-490` (`pause`): the meal's food goes back into the pack, the errand is paused.
+- [u] `DemoCompanion.java:483-493` (`pause`): the meal's food goes back into the pack, the errand is paused.
 - [l] On `c53bb998`: `DemoMode.java:396` (`leaveFor`) closes the screens, then takes the owner's ordinary leave.
 - [c] No command brings it back: with no companion every word answers the help text, `CompanionCommand.java:98-101`.
   Only the next login makes one, a new one with a new kit, at the kept place if that is still good.
 - [f] `DemoMode.java:387-389`; `CompanionSession.java:159-173`.
 - [r] `BodyPresence.java:242` (`remakeInPlace`); the companion object stays, so all it has stays.
-- [x] `CompanionSession.java:289-312`; `CompanionReplacement.java:34-45`; `DemoCompanion.java:182` and 195-203. This
+- [x] `CompanionSession.java:289-312`; `CompanionReplacement.java:34-45`; `DemoCompanion.java:185` and 198-206. This
   is the one path today that moves a pack; what the new pack does not take is dropped beside the owner. Its rule
   is the one to keep: nothing lost, nothing doubled, the owner told.
-- [d] `DemoCompanion.java:721-731` (`lettingGo`) does not touch the pack. That the dead body drops nothing of what
+- [d] `DemoCompanion.java:724-734` (`lettingGo`) leaves the pack as it is, but for a meal's piece, which it puts
+  back (731). That the dead body drops nothing of what
   it wears is read for the mod (`IronKit.java:114-115`) and a Hypothesis on Paper; if it did, the next body,
   dressed from the pack, would wear the same items a second time.
-- [h] `Respawn.java:130-134`; full health, `KeptHealth.java:7-8`. [v] `KeptHealth.java:10-28`.
+- [h] `Respawn.java:147-151`; full health, `KeptHealth.java:7-8`. [v] `KeptHealth.java:10-28`.
 - [t] The plugin's stop, `SpikePlugin.java:132-136` (headless source set), `DemoMode.java:363-371`,
   `CompanionSession.java:319-324`. A reload is a stop and a start. [o] The worlds are saved after it, 138-139.
 - [n] Nothing runs. The body is never written to a save (`CompanionBody.java:34`); one found saved is removed
@@ -64,7 +69,7 @@ After a loss, the next join makes a new companion: full health, new hunger, a ne
 - [m] The bed's mark is in its chunk's saved data (`WorldBeds.java:25-29`) and is undone at the next start or as
   its area loads.
 - [g] No handler for a change of world. The body stands (`FollowSteering.java:117`) or goes with its area
-  (`BodyPresence.java:368-384`, `DemoCompanion.java:703-720`); `/companion come` fetches it.
+  (`BodyPresence.java:369-385`, `DemoCompanion.java:706-723`); `/companion come` fetches it.
 - Screens: a click on a pack screen is the owner's only (`PackScreens.java:28-41`); a replacement and the leave
   of #424 close the pack and request screens first (`DemoMode.java:172-186`, `RequestScreens.java:88`).
 
@@ -121,30 +126,39 @@ folder, written as `KeptIdsFile` writes (a new file, forced to disk, moved over 
 
 What decides it is whom the pack trades with. The owner puts items in and takes them out, by hand or on the
 request screen; that is the one move a player can repeat on purpose. Only B has both sides of that move in one
-file, written in one step (S3), so no crash and no restored backup can leave an item on both sides or on neither.
-C and D both put the pack in another file than the owner's inventory. The game has the same answer for the same
-need: the ender chest is in the player's file (S9).
+file, written in one step (S3). C and D put the pack in another file than the owner's inventory. The game has the
+same answer for the same need: the ender chest is in the player's file (S9).
 
-B's weak side: a player's data cannot be written while they are offline (S1). Today that costs nothing, since a
+One file is not one step, though. It holds what is in it at the moment of a save: an item on the cursor or in the
+request screen's slots is in neither inventory then, and a stored copy written a tick after a click can be older
+than the inventory beside it. So B narrows the windows of section 4; it closes them only with the rules of the
+stored record's page: who has an item at each step, and which moves our own code makes whole.
+
+B's other weak sides: the record must stay far below the size at which the game refuses a player's file (the
+same page, section 3), a player's data cannot be written while they are offline (S1). Today that costs nothing, since a
 companion changes its pack only while its owner is online (it is not ticked during the second-login wait,
 `CompanionSession.java:246-251`). A companion that works while its owner is away, a later epic, would need
 option C's first form and a new decision.
 
 ## 4. Ways items could be doubled or lost (question 3)
 
-The rule that closes most of them: **one copy has the word.** While a companion is in the session its pack in
-memory has the word, and the stored copy is written again in the same tick as every change. When it is not in the
-session the stored copy has the word, and a companion is made from it, never beside it.
+The rule under all of them: **one copy has the word.** While a companion is in the session its pack in
+memory has the word, and the stored copy is written again in the same call as every move our code makes. When
+it is not in the session the stored copy has the word, and a companion is made from it, never beside it.
 
 1. **The kit given again** on a join or `fresh`. Closed: the kit is given only when the owner has no record.
 2. **A pack both kept and dropped or handed over.** Closed by "kept" (section 8, question 1): nothing moves.
-3. **The owner takes an item out, the stored copy is older, a crash follows.** Closed: written in the same tick.
+3. **The owner moves an item and the player is saved before the stored copy follows.** Open by itself: a click is
+   reported before the items move (`PackScreens.java:46-70`) and the pack is tidied a tick later (96-105).
+   Narrowed by the stored record's page, section 2: moves across the border are made whole by our code; an item
+   on the cursor or in the request slots can still be lost at a crash, never doubled.
 4. **A restored world beside a newer file of ours.** Closed: there is no file of ours.
-5. **A click on a pack screen after the companion left.** Closed: the screens are closed first, as #424 does.
-6. **A second login:** the new login reads the copy saved at the quit. Closed if the pause comes first and the
-   write after it, inside the quit handler (S10), and later writes go to the new login.
-7. **The record cannot be read** (a game downgrade, S2b, or a damaged file). A loss if we wrote over it. Rule:
-   leave it as it is, make no companion, tell the owner and the log.
+5. **A click, or a tidying still to run, after the companion left.** The screens are closed first, as #424 does;
+   the tidying that a close leaves for the next tick must be run at once and fenced (slice 1a, T1).
+6. **A second login.** Memory has the word and is bound again, never read a second time; the stored record's
+   page, section 4.
+7. **The record cannot be read, or grows too large.** The same page, section 3: missing, empty and damaged are
+   told apart, and a damaged one is never written over.
 8. **The owner dies.** Paper: Hypothesis that a player's container outlives death. Mod: lost unless the
    attachment is marked to be copied on death (S6).
 9. **The companion picks up, breaks, crafts or smelts, then a crash.** Open, as for any player: the chunk and the
@@ -152,7 +166,9 @@ session the stored copy has the word, and a companion is made from it, never bes
 10. **Overflow dropped beside the owner at a replacement.** Open, as window 9; it also despawns after 5 minutes.
 11. **An operator copies, resets or edits a player's file,** or has the saving of players off (S3). The pack
     follows the file, as the ender chest does; a reset player gets a new kit.
-12. **Until slice 2: a quit, a stop or a crash while a companion is away.** A loss, as LIM-5 today.
+12. **Until slice 2: a log-out, a stop or a crash, also while a companion is put away.** A loss, as LIM-5 today.
+13. **A companion put away in the middle of a meal.** The piece in its hand goes with the body unless the meal
+    is ended first (slice 1a, T1); with a full pack the piece falls at its feet (`Meal.java:241-262`).
 
 Windows 9 and 10 are the game's own; a player and an operator know them from their own inventory.
 
@@ -167,79 +183,86 @@ Windows 9 and 10 are the game's own; a player and an operator know them from the
   bodies and no broken chunks; nothing can be used to make items from nothing; one command shows what a player's
   companion holds. B gives the first three. The fourth is not in the first slices.
 
-## 6. How it comes back (questions 4 and 5)
+## 6. How it comes back, and who for whom (questions 4 and 5)
 
-- **When:** at the AI app's next contact, and on the owner's `/companion come`; at the next login as today.
-- **Who may:** the owner, for their own companion only; the AI app, only for the companion it drove when it left.
-  Nobody else, and no operator command in the first slices.
-- **Where:** beside the owner, by the join rule's "near the owner" (`JoinRule.java:27-30`). Not where it stood:
-  the owner may be far away by now.
-- **What the AI app is told:** that the companion left and why, on its next call; then the usual first event with
-  the snapshot, in which the pack, health and food are what they were and no job is in hand.
-- **Silence is not proof** (question 5). The game cannot tell a closed app from one that is thinking, or from a
-  short network fault. So the leave will sometimes be wrong, and it must be built so that being wrong costs
-  little: nothing is lost, and the next contact undoes it without a question to anyone. That is the main reason
-  for "kept" and for "comes back when the AI app talks again". What a wrong leave still costs is the job in hand.
+Silence is not proof: the game cannot tell a closed AI app from one that is thinking, or from a short network
+fault. So the leave will sometimes be wrong, and being wrong must cost little and undo itself.
 
-## 7. Recommendation (Proposed)
+**What a leave by itself costs, said plainly.** With slice 1 the pack, health and hunger are kept while the owner
+stays online and the server runs. The job in hand and the waiting jobs are dropped, always. A log-out, a server
+stop or a crash while the companion is put away loses the pack, as LIM-5 does today, until slice 2.
 
-Keep the pack, "the kit was given", health and hunger in the owner's own saved data (option B), written in the
-same tick as every change, and make every arriving companion from that record. Build it in two slices, the first
-with no stored data at all.
+**One rule for leaving and returning (it also settles the open race of #424).**
 
-**Slice 1: a companion that leaves by itself is put away, not ended.** On top of #424. Its body leaves the world;
-the companion object, with its pack, health and hunger, stays in the session in a third state beside "here" and
-"waits for a second login". It is not ticked. The AI app's next contact or `/companion come` puts a body beside
-the owner. Work in hand and backlog are forgotten and the owner is told. It adds no file and no window of
-section 4 but number 12.
+- The server, not the caller, says who comes back. Any message on the AI endpoint is only a reason to look; it
+  names nobody (the endpoint has no token in Epic 0, decision record 7).
+- The session numbers each owner's companion: the number goes up when one is made, replaced or ended. Putting away
+  notes the owner's id and that number. A return asks for that pair and is carried out only on the server thread,
+  only if the pair is still the one put away and the owner is online. So one return matches, whoever asked first.
+- The loop decides the leave and takes the companion off its list of candidates in one step, under its lock, with
+  no game call inside. A wait call that arrives before that step moves the count on and attaches; one that
+  arrives after it finds no candidate, counts as contact and asks for the return. There is no third case.
 
-- Changes: the core's `CompanionSession`, `SessionMember` and `SessionListener` with unit tests; on Paper
-  `DemoCompanion`, `DemoMode`, `CompanionCommand` and the loop's adapter; `known-issues.md` and the loop contract.
-  About 12 files with the checks. The mod: Not built.
-- Server checks that prove it: (1) after the count, with a named item in the pack and the owner online, the body
-  is gone, no item lies on the ground and the session still holds the companion; (2) a new contact brings the same
-  companion within 16 blocks of the owner with the named item in its slot, the same food level and health, and
-  one sword, not two; (3) `/companion come` does the same with no AI app; (4) the owner quits while it is away:
-  an ordinary leave, nothing left in the session.
+- **A new login of the owner** (they quit while it was away): the quit ended it (LIM-5). The join makes a new
+  one with a new number; an old request matches nothing.
+- **A contact from before the leave, handled after it:** a request for the return, carried out once.
+- **No companion put away by the loop:** a contact does nothing more than today.
+- **Several put away:** cannot be; the loop puts away only the one it drove (#424: with two gone, neither leaves).
+- **`/companion come` in the same tick as a contact:** both run on the server thread; the first returns it, the
+  second finds it here.
+- **The owner offline:** the quit ended it. A second login: the wait of #270 holds it, still put away; a leave
+  that falls due during that wait is put off and looked at again once the owner is back.
+- **Server stop:** ended with all others; nothing written (LIM-5).
 
-**Slice 2: the stored record.** A port in the core (keep, take, "kit given") with the rule of section 4; on Paper
-the player's container, items written with `ItemStack.serializeItemsAsBytes` (S2); a join makes the companion from
-the record; `fresh` follows the owner's answer to question 4. About 8 files. Proof: unit tests for the rule; a
-headless check that items come back equal from their bytes; a played case over a quit, a stop and a restart,
-because the checks' stand-in player has no player file (`StandInPlayer.java:19-31`). This ends LIM-5 for the
-pack, health and hunger.
+**What the AI app is told, once:** on its first wait call after the return, one event that says the companion had
+left for silence, is back beside its owner, and that its job and waiting jobs were dropped; the snapshot shows
+the pack, health and food as they were. The return raises the version, so an order decided before the leave is
+refused as stale by the contract's own rule (section 6 there; that the rule covers it is a Hypothesis for the
+builder to read). Follow or hold stays as it was. The wording of the event is a Proposed change to the contract.
 
-**Left out:** work in hand and backlog across any leave; the mod (it has no pack yet; when it has, a player
-attachment copied on death, with our own version number); a companion that works while its owner is offline;
-an operator's command to look into a pack; moving a pack between servers; the kept place across a restart.
+## 7. Recommendation (Proposed) and the slices
 
-**Standards:** the player's own data is the game's pattern for the ender chest, and the item bytes are Paper's
-own serialiser (both adopted); `KeptIdsFile`'s file pattern is not reused, for the reason in section 3.
+Keep the pack, "the kit was given", health and hunger in the owner's own saved data, with the rules of
+[the stored record](companion-persistence-stored-record.md). Before that, keep a companion that leaves by itself
+in memory. Slice 1 as first written was too large and unsafe in two places (health, the meal); it is now three:
 
-## 8. Questions for the owner
+| Slice | What a player gets | Stored data |
+|---|---|---|
+| 1a | It leaves with its pack and comes back on `/companion come` as it went | None |
+| 1b | It also comes back when its AI app talks again | None |
+| 1c | `/companion fresh` keeps the pack and gives no new kit | None |
+| 2 | Pack, health and hunger outlive a log-out, a stop and a crash | The owner's saved data |
 
-1. **When a companion leaves by itself, what happens to its pack?** (asked on 2026-12-26; "We need a spike for this")
-   - *Kept for its return (recommended).* It comes back wearing and carrying exactly what it had. Nothing can go
-     missing or appear twice.
-   - *Handed to you.* Its items land in your inventory; what does not fit falls at your feet and is gone after
-     five minutes.
-   - *Dropped where it stood.* A pile on the ground, maybe far from you, gone after five minutes.
-2. **How does it come back?** (asked on 2026-12-26; "Part of proposed spike")
-   - *When its AI app talks again, or when you type `/companion come` (recommended).* Usually it just walks up
-     again; you can also call it yourself.
-   - *Only when you call it.* It stays away until you type the command.
-   - *Only at your next login.* You play on without it until you log out and in.
-3. **When its AI app has been silent for 200 seconds, what should you see?** Your ruling of 2026-12-25 says it
-   leaves; this asks whether that is still what you want, now that leaving loses nothing.
-   - *It leaves and comes back later (as ruled; recommended with answers 1 and 2 as above).* It is gone from the
-     world and cannot be hurt.
-   - *It stays beside you and follows, without new orders.* You keep the help and the pack; it does nothing clever.
-   - *It sits down and waits where it is.* You can see it and open its pack; a monster can hurt it.
-4. **`/companion fresh`: what happens to the old pack?** Today it is destroyed and a new starting kit is given.
-   - *The new companion keeps the old pack; no new kit (recommended).* Fresh mends a stuck companion and gives
-     no free iron.
-   - *The old pack is handed to you and the new one starts empty.* You sort it out yourself.
-   - *As today.* What it carried is gone; each fresh is a new set of iron armour.
+1a is the smallest useful step: it ends the loss that holds #424 and needs no identity of an AI app. 1b adds
+the rule of section 6. 1c is the replacement's hand-over (`CompanionReplacement`) used for `fresh`.
+
+Slice 1a is written out to build from on a page of its own: [slice 1a](companion-persistence-slice-1a.md), with
+its states, two transitions, files, unit tests and six server checks.
+
+**Left out of all slices:** jobs across any leave; the mod's own pack; work while the owner is offline; an
+operator's command to look into a pack; a pack moved between servers; the kept place across a restart.
+**Standards:** the player's own data is the game's pattern for the ender chest and the item bytes are Paper's
+serialiser (both adopted); `KeptIdsFile`'s pattern is not reused, for the reason in section 3.
+
+## 8. The owner's answers (Confirmed, 2026-12-26) and what is still hers
+
+Asked on button cards, each answered as recommended:
+
+1. **The pack when a companion leaves by itself:** "Kept for its return (Recommended)".
+2. **How it comes back:** "AI app or command (Recommended)", put to her as "It returns beside you when its AI app
+   talks again, or when you type /companion come".
+3. **After 200 silent seconds:** "Leave, as you ruled (Recommended)". The ruling of 2026-12-25 stands.
+4. **`/companion fresh`:** "Keep the pack, no new kit (Recommended)".
+
+A Reading, ours: question 3 was put with the words that leaving loses nothing. That is true of the pack only
+once slice 2 is built, and never of the job in hand (section 6).
+
+**Still open, for slice 2 only.** How the pack window behaves (the stored record's page, section 2):
+
+- *Like a chest (recommended).* You pick items up and put them where you like. If the server crashes while you
+  hold an item in the window, that one item can be gone, as with any chest.
+- *One click moves a stack.* Nothing can ever be lost in the window, but you cannot choose the slot or split a
+  stack there.
 
 ## 9. Outside sources
 
@@ -273,3 +296,7 @@ NeoForge's are under <https://docs.neoforged.net/docs/datastorage/>. All Verifie
   an entity's attachments the same way, under `neoforge:attachments` (its `Entity.java.patch`, branch `1.21.x`,
   and `AttachmentHolder.java`). For a player that is the player's file. The recommendation rests on this row;
   that it holds on 26.3 as on the branches read is a Hypothesis until a played case shows it.
+- **S13, Hypothesis** (from the static review, not read in a source here). The game refuses a byte array of
+  16,777,216 bytes or more when it reads a player's file, and then that player cannot load.
+- **S14, Hypothesis.** An item on the cursor, or in a trade screen's slots, is not in the player's file; the game
+  puts it back or drops it when the screen closes.
