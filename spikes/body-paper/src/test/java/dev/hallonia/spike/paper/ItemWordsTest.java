@@ -29,10 +29,16 @@ class ItemWordsTest {
     }
 
     @Test
-    void noWordsGivesTheUsageLineAndNothingElse() {
-        List<String> heard = new ArrayList<>();
-        assertNull(ItemWords.read(listening(heard), List.of(), 1, "craft <item> [count]"));
+    void noWordsGivesTheCommandsOwnUsageLineAndNothingElse() {
         assertEquals(List.of("/companion craft <item> [count]. Items go by their game id, for example oak_planks."),
-                heard);
+                heardWithNoWords(1, "craft <item> [count]"));
+        assertEquals(List.of("/companion smelt <item> [count]. Items go by their game id, for example oak_planks."),
+                heardWithNoWords(SmeltErrand.ALL, "smelt <item> [count]"));
+    }
+
+    private static List<String> heardWithNoWords(int countIfNotGiven, String usage) {
+        List<String> heard = new ArrayList<>();
+        assertNull(ItemWords.read(listening(heard), List.of(), countIfNotGiven, usage));
+        return heard;
     }
 }

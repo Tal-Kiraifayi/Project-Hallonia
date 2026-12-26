@@ -13,8 +13,8 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
- * What each errand gives the decision log's {@code order_typed} line as its arguments (loop contract, section 5), in the
- * order the line writes them. The recipe book is not read when an errand is made, so none is given here.
+ * What each errand gives the decision log's {@code order_typed} line as its arguments (loop contract, section 5), in
+ * the order the line writes them. The recipe book is not read when an errand is made, so none is given here.
  */
 class ErrandArgumentsTest {
     @Test
@@ -58,10 +58,9 @@ class ErrandArgumentsTest {
     }
 
     @Test
-    void anOrderTheTableCannotWeighIsEscalatedAsRow14WithTheWordFromEveryWayIn() {
-        List<String> escalated = new ArrayList<>();
-        DemoCompanion.escalateUnweighed("craft", (decision, raised) -> escalated.add(decision + " " + raised));
-        String row14 = CompanionEvents.Decision.NO_ROW + " " + new Escalation.Raised.TypedOrder("craft");
-        assertEquals(List.of(row14), escalated);
+    void anOrderTheTableCannotWeighIsEscalatedAsRow14WithItsWord() {
+        List<Object> escalated = new ArrayList<>();
+        DemoCompanion.escalateUnweighed("craft", (decision, raised) -> escalated.addAll(List.of(decision, raised)));
+        assertEquals(List.of(CompanionEvents.Decision.NO_ROW, new Escalation.Raised.TypedOrder("craft")), escalated);
     }
 }
