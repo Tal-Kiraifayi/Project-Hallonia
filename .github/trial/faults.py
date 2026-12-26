@@ -1,6 +1,8 @@
-# Not counted: one Paper start for #422 (#427), the fault for the guard.
-# #422: the guard in FollowSteering.steer that asks OnePushPerAge whether the body was pushed at this age is taken out, so that
-# every call pushes. This check must fail: walk_pushes_a_body_once_however_often_called (ten calls in one tick add ten pushes).
+# Not counted: one Paper start for #417 (#425), two faults for the night, in two places that do not meet.
+# (a) Sleep.lieDown: the monster test as it gets to the bed is taken out. sleep_goes_on_guard_when_a_monster_is_near_it_at_the_bed
+# must fail because it lay down.
+# (b) DemoCompanion.threatNow: past the leash it fights as within it, whatever is in sight range, and goes after it.
+# sleep_does_not_pursue_past_the_leash must fail because it struck the creeper it should have walked past.
 # Other checks may change too; the report lists them for reading.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit fits)
 import re, shutil, subprocess, sys
@@ -9,16 +11,21 @@ from pathlib import Path
 # A row that is there only when a stand-in player was asked something untaught outside any check (#391).
 OUTSIDE_ROW = "stand_in_untaught_calls_outside_a_check"
 
-PUSH = "walk_pushes_a_body_once_however_often_called"
-NO_GUARD = ("src/main/java/dev/hallonia/spike/paper/FollowSteering.java",
-            "if (walking && pushes.pushedAt(mannequin.getTicksLived())) {",
-            "if (walking && false && pushes.pushedAt(mannequin.getTicksLived())) {")
+MONSTER_AT_THE_BED = "sleep_goes_on_guard_when_a_monster_is_near_it_at_the_bed"
+NO_PURSUIT = "sleep_does_not_pursue_past_the_leash"
+LIES_DOWN_BY_A_MONSTER = ("src/main/java/dev/hallonia/spike/paper/Sleep.java",
+                          "if (!isClearOfMonsters(bed, body.getLocation())) {",
+                          "if (false && !isClearOfMonsters(bed, body.getLocation())) {")
+PURSUES_PAST_THE_LEASH = ("src/main/java/dev/hallonia/spike/paper/DemoCompanion.java",
+                          "new Threat(fight.nearestAttackerInReach(body), false)",
+                          "new Threat(fight.nearestAttacker(body), true)")
 
 # Each start: edits (file, exact old text found once, new text) and proofs (name, check, wanted verdict, pattern in its detail).
-# "only" is not set: the faults fail several checks, which the report lists.
+# "only" is not set: the start has two faults for two checks; any other change is listed in the report.
 STARTS = {
-    "a": {"edits": [NO_GUARD],
-          "proofs": [("#422 the guard taken out", PUSH, "FAIL", r"")]},
+    "a": {"edits": [LIES_DOWN_BY_A_MONSTER, PURSUES_PAST_THE_LEASH],
+          "proofs": [("#417 (a) no look for monsters at the bed", MONSTER_AT_THE_BED, "FAIL", r"^it lay down at tick"),
+                     ("#417 (b) goes after a mob past the leash", NO_PURSUIT, "FAIL", r"it struck [1-9]\d* time")]},
 }
 # The judge's own line for a check, whole (spikes/check_results.py).
 JUDGED = {"FAIL": "  {}: failed", "ERROR": "  {}: the check itself threw; see its detail in the results"}
