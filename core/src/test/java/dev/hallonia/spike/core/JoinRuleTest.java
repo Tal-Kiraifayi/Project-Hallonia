@@ -83,6 +83,26 @@ class JoinRuleTest {
         assertEquals(NEAR_THE_OWNER, aim.tries());
     }
 
+    /** "The first row that holds decides": in another world and over 16 blocks across, row 2 decides, not row 3. */
+    @Test
+    void anotherWorldDecidesBeforeTheBlocksAcross() {
+        Aim aim = aim(new KeptPlace(new Spot("world_nether", 120.5, -40.5), JOINED.minus(Duration.ofMinutes(1))));
+        assertEquals(Aim.OTHER_WORLD, aim);
+    }
+
+    /** "The first row that holds decides": in another world and away past the expiry, row 2 decides, not row 4. */
+    @Test
+    void anotherWorldDecidesBeforeTheExpiry() {
+        Aim aim = aim(new KeptPlace(new Spot("world_nether", 100.5, -40.5), JOINED.minus(Duration.ofMinutes(45))));
+        assertEquals(Aim.OTHER_WORLD, aim);
+    }
+
+    /** "The first row that holds decides": more than 16 blocks and away past the expiry, row 3 decides, not row 4. */
+    @Test
+    void moreThanAChunkAwayDecidesBeforeTheExpiry() {
+        assertEquals(Aim.MORE_THAN_A_CHUNK_AWAY, aim(kept(120.5, -40.5, Duration.ofMinutes(45))));
+    }
+
     @Test
     void exactly16BlocksAwayCountsAsWithin() {
         assertEquals(Aim.AT_THE_KEPT_PLACE, aim(kept(100.5, -40.5 + 16.0, Duration.ofMinutes(10))));

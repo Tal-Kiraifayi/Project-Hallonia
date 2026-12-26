@@ -66,7 +66,7 @@ final class GatherWood implements Errand {
 
     private enum Step { SEEK, APPROACH, WORK, COLLECT }
 
-    private static final GatherStop STOPPED = new GatherStop("gather", "gathering wood");
+    private static final GatherStop STOPPED = new GatherStop(GatherStop.GATHER_WORD, "gathering wood");
 
     private final int wanted;
     private final Pickup pickup = new Pickup();

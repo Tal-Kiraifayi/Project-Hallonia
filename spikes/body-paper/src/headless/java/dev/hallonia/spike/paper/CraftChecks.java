@@ -128,6 +128,8 @@ final class CraftChecks {
                         List.of(), "cannot smelt charcoal: they have no fuel left after 0 (they burn charcoal, saplings, leaf litter, planks and logs)", "1 oak_log",
                         refused(ReasonCode.OTHER, "they have no fuel left after 0 (they burn charcoal, saplings, leaf litter, planks and logs)")),
                 new FullPackAfterCraftAndSmelt(),
+                new NoWayToTheWorkplaces(),
+                new NothingToSmeltThenFuelAlreadyIn(),
                 new RequestMenuContents(),
                 new RequestHandOverNeedsRoom(),
                 new RequestChoiceOffTheList(),
@@ -150,13 +152,13 @@ final class CraftChecks {
         return new ErrandEnding(ReasonCode.COUNT_REACHED, "", whatItDid);
     }
 
-    private static void give(DemoCompanion companion, Map<Material, Integer> items) {
+    static void give(DemoCompanion companion, Map<Material, Integer> items) {
         PackStore store = PackStore.of(companion.pack());
         items.forEach(store::add);
     }
 
     /** What the pack carries apart from the bread every demo companion starts with. */
-    private static String carried(DemoCompanion companion) {
+    static String carried(DemoCompanion companion) {
         Stock stock = PackStore.of(companion.pack()).stock();
         stock.take(BREAD, Integer.MAX_VALUE);
         return stock.toString();
@@ -526,6 +528,208 @@ final class CraftChecks {
                     && smelt.ending().equals(refused(ReasonCode.PACK_FULL, "their pack has no room; the rest is in the furnace"));
             return verdict(pass, Checks.fmt("owner told, in order: %s; pack after the craft: %s; left in the furnace: %s;"
                     + " endings: %s, %s; log: %s", owner.told(), packAfterTheCraft, inFurnace, craft.ending(), smelt.ending(),
+                    log()));
+        }
+    }
+
+    // ---- a way that is shut, and a furnace that needs no fuel of theirs ----
+
+    /**
+     * Two errands one after the other, for a companion in a small staged scene. Every block the scene places is
+     * written down in a {@link PutBack} first, and put back when the check ends, by verdict, timeout or throw.
+     */
+    private abstract static class TwoErrands extends ScriptedCompanionCheck {
+        final PutBack placed = new PutBack();
+        private int finished;
+
+        abstract Errand first();
+
+        abstract Errand second();
+
+        /** The verdict, taken when both errands have ended. */
+        abstract Outcome judge(Arena arena);
+
+        final Block place(Arena arena, int dx, int dy, int dz, Material material) {
+            Block block = arena.world.getBlockAt((int) Math.floor(arena.x(dx)), Arena.FLOOR_Y + dy,
+                    (int) Math.floor(arena.z(dz)));
+            placed.record(block).setType(material);
+            return block;
+        }
+
+        @Override
+        final Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == ASK_AT) {
+                companion.start(first());
+            }
+            if (!saidLine(fresh, "errand finished")) {
+                return null;
+            }
+            finished++;
+            if (finished == 1) {
+                companion.start(second());
+                return null;
+            }
+            Outcome outcome = judge(arena);
+            placed.putBack();
+            return outcome;
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            placed.putBack();
+            return Outcome.fail(Checks.fmt("timed out with %d of 2 errands ended; owner told: %s; log: %s", finished,
+                    owner.told(), log()));
+        }
+
+        @Override
+        public void onThrow(Arena arena) {
+            placed.putBack();
+        }
+    }
+
+    /**
+     * A crafting table and a furnace behind a wall four blocks high, which the companion walks straight at and cannot
+     * cross. Asserted: the words of both refusals and what the pack holds after them. The scene is laid out for walks
+     * that last {@link Approach#MOST_WALKING_TICKS} ticks; how long they lasted is not asserted.
+     */
+    private static final class NoWayToTheWorkplaces extends TwoErrands {
+        private static final int WALL_DX = -2;
+        private static final int WALL_HALF_WIDTH = 3;
+        private static final int WALL_HEIGHT = 4;
+        private static final Map<Material, Integer> GIVEN =
+                Map.of(Material.OAK_PLANKS, 3, Material.STICK, 2, Material.OAK_LOG, 3);
+        private static final String CRAFT_REASON = "they cannot get to the crafting table";
+        private static final String SMELT_REASON = "they cannot get to the furnace";
+        /** Ticks each errand is allowed besides its walk: the first one decides, the last one tells the owner. */
+        private static final int ENDING_ALLOWANCE = 20;
+        private CraftErrand craft;
+        private SmeltErrand smelt;
+
+        @Override
+        public String id() {
+            return "craft_and_smelt_no_way_to_the_workplace";
+        }
+
+        @Override
+        public String claim() {
+            return "With a wall before a crafting table and a furnace, the craft is refused with \"they cannot get to"
+                    + " the crafting table\" and the smelt with \"they cannot get to the furnace\", and the pack holds"
+                    + " as much of each item as before (bread apart)";
+        }
+
+        /** The two walks one after the other, each at most the walk's limit, and a few ticks for each to end. */
+        @Override
+        public int timeoutTicks() {
+            return ASK_AT + 2 * (Approach.MOST_WALKING_TICKS + ENDING_ALLOWANCE);
+        }
+
+        @Override
+        public void start(Arena arena) {
+            startCompanion(arena, OWNER_DX, 0);
+            give(companion, GIVEN);
+            for (int dz = -WALL_HALF_WIDTH; dz <= WALL_HALF_WIDTH; dz++) {
+                for (int dy = 1; dy <= WALL_HEIGHT; dy++) {
+                    place(arena, WALL_DX, dy, dz, Material.STONE);
+                }
+            }
+            place(arena, 1, 1, 0, Material.CRAFTING_TABLE);
+            place(arena, 1, 1, 2, Material.FURNACE);
+        }
+
+        @Override
+        Errand first() {
+            craft = new CraftErrand("wooden_pickaxe", 1, RecipeBook.ofServer());
+            return craft;
+        }
+
+        @Override
+        Errand second() {
+            smelt = new SmeltErrand("charcoal", SmeltErrand.ALL, RecipeBook.ofServer(),
+                    FuelRule.withPlanksBeforeLogs());
+            return smelt;
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            String pack = carried(companion);
+            List<String> told = List.of("Ranger cannot craft wooden_pickaxe: " + CRAFT_REASON + ".",
+                    "Ranger cannot smelt charcoal: " + SMELT_REASON + ".");
+            boolean pass = said.contains("cannot craft wooden_pickaxe: " + CRAFT_REASON)
+                    && said.contains("cannot smelt charcoal: " + SMELT_REASON) && owner.told().equals(told)
+                    && craft.ending().equals(refused(ReasonCode.OTHER, CRAFT_REASON))
+                    && smelt.ending().equals(refused(ReasonCode.OTHER, SMELT_REASON))
+                    && pack.equals(describe(GIVEN));
+            return verdict(pass, Checks.fmt("pack: %s; a wall at offset %d, a table and a furnace beyond it;"
+                            + " owner told: %s; endings: %s, %s; pack after: %s; log: %s",
+                    describe(GIVEN), WALL_DX, owner.told(), craft.ending(), smelt.ending(), pack, log()));
+        }
+    }
+
+    /**
+     * A smelt for an item nothing in the pack smelts into, refused at once with no furnace needed; then a smelt in a
+     * furnace that already holds a piece of coal, so that the companion puts in no fuel of their own.
+     */
+    private static final class NothingToSmeltThenFuelAlreadyIn extends TwoErrands {
+        private static final Map<Material, Integer> GIVEN = Map.of(Material.OAK_LOG, 1);
+        private static final String REFUSAL = "they hold nothing that smelts into it (cod)";
+        private static final String TALLY = "smelted 1 charcoal, fuel used: none of their own";
+        private SmeltErrand nothing;
+        private SmeltErrand fuelled;
+        private Block furnace;
+
+        @Override
+        public String id() {
+            return "smelt_nothing_to_smelt_and_fuel_already_in";
+        }
+
+        @Override
+        public String claim() {
+            return "A smelt for cooked_cod from a pack with no cod says \"they hold nothing that smelts into it\" and"
+                    + " what would; a smelt in a furnace already holding coal ends \"fuel used: none of their own\"";
+        }
+
+        /** The walk to the furnace, then one log cooking for the game's 200 ticks. */
+        @Override
+        public int timeoutTicks() {
+            return ASK_AT + Smelts.WALK_ALLOWANCE + Smelts.COOK_TICKS * GIVEN.get(Material.OAK_LOG);
+        }
+
+        @Override
+        public void start(Arena arena) {
+            startCompanion(arena, OWNER_DX, 0);
+            give(companion, GIVEN);
+            furnace = place(arena, 0, 1, 2, Material.FURNACE);
+            ((Furnace) furnace.getState(false)).getInventory().setFuel(new ItemStack(Material.COAL));
+        }
+
+        @Override
+        Errand first() {
+            nothing = new SmeltErrand("cooked_cod", SmeltErrand.ALL, RecipeBook.ofServer(),
+                    FuelRule.withPlanksBeforeLogs());
+            return nothing;
+        }
+
+        @Override
+        Errand second() {
+            fuelled = new SmeltErrand("charcoal", SmeltErrand.ALL, RecipeBook.ofServer(),
+                    FuelRule.withPlanksBeforeLogs());
+            return fuelled;
+        }
+
+        @Override
+        Outcome judge(Arena arena) {
+            String pack = carried(companion);
+            String left = Smelts.leftIn(furnace);
+            List<String> told = List.of("Ranger cannot smelt cooked_cod: " + REFUSAL + ".",
+                    "Ranger " + TALLY + ". Look in their pack.");
+            boolean pass = said.contains("cannot smelt cooked_cod: " + REFUSAL) && said.contains(TALLY)
+                    && timesSaid("fuel: ") == 0 && owner.told().equals(told)
+                    && nothing.ending().equals(refused(ReasonCode.OTHER, REFUSAL))
+                    && fuelled.ending().equals(succeeded(TALLY)) && pack.equals("1 charcoal")
+                    && left.startsWith("nothing");
+            return verdict(pass, Checks.fmt("pack: %s; a furnace holding 1 coal; owner told: %s; endings: %s, %s;"
+                            + " fuel the companion put in: %d; pack after: %s; left in the furnace: %s; log: %s",
+                    describe(GIVEN), owner.told(), nothing.ending(), fuelled.ending(), timesSaid("fuel: "), pack, left,
                     log()));
         }
     }

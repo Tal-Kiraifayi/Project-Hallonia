@@ -3,11 +3,15 @@
     python test_check_results.py
 """
 
+import contextlib
+import io
+import json
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).parent))
 import check_results  # noqa: E402  (the path line above has to come first)
@@ -110,7 +114,7 @@ class ExpectedFileTest(unittest.TestCase):
 
 
 class CommandLineTest(unittest.TestCase):
-    def run_it(self, results_text):
+    def run_it(self, results_text, *ids):
         with tempfile.TemporaryDirectory() as folder:
             expected_path = Path(folder, "expected.tsv")
             expected_path.write_text(EXPECTED, encoding="utf-8")
@@ -118,7 +122,7 @@ class CommandLineTest(unittest.TestCase):
             if results_text is not None:
                 results_path.write_text(results_text, encoding="utf-8")
             return subprocess.run([sys.executable, str(Path(__file__).with_name("check_results.py")),
-                                   str(results_path), str(expected_path)], capture_output=True, text=True)
+                                   str(results_path), str(expected_path), *ids], capture_output=True, text=True)
 
     def test_exit_0_and_as_expected(self):
         done = self.run_it(results(plain="PASS", gap="FAIL", shaky="PASS"))
@@ -140,6 +144,96 @@ class CommandLineTest(unittest.TestCase):
         done = self.run_it(None)
         self.assertEqual(done.returncode, 1)
         self.assertIn("did not finish", done.stdout)
+
+    def test_an_id_given_on_the_command_line_has_to_be_in_the_results(self):
+        """check_results.py:36-37: "An id given on the command line has to be in the results"; the line's wording is
+        check_results.py:94, "was asked for and did not run"."""
+        passing = results(plain="PASS", gap="FAIL", shaky="PASS")
+        self.assertEqual(self.run_it(passing, "plain").returncode, 0)
+        done = self.run_it(passing, "plain", "not_in_the_results")
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("not_in_the_results: was asked for and did not run", done.stdout)
+
+
+class RunRecordStampTest(unittest.TestCase):
+    def test_a_64_character_stamp_is_recorded_whole_and_one_of_63_is_refused(self):
+        """run_record.py:31 "64 for SHA-256" (a full commit is 40 or 64 hex digits) and :14 "clean    false when the
+        stamp ends "-dirty"". Only run_record.run_git is replaced, so no live git is used and nothing reaches the real
+        run record; append and the stamp parsing are the real ones. A stamp of 63 is refused for being no full commit
+        (run_record.py:67, "the build's stamp is not a full commit"), not for any other failure, and the record's
+        bytes stay as they were."""
+        with tempfile.TemporaryDirectory() as folder:
+            def git_says(args, _folder):
+                if "--show-prefix" in args:
+                    return "spikes/body-paper/\n"
+                if "--git-common-dir" in args:
+                    return folder + "\n"
+                raise AssertionError(f"unexpected git call: {args}")
+
+            record = Path(folder, "hallonia", "run-record.jsonl")
+            with mock.patch.object(check_results.run_record, "run_git", git_says), \
+                    contextlib.redirect_stderr(io.StringIO()) as warned:
+                check_results.record_the_run(Path(folder), ["a" * 64 + "-dirty"], "summary", "AS EXPECTED")
+                self.assertEqual(warned.getvalue(), "")
+                lines = record.read_text(encoding="utf-8").splitlines()
+                self.assertEqual(len(lines), 1)
+                written = json.loads(lines[0])
+                self.assertEqual(written["commit"], "a" * 64)
+                self.assertIs(written["clean"], False)
+
+                before = record.read_bytes()
+                check_results.record_the_run(Path(folder), ["a" * 63], "summary", "AS EXPECTED")
+                self.assertEqual(warned.getvalue().count("\n"), 1)
+                self.assertIn("not a full commit", warned.getvalue())
+                self.assertEqual(record.read_bytes(), before)
+
+
+class RunRecordRulesTest(unittest.TestCase):
+    """Which stamps are recorded. Only run_record.run_git is replaced, with the answers a clone gives, so a call that
+    reaches git is seen and nothing reaches a real run record."""
+
+    def record_with(self, stamps):
+        """(the git calls made, what went to the error output, whether a record was written)."""
+        calls = []
+        with tempfile.TemporaryDirectory() as folder:
+            def git_says(args, _folder):
+                calls.append(args)
+                if "--show-prefix" in args:
+                    return "spikes/body-paper/\n"
+                if "--git-common-dir" in args:
+                    return folder + "\n"
+                raise AssertionError(f"unexpected git call: {args}")
+
+            with mock.patch.object(check_results.run_record, "run_git", git_says), \
+                    contextlib.redirect_stderr(io.StringIO()) as warned:
+                check_results.record_the_run(Path(folder), stamps, "summary", "AS EXPECTED")
+            return calls, warned.getvalue(), Path(folder, "hallonia", "run-record.jsonl").exists()
+
+    def test_a_stamp_given_more_than_once_is_not_chosen_between_and_nothing_is_recorded(self):
+        """check_results.py:9-10: "A stamp given more than once is not chosen between: the run is not recorded"; and
+        line 13: when it is not recorded, "one line on the error output says the run was not recorded"."""
+        calls, warned, written = self.record_with(["a" * 40, "b" * 40])
+        self.assertEqual(calls, [])
+        self.assertFalse(written)
+        self.assertEqual(len(warned.splitlines()), 1, warned)
+        self.assertIn("not recorded", warned)
+
+    def test_without_a_stamp_nothing_is_recorded_and_no_failed_record_is_reported(self):
+        """check_results.py:11-12: "Without a stamp, as when a results file is judged by hand, nothing is recorded".
+        The line that says a run was not recorded is for a record that could not be written (line 13), not for this."""
+        calls, warned, written = self.record_with([])
+        self.assertEqual(calls, [])
+        self.assertFalse(written)
+        self.assertNotIn("not recorded", warned)
+
+
+class SplitArgumentsTest(unittest.TestCase):
+    def test_the_stamp_option_may_stand_between_the_two_files(self):
+        """check_results.py:5-6: --stamp= "as any one of the arguments, before the two files, between them or after
+        them"; line 135: (the arguments without the stamp option, every stamp given)."""
+        stamp = "a" * 40
+        self.assertEqual(check_results.split_arguments(["r", "--stamp=" + stamp, "e", "extra"]),
+                         (["r", "e", "extra"], [stamp]))
 
 
 if __name__ == "__main__":

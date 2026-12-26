@@ -359,12 +359,21 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     }
 
     /**
-     * Everything they have been asked to do and have not done ({@link Workload}): what callers that only read or tell
-     * their work reach directly. An order or an errand comes through {@link #order} or {@link #start}, which add their
-     * own step.
+     * Everything they have been asked to do and have not done ({@link WorkView}): what callers that only read or tell
+     * their work reach directly. An order or an errand comes through {@link #order}, {@link #start} or
+     * {@link #schedule}.
      */
-    Workload workload() {
+    WorkView workload() {
         return work;
+    }
+
+    /**
+     * Schedules the errand against the job in hand ({@link Workload#schedule}) and nothing more: unlike {@link #take},
+     * it does not escalate an errand the triage table cannot weigh, so its caller answers for that. Empty if the table did
+     * not weigh it.
+     */
+    Optional<WorkOutcome> schedule(Errand newErrand) {
+        return work.schedule(newErrand);
     }
 
     /** The mob it is fighting now, or null; the loop's snapshot reads it. */

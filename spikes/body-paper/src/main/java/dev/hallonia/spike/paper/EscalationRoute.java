@@ -3,7 +3,6 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.CompanionEvents;
 import dev.hallonia.spike.core.loop.Escalation;
 import dev.hallonia.spike.core.loop.Escalation.Asked;
-import dev.hallonia.spike.core.loop.EventDetail;
 import java.util.function.Consumer;
 
 /**
@@ -25,12 +24,12 @@ final class EscalationRoute {
      *     line for it (S0.2.5, criterion 9), and then {@link #askOwner}
      */
     static void route(CompanionVoice companion, CompanionEvents.Decision decision, Escalation.Raised raised,
-                      boolean driven, Consumer<EventDetail> toTheAi, Consumer<Asked.TheOwner> toTheOwner) {
+                      boolean driven, Consumer<Asked.TheAi> toTheAi, Consumer<Asked.TheOwner> toTheOwner) {
         carryOut(Escalation.whoIsAsked(decision, raised, driven), toTheAi, toTheOwner);
     }
 
     /** As {@link #carryOut(Asked, Consumer, Consumer)}, the owner asked here directly. */
-    static void carryOut(CompanionVoice companion, Asked asked, Consumer<EventDetail> toTheAi) {
+    static void carryOut(CompanionVoice companion, Asked asked, Consumer<Asked.TheAi> toTheAi) {
         carryOut(asked, toTheAi, theOwner -> askOwner(companion, theOwner));
     }
 
@@ -39,9 +38,9 @@ final class EscalationRoute {
      * ({@link TriageLines#cannotWeigh}); nobody, nothing. The server's log line for an answer of no row is written where
      * the table is asked ({@link Workload}), whoever is asked.
      */
-    static void carryOut(Asked asked, Consumer<EventDetail> toTheAi, Consumer<Asked.TheOwner> toTheOwner) {
+    static void carryOut(Asked asked, Consumer<Asked.TheAi> toTheAi, Consumer<Asked.TheOwner> toTheOwner) {
         switch (asked) {
-            case Asked.TheAi theAi -> toTheAi.accept(theAi.event());
+            case Asked.TheAi theAi -> toTheAi.accept(theAi);
             case Asked.TheOwner theOwner -> toTheOwner.accept(theOwner);
             case Asked.Nobody nobody -> {
             }

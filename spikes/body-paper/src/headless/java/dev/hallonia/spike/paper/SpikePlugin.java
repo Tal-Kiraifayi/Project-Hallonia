@@ -91,6 +91,7 @@ public final class SpikePlugin extends JavaPlugin {
     private void startChecks() {
         startAiLoop();
         refuseUnheldBodies();
+        Bukkit.getPluginManager().registerEvents(new RecipeBook.Reloads(), this);
         Bukkit.getPluginManager().registerEvents(new ShieldRule((body, damage) -> { }), this);
         SpikeRun run = new SpikeRun(getLogger(), Bukkit.getWorlds().getFirst(), Checks.all(), heldBodies);
         Bukkit.getScheduler().runTaskTimer(this, run::tick, 1L, 1L);
@@ -110,6 +111,7 @@ public final class SpikePlugin extends JavaPlugin {
         DemoMode.takeBackRightsLeftFromAStop(this, recordFolder);
         startAiLoop();
         refuseUnheldBodies();
+        Bukkit.getPluginManager().registerEvents(new RecipeBook.Reloads(), this);
         demo = DemoMode.withSettingsFile(this, heldBodies, aiLoop.companions(), getConfig(), getLogger()::warning,
                 InstantSource.system(), recordFolder);
         demo.start();

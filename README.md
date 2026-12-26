@@ -29,7 +29,7 @@ Built in the [Paper spike](spikes/body-paper/README.md) and Tested headless. Non
 | Demo mode | [Visual demo](spikes/body-paper/README.md#visual-demo) |
 | Build stamp | [Visual demo](spikes/body-paper/README.md#visual-demo) |
 
-`/companion` has 14 subcommands: follow, hold, come, swing, pose, skin, kit, pack, trade, mob, hunger, craft, smelt and gather. `mob` is for operators only. What each does: [command table](spikes/body-paper/README.md#commands).
+`/companion` has these subcommands: follow, hold, come, swing, pose, skin, kit, pack, trade, mob, backlog, resume, drop, fresh, ask, hunger, craft, smelt and gather. `mob` and `fresh` are for operators only. What each does: [command table](spikes/body-paper/README.md#commands).
 
 ## Build and check
 
@@ -54,7 +54,7 @@ A version is declared verified for `main` only when the full checks read "AS EXP
 - **Paper, verified:** the full runs and the played cases it rests on are named in the file.
 - **NeoForge, built, not verified:** CI builds it and its headless checks have been run since its code last changed, but it has neither the runs nor the played case that "verified" asks for; the file names the run it has.
 
-CI runs `spikes/verified_versions.py`, which fails when the build files, the Paper spike's server jar or this table differ from the declaration.
+CI runs `spikes/verified_versions.py`, which fails when the build files, the Paper server JAR's file name as the build file and the Paper spike's README give it, or this table differ from the declaration.
 
 ## Documents
 

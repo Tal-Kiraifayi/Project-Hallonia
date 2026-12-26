@@ -41,7 +41,10 @@ The measures, by the contract's section 10 and its "As built" readings:
 - Escalations: `event_made` lines of tier 1 (a row of the table decided to escalate), and escalations per hour of play.
 - The share of lines at each tier the log can count (section 5, "Tiers"): 1 from `table_row` and `event_made` lines;
   `ai` from `order_received` lines only, the contract's decisions; `owner` from `order_typed` and the `event_made` lines
-  of tier `owner` (a request). No line has tier 0, so it cannot be counted.
+  of tier `owner` (a request); 0 from the lines of game code: `companion_made`, `companion_ended`, `client_connected`,
+  `wait_replaced`, `event_dropped` and `server_busy`.
+- Server busy: the `server_busy` lines (section 6: each answer writes one, so a slow server shows here), counted in all
+  and by the tool that was busy.
 - Completed goal (N12): a `goal_finished` event whose `reason_code` is `count_reached`, counted from its `event_made`
   line.
 """
@@ -81,6 +84,9 @@ TIERS = {
     'wait_replaced': 0, 'event_sent': 'ai', 'event_dropped': 0, 'order_received': 'ai', 'server_busy': 0,
     'order_typed': 'owner', 'table_row': 1,
 }
+# The one place the tier 0 kinds are named: the lines of game code (contract, section 5). The count and the report's
+# sentence both come from here, so a kind added to TIERS as 0 is counted and named, and the two cannot disagree.
+TIER_0_KINDS = tuple(kind for kind, tier in TIERS.items() if tier == 0)
 # The contract's section 2: the fields of each kind of event, on its event_made line.
 EVENT_FIELDS = {
     'request': ('words',),
@@ -352,6 +358,17 @@ def tier_counts(records):
             counts['ai'] += 1
         elif kind == 'order_typed':
             counts['owner'] += 1
+        elif kind in TIER_0_KINDS:
+            counts[0] += 1
+    return counts
+
+
+def server_busy_counts(records):
+    counts = {'count': 0, **{tool: 0 for tool in BUSY_FIELDS}}
+    for record in records:
+        if record['line'] == 'server_busy':
+            counts['count'] += 1
+            counts[record['tool']] += 1
     return counts
 
 
@@ -390,6 +407,7 @@ def measures(records):
         'escalations': escalations,
         'escalations_per_hour': escalations / hours if hours else None,
         'tiers': tier_counts(records),
+        'server_busy': server_busy_counts(records),
         'completed_goals': sum(1 for record in goals_reached(records) if record['errand'] in GATHER_ERRANDS),
         'goals_not_counted': [(record['errand'], record['_where']) for record in goals_reached(records)
                               if record['errand'] not in GATHER_ERRANDS
@@ -434,13 +452,16 @@ def report(found):
     total = sum(tiers.values())
     shares = ', '.join(f'{tier}: {count} ({count / total:.0%})' if total else f'{tier}: 0' for tier, count in tiers.items())
     lines.append(f'Lines by tier: {shares}')
-    lines.append('  Tier 0 cannot be counted from these lines: no line has it.')
+    lines.append(f'  Tier 0 is counted from the {", ".join(TIER_0_KINDS[:-1])} and {TIER_0_KINDS[-1]} lines '
+                 '(loop contract, section 5).')
     lines.append('  The shares are of lines, so one decision can appear at two tiers (a typed order weighed by the table '
                  'is a table_row line at tier 1 and an order_typed line at tier owner).')
     lines.append('  Tiers 2 and 3 cannot be told apart in this log: the server sees neither which model answered nor '
                  'whether the sub-agent asked its session (loop contract, section 5); both are counted as ai.')
     lines.append(f'  Table decisions are counted from the table_row lines of rows {", ".join(TABLE_ROWS_COUNTED)}; '
                  f'no line is written for rows {TABLE_ROWS_NOT_WRITTEN}.')
+    busy = found['server_busy']
+    lines.append(f'Server busy answers: {busy["count"]} ({", ".join(f"{tool}: {busy[tool]}" for tool in BUSY_FIELDS)})')
     lines.append(f'Completed goals (N12): {found["completed_goals"]}')
     for errand, where in found['goals_not_counted']:
         lines.append(f'  not counted as a completed goal: "{errand}" at {where} (an errand neither a gather nor a craft'

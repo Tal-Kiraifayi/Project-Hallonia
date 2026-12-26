@@ -52,7 +52,7 @@ class LoopThreadsTest {
     @Test
     void theMainThreadCanMakeAnEventWhileAWaitCallIsInTheMiddleOfAHandOff() throws Exception {
         game.onTheMainThreadFirst.set(() -> loop.raise(KEY,
-                new EventDetail.NoRowMatches("unknown_word", new Escalation.Asked.Nobody())));
+                new EventDetail.NoRowMatches("unknown_word")));
         Future<Map<String, Object>> call = calls.submit(loop::waitForEvent);
         Map<String, Object> event = eventIn(call.get(JOIN_SECONDS, TimeUnit.SECONDS));
         assertEquals("request", event.get("kind"));

@@ -415,6 +415,19 @@ class WholeRunTest(unittest.TestCase):
         self.assertTrue((self.run_folder / "convert-proof-000000000000").is_dir())
         self.assertFalse((self.tmp / "out").exists())
 
+    def test_a_world_name_taken_in_the_paper_servers_folder_is_refused_and_that_world_left(self):
+        """prove_paper_world_conversion.py:17: "refuses to start if that name is taken in either folder"; the other
+        folder, the run folder, is the test above."""
+        taken = self.paper_folder / "convert-proof-000000000000"
+        taken.mkdir()
+        (taken / "level.dat").write_bytes(b"someone else's world")
+        with mock.patch.object(proof.uuid, "uuid4", return_value=mock.Mock(hex="0" * 32)), \
+                self.assertRaises(proof.Refused):
+            self.prove()
+        self.assertEqual((taken / "level.dat").read_bytes(), b"someone else's world")
+        self.assertFalse((self.run_folder / "convert-proof-000000000000").exists())
+        self.assertFalse((self.tmp / "out").exists())
+
     def test_a_harness_that_breaks_fails_and_leaves_the_worlds(self):
         with mock.patch.object(proof, "judge", side_effect=ValueError("made up")):
             passed, lines = self.prove()

@@ -21,14 +21,21 @@ public final class QueuedEvent {
     private final Instant madeAt;
     private final long version;
     private final Snapshot snapshot;
+    private final Escalation.Asked withNoAi;
     private boolean needsRefresh;
 
     QueuedEvent(String id, EventDetail detail, Instant madeAt, long version, Snapshot snapshot) {
+        this(id, detail, madeAt, version, snapshot, new Escalation.Asked.Nobody());
+    }
+
+    QueuedEvent(String id, EventDetail detail, Instant madeAt, long version, Snapshot snapshot,
+                Escalation.Asked withNoAi) {
         this.id = id;
         this.detail = detail;
         this.madeAt = madeAt;
         this.version = version;
         this.snapshot = snapshot;
+        this.withNoAi = withNoAi;
     }
 
     public String id() {
@@ -41,6 +48,14 @@ public final class QueuedEvent {
 
     EventDetail detail() {
         return detail;
+    }
+
+    /**
+     * Who is asked if no AI is attached by the time this event would go to one (loop contract, N7). Kept here, never
+     * sent: it is not one of the event's fields.
+     */
+    Escalation.Asked withNoAi() {
+        return withNoAi;
     }
 
     public long version() {
@@ -62,7 +77,7 @@ public final class QueuedEvent {
 
     /** The same event with the companion's version and snapshot now; its id and the time it was made stay. */
     QueuedEvent refreshed(long currentVersion, Snapshot currentSnapshot) {
-        return new QueuedEvent(id, detail, madeAt, currentVersion, currentSnapshot);
+        return new QueuedEvent(id, detail, madeAt, currentVersion, currentSnapshot, withNoAi);
     }
 
     public Map<String, Object> toMap() {

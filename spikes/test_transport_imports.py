@@ -88,6 +88,30 @@ class ForbiddenNamesTest(FolderTest):
         self.write('Bad.java', 'import io/* a comment */.papermc.paper.Thing;\n')
         self.assertEqual(run(self.folder).returncode, 1)
 
+    def test_a_name_only_in_a_comment_fails_naming_its_line(self):
+        """transport_imports.py:5-8: a forbidden name counts anywhere, a comment included."""
+        path = self.write('Clean.java', 'final class Clean {\n// org.bukkit.Bukkit\n}\n')
+        result = run(self.folder)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout.strip(), f'{path}:2: // org.bukkit.Bukkit')
+
+    def test_a_line_comment_between_the_parts_fails_naming_its_first_line(self):
+        """transport_imports.py:7-8 and 17: Java allows a // comment between a name's parts. Lines 29-30: the hit is
+        given by the line the name starts on, which is line 1."""
+        path = self.write('Bad.java', 'import org // note\n.bukkit.Bukkit;\n')
+        result = run(self.folder)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(f'{path}:1:', result.stdout)
+        self.assertNotIn(f'{path}:2:', result.stdout)
+
+    def test_one_hit_per_line_listed_in_file_order_then_line_order(self):
+        """transport_imports.py:29-30: a line with two names is listed once; files in order, then lines in order."""
+        z = self.write('Z.java', 'import org.bukkit.Z;\n')
+        a = self.write('A.java', 'package x;\nimport org.bukkit.A; import net.kyori.B;\nimport io.papermc.C;\n')
+        self.assertEqual(transport_imports.forbidden_names(self.folder), [
+            f'{a}:2: import org.bukkit.A; import net.kyori.B;', f'{a}:3: import io.papermc.C;',
+            f'{z}:1: import org.bukkit.Z;'])
+
     def test_a_comment_ends_at_its_first_close_so_clean_names_beside_it_pass(self):
         self.write('Clean.java', 'import org/* first */.example.Type;\nimport com/* second */.bukkit.Other;\n')
         self.assertEqual(run(self.folder).returncode, 0)
