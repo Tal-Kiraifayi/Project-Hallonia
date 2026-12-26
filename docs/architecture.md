@@ -204,7 +204,7 @@ classDiagram
         +leavingWithItsArea(Standing, B) void
         +lettingGo(B) void
     }
-    note for BodyChanges "BodyPresence.BodyChanges, nested in BodyPresence. DemoCompanion realises it through its private inner class BodyChangesHere, which makes the steering and the worker with each body, and which, as a body is remade where it stands, ends its sleep and meal and pauses its errand, each on its own"
+    note for BodyChanges "BodyPresence.BodyChanges, nested in BodyPresence. DemoCompanion realises it through its private inner class BodyChangesHere, which makes the steering and the worker with each body, and which, as a body is remade where it stands, ends its sleep and meal and pauses its errand, each on its own, and ends its sleep as its area unloads"
     note for CompanionVoice "who speaks, and how their owner is told: given to the refusals in CompanionOrders and to EscalationRoute in place of a name beside a way to tell"
     class Presence {
         <<enumeration>>
@@ -523,7 +523,7 @@ Code: [Errand](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Erran
 
 ### 2.3 Movement
 
-`FollowSteering` walks the body after a leader: stop when close, walk when further, sprint when far, jump a step it can clear, go round anything else, float in water. `Walker` walks the body by adding to its velocity each tick. `Approach` and `WalkToSpot` walk to a block or a spot for work. `ThroughLeaves` is a `WalkToSpot.Stride` that breaks leaves in the way. `Sleep` and `Posture` are the movement-related states: lying in a bed, and the pose that follows from what the companion does.
+`FollowSteering` walks the body after a leader: stop when close, walk when further, sprint when far, jump a step it can clear, go round anything else, float in water. `Walker` walks the body by adding to its velocity each tick. `Approach` and `WalkToSpot` walk to a block or a spot for work. `ThroughLeaves` is a `WalkToSpot.Stride` that breaks leaves in the way. `Sleep` and `Posture` are the movement-related states: walking to a bed and lying in it, and the pose that follows from what the companion does. `Sleep` takes three places in order, a bed, the floor beside the owner's bed, where it stands, and does not try a place again to which it found no way until the owner gets up. `DemoCompanion` tells it when the owner is in bed (`ownerInBed`) and when the sleep is not asked for (`leave`), and ends a meal as it sets off for bed. The beds that companions have marked are held apart from them, in the core's `BedMarks`, one set for the server: `BedMarkUpkeep` tells it of each chunk that unloads or loads, so that a bed is given back while its chunk is still loaded, and one left marked by a hard stop as its chunk loads; `WorldBeds` reads and writes the beds and their record.
 
 **Following.** The owner ruled on 2026-12-05, "Ranger should not be teleporting to me". Within its keep-up reach the body follows on foot, leg by leg, however far that is, and it is never put beside its leader; beyond that reach it stands and says so (step 2). `FollowSteering.tick` does this each tick, through `WayRound`:
 
@@ -554,7 +554,7 @@ What `WayRound` keeps between ticks:
 
 The two notices to the owner are `NoWayNotice`, one for each case and each said once, again only after the body has reached its owner since: "Ranger cannot find a way to you. They wait here." and "Ranger cannot keep up with you. They wait at x y z." If the body is unloaded with its chunk while it follows an owner by then out of reach, `DemoCompanion` asks `NoWayNotice.leftBehind` to say it, since no tick of the steering may come to.
 
-What stays straight: `closeIn` walks straight at a target, jumping whenever it makes no headway, and gives up beyond `OUT_OF_REACH_DISTANCE` (24 blocks). `Approach`, `WalkToSpot` and `ThroughLeaves` (work at a block or a spot), `Fight` (closing in on an attacker) and `Sleep` (walking to a bed) use it. It forgets any way round the body had; following again, it looks afresh from where it is.
+What stays straight: `closeIn` walks straight at a target, jumping whenever it makes no headway, and gives up beyond `OUT_OF_REACH_DISTANCE` (24 blocks). `Approach`, `WalkToSpot` and `ThroughLeaves` (work at a block or a spot) and `Fight` (closing in on an attacker) use it. `Sleep` does not: it goes round with `walkRoundTo`, to a cell beside a bed or on the floor beside the owner's bed, and lies down from there (`BedSide` in the core says which cell, whether it has arrived and when there is no way). `closeIn` forgets any way round the body had; following again, it looks afresh from where it is.
 
 Status: Tested headless: 16 checks in `WayRoundChecks`, 2 in `WayTerrainChecks` and 4 in `FollowFarChecks` (see 2.10), and a unit test file for each core class above except `Route` and `Terrain`; the whole suite at the stamp of 2026-12-06 (`1d2a770`) was 174 server checks, of which 170 passed and 4 were known gaps, and 428 unit tests. Seen in a client on a copy of a played world on 2026-12-05 and 2026-12-06: going round a yard wall and a fence on a raised base, following on foot for 44 blocks and, in the owner's own play, several hundred, and the cannot-keep-up line. Not seen in a client: whether it ever hops at a wall (it was not watched between stills), and gates.
 
@@ -761,8 +761,27 @@ classDiagram
     }
     class TreeHands
     class Sleep {
+        +ownerInBed(boolean) void
         +tick(Mannequin, FollowSteering, Block) void
         +wake(Mannequin) void
+        +leave(Mannequin, FollowSteering, boolean) void
+    }
+    class BedMarks {
+        +take(BedMark) void
+        +stands(BedMark) boolean
+        +giveBack(BedMark) void
+        +unloading(String, int, int) void
+        +loaded(List~BedMark~) void
+        +giveAllBack() void
+    }
+    class MarkedBeds {
+        <<interface>>
+    }
+    class WorldBeds
+    class BedMarkUpkeep {
+        +onChunkUnload(ChunkUnloadEvent) void
+        +onChunkLoad(ChunkLoadEvent) void
+        +atStart(Iterable~World~) void
     }
     class Posture {
         +ask(Pose) void
@@ -789,6 +808,11 @@ classDiagram
     ThroughLeaves --> TreeHands
     ThroughLeaves ..> FollowSteering
     Sleep ..> FollowSteering
+    Sleep --> BedMarks
+    BedMarkUpkeep --> BedMarks
+    BedMarkUpkeep --> WorldBeds
+    BedMarks --> MarkedBeds
+    MarkedBeds <|.. WorldBeds
     Posture --> BooleanSupplier
     Appearance --> Posture
     Appearance ..> Sleep
@@ -800,7 +824,7 @@ classDiagram
 
 Notice that `WalkToSpot` is not an `Approach`: it reports in `Approach`'s states but has its own rule for being there, and the stride (plain steering or `ThroughLeaves`) is passed in. `Posture` asks a `BooleanSupplier` whether the companion is asleep: on Paper `Appearance` passes it `Sleep`'s `isAsleep`, and the core's `SessionCompanion`, which the NeoForge spike uses, passes one that always says false.
 
-Code: [FollowSteering](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/FollowSteering.java), [Walker](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Walker.java), [Approach](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Approach.java), [WalkToSpot](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/WalkToSpot.java), [ThroughLeaves](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/ThroughLeaves.java), [Sleep](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Sleep.java), [Posture](../core/src/main/java/dev/hallonia/spike/core/Posture.java), [BodyPose](../core/src/main/java/dev/hallonia/spike/core/BodyPose.java), [Pose](../core/src/main/java/dev/hallonia/spike/core/Pose.java), [Workplaces](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Workplaces.java), [WayRound](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/WayRound.java), [BlockTerrain](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/BlockTerrain.java), [NoWayNotice](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/NoWayNotice.java), [StandingPlace](../core/src/main/java/dev/hallonia/spike/core/StandingPlace.java), [Terrain](../core/src/main/java/dev/hallonia/spike/core/Terrain.java), [WayFinder](../core/src/main/java/dev/hallonia/spike/core/WayFinder.java), [Steps](../core/src/main/java/dev/hallonia/spike/core/Steps.java), [StraightAhead](../core/src/main/java/dev/hallonia/spike/core/StraightAhead.java), [Destination](../core/src/main/java/dev/hallonia/spike/core/Destination.java), [Route](../core/src/main/java/dev/hallonia/spike/core/Route.java), [Step](../core/src/main/java/dev/hallonia/spike/core/Step.java), [Cell](../core/src/main/java/dev/hallonia/spike/core/Cell.java), [StuckSteps](../core/src/main/java/dev/hallonia/spike/core/StuckSteps.java), [SearchBackoff](../core/src/main/java/dev/hallonia/spike/core/SearchBackoff.java), [LastStanding](../core/src/main/java/dev/hallonia/spike/core/LastStanding.java), [NearbyCells](../core/src/main/java/dev/hallonia/spike/core/NearbyCells.java).
+Code: [FollowSteering](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/FollowSteering.java), [Walker](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Walker.java), [Approach](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Approach.java), [WalkToSpot](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/WalkToSpot.java), [ThroughLeaves](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/ThroughLeaves.java), [Sleep](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Sleep.java), [BedMarks](../core/src/main/java/dev/hallonia/spike/core/BedMarks.java), [BedMark](../core/src/main/java/dev/hallonia/spike/core/BedMark.java), [MarkedBeds](../core/src/main/java/dev/hallonia/spike/core/MarkedBeds.java), [WorldBeds](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/WorldBeds.java), [BedMarkUpkeep](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/BedMarkUpkeep.java), [Posture](../core/src/main/java/dev/hallonia/spike/core/Posture.java), [BodyPose](../core/src/main/java/dev/hallonia/spike/core/BodyPose.java), [Pose](../core/src/main/java/dev/hallonia/spike/core/Pose.java), [Workplaces](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/Workplaces.java), [WayRound](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/WayRound.java), [BlockTerrain](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/BlockTerrain.java), [NoWayNotice](../spikes/body-paper/src/main/java/dev/hallonia/spike/paper/NoWayNotice.java), [StandingPlace](../core/src/main/java/dev/hallonia/spike/core/StandingPlace.java), [Terrain](../core/src/main/java/dev/hallonia/spike/core/Terrain.java), [WayFinder](../core/src/main/java/dev/hallonia/spike/core/WayFinder.java), [Steps](../core/src/main/java/dev/hallonia/spike/core/Steps.java), [StraightAhead](../core/src/main/java/dev/hallonia/spike/core/StraightAhead.java), [Destination](../core/src/main/java/dev/hallonia/spike/core/Destination.java), [Route](../core/src/main/java/dev/hallonia/spike/core/Route.java), [Step](../core/src/main/java/dev/hallonia/spike/core/Step.java), [Cell](../core/src/main/java/dev/hallonia/spike/core/Cell.java), [StuckSteps](../core/src/main/java/dev/hallonia/spike/core/StuckSteps.java), [SearchBackoff](../core/src/main/java/dev/hallonia/spike/core/SearchBackoff.java), [LastStanding](../core/src/main/java/dev/hallonia/spike/core/LastStanding.java), [NearbyCells](../core/src/main/java/dev/hallonia/spike/core/NearbyCells.java).
 
 ### 2.4 Combat and safety
 
@@ -1467,6 +1491,8 @@ The other check groups, each a class with a static `all()` that `Checks.all()` a
 | `DemoBodyChecks` | swing, pose, screens, follow over a wall, the worn pack row | [DemoBodyChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/DemoBodyChecks.java) |
 | `ItemUseChecks` | shield and eating | [ItemUseChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/ItemUseChecks.java) |
 | `PluginRuleChecks` | the plugin's own rules: meal, sleep spot, slime touch | [PluginRuleChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/PluginRuleChecks.java) |
+| `SleepWalkChecks` | lying down by walking to a bed and lying down from beside it (thirteen checks, issue 44) | [SleepWalkChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/SleepWalkChecks.java) |
+| `BedMarkChecks` | a bed given back when its sleeper no longer can: removed while its area is away, asleep in a second bed, a hard stop, a record from another chunk; the bed replaced and slept in by another, and the companion called away from it (seven checks, issue 44) | [BedMarkChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/BedMarkChecks.java) |
 | `DemoChecks` | fight, sleep, safe return, pose, errand runs, and where the body appears on joining (fifteen checks, three of them the setting: read from the file, reaching a join from the file, and passed in) | [DemoChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/DemoChecks.java) |
 | `HungerChecks` | hunger scenarios | [HungerChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/HungerChecks.java) |
 | `CraftChecks` | crafting, smelting, fuel order, the request menu | [CraftChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/CraftChecks.java) |
@@ -1477,7 +1503,7 @@ The other check groups, each a class with a static `all()` that `Checks.all()` a
 | `WayTerrainChecks` | what `BlockTerrain` answers about thin and low shapes, asked directly: two checks | [WayTerrainChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/WayTerrainChecks.java) |
 | `FollowFarChecks` | following far off on foot: a long walk on open ground and round a wall, cannot keep up, a body unloaded as its owner went; four checks | [FollowFarChecks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/FollowFarChecks.java) |
 
-The table is a selection. `Checks.all` registers 40 groups with `addAll` and one more check, `SavedBodyChecks.atTheStart()`, and holds the full list in run order; the groups from `LoopChecks` onward are not in the table.
+The table is a selection. `Checks.all` registers 42 groups with `addAll` and one more check, `SavedBodyChecks.atTheStart()`, and holds the full list in run order; the groups from `LoopChecks` onward are not in the table.
 
 Other files: [Check](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/Check.java), [Checks](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/Checks.java), [SpikeRun](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/SpikeRun.java), [Arena](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/Arena.java), [SpikePlugin](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/SpikePlugin.java), [ScriptedCompanionCheck](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/ScriptedCompanionCheck.java), [StandInOwner](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/StandInOwner.java), [StandInPlayer](../spikes/body-paper/src/headless/java/dev/hallonia/spike/paper/StandInPlayer.java).
 
@@ -1525,6 +1551,7 @@ Classes that sit in no diagram of their own, or are used by many:
 | [Plural](../core/src/main/java/dev/hallonia/spike/core/Plural.java) | core | "1 log", "2 logs" for chat lines (used by `GatherWood`, `HarvestCrops`, `TreeChoice`, `TriageLines`, `CompanionOrders`, `DemoMode`) |
 | [FoodWords](../core/src/main/java/dev/hallonia/spike/core/FoodWords.java) | core | a food's id in words after a count: "golden apple", "golden apples" (used by `HungerCommand`, for its give line) |
 | [Article](../core/src/main/java/dev/hallonia/spike/core/Article.java) | core | puts "a" or "an" in front of a noun for chat lines (used by `GatherWood`, `TreeChoice`) |
+| [BedSide](../core/src/main/java/dev/hallonia/spike/core/BedSide.java) | core | which cells are beside a bed and nearest a body, whether a body has arrived in one, and when there is no way to it (used by `Sleep`; unit tests in `BedSideTest`) |
 | [Compass](../core/src/main/java/dev/hallonia/spike/core/Compass.java) | core | the way from one place to another as one of eight compass words (used by `GatherWood`, `TriageLines`) |
 | [Cell](../core/src/main/java/dev/hallonia/spike/core/Cell.java) | core | the block a body's feet are in, by whole-block coordinates; the unit the way-finding works in (used by `WayFinder`, `Steps`, `Terrain`, `Destination`, `Route`, `Step`, `LastStanding`, `NearbyCells`, `WayRound`, `StandingPlace`) |
 | [NearbyCells](../core/src/main/java/dev/hallonia/spike/core/NearbyCells.java) | core | the cells round a spot, or within a reach of where one stands, nearest first, for finding the nearest place a body can stand (used by `StandingPlace`) |
@@ -1651,6 +1678,7 @@ Where the tags are on main (each cell is the number of lines in the file that ca
 |---|---|---|
 | `CompanionBody`, `Companions`, `BodyEntry`, `SavedBodies`, `SummonRefusal` | 3, 1, 2, 2, 1 | `attack-attribute`, `not-saved`, `body-entry`, `summon-refusal`, `hidden-description`, `companion-tag` (NeoForge: built and tested headless, in the mod's `BodyEntry`, `SummonRefusal`, `MannequinMaker` and `Companions`, with the core's `HeldBodies`: the set of held ids, the refusal at entry of a tagged entity that comes from a save or whose id is not held, and the refusal of a tagged mannequin's summon before it runs; Paper: `body-entry` built in `BodyEntry`, for mannequins only, and tested headless; `body-entry-saved` built in `SavedBodies` and tested headless; `summon-refusal` built in `SummonRefusal`, which reads the command's text with the core's `SummonText`, for the forms people type, and tested headless) |
 | `WorldGround`, `HomeArrival`, `Locations`, `ReachablePlace`, `PlayerFixtures` | 3, 1, 1, 2, 2 | `home-world-loaded`, `ground-chunk-loaded`, `standing-near`, `join-world`, `standing-reach`, `tree-fixtures` (NeoForge: `ground-chunk-loaded` and `standing-near` built in `LevelGround`, `join-world` in `Levels`; the other three Not built) |
+| `WorldBeds`, `BedMarkUpkeep` | 4, 4 | `bed-mark-record`, `bed-slept-in`, `bed-mark-unload`, `bed-mark-load` (NeoForge: Not built) |
 | `FollowSteering`, `Walker`, `Sleep` | 12, 1, 3 | `jump-when-blocked`, `way-round`, `keep-up-reach`, `put-body`, `turn`, `sprint`, `walk`, `sleep` (NeoForge: `way-round`, `keep-up-reach` and `put-body` Not built) |
 | `WayRound`, `BlockTerrain`, `Home` | 6, 8, 2 | `stuck-clock`, `stuck-world`, `in-the-air`, `way-terrain`, `way-terrain-chunk`, `standing-place`, `standing-within-a-chunk`, `harmful-blocks`, `water-cell`, `world-spawn` (NeoForge: `way-terrain`, `way-terrain-chunk`, `harmful-blocks` and `water-cell` built, in `LevelTerrain`; `standing-place` and `standing-within-a-chunk` Not built) |
 | `LevelTerrain` (NeoForge) | 4 | `way-terrain`, `way-terrain-chunk`, `harmful-blocks`, `water-cell`, all built |

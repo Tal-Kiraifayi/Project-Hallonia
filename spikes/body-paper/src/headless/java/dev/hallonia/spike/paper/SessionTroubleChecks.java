@@ -162,8 +162,8 @@ final class SessionTroubleChecks {
                     throw staged(fault);
                 }
             };
-            return replaced == null ? new DemoCompanion(arena.held, DemoMode.COMPANION_NAME, owner, events)
-                    : DemoCompanion.replacing(arena.held, DemoMode.COMPANION_NAME, owner, events, replaced);
+            return replaced == null ? new DemoCompanion(arena.held, arena.beds, DemoMode.COMPANION_NAME, owner, events)
+                    : DemoCompanion.replacing(arena.held, arena.beds, DemoMode.COMPANION_NAME, owner, events, replaced);
         }
 
         private IllegalStateException staged(Fault fault) {
