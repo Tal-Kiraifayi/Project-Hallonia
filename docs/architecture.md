@@ -1566,10 +1566,12 @@ sequenceDiagram
     CC->>GC: run(player, companion, words)
     GC->>CO: apply(companion, GATHER, arguments, TYPED)
     CO->>GW: new GatherWood(count)
-    CO->>W: schedule(errand)
+    CO->>DC: schedule(errand)
+    DC->>W: schedule(errand)
     W->>CE: start(newErrand, worker)
     CE->>GW: name()
-    W-->>CO: Optional of WorkOutcome
+    W-->>DC: Optional of WorkOutcome
+    DC-->>CO: Optional of WorkOutcome
     opt the order was carried out
         CO->>DC: tellOwner("Ranger will gather 8 logs ...")
         DC->>Owner: tell("Ranger will gather 8 logs ...")
