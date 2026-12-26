@@ -218,12 +218,13 @@ class RunRecordRulesTest(unittest.TestCase):
         self.assertEqual(len(warned.splitlines()), 1, warned)
         self.assertIn("not recorded", warned)
 
-    def test_without_a_stamp_nothing_is_recorded_and_nothing_is_said(self):
-        """check_results.py:11-12: "Without a stamp, as when a results file is judged by hand, nothing is recorded"."""
+    def test_without_a_stamp_nothing_is_recorded_and_no_failed_record_is_reported(self):
+        """check_results.py:11-12: "Without a stamp, as when a results file is judged by hand, nothing is recorded".
+        The line that says a run was not recorded is for a record that could not be written (line 13), not for this."""
         calls, warned, written = self.record_with([])
         self.assertEqual(calls, [])
         self.assertFalse(written)
-        self.assertEqual(warned, "")
+        self.assertNotIn("not recorded", warned)
 
 
 class SplitArgumentsTest(unittest.TestCase):
