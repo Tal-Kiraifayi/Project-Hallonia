@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.CompanionEvents;
+import dev.hallonia.spike.core.GameTime;
 import dev.hallonia.spike.core.loop.DecisionLines;
 import dev.hallonia.spike.core.loop.EventDetail;
 import dev.hallonia.spike.core.loop.Loop;
@@ -21,6 +22,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import java.util.logging.Handler;
@@ -1207,29 +1209,17 @@ final class LoopChecks {
     }
 
     /**
-     * TD-8 (#136): the one thing {@code loop_timer_reaches_the_waiting_ai} cannot show, because it builds its own loop
-     * and asks the question itself: the server's scheduler running the loop's own clock task, started by
-     * {@link AiLoop#start}, through to a {@code timer} event. A loop built from settings cannot have an interval under a
-     * minute ({@code nudge-minutes} is 1 to 60), so this check takes the least the settings give, 1 minute of wall
-     * time, and is the slow one of the loop checks: its limit is 2400 ticks (120 seconds at 20 ticks a second).
-     *
-     * <p>What it asserts, from the loop contract (E-06 row 13, S0.2.3) and not from running the code: an AI that attaches
-     * with its first wait call, and keeps waiting, is given a {@code timer} event once the interval has run out, and not
-     * before it: at least 60 seconds of wall time after the first wait call. Nothing here asks the question: only the
-     * clock task the start left on the scheduler can raise the event.
-     *
-     * <p>How it can fail: the loop's clock task never scheduled, or cancelled, or no longer asking row 13's question
-     * (for the later run: comment out the {@code runTaskTimer} call in {@code AiLoop.startClock}, or drop the
-     * {@code game.askWhetherTimeHasPassed()} line from the task), gives no event and the check times out; a timer
-     * before the interval fails on its elapsed time. How the set-up came to be: as
-     * {@code loop_clock_runs_with_the_loop}'s (settings written by the check, a free loopback port, the loop started
-     * through {@link AiLoop#start}), with {@code nudge-minutes: 1}, a stand-in companion made as
-     * {@code /companion fresh} makes one and told to that loop, and the wait call the loop's own from a thread of the
-     * check's own. A wait call whose timer runs out first answers "nothing yet" and the check waits again, as an AI does.
+     * TD-8 (#136): the server's scheduler running the loop's own clock task, started by {@link AiLoop#start}, through
+     * to a {@code timer} event. A loop built from settings cannot have an interval under a minute, so this takes the
+     * least the settings give (1 minute of wall time) and is the slow one of the loop checks. It passes when an AI
+     * that keeps waiting is given a {@code timer} at least 60 seconds after its first wait call; nothing in the check
+     * asks row 13's question. How to see it fail: the README row.
      */
     private static final class ClockTaskRunsToATimerEvent implements Check {
         /** The least {@code nudge-minutes} takes, in wall time. */
-        private static final long INTERVAL_NANOS = java.util.concurrent.TimeUnit.MINUTES.toNanos(1);
+        private static final long INTERVAL_NANOS = TimeUnit.MINUTES.toNanos(1);
+        /** The interval in ticks, doubled: room for a server that ticks slower than 20 a second. */
+        private static final int LIMIT_TICKS = 2 * 60 * GameTime.TICKS_PER_SECOND;
         private final CheckEnd ending = new CheckEnd(this);
         private AiLoop started;
         private StandInCompanion standIn;
@@ -1251,7 +1241,7 @@ final class LoopChecks {
 
         @Override
         public int timeoutTicks() {
-            return 2400;
+            return LIMIT_TICKS;
         }
 
         @Override
@@ -1264,7 +1254,9 @@ final class LoopChecks {
                 } catch (InvalidConfigurationException unreadable) {
                     throw new IllegalStateException("the check's settings text did not load", unreadable);
                 }
-                started = AiLoop.start(JavaPlugin.getPlugin(SpikePlugin.class), file).running().orElse(null);
+                // A folder of the check's own, so its decision-log lines do not mix with the plugin's day file (TD-16).
+                started = AiLoop.start(JavaPlugin.getPlugin(SpikePlugin.class), file, CheckRecordFolders.fresh())
+                        .running().orElse(null);
                 if (started == null) {
                     return;
                 }
