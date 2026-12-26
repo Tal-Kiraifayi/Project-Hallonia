@@ -945,7 +945,7 @@ On peaceful a companion's food level never drops, as a player's does not. To see
 | `/companion craft <item> [count]` | Makes an item from its pack, by game id (`/companion craft stick 4`). It crafts what is missing on the way, and walks to a crafting table within 8 blocks when the recipe needs one. |
 | `/companion smelt <item> [count]` | Smelts what its pack holds at a furnace within 8 blocks (`/companion smelt charcoal`). With no count, everything. |
 | `/companion gather wood [count]` | Fells trees within 16 blocks of you until it has that many logs (8 if you give none). It takes only a tree it can take whole, leaves a trunk of 7 logs or more, and replants where the trunk stood if it has a sapling of that kind and one can grow there. |
-| `/companion gather crops [count]` | Harvests that many ripe plants within 16 blocks of you and plants each one again if it has the seed and the crop can grow there. Wheat sometimes drops no seed, and then that plot stays empty. |
+| `/companion gather crops [count]` | Harvests that many ripe plants within 16 blocks of you and plants each one again if it has the seed and the crop can grow there. Wheat sometimes drops no seed, and then that plot stays empty unless the pack already held a seed. |
 | `/companion ask <words>` | Puts a request in your own words to the companion's AI ([AI loop endpoint](#ai-loop-endpoint)). Taken, it is answered by the AI's order. With no AI attached, or another player's companion driven, you are told "No AI is attached to Ranger." and nothing is kept. While the companion is away or has not arrived, you are told that instead. Paper only for now. |
 
 ### Following rules
