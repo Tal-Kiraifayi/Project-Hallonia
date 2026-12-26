@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.hallonia.spike.core.loop.EventDetail.ReasonCode;
 import org.junit.jupiter.api.Test;
@@ -31,6 +32,20 @@ class GatherStopTest {
             assertFalse(ending.reason().contains(ownersLine), "the reason holds the owner's line");
             assertFalse(ending.tally().contains(ownersLine), "the tally holds the owner's line");
         }
+    }
+
+    /** The checks match the stop line by {@link GatherStop#stoppedPrefix}; the line the errand logs starts with it, in today's words. */
+    @Test
+    void theLoggedStopLineStartsWithTheSharedPrefixForEachLogWord() {
+        GatherStop.Reason why = new GatherStop.Reason("pack full", "their pack is full");
+        assertEquals("gather stopped", GatherStop.stoppedPrefix(GatherStop.GATHER_WORD));
+        assertEquals("harvest stopped", GatherStop.stoppedPrefix(GatherStop.HARVEST_WORD));
+        GatherStop gather = new GatherStop(GatherStop.GATHER_WORD, "gathering wood");
+        GatherStop harvest = new GatherStop(GatherStop.HARVEST_WORD, "gathering crops");
+        assertEquals("gather stopped: pack full; 1 log gathered", gather.logLine(why, "1 log gathered"));
+        assertEquals("harvest stopped: pack full; 2 plants harvested", harvest.logLine(why, "2 plants harvested"));
+        assertTrue(gather.logLine(why, "x").startsWith(GatherStop.stoppedPrefix(GatherStop.GATHER_WORD)));
+        assertTrue(harvest.logLine(why, "x").startsWith(GatherStop.stoppedPrefix(GatherStop.HARVEST_WORD)));
     }
 
     /** The stop line names the companion by the name it is given, whatever it is. */

@@ -216,4 +216,36 @@ class StandingPlaceTest {
                 StandingPlace.firstAmong(blocks, cells, (cell, floor) -> cell.x() > 1));
         assertEquals(Optional.empty(), StandingPlace.firstAmong(blocks, cells, (cell, floor) -> floor > 1.0));
     }
+
+    /**
+     * StandingPlace.java:48-49: besideOwner takes the ground under the usual spot or under the owner, "whichever is
+     * nearer the usual spot; the usual spot's when they are as near". The owner's ground is 2 blocks across from the
+     * usual spot and level with it (squared distance 4); the usual column's ground is 2 blocks below it (also 4). It
+     * catches a comparison that lets the owner's place win a tie.
+     */
+    @Test
+    void whenTheTwoPlacesAreAsNearTheUsualSpotsIsTaken() {
+        FakeOwner owner = new FakeOwner(at(0.5, 1.0, 0.5), SOUTH_LOOKING_DOWN);
+        BlockWorld tie = new BlockWorld().solid(0, 0, 0).solid(0, -2, 2);
+        assertEquals(Optional.of(standing(0.5, -1.0, 2.5, new Facing(180.0F, 0.0F))),
+                StandingPlace.besideOwner(groundOf(tie), owner));
+    }
+
+    /**
+     * StandingPlace.java:103-104: nearest looks "as far as 3 blocks across and 2 up or down ({@link NearbyCells});
+     * empty if none within that is one". A lone floor block 3 across, or 2 up, from the spot's block is found; one 4
+     * across, or 3 up, is not. It catches a reach wider or narrower than those numbers.
+     */
+    @Test
+    void theNearestLooksAsFarAsThreeAcrossAndTwoUpAndNoFurther() {
+        Standing spot = standing(0.5, 1.0, 0.5, SOUTH_LOOKING_DOWN);
+        assertEquals(Optional.of(standing(3.5, 1.0, 0.5, SOUTH_LOOKING_DOWN)),
+                StandingPlace.nearest(groundOf(new BlockWorld().solid(3, 0, 0)), spot), "3 across");
+        assertEquals(Optional.empty(), StandingPlace.nearest(groundOf(new BlockWorld().solid(4, 0, 0)), spot),
+                "4 across");
+        assertEquals(Optional.of(standing(0.5, 3.0, 0.5, SOUTH_LOOKING_DOWN)),
+                StandingPlace.nearest(groundOf(new BlockWorld().solid(0, 2, 0)), spot), "2 up");
+        assertEquals(Optional.empty(), StandingPlace.nearest(groundOf(new BlockWorld().solid(0, 3, 0)), spot),
+                "3 up");
+    }
 }

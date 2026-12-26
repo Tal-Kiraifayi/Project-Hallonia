@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Optional;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Material;
+import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
@@ -62,9 +63,11 @@ final class HungerCommand implements Subcommand {
     }
 
     private static String reading(DemoCompanion companion) {
-        return companion.presence() == Presence.DEAD
+        Mannequin body = companion.body();
+        // With no body (gone with its chunk, or not yet put anywhere) there is nothing to read: the same answer as dead.
+        return companion.presence() == Presence.DEAD || body == null
                 ? awayLine(companion.name())
-                : companion.name() + ": " + HungerUpkeep.describe(companion.hunger(), companion.body()) + ".";
+                : companion.name() + ": " + HungerUpkeep.describe(companion.hunger(), body) + ".";
     }
 
     /** "Ranger is away until they return.": the answer while they are dead, in place of a reading. */

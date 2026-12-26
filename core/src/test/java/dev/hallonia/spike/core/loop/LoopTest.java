@@ -13,6 +13,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -169,7 +170,7 @@ class LoopTest {
     void whenTheCompanionEndsItsQueuedEventsAreDropped() {
         companionHere(KEY);
         request(KEY, "one");
-        loop.raise(KEY, new EventDetail.NoRowMatches("unknown_word", new Escalation.Asked.Nobody()));
+        loop.raise(KEY, new EventDetail.NoRowMatches("unknown_word"));
         assertEquals(2, loop.companionEnded(KEY, DecisionLines.Ended.LEFT).size());
         loop.companionMade(KEY, DecisionLines.Made.JOINED);
         assertEquals(List.of(), loop.queued(KEY));
@@ -224,7 +225,7 @@ class LoopTest {
     void anOrderTheOwnerTypedRaisesTheVersionDropsARequestAndRefreshesANoRowMatches() {
         companionHere(KEY);
         request(KEY, "superseded by a typed order");
-        loop.raise(KEY, new EventDetail.NoRowMatches("unknown_word", new Escalation.Asked.Nobody()));
+        loop.raise(KEY, new EventDetail.NoRowMatches("unknown_word"));
         List<QueuedEvent> dropped = loop.typedOrderRaisedVersion(KEY, TypedOrder.of("hold", Outcome.DONE));
         assertEquals(List.of(EventKind.REQUEST), dropped.stream().map(QueuedEvent::kind).toList());
         Map<String, Object> event = eventIn(loop.waitForEvent());
@@ -303,7 +304,7 @@ class LoopTest {
         game.unansweredTries.set(1);
         game.whileTheNextHandOffWaits.set(() -> {
             longWait.typedOrderRaisedVersion(KEY, TypedOrder.of("hold", Outcome.DONE));
-            longWait.raise(KEY, new EventDetail.NoRowMatches("unknown_word", new Escalation.Asked.Nobody()));
+            longWait.raise(KEY, new EventDetail.NoRowMatches("unknown_word"));
         });
         Map<String, Object> event = eventIn(longWait.waitForEvent());
         assertEquals("no_row_matches", event.get("kind"));
@@ -316,7 +317,7 @@ class LoopTest {
         game.candidates.add(KEY);
         longWait.companionMade(KEY, DecisionLines.Made.JOINED);
         longWait.raise(KEY, new EventDetail.Request(PersonText.byOwner("dropped while it is refreshed")));
-        longWait.raise(KEY, new EventDetail.NoRowMatches("unknown_word", new Escalation.Asked.Nobody()));
+        longWait.raise(KEY, new EventDetail.NoRowMatches("unknown_word"));
         longWait.aiOrderRaisedVersion(KEY);
         game.unansweredTries.set(1);
         game.whileTheNextHandOffWaits.set(
@@ -349,6 +350,31 @@ class LoopTest {
         assertTrue(tookMillis < WAIT.toMillis() + HAND_OFF.toMillis() + 500,
                 "the call took " + tookMillis + " ms, past its timer and one hand-off");
         assertEquals(1, loop.queued(KEY).size(), "the event did not stay first in the queue");
+    }
+
+    /**
+     * The wait timer's deadline is read from the loop's clock, not the wall's: a clock that jumps past a 30-second timer
+     * after the wait call has read its start ends it at once, with no hand-off started and the event still first. The
+     * test moves the clock and sleeps nowhere.
+     */
+    @Test
+    void aWaitTimerThatTheClockHasPassedStartsNoHandOff() {
+        AtomicLong reads = new AtomicLong();
+        Duration timer = Duration.ofSeconds(30);
+        // The first reading starts the timer; every later one is past its deadline.
+        Loop onFakeClock = new Loop(game, 16, timer, HAND_OFF, LoopSettings.DEFAULTS.nudgeInterval(),
+                LoopSettings.DEFAULTS.goneAfter(),
+                () -> reads.getAndIncrement() == 0L ? 0L : timer.toNanos() + 1L);
+        game.candidates.add(KEY);
+        onFakeClock.companionMade(KEY, DecisionLines.Made.JOINED);
+        onFakeClock.raise(KEY, new EventDetail.Request(PersonText.byOwner("made stale before the wait")));
+        onFakeClock.aiOrderRaisedVersion(KEY);
+        String headBefore = onFakeClock.queued(KEY).getFirst().id();
+        assertEquals(Map.of("refused", "server_busy"), onFakeClock.waitForEvent());
+        assertEquals(0, game.handOffs.get(), "a hand-off was started after the timer had run out");
+        assertEquals(1, onFakeClock.queued(KEY).size(), "the event did not stay first in the queue");
+        assertEquals(headBefore, onFakeClock.queued(KEY).getFirst().id(), "another event is first in the queue");
+        assertTrue(reads.get() >= 2L, "the loop did not read the clock it was given");
     }
 
     @Test

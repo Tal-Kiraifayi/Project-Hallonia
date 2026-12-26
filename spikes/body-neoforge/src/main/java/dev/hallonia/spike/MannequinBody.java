@@ -8,15 +8,16 @@ import dev.hallonia.spike.core.HeldBodies;
 import dev.hallonia.spike.core.Pose;
 import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.Standing;
+import dev.hallonia.spike.core.WalkingBody;
 import java.util.Map;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.decoration.Mannequin;
 
 /**
  * A companion's body on NeoForge, one mannequin, as the core's rules see it: its life ({@link BodyLife}), where it is
- * ({@link BodyState}) and its pose ({@link BodyPose}).
+ * ({@link BodyState}), whether it is on the ground ({@link WalkingBody}) and its pose ({@link BodyPose}).
  */
-final class MannequinBody implements BodyLife, BodyState, BodyPose {
+final class MannequinBody implements BodyLife, BodyState, BodyPose, WalkingBody {
     /**
      * The core's poses and the game's, row by row; a core pose not in it is refused. A mannequin takes each of the
      * three (Mannequin's valid poses, 26.3 source).
@@ -143,6 +144,12 @@ final class MannequinBody implements BodyLife, BodyState, BodyPose {
     public Standing standing() {
         return new Standing(new Position(Levels.nameOf(mannequin.level()), mannequin.getX(), mannequin.getY(),
                 mannequin.getZ()), new Facing(mannequin.getYRot(), mannequin.getXRot()));
+    }
+
+    /** True if the game says it is on the ground: {@code Entity.onGround()}. Not tested headless. */
+    @Override
+    public boolean isOnTheGround() {
+        return mannequin.onGround();
     }
 
     /**

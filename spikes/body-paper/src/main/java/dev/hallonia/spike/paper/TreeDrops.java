@@ -2,9 +2,12 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Cell;
 import dev.hallonia.spike.core.StraightWay;
+import dev.hallonia.spike.core.Terrain;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -12,7 +15,9 @@ import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Item;
+import org.bukkit.entity.Mannequin;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.util.BoundingBox;
 
 /**
  * Fetching what fell at a tree: the logs before anything else, then the nearest. The companion walks over a
@@ -35,10 +40,10 @@ final class TreeDrops {
      * Where a walk round to a drop stops: the pickup's certain reach less Hallonia's own margin of 0.2, for the body
      * still moving on the tick it stops and a drop still settling: 1.425 - 0.2 = 1.225. The margin is as much as the
      * way round allows, in tenths: it looks for a cell whose middle is within this less 0.5 of the drop
-     * ({@link WayRound}), 0.725, which must not be less than the 0.707 from any point of a column to its middle, so that
-     * a drop lying where a body can stand always has a cell to walk to; 1.425 - 0.5 - 0.707 = 0.218 at most. A distance
-     * across only: a drop lying lower than the pickup reaches down (0.5 below the body's feet) is not taken from here
-     * (known issue HAL-DEF-12).
+     * ({@link dev.hallonia.spike.core.WayRound}), 0.725, which must not be less than the 0.707 from any point of a
+     * column to its middle, so that a drop lying where a body can stand always has a cell to walk to; 1.425 - 0.5 -
+     * 0.707 = 0.218 at most. A distance across only: a drop lying lower than the pickup reaches down (0.5 below the
+     * body's feet) is not taken from here (known issue HAL-DEF-12).
      */
     static final double ROUND_STOP_DISTANCE = PICKUP_CERTAIN_REACH - 0.2;
     /**
@@ -54,7 +59,7 @@ final class TreeDrops {
      * walked to nor taken (known issue HAL-DEF-10).
      */
     static final double ROUND_START_DISTANCE = PICKUP_CERTAIN_REACH - ROUND_START_MARGIN;
-    /** How far from the trunk it looks. Kept as it was; the crop errand looks 2.5 blocks from its plot. */
+    /** How far from the trunk it looks. The crop errand looks 2.5 blocks from its plot. */
     private static final double COLLECT_RADIUS = 4.0;
     /** For each drop on its own, not for all that fell together as in {@link HarvestCrops}. */
     private static final int COLLECT_BUDGET = 80;
@@ -62,6 +67,8 @@ final class TreeDrops {
     /** How many ticks in a row it waits for what is still falling: 2 seconds. Hallonia's own number. */
     static final int FALL_BUDGET = 40;
     private static final double RESTING_ON = 0.1;
+    /** How near the body's box a block must be to count as pressed against, for the log's line only. */
+    private static final double TOUCH = 0.05;
 
     private final NearbyDrops drops = new NearbyDrops(COLLECT_RADIUS);
     private final TreeHands hands;
@@ -160,7 +167,7 @@ final class TreeDrops {
         if (outOfReach.isEmpty()) {
             return false;
         }
-        outOfReach.forEach(drop -> giveUpOn(worker, drop));
+        outOfReach.forEach(drop -> giveUpOn(worker, drop, "still falling after a wait of " + FALL_BUDGET + " ticks"));
         waitedForDrops = 0;
         return true;
     }
@@ -205,8 +212,12 @@ final class TreeDrops {
             goingRound = false;
         }
         Block perch = perchOf(drop);
-        if (dropTicks > COLLECT_BUDGET || (perch != null && !hands.canBreak(worker, perch))) {
-            giveUpOn(worker, drop);
+        if (dropTicks > COLLECT_BUDGET) {
+            giveUpOn(worker, drop, "more than " + COLLECT_BUDGET + " ticks spent on it, walking round: "
+                    + goingRound);
+        } else if (perch != null && !hands.canBreak(worker, perch)) {
+            giveUpOn(worker, drop, hands.refused()
+                    ? "it rests on a leaf, and a block of this tree was refused" : "it rests on a leaf out of reach");
         } else if (perch != null) {
             hands.start(worker, perch, false);
         } else {
@@ -252,12 +263,12 @@ final class TreeDrops {
      * A column whose chunk is not loaded is closed, and nothing in it is read. Package-private for its check,
      * gather_straight_way_reads_no_unloaded_chunk_and_loads_none.
      *
-     * @platform.paper way-terrain-chunk: the terrain's own loaded test (BlockTerrain#isLoaded, World#isChunkLoaded) once
+     * @platform.paper way-terrain-chunk: the world's own loaded test (World#isChunkLoaded, which loads nothing) once
      *     for the column, before either height's block is read, so the straight way loads no chunk. Tested headless
      *     (gather_straight_way_reads_no_unloaded_chunk_and_loads_none).
      */
-    static boolean isSolidButForLeaves(BlockTerrain terrain, World world, Cell cell) {
-        if (!terrain.isLoaded(cell.x(), cell.z())) {
+    static boolean isSolidButForLeaves(Terrain terrain, World world, Cell cell) {
+        if (!world.isChunkLoaded(cell.x() >> 4, cell.z() >> 4)) {
             return true;
         }
         for (int up = 0; up <= 1; up++) {
@@ -279,11 +290,42 @@ final class TreeDrops {
         return waitForFalling(worker, tree);
     }
 
-    private void giveUpOn(Worker worker, Item drop) {
+    /**
+     * Gives the drop up and says so: the line the checks match and count, then one that names why, for the server's log
+     * (issue 224).
+     */
+    private void giveUpOn(Worker worker, Item drop, String reason) {
         drops.giveUp(drop);
         collecting = null;
         ItemStack left = drop.getItemStack();
         worker.say().accept("left " + left.getAmount() + " " + Toolbelt.name(left) + " it could not get to");
+        worker.say().accept("gave up on a drop: " + reason + "; drop at " + at(drop.getLocation())
+                + (drop.isOnGround() ? " on the ground" : " not on the ground") + ", body at "
+                + at(worker.body().getLocation()) + "; pressed against: " + pressedAgainst(worker.body()));
+    }
+
+    /**
+     * For the server's log only: the collidable blocks the body's box touches sideways, within {@link #TOUCH}, with
+     * type and place, or "nothing". A block in a column that is not loaded is not read ({@link LoadedColumn}).
+     */
+    private static String pressedAgainst(Mannequin body) {
+        BoundingBox box = body.getBoundingBox().expand(TOUCH, 0.0, TOUCH);
+        List<String> touched = new ArrayList<>();
+        for (int x = (int) Math.floor(box.getMinX()); x <= (int) Math.floor(box.getMaxX()); x++) {
+            for (int z = (int) Math.floor(box.getMinZ()); z <= (int) Math.floor(box.getMaxZ()); z++) {
+                for (int y = (int) Math.floor(box.getMinY()); y <= (int) Math.floor(box.getMaxY()); y++) {
+                    Block block = body.getWorld().getBlockAt(x, y, z);
+                    if (LoadedColumn.isLoaded(block) && block.isCollidable() && block.getBoundingBox().overlaps(box)) {
+                        touched.add(block.getType() + " at " + x + " " + y + " " + z);
+                    }
+                }
+            }
+        }
+        return touched.isEmpty() ? "nothing" : String.join(", ", touched);
+    }
+
+    private static String at(Location where) {
+        return String.format(Locale.ROOT, "%.2f %.2f %.2f", where.getX(), where.getY(), where.getZ());
     }
 
     /** The grown leaf block a drop has come to rest on, or null if it rests on anything else. */

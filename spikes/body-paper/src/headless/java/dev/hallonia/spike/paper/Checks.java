@@ -23,6 +23,10 @@ final class Checks {
     }
 
     static List<Check> all() {
+        if (Boolean.getBoolean(RecipeReloadCheck.PROPERTY)) {
+            // A reload changes the whole server: this check runs alone, never among the others.
+            return RecipeReloadCheck.all();
+        }
         List<Check> checks = new ArrayList<>();
         checks.addAll(TargetingChecks.all());
         checks.addAll(MovementChecks.all());
@@ -70,6 +74,10 @@ final class Checks {
         checks.addAll(ItemMoveChecks.all());
         checks.addAll(MealThatThrowsChecks.all());
         checks.addAll(TickPartsChecks.all());
+        // Last, so that no other check's arena moves.
+        checks.addAll(SleepWalkChecks.all());
+        checks.addAll(SleepPlaceChecks.all());
+        checks.addAll(BedMarkChecks.all());
         return checks;
     }
 

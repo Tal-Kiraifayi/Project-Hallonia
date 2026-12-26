@@ -39,7 +39,11 @@ class SlotHandOverTest {
     private boolean putLandsThenThrows;
 
     private SlotHandOver.Result carry() {
-        return SlotHandOver.carry(SLOTS, new SlotHandOver.Ports<>(
+        return carry(SLOTS);
+    }
+
+    private SlotHandOver.Result carry(List<Integer> slots) {
+        return SlotHandOver.carry(slots, new SlotHandOver.Ports<>(
                 slot -> {
                     onRead.accept(slot);
                     return oldPack.get(slot);
@@ -99,6 +103,18 @@ class SlotHandOverTest {
         assertEquals(List.of(), besideOwner, "dropped beside the owner");
         assertEquals(List.of(), whereItStands, "dropped where it stands");
         assertEquals(List.of(), log, "the log");
+    }
+
+    /** "For each slot, in the order given": the order is the caller's list, not the slots' numbers. */
+    @Test
+    void theSlotsAreHandedOverInTheOrderGiven() {
+        oldPack.put(0, "sword");
+        oldPack.put(1, "bread");
+        oldPack.put(2, "helmet");
+        SlotHandOver.Result result = carry(List.of(2, 0, 1));
+        assertEquals(List.of(2, 0, 1), cleared, "the slots cleared, in the order they were handed over");
+        assertEquals(Map.of(0, "copy of sword", 1, "copy of bread", 2, "copy of helmet"), newPack, "the new pack");
+        assertEquals(new SlotHandOver.Result(0, 0), result, "the answer");
     }
 
     @Test

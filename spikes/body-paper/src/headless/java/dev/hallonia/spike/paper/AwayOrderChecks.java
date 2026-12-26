@@ -6,9 +6,6 @@ import dev.hallonia.spike.core.RequestList;
 import dev.hallonia.spike.core.TimeAway;
 import dev.hallonia.spike.core.loop.EventDetail;
 import dev.hallonia.spike.core.loop.PersonText;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
-import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -30,9 +27,7 @@ import org.bukkit.event.inventory.TradeSelectEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.MerchantInventory;
 import org.bukkit.inventory.MerchantRecipe;
-import org.bukkit.inventory.view.MerchantView;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
@@ -100,6 +95,10 @@ final class AwayOrderChecks {
         volatile int bodyNotValidAt = -1;
         /** The tick on which the companion's own tick found their body gone with their area; -1 until then. */
         volatile int wentAt = -1;
+        /** The companion's own ticks run since the one that found their body gone; written on the main thread. */
+        volatile int ticksSinceWent;
+        /** The tick on which the line told once after 10 seconds away is due: their 200th own tick after wentAt; -1 until then. */
+        volatile int dueAt = -1;
         private volatile boolean ticking = true;
 
         /** True to stop the companion's ticks on the tick their area is let go, so that their own tick never sees the body go. */
@@ -134,6 +133,9 @@ final class AwayOrderChecks {
             if (ticking) {
                 int heard = owner.player.heard().size();
                 own.demo.tick();
+                if (wentAt >= 0 && dueAt < 0 && ++ticksSinceWent == TimeAway.TOO_FAR_AWAY_TICKS) {
+                    dueAt = tick;
+                }
                 if (tick >= LET_GO_AT) {
                     owner.heardSince(heard).forEach(line -> toldOnItsTicks.add("tick " + tick + ": " + line));
                 }
@@ -250,7 +252,9 @@ final class AwayOrderChecks {
 
         @Override
         boolean freezesOnceItSawItsBodyGo() {
-            return false;
+            // Held from the tick its own tick found the body gone until the words are typed and checked, then let run, so
+            // the words are typed before the line due on their 200th own tick however long the thread took.
+            return true;
         }
 
         @Override
@@ -262,16 +266,22 @@ final class AwayOrderChecks {
                     List.of("backlog"), List.of("follow")));
             List<String> heard = fiveWords.heard();
             int typedAt = fiveWords.afterTick();
-            expect(typedAt < wentAt + TimeAway.TOO_FAR_AWAY_TICKS, "the five words were typed at tick " + typedAt
-                    + ", not before the line told once after 10 seconds away was due at tick "
-                    + (wentAt + TimeAway.TOO_FAR_AWAY_TICKS) + ", so they prove nothing about it");
+            int ownTicksRun = onMain(() -> ticksSinceWent);
+            expect(ownTicksRun < TimeAway.TOO_FAR_AWAY_TICKS, "the five words were typed after " + ownTicksRun
+                    + " of their own ticks, not before the line told once after 10 seconds away was due on the "
+                    + TimeAway.TOO_FAR_AWAY_TICKS + "th, so they prove nothing about it");
             expectEqual(Collections.nCopies(5, TOO_FAR_AWAY), heard, "lines for follow, gather wood, resume, backlog, follow");
             expectNothingChanged("the typed words");
             expectEqual(1, queued(), "requests queued after the typed words");
-            seen.add("typed after tick " + typedAt + ", heard " + heard);
-            int due = wentAt + TimeAway.TOO_FAR_AWAY_TICKS;
-            until(() -> lastTick >= due + WATCH_PAST_THE_TEN_SECONDS, SCENE_LIMIT_SECONDS,
-                    "the scene did not reach tick " + (due + WATCH_PAST_THE_TEN_SECONDS));
+            seen.add("typed after tick " + typedAt + ", " + ownTicksRun + " of their own ticks after the body went, heard " + heard);
+            onMain(() -> {
+                tickAgain();
+                return null;
+            });
+            until(() -> dueAt >= 0 && lastTick >= dueAt + WATCH_PAST_THE_TEN_SECONDS, SCENE_LIMIT_SECONDS,
+                    "the scene did not reach their " + TimeAway.TOO_FAR_AWAY_TICKS + "th own tick and "
+                            + WATCH_PAST_THE_TEN_SECONDS + " more");
+            int due = dueAt;
             List<String> told = onMain(() -> List.copyOf(toldOnItsTicks));
             expectEqual(List.of("tick " + due + ": " + TOO_FAR_AWAY), told, "lines told on their own ticks after the body went");
             List<String> after = typed(List.of(List.of("follow")));
@@ -649,7 +659,7 @@ final class AwayOrderChecks {
             String packBefore = onMain(() -> Items.stockOf(owner.companion().pack().storage()).toString());
             List<String> heard = onMain(() -> {
                 int from = owner.player.heard().size();
-                InventoryClickEvent click = new InventoryClickEvent(screenWith(owner.player, priceSlots,
+                InventoryClickEvent click = new InventoryClickEvent(AiOrderChecks.screenWith(owner.player, priceSlots,
                         new MerchantRecipe(new ItemStack(Material.TORCH, 4), 1)), InventoryType.SlotType.RESULT, RESULT_SLOT,
                         ClickType.LEFT, InventoryAction.PICKUP_ALL);
                 own.demo.requests().onResultClicked(click);
@@ -664,41 +674,6 @@ final class AwayOrderChecks {
             expectNothingChanged("the hand-over " + when);
             expectEqual(1, queued(), "requests queued after the hand-over " + when);
             seen.add(when + ": the torch's result clicked, heard " + heard);
-        }
-
-        /**
-         * A stand-in for the open trade screen: whose it is, and its top inventory, which stands in for the trade slots: the
-         * check's own price slots, with the line {@code selected} as the selected one. Every other question gets an empty
-         * answer.
-         */
-        private static MerchantView screenWith(StandInPlayer player, Inventory slots, MerchantRecipe selected) {
-            MerchantInventory tradeSlots = (MerchantInventory) Proxy.newProxyInstance(MerchantInventory.class.getClassLoader(),
-                    new Class<?>[] {MerchantInventory.class}, (proxy, method, args) -> switch (method.getName()) {
-                        case "getSelectedRecipe" -> selected;
-                        case "equals" -> proxy == args[0];
-                        case "hashCode" -> System.identityHashCode(proxy);
-                        case "toString" -> "the stand-in trade slots";
-                        default -> slotsAnswer(slots, method, args);
-                    });
-            return (MerchantView) Proxy.newProxyInstance(MerchantView.class.getClassLoader(), new Class<?>[] {MerchantView.class},
-                    (proxy, method, args) -> switch (method.getName()) {
-                        case "getPlayer" -> player.asPlayer();
-                        case "getTopInventory" -> tradeSlots;
-                        case "equals" -> proxy == args[0];
-                        case "hashCode" -> System.identityHashCode(proxy);
-                        case "toString" -> "a stand-in trade screen";
-                        default -> method.getReturnType() == boolean.class ? Boolean.FALSE
-                                : method.getReturnType() == int.class ? Integer.valueOf(0) : null;
-                    });
-        }
-
-        /** An inventory question asked of the stand-in trade slots, answered by the check's own price slots. */
-        private static Object slotsAnswer(Inventory slots, Method method, Object[] args) throws Throwable {
-            try {
-                return method.invoke(slots, args);
-            } catch (InvocationTargetException thrown) {
-                throw thrown.getCause();
-            }
         }
     }
 

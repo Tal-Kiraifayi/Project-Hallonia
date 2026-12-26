@@ -4,17 +4,20 @@ import dev.hallonia.spike.core.DeathLines;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.Stock;
 import dev.hallonia.spike.core.TickParts;
+import io.papermc.paper.event.server.ServerResourcesReloadedEvent;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.block.Furnace;
+import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -80,12 +83,25 @@ final class RequestScreens implements Listener {
      * Before a companion is replaced: every request screen that was opened for it is forgotten and closed for its
      * player, each on its own, so that a hand-over clicked there afterwards cannot put the owner's items in a pack
      * nobody has.
-     * The first throw goes on, after the rest were closed.
      */
     void closeScreensOf(DemoCompanion old) {
+        closeScreens(screen -> screen.companion == old);
+    }
+
+    /**
+     * After the server's data has been reloaded: every request screen lists what the recipes from before could make, so
+     * each is closed, as above. The game gives back what lies in a closed screen's slots (known issue HAL-DEF-17).
+     */
+    @EventHandler
+    public void onServerReloaded(ServerResourcesReloadedEvent event) {
+        closeScreens(screen -> true);
+    }
+
+    /** The first throw goes on, after the rest were closed. */
+    private void closeScreens(Predicate<Screen> which) {
         TickParts parts = new TickParts();
         for (Map.Entry<UUID, Screen> entry : List.copyOf(open.entrySet())) {
-            if (entry.getValue().companion == old) {
+            if (which.test(entry.getValue())) {
                 open.remove(entry.getKey());
                 parts.run(() -> {
                     Player player = Bukkit.getPlayer(entry.getKey());
@@ -180,10 +196,11 @@ final class RequestScreens implements Listener {
      */
     private static void showFurnace(Player player, DemoCompanion companion) {
         // A companion replaced since the order has no body: the one in its place was not given this errand.
-        if (companion.presence() == Presence.AWAY || companion.body() == null) {
+        Mannequin body = companion.body();
+        if (companion.presence() == Presence.AWAY || body == null) {
             return;
         }
-        Block nearest = Workplaces.nearest(companion.body().getLocation(), Material.FURNACE);
+        Block nearest = Workplaces.nearest(body.getLocation(), Material.FURNACE);
         if (nearest != null && nearest.getState(false) instanceof Furnace furnace) {
             player.openInventory(furnace.getInventory());
         }

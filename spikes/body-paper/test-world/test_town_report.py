@@ -102,6 +102,16 @@ class JudgeTest(unittest.TestCase):
     def test_a_town_that_was_not_generated_fails(self):
         self.assertEqual(failures_for(town=False), ["the town was not generated"])
 
+    def test_a_profession_with_no_villager_of_its_own_is_flagged_though_the_total_is_enough(self):
+        # town_report.py lines 5-7: every profession has "a villager of that profession". The log keeps its 37
+        # villagers and both job blocks; only the mason's TRADE line is taken out.
+        log = "\n".join(line for line in build_log().splitlines() if "TRADE mason" not in line)
+        lines, failures = town_report.judge(log, TRADES, YARD)
+        self.assertEqual(len(failures), 1)
+        self.assertIn("mason", failures[0])
+        self.assertIn("villager", failures[0])
+        self.assertIn("  villagers: 37", lines)
+
 
 class TablesTest(unittest.TestCase):
     def test_the_generator_lists_thirteen_professions_and_a_yard(self):

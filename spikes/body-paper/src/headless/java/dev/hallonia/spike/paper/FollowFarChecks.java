@@ -48,10 +48,9 @@ final class FollowFarChecks {
         private static final int HELD_AGAIN_AFTER = 40;
         private HeldArea area;
         private FloorCount floor;
+        private GoneWithItsArea watch;
         private Location away;
         private Location stood;
-        private boolean fullWhenGone;
-        private int ownerWentAt = -1;
         private int unloadedAt = -1;
         private int heldAgainAt = -1;
         private int backAt = -1;
@@ -79,18 +78,17 @@ final class FollowFarChecks {
         public void start(Arena arena) {
             area = HeldArea.besideArena(arena);
             floor = new FloorCount(area);
+            watch = new GoneWithItsArea(area);
             away = arena.at(200, 0, 90.0F);
             startCompanion(area.place());
         }
 
         @Override
         void beforeCompanionTick(int tick) {
-            if (ownerWentAt < 0 && tick > LET_GO_AT && body() != null && !body().isValid()) {
+            watch.look(tick, body(), () -> {
                 stood = body().getLocation();
-                fullWhenGone = area.isFull();
                 owner.moveTo(away);
-                ownerWentAt = tick;
-            }
+            });
             heardBeforeThisTick = owner.told().size();
         }
 
@@ -98,7 +96,7 @@ final class FollowFarChecks {
         Outcome observe(Arena arena, int tick, List<String> fresh) {
             floor.watch(tick);
             if (tick == LET_GO_AT) {
-                area.letGo();
+                watch.letGo(tick);
             }
             if (unloadedAt < 0 && fresh.stream().anyMatch(line -> line.startsWith("unloaded with its chunk"))) {
                 unloadedAt = tick;
@@ -128,10 +126,11 @@ final class FollowFarChecks {
             String detail = Checks.fmt("let go at tick %d; their body first seen gone at tick %d, the area full then:"
                             + " %b; went with the area at tick %d, %d ticks after the let-go; their owner went 200"
                             + " blocks off at tick %d; told on that tick: %s; held again at tick %d, full at tick %d;"
-                            + " next body at tick %d; told in all by tick %d: %s; log: %s", LET_GO_AT, ownerWentAt,
-                    fullWhenGone, unloadedAt, unloadedAt - LET_GO_AT, ownerWentAt, toldOnUnloadTick, heldAgainAt,
-                    floor.fullAt(), backAt, tick, owner.told(), log());
-            return finish(verdict(!fullWhenGone && ownerWentAt == unloadedAt && toldOnUnloadTick.equals(expected)
+                            + " next body at tick %d; told in all by tick %d: %s; log: %s", LET_GO_AT, watch.seenAt(),
+                    watch.fullWhenGone(), unloadedAt, unloadedAt - LET_GO_AT, watch.seenAt(), toldOnUnloadTick,
+                    heldAgainAt, floor.fullAt(), backAt, tick, owner.told(), log());
+            return finish(verdict(!watch.fullWhenGone() && watch.seenAt() == unloadedAt
+                    && toldOnUnloadTick.equals(expected)
                     && backAt > heldAgainAt && owner.told().equals(expected), detail));
         }
 
@@ -145,7 +144,7 @@ final class FollowFarChecks {
         public Outcome onTimeout(Arena arena) {
             return finish(Outcome.fail(Checks.fmt("timed out: let go at tick %d, went at tick %d, owner went at tick"
                     + " %d, held again at tick %d, next body at tick %d; owner told: %s; log: %s", LET_GO_AT,
-                    unloadedAt, ownerWentAt, heldAgainAt, backAt, owner.told(), log())));
+                    unloadedAt, watch.seenAt(), heldAgainAt, backAt, owner.told(), log())));
         }
 
         @Override

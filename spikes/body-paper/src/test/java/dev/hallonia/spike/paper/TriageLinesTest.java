@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.hallonia.spike.core.loop.EventDetail;
 import java.util.List;
@@ -49,6 +50,8 @@ class TriageLinesTest {
         assertEquals("Nothing waits: Wren has no jobs set aside.", new TriageLines("Wren").nothingWaits());
         assertEquals("Wren will finish the oak at 3 101 8 first, then gather crops.",
                 new TriageLines("Wren").finishUnitFirst(unit, crops));
+        assertEquals("Wren will finish the oak at 3 101 8 first, then follow.",
+                new TriageLines("Wren").finishPlotFirst(unit, "follow"));
         assertEquals("Wren has put gathering wood aside with 3 of 8 logs. They go back to it afterwards.",
                 new TriageLines("Wren").setAsideForAnErrand(wood));
         assertEquals("Wren has put gathering wood aside: the oak at 3 101 8 is part cut. /companion resume sends them back,"
@@ -75,6 +78,23 @@ class TriageLinesTest {
                 new TriageLines("Wren").nextAfterUnit(crops, unit));
         assertEquals("Wren has forgotten 1 waiting job. Nothing will finish the oak at 3 101 8, which is part cut.",
                 new TriageLines("Wren").dropped(List.of(waiting)));
+    }
+
+    /**
+     * TriageLines.java:106, the backlog is "The heading of the list, then one sentence for each waiting job, oldest
+     * first". The jobs are given oldest first: the heading, then the wood job's sentence, then the crops job's.
+     * Catches a list in the reverse order, a job left out, and a sentence too many.
+     */
+    @Test
+    void theBacklogListsEveryWaitingJobOldestFirstAfterItsHeading() {
+        WaitingJob oldest = new WaitingJob(errand("gather wood", "3 of 8 logs", null), AT_THE_OAK);
+        WaitingJob newest = new WaitingJob(errand("gather crops", "", null), AT_THE_OAK);
+
+        List<String> lines = new TriageLines("Wren").backlog(List.of(oldest, newest));
+
+        assertEquals(3, lines.size(), lines.toString());
+        assertTrue(lines.get(1).contains("wood") && !lines.get(1).contains("crops"), lines.toString());
+        assertTrue(lines.get(2).contains("crops") && !lines.get(2).contains("wood"), lines.toString());
     }
 
     /** A stand-in errand: its name ("gather wood", doing "gathering wood"), its progress and the piece part done, if any. */

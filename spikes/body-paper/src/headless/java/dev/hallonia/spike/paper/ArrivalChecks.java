@@ -1129,10 +1129,9 @@ final class ArrivalChecks {
         private static final int NEXT_TRY_WITHIN = 20;
         private HeldArea area;
         private FloorCount floor;
+        private GoneWithItsArea watch;
         private Location lastAt;
         private Location stood;
-        private int goneSeenAt = -1;
-        private boolean fullWhenGone;
         private int wentAt = -1;
         private int heldAgainAt = -1;
         private int backAt = -1;
@@ -1162,15 +1161,13 @@ final class ArrivalChecks {
         public void start(Arena arena) {
             area = HeldArea.besideArena(arena);
             floor = new FloorCount(area);
+            watch = new GoneWithItsArea(area);
             startCompanion(area.place());
         }
 
         @Override
         void beforeCompanionTick(int tick) {
-            if (goneSeenAt < 0 && tick > LET_GO_AT && body() != null && !body().isValid()) {
-                goneSeenAt = tick;
-                fullWhenGone = area.isFull();
-            }
+            watch.look(tick, body());
             if (body() != null) {
                 lastAt = body().getLocation();
             }
@@ -1180,7 +1177,7 @@ final class ArrivalChecks {
         Outcome observe(Arena arena, int tick, List<String> fresh) {
             floor.watch(tick);
             if (tick == LET_GO_AT) {
-                area.letGo();
+                watch.letGo(tick);
             }
             if (wentAt < 0 && fresh.stream().anyMatch(line -> line.startsWith("unloaded with its chunk"))) {
                 wentAt = tick;
@@ -1219,11 +1216,11 @@ final class ArrivalChecks {
                             + " let go: %d; held again at tick %d, full at tick %d; back at tick %d, %d ticks after it"
                             + " was full, %.2f blocks from where they stood; on the floor at tick %d: %s; killed: %d;"
                             + " unloaded: %d; owner told: %s; noted, not judged: on the tick the loss was found, the"
-                            + " ground read the chunk where they stood as %s; log: %s", LET_GO_AT, goneSeenAt,
-                    fullWhenGone, wentAt, wentAt - LET_GO_AT, madeWhileLetGo, heldAgainAt, fullAt, backAt,
+                            + " ground read the chunk where they stood as %s; log: %s", LET_GO_AT, watch.seenAt(),
+                    watch.fullWhenGone(), wentAt, wentAt - LET_GO_AT, madeWhileLetGo, heldAgainAt, fullAt, backAt,
                     backAt - fullAt, backFromWhereItStood, tick, bodiesFound(onTheFloor), timesSaid("killed"),
                     timesSaid("unloaded with its chunk"), owner.told(), groundWhenFound, log());
-            return finish(verdict(goneSeenAt >= 0 && !fullWhenGone && madeWhileLetGo == 0 && fullAt >= 0
+            return finish(verdict(watch.seen() && !watch.fullWhenGone() && madeWhileLetGo == 0 && fullAt >= 0
                     && backAt >= fullAt && backAt - fullAt <= NEXT_TRY_WITHIN && backFromWhereItStood >= 0.0
                     && backFromWhereItStood < 0.75 && isOnlyItsBody(onTheFloor) && timesSaid("killed") == 0
                     && timesSaid("unloaded with its chunk") == 1 && timesSaid("body spawned") == 2

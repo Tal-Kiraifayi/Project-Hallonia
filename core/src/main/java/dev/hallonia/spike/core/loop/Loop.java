@@ -14,6 +14,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
 /**
@@ -29,6 +30,9 @@ import java.util.function.Supplier;
  * the order things happened, and each is made once.
  */
 public final class Loop {
+    /** Who is asked with no AI, for every event but a {@code no_row_matches}. */
+    private static final Escalation.Asked NOBODY = new Escalation.Asked.Nobody();
+
     private final LoopGame game;
     private final int queueLength;
     private final Duration waitLimit;
@@ -58,6 +62,9 @@ public final class Loop {
      */
     private Map<String, Object> lastClient;
 
+    /** Monotonic time in nanoseconds, as {@link System#nanoTime}; {@code System::nanoTime} unless a test gives another. */
+    private final LongSupplier monotonicNanos;
+
     /** With the nudge interval at its default (open point e). */
     public Loop(LoopGame game, int queueLength, Duration waitLimit, Duration handOffLimit) {
         this(game, queueLength, waitLimit, handOffLimit, LoopSettings.DEFAULTS.nudgeInterval());
@@ -70,6 +77,17 @@ public final class Loop {
 
     public Loop(LoopGame game, int queueLength, Duration waitLimit, Duration handOffLimit, Duration nudgeInterval,
                 Duration goneAfter) {
+        this(game, queueLength, waitLimit, handOffLimit, nudgeInterval, goneAfter, System::nanoTime);
+    }
+
+    /**
+     * With the monotonic clock given: {@code monotonicNanos} has {@link System#nanoTime}'s contract (nanoseconds, only
+     * differences are meaningful). The wait timer's deadline and the hand-off's retry interval are read from it, so a
+     * test moves them by moving the clock. The blocking waits themselves still use real time.
+     */
+    public Loop(LoopGame game, int queueLength, Duration waitLimit, Duration handOffLimit, Duration nudgeInterval,
+                Duration goneAfter, LongSupplier monotonicNanos) {
+        this.monotonicNanos = monotonicNanos;
         this.game = game;
         this.queueLength = queueLength;
         this.waitLimit = waitLimit;
@@ -152,10 +170,21 @@ public final class Loop {
      * Call on the main server thread. Empty if the loop knows no such companion, or no snapshot could be taken.
      */
     public Optional<QueueChange> raise(String key, EventDetail detail) {
+        return raise(key, detail, NOBODY);
+    }
+
+    /**
+     * As {@link #raise(String, EventDetail)}, with who is asked should an AI go before the event is delivered
+     * ({@code withNoAi}, kept with the queued event and never sent; contract N7): only a {@code no_row_matches} has one.
+     *
+     * @throws IllegalArgumentException if {@code withNoAi} asks the AI
+     */
+    public Optional<QueueChange> raise(String key, EventDetail detail, Escalation.Asked withNoAi) {
+        checkWithNoAi(withNoAi);
         Optional<Taken> taken = taken(key);
         lock.lock();
         try {
-            return taken.flatMap(made -> queue(made, detail));
+            return taken.flatMap(made -> queue(made, detail, withNoAi));
         } finally {
             lock.unlock();
         }
@@ -170,21 +199,44 @@ public final class Loop {
      * thread.
      */
     public Optional<QueueChange> raiseIfDriven(String key, EventDetail detail) {
+        return raiseIfDriven(key, detail, NOBODY);
+    }
+
+    /** As {@link #raiseIfDriven(String, EventDetail)}, for what {@link Escalation#whoIsAsked} said the AI is asked. */
+    public Optional<QueueChange> raiseIfDriven(String key, Escalation.Asked.TheAi asked) {
+        return raiseIfDriven(key, asked.event(), asked.withNoAi());
+    }
+
+    /**
+     * As {@link #raiseIfDriven(String, EventDetail)}, with who is asked when no AI drives the companion ({@code
+     * withNoAi}, as for {@link #raise(String, EventDetail, Escalation.Asked)}).
+     *
+     * @throws IllegalArgumentException if {@code withNoAi} asks the AI
+     */
+    public Optional<QueueChange> raiseIfDriven(String key, EventDetail detail, Escalation.Asked withNoAi) {
+        checkWithNoAi(withNoAi);
         Optional<Taken> taken = taken(key);
         boolean driven;
         Optional<QueueChange> queued;
         lock.lock();
         try {
             driven = drives(key);
-            queued = driven ? taken.flatMap(made -> queue(made, detail)) : Optional.empty();
+            queued = driven ? taken.flatMap(made -> queue(made, detail, withNoAi)) : Optional.empty();
         } finally {
             lock.unlock();
         }
-        if (!driven && tracked(key) != null && detail instanceof EventDetail.NoRowMatches noRow
-                && noRow.withNoAi() instanceof Escalation.Asked.TheOwner owner) {
+        if (!driven && tracked(key) != null && detail instanceof EventDetail.NoRowMatches
+                && withNoAi instanceof Escalation.Asked.TheOwner owner) {
             askOwner(key, owner);
         }
         return queued;
+    }
+
+    private static void checkWithNoAi(Escalation.Asked withNoAi) {
+        Objects.requireNonNull(withNoAi, "withNoAi");
+        if (withNoAi instanceof Escalation.Asked.TheAi) {
+            throw new IllegalArgumentException("with no AI, row 14 cannot ask the AI");
+        }
     }
 
     /** A companion the loop knows and a snapshot of them taken now, outside the lock; empty if either is missing. */
@@ -200,14 +252,14 @@ public final class Loop {
      * With the lock held: the event made with the companion's version and the snapshot, and offered to their queue;
      * empty if the companion ended or was made fresh since the snapshot was taken.
      */
-    private Optional<QueueChange> queue(Taken taken, EventDetail detail) {
+    private Optional<QueueChange> queue(Taken taken, EventDetail detail, Escalation.Asked withNoAi) {
         TrackedCompanion companion = taken.companion();
         if (companions.get(companion.key()) != companion) {
             return Optional.empty();
         }
         Instant now = game.now();
         QueuedEvent event =
-                new QueuedEvent(companion.nextEventId(), detail, now, companion.version(), taken.snapshot());
+                new QueuedEvent(companion.nextEventId(), detail, now, companion.version(), taken.snapshot(), withNoAi);
         QueueChange change = companion.queue().offer(event);
         if (change.queued() || change.droppedAsItArrived()) {
             // Made, whether queued or dropped as it arrived: its event_made line first (S0.2.5, criterion 8).
@@ -351,8 +403,8 @@ public final class Loop {
         List<Kept> kept = new ArrayList<>();
         for (TrackedCompanion companion : companions.values()) {
             for (QueuedEvent event : companion.queue().clear()) {
-                if (event.detail() instanceof EventDetail.NoRowMatches noRow) {
-                    kept.add(new Kept(companion, noRow));
+                if (event.detail() instanceof EventDetail.NoRowMatches) {
+                    kept.add(new Kept(companion, event.withNoAi()));
                 } else {
                     dropped.add(event);
                     droppedFor.add(companion.key());
@@ -379,7 +431,7 @@ public final class Loop {
                 .ifPresent(key -> game.tellOwner(key, OwnerLine.AI_GONE));
         for (Kept kept : going.kept()) {
             if (tracked(kept.companion().key()) == kept.companion()
-                    && kept.event().withNoAi() instanceof Escalation.Asked.TheOwner owner) {
+                    && kept.withNoAi() instanceof Escalation.Asked.TheOwner owner) {
                 askOwner(kept.companion().key(), owner);
             }
         }
@@ -389,8 +441,11 @@ public final class Loop {
     private record Going(WentAway wentAway, List<Kept> kept) {
     }
 
-    /** A {@code no_row_matches} that was queued for this companion when the AI went. */
-    private record Kept(TrackedCompanion companion, EventDetail.NoRowMatches event) {
+    /**
+     * A {@code no_row_matches} that was queued for this companion when the AI went: who row 14 asks with no AI attached,
+     * as kept with the queued event.
+     */
+    private record Kept(TrackedCompanion companion, Escalation.Asked withNoAi) {
     }
 
     /** {@code get_status}: the one candidate's snapshot now. Takes nothing off the queue. */
@@ -611,7 +666,7 @@ public final class Loop {
     // ---- the wait, with the lock held ----
 
     private Map<String, Object> waitAs(long ticket) {
-        long deadline = System.nanoTime() + waitLimit.toNanos();
+        long deadline = monotonicNanos.getAsLong() + waitLimit.toNanos();
         String waitingFor = null;
         while (true) {
             if (ticket != latestWait) {
@@ -633,7 +688,7 @@ public final class Loop {
                     continue;
                 }
             }
-            long left = deadline - System.nanoTime();
+            long left = deadline - monotonicNanos.getAsLong();
             if (left <= 0L) {
                 return timerRanOut();
             }
@@ -656,13 +711,13 @@ public final class Loop {
         if (!head.needsRefresh()) {
             return Optional.of(handedOut(companion, head, head));
         }
-        if (deadline - System.nanoTime() <= 0L) {
+        if (deadline - monotonicNanos.getAsLong() <= 0L) {
             // No new hand-off once the wait timer has run out, whatever made the last one stale, so a wait call takes at
             // most its timer and one hand-off. The answer is the busy path's at its timer (contract, section 6); the event
             // stays first in the queue.
             return Optional.of(busyWith(companion, head));
         }
-        long triedAt = System.nanoTime();
+        long triedAt = monotonicNanos.getAsLong();
         Optional<Optional<QueuedEvent>> answered = refreshedOnTheMainThread(companion, head);
         if (ticket != latestWait) {
             return Optional.of(replaced());
@@ -739,10 +794,10 @@ public final class Loop {
      * listener stopping) stops trying and answers as when the timer runs out.
      */
     private Optional<Map<String, Object>> whenTheMainThreadIsBusyAtDelivery(long deadline, long triedAt) {
-        if (deadline - System.nanoTime() <= 0L || Thread.currentThread().isInterrupted()) {
+        if (deadline - monotonicNanos.getAsLong() <= 0L || Thread.currentThread().isInterrupted()) {
             return Optional.of(Answers.refused(Answers.SERVER_BUSY));
         }
-        long untilTheNextTry = Math.min(handOffLimit.toNanos() - (System.nanoTime() - triedAt), deadline - System.nanoTime());
+        long untilTheNextTry = Math.min(handOffLimit.toNanos() - (monotonicNanos.getAsLong() - triedAt), deadline - monotonicNanos.getAsLong());
         if (untilTheNextTry > 0L) {
             try {
                 changed.awaitNanos(untilTheNextTry);

@@ -18,6 +18,19 @@ class CellTest {
         assertEquals(2.5E9, new Cell(0, 1, 0).squaredDistanceTo(new Cell(50_000, 1, 0)));
     }
 
+    /**
+     * Cell.java:17 and :22: "The cell's middle, across" and "along" are the whole-block coordinate plus a half, so a
+     * cell at x -3, z 4 has its middle at x -2.5, z 4.5 (a negative cell's middle is above its number, not below). Its
+     * height, 17, is in neither. Catches swapped axes, a middle taken from the height, and a wrong sign for a negative
+     * cell.
+     */
+    @Test
+    void theMiddleOfACellIsAHalfBlockOnFromItsNumbersAcrossAndAlong() {
+        Cell cell = new Cell(-3, 17, 4);
+        assertEquals(-2.5, cell.middleX());
+        assertEquals(4.5, cell.middleZ());
+    }
+
     @Test
     void cellsAtOppositeEndsOfTheWholeNumbersAreFarApart() {
         Cell least = new Cell(Integer.MIN_VALUE, 0, 0);

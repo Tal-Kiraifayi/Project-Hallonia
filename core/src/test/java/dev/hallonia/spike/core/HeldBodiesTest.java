@@ -39,4 +39,14 @@ class HeldBodiesTest {
         assertTrue(held.holds(BODY));
         assertFalse(held.holds(OTHER));
     }
+
+    /** HeldBodies.java:8: "one set for the whole server"; :10: "taking the body out drops it" (that one only). */
+    @Test
+    void droppingOneBodyLeavesAnotherHeld() {
+        held.add(BODY);
+        held.add(OTHER);
+        held.drop(BODY);
+        assertFalse(held.holds(BODY));
+        assertTrue(held.holds(OTHER));
+    }
 }

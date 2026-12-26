@@ -279,7 +279,7 @@ class DecisionLogTest {
         loop.raise(KEY, new EventDetail.GoalFinished("gather wood", EventDetail.ReasonCode.COUNT_REACHED,
                 "they have the logs", "They picked up 8 logs."));
         loop.raise(KEY, new EventDetail.Timer());
-        loop.raise(KEY, new EventDetail.NoRowMatches("owner_far", new Escalation.Asked.Nobody()));
+        loop.raise(KEY, new EventDetail.NoRowMatches("owner_far"));
         List<Map<String, Object>> made = linesOf("event_made");
         assertKeys(made.get(0), "event_id", "kind", "version", "snapshot", "errand", "reason_code", "reason", "tally");
         assertEquals(List.of("gather wood", "count_reached", "they have the logs", "They picked up 8 logs."),
@@ -498,7 +498,7 @@ class DecisionLogTest {
     void anEndedCompanionsQueuedEventsAreDroppedAfterItsEndLine() {
         companionHere();
         request("one");
-        loop.raise(KEY, new EventDetail.NoRowMatches("owner_far", new Escalation.Asked.Nobody()));
+        loop.raise(KEY, new EventDetail.NoRowMatches("owner_far"));
         game.logged.clear();
         loop.companionEnded(KEY, DecisionLines.Ended.LEFT);
         assertEquals(List.of("companion_ended", "event_dropped", "event_dropped"), kinds());
@@ -696,7 +696,7 @@ class DecisionLogTest {
         companionHere();
         loop.waitForEvent();
         game.logged.clear();
-        loop.raiseIfDriven(KEY, new EventDetail.NoRowMatches("new_order", new Escalation.Asked.TheOwner("craft")));
+        loop.raiseIfDriven(KEY, new EventDetail.NoRowMatches("new_order"), new Escalation.Asked.TheOwner("craft"));
         assertEquals(List.of("event_made"), kinds());
         assertEquals(1, onlyLineOf("event_made").get("tier"));
     }
@@ -705,7 +705,7 @@ class DecisionLogTest {
     void row14ForATypedOrderWithNoAiFoundAsItIsQueuedAsksTheOwnerWithOneLine() {
         companionHere();
         game.logged.clear();
-        loop.raiseIfDriven(KEY, new EventDetail.NoRowMatches("new_order", new Escalation.Asked.TheOwner("craft")));
+        loop.raiseIfDriven(KEY, new EventDetail.NoRowMatches("new_order"), new Escalation.Asked.TheOwner("craft"));
         assertEquals(List.of(new LogRow("14", "ask_owner")), tableRows());
         assertEquals(List.of(), linesOf("event_made"));
     }
@@ -714,7 +714,7 @@ class DecisionLogTest {
     void aNoRowMatchesKeptFromAGoneAiAsksTheOwnerWithOneLine() {
         companionHere();
         loop.waitForEvent();
-        loop.raise(KEY, new EventDetail.NoRowMatches("new_order", new Escalation.Asked.TheOwner("craft")));
+        loop.raise(KEY, new EventDetail.NoRowMatches("new_order"), new Escalation.Asked.TheOwner("craft"));
         loop.stop();
         game.logged.clear();
         loop.askWhetherGone(game.now);
@@ -808,7 +808,7 @@ class DecisionLogTest {
         game.mainThreadBusy = true;
         longWait.getStatus();
         game.mainThreadBusy = false;
-        longWait.raise(KEY, new EventDetail.NoRowMatches("owner_far", new Escalation.Asked.Nobody()));
+        longWait.raise(KEY, new EventDetail.NoRowMatches("owner_far"));
         longWait.stop();
         longWait.companionEnded(KEY, DecisionLines.Ended.SERVER_STOP);
     }

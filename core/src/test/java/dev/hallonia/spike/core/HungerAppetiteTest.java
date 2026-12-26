@@ -61,4 +61,14 @@ class HungerAppetiteTest {
     void notWhileTheLastOneIsStillWorking() {
         assertFalse(HungerAppetite.wantsMedicine(5.0F, 20.0F, true));
     }
+
+    /**
+     * HungerAppetite.java:11: "is kept until the companion is down to half its health": half of its own maximum, not
+     * of 20. With a maximum of 30, 15 is half and 15.5 is above it. It catches a limit fixed at 10 health.
+     */
+    @Test
+    void halfItsHealthIsHalfOfItsOwnMaximum() {
+        assertTrue(HungerAppetite.wantsMedicine(15.0F, 30.0F, false));
+        assertFalse(HungerAppetite.wantsMedicine(15.5F, 30.0F, false));
+    }
 }

@@ -1,5 +1,6 @@
 package dev.hallonia.spike.core;
 
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -31,7 +32,13 @@ final class BlockWorld implements Terrain {
     private final Set<Cell> harmful = new HashSet<>();
     /** Every cell the look down a column asked about, by any of its questions. */
     private final Set<Cell> asked = new HashSet<>();
+    /** Every sweep from where a body stands that was asked for, with what it was asked with. */
+    private final List<SweepFrom> sweeps = new ArrayList<>();
     private int lowest = -64;
+
+    /** What {@link #hasRoomFrom} was asked with. */
+    record SweepFrom(double x, double z, Cell to, double feet) {
+    }
 
     /**
      * A board one block tall, set upright in the block (x, y, z) on its edge towards (dx, dz), one of the four
@@ -63,6 +70,38 @@ final class BlockWorld implements Terrain {
                     && isOpen(x, z + dz, dx, 0, feet);
         }
         return isOpen(x, z, dx, dz, feet);
+    }
+
+    /**
+     * A walk from where the body stands to the cell's column, one block at a time along x, then along z: it has room
+     * if each of those steps does across ({@link #hasRoomAcross}). The body's own place only says which column it
+     * starts in.
+     */
+    @Override
+    public boolean hasRoomFrom(double x, double z, Cell to, double feet) {
+        sweeps.add(new SweepFrom(x, z, to, feet));
+        int column = (int) Math.floor(x);
+        int row = (int) Math.floor(z);
+        while (column != to.x()) {
+            int step = Integer.signum(to.x() - column);
+            if (!hasRoomAcross(column, row, step, 0, feet)) {
+                return false;
+            }
+            column += step;
+        }
+        while (row != to.z()) {
+            int step = Integer.signum(to.z() - row);
+            if (!hasRoomAcross(column, row, 0, step, feet)) {
+                return false;
+            }
+            row += step;
+        }
+        return true;
+    }
+
+    /** The sweeps from where a body stands, in the order they were asked for. */
+    List<SweepFrom> sweepsAsked() {
+        return List.copyOf(sweeps);
     }
 
     /** True if no board on the side edge from (x, z) towards (dx, dz) stands between the two heights a body takes up. */

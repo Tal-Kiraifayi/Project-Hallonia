@@ -39,7 +39,9 @@ final class CurrentErrand {
         if (errand == null) {
             return Triage.JobInHand.NONE;
         }
-        return errand.partDone().isPresent() ? Triage.JobInHand.MID_UNIT : Triage.JobInHand.TIDY;
+        return errand.partDone()
+                .map(unit -> unit.seedToPlant() ? Triage.JobInHand.HARVESTED_NOT_PLANTED : Triage.JobInHand.MID_UNIT)
+                .orElse(Triage.JobInHand.TIDY);
     }
 
     /** Starts a new errand. Any errand still in hand ends early: the caller sets it aside first if it is to wait. */

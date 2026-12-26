@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.google.gson.JsonParseException;
+import java.io.StringReader;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -48,5 +49,31 @@ class GsonJsonTest {
     @Test
     void anIdWithAFractionStillWorks() {
         assertEquals("{\"id\":1.5}", json.write(json.parse("{\"id\":1.5}")));
+    }
+
+    /**
+     * GsonJson.java:20, "a number with a fraction or an exponent is read as a double": a whole value with either
+     * exponent marker is still a Double. Catches one exponent marker being missed.
+     */
+    @Test
+    void aNumberWithAnExponentIsADoubleThoughItsValueIsWhole() {
+        assertEquals(Map.of("id", 100.0), json.parse("{\"id\":1E2}"));
+        assertEquals(Map.of("id", 100.0), json.parse("{\"id\":1e2}"));
+    }
+
+    /** GsonJson.java:18, "unquoted names or single quotes, is refused", for text read through a Reader as well. */
+    @Test
+    void unquotedNamesAreNotJsonThroughAReaderEither() {
+        assertThrows(JsonParseException.class, () -> json.parse(new StringReader("{id:1}")));
+    }
+
+    /**
+     * GsonJson.java:19, "A whole number stays whole and exact ... however large", through a Reader as well. Catches a
+     * negative overflow rounded to a double, or a Reader path that skips the exact number handling.
+     */
+    @Test
+    void aWholeNumberBeyondALongRoundTripsExactlyThroughAReader() {
+        assertEquals("{\"id\":-9223372036854775809}",
+                json.write(json.parse(new StringReader("{\"id\":-9223372036854775809}"))));
     }
 }

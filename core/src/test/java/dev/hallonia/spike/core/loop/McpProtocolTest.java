@@ -1,8 +1,10 @@
 package dev.hallonia.spike.core.loop;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigInteger;
 import java.util.ArrayList;
@@ -190,6 +192,27 @@ class McpProtocolTest {
         assertEquals(202, protocol.handle(Map.of("jsonrpc", "2.0", "id", 8L, "result", Map.of())).status());
     }
 
+    /**
+     * RpcReply.java:8 (ACCEPTED): "a notification or a response the server accepts is answered 202 with no body"; the
+     * Javadoc on RpcReply:5 says a null body is no body. A response is an error as well as a result (JSON-RPC 2.0,
+     * section 5); a check that knows only results, or one that sends a body, fails here.
+     */
+    @Test
+    void aResponseThatIsAnErrorIsAcceptedWith202AndNoBody() {
+        RpcReply error = protocol.handle(Map.of("jsonrpc", "2.0", "id", 8L,
+                "error", Map.of("code", -32601, "message", "Method not found")));
+        assertEquals(202, error.status());
+        assertNull(error.body());
+    }
+
+    /** RpcReply.java:8, as above, for a response that carries a result: 202 and no body. */
+    @Test
+    void aResponseThatIsAResultIsAcceptedWith202AndNoBody() {
+        RpcReply result = protocol.handle(Map.of("jsonrpc", "2.0", "id", 8L, "result", Map.of()));
+        assertEquals(202, result.status());
+        assertNull(result.body());
+    }
+
     @Test
     void aBodyThatIsNotJsonIsAParseErrorWith400() {
         RpcReply reply = McpProtocol.parseError();
@@ -207,6 +230,43 @@ class McpProtocolTest {
         assertThrows(IllegalArgumentException.class, () -> ToolEntries.served(List.of(Map.of("name", "wait_for_event")), TOOLS));
     }
 
+    /**
+     * ToolEntries.java:9-11: the file's entries each have a name, a description and an inputSchema, and a file that
+     * "holds an entry not in that form" is refused. Both tools that exist have an entry; one entry lacks only its
+     * description. The same list with the whole entry is served unchanged. It catches the description no longer
+     * being required.
+     */
+    @Test
+    void anEntryThatLacksOnlyItsDescriptionIsRefused() {
+        Map<String, Object> noDescription = Map.of("name", "wait_for_event", "inputSchema", SCHEMA);
+        List<Map<String, Object>> whole = List.of(FILE.get(0), FILE.get(2));
+        assertEquals(whole, ToolEntries.served(whole, TOOLS));
+        assertThrows(IllegalArgumentException.class,
+                () -> ToolEntries.served(List.of(noDescription, FILE.get(2)), TOOLS));
+    }
+
+    /**
+     * ToolEntries.java:10-11: "A file that leaves out a tool that exists, or holds an entry not in that form, is a
+     * build defect and refused here." Every tool is in the file and valid; only an entry for no tool is malformed, so
+     * a check that filters to the existing tools before it validates would let this pass.
+     */
+    @Test
+    void aMalformedFileEntryForNoToolThatExistsIsStillRefused() {
+        List<Object> entries = new ArrayList<>(FILE);
+        entries.add(Map.of("name", "unused", "description", "unused"));
+        assertThrows(IllegalArgumentException.class, () -> ToolEntries.served(entries, TOOLS));
+    }
+
+    /**
+     * ToolEntries.java:10: the served entries are those "of the tools that exist, unchanged and in the file's order".
+     * The file lists get_status before wait_for_event, the reverse of TOOLS' order; a result in the order of the tools
+     * would fail.
+     */
+    @Test
+    void servedEntriesAreTheFilesOwnAndInTheFilesOrderNotTheToolsOrder() {
+        assertEquals(List.of(FILE.get(2), FILE.get(0)), ToolEntries.served(List.of(FILE.get(2), FILE.get(0)), TOOLS));
+    }
+
     /** MCP 2025-11-25, tools: a call's {@code arguments} object reaches the tool as it was sent; anything else is none. */
     @Test
     void aToolCallsArgumentsReachTheTool() {
@@ -222,5 +282,36 @@ class McpProtocolTest {
         withOrders.handle(request(6L, "tools/call", Map.of("name", "give_order", "arguments", "not an object")));
         withOrders.handle(request(7L, "tools/call", Map.of("name", "give_order")));
         assertEquals(List.of(sent, Map.of(), Map.of()), seen);
+    }
+
+    /**
+     * Loop contract line 286: "A request body over 64 KiB is refused with 413" (HttpRules.java:70, "Over 64 KiB is
+     * refused"), so 65,536 bytes is read, 65,537 is refused, and the endpoint states 65,536 as its longest body.
+     * Catches the endpoint stating or applying a limit other than the written one, or one that disagrees with itself.
+     */
+    @Test
+    void theEndpointReadsABodyOf64KiBAndRefusesOneByteMore() {
+        McpEndpoint endpoint = new McpEndpoint(25580, protocol);
+        assertFalse(endpoint.bodyTooLarge(65_536));
+        assertTrue(endpoint.bodyTooLarge(65_537));
+        assertEquals(65_536L, endpoint.longestBody());
+    }
+
+    /**
+     * McpProtocol.java:46-47: the callback is told "the {@code clientInfo} of each {@code initialize}, as the app sent
+     * it". Two initializes with different clientInfo give two calls, each with the map as sent.
+     */
+    @Test
+    void everyInitializeTellsTheCallbackItsClientInfoAsSent() {
+        List<Object> connected = new ArrayList<>();
+        McpProtocol told = new McpProtocol(TOOLS, ToolEntries.served(FILE, TOOLS), "0.0.1+test",
+                value -> "JSON " + value, lines::add, connected::add);
+        Map<String, Object> first = Map.of("name", "toy-app", "version", "1.0", "toyField", "extra");
+        Map<String, Object> second = Map.of("name", "other-app", "version", "2.0");
+
+        told.handle(request(1L, "initialize", Map.of("protocolVersion", "2025-11-25", "clientInfo", first)));
+        assertEquals(List.of(first), connected);
+        told.handle(request(2L, "initialize", Map.of("protocolVersion", "2025-11-25", "clientInfo", second)));
+        assertEquals(List.of(first, second), connected);
     }
 }

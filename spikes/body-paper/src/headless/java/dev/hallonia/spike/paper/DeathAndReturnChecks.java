@@ -483,11 +483,10 @@ final class DeathAndReturnChecks {
         private final HeardByTick heard = new HeardByTick();
         private HeldArea area;
         private FloorCount floor;
+        private GoneWithItsArea watch;
         private Location place;
         private Location away;
         private int goneAt = GONE_AT;
-        /** Whether the chunk has been let go and its owner not yet moved for that departure. */
-        private boolean watchingForGone;
         /** The tick by which the unload owed for the last departure must have come; -1 while none is owed. */
         private int unloadDueBy = -1;
         private int backAt = -1;
@@ -523,6 +522,7 @@ final class DeathAndReturnChecks {
         public void start(Arena arena) {
             area = HeldArea.besideArena(arena);
             floor = new FloorCount(area);
+            watch = new GoneWithItsArea(area);
             place = area.place();
             away = arena.at(200, 0, 90.0F);
             startCompanion(place);
@@ -530,20 +530,18 @@ final class DeathAndReturnChecks {
 
         @Override
         void beforeCompanionTick(int tick) {
-            if (watchingForGone && body() != null && !body().isValid()) {
-                fullWhenGone.add(area.isFull());
+            watch.look(tick, body(), () -> {
+                fullWhenGone.add(watch.fullWhenGone());
                 owner.moveTo(away);
                 ownerWentAt.add(tick);
-                watchingForGone = false;
-            }
+            });
         }
 
         @Override
         Outcome observe(Arena arena, int tick, List<String> fresh) {
             floor.watch(tick);
             if (tick == goneAt) {
-                area.letGo();
-                watchingForGone = true;
+                watch.letGo(tick);
                 unloadDueBy = tick + UNLOAD_WITHIN;
             }
             heard.note(tick, owner.told());
@@ -748,12 +746,9 @@ final class DeathAndReturnChecks {
         private final HeardByTick heard = new HeardByTick();
         private HeldArea area;
         private FloorCount floor;
+        private GoneWithItsArea watch;
         private Location place;
         private Location away;
-        /** Whether the area was full on the tick its body was first seen gone: it must not be. */
-        private boolean fullWhenGone;
-        /** The tick its owner went 200 blocks off: the first tick its body was seen gone. */
-        private int ownerWentAt = -1;
         private int unloadedAt = -1;
         private int reappearedAt = -1;
 
@@ -790,6 +785,7 @@ final class DeathAndReturnChecks {
         public void start(Arena arena) {
             area = HeldArea.besideArena(arena);
             floor = new FloorCount(area);
+            watch = new GoneWithItsArea(area);
             place = area.place();
             away = arena.at(200, 0, 90.0F);
             startCompanion(place);
@@ -797,12 +793,7 @@ final class DeathAndReturnChecks {
 
         @Override
         void beforeCompanionTick(int tick) {
-            // No flag here says the area has been let go, so the tick does: a body found gone before then did not go with it.
-            if (ownerWentAt < 0 && tick > GONE_AT && body() != null && !body().isValid()) {
-                fullWhenGone = area.isFull();
-                owner.moveTo(away);
-                ownerWentAt = tick;
-            }
+            watch.look(tick, body(), () -> owner.moveTo(away));
         }
 
         @Override
@@ -810,7 +801,7 @@ final class DeathAndReturnChecks {
             heard.note(tick, owner.told());
             floor.watch(tick);
             if (tick == GONE_AT) {
-                area.letGo();
+                watch.letGo(tick);
             }
             if (unloadedAt < 0 && fresh.stream().anyMatch(line -> line.startsWith(UNLOADED))) {
                 unloadedAt = tick;
@@ -819,7 +810,7 @@ final class DeathAndReturnChecks {
                 return tick > GONE_AT + UNLOAD_WITHIN ? finish(Outcome.fail("its body never went with its chunk; log: " + log()))
                         : null;
             }
-            if (ownerWentAt < 0) {
+            if (!watch.seen()) {
                 return finish(Outcome.fail(Checks.fmt("its body went with the area at tick %d, but the check never saw it gone"
                         + " before the companion's tick, so its owner was not moved; log: %s", unloadedAt, log())));
             }
@@ -846,11 +837,12 @@ final class DeathAndReturnChecks {
             // Left unloaded, its floor is below full at the end, where a body is not counted: only the floor held again is.
             List<Mannequin> onTheFloor = heldAgain ? floor.mannequins() : List.of();
             String detail = Checks.fmt("body gone with the chunk at tick %d; its owner went 200 blocks off at tick %d, the area"
-                    + " full then: %b; reappeared at tick %d; owner told: %s;%s log: %s", unloadedAt, ownerWentAt, fullWhenGone,
-                    reappearedAt, heard.lines(), heldAgain ? " its floor " + floor.detail() + ", at the end: "
+                    + " full then: %b; reappeared at tick %d; owner told: %s;%s log: %s", unloadedAt, watch.seenAt(),
+                    watch.fullWhenGone(), reappearedAt, heard.lines(),
+                    heldAgain ? " its floor " + floor.detail() + ", at the end: "
                             + bodiesFound(onTheFloor) + ";" : "", log());
             boolean oneBody = !heldAgain || isOnlyItsBody(onTheFloor);
-            boolean ownerWentAsItWent = ownerWentAt == unloadedAt && !fullWhenGone;
+            boolean ownerWentAsItWent = watch.seenAt() == unloadedAt && !watch.fullWhenGone();
             return finish(verdict(backAsExpected && ownerWentAsItWent && heard.lines().equals(expected) && oneBody, detail));
         }
 

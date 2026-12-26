@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.hallonia.spike.core.Hunger;
+import dev.hallonia.spike.core.HungerRules;
 import dev.hallonia.spike.core.Resurrection;
 import java.util.ArrayList;
 import java.util.List;
@@ -73,6 +74,115 @@ class RespawnTest {
         respawn.tick();
         assertEquals(List.of("Wren was killed. They come back at your bed in 5 seconds, once no monster is within 10 blocks"
                 + " there.", "Wren cannot manifest here", "Wren is resurrected now at your bed."), told);
+    }
+
+    /**
+     * Respawn.java:38, "letGo runs once, on the first tick dead, before the death is reported". Catches a letGo that
+     * runs after the death is logged, on a later tick, again on later ticks, or never.
+     */
+    @Test
+    void letGoRunsOnceOnTheFirstTickDeadBeforeTheDeathIsReported() {
+        int[] letGoCalls = {0};
+        List<Integer> letGoCallsWhenLogged = new ArrayList<>();
+        boolean[] ground = {false};
+        Respawn respawn = new Respawn("Wren", ownerWithABed(new ArrayList<>()), new Hunger(),
+                logged -> letGoCallsWhenLogged.add(letGoCalls[0]), () -> letGoCalls[0]++, () -> ground[0]);
+        respawn.tick();
+        assertEquals(List.of(1), letGoCallsWhenLogged, "letGo calls so far, at each line logged on the first tick");
+        for (int tick = 0; tick < Resurrection.COUNTDOWN_TICKS; tick++) {
+            respawn.tick();
+        }
+        ground[0] = true;
+        respawn.tick();
+        assertEquals(1, letGoCalls[0]);
+    }
+
+    /**
+     * Respawn.java:129, "full food level, 5 saturation". Catches a return that leaves a hungry companion hungry. The
+     * hunger starts at 5 food and no saturation, so the test cannot pass on the starting values.
+     */
+    @Test
+    void aCompanionThatReturnsComesBackWithFullFoodAndFiveSaturation() {
+        Hunger hunger = new Hunger();
+        hunger.set(5, 0.0F);
+        comeBack(ownerWithABed(new ArrayList<>()), hunger, () -> {
+        });
+        assertEquals(HungerRules.MAX_FOOD, hunger.foodLevel());
+        assertEquals(5.0F, hunger.saturation());
+    }
+
+    /**
+     * Respawn.java:54, "Its owner being dead does not hold it back". Catches a return that waits for a dead owner: the
+     * owner is told the same three lines as with a living one, and the hunger is restored.
+     */
+    @Test
+    void aDeadOwnerDoesNotHoldTheReturnBack() {
+        List<String> told = new ArrayList<>();
+        Hunger hunger = new Hunger();
+        hunger.set(5, 0.0F);
+        comeBack(deadOwner(ownerWithABed(told)), hunger, () -> {
+        });
+        assertEquals(List.of("Wren was killed. They come back at your bed in 5 seconds, once no monster is within 10"
+                + " blocks there.", "Wren cannot manifest here", "Wren is resurrected now at your bed."), told);
+        assertEquals(HungerRules.MAX_FOOD, hunger.foodLevel());
+    }
+
+    /** Ticks a companion called Wren through its death, a countdown held for lack of ground, and its return. */
+    private static void comeBack(Owner owner, Hunger hunger, Runnable letGo) {
+        boolean[] ground = {false};
+        Respawn respawn = new Respawn("Wren", owner, hunger, logged -> {
+        }, letGo, () -> ground[0]);
+        respawn.tick();
+        for (int tick = 0; tick < Resurrection.COUNTDOWN_TICKS; tick++) {
+            respawn.tick();
+        }
+        ground[0] = true;
+        respawn.tick();
+    }
+
+    /** The same owner, but dead. */
+    private static Owner deadOwner(Owner living) {
+        return new Owner() {
+            @Override
+            public Location location() {
+                return living.location();
+            }
+
+            @Override
+            public boolean isSleeping() {
+                return living.isSleeping();
+            }
+
+            @Override
+            public boolean isSneaking() {
+                return living.isSneaking();
+            }
+
+            @Override
+            public boolean isDead() {
+                return true;
+            }
+
+            @Override
+            public Optional<RespawnPoint> respawnPoint() {
+                return living.respawnPoint();
+            }
+
+            @Override
+            public boolean hasId(UUID entityId) {
+                return living.hasId(entityId);
+            }
+
+            @Override
+            public boolean isTargetOf(Mob mob) {
+                return living.isTargetOf(mob);
+            }
+
+            @Override
+            public void tell(String message) {
+                living.tell(message);
+            }
+        };
     }
 
     /** An owner who slept in a bed, at a place with no world, and whose lines are kept. */

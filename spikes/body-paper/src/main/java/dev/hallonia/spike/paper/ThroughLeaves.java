@@ -13,6 +13,8 @@ final class ThroughLeaves implements WalkToSpot.Stride {
     private static final double NO_PROGRESS = 0.01;
     private static final int STUCK_TICKS = 8;
     private static final double ONE_STEP = 0.9;
+    /** A block the body's side runs along without pressing into is not in its way: so far inside its edge it looks. */
+    private static final double ONLY_TOUCHING = 0.001;
 
     private final TreeHands hands;
     private Location lastSpot;
@@ -31,7 +33,7 @@ final class ThroughLeaves implements WalkToSpot.Stride {
         }
         boolean canWalkThere = worker.steering().closeIn(target, stopDistance);
         if (worker.steering().isWalking() && isStuck(worker)) {
-            Block leaf = leafInTheWay(worker.body().getLocation(), target);
+            Block leaf = leafInTheWay(worker.body().getLocation(), target, worker.body().getWidth() / 2);
             if (leaf != null) {
                 hands.start(worker, leaf, false);
             }
@@ -52,12 +54,18 @@ final class ThroughLeaves implements WalkToSpot.Stride {
         return stuckTicks >= STUCK_TICKS;
     }
 
-    /** A grown leaf one step ahead, at foot or head height: straight on first, then to either side of that. */
-    private static Block leafInTheWay(Location here, Location target) {
+    /**
+     * A grown leaf one step ahead, at foot or head height: from the body's middle first, straight on and then along
+     * each axis, and last from the edges of its box along each axis, for a leaf that only its side meets (known issue
+     * HAL-DEF-13). The body is under a block wide, so its two edges see every column its face can press against.
+     */
+    private static Block leafInTheWay(Location here, Location target, double halfWidth) {
         double yaw = Math.toRadians(FollowSteering.yawTowards(here, target));
         double stepX = -Math.sin(yaw) * ONE_STEP;
         double stepZ = Math.cos(yaw) * ONE_STEP;
-        for (double[] step : new double[][] {{stepX, stepZ}, {stepX, 0.0}, {0.0, stepZ}}) {
+        double edge = halfWidth - ONLY_TOUCHING;
+        for (double[] step : new double[][] {{stepX, stepZ}, {stepX, 0.0}, {0.0, stepZ},
+                {stepX, edge}, {stepX, -edge}, {edge, stepZ}, {-edge, stepZ}}) {
             Block ahead = here.clone().add(step[0], 0.0, step[1]).getBlock();
             for (Block inTheWay : List.of(ahead.getRelative(0, 1, 0), ahead)) {
                 // Tree.isGrownLeaf reads nothing in a column that is not loaded.

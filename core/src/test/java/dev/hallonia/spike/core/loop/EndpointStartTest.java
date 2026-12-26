@@ -26,6 +26,21 @@ class EndpointStartTest {
         assertEquals(Optional.empty(), start.offLine());
     }
 
+    /**
+     * EndpointStart.java:6: "Whether the endpoint is opened at start-up, and on which port"; the port is
+     * {@code ai-loop.port} (docs/epic-0-loop-contract.md:278, the Port row). Enabled with a port of its own, the
+     * endpoint opens on that port and there is no off line. It catches a start that takes the configured port only
+     * when the endpoint stays shut, and the default one when it opens.
+     */
+    @Test
+    void enabledWithAPortOfItsOwnTheEndpointOpensOnThatPortWithNoOffLine() {
+        LoopSettings settings = LoopSettings.read(Map.of("enabled", true, "port", 25581), line -> { });
+        EndpointStart start = EndpointStart.of(settings);
+        assertTrue(start.opens());
+        assertEquals(25581, start.port());
+        assertEquals(Optional.empty(), start.offLine());
+    }
+
     @Test
     void theListeningAndNotStartedLinesNameTheAddressAndThePort() {
         assertEquals("SPIKE|ai-loop|listening|127.0.0.1:25580", LoopLines.listening(25580));

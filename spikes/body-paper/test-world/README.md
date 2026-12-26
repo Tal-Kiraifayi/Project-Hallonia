@@ -8,7 +8,7 @@ The owner asked for it on 2026-12-04: "testing world should be standardized. Mak
 
 - **Built by:** `make-test-world.sh`, from the tables in `town_datapack.py`. Nothing is built by hand.
 - **Made of:** the game's own plains village buildings, placed by the game's own commands. No game files are in this repository.
-- **Checked by:** the same script, every time it builds. It fails if a profession has no building, no job block on its lot or no villager, if the town has no bell, bed or iron golem or fewer villagers than professions, if anything is missing from the yard, or if the console did not answer every question it was asked. Each test's result is stored under a name of its own and read back by that name, so an answer cannot be taken for another test's.
+- **Checked by:** the same script, every time it builds. It fails if a profession has no building, no job block on its lot or no villager, if the town has no bell, bed or iron golem or fewer villagers than professions, if anything is missing from the yard, or if the console did not answer every question it was asked. The villager and golem counts and the yard tests are each stored under a name of its own and read back by that name, so an answer cannot be taken for another test's; the professions and the town are read from log lines, and the placed buildings are counted in total.
 - **Only in a check server:** it moves a world aside and edits the settings file in the folder it is given, so it first asks [check_server.py](../check_server.py), as a full run of the checks does (known issue TD-25): a folder without `.hallonia-check-server`, or one that holds `town/`, is refused with one line and nothing in it is touched. Tested by `test_make_test_world_guard.py`.
 - **Not checked:** how it looks. Nobody has walked through it in a client yet.
 
@@ -86,7 +86,7 @@ To use another world name or port: `bash test-world/make-test-world.sh <server f
 
 **To reset the world** after tests have cut its trees and moved its villagers, run the same command again.
 
-Then start the visual demo as in [the spike's README](../README.md#visual-demo).
+Then start the visual demo as in [the spike's README](../README.md#visual-demo), in the same server folder and with the same world name: for a custom world, replace only `demo` in its command's `--world demo` with that name (for example `--world meadow`), and add `--port <port>` if you gave a port here.
 
 ## What can differ between two builds
 

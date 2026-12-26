@@ -22,4 +22,15 @@ class ArticleTest {
     void anEmptyNounGetsA() {
         assertEquals("a ", Article.of(""));
     }
+
+    /**
+     * Article.java:3: "Goes by the first letter only." So a vowel letter that sounds like a consonant still gets "an"
+     * ("unit"), and a silent h still gets "a" ("hour"). It catches a rule that goes by the sound, or by more of the
+     * word, or that leaves "u" out of its vowels.
+     */
+    @Test
+    void theFirstLetterAloneDecidesNotTheSound() {
+        assertEquals("an unit", Article.of("unit"));
+        assertEquals("a hour", Article.of("hour"));
+    }
 }

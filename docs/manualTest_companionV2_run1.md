@@ -79,7 +79,7 @@ Until 2026-12-05 the server ran the [standard test world](../spikes/body-paper/t
 | Open ground | `/tp @s 40 -60 20` | Grass, with no crafting table, furnace or tree in reach |
 
 - Where a case says to place a crafting table, a furnace or a bed, the yard's will do: stand in the yard.
-- Where a case needs none within 8 blocks, or no tree within 12, go to open ground first.
+- Where a case needs none within 8 blocks, or no tree within 16, go to open ground first.
 - Where a case says to plant an oak, a yard tree will do while one still stands.
 - To put the world back as it was built, tell Claude "reset the test world". The server has to stop for about a minute.
 

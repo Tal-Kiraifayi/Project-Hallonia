@@ -30,7 +30,7 @@ class EventQueueTest {
     }
 
     private QueuedEvent noRowMatches() {
-        return event(new EventDetail.NoRowMatches("unknown_word", new Escalation.Asked.Nobody()));
+        return event(new EventDetail.NoRowMatches("unknown_word"));
     }
 
     private static List<String> ids(EventQueue queue) {

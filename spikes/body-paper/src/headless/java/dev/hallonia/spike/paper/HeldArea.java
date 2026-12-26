@@ -4,6 +4,8 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
+import org.bukkit.block.data.type.Bed;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
@@ -71,6 +73,24 @@ final class HeldArea {
                 }
             }
         }
+    }
+
+    /**
+     * A bed on the floor, its foot this far from the middle and its head one block on along +X. {@link #putBack} takes
+     * it away with the rest. Returns the head block.
+     */
+    Block bed(int dx, int dz, boolean occupied) {
+        Block head = null;
+        for (Bed.Part part : Bed.Part.values()) {
+            Bed data = (Bed) Material.RED_BED.createBlockData();
+            data.setFacing(BlockFace.EAST);
+            data.setPart(part);
+            data.setOccupied(occupied);
+            Block block = place.getBlock().getRelative(part == Bed.Part.HEAD ? dx + 1 : dx, 0, dz);
+            block.setBlockData(data, false);
+            head = part == Bed.Part.HEAD ? block : head;
+        }
+        return head;
     }
 
     /** Where an owner stands on the floor, facing +X. */

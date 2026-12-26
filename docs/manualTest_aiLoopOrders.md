@@ -20,9 +20,9 @@ python spikes/body-paper/play_the_ai.py <word> --event <event id>               
 python spikes/body-paper/play_the_ai.py --status                                   prints get_status
 ```
 
-Add `--port <n>` if the server's `ai-loop.port` is not 25580. The script prints every answer the game gives. A wait call answers "nothing yet" after 45 seconds; the script then waits again, so start it before typing the request and leave it running.
+Add `--port <n>` if the server's `ai-loop.port` is not 25580. The script prints every answer the game gives. A wait call answers "nothing yet" after `ai-loop.wait-seconds` (45 seconds by default); the script then waits again, making at most 20 wait calls in one run, so start it before typing the request, and start it again if it ends before the request is typed.
 
-"Attached" (contract, section 4) starts with the first wait call the endpoint receives, and until S0.2.4 nothing ends it while the server runs. So AO-01 needs a server started since the last wait call; every other case needs one wait call to have come first, which the script's own waiting gives.
+"Attached" (contract, section 4) starts with the first wait call the endpoint receives, and since S0.2.4 a `stop` call, or the gone timeout (`ai-loop.gone-after-seconds`, 120 by default, with no wait call open), ends it. So AO-01 needs a server on which no AI is attached: a fresh start, or one where the earlier AI has gone and no wait call has come since; every other case needs one wait call to have come first, which the script's own waiting gives.
 
 ## Where it stands
 

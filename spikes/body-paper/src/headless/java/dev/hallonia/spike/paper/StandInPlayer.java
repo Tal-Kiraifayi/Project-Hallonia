@@ -18,8 +18,10 @@ import org.bukkit.inventory.PlayerInventory;
 /**
  * A player with no client behind it, for the demo's join, command, click and quit handlers. Those take a
  * {@code Player}, and the public API cannot make one with nobody online, so this answers the few questions
- * the handlers ask (who, where, sneaking) and writes down what they do to it (chat lines, screens opened,
- * operator rights). Every other question gets an empty answer: false, 0 or null.
+ * the handlers ask (who, where, sneaking) and writes down what they do to it (chat lines, screens opened and closed,
+ * operator rights). It is never asleep and never dead: it has no bed to lie in and no way to die. Every other question
+ * gets an empty answer: false, 0 or null, and {@link UntaughtCalls} writes the call down: the run then
+ * gives the check an error, whatever its verdict was, so an empty answer is never taken for a right one.
  *
  * <p>It is a stand-in for the handlers only. It must not be handed to the server itself, which expects its
  * own player class.
@@ -48,6 +50,7 @@ final class StandInPlayer implements InvocationHandler {
     private boolean sneaking;
     private boolean operator;
     private int tradeScreensOpened;
+    private int screensClosed;
     private Location respawnAt;
     private Location respawnBlock;
 
@@ -125,6 +128,11 @@ final class StandInPlayer implements InvocationHandler {
         return tradeScreensOpened;
     }
 
+    /** How many times a handler closed this player's open screen ({@code closeInventory}). */
+    int screensClosed() {
+        return screensClosed;
+    }
+
     boolean isOperator() {
         return operator;
     }
@@ -161,6 +169,11 @@ final class StandInPlayer implements InvocationHandler {
             case "openMerchant":
                 tradeScreensOpened++;
                 return null;
+            case "closeInventory":
+                screensClosed++;
+                return null;
+            case "isSleeping", "isDead":
+                return false;
             case "sendMessage":
                 for (Object said : args) {
                     hear(said);
@@ -194,6 +207,7 @@ final class StandInPlayer implements InvocationHandler {
             case "hashCode" -> System.identityHashCode(proxy);
             case "toString" -> "a stand-in";
             default -> {
+                UntaughtCalls.record(method);
                 if (type == boolean.class) {
                     yield false;
                 } else if (type == char.class) {

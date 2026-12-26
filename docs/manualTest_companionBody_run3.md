@@ -74,9 +74,9 @@ Stay on peaceful, in creative, by day.
 
 **7. Death and return fixes**
 
-- [ ] **CMB-10** (fix) `/summon minecraft:zombie ~3 ~ ~ {NoAI:1b}`, then `/kill @e[type=minecraft:mannequin]`. Chat says Ranger was killed. Wait 10 seconds: it does **not** come back while the zombie stands near you. Then `/kill @e[type=minecraft:zombie]`: Ranger appears beside you within a second or two. Fallback: take its armour and sword off and let three zombies kill it.
+- [ ] **CMB-10** (fix) Go well away from your bed (from the world's spawn, if you have no bed): it comes back at that place, not beside you. Note the coordinates of your bed (or of the world's spawn), then `/summon minecraft:zombie <x> <y> <z> {NoAI:1b}` there, then `/kill @e[type=minecraft:mannequin]`. Chat says Ranger was killed. Wait 10 seconds: it does **not** come back while the zombie stands within 10 blocks of that place. Then `/kill @e[type=minecraft:zombie]`: Ranger appears at your bed (or the world's spawn) within a second or two, and walks to you. Fallback: take its armour and sword off and let three zombies kill it.
 - [ ] **PCK-13** It returned wearing what it wore.
-- [ ] **CMB-09** With no monster near, `/kill @e[type=minecraft:mannequin]` again. A new Ranger appears beside you after about 5 seconds.
+- [ ] **CMB-09** With no monster within 10 blocks of your bed (or the world's spawn), and you away from there, `/kill @e[type=minecraft:mannequin]` again. A new Ranger appears at your bed (or the world's spawn) after about 5 seconds, and walks to you.
 - [ ] **CMB-08** Either time: it falls over and fades like a player.
 - [ ] **DIF-03** `/difficulty peaceful`. Monsters vanish.
 - [ ] **DIF-02** Nothing hostile comes near while you are on peaceful, through the sleep steps below.
@@ -89,11 +89,11 @@ Stay on peaceful, in creative, by day.
 
 **9. Sleep** (peaceful, `/give @s red_bed 2`, `/time set night`)
 
-- [ ] **SLP-01** Place two beds a few blocks apart and sleep in one. Ranger walks to the other and lies in it: head on the pillow, lined up with the bed, on top of the covers. `F5`, then `F2`. Say if it lies crooked, floats or sinks, and whether its arm moves twice as it lies down.
+- [ ] **SLP-01** Place two beds a few blocks apart and sleep in one. Ranger walks all the way to the other and lies in it from beside it, with no jump at the end: head on the pillow, lined up with the bed, on top of the covers. `F5`, then `F2`. Say if it jumps at the end, lies crooked, floats or sinks, and whether its arm moves twice as it lies down.
 - [ ] **APP-04** While it is dark: Ranger is lit like any player, with no black or glowing parts.
 - [ ] **SLP-03** Leave the bed. It stands up and follows you.
 - [ ] **SLP-04** Right-click the bed it used. You can sleep in it.
-- [ ] **SLP-02** Break the second bed, `/time set night`, sleep. Ranger lies on the floor right beside your bed, parallel to it, head level with your pillow. `F2`.
+- [ ] **SLP-02** Break the second bed, `/time set night`, sleep. Ranger walks all the way to the floor right beside your bed, with no jump at the end, and lies there, parallel to it, head level with your pillow. `F2`.
 - [ ] **SLP-07** Stay in bed. Morning comes as it does without a companion.
 - [ ] **SLP-06** `/time set night`, `/companion hold`, sleep. It stays standing where it is. Then `/companion follow`.
 - [ ] **SLP-08** Put your bed in a nook with a wall on both long sides and sleep. It lies where it stands, turned parallel to your bed.
@@ -120,14 +120,14 @@ One zombie usually dies before it lands a hit: the headless check took 3 strikes
 - [ ] **CMB-13** `/companion swing`. One arm swing.
 - [ ] **CMB-11** `/gamemode survival`, punch it. Knock back and a red flash. Back to creative.
 
-**11. Food** (`/difficulty peaceful` first, so nothing interrupts)
+**11. Food** (the cases below set their own difficulty: peaceful refills food)
 
 - [ ] **EAT-02** `/damage @e[type=minecraft:mannequin,limit=1,sort=nearest] 12`. The sword goes away, it holds bread and eats for about a second and a half, then holds the sword again. Say what you see and hear. Fallback: take its shield and sword off and let a zombie hit it.
 - [ ] **EAT-03** It eats a second bread, then stops with 2 health still missing. Two bread are gone from the pack.
-- [ ] **EAT-07** Damage it by 12 again and walk away while it eats. It follows and finishes the meal.
-- [ ] **EAT-04** Damage it by 12 and run `/companion mob zombie` while it eats. It stops eating, takes its sword and fights. That bread is still in the pack.
+- [ ] **EAT-07** Bread in the pack. `/difficulty easy`, then `/companion hunger 15` so that it starts a meal (damage alone at full food does not, and peaceful refills food). Walk away while it eats. It follows and finishes the meal.
+- [ ] **EAT-04** Bread in the pack. `/difficulty easy`, then `/companion hunger 15` so that it starts a meal, and run `/companion mob zombie` while it eats. It stops eating, takes its sword and fights. That bread is still in the pack.
 - [ ] **EAT-06** `/give @s cooked_beef 4`. Swap it for the bread in the pack. Damage it by 8. It eats one beef.
-- [ ] **EAT-05** Take all food out and damage it by 8. It does not eat and nothing else goes wrong. Put the bread back.
+- [ ] **EAT-05** Take all food out, `/difficulty easy`, `/companion hunger 15` (it would eat now if it had food). It does not eat and nothing else goes wrong. Put the bread back.
 
 ## Part 3: the rest
 
@@ -136,7 +136,7 @@ One zombie usually dies before it lands a hit: the headless check took 3 strikes
 - [ ] **MOV-04** Circle it while it stands. Head and body turn to keep facing you.
 - [ ] **MOV-05** Lead it over a one-block step. It hops up without stopping for long.
 - [ ] **MOV-06** Sprint until you are more than 8 blocks ahead. It speeds up.
-- [ ] **MOV-07** Fly more than 24 blocks away. It appears beside you.
+- [ ] **MOV-07** Fly 30 to 100 blocks away across open, loaded ground. It walks to catch up and is never put beside you. Beyond 128 blocks (on the default settings) it stands where it is.
 - [ ] **MOV-09** Lead it across water two blocks deep. It stays afloat and keeps following.
 - [ ] **MOV-10** `/companion hold` and walk away: it stays. `/companion follow`: it follows. `/companion come`: it appears beside you.
 - [ ] **POS-01** Hold sneak, then let go. It crouches while you sneak and stands when you stop.

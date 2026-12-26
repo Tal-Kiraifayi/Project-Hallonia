@@ -64,8 +64,8 @@ class LoopGoneTest {
         loop.raise(KEY, new EventDetail.GoalFinished("gather wood", EventDetail.ReasonCode.COUNT_REACHED,
                 "they have the logs", "They picked up 8 logs."));
         loop.raise(KEY, new EventDetail.Timer());
-        loop.raise(KEY, new EventDetail.NoRowMatches("new_order", new Escalation.Asked.TheOwner("craft")));
-        loop.raise(KEY, new EventDetail.NoRowMatches("made_for_the_test", new Escalation.Asked.Nobody()));
+        loop.raise(KEY, new EventDetail.NoRowMatches("new_order"), new Escalation.Asked.TheOwner("craft"));
+        loop.raise(KEY, new EventDetail.NoRowMatches("made_for_the_test"));
     }
 
     // ---- gone by stop ----
@@ -303,7 +303,20 @@ class LoopGoneTest {
         companionHere();
         waitCallAt(T0);
         game.beforeEachSnapshot = loop::stop;
-        loop.raiseIfDriven(KEY, new EventDetail.NoRowMatches("new_order", new Escalation.Asked.TheOwner("craft")));
+        loop.raiseIfDriven(KEY, new EventDetail.NoRowMatches("new_order"), new Escalation.Asked.TheOwner("craft"));
+        game.beforeEachSnapshot = null;
+        assertEquals(List.of(), loop.queued(KEY));
+        assertEquals(List.of(new Escalation.Asked.TheOwner("craft")), game.askedOwner);
+    }
+
+    /** The same case through the entry point the game uses, for what {@code whoIsAsked} said: its owner fallback is kept. */
+    @Test
+    void aTheAiAnswerMadeForTheAiAsTheAiGoesKeepsItsOwnerFallback() {
+        companionHere();
+        waitCallAt(T0);
+        game.beforeEachSnapshot = loop::stop;
+        loop.raiseIfDriven(KEY, new Escalation.Asked.TheAi(new EventDetail.NoRowMatches("new_order"),
+                new Escalation.Asked.TheOwner("craft")));
         game.beforeEachSnapshot = null;
         assertEquals(List.of(), loop.queued(KEY));
         assertEquals(List.of(new Escalation.Asked.TheOwner("craft")), game.askedOwner);

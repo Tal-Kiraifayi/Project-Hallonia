@@ -1,8 +1,10 @@
 package dev.hallonia.spike.core;
 
+import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -36,9 +38,11 @@ public final class Triage {
         TIDY,
         /**
          * Putting it down now would leave something the house rules say must be finished: a tree cut into and
-         * not yet down and replanted, a plot harvested and not yet planted again.
+         * not yet down and replanted.
          */
-        MID_UNIT
+        MID_UNIT,
+        /** A crop harvested and its seed not yet planted back: the plot is bare until it is (heuristic F2). */
+        HARVESTED_NOT_PLANTED
     }
 
     /** What the companion does with the new order. */
@@ -51,17 +55,19 @@ public final class Triage {
         START_NOW_SHELVING_JOB,
         /** The job in hand finishes its unit, then goes on the backlog, then the new errand starts. */
         FINISH_UNIT_THEN_START,
+        /** The order waits until the step in hand is over, then is obeyed as {@link #OBEY_NOW_SHELVING_JOB} is. */
+        OBEY_AFTER_STEP,
         /** Do nothing, and tell the owner it does not know how to weigh that order. */
         ASK_OWNER
     }
 
     /** Each order word that the companion knows how to weigh. Nothing is in Delegate or Delete yet. */
-    private static final Map<String, Quadrant> QUADRANT_OF_ORDER = Map.of(
-            "follow", Quadrant.DO,
-            "hold", Quadrant.DO,
-            "gather", Quadrant.SCHEDULE,
-            "craft", Quadrant.SCHEDULE,
-            "smelt", Quadrant.SCHEDULE);
+    private static final Map<TypedWord, Quadrant> QUADRANT_OF_ORDER = new EnumMap<>(Map.of(
+            TypedWord.FOLLOW, Quadrant.DO,
+            TypedWord.HOLD, Quadrant.DO,
+            TypedWord.GATHER, Quadrant.SCHEDULE,
+            TypedWord.CRAFT, Quadrant.SCHEDULE,
+            TypedWord.SMELT, Quadrant.SCHEDULE));
 
     private record Row(Quadrant quadrant, Set<JobInHand> jobs, Decision decision) {
     }
@@ -70,16 +76,18 @@ public final class Triage {
     private static final List<Row> TABLE = List.of(
             new Row(Quadrant.DO, EnumSet.of(JobInHand.NONE), Decision.OBEY_NOW),
             new Row(Quadrant.DO, EnumSet.of(JobInHand.TIDY, JobInHand.MID_UNIT), Decision.OBEY_NOW_SHELVING_JOB),
+            new Row(Quadrant.DO, EnumSet.of(JobInHand.HARVESTED_NOT_PLANTED), Decision.OBEY_AFTER_STEP),
             new Row(Quadrant.SCHEDULE, EnumSet.of(JobInHand.NONE), Decision.START_NOW),
             new Row(Quadrant.SCHEDULE, EnumSet.of(JobInHand.TIDY), Decision.START_NOW_SHELVING_JOB),
-            new Row(Quadrant.SCHEDULE, EnumSet.of(JobInHand.MID_UNIT), Decision.FINISH_UNIT_THEN_START));
+            new Row(Quadrant.SCHEDULE, EnumSet.of(JobInHand.MID_UNIT, JobInHand.HARVESTED_NOT_PLANTED),
+                    Decision.FINISH_UNIT_THEN_START));
 
     private Triage() {
     }
 
     /** The quadrant of an order word, or empty for a word nobody has placed. */
     public static Optional<Quadrant> quadrantOf(String orderWord) {
-        return Optional.ofNullable(QUADRANT_OF_ORDER.get(orderWord));
+        return TypedWord.of(Objects.requireNonNull(orderWord)).map(QUADRANT_OF_ORDER::get);
     }
 
     /** What to do with an order given by this word while this job is in hand. */
