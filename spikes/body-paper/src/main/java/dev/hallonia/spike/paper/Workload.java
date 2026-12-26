@@ -153,7 +153,7 @@ final class Workload implements WorkView {
 
     /**
      * The order is obeyed: the job in hand goes on the backlog, or ends early, and so does the errand that waited. The
-     * order comes first, so that it stands even if telling the owner of the jobs throws.
+     * order comes first, so that it stands even if putting the job down throws.
      */
     private List<Effect> obeyNow(Worker worker, Runnable standing) {
         workingOffBacklog = false;
@@ -168,12 +168,36 @@ final class Workload implements WorkView {
 
     /**
      * Carries out, in turn, what waited for a seed. Called from outside when a fight has started or the companion is
-     * going to bed, the plot then left as it is; a meal does not end the wait. One that throws is not tried again, and
-     * those after it follow on the next tick.
+     * going to bed, the plot then left as it is; a meal does not end the wait. One that throws does not stop those
+     * after it, so nothing is left to overtake an order given later; the first throw is thrown again at the end.
      */
     void carryOutWhatWaits() {
+        RuntimeException thrown = null;
         while (!afterThePlot.isEmpty()) {
-            afterThePlot.remove().run();
+            try {
+                afterThePlot.remove().run();
+            } catch (RuntimeException broken) {
+                if (thrown == null) {
+                    thrown = broken;
+                } else if (thrown != broken) {
+                    thrown.addSuppressed(broken);
+                }
+            }
+        }
+        if (thrown != null) {
+            throw thrown;
+        }
+    }
+
+    /**
+     * Tells the owner a line. One that cannot be told is logged and changes nothing else: what is done with the work is
+     * done to its end, whether or not the owner hears of it.
+     */
+    private void tellOwner(String line) {
+        try {
+            owner.tell(line);
+        } catch (RuntimeException untold) {
+            say.accept("telling their owner threw: " + untold);
         }
     }
 
@@ -185,7 +209,7 @@ final class Workload implements WorkView {
     /** What is asked waits until the seed is back, behind what waits for it already, and the owner is told so. */
     private WorkOutcome waitBehind(Runnable asked, String then) {
         afterThePlot.add(asked);
-        owner.tell(lines.finishPlotFirst(current.inHand().orElseThrow().partDone().orElseThrow(), then));
+        tellOwner(lines.finishPlotFirst(current.inHand().orElseThrow().partDone().orElseThrow(), then));
         return WorkOutcome.of(Outcome.STARTS_AFTER_UNIT);
     }
 
@@ -219,7 +243,7 @@ final class Workload implements WorkView {
         Worker worker = currentWorker.get();
         int toSetAside = (hasErrand() ? 1 : 0) + (next == null ? 0 : 1);
         if (!backlog.hasRoomFor(toSetAside)) {
-            owner.tell(lines.backlogFull());
+            tellOwner(lines.backlogFull());
             return WorkOutcome.of(Outcome.REFUSED_BACKLOG_FULL);
         }
         List<Effect> effects = new ArrayList<>();
@@ -227,7 +251,7 @@ final class Workload implements WorkView {
         switch (decision) {
             case FINISH_UNIT_THEN_START -> {
                 next = errand;
-                owner.tell(lines.finishUnitFirst(current.inHand().orElseThrow().partDone().orElseThrow(), errand));
+                tellOwner(lines.finishUnitFirst(current.inHand().orElseThrow().partDone().orElseThrow(), errand));
                 return new WorkOutcome(Outcome.STARTS_AFTER_UNIT, effects);
             }
             case START_NOW_SHELVING_JOB -> {
@@ -296,13 +320,8 @@ final class Workload implements WorkView {
     /**
      * With no errand in hand: takes up the oldest waiting job near the owner, if it is working off its backlog. This
      * carries out E-06 rows 5 and 5a over the ticks after an errand ended, as the owner comes near each waiting job.
-     * Before that, whatever a throw kept from being carried out after a plot.
      */
     void idle() {
-        carryOutWhatWaits();
-        if (hasErrand()) {
-            return;
-        }
         Worker worker = currentWorker.get();
         if (workingOffBacklog) {
             takeUpWaiting(worker, false);
@@ -328,12 +347,12 @@ final class Workload implements WorkView {
     private WorkOutcome backToWaitingJobs() {
         Worker worker = currentWorker.get();
         if (backlog.isEmpty()) {
-            owner.tell(lines.nothingWaits());
+            tellOwner(lines.nothingWaits());
             return WorkOutcome.of(Outcome.NOTHING_WAITING);
         }
         workingOffBacklog = true;
         if (hasErrand()) {
-            owner.tell(lines.busyWith(current.inHand().orElseThrow()));
+            tellOwner(lines.busyWith(current.inHand().orElseThrow()));
             return WorkOutcome.of(Outcome.BUSY);
         }
         TakenUp taken = takeUpWaiting(worker, true);
@@ -348,38 +367,35 @@ final class Workload implements WorkView {
     public void tellBacklog() {
         Optional<Errand.PartDone> unit = current.inHand().flatMap(Errand::partDone);
         if (backlog.isEmpty() && next == null) {
-            owner.tell(lines.nothingWaits());
+            tellOwner(lines.nothingWaits());
             return;
         }
         if (!backlog.isEmpty()) {
-            lines.backlog(backlog.waiting()).forEach(owner::tell);
+            lines.backlog(backlog.waiting()).forEach(this::tellOwner);
         }
         if (next != null && unit.isPresent()) {
-            owner.tell(lines.nextAfterUnit(next, unit.get()));
+            tellOwner(lines.nextAfterUnit(next, unit.get()));
         }
     }
 
     /**
-     * {@code /companion drop}: forgets every waiting job, and names each piece of work nothing will finish now. Behind
-     * a follow or hold that waits for a seed it waits its turn, and the job in hand, set aside by then, goes too.
+     * {@code /companion drop}: forgets every waiting job, and names each piece of work nothing will finish now. While a
+     * follow or hold waits for a seed it forgets nothing, and the owner is told to ask again: which jobs will wait is
+     * not known before what was asked is carried out.
      */
     @Override
     public boolean drop() {
         if (waitsForSeed()) {
-            waitBehind(this::forgetWaitingJobs, "drop their waiting jobs");
-            return true;
+            tellOwner(lines.dropAfterPlot(current.inHand().orElseThrow().partDone().orElseThrow()));
+            return false;
         }
-        return forgetWaitingJobs();
-    }
-
-    private boolean forgetWaitingJobs() {
         List<WaitingJob> forgotten = backlog.clear();
         if (forgotten.isEmpty()) {
-            owner.tell(lines.nothingWaits());
+            tellOwner(lines.nothingWaits());
             return false;
         }
         say.accept("backlog dropped: " + forgotten.size() + " waiting");
-        owner.tell(lines.dropped(forgotten));
+        tellOwner(lines.dropped(forgotten));
         return true;
     }
 
@@ -516,7 +532,7 @@ final class Workload implements WorkView {
         int told = 0;
         for (WaitingJob job : backlog.waiting()) {
             if (!job.isNear(owner) && (asked || !job.ownerToldWhereItWaits())) {
-                owner.tell(lines.waitsOutOfRange(job, owner.location()));
+                tellOwner(lines.waitsOutOfRange(job, owner.location()));
                 job.noteOwnerToldWhereItWaits();
                 told++;
             }
@@ -524,7 +540,7 @@ final class Workload implements WorkView {
         Optional<WaitingJob> taken = backlog.takeOldest(job -> job.isNear(owner));
         taken.ifPresent(job -> {
             current.takeUp(job.errand(), worker);
-            owner.tell(lines.backTo(job.errand()));
+            tellOwner(lines.backTo(job.errand()));
         });
         if (backlog.isEmpty()) {
             workingOffBacklog = false;
@@ -538,13 +554,13 @@ final class Workload implements WorkView {
      */
     private Effect setAsideOrStop(Worker worker, Function<Errand, String> tellingHow) {
         if (!backlog.hasRoomFor(1)) {
-            owner.tell(lines.stoppedForGood(current.inHand().orElseThrow()));
+            tellOwner(lines.stoppedForGood(current.inHand().orElseThrow()));
             current.endEarly(worker);
             return Effect.JOB_STOPPED;
         }
         Errand aside = current.setAside(worker);
         backlog.add(new WaitingJob(aside, worker.body().getLocation()));
-        owner.tell(tellingHow.apply(aside));
+        tellOwner(tellingHow.apply(aside));
         return Effect.JOB_SET_ASIDE;
     }
 
@@ -560,11 +576,11 @@ final class Workload implements WorkView {
         next = null;
         if (backlog.add(new WaitingJob(waiting, worker.body().getLocation()))) {
             say.accept("errand shelved: " + waiting.name());
-            owner.tell(lines.setAsideForAnErrand(waiting));
+            tellOwner(lines.setAsideForAnErrand(waiting));
             return Optional.of(Effect.WAITING_ERRAND_SET_ASIDE);
         }
         say.accept("errand dropped: " + waiting.name());
-        owner.tell(lines.backlogFull());
+        tellOwner(lines.backlogFull());
         return Optional.of(Effect.WAITING_ERRAND_DROPPED);
     }
 }

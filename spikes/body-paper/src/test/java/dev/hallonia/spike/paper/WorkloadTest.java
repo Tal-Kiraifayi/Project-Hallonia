@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -26,6 +27,8 @@ import org.junit.jupiter.api.Test;
 class WorkloadTest {
     private final Listener owner = new Listener();
     private final Job crops = new Job("gather crops");
+    private final List<String> said = new ArrayList<>();
+    private final List<CompanionEvents.Event> eventsAsked = new ArrayList<>();
     private String order = "none yet";
     private final Workload work = workload();
 
@@ -69,7 +72,7 @@ class WorkloadTest {
         plantItBack();
         assertEquals(List.of("new job"), inHand());
         assertEquals(Backlog.MOST_WAITING, work.waitingJobs());
-        assertTrue(!waiting().contains("gather crops"));
+        assertFalse(waiting().contains("gather crops"));
     }
 
     @Test
@@ -98,32 +101,84 @@ class WorkloadTest {
     }
 
     @Test
-    void dropAfterTheOrderForgetsTheJobInHandToo() {
+    void dropForgetsNothingUntilTheOrderIsObeyed() {
         work.schedule(new Job("older job"));
         harvestAPlot();
         obey("follow");
-        assertTrue(work.drop());
-        assertEquals(List.of("older job"), waiting());
+        assertFalse(work.drop());
 
         plantItBack();
-        assertEquals("follow", order);
-        assertEquals(List.of(), inHand());
+        assertEquals(List.of("older job", "gather crops"), waiting());
+        assertTrue(work.drop());
+        assertFalse(work.drop());
         assertEquals(List.of(), waiting());
     }
 
     @Test
-    void theOrderStandsAndTheRestFollowsWhenTellingTheOwnerThrows() {
+    void anOwnerWhoCannotBeToldChangesNothingButTheLog() {
         harvestAPlot();
+        work.schedule(new Job("next job"));
+        obey("follow");
         obey("hold");
         work.schedule(new Job("new job"));
-        owner.throwsAt = "Ranger has put gather crops aside";
+        owner.throwsAt = "Ranger has put";
 
+        plantItBack();
+        assertEquals("hold", order);
+        assertEquals(List.of("gather crops", "next job"), waiting());
+        assertEquals(List.of("new job"), inHand());
+        assertEquals(2, said.stream().filter(line -> line.startsWith("telling their owner threw: ")).count());
+
+        obey("follow");
+        work.idle();
+        assertEquals("follow", order);
+    }
+
+    @Test
+    void theJobInHandEndsWithAFullBacklogAlsoWhenTheOwnerCannotBeTold() {
+        for (int job = 1; job <= Backlog.MOST_WAITING; job++) {
+            work.schedule(new Job("job " + job));
+        }
+        harvestAPlot();
+        obey("follow");
+        owner.throwsAt = "Ranger already has";
+
+        plantItBack();
+        assertEquals(List.of(), inHand());
+        assertEquals(Backlog.MOST_WAITING, work.waitingJobs());
+    }
+
+    @Test
+    void aJobThatWillNotBePutDownDoesNotKeepALaterOrderFromBeingObeyed() {
+        harvestAPlot();
+        obey("follow");
+        obey("hold");
+        crops.pauseThrows = true;
         crops.seedToPlant = false;
         assertThrows(IllegalStateException.class, work::work);
         assertEquals("hold", order);
-        assertEquals(List.of("gather crops"), waiting());
 
+        crops.pauseThrows = false;
+        obey("follow");
         work.idle();
+        assertEquals("follow", order);
+        assertEquals(List.of("gather crops"), waiting());
+    }
+
+    @Test
+    void anErrandThatEndsInTheWaitIsStillAskedAboutAfterTheOrder() {
+        harvestAPlot();
+        work.schedule(new Job("next job"));
+        obey("follow");
+        work.schedule(new Job("new job"));
+        owner.throwsAt = "Ranger has put";
+        crops.ends = true;
+        eventsAsked.clear();
+
+        work.work();
+        assertEquals(List.of(CompanionEvents.Event.ERRAND_ENDED), eventsAsked);
+        assertEquals("follow", order);
+        assertEquals(List.of("next job"), waiting());
         assertEquals(List.of("new job"), inHand());
     }
 
@@ -165,19 +220,24 @@ class WorkloadTest {
                 (proxy, method, args) -> method.getName().equals("getLocation") ? here() : null);
         Worker worker = new Worker("Ranger", body, null, null, null, owner, line -> {
         }, null);
-        return new Workload(new TriageLines("Ranger"), owner, line -> {
-        }, (decision, raised) -> {
-        }, new NotLogged(), CompanionEvents.TABLE, () -> worker);
+        CompanionEvents.Table table = (event, state) -> {
+            eventsAsked.add(event);
+            return CompanionEvents.TABLE.decide(event, state);
+        };
+        return new Workload(new TriageLines("Ranger"), owner, said::add, (decision, raised) -> {
+        }, new NotLogged(), table, () -> worker);
     }
 
     private static Location here() {
         return new Location(null, 0.0, 64.0, 0.0);
     }
 
-    /** A job that never ends, with a harvested plot in it or not, as the test says. */
+    /** A job with a harvested plot in it or not, that ends or throws as it is put down only if the test says so. */
     private static final class Job implements Errand {
         private final String name;
         private boolean seedToPlant;
+        private boolean ends;
+        private boolean pauseThrows;
 
         Job(String name) {
             this.name = name;
@@ -200,7 +260,14 @@ class WorkloadTest {
 
         @Override
         public boolean tick(Worker worker) {
-            return true;
+            return !ends;
+        }
+
+        @Override
+        public void pause(Worker worker) {
+            if (pauseThrows) {
+                throw new IllegalStateException("it will not be put down");
+            }
         }
 
         @Override

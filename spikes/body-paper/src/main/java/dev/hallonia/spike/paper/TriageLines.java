@@ -39,6 +39,11 @@ final class TriageLines {
         return name + " will finish " + unit.what() + " first, then " + then + ".";
     }
 
+    /** "Ranger will finish the wheat plot at 3 101 8 first. Nothing is dropped yet: say /companion drop after that." */
+    String dropAfterPlot(Errand.PartDone unit) {
+        return name + " will finish " + unit.what() + " first. Nothing is dropped yet: say /companion drop after that.";
+    }
+
     /** "Ranger has put gathering wood aside with 3 of 8 logs. They go back to it afterwards." */
     String setAsideForAnErrand(Errand aside) {
         return name + " has put " + aside.doing() + " aside" + withProgress(aside)
