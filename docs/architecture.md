@@ -955,7 +955,7 @@ Code: [CompanionPack](../spikes/body-paper/src/main/java/dev/hallonia/spike/pape
 
 ### 2.6 Crafting and smelting
 
-The decision of what to craft is in core: `CraftPlanner` turns a wanted item, a count and a `Stock` into a `CraftPlan`, or a refusal with a reason. `FuelRule` says which fuel to use next. The paper side reads the server's recipes into a `RecipeBook` of core `Formula` and `Smelting` values, then carries the plan out in the pack (`PackCrafter`) or in a furnace (`SmeltErrand`).
+The decision of what to craft is in core: `CraftPlanner` turns a wanted item, a count and a `Stock` into a `CraftPlan`, or a refusal with a reason. `FuelRule` says which fuel to use next. The paper side reads the server's recipes into a `RecipeBook` of core `Formula` and `Smelting` values, then carries the plan out in the pack (`PackCrafter`) or in a furnace (`SmeltErrand`). When the owner orders one (typed, or chosen on the request screen), `DemoCompanion.take` asks the errand to tell them one short line, from core `WorkLines`, as a gather does ("Ranger will craft 4 stick."); the errand says it once, when its own first checks have passed (`TakenOnAnnouncement`), so a job refused at the start is heard alone. `DemoCompanion.start`, for work given as work, says nothing.
 
 ```mermaid
 classDiagram

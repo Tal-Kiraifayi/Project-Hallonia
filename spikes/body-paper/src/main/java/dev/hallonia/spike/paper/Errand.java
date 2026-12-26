@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Consumer;
 import org.bukkit.Location;
 
 /**
@@ -38,6 +39,14 @@ interface Errand {
      */
     default Map<String, Object> arguments() {
         return Map.of();
+    }
+
+    /**
+     * Asks the errand to tell the owner its taken-on line once its own first checks have passed (ingredients, table or furnace
+     * found), not before and not if it is refused at the start. By default an errand says nothing; a craft and a smelt
+     * say it ({@link TakenOnAnnouncement}). The gather errands' line is said by {@link CompanionOrders}.
+     */
+    default void tellWhenChecksPass(String companionName, Consumer<String> tell) {
     }
 
     /** What it is doing, for the owner, for example "gathering wood". */

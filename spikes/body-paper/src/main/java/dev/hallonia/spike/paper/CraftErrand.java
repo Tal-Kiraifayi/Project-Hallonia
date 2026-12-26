@@ -1,10 +1,12 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.CraftPlan;
+import dev.hallonia.spike.core.WorkLines;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Consumer;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 
@@ -42,6 +44,7 @@ final class CraftErrand implements Errand {
     private final RecipeBook book;
     private Approach table;
     private boolean decided;
+    private final TakenOnAnnouncement announcement = new TakenOnAnnouncement();
     /** Set when it ends; null until then. */
     private ErrandEnding ending;
 
@@ -72,6 +75,11 @@ final class CraftErrand implements Errand {
     }
 
     @Override
+    public void tellWhenChecksPass(String companionName, Consumer<String> tell) {
+        announcement.expect(() -> tell.accept(WorkLines.willCraft(companionName, wanted, count)));
+    }
+
+    @Override
     public String doing() {
         return "crafting " + count + " " + wanted;
     }
@@ -83,6 +91,7 @@ final class CraftErrand implements Errand {
             if (!decide(worker)) {
                 return false;
             }
+            announcement.checksPassed();
         }
         if (table == null) {
             return craft(worker);

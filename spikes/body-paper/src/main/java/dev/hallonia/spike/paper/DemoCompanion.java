@@ -310,7 +310,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      * it did not take the errand on; its owner has been told why.
      */
     boolean start(Errand newErrand) {
-        return take(newErrand).isPresent();
+        return takeQuietly(newErrand).isPresent();
     }
 
     /**
@@ -318,6 +318,14 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      * decision log's {@code order_typed} line (loop contract, section 5); empty if it did not take the errand on.
      */
     Optional<TypedOrder> take(Errand newErrand) {
+        // As a gather says its line: once, for the owner's order. The errand tells it when its own first checks have
+        // passed, so a job refused at the start (here, or by its ingredients or its table or furnace) is heard alone.
+        newErrand.tellWhenChecksPass(name(), this::tellOwner);
+        return takeQuietly(newErrand);
+    }
+
+    /** {@link #take} without the taken-on line: the work given as work, not as the owner's order. */
+    private Optional<TypedOrder> takeQuietly(Errand newErrand) {
         Optional<WorkOutcome> weighed = work.schedule(newErrand);
         if (weighed.isEmpty()) {
             // The fallback for an order the tables cannot weigh: this entry point hands it on as E-06 row 14, since the
