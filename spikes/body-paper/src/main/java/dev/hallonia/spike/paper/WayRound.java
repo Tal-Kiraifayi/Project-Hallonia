@@ -3,12 +3,14 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.Cell;
 import dev.hallonia.spike.core.Destination;
 import dev.hallonia.spike.core.LastStanding;
+import dev.hallonia.spike.core.ReachablePlace;
 import dev.hallonia.spike.core.Route;
 import dev.hallonia.spike.core.SearchBackoff;
 import dev.hallonia.spike.core.Step;
 import dev.hallonia.spike.core.Steps;
 import dev.hallonia.spike.core.StraightAhead;
 import dev.hallonia.spike.core.StuckSteps;
+import dev.hallonia.spike.core.Terrain;
 import dev.hallonia.spike.core.WayFinder;
 import java.util.ArrayList;
 import java.util.List;
@@ -298,7 +300,7 @@ final class WayRound {
      * A search from the cell it stands in. With its middle where it cannot stand, it walks back first; in the air
      * with nowhere to land within a safe drop, it waits to land.
      */
-    private Stride search(BlockTerrain terrain, Location leader, double stopDistance) {
+    private Stride search(Terrain terrain, Location leader, double stopDistance) {
         Optional<Cell> here = standingCell(terrain);
         if (here.isEmpty()) {
             return isInTheAir() ? Stride.stand() : walkBack(terrain);
@@ -339,10 +341,10 @@ final class WayRound {
      * search; with none remembered, or that cell no longer one to stand in, to the nearest standing place it can get
      * to. With neither, it has no way.
      */
-    private Stride walkBack(BlockTerrain terrain) {
+    private Stride walkBack(Terrain terrain) {
         Location at = body.getLocation();
         Optional<Cell> back = lastStanding.cell().filter(cell -> terrain.standingHeight(cell).isPresent())
-                .or(() -> ReachablePlace.nearestItCanGetTo(at));
+                .or(() -> ReachablePlace.nearestItCanGetTo(terrain, Locations.position(at)));
         if (back.isEmpty()) {
             return noWay("nowhere it can stand within reach", middleCell(), false);
         }
@@ -388,7 +390,7 @@ final class WayRound {
         return Stride.stand();
     }
 
-    private static List<Leg> legsOf(BlockTerrain terrain, Cell start, List<Cell> steps) {
+    private static List<Leg> legsOf(Terrain terrain, Cell start, List<Cell> steps) {
         List<Leg> legs = new ArrayList<>();
         Cell from = start;
         for (Cell step : steps) {
@@ -410,7 +412,7 @@ final class WayRound {
      * base (issue 10): a search from there can take no step. The game starts a mob's path from a cell under a corner
      * of its body ({@code WalkNodeEvaluator.getStart}); this walks back to where it stood instead.
      */
-    private Optional<Cell> standingCell(BlockTerrain terrain) {
+    private Optional<Cell> standingCell(Terrain terrain) {
         Cell middle = middleCell();
         if (terrain.standingHeight(middle).isPresent()) {
             return Optional.of(middle);
@@ -422,7 +424,7 @@ final class WayRound {
     }
 
     /** The first cell under this one a body can stand in, no more than {@code deepest} cells down, with room on the way. */
-    private static Optional<Cell> landingBelow(BlockTerrain terrain, Cell over, int deepest) {
+    private static Optional<Cell> landingBelow(Terrain terrain, Cell over, int deepest) {
         for (int depth = 1; depth <= deepest; depth++) {
             Cell below = over.offset(0, -depth, 0);
             if (terrain.standingHeight(below).isPresent()) {

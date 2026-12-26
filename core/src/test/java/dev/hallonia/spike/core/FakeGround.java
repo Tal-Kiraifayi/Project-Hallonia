@@ -118,6 +118,12 @@ final class FakeGround implements Ground {
         }
 
         @Override
+        public boolean hasRoomFrom(double x, double z, Cell to, double feet) {
+            return loaded((int) Math.floor(x), (int) Math.floor(z)) && loaded(to.x(), to.z())
+                    && blocks.hasRoomFrom(x, z, to, feet);
+        }
+
+        @Override
         public int lowestHeight() {
             return blocks.lowestHeight();
         }
