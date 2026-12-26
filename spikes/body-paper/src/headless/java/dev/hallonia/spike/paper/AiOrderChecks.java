@@ -20,8 +20,11 @@ import dev.hallonia.spike.core.loop.Tool;
 import dev.hallonia.spike.core.loop.ToolEntries;
 import dev.hallonia.spike.paper.transport.GsonJson;
 import dev.hallonia.spike.paper.transport.LoopListener;
+import io.papermc.paper.event.server.ServerResourcesReloadedEvent;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -50,9 +53,17 @@ import org.bukkit.block.Block;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Mannequin;
+import org.bukkit.event.inventory.ClickType;
+import org.bukkit.event.inventory.InventoryAction;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.inventory.TradeSelectEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.MerchantInventory;
+import org.bukkit.inventory.MerchantRecipe;
 import org.bukkit.inventory.view.MerchantView;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -124,6 +135,7 @@ final class AiOrderChecks {
                 new TypedOrderDropsRequestAndStalesAiOrder(),
                 new TypedWordThatComesToNothingKeepsRequest(),
                 new RequestScreenOrderAsTyped(),
+                new RequestScreenAfterAReload(),
                 new TypedComeWhileDeadKeepsRequest());
     }
 
@@ -209,6 +221,41 @@ final class AiOrderChecks {
                     default -> method.getReturnType() == boolean.class ? Boolean.FALSE
                             : method.getReturnType() == int.class ? Integer.valueOf(0) : null;
                 });
+    }
+
+    /**
+     * A stand-in for the open trade screen: whose it is, and its top inventory, which stands in for the trade slots: the
+     * check's own price slots, with the line {@code selected} as the selected one. Every other question gets an empty
+     * answer.
+     */
+    static MerchantView screenWith(StandInPlayer player, Inventory slots, MerchantRecipe selected) {
+        MerchantInventory tradeSlots = (MerchantInventory) Proxy.newProxyInstance(MerchantInventory.class.getClassLoader(),
+                new Class<?>[] {MerchantInventory.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getSelectedRecipe" -> selected;
+                    case "equals" -> proxy == args[0];
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "toString" -> "the stand-in trade slots";
+                    default -> slotsAnswer(slots, method, args);
+                });
+        return (MerchantView) Proxy.newProxyInstance(MerchantView.class.getClassLoader(), new Class<?>[] {MerchantView.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getPlayer" -> player.asPlayer();
+                    case "getTopInventory" -> tradeSlots;
+                    case "equals" -> proxy == args[0];
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "toString" -> "a stand-in trade screen";
+                    default -> method.getReturnType() == boolean.class ? Boolean.FALSE
+                            : method.getReturnType() == int.class ? Integer.valueOf(0) : null;
+                });
+    }
+
+    /** An inventory question asked of the stand-in trade slots, answered by the check's own price slots. */
+    private static Object slotsAnswer(Inventory slots, Method method, Object[] args) throws Throwable {
+        try {
+            return method.invoke(slots, args);
+        } catch (InvocationTargetException thrown) {
+            throw thrown.getCause();
+        }
     }
 
     /** A demo with one stand-in player who has joined it. */
@@ -1773,6 +1820,109 @@ final class AiOrderChecks {
 
         private int queued() throws Exception {
             return onMain(() -> own.loop().loop().queued(owner.key()).size());
+        }
+    }
+
+    /**
+     * A request screen open while the server's data is reloaded lists what the old recipes could make (known issue
+     * HAL-DEF-17), so the reload ends it: a line picked on it, or a click on its result with the owner's items in the
+     * price slots, does nothing more. A screen opened after it takes both. The pack holds 2 oak logs and the stand-in
+     * carries 1 coal and 1 stick, all put there directly, so that a craft from the pack alone and the torch line, which
+     * needs the owner's items, are on it. Nothing is reloaded: the demo's own listener is handed the event the server
+     * raises after a reload, as it is handed the picks and the clicks. That the game closes the screen for a real
+     * player and gives the items back is not seen here: the server knows no player by the stand-in's id.
+     */
+    private static final class RequestScreenAfterAReload extends AiPlayCheck {
+        private static final int RESULT_SLOT = 2;
+        private TypedScene owner;
+        private Inventory priceSlots;
+
+        @Override
+        public String id() {
+            return "loop_request_screen_open_at_a_reload_takes_nothing_more";
+        }
+
+        @Override
+        public String claim() {
+            return "On a request screen that was open when the server's data was reloaded, a line picked and a hand-over "
+                    + "clicked start no errand and move nothing; on one opened after it both are taken";
+        }
+
+        @Override
+        void setUp(Arena arena) {
+            owner = TypedScene.joined(arena, own.demo, StandInPlayer.NAME);
+            PackStore.of(owner.companion().pack()).add(Material.OAK_LOG, 2);
+            owner.player.carry(new ItemStack(Material.COAL, 1), new ItemStack(Material.STICK, 1));
+            priceSlots = Bukkit.createInventory(null, 9);
+            priceSlots.setItem(0, new ItemStack(Material.COAL, 1));
+            priceSlots.setItem(1, new ItemStack(Material.STICK, 1));
+        }
+
+        @Override
+        void play() throws Exception {
+            int line = onMain(() -> {
+                owner.type("trade");
+                return firstCraftFromThePackAlone();
+            });
+            expect(line >= 0, "no craft from the pack alone was on the screen, so this proves nothing");
+            String packBefore = onMain(this::pack);
+            onMain(() -> own.demo.requests().onServerReloaded(
+                    new ServerResourcesReloadedEvent(ServerResourcesReloadedEvent.Cause.PLUGIN)));
+            boolean oldLine = onMain(() -> isLineTaken(line));
+            boolean oldHandOver = onMain(this::isHandOverTaken);
+            expect(!oldLine && !oldHandOver,
+                    "the old screen took the line: " + oldLine + ", the hand-over: " + oldHandOver);
+            expect(!onMain(() -> owner.companion().workload().hasErrand()),
+                    "an errand was started from the old screen");
+            expectEqual("1 coal, 1 stick", onMain(this::inPriceSlots),
+                    "the price slots after the clicks on the old screen");
+            expectEqual(packBefore, onMain(this::pack), "the pack after the clicks on the old screen");
+            onMain(() -> owner.type("trade"));
+            boolean newHandOver = onMain(this::isHandOverTaken);
+            String slotsAfter = onMain(this::inPriceSlots);
+            boolean newLine = onMain(() -> isLineTaken(line));
+            expect(newHandOver && newLine,
+                    "the new screen took the hand-over: " + newHandOver + ", the line: " + newLine);
+            expect(onMain(() -> owner.companion().workload().hasErrand()), "no errand was started from the new screen");
+            expect(!slotsAfter.contains("coal") && !slotsAfter.contains("stick"),
+                    "the price slots still held " + slotsAfter);
+            seen.add("the screen open at the reload took neither line " + line
+                    + " nor the torch's result; the one after it both");
+        }
+
+        private int firstCraftFromThePackAlone() {
+            DemoCompanion companion = owner.companion();
+            List<RequestList.Offer> offers = RequestMenu.of(companion.name(), companion.pack(),
+                    Items.stockOf(owner.player.asPlayer().getInventory().getStorageContents()), RecipeBook.ofServer()).offers();
+            for (int line = 0; line < offers.size(); line++) {
+                if (!offers.get(line).needsOwnersItems() && !offers.get(line).smelted()) {
+                    return line;
+                }
+            }
+            return -1;
+        }
+
+        /** The listener cancels the event of a line it takes. */
+        private boolean isLineTaken(int line) {
+            TradeSelectEvent picked = new TradeSelectEvent(screenOf(owner.player), line);
+            own.demo.requests().onLineChosen(picked);
+            return picked.isCancelled();
+        }
+
+        private boolean isHandOverTaken() {
+            InventoryClickEvent click = new InventoryClickEvent(screenWith(owner.player, priceSlots,
+                    new MerchantRecipe(new ItemStack(Material.TORCH, 4), 1)), InventoryType.SlotType.RESULT, RESULT_SLOT,
+                    ClickType.LEFT, InventoryAction.PICKUP_ALL);
+            own.demo.requests().onResultClicked(click);
+            return click.isCancelled();
+        }
+
+        private String inPriceSlots() {
+            return Items.stockOf(priceSlots.getContents()).toString();
+        }
+
+        private String pack() {
+            return Items.stockOf(owner.companion().pack().storage()).toString();
         }
     }
 
