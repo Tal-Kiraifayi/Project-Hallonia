@@ -193,8 +193,8 @@ class McpProtocolTest {
     }
 
     /**
-     * RpcReply.java:5-6 (ACCEPTED): "a notification or a response the server accepts is answered 202 with no body"; the
-     * Javadoc on RpcReply:3 says a null body is no body. A response is an error as well as a result (JSON-RPC 2.0,
+     * RpcReply.java:8 (ACCEPTED): "a notification or a response the server accepts is answered 202 with no body"; the
+     * Javadoc on RpcReply:5 says a null body is no body. A response is an error as well as a result (JSON-RPC 2.0,
      * section 5); a check that knows only results, or one that sends a body, fails here.
      */
     @Test
@@ -205,7 +205,7 @@ class McpProtocolTest {
         assertNull(error.body());
     }
 
-    /** RpcReply.java:5-6, as above, for a response that carries a result: 202 and no body. */
+    /** RpcReply.java:8, as above, for a response that carries a result: 202 and no body. */
     @Test
     void aResponseThatIsAResultIsAcceptedWith202AndNoBody() {
         RpcReply result = protocol.handle(Map.of("jsonrpc", "2.0", "id", 8L, "result", Map.of()));
@@ -231,7 +231,7 @@ class McpProtocolTest {
     }
 
     /**
-     * ToolEntries.java:9-10: "A file that leaves out a tool that exists, or holds an entry not in that form, is a build
+     * ToolEntries.java:10-11: "A file that leaves out a tool that exists, or holds an entry not in that form, is a build
      * defect and refused here." Every tool is in the file and valid; only an entry for no tool is malformed, so a check
      * that filters to the existing tools before it validates would let this pass.
      */
@@ -243,7 +243,7 @@ class McpProtocolTest {
     }
 
     /**
-     * ToolEntries.java:8-9: the served entries are those "of the tools that exist, unchanged and in the file's order".
+     * ToolEntries.java:10: the served entries are those "of the tools that exist, unchanged and in the file's order".
      * The file lists get_status before wait_for_event, the reverse of TOOLS' order; a result in the order of the tools
      * would fail.
      */
