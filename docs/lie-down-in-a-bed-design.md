@@ -28,7 +28,7 @@ Read in the game's 26.3 source. A player may use a bed from up to 3 blocks acros
 
 **D2. Beside the bed is a cell that shares a side with either half of it** and has a standing place (`Terrain.standingHeight`) at the bed's height or one block up or down. Of those, the one nearest the body. The foot end counts, because a bed in an alcove can be reached only from there.
 - Not chosen: only the cells beside the pillow. A chest or a wall there would leave a good bed unused.
-- Not chosen: the bed itself as the goal. The way could lead over the bed.
+- Not chosen: the bed itself as the goal. It would end standing on the bed, and the ruling says from beside it.
 
 **D3. It walks there with `FollowSteering.walkRoundTo`,** the walk that fetches a drop behind a trunk, with 0.4 blocks from the cell's middle as both the stop and the start. So a body that stands is inside that column, and never in the next one, 0.6 off, which a start of 0.7 would let pass. Starting and stopping on one distance does no harm here: it lies down on the tick it stands.
 
@@ -37,18 +37,20 @@ Read in the game's 26.3 source. A player may use a bed from up to 3 blocks acros
 - it is on the ground;
 - the cell its feet are in is itself beside the bed by D2. The search may end in the right column one block up or down of the cell it was sent to, so where it stands is asked, not where it was sent. For a place on the floor the cell must be that place, at its height.
 
-**D4. Three places, in order.** A place to which there was no way is not tried again until it goes to bed anew.
+**D4. Three places, in order.** A place to which there was no way is not tried again while the owner sleeps.
 
 | Place | Taken when | Next place when |
 |---|---|---|
 | 1. The nearest empty bed that has a cell beside it, in the reach of today's search | there is one | there is no way to it |
 | 2. The floor beside the owner's bed, by today's rule | a side has two clear floor blocks | there is no way to it |
-| 3. Where it stands, turned as the owner's bed | it is on the ground | |
+| 3. Where it stands, turned as the owner's bed | it is on the ground and not in water (`isInWater()`) | |
 
-- "No way" is any of: `walkRoundTo` answers false (more than 24 blocks), `hasNoWay()`, `isLeftBehind()`, or it stands on the ground and has not arrived.
+- "No way" is any of: `walkRoundTo` answers false (more than 24 blocks), `hasNoWay()`, `isLeftBehind()`, or it stands on the ground and has not arrived. The last one covers a body straight under or over the cell: the walk measures across only, so it sees no distance to go and looks for no way up or down. It takes the next place, as with a shut door.
 - **Every place, the first too, starts with `forgetTheWayRound()`.** A companion that was following may already stand with "no way" to its owner, and `walkRoundTo` keeps that answer. Without this the first two places would be given up with no search made.
-- Which places had no way is kept in `Sleep` and cleared by `wake`. So after a fight, with the owner still in bed, it goes to bed anew and looks at all three again, as today. A walk that is left unfinished ends with `forgetTheWayRound()` too, as the fetching of drops does (`TreeDrops.pause`), so that following does not take over the way to the bed.
-- Place 3 is today's answer to a bed in a nook, and moves the body nowhere. In the air it waits to land. In water it stays awake and afloat (`steering.stop()` on each tick), where today it lies down in the water.
+- **Which places had no way is kept in `Sleep` until the owner gets up** (or the companion is told to hold, or is removed). `wake` alone does not clear it, because a fight and the leash call `wake` too. After a fight it goes on with the places that are left.
+- **A walk that takes it more than 16 blocks from its owner counts as no way.** The sleep is asked for only within that leash (`Stance.ownerWithinLeash`), and a way round a wall can lead out of it. It would else walk out, be called back, and set off again all night.
+- A walk that is left unfinished ends with `forgetTheWayRound()` too, as the fetching of drops does (`TreeDrops.pause`), so that following does not take over the way to the bed.
+- Place 3 is today's answer to a bed in a nook, and moves the body nowhere. In the air it waits to land. In water, shallow or deep, it stays awake (`steering.stop()` on each tick keeps it afloat), where today it lies down in the water. A body held in a cobweb or on a ladder stays awake too.
 - Not chosen: stay up when there is no way. An empty bed in the next room, behind a shut door, is common, and it would then stand all night beside a free floor.
 - **One bed and one side of it are tried.** With no way to the nearest side, place 1 is given up, though another side or another bed might have been reached. The cells round a bed nearly always lie in one room, and the floor answers the rest. Not chosen: a search for every side of every bed.
 
@@ -56,7 +58,7 @@ Read in the game's 26.3 source. A player may use a bed from up to 3 blocks acros
 - **On the walk,** if the block is no longer the head of an empty bed (taken, broken, turned, not loaded), it chooses again, and the next nearest empty bed may be taken: there was no "no way", so place 1 is still open. With no other bed it goes on to place 2, and from there to place 3. Whether it has arrived is asked of the bed as it is on that tick.
 - **Lying down,** the body is moved first. Only if `putAt` answers true are the bed marked, the gravity taken away and the sleep begun. If it answers false, nothing else has changed, and it counts as no way to that place. Place 3 needs no move.
 - **Asleep,** if the block is no longer a bed marked occupied, its own mark is gone with the bed: it gets up, unmarks nothing, and chooses again.
-- **`wake` unmarks only a bed that this companion marked.** If something throws half way, `wake` gives back the gravity and that mark, as it does today.
+- **`wake` unmarks only a bed that this companion marked,** and only if the block is still a bed head that faces the same way: it can be called on a tick on which the sleep did not look. One case cannot be told apart: the bed is broken, and the same bed is put back and taken by a player, all between two looks. Its mark would then be cleared. Accepted, as the looks are one tick apart. If something throws half way, `wake` gives back the gravity and that mark, as it does today.
 - Reason for marking late: the walk can now take longer, and a player's bed must not read as taken by a companion still on its way.
 
 **D6. A meal in hand ends as it sets off,** with `meal.interrupt(body)`, as for a fight.
@@ -72,13 +74,14 @@ Read in the game's 26.3 source. A player may use a bed from up to 3 blocks acros
 | Check | Scene | Holds |
 |---|---|---|
 | `sleep_walks_the_whole_way` | An empty bed 14 blocks from the body, open floor | No tick before it lies down moves it further than a sprint does; on the tick it lies down it was in a cell beside the bed. Fails today |
-| `sleep_from_the_next_cell` | It stands still 0.6 blocks from the middle of the cell beside the bed, in the cell further out | It walks in before it lies down. Fails today |
-| `sleep_from_the_wrong_floor` | The bed is on a platform two blocks up, with a way up; the body stands under the cell beside it | It goes up before it lies down. Fails today |
+| `sleep_from_the_next_cell` | It stands still 0.6 blocks from the middle of the cell beside the bed, in the cell further out | On the tick before it lies down, its feet are in the cell beside the bed. Guards the start of 0.4: a start of 0.7 fails it. Today's code may pass it |
+| `sleep_from_the_wrong_floor` | The bed is on a platform four blocks up; the body stands on the ground, with room over its head, straight under the cell beside the bed. Clear floor beside the owner's bed | It is never put on the bed above, the bed is never marked, and it lies on the floor beside the owner's bed. Fails today |
 | `sleep_walks_round_to_a_bed` | The same bed behind a wall with a gap | It lies in the bed, and got there through the gap. Fails today: it is put there |
 | `sleep_no_way_to_the_bed` | The empty bed walled in; clear floor beside the owner's bed | It lies on that floor; the walled bed is never marked. Fails today |
 | `sleep_no_way_at_all` | Both walled off from the body | It lies where it stood. Fails today |
 | `sleep_after_following_with_no_way` | It stands with no way to its owner; then the owner lies down in a place it can reach, with an empty bed near | It lies in that bed. Guards `forgetTheWayRound()` for the first place: passes today, by the 40 ticks |
-| `sleep_not_in_water` | It floats in water, with no way to either place | It stays awake and afloat. Fails today |
+| `sleep_not_in_water` | It stands in shallow water, and in a second run floats in deep water, with no way to either place | It stays awake. Fails today |
+| `sleep_way_round_leaves_the_leash` | An empty bed near the owner's, whose only way leads more than 16 blocks from the owner; clear floor beside the owner's bed | It sets off for the bed once at most, and then lies on the floor. Fails today: it is put on the bed |
 | `sleep_bed_taken_on_the_way` | A player's mark is put on the bed during the walk; a second empty bed is near | It lies in the second bed, and the first is still marked after `wake`. Fails today |
 | `sleep_bed_taken_and_no_floor` | The same with no second bed, and no clear floor beside the owner's bed | It lies where it stands, and the first bed is still marked. Fails today |
 | `sleep_move_refused` | A listener cancels the move onto the bed | The bed is not marked, the body keeps its gravity, and it takes the next place. Fails today |
