@@ -16,7 +16,12 @@ import org.bukkit.Location;
  */
 interface Errand {
     /** A piece of work begun and not yet finished, which the house rules say must be finished. */
-    record PartDone(String what, String state, Location place) {
+    record PartDone(String what, String state, Location place, boolean seedToPlant) {
+        /** A piece of work whose seed is not in question, such as a tree. */
+        PartDone(String what, String state, Location place) {
+            this(what, state, place, false);
+        }
+
         /** For example "the oak at 104 101 8, which is part cut". */
         String described() {
             return what + ", which " + state;

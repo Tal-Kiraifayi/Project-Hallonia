@@ -104,7 +104,7 @@ final class HarvestCrops implements Errand {
             return Optional.empty();
         }
         return Optional.of(new PartDone("the " + describe().replace(" at ", " plot at "), "is harvested and not planted again",
-                middleOf(plot)));
+                middleOf(plot), true));
     }
 
     @Override

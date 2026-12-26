@@ -154,7 +154,7 @@ Known limits of the triage, read from the code and not seen in a client:
 - A pack that fills in the middle of a tree still stops the errand and leaves the tree part cut, with the line that its pack is full.
 - A craft or a smelt is never in the middle of anything: a second errand sets it aside at once, and a smelt's furnace goes on burning what is in it.
 - Its death in the middle of a tree ends the errand and forgets every waiting job; the tree stays part cut. So do `/companion fresh` and leaving the server.
-- A plot harvested and not yet planted again counts as half done until it is planted. Taken up again after a follow, it plants the seed from where it stands, as replanting does today.
+- A plot harvested and not yet planted again counts as half done until it is planted. A follow or hold given then waits until the seed is planted (F2). Taken up again after the owner walked off, it plants the seed from where it stands, as replanting does today.
 - Walking away in the middle of a tree or a plot sets the job aside only while the backlog has room; with 8 waiting it stops as before and the tree stays part cut.
 - Paper only. NeoForge has no gathering yet, so none of this.
 - Nothing waits across a server restart.
