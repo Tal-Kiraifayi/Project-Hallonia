@@ -231,9 +231,9 @@ class McpProtocolTest {
     }
 
     /**
-     * ToolEntries.java:10-11: "A file that leaves out a tool that exists, or holds an entry not in that form, is a build
-     * defect and refused here." Every tool is in the file and valid; only an entry for no tool is malformed, so a check
-     * that filters to the existing tools before it validates would let this pass.
+     * ToolEntries.java:10-11: "A file that leaves out a tool that exists, or holds an entry not in that form, is a
+     * build defect and refused here." Every tool is in the file and valid; only an entry for no tool is malformed, so
+     * a check that filters to the existing tools before it validates would let this pass.
      */
     @Test
     void aMalformedFileEntryForNoToolThatExistsIsStillRefused() {
