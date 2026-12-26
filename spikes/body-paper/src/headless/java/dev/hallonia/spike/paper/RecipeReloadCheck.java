@@ -22,12 +22,12 @@ import org.bukkit.inventory.ShapelessRecipe;
  * <p>A reload changes the whole server, so this check runs alone, with {@code -Dhallonia.spike.reload=true}, which
  * {@link Checks#all()} answers with this check only, and in a world of its own, {@link #WORLD}, which no other run
  * starts (README, "A reload check"). It takes away the files it made, and only those. A run killed half way leaves
- * them in that world, and the next one then stops at once and says what to delete. It is expected to fail on the code
- * as it is, if the hypothesis holds.
+ * them in that world, and the next one then stops at once and changes nothing. It failed on the code as it was on
+ * 2026-12-26 (HAL-DEF-17).
  *
  * @platform.paper data-reload: Bukkit#reloadData reloads the server's data, taken to do what /minecraft:reload does, a
  *     new pack in the folder included; the check waits, as it may return before it is done. Bukkit#recipeIterator shows
- *     the recipes the server has now. Not run (Hypothesis).
+ *     the recipes the server has now. Tested.
  * @platform.neoforge data-reload: MinecraftServer#reloadResources, which puts a new RecipeManager in place. The mod has
  *     no recipe book to go stale yet. Not built.
  */
@@ -76,8 +76,8 @@ final class RecipeReloadCheck implements Check {
         Path packs = Bukkit.getWorldContainer().toPath().resolve(WORLD).resolve("datapacks");
         Path pack = packs.resolve(NAMESPACE);
         if (Files.exists(pack) || isLive()) {
-            throw new IllegalStateException("inconclusive: an earlier run left its pack; with the server stopped,"
-                    + " delete the folder " + WORLD + " in the server folder");
+            throw new IllegalStateException("inconclusive: the pack " + pack + " is there already, perhaps from a"
+                    + " run that was killed; nothing was changed (README, \"A reload check\")");
         }
         before = RecipeBook.ofServer().formulasFor(MADE_UP_OUTPUT).size();
         try {
