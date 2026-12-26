@@ -65,7 +65,8 @@ final class LoopChecks {
                 new SettingOutOfRangeLogged(),
                 new OffOpensNoPort(),
                 new PortTakenServerRunsOn(),
-                new ClockRunsWithTheLoop());
+                new ClockRunsWithTheLoop(),
+                new ClockTaskRunsToATimerEvent());
     }
 
     static AiLoop pluginsLoop() {
@@ -1202,6 +1203,120 @@ final class LoopChecks {
                 started.stop();
             }
             return Outcome.fail("timed out; wrong " + wrong);
+        }
+    }
+
+    /**
+     * TD-8 (#136): the one thing {@code loop_timer_reaches_the_waiting_ai} cannot show, because it builds its own loop
+     * and asks the question itself: the server's scheduler running the loop's own clock task, started by
+     * {@link AiLoop#start}, through to a {@code timer} event. A loop built from settings cannot have an interval under a
+     * minute ({@code nudge-minutes} is 1 to 60), so this check takes the least the settings give, 1 minute of wall
+     * time, and is the slow one of the loop checks: its limit is 2400 ticks (120 seconds at 20 ticks a second).
+     *
+     * <p>What it asserts, from the loop contract (E-06 row 13, S0.2.3) and not from running the code: an AI that attaches
+     * with its first wait call, and keeps waiting, is given a {@code timer} event once the interval has run out, and not
+     * before it: at least 60 seconds of wall time after the first wait call. Nothing here asks the question: only the
+     * clock task the start left on the scheduler can raise the event.
+     *
+     * <p>How it can fail: the loop's clock task never scheduled, or cancelled, or no longer asking row 13's question
+     * (for the later run: comment out the {@code runTaskTimer} call in {@code AiLoop.startClock}, or drop the
+     * {@code game.askWhetherTimeHasPassed()} line from the task), gives no event and the check times out; a timer
+     * before the interval fails on its elapsed time. How the set-up came to be: as
+     * {@code loop_clock_runs_with_the_loop}'s (settings written by the check, a free loopback port, the loop started
+     * through {@link AiLoop#start}), with {@code nudge-minutes: 1}, a stand-in companion made as
+     * {@code /companion fresh} makes one and told to that loop, and the wait call the loop's own from a thread of the
+     * check's own. A wait call whose timer runs out first answers "nothing yet" and the check waits again, as an AI does.
+     */
+    private static final class ClockTaskRunsToATimerEvent implements Check {
+        /** The least {@code nudge-minutes} takes, in wall time. */
+        private static final long INTERVAL_NANOS = java.util.concurrent.TimeUnit.MINUTES.toNanos(1);
+        private final CheckEnd ending = new CheckEnd(this);
+        private AiLoop started;
+        private StandInCompanion standIn;
+        private CompletableFuture<Map<String, Object>> waiting;
+        private long firstWaitAt;
+        private int nothingYet;
+
+        @Override
+        public String id() {
+            return "loop_clock_task_runs_to_a_timer_event";
+        }
+
+        @Override
+        public String claim() {
+            return "With the loop started as the plugin starts it and an AI waiting, the scheduler's own clock task gives "
+                    + "the open wait call a timer event once the interval (1 minute, the least the settings give) has "
+                    + "run out, and not before";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 2400;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            ending.guardedStart(() -> {
+                YamlConfiguration file = new YamlConfiguration();
+                try {
+                    file.loadFromString("ai-loop:\n  port: " + freeLoopbackPort()
+                            + "\n  wait-seconds: 5\n  nudge-minutes: 1\n");
+                } catch (InvalidConfigurationException unreadable) {
+                    throw new IllegalStateException("the check's settings text did not load", unreadable);
+                }
+                started = AiLoop.start(JavaPlugin.getPlugin(SpikePlugin.class), file).running().orElse(null);
+                if (started == null) {
+                    return;
+                }
+                standIn = StandInCompanion.beside(arena);
+                standIn.registerWith(started, ending);
+                // Last, so the loop's log closes after the companion's end line, as the plugin's does.
+                ending.onEnd(started::stop);
+            });
+        }
+
+        @Override
+        public Outcome tick(Arena arena, int tick) {
+            return ending.guarded(() -> step(arena));
+        }
+
+        private Outcome step(Arena arena) {
+            if (started == null) {
+                return Outcome.fail("the loop did not start");
+            }
+            standIn.tick(arena);
+            if (waiting == null) {
+                if (standIn.companion().body() != null) {
+                    firstWaitAt = System.nanoTime();
+                    waiting = LoopHttp.inTheBackground(started.loop()::waitForEvent);
+                }
+                return null;
+            }
+            if (!waiting.isDone()) {
+                return null;
+            }
+            Map<String, Object> answer = waiting.join();
+            if (Boolean.TRUE.equals(answer.get("nothing_yet"))) {
+                nothingYet++;
+                waiting = LoopHttp.inTheBackground(started.loop()::waitForEvent);
+                return null;
+            }
+            long elapsedNanos = System.nanoTime() - firstWaitAt;
+            boolean timer = answer.get("event") instanceof Map<?, ?> event && "timer".equals(event.get("kind"));
+            String found = "a wait call answered " + answer + " after " + elapsedNanos / 1_000_000_000L + " seconds and "
+                    + nothingYet + " answers of nothing yet";
+            if (!timer) {
+                return Outcome.fail(found);
+            }
+            return elapsedNanos >= INTERVAL_NANOS
+                    ? Outcome.pass(found)
+                    : Outcome.fail("a timer before the interval had run out: " + found);
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            ending.end();
+            return Outcome.fail("timed out with no timer: " + nothingYet + " wait calls answered nothing yet");
         }
     }
 }
