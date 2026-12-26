@@ -129,6 +129,16 @@ class StockTest {
         assertEquals(0, new Stock().takeAny(Recipes.PLANKS, 5, new Stock()));
     }
 
+    /** Stock.java:60-61: takeAny "adds what it took to {@code into}", not replaces what is already there. */
+    @Test
+    void takeAnyAddsToWhatTheDestinationAlreadyHolds() {
+        Stock source = Recipes.stock("oak_planks", 2);
+        Stock into = Recipes.stock("oak_planks", 3);
+        assertEquals(1, source.takeAny(Set.of("oak_planks"), 1, into));
+        assertEquals(1, source.count("oak_planks"));
+        assertEquals(4, into.count("oak_planks"));
+    }
+
     @Test
     void takeAnyOfNothingAcceptableTakesNothing() {
         assertEquals(0, Recipes.stock("oak_planks", 2).takeAny(Set.of(), 5, new Stock()));

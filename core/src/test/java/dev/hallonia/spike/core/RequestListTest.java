@@ -200,6 +200,21 @@ class RequestListTest {
         assertEquals(1, offers.size());
     }
 
+    /** RequestList.java:95: "keeping the first offer for each item": of two recipes for one item, the first listed. */
+    @Test
+    void ofTwoRecipesForOneItemTheFirstListedKeepsItsOffer() {
+        Stock pack = Recipes.stock("oak_log", 1, "spruce_log", 1);
+        Formula fromSpruce = new Formula("oak_planks", 4, 1, 1, List.of(java.util.Set.of("spruce_log")));
+        RequestList.Offer oakFirst = RequestList.of(List.of(Recipes.oakPlanks(), fromSpruce), List.of(), pack,
+                new Stock(), ROOM).getFirst();
+        RequestList.Offer spruceFirst = RequestList.of(List.of(fromSpruce, Recipes.oakPlanks()), List.of(), pack,
+                new Stock(), ROOM).getFirst();
+        assertEquals(List.of(1, 0), List.of(oakFirst.fromPack().count("oak_log"),
+                oakFirst.fromPack().count("spruce_log")));
+        assertEquals(List.of(0, 1), List.of(spruceFirst.fromPack().count("oak_log"),
+                spruceFirst.fromPack().count("spruce_log")));
+    }
+
     @Test
     void offersOfOneKindAreInAlphabeticalOrder() {
         Stock pack = Recipes.stock("oak_log", 1, "spruce_log", 1);
