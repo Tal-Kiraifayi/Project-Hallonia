@@ -42,18 +42,26 @@ import org.bukkit.inventory.ShapelessRecipe;
  * @platform.neoforge recipe-reload: No recipe book is built yet, so nothing can go stale. Not built.
  */
 final class RecipeBook {
+    /** One for the whole server: whoever holds it has the new recipes after a reload. Main thread only. */
     private static RecipeBook ofServer;
 
     /** Crafting recipes by the id of what they make. Each list is in the order of the recipes' own names. */
-    private final Map<String, List<Formula>> crafts = new TreeMap<>();
-    private final Map<String, Set<String>> smelts = new TreeMap<>();
+    private Map<String, List<Formula>> crafts;
+    private Map<String, Set<String>> smelts;
 
     private RecipeBook(Iterator<Recipe> recipes) {
+        read(recipes);
+    }
+
+    /** Puts these recipes in the place of what was read before; if reading them throws, nothing changes. */
+    private void read(Iterator<Recipe> recipes) {
         Map<String, Formula> byRecipeName = new TreeMap<>();
+        Map<String, List<Formula>> crafted = new TreeMap<>();
+        Map<String, Set<String>> smelted = new TreeMap<>();
         while (recipes.hasNext()) {
             Recipe recipe = recipes.next();
             if (recipe instanceof FurnaceRecipe furnace) {
-                addSmelting(furnace);
+                addSmelting(smelted, furnace);
             } else if (recipe instanceof ShapedRecipe shaped) {
                 put(byRecipeName, shaped.getKey().toString(), formulaOf(shaped));
             } else if (recipe instanceof ShapelessRecipe shapeless) {
@@ -61,10 +69,12 @@ final class RecipeBook {
             }
         }
         byRecipeName.values().forEach(formula ->
-                crafts.computeIfAbsent(formula.makes(), made -> new ArrayList<>()).add(formula));
+                crafted.computeIfAbsent(formula.makes(), made -> new ArrayList<>()).add(formula));
+        crafts = crafted;
+        smelts = smelted;
     }
 
-    /** The recipes of the running server. They are read on first use and kept until its data is reloaded. */
+    /** The recipes of the running server. They are read on first use, and again when its data is reloaded. */
     static RecipeBook ofServer() {
         if (ofServer == null) {
             ofServer = new RecipeBook(Bukkit.recipeIterator());
@@ -73,13 +83,16 @@ final class RecipeBook {
     }
 
     /**
-     * Lets go of the recipes when the server's data is reloaded (known issue HAL-DEF-17); the next use reads them anew.
-     * An errand in hand and an open request screen keep the recipes they began with. Registered in both modes.
+     * Reads the recipes again when the server's data has been reloaded (known issue HAL-DEF-17). An errand in hand or
+     * waiting holds the same book: a craft plans with it as it is made, so it follows; a smelt that has begun keeps the
+     * inputs it looked up. Registered in both modes.
      */
     static final class Reloads implements Listener {
         @EventHandler
         public void onReloaded(ServerResourcesReloadedEvent event) {
-            ofServer = null;
+            if (ofServer != null) {
+                ofServer.read(Bukkit.recipeIterator());
+            }
         }
     }
 
@@ -103,10 +116,10 @@ final class RecipeBook {
         return smelts.entrySet().stream().map(entry -> new Smelting(entry.getKey(), entry.getValue())).toList();
     }
 
-    private void addSmelting(FurnaceRecipe recipe) {
+    private static void addSmelting(Map<String, Set<String>> smelted, FurnaceRecipe recipe) {
         Set<String> accepts = idsOf(recipe.getInputChoice());
         if (accepts != null) {
-            smelts.computeIfAbsent(Items.id(recipe.getResult().getType()), made -> new HashSet<>()).addAll(accepts);
+            smelted.computeIfAbsent(Items.id(recipe.getResult().getType()), made -> new HashSet<>()).addAll(accepts);
         }
     }
 
