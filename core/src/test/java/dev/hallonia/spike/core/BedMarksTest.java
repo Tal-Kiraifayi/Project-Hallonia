@@ -192,17 +192,86 @@ class BedMarksTest {
         assertFalse(beds.taken.contains(BED_A));
     }
 
+    /** The bed was broken and put back the same way round while nobody looked, and a player sleeps in it. */
+    @Test
+    void aBedAPlayerSleepsInIsLeftByTheNextRunAndItsRecordGoes() {
+        marks.take(markA);
+        beds.sleptIn.add(BED_A);
+        beds.done.clear();
+        new BedMarks(beds).loaded(List.copyOf(beds.recorded));
+        assertTrue(beds.taken.contains(BED_A));
+        assertEquals(List.of("forgotten 3"), beds.done);
+    }
+
+    @Test
+    void aBedAPlayerSleepsInIsLeftAsTheCompanionGetsUp() {
+        marks.take(markA);
+        beds.sleptIn.add(BED_A);
+        beds.done.clear();
+        assertFalse(marks.stands(markA));
+        marks.giveBack(markA);
+        assertTrue(beds.taken.contains(BED_A));
+        assertEquals(List.of("forgotten 3"), beds.done);
+    }
+
+    @Test
+    void aBedAPlayerSleepsInIsLeftAsItsChunkUnloadsAndAtTheStop() {
+        marks.take(markA);
+        marks.take(markB);
+        beds.sleptIn.addAll(List.of(BED_A, BED_B));
+        marks.unloading(WORLD, 0, 0);
+        marks.giveAllBack();
+        assertEquals(Set.of(BED_A, BED_B), beds.taken);
+        assertEquals(List.of(), beds.recorded);
+    }
+
+    @Test
+    void aBedReplacedAndTakenByAnotherCompanionIsTheirs() {
+        marks.take(markA);
+        beds.taken.remove(BED_A);
+        BedMark others = new BedMark(WORLD, BED_A, EAST, 0);
+        marks.take(others);
+        assertFalse(marks.stands(markA));
+        marks.giveBack(markA);
+        assertTrue(marks.stands(others));
+        assertEquals(List.of(others), beds.recorded);
+    }
+
     @Test
     void marksAreReadBackFromTheirNumbers() {
-        int[] numbers = BedMark.toNumbers(List.of(markA, markB));
-        assertArrayEquals(new int[] {3, 64, 5, 1, 0, 40, 64, -7, 1, 0}, numbers);
-        assertEquals(List.of(markA, markB), BedMark.fromNumbers(WORLD, numbers));
+        BedMark besideA = new BedMark(WORLD, new Cell(9, 70, 15), 0, -1);
+        int[] numbers = BedMark.toNumbers(List.of(markA, besideA));
+        assertArrayEquals(new int[] {3, 64, 5, 1, 0, 9, 70, 15, 0, -1}, numbers);
+        assertEquals(List.of(markA, besideA), readInChunk(0, 0, numbers));
     }
 
     @Test
     void numbersThatAreNoWholeMarkAreNone() {
-        assertEquals(List.of(), BedMark.fromNumbers(WORLD, new int[] {3, 64, 5, 1}));
-        assertEquals(List.of(markA), BedMark.fromNumbers(WORLD, new int[] {3, 64, 5, 1, 0, 9}));
+        assertEquals(List.of(), readInChunk(0, 0, 3, 64, 5, 1));
+        assertEquals(List.of(markA), readInChunk(0, 0, 3, 64, 5, 1, 0, 9));
+    }
+
+    /** A chunk copied from bed B's to bed A's place brings bed B's record; bed B is there, and marked. */
+    @Test
+    void aRecordFromAnotherChunkIsNoMarkAndItsBedIsNotAskedFor() {
+        beds.taken.add(BED_B);
+        beds.unload(BED_B);
+        marks.loaded(readInChunk(0, 0, BedMark.toNumbers(List.of(markB))));
+        assertEquals(List.of(), beds.done);
+        assertTrue(beds.taken.contains(BED_B));
+        assertEquals(List.of(markB), readInChunk(2, -1, BedMark.toNumbers(List.of(markB))));
+    }
+
+    @Test
+    void aRecordBelowOrAboveTheWorldIsNoMark() {
+        assertEquals(List.of(), readInChunk(0, 0, 3, -65, 5, 1, 0));
+        assertEquals(List.of(), readInChunk(0, 0, 3, 320, 5, 1, 0));
+        assertEquals(2, readInChunk(0, 0, 3, -64, 5, 1, 0, 3, 319, 5, 1, 0).size());
+    }
+
+    /** In a world from -64 up to below 320, as the overworld is. */
+    private static List<BedMark> readInChunk(int chunkX, int chunkZ, int... numbers) {
+        return BedMark.fromNumbers(WORLD, chunkX, chunkZ, -64, 320, numbers);
     }
 
     @Test
@@ -216,6 +285,8 @@ class BedMarksTest {
     private static final class FakeBeds implements MarkedBeds {
         final List<String> done = new ArrayList<>();
         final Set<Cell> taken = new HashSet<>();
+        /** The beds a player sleeps in. */
+        final Set<Cell> sleptIn = new HashSet<>();
         final List<BedMark> recorded = new ArrayList<>();
         Cell throwsOnFreeing;
         boolean throwsOnTaking;
@@ -249,6 +320,12 @@ class BedMarksTest {
             needsLoaded(mark);
             Integer facing = facings.get(mark.head());
             return facing != null && facing == mark.facingX() && taken.contains(mark.head());
+        }
+
+        @Override
+        public boolean isSleptIn(BedMark mark) {
+            needsLoaded(mark);
+            return sleptIn.contains(mark.head());
         }
 
         @Override

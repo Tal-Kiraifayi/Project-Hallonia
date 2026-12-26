@@ -48,6 +48,11 @@ final class Sleep {
     private static final int MOST_TRIES_A_TICK = 4;
     /** How near where it was put a body must be to be there: a plugin may send a move elsewhere. */
     private static final double PUT_WITHIN = 0.05;
+    /**
+     * How far from where it lay down a body still lies there: half a block, so that a nudge does not wake it. One
+     * brought to its owner, or teleported or pushed off the bed, is further.
+     */
+    private static final double LIES_WITHIN = 0.5;
     private static final int SECOND_SWING_AT = 7;
     /** How far above a bed block's base the game puts a sleeping player. */
     private static final double HEIGHT_ON_BED = 0.6875;
@@ -121,12 +126,13 @@ final class Sleep {
     /**
      * Call every tick the owner is in bed. {@code ownerBed} is the head block of that bed. Not asleep, it walks to the
      * place it chose, or chooses one: the next place when there was no way, and afresh when the bed is no longer an
-     * empty one or the floor no longer clear.
+     * empty one or the floor no longer clear. Asleep, it gets up first if the bed is no longer its own, or if it was
+     * moved from where it lay, as {@code /companion come} does.
      * With nowhere to lie (in the air, in water) it stays awake and keeps still.
      */
     void tick(Mannequin body, FollowSteering steering, Block ownerBed) {
         ticks++;
-        if (asleep && isBedGone()) {
+        if (asleep && (isBedGone() || !isWithin(body, lyingAt, LIES_WITHIN))) {
             wake(body);
         }
         if (asleep) {
@@ -270,8 +276,12 @@ final class Sleep {
     }
 
     private static boolean isAt(Mannequin body, Location place) {
+        return isWithin(body, place, PUT_WITHIN);
+    }
+
+    private static boolean isWithin(Mannequin body, Location place, double reach) {
         Location at = body.getLocation();
-        return at.getWorld() == place.getWorld() && at.distanceSquared(place) <= PUT_WITHIN * PUT_WITHIN;
+        return at.getWorld() == place.getWorld() && at.distanceSquared(place) <= reach * reach;
     }
 
     private void stayPut(Mannequin body) {
@@ -442,8 +452,8 @@ final class Sleep {
     }
 
     /**
-     * True when the bed it lies in is no longer the bed it marked: broken, turned or unmarked, or given back because
-     * its chunk unloaded while the body was elsewhere.
+     * True when the bed it lies in is no longer the bed it marked: broken, turned or unmarked, slept in by
+     * someone else, or given back because its chunk unloaded while the body was elsewhere.
      */
     private boolean isBedGone() {
         return place == Place.BED && !marks.stands(marked);

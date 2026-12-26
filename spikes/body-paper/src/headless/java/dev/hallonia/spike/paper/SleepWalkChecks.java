@@ -41,8 +41,8 @@ import org.bukkit.event.entity.EntityTeleportEvent;
  *
  * <p>The design's seven are built to fail on the code before the walk, where the body was put on the bed from wherever
  * it stood after 40 ticks. On 2026-12-26, on b0a4165, the check of an area that unloads failed in five full runs of
- * five and the eleven before it passed in all five. How a bed is given back has changed since (D8 of the design), and
- * no server has run that: Hypothesis.
+ * five and the eleven before it passed in all five. With the bed given back in the unload (D8 of the design) all
+ * thirteen passed in five of five the same day, on 9623bd4f (run 51996715669): Tested.
  */
 final class SleepWalkChecks {
     /** The most a body walking or sprinting moves across in a tick (the long-walk checks measured 0.281). */
@@ -320,7 +320,7 @@ final class SleepWalkChecks {
      * A plugin asked about the move onto a bed cancels it, or changes the bed. The bed is not marked, the body keeps
      * its gravity and is where it stood, and it takes the next place: the floor beside its owner's bed. That
      * Entity.teleport calls EntityTeleportEvent for a mannequin, and that a cancelled event makes it answer false and
-     * move nothing, is read in the server's code, not yet run: Hypothesis.
+     * move nothing, is read in the server's code, and seen in five full runs on 2026-12-26: Tested.
      */
     private static final class MoveComesToNothing extends Scene implements Listener {
         private final String id;

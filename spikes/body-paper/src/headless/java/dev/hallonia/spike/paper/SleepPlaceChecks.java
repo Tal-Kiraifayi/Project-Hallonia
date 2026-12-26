@@ -34,8 +34,8 @@ import org.bukkit.inventory.ItemStack;
  * fight, a death, the leash or a meal use the demo companion.
  *
  * <p>On 2026-12-26, on b0a4165, eleven of the twelve passed in five full runs of five and
- * {@code sleep_not_in_deep_water} failed in all five. Its demand has been mended since, and so has the way a bed is
- * given back; no server has run either: Hypothesis.
+ * {@code sleep_not_in_deep_water} failed in all five. With its demand mended all twelve passed in five of five the same
+ * day, on 0faacaaa (run 51996715669): Tested.
  */
 final class SleepPlaceChecks {
     /** The half width of an arena: a wall across it, from one edge to the other, leaves no way round. */
@@ -320,9 +320,12 @@ final class SleepPlaceChecks {
      * floats: at the surface it jumps, so it is in the water on most of the ticks and out of it for the top of each
      * jump, never down on the floor (the first run on a server, 5 of 5: in the water on 31 of 41 ticks, 2.73 blocks
      * up; Hypothesis: the jump, read in the steering, not tried). Shallow, in the 0.39 blocks of water over a
-     * waterlogged slab, the game takes
-     * that for a jump from the ground (read in its code: up to 0.4), so it hops, and is on the ground and in water at
-     * once each time it lands.
+     * waterlogged slab, the game takes that for a jump from the ground (read in its code: up to 0.4), so it hops, and
+     * is on the ground and in water at once each time it lands.
+     *
+     * <p>Only the shallow one guards the rule that it does not lie down in water where it stands (the question
+     * {@code !body.isInWater()} in {@link Sleep}). With that question taken out the deep one alone does not fail: a
+     * body afloat is off the ground, and the other half of the rule keeps it awake.
      */
     private static final class NotInWater extends Scene {
         private static final int POOL_DX = -8;
