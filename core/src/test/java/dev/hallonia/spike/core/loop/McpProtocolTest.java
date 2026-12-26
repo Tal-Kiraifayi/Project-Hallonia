@@ -281,4 +281,22 @@ class McpProtocolTest {
         assertTrue(endpoint.bodyTooLarge(65_537));
         assertEquals(65_536L, endpoint.longestBody());
     }
+
+    /**
+     * McpProtocol.java:46-47: the callback is told "the {@code clientInfo} of each {@code initialize}, as the app sent
+     * it". Two initializes with different clientInfo give two calls, each with the map as sent.
+     */
+    @Test
+    void everyInitializeTellsTheCallbackItsClientInfoAsSent() {
+        List<Object> connected = new ArrayList<>();
+        McpProtocol told = new McpProtocol(TOOLS, ToolEntries.served(FILE, TOOLS), "0.0.1+test",
+                value -> "JSON " + value, lines::add, connected::add);
+        Map<String, Object> first = Map.of("name", "toy-app", "version", "1.0", "toyField", "extra");
+        Map<String, Object> second = Map.of("name", "other-app", "version", "2.0");
+
+        told.handle(request(1L, "initialize", Map.of("protocolVersion", "2025-11-25", "clientInfo", first)));
+        assertEquals(List.of(first), connected);
+        told.handle(request(2L, "initialize", Map.of("protocolVersion", "2025-11-25", "clientInfo", second)));
+        assertEquals(List.of(first, second), connected);
+    }
 }

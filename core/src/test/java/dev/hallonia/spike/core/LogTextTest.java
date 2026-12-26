@@ -15,4 +15,13 @@ class LogTextTest {
     void longTextIsCutAtTheLimit() {
         assertEquals("abc", LogText.safe("abcdef", 3));
     }
+
+    /**
+     * LogText.java:15: "Control characters become spaces, and the text is cut to {@code longest} characters." The
+     * controls count as characters, are replaced and not stripped, and a space at the end of the cut is kept.
+     */
+    @Test
+    void controlsBecomeSpacesBeforeTheCutAndATrailingSpaceIsKept() {
+        assertEquals("A B ", LogText.safe("A\rB\tC", 4));
+    }
 }
