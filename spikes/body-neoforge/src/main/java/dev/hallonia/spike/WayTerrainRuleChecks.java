@@ -1,5 +1,6 @@
 package dev.hallonia.spike;
 
+import dev.hallonia.spike.core.Cell;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -39,7 +40,8 @@ final class WayTerrainRuleChecks {
 
     static List<Check> all() {
         return List.of(new FloatsAtAWaterSurface(), new RoomAboveAFloor(), new ClosedDoorIsAWall(), new ClosedGateStops(),
-                new KeepsOutOfHarm(), new NoFloorUnderTheWorldsBottom(), new InTheWayOfAFall());
+                new KeepsOutOfHarm(), new NoFloorUnderTheWorldsBottom(), new InTheWayOfAFall(),
+                new SweepSkipsColumnsNeverEntered());
     }
 
     private static String fmt(String pattern, Object... args) {
@@ -155,6 +157,12 @@ final class WayTerrainRuleChecks {
 
         void roomAt(String what, int dx, int dz, double feet, boolean expected) {
             record(what, "room at a height", terrain.hasRoomAt(x(dx), z(dz), feet), expected);
+        }
+
+        /** From the middle of the cell at offset (0, 0) to the middle of the one at (2, 2). */
+        void roomFrom(String what, double feet, boolean expected) {
+            record(what, "room from where a body stands", terrain.hasRoomFrom(arena.x(0), arena.z(0),
+                    new Cell(x(2), (int) feet, z(2)), feet), expected);
         }
 
         void across(String what, int dx, int dz, int stepX, int stepZ, double feet, boolean expected) {
@@ -565,6 +573,65 @@ final class WayTerrainRuleChecks {
         void ask() {
             inTheWay("an oak fence's block", 0, 1, 0, true);
             inTheWay("the empty block beside it", 1, 1, 0, false);
+        }
+    }
+
+    /**
+     * The sweep from the middle of a cell to the middle of the cell two over along both axes ({@code hasRoomFrom}: the
+     * body's half width less {@code TOUCHING} each side). The box that holds it covers nine columns; the sweep enters
+     * seven and never the corner columns (2, 0) and (0, 2). A block, then a closed oak door, in the corner column
+     * (2, 0) gives room; the same block in (1, 0), which the sweep does enter, gives none. The arena clear is the
+     * control. The scene is changed between the questions, by command (issue #237).
+     */
+    private static final class SweepSkipsColumnsNeverEntered extends TerrainAnswers {
+        @Override
+        public String id() {
+            return "way_terrain_sweep_skips_columns_never_entered";
+        }
+
+        @Override
+        public String claim() {
+            return "The way-finding's terrain gives room from the middle of a cell to the middle of the one two over"
+                    + " along both axes, past a block or a closed door in a corner column the body never enters, and"
+                    + " none past the same block in a column it does enter";
+        }
+
+        @Override
+        void build() {
+        }
+
+        @Override
+        void ask() {
+            double feet = Arena.FLOOR_Y + 1.0;
+            roomFrom("nothing in the way, from (0, 0) to (2, 2)", feet, true);
+            stone(2, 0, true);
+            roomFrom("a block in the corner column (2, 0), which the sweep never enters", feet, true);
+            stone(2, 0, false);
+            door(true);
+            roomFrom("a closed door in the corner column (2, 0), which the sweep never enters", feet, true);
+            door(false);
+            stone(1, 0, true);
+            roomFrom("the same block in the column (1, 0), which the sweep enters", feet, false);
+        }
+
+        /** Sets, or clears, a block of stone in the feet's row at this offset, and reads it back. */
+        private void stone(int dx, int dz, boolean set) {
+            Block block = set ? Blocks.STONE : Blocks.AIR;
+            BlockPos pos = arena.blockWithoutUpdates(dx, 1, dz, block.defaultBlockState());
+            expectBlock(pos, block, "the block at (" + dx + ", " + dz + ")");
+        }
+
+        /** Sets, or clears, a closed oak door in the corner column (2, 0), both halves, and reads it back. */
+        private void door(boolean set) {
+            for (DoubleBlockHalf half : List.of(DoubleBlockHalf.UPPER, DoubleBlockHalf.LOWER)) {
+                Block block = set ? Blocks.OAK_DOOR : Blocks.AIR;
+                BlockState state = block.defaultBlockState();
+                if (set) {
+                    state = state.setValue(DoorBlock.HALF, half).setValue(DoorBlock.OPEN, false);
+                }
+                int dy = half == DoubleBlockHalf.LOWER ? 1 : 2;
+                expectBlock(arena.blockWithoutUpdates(2, dy, 0, state), block, "the door's " + half);
+            }
         }
     }
 }

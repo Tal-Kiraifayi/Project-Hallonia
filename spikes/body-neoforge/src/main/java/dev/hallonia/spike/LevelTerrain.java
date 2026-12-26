@@ -175,10 +175,12 @@ final class LevelTerrain implements Terrain {
 
     /**
      * The body's box, {@code halfWidth} each side of its middle and 1.8 tall from its feet, swept from one point to another.
-     * Each column the sweep covers is asked whether it is loaded before any block of that column is read, and one that
-     * is not means no room: the start's and the end's columns, and across a corner the two beside them too, which can lie in a
-     * chunk that is neither the start's nor the end's where four chunks meet. The loaded test is per column of the box
-     * that holds the sweep (the hull), not of the swept shape, as on Paper.
+     * Each column of the box that holds the sweep (the hull) is first asked whether the sweep enters it
+     * ({@link #isInSweep} for the column's own box). One it never enters is skipped, so that nothing in it, a block, a
+     * closed door or a chunk not loaded, can refuse room (issue #237), as on Paper. Each column the sweep does enter
+     * is asked whether it is loaded before any block of that column is read, and one that is not means no room: the
+     * start's and the end's columns, and across a corner the two beside them too, which can lie in a chunk that is
+     * neither the start's nor the end's where four chunks meet.
      */
     private boolean isClearBetween(double fromX, double fromZ, double toX, double toZ, double feet, double halfWidth) {
         AABB footprint = new AABB(fromX - halfWidth, feet + TOUCHING, fromZ - halfWidth,
@@ -187,6 +189,10 @@ final class LevelTerrain implements Terrain {
                 toX + halfWidth, feet + BODY_HEIGHT, toZ + halfWidth));
         for (int bx = (int) Math.floor(hull.minX); bx < hull.maxX; bx++) {
             for (int bz = (int) Math.floor(hull.minZ); bz < hull.maxZ; bz++) {
+                AABB column = new AABB(bx, hull.minY, bz, bx + 1, hull.maxY, bz + 1);
+                if (!isInSweep(column, hull, footprint, toX - fromX, toZ - fromZ)) {
+                    continue;
+                }
                 if (!isLoaded(bx, bz)) {
                     return false;
                 }
