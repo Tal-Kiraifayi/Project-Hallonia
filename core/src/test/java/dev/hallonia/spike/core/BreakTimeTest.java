@@ -81,7 +81,7 @@ class BreakTimeTest {
         assertFalse(BreakTime.cannotBreak(1.0F / 72_000.0F));
     }
 
-    /** "The least damage a tick that still breaks a block: a millionth. Below it the block counts as unbreakable." */
+    /** BreakTime's least damage: a millionth a tick still breaks a block; below it the block counts as unbreakable. */
     @Test
     void aMillionthATickStillBreaksAndTheNextSmallerDamageDoesNot() {
         assertFalse(BreakTime.cannotBreak(1.0E-6F));
