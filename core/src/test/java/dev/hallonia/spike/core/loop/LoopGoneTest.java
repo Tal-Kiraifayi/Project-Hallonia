@@ -309,6 +309,19 @@ class LoopGoneTest {
         assertEquals(List.of(new Escalation.Asked.TheOwner("craft")), game.askedOwner);
     }
 
+    /** The same case through the entry point the game uses, for what {@code whoIsAsked} said: its owner fallback is kept. */
+    @Test
+    void aTheAiAnswerMadeForTheAiAsTheAiGoesKeepsItsOwnerFallback() {
+        companionHere();
+        waitCallAt(T0);
+        game.beforeEachSnapshot = loop::stop;
+        loop.raiseIfDriven(KEY, new Escalation.Asked.TheAi(new EventDetail.NoRowMatches("new_order"),
+                new Escalation.Asked.TheOwner("craft")));
+        game.beforeEachSnapshot = null;
+        assertEquals(List.of(), loop.queued(KEY));
+        assertEquals(List.of(new Escalation.Asked.TheOwner("craft")), game.askedOwner);
+    }
+
     @Test
     void n7AppliesToGoneByTheClockToo() {
         companionHere();
