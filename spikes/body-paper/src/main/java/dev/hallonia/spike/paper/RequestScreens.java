@@ -15,6 +15,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.block.Furnace;
+import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -180,10 +181,11 @@ final class RequestScreens implements Listener {
      */
     private static void showFurnace(Player player, DemoCompanion companion) {
         // A companion replaced since the order has no body: the one in its place was not given this errand.
-        if (companion.presence() == Presence.AWAY || companion.body() == null) {
+        Mannequin body = companion.body();
+        if (companion.presence() == Presence.AWAY || body == null) {
             return;
         }
-        Block nearest = Workplaces.nearest(companion.body().getLocation(), Material.FURNACE);
+        Block nearest = Workplaces.nearest(body.getLocation(), Material.FURNACE);
         if (nearest != null && nearest.getState(false) instanceof Furnace furnace) {
             player.openInventory(furnace.getInventory());
         }

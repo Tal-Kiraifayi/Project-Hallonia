@@ -33,9 +33,15 @@ final class Appearance {
         skin = other.skin;
     }
 
-    /** The skin from now on, on this body and every body after it. */
+    /**
+     * The skin from now on, on this body and every body after it. With no body (gone with its chunk, or not yet put
+     * anywhere) there is none to change: its next body is made with this skin.
+     */
     void skin(ResolvableProfile newSkin, Mannequin body) {
         skin = newSkin;
+        if (body == null) {
+            return;
+        }
         body.setProfile(newSkin);
     }
 
@@ -64,6 +70,9 @@ final class Appearance {
      * @platform.neoforge arm-swing: swing(InteractionHand.MAIN_HAND). Tested server side on 26.1.2.
      */
     void swing(Mannequin body) {
+        if (body == null) {
+            return;
+        }
         body.swingMainHand();
     }
 
