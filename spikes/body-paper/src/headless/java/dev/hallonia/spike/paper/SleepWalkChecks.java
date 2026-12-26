@@ -34,6 +34,7 @@ final class SleepWalkChecks {
     private static final double MOST_A_SPRINT_MOVES = 0.3;
     private static final double SAME_PLACE = 0.05;
     private static final String SET_OFF_FOR_A_BED = "going to an empty bed";
+    private static final String TO_THE_FLOOR = "going to lie down by its owner's bed";
     private static final String STAGED = "staged by the check";
 
     private SleepWalkChecks() {
@@ -514,7 +515,7 @@ final class SleepWalkChecks {
         public String claim() {
             return "When a listener turns the bed as the companion is moved onto it and cancels the move back, "
                     + "the companion is awake on that tick, with its gravity and no bed marked, "
-                    + "and is moved nowhere else";
+                    + "and goes nowhere else";
         }
 
         @Override
@@ -547,20 +548,25 @@ final class SleepWalkChecks {
         @Override
         public Outcome tick(Arena arena, int tick) {
             tickSleep();
-            if (movesOnto == 0) {
-                return sleep.isAsleep() ? Outcome.fail("lay down with no move seen; log: " + log()) : null;
+            if (movesOnto == 0 && !sleep.isAsleep()) {
+                return null;
             }
             HandlerList.unregisterAll(this);
+            if (movesOnto == 0) {
+                return Outcome.fail("lay down with no move seen; log: " + log());
+            }
             boolean awake = !sleep.isAsleep();
+            boolean noOtherPlace = !said.contains(TO_THE_FLOOR) && !steering.isWalking();
             boolean gravity = body.hasGravity();
             boolean free = !isMarked(emptyBed);
             boolean leftOnTheBed = liesOnBed(body.getLocation(), emptyBed);
             sleep.wake(body);
             String detail = Checks.fmt("the bed turned in the move at tick %d, moves asked for after it: %d, 1 asked; "
                 + "on that tick it was awake: %b, with its gravity: %b, the bed was free: %b, "
-                + "and it was where the first move put it: %b; log: %s",
-                tick, movesAfter, awake, gravity, free, leftOnTheBed, log());
-            return verdict(movesAfter == 1 && awake && gravity && free && leftOnTheBed, detail);
+                + "it was where the first move put it: %b, and it chose no other place and was not walking: %b; "
+                + "log: %s",
+                tick, movesAfter, awake, gravity, free, leftOnTheBed, noOtherPlace, log());
+            return verdict(movesAfter == 1 && awake && gravity && free && leftOnTheBed && noOtherPlace, detail);
         }
 
         @Override
@@ -609,7 +615,7 @@ final class SleepWalkChecks {
         @Override
         public Outcome tick(Arena arena, int tick) {
             if (tick == FILLED_AT) {
-                onItsWay = !sleep.isAsleep() && said.contains("going to lie down by its owner's bed");
+                onItsWay = !sleep.isAsleep() && said.contains(TO_THE_FLOOR);
                 arena.block(0, 1, 1, Material.STONE);
             }
             Location stood = body.getLocation();
