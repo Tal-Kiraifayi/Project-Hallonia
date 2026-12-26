@@ -86,7 +86,7 @@ To use another world name or port: `bash test-world/make-test-world.sh <server f
 
 **To reset the world** after tests have cut its trees and moved its villagers, run the same command again.
 
-Then start the visual demo as in [the spike's README](../README.md#visual-demo), in the same folder and with the same world name: for a custom world, replace `--world demo` in its command with that name, and add `--port <port>` if you gave a port here.
+Then start the visual demo as in [the spike's README](../README.md#visual-demo), in the same server folder and with the same world name: for a custom world, replace only `demo` in its command's `--world demo` with that name (for example `--world meadow`), and add `--port <port>` if you gave a port here.
 
 ## What can differ between two builds
 

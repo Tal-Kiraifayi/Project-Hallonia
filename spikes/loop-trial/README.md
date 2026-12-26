@@ -2,7 +2,7 @@
 
 A throwaway trial for the [loop contract](../../docs/epic-0-loop-contract.md), criterion 7. It is not the product's endpoint, it touches neither the body spike nor the test server, and it holds no secret, token or key.
 
-`trial_server.py` is the smallest MCP tool server that answers the question: one POST endpoint on the Streamable HTTP transport, JSON answers, no event stream, two tools (`trial_ping` answers at once; `trial_wait` answers after the seconds it is given, at most 120). It writes one line per POST, GET or DELETE it answers: the method and path, the RPC method names, the status and selected headers, but not the tool arguments, so a trial shows which requests the app sent, not the arguments it gave the tools. Python 3 standard library only.
+`trial_server.py` is the smallest MCP tool server that answers the question: one POST endpoint on the Streamable HTTP transport, JSON answers, no event stream, two tools (`trial_ping` answers at once; `trial_wait` answers after the seconds it is given, at most 120). It writes one line per POST, GET or DELETE it answers: the method and path, the RPC method names, the status, selected headers and the names of the others, but not the tool arguments, so a trial shows which requests the app sent, not the arguments it gave the tools. Python 3 standard library only.
 
 ## Steps, as run on 2026-12-07
 
