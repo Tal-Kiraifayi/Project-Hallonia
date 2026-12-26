@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper;
 import static dev.hallonia.spike.paper.HeldArea.UNLOAD_WITHIN;
 
 import dev.hallonia.spike.core.Presence;
+import dev.hallonia.spike.core.Resurrection;
 import dev.hallonia.spike.core.TimeAway;
 import java.util.ArrayList;
 import java.util.List;
@@ -32,6 +33,7 @@ final class DeathAndReturnChecks {
                 new ComeWhileDeadTellsTheTimeLeft(),
                 new ReturnHeldByAMonster(),
                 new ReturnHeldForGround(),
+                new ReturnHeldFarFromHomeLoadsItsChunkOnlyInItsTries(),
                 new ReturnTellsItsOwner(),
                 new AreaUnloadedTellsTooFarAway(1),
                 new OwnerLeavesInItsReturn(),
@@ -319,6 +321,104 @@ final class DeathAndReturnChecks {
                     "Ranger cannot resurrect until monsters are gone",
                     "Ranger is dead. Ranger cannot resurrect until monsters are gone",
                     "Ranger is resurrected now at your bed."));
+        }
+    }
+
+    /**
+     * Known issue HAL-DEF-18 (#413). A companion killed beside its owner, whose respawn point is a bed with no ground
+     * at
+     * it (40 blocks up in the air) in the chunk of a {@link HeldArea} 400 blocks off, which the check lets go of
+     * at once so that nothing holds it; once that chunk has unloaded the companion is killed. From the tick its
+     * countdown ends
+     * the check counts, for {@link #WINDOW} ticks, the loads and the unloads of that chunk. The return stays held, and
+     * the chunk is loaded no more often than the return tries, once in 20 ticks. The numbers are in the detail.
+     * (An enemy near an unloaded home could not be staged: it is not near anything the game knows of.)
+     */
+    private static final class ReturnHeldFarFromHomeLoadsItsChunkOnlyInItsTries extends ScriptedCompanionCheck {
+        /** The ticks counted from the end of the countdown: 5 tries, 20 ticks apart. */
+        private static final int WINDOW = 100;
+        private static final int TRIES_IN_WINDOW = WINDOW / Resurrection.TRY_EVERY_TICKS;
+        private HeldArea area;
+        private ChunkTraffic traffic;
+        private int killedAt = -1;
+        private int loadsAtStart;
+        private int unloadsAtStart;
+
+        @Override
+        public String id() {
+            return "demo_return_held_far_from_home_loads_its_chunk_only_in_its_tries";
+        }
+
+        @Override
+        public String claim() {
+            return "Killed with its owner's respawn point, with no ground at it, in a chunk 400 blocks from its owner"
+                    + " that nothing holds, the demo companion's return stays held, and over the 100 ticks after its"
+                    + " countdown that chunk is loaded no more often than the return tries, once in 20 ticks";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 1 + UNLOAD_WITHIN + 1 + Resurrection.COUNTDOWN_TICKS + WINDOW + 20;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            area = HeldArea.at(arena, HeldArea.FAR);
+            Location home = area.place().add(0.0, 40.0, 0.0);
+            traffic = ChunkTraffic.watch(home.getWorld(), home.getBlockX(), home.getBlockZ());
+            startCompanion(arena, OWNER_DX, 0);
+            owner.sleptIn(home);
+            area.letGo();
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (killedAt < 0) {
+                if (traffic.unloads() > 0) {
+                    killedAt = tick;
+                    body().setHealth(0.0);
+                }
+                return null;
+            }
+            int windowStart = killedAt + 1 + Resurrection.COUNTDOWN_TICKS;
+            if (tick == windowStart - 1) {
+                loadsAtStart = traffic.loads();
+                unloadsAtStart = traffic.unloads();
+            }
+            if (tick < windowStart + WINDOW - 1) {
+                return null;
+            }
+            int loads = traffic.loads() - loadsAtStart;
+            int unloads = traffic.unloads() - unloadsAtStart;
+            boolean held = companion.presence() == Presence.DEAD;
+            String detail = Checks.fmt("killed at tick %d once its chunk had unloaded; counted from tick %d for %d"
+                    + " ticks: %d loads and %d unloads of the chunk, %d tries; still held at the end: %b; log: %s",
+                    killedAt, windowStart, WINDOW, loads, unloads, TRIES_IN_WINDOW, held, log());
+            finish();
+            return verdict(held && loads <= TRIES_IN_WINDOW, detail);
+        }
+
+        private void finish() {
+            traffic.stop();
+            companion.remove();
+            area.putBack();
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            finish();
+            return Outcome.fail("its chunk had not unloaded, or the window did not end, by the limit; killed at tick "
+                    + killedAt);
+        }
+
+        @Override
+        public void onThrow(Arena arena) {
+            if (traffic != null) {
+                traffic.stop();
+            }
+            if (area != null) {
+                area.putBack();
+            }
         }
     }
 

@@ -178,6 +178,16 @@ public final class Arrival {
     }
 
     /**
+     * A try the caller paces itself: made now, whatever is left of the wait between tries, which it ends. The return
+     * after a death asks this once in {@link Resurrection#TRY_EVERY_TICKS} ticks, so the retry wait of {@link #place},
+     * which counts the calls it gets, is not added to its own.
+     */
+    public Optional<Standing> placeAsAsked() {
+        ticksToRetry = 0;
+        return place();
+    }
+
+    /**
      * Beside its owner at once, whatever the wait: {@code /companion come}, an order the owner has just given. With no
      * ground there its owner is told so, each time they call; the wait for the next body, and its retries, are its own.
      */

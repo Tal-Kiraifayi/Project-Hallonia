@@ -46,6 +46,19 @@ class ArrivalTest {
         assertEquals("Wren is waiting: there is no ground under you they can stand on.", Arrival.waitingLine("Wren"));
     }
 
+    /** A caller that paces its own tries gets a try on each call, whatever wait the last failed try began. */
+    @Test
+    void aTryAsAskedIsMadeOnEveryCallNotAfterTheRetryWait() {
+        FakeOwner owner = new FakeOwner(at(0.5, 1.0, 0.5), NORTH);
+        FakeGround ground = new FakeGround().with(WORLD, new BlockWorld().lowest(-3));
+        Arrival arrival = arrival(owner, ground);
+        assertEquals(Optional.empty(), arrival.placeAsAsked());
+        int askedAtTheFirstTry = ground.asked().size();
+        assertEquals(Optional.empty(), arrival.placeAsAsked());
+        assertTrue(ground.asked().size() > askedAtTheFirstTry, "the second call asks at once");
+        assertEquals(List.of(WAITING), owner.told(), "and tells nothing new");
+    }
+
     @Test
     void aPlaceFoundIsGivenAtOnce() {
         FakeOwner owner = new FakeOwner(at(0.5, 1.0, 0.5), NORTH);

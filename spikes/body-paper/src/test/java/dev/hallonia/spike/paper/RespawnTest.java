@@ -71,7 +71,9 @@ class RespawnTest {
         }
         assertEquals("Wren is dead. Wren cannot manifest here", respawn.comeLine());
         ground[0] = true;
-        respawn.tick();
+        for (int tick = 0; tick < Resurrection.TRY_EVERY_TICKS && respawn.isUnderway(); tick++) {
+            respawn.tick();
+        }
         assertEquals(List.of("Wren was killed. They come back at your bed in 5 seconds, once no monster is within 10 blocks"
                 + " there.", "Wren cannot manifest here", "Wren is resurrected now at your bed."), told);
     }
@@ -93,7 +95,9 @@ class RespawnTest {
             respawn.tick();
         }
         ground[0] = true;
-        respawn.tick();
+        for (int tick = 0; tick < Resurrection.TRY_EVERY_TICKS && respawn.isUnderway(); tick++) {
+            respawn.tick();
+        }
         assertEquals(1, letGoCalls[0]);
     }
 
@@ -137,7 +141,9 @@ class RespawnTest {
             respawn.tick();
         }
         ground[0] = true;
-        respawn.tick();
+        for (int tick = 0; tick < Resurrection.TRY_EVERY_TICKS && respawn.isUnderway(); tick++) {
+            respawn.tick();
+        }
     }
 
     /** The same owner, but dead. */
@@ -234,7 +240,7 @@ class RespawnTest {
     /**
      * Known issue #413: a companion that cannot come back yet asked for its home, which can load the chunk of a far
      * bed, on every tick. Over 1000 ticks of waiting for ground it is asked once in
-     * {@link Resurrection#MONSTER_ASKED_EVERY_TICKS} ticks; the respawn point is read once more for the hold line.
+     * {@link Resurrection#TRY_EVERY_TICKS} ticks; the respawn point is read once more for the hold line.
      */
     @Test
     void aReturnHeldForGroundAsksForItsHomeOnceInTheWait() {
@@ -250,7 +256,7 @@ class RespawnTest {
         }
         int readForTheKilledLine = 1;
         int readForTheHoldLine = 1;
-        int readInTheWait = ticks / Resurrection.MONSTER_ASKED_EVERY_TICKS;
+        int readInTheWait = ticks / Resurrection.TRY_EVERY_TICKS;
         assertEquals(readForTheKilledLine + readInTheWait + readForTheHoldLine, asked[0]);
     }
 
