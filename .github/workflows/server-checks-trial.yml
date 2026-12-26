@@ -13,7 +13,7 @@ permissions:
 
 env:
   # Trial run 8: run 7's 15 pull requests, and the eight drafts #381 to #387 and #389 (the rehearsal, branch rehearsal/run-8).
-  BASELINE: 6503daf23dec757c02f907d02251e6577b4ea891
+  BASELINE: 17f8a54c1e7ffc91d34b3869fe8e19118ce40665
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
