@@ -15,9 +15,9 @@ permissions:
 env:
   # Pull request #408 (integrate/next-ten: #396 #397 #399 #400 #402 #403 #404 #405 #407 #406 #394 on #395, and main at #395) at its head:
   # five passes of Paper and of NeoForge, on a machine of its own each.
-  BASELINE: 69b81a73d06ba5ea0a89643301b4e5164508d2cd
+  BASELINE: f51225d19d244356f2ca7f57396d350106b307d9
   # The data reload check runs alone, four times, on the same commit.
-  RELOAD_COMMIT: 69b81a73d06ba5ea0a89643301b4e5164508d2cd
+  RELOAD_COMMIT: f51225d19d244356f2ca7f57396d350106b307d9
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
