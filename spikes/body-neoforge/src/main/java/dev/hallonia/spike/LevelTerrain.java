@@ -175,10 +175,12 @@ final class LevelTerrain implements Terrain {
 
     /**
      * The body's box, {@code halfWidth} each side of its middle and 1.8 tall from its feet, swept from one point to another.
-     * Each column the sweep covers is asked whether it is loaded before any block of that column is read, and one that
-     * is not means no room: the start's and the end's columns, and across a corner the two beside them too, which can lie in a
-     * chunk that is neither the start's nor the end's where four chunks meet. The loaded test is per column of the box
-     * that holds the sweep (the hull), not of the swept shape, as on Paper.
+     * Each column of the box that holds the sweep (the hull) is asked whether it is loaded before any block of that
+     * column is read, and one that is not means no room: the start's and the end's columns, and across a corner the
+     * two beside them too, which can lie in a chunk that is neither the start's nor the end's where four chunks meet.
+     * So a column the body never enters can still refuse room at the rim of the loaded land (issue #237). A closed door
+     * refuses room only in a column the sweep enters. Every other block is judged by its shape and not by its column:
+     * one that a piston is moving reaches into the next.
      */
     private boolean isClearBetween(double fromX, double fromZ, double toX, double toZ, double feet, double halfWidth) {
         AABB footprint = new AABB(fromX - halfWidth, feet + TOUCHING, fromZ - halfWidth,
@@ -190,10 +192,12 @@ final class LevelTerrain implements Terrain {
                 if (!isLoaded(bx, bz)) {
                     return false;
                 }
+                AABB column = new AABB(bx, hull.minY, bz, bx + 1, hull.maxY, bz + 1);
+                boolean isEntered = isInSweep(column, hull, footprint, toX - fromX, toZ - fromZ);
                 for (int by = (int) Math.floor(hull.minY); by < hull.maxY; by++) {
                     BlockPos pos = new BlockPos(bx, by, bz);
                     BlockState block = level.getBlockState(pos);
-                    if (isClosedDoor(block)) {
+                    if (isEntered && isClosedDoor(block)) {
                         return false;
                     }
                     for (AABB local : block.getCollisionShape(level, pos).toAabbs()) {
