@@ -23,6 +23,8 @@ final class TriageChecks {
         return List.of(
                 new CropsOrderMidTree(),
                 new FollowMidTree(),
+                new FollowMidPlot(false),
+                new FollowMidPlot(true),
                 new ScheduleWithTidyJob(),
                 new NinthJobRefused(),
                 new DropNamesTheTree(),
@@ -490,6 +492,119 @@ final class TriageChecks {
                     && timesSaid("errand taken up again") == 0 && !companion.workload().hasErrand()
                     && told.equals(List.of(setAsideMidTree(foot), dropped, nothingWaits, nothingWaits)),
                     detail);
+        }
+    }
+
+    /**
+     * Follow on the tick after a wheat plant breaks, before its seed is planted (issue 60, heuristic F2). The seed goes
+     * back first; then the job goes on the backlog with the second plant still ripe, and the companion follows. With
+     * work given after the follow, on the same tick, the last word counts: that work starts once the seed is back.
+     */
+    private static final class FollowMidPlot extends ScriptedCompanionCheck {
+        private static final int WANTED = 2;
+        private static final int RIPE = 7;
+        private static final int START_AT = 5;
+        private static final int WAIT = 40;
+        private final boolean workAfterwards;
+        private List<Block> plots;
+        private int followAt = -1;
+        private boolean weighed;
+        private boolean busyAfterWait;
+        private int waitingAfterWait = -1;
+        private double fromOwnerAfterWait = -1.0;
+
+        FollowMidPlot(boolean workAfterwards) {
+            this.workAfterwards = workAfterwards;
+        }
+
+        @Override
+        public String id() {
+            return workAfterwards ? "triage_follow_then_work_mid_plot" : "triage_follow_mid_plot";
+        }
+
+        @Override
+        public String claim() {
+            if (workAfterwards) {
+                return "Told to follow and then given work on the tick after a wheat plant breaks, the demo companion"
+                        + " plants its seed back first, then puts gathering crops on the backlog and starts that work";
+            }
+            return "Told to follow on the tick after a wheat plant breaks, the demo companion plants its seed back"
+                    + " first, then puts gathering crops on the backlog and follows, and the owner is told it finishes"
+                    + " the plot first";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 300;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            GatherChecks.GatherCheck.removeItems(arena);
+            plots = GatherChecks.HarvestCheck.plantWheat(arena, RIPE, RIPE);
+            startCompanion(arena, OWNER_DX, 0);
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == START_AT) {
+                companion.start(new HarvestCrops(WANTED));
+            }
+            if (followAt < 0 && fresh.stream().anyMatch(line -> line.startsWith("broke wheat"))) {
+                followAt = tick;
+                weighed = companion.order(Stance.Order.FOLLOW).isPresent()
+                        && (!workAfterwards || companion.start(new Chore(1)));
+            }
+            if (followAt < 0 || tick < followAt + WAIT) {
+                return null;
+            }
+            busyAfterWait = companion.workload().hasErrand();
+            waitingAfterWait = companion.workload().waitingJobs();
+            fromOwnerAfterWait = FollowSteering.horizontalDistance(body().getLocation(), owner.location());
+            List<Integer> ages = GatherChecks.HarvestCheck.agesOf(plots);
+            List<String> told = owner.told();
+            int replanted = firstSaid("replanted the wheat at ");
+            int shelved = said.indexOf("errand shelved: gather crops");
+            String detail = Checks.fmt("order weighed: %b, at tick %d; replanted at log index %d, shelved at %d;"
+                            + " wheat ages %s; on an errand %b, %d waiting, %.1f blocks from its owner; owner told: %s;"
+                            + " log: %s",
+                    weighed, followAt, replanted, shelved, ages, busyAfterWait, waitingAfterWait, fromOwnerAfterWait,
+                    told, log());
+            boolean toldFirst = told.size() == (workAfterwards ? 3 : 2)
+                    && told.get(0).startsWith("Ranger will finish the wheat plot at ")
+                    && told.get(0).endsWith(" first, then follow.")
+                    && (!workAfterwards || told.get(1).endsWith(" first, then chore 1."))
+                    && told.getLast().startsWith("Ranger has put gathering crops aside");
+            boolean plantedBeforeFollowing = replanted >= 0 && replanted < shelved && timesSaid("replanted") == 1
+                    && ages.stream().filter(age -> age == 0).count() == 1 && ages.contains(RIPE);
+            tidyUp(arena);
+            boolean last = workAfterwards
+                    ? busyAfterWait && shelved < firstSaid("errand started: chore 1")
+                    : !busyAfterWait && fromOwnerAfterWait <= 4.0;
+            return verdict(weighed && toldFirst && plantedBeforeFollowing && last && waitingAfterWait == 1
+                    && companion.order() == Stance.Order.FOLLOW && timesSaid("errand shelved: gather crops") == 1,
+                    detail);
+        }
+
+        /** The index in the log of the first line that starts like this, or -1. */
+        private int firstSaid(String start) {
+            for (int index = 0; index < said.size(); index++) {
+                if (said.get(index).startsWith(start)) {
+                    return index;
+                }
+            }
+            return -1;
+        }
+
+        private void tidyUp(Arena arena) {
+            GatherChecks.HarvestCheck.drainWheatRow(arena, 0);
+            GatherChecks.GatherCheck.removeItems(arena);
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            tidyUp(arena);
+            return Outcome.fail("no follow was given within " + timeoutTicks() + " ticks; log: " + log());
         }
     }
 

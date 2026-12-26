@@ -46,6 +46,10 @@ import java.util.function.Supplier;
  *       14.</li>
  * </ul>
  *
+ * <p>A follow or hold that comes after a crop is harvested and before its seed is planted back waits for that step
+ * ({@link #waitingOrder}, heuristic F2), and is obeyed on the tick the step is over, or earlier if the errand ends or
+ * is set aside, a fight starts or the companion goes to bed ({@link #obeyWaitingOrder}).
+ *
  * <p>Every errand that ends by its own tick ends through {@link #work}: a full pack's ending is followed there by the
  * owner's full-pack line ({@link FullPackNotice}; the loop contract, W4), for the gathering, crafting and smelting
  * errands alike, before the table is asked.
@@ -76,6 +80,8 @@ final class Workload implements WorkView {
     private final Supplier<Worker> currentWorker;
     /** A new errand that waits for the piece of work in hand to be finished. Only ever set with an errand in hand. */
     private Errand next;
+    /** A follow or hold that waits for the seed of a harvested plot to go back; what to do to be obeyed. */
+    private Runnable waitingOrder;
     /** True after an errand ends, until a follow or hold order: waiting jobs are taken up as they come in range. */
     private boolean workingOffBacklog;
 
@@ -119,27 +125,79 @@ final class Workload implements WorkView {
 
     /**
      * A follow or hold order. Obeyed at once; the job in hand goes on the backlog as it is, or, with the backlog
-     * full, ends early. Empty if the triage table did not weigh it, the owner told nothing here: whoever gave the order
-     * says who is told what ({@link CompanionOrders}); otherwise what it did to the work in hand, the job first, then the
-     * errand that waited for it (loop contract, section 3).
+     * full, ends early. With a crop harvested and its seed not yet planted it is kept instead, the owner is told so,
+     * and it is obeyed when that step is over. {@code standing} is what makes the companion follow or hold, run when
+     * the order is obeyed. Empty if the triage table did not weigh it, the owner told nothing here: whoever gave the
+     * order says who is told what ({@link CompanionOrders}); otherwise the outcome, with what it did to the work in
+     * hand, the job first, then the errand that waited for it (loop contract, section 3).
      */
-    Optional<List<Effect>> obey(String orderWord) {
+    Optional<WorkOutcome> obey(String orderWord, Runnable standing) {
         Worker worker = currentWorker.get();
         Decision decision = triage(orderWord);
         switch (decision) {
             case OBEY_NOW, OBEY_NOW_SHELVING_JOB -> {
-                List<Effect> effects = new ArrayList<>();
-                if (hasErrand()) {
-                    effects.add(setAsideOrStop(worker, lines::setAsideForAnOrder));
-                }
-                setAsideNext(worker).ifPresent(effects::add);
-                workingOffBacklog = false;
-                return Optional.of(effects);
+                return Optional.of(new WorkOutcome(Outcome.DONE, obeyNow(worker, standing)));
+            }
+            case OBEY_AFTER_STEP -> {
+                waitingOrder = standing;
+                owner.tell(lines.finishPlotFirst(current.inHand().orElseThrow().partDone().orElseThrow(), orderWord));
+                return Optional.of(WorkOutcome.of(Outcome.STARTS_AFTER_UNIT));
             }
             default -> {
                 return Optional.empty();
             }
         }
+    }
+
+    /** The order is obeyed: the job in hand goes on the backlog, or ends early, and so does the errand that waited. */
+    private List<Effect> obeyNow(Worker worker, Runnable standing) {
+        List<Effect> effects = new ArrayList<>();
+        if (hasErrand()) {
+            effects.add(setAsideOrStop(worker, lines::setAsideForAnOrder));
+        }
+        setAsideNext(worker).ifPresent(effects::add);
+        workingOffBacklog = false;
+        standing.run();
+        return effects;
+    }
+
+    /**
+     * A fight has started or the companion is going to bed: a follow or hold that waited for a seed is obeyed now, the
+     * plot left as it is. A meal does not end the wait. Nothing happens with no order waiting.
+     */
+    void obeyWaitingOrder() {
+        obeyWaitingOrder(currentWorker.get());
+    }
+
+    /** True if an order was waiting and is now obeyed. */
+    private boolean obeyWaitingOrder(Worker worker) {
+        if (waitingOrder == null) {
+            return false;
+        }
+        Runnable standing = waitingOrder;
+        waitingOrder = null;
+        obeyNow(worker, standing);
+        return true;
+    }
+
+    /**
+     * The owner has asked for work since the follow or hold that waits, and the last word counts: the order holds for
+     * when there is no work, as if it had been obeyed first, and the job in hand is not set aside for it. True if one
+     * waited.
+     */
+    private boolean workAskedForSinceOrder() {
+        if (waitingOrder == null) {
+            return false;
+        }
+        waitingOrder.run();
+        waitingOrder = null;
+        return true;
+    }
+
+    /** A plot or a tree: a unit that must be finished before a new errand starts. */
+    private boolean unitInHand() {
+        JobInHand job = current.jobInHand();
+        return job == JobInHand.MID_UNIT || job == JobInHand.HARVESTED_NOT_PLANTED;
     }
 
     /**
@@ -160,6 +218,7 @@ final class Workload implements WorkView {
             owner.tell(lines.backlogFull());
             return Optional.of(WorkOutcome.of(Outcome.REFUSED_BACKLOG_FULL));
         }
+        workAskedForSinceOrder();
         List<Effect> effects = new ArrayList<>();
         setAsideNext(worker).ifPresent(effects::add);
         switch (decision) {
@@ -195,7 +254,10 @@ final class Workload implements WorkView {
         current.ranClean();
         if (ended.isPresent()) {
             errandEnded(worker, ended.get());
-        } else if (next != null && current.jobInHand() != JobInHand.MID_UNIT) {
+        } else if (waitingOrder != null && current.jobInHand() != JobInHand.HARVESTED_NOT_PLANTED) {
+            // The seed is back: the follow or hold that waited for it is obeyed, and with it the errand that waited.
+            obeyWaitingOrder(worker);
+        } else if (next != null && !unitInHand()) {
             // The unit is finished: the triage table's FINISH_UNIT_THEN_START (E-06 row 1) is carried out to its end.
             setAsideOrStop(worker, lines::setAsideForAnErrand);
             startNext(worker);
@@ -250,7 +312,8 @@ final class Workload implements WorkView {
     @Override
     public WorkOutcome resume() {
         Worker worker = currentWorker.get();
-        if (backlog.isEmpty()) {
+        boolean goesOnWithItsJob = workAskedForSinceOrder();
+        if (backlog.isEmpty() && !goesOnWithItsJob) {
             owner.tell(lines.nothingWaits());
             return WorkOutcome.of(Outcome.NOTHING_WAITING);
         }
@@ -299,6 +362,7 @@ final class Workload implements WorkView {
     void forgetAll() {
         current.endEarly(currentWorker.get());
         next = null;
+        waitingOrder = null;
         workingOffBacklog = false;
         List<WaitingJob> forgotten = backlog.clear();
         if (!forgotten.isEmpty()) {
@@ -347,6 +411,7 @@ final class Workload implements WorkView {
                 setAsideOrStop(worker, lines::setAsideOwnerFar);
                 setAsideNext(worker);
                 workingOffBacklog = false;
+                obeyWaitingOrder(worker);
                 yield true;
             }
             // Row 3 is carried out by handing the tick to the errand: its own owner-far stop, first in its tick, ends it
@@ -372,11 +437,14 @@ final class Workload implements WorkView {
         if (ended.reasonCode() == EventDetail.ReasonCode.PACK_FULL) {
             worker.fullPack().tell();
         }
+        // A follow or hold that waited for the plot is obeyed first, so that the errand that waited is set aside.
+        boolean obeyed = obeyWaitingOrder(worker);
         CompanionEvents.Decision decision = ask(Event.ERRAND_ENDED);
         switch (decision) {
             case START_NEXT -> startNext(worker);
             // Rows 5 and 5a are carried out on the idle ticks that follow (idle()).
-            case TAKE_UP_OLDEST_NEAR, WAIT_FOR_OWNER_NEAR -> workingOffBacklog = true;
+            // After a follow or hold they are not, as with one given with no errand in hand.
+            case TAKE_UP_OLDEST_NEAR, WAIT_FOR_OWNER_NEAR -> workingOffBacklog = !obeyed;
             // Row 6, and any answer no row gave: the route says who is asked. Row 6 leaves the working off of the backlog
             // alone: nothing waits.
             default -> escalate.escalated(decision, new Escalation.Raised.ErrandEnded(ended));

@@ -34,6 +34,11 @@ final class TriageLines {
         return name + " will finish " + unit.what() + " first, then " + next.name() + ".";
     }
 
+    /** "Ranger will finish the wheat plot at 3 101 8 first, then follow." For an order that waits for a seed. */
+    String finishPlotFirst(Errand.PartDone unit, String orderWord) {
+        return name + " will finish " + unit.what() + " first, then " + orderWord + ".";
+    }
+
     /** "Ranger has put gathering wood aside with 3 of 8 logs. They go back to it afterwards." */
     String setAsideForAnErrand(Errand aside) {
         return name + " has put " + aside.doing() + " aside" + withProgress(aside)
