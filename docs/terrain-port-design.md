@@ -58,6 +58,7 @@ These rows are read from today's code, before the move. The tests take their exp
 |---|---|---|---|---|
 | S1 | Straight | It has a standing cell, the next step is open, it makes headway | Walks at the leader, no jump | 204-216 |
 | S2 | Straight | In the air, no standing cell | Walks at the leader, where they are now, no jump | 207-208 |
+| S2a | Straight | In the air, its feet below the floor it last stood on, over a lower cell, a block or more above it | Walks at the middle of that lower cell, no jump, no search, as on a route. In a jump its feet are above that floor. The cell it last stood in is remembered, its floor is read anew on each tick. Not in the move: it came with #42, which mends HAL-DEF-7 | `isFallingInto` |
 | S3 | Straight | On the ground, no standing cell | Search | 208 |
 | S4 | Straight | The next step is not one it can take | Search | 211-213 |
 | S5 | Straight | No headway, and the step ahead is a climb | Walks at the leader and jumps | 217-220 |

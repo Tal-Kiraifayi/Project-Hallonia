@@ -114,6 +114,26 @@ class WayRoundTest {
         blocks.fill(0, 1, 1, 8, 1, 1);
     }
 
+    /**
+     * Two drops in a row along x: a platform to stand on at 4, one cell long; a step one block wide at 1, cell
+     * (0, 1, 0); the floor after it at -2. The body stood on the platform, and is now off it, over the step.
+     */
+    private void walksOffThePlatformOverTheStep() {
+        blocks.solid(-1, 3, 0);
+        walksOffOverTheStepFrom(4.0);
+    }
+
+    /** The same from a floor at this height, which stands already. */
+    private void walksOffOverTheStepFrom(double floor) {
+        blocks.fill(0, 0, 0, 0, 0, 0);
+        blocks.fill(1, -3, 0, 8, -3, 0);
+        body.moveTo(-0.5, floor, 0.5);
+        round.noteWhereItStands();
+        body.onTheGround = false;
+        body.moveTo(0.3, floor, 0.5);
+        round.noteWhereItStands();
+    }
+
     // The calls.
 
     private Stride walk(Position leader) {
@@ -209,6 +229,116 @@ class WayRoundTest {
         assertFalse(second.jump());
         assertEquals(Mode.STRAIGHT, round.mode());
         assertEquals(0, round.searches());
+    }
+
+    /**
+     * S2a. Off a platform and falling, more than a block above a step one block wide with another drop after it: it
+     * walks at the middle of the step, with headway or without. Catches a copy that walks at the leader (it is
+     * carried past the step and falls both drops), jumps, or searches.
+     */
+    @Test
+    void fallingOntoANarrowStepItWalksAtTheMiddleOfTheStep() {
+        walksOffThePlatformOverTheStep();
+        body.moveTo(0.3, 3.5, 0.5);
+
+        Stride first = walk(LEADER);
+        Stride second = walkWithNoHeadway(LEADER);
+
+        assertEquals(at(0.5, 1.0, 0.5), first.aim());
+        assertFalse(first.jump());
+        assertEquals(at(0.5, 1.0, 0.5), second.aim());
+        assertFalse(second.jump());
+        assertEquals(0, round.searches());
+    }
+
+    /**
+     * S2a, its end: less than a block above the step it walks at the leader again, so a drop of one block, as on
+     * stairs, is walked as before. Catches a copy that walks at the middle until it stands.
+     */
+    @Test
+    void lessThanABlockAboveTheStepItWalksAtTheLeaderAgain() {
+        walksOffThePlatformOverTheStep();
+        body.moveTo(0.3, 1.9, 0.5);
+
+        Stride stride = walk(LEADER);
+
+        assertEquals(LEADER, stride.aim());
+        assertFalse(stride.jump());
+    }
+
+    /**
+     * S2a is for the air only. Off the platform, its feet have come to rest on the rim of a block beside, its middle
+     * still over the step two blocks lower: it stands, so it walks at the leader. Catches a copy that does not ask
+     * whether it is in the air: it would press on at the middle of a cell it is not falling into.
+     */
+    @Test
+    void atRestOnARimOverTheStepItWalksAtTheLeader() {
+        walksOffThePlatformOverTheStep();
+        blocks.solid(0, 2, 1);
+        body.moveTo(0.3, 3.0, 0.8);
+        body.onTheGround = true;
+
+        Stride stride = walk(LEADER);
+
+        assertEquals(LEADER, stride.aim());
+        assertEquals(0, round.searches());
+    }
+
+    /**
+     * S2a is for a fall only. At the top of a jump, 1.25 up, before a block it climbs, it still walks at the leader.
+     * Catches a copy that asks only how high it is: it would turn back to the middle of the cell it jumped from.
+     */
+    @Test
+    void atTheTopOfAJumpItStillWalksAtTheLeader() {
+        corridor();
+        blocks.solid(1, 1, 0);
+        round.noteWhereItStands();
+        body.onTheGround = false;
+        body.moveTo(0.7, 2.25, 0.5);
+        round.noteWhereItStands();
+
+        Stride stride = walk(LEADER);
+
+        assertEquals(LEADER, stride.aim());
+        assertFalse(stride.jump());
+        assertEquals(0, round.searches());
+    }
+
+    /**
+     * S2a is for a fall only. Jumping at a block it climbs, it drifts sideways, and its middle is over a lower row
+     * while it still rises: it walks at the leader. Catches a copy that asks only for a lower cell below it: it would
+     * turn back, off the climb.
+     */
+    @Test
+    void driftingOverALowerRowInAJumpItStillWalksAtTheLeader() {
+        island();
+        blocks.solid(1, 1, 0);
+        blocks.fill(0, -1, 1, 8, -1, 1);
+        Position leader = at(6.5, 1.0, 1.55);
+        body.moveTo(0.7, 1.0, 0.94);
+        round.noteWhereItStands();
+        body.onTheGround = false;
+        body.moveTo(0.7, 1.8, 1.01);
+        round.noteWhereItStands();
+
+        Stride stride = walk(leader);
+
+        assertEquals(leader, stride.aim());
+        assertEquals(0, round.searches());
+    }
+
+    /**
+     * S2a from a floor half a block up in its cell, the top of a fence: it falls from that floor on, not only once it
+     * is below the cell. Catches a copy that measures from the cell's own height: it is carried on for the first half
+     * block.
+     */
+    @Test
+    void offAFloorHalfABlockUpItFallsFromThatFloorOn() {
+        blocks.block(-1, 3, 0, BlockWorld.FENCE);
+        walksOffOverTheStepFrom(4.5);
+        body.moveTo(0.3, 4.3, 0.5);
+
+        assertEquals(at(0.5, 1.0, 0.5), walk(LEADER).aim());
     }
 
     /**
