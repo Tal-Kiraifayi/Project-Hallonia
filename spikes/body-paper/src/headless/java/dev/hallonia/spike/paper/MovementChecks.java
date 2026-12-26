@@ -285,7 +285,7 @@ final class MovementChecks {
      *
      * @platform.paper hit-push-rule: Zombie#attack calls the game's Mob.doHurtTarget (as
      *     {@code fight_one_plain_hit_pushes_and_is_logged} uses it); the push is read as the mannequin's location.
-     *     Not yet run.
+     *     Tested.
      * @platform.neoforge hit-push-rule: Mob.doHurtTarget(ServerLevel, Entity) would be called directly. Not built.
      */
     private static final class PushFromOneHit implements Check, Listener {
@@ -421,7 +421,7 @@ final class MovementChecks {
      * comparison the case asks for.
      *
      * @platform.paper slide-after-walking: The speed at the stop is read with Entity#getVelocity, the game's delta
-     *     movement. Not yet run.
+     *     movement. Tested.
      * @platform.neoforge slide-after-walking: Entity.getDeltaMovement. Not built.
      */
     private static final class SlideAfterWalking implements Check {

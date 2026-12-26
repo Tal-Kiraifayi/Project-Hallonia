@@ -278,8 +278,8 @@ The mannequin is walked by adding to its velocity each tick (`setVelocity`), the
 | `walk_water` | 7.35 | 7.35 |
 | Final walking speed on stone | 0.2159 blocks a tick | 0.2159 |
 | `knockback_while_walking`, blocks pushed sideways | 5.17 | 5.17 |
-| `knockback_from_one_hit_matches_the_rule`, blocks pushed by one zombie's plain hit on a bare mannequin standing still | Drafted, not yet run. The game's rule at 0.4 works out to 1.989 (5.169 at the 1.0 of the check above); the check asks for it within 0.10 | Not built |
-| `slide_after_walking_matches_the_rule`, blocks slid after 80 ticks of walking, ice and stone | Drafted, not yet run. The game's rule works out to 1.688 on ice and 0.256 on stone, each within 0.05, and ice at least 4 times as far as stone | Not built |
+| `knockback_from_one_hit_matches_the_rule`, blocks pushed by one zombie's plain hit on a bare mannequin standing still | Tested: passed in two full runs on 2026-12-26, 1.989 measured. The game's rule at 0.4 works out to 1.989 (5.169 at the 1.0 of the check above); the check asks for it within 0.10 | Not built |
+| `slide_after_walking_matches_the_rule`, blocks slid after 80 ticks of walking, ice and stone | Tested: passed in two full runs on 2026-12-26, 1.688 and 0.256 measured. The game's rule works out to 1.688 on ice and 0.256 on stone, each within 0.05, and ice at least 4 times as far as stone | Not built |
 | `step_up_slab` | PASS, crossed at tick 41 | tick 41 |
 | `jump_full_block` | PASS, crossed at tick 50 | tick 49 |
 
