@@ -32,9 +32,9 @@ The game has this behaviour already: villagers open doors on their way and close
 
 | Rule of the game | Where |
 |---|---|
-| A closed door that the body may open is planned through at no extra cost, and never crossed or passed on a diagonal | `PathType.WALKABLE_DOOR`, `WalkNodeEvaluator` |
-| The door is opened when it is in the cell the body comes from or goes to. The place is remembered | `InteractWithDoor.create` |
-| A remembered door is closed once it is in neither cell. It is left open, and forgotten, if it is more than 3 blocks from the body, or if another mob of the same kind within 2 blocks of it is coming through. That one closes it: a mob also remembers a door that it walked through and found open | `InteractWithDoor.closeDoorsThatIHaveOpenedOrPassedThrough` |
+| A closed door that the body may open is planned through at no extra cost. No diagonal step ends in it or has it at a corner; one that starts in it is not ruled out | `PathType.WALKABLE_DOOR`, `WalkNodeEvaluator.isDiagonalValid` |
+| The door is opened when it is in the cell the body comes from or the one it goes to. One in the cell it comes from is remembered even if it stood open; one in the cell it goes to only if the body opened it | `InteractWithDoor.create` |
+| A remembered door is closed once it is in neither cell. It is left open, and forgotten, if it is 3 blocks or more from the body, or if another mob of the same kind less than 2 blocks from it has it in its own last or next step. That one can close it, but need not: it may turn back | `InteractWithDoor.closeDoorsThatIHaveOpenedOrPassedThrough` |
 | A mob looks at the doors on every tick while its next step stays the same, and up to 20 ticks later when it changes. So it opens a door again that was shut in front of it | `InteractWithDoor`, `COOLDOWN_BEFORE_RERUNNING_IN_SAME_NODE` |
 | Opening by hand moves one leaf only. The other leaf of a double door stays as it is, and no door closes by itself | `DoorBlock.useWithoutItem` |
 | Redstone moves a door only when its power changes. In between, a hand can open and close a wired wooden door | `DoorBlock.neighborChanged` |
@@ -51,8 +51,8 @@ The game's mobs open no fence gate. For gates the ruling goes further than the g
 **The search runs on the terrain "as if opened": a closed wooden door or fence gate is read with its open shape. The straight walk keeps the terrain as it is today.** There is no extra cost.
 
 - The straight walk still stops at a closed door, so a search follows and the body goes through on a route.
-- The core search does not change. Each adapter gives a second terrain, the one as if opened. On Paper the open shape comes from a copy of the block's data, set open, and its `getCollisionShape`: no block is changed to ask. An open leaf then stands in the way at the side of its cell, as it does in the world, so a body does not plan to walk through it from the side.
-- **No diagonal.** The terrain as if opened answers no to a diagonal move (`Terrain#hasRoomAcross`) when a closed door or gate is in either cell or at either corner. The rule sits there because only the adapter knows what is a door.
+- The core search does not change. Each adapter gives a second terrain, the one as if opened. It is told which doors to leave closed: those that were refused to this body (D3). On Paper the open shape comes from a copy of the block's data, set open, and its `getCollisionShape`: no block is changed to ask. An open leaf then stands in the way at the side of its cell, as it does in the world, so a body does not plan to walk through it from the side.
+- **No diagonal.** The terrain as if opened answers no to a diagonal move (`Terrain#hasRoomAcross`) when a closed door or gate is in either cell or at either corner. The rule sits there because only the adapter knows what is a door. The game does not ask about the cell a step starts in; that is added here, so that a body leaves a doorway straight.
 - Not chosen: a new question on `Terrain` and a cost for doors. The game does without a cost, and heuristic M2 says to take the door.
 - Not chosen: opening only what is on the straight line. It fails in a house with a turn in it.
 
@@ -65,7 +65,13 @@ The game's mobs open no fence gate. For gates the ruling goes further than the g
 
 ### D3. When it opens and closes
 
-**Opening.** Two cells matter on each tick. **From** is the cell the body stands in. **To** is the cell it walks to next: on a route the next cell of the route; walking straight, the next cell on the line to its leader; standing still, none. A closed door in either is opened, once for each step of its way. If it is shut again while the body is still on that step, by redstone, a plugin or a player, it is not opened again: the step ends as any other that does not work out, and after 40 ticks it is left out of the searches for 200.
+Two cells matter on each tick, **From** and **To**. On a route they are the two cells of the step it is on. Walking straight, they are the cell it stands in and the next one on the line to its leader. Standing still, there is only From.
+
+**Opening.** Only on a route. A closed door in From or To of its present step is opened. Walking straight or standing still, a body opens nothing: a closed door stops the straight walk, the search follows (D1), and the route opens it. So a companion that waits beside a door leaves it alone.
+
+**A refusal.** Two things count as one: a plugin forbids the opening (D6), or the door is shut again, by redstone, a plugin or a player, while the body is still on the step for which it opened it. `DoorsOnTheWay` remembers the door, by its world and its place, for 200 ticks, the time for which a step that a body was stuck on is left out. In that time this body does not try that door again, from any side, and no event is raised for it. The route is given up and it searches at once, with that door read as closed. Each body remembers for itself, since a plugin may answer differently for another.
+
+- Not chosen: to leave it to the steps that a body was stuck on (`core/StuckSteps.java`). They are kept by the two cells of the step, so the same door would be tried again from another side.
 
 **Closing.** A door that a companion opened goes into `OpenedDoors`, with the side the companion came from. Each time a companion goes through while it is in the list, the same one or another, the side is set anew, to theirs. It is closed once nobody has wanted it for 10 ticks in a row. It is wanted by:
 
@@ -73,11 +79,11 @@ The game's mobs open no fence gate. For gates the ruling goes further than the g
 - a player within 2 blocks of it on the side the last companion came from. That player may be about to follow. One who is through already does not hold it open;
 - anything alive whose body reaches into the space that the closed door would fill: both halves of a door, a gate at its full height. This is asked anew in the tick in which it would close, of every creature and not only of players, by their bodies and not by the middle of them. If the answer cannot be had, the door is not closed in that tick.
 
-**Whose door it is.** The list knows a door by its world and its place, a door by its lower half, and keeps what stood there when the companion opened it: which block, facing where. On every tick it compares. If the door is shut, gone, or is another block, it leaves the list: somebody else has had a hand in it, and what stands there now is theirs. So a door that a player shut and opened again is not closed for them.
+**Whose door it is.** The list knows a door by its world and its place, a door by its lower half, and keeps the block's data as it was just after the companion opened it. On every tick it compares. If anything in it differs, the door shut, gone, replaced, turned, or its redstone power changed, it leaves the list: somebody else has had a hand in it, and what stands there now is theirs. So a door that a player shut and opened again is not closed for them.
 
 It leaves the list when it is closed, too. While its chunk is not loaded it stays in the list and nothing is done: no chunk is loaded to close a door. It is looked at again in the first tick in which the chunk is there, and in between nobody can have used it by playing.
 
-What cannot be told apart, and is accepted: a door shut and opened again within one tick, and an equal door put in the same place within one tick or, by a tool, in a chunk that is not loaded. Such a door may be closed though no companion opened it.
+What cannot be told apart, and is accepted: a door shut and opened again within one tick, and an equal open door put in the same place within one tick or, by a tool, in a chunk that is not loaded. Such a door may be closed though no companion opened it.
 
 The list is looked at on every tick of the plugin, whether or not any companion is there.
 
@@ -85,7 +91,7 @@ A door that stood open and was opened by no companion is not touched (question 1
 
 The 10 ticks keep a door from swinging to and fro when the leader walks to and fro. The number is an estimate, to be set by play.
 
-**What differs from the game.** The list is shared, so that a second companion needs no memory of the first. A player's way cannot be read, so the side they stand on is used. A door that was shut in front of the body is not opened again on that step. The closing waits 10 ticks.
+**What differs from the game.** Five things. The list is shared, so that a second companion needs no memory of the first. Only a door that a companion opened is closed, not one it found open. A player's way cannot be read, so the side they stand on is used. A door that was shut in front of the body is not opened again for 200 ticks. The closing waits 10 ticks.
 
 ### D4. A stop in between
 
@@ -99,7 +105,7 @@ The 10 ticks keep a door from swinging to and fro when the leader walks to and f
 
 ### D6. Protected places on Paper
 
-**The adapter raises `EntityInteractEvent` before it opens, and leaves the door shut if a plugin cancels.** The step is then remembered as one it was stuck on, so the next searches go another way. With no other way, it asks again when that step comes back into the searches, no sooner than every 10 seconds. Nothing is raised for the closing.
+**The adapter raises `EntityInteractEvent` before it opens, and leaves the door shut if a plugin cancels.** That is a refusal (D3): for this body and this door the event is raised no more than once in 200 ticks. Nothing is raised for the closing.
 
 - This follows the adapter's own rule: raise the event the server raises when something that is not a player does the same (`paper/BlockChanges.java:11-15`). For blocks that is `EntityChangeBlockEvent`; for doors it is this one.
 - Whether plugins should be asked in the owner's name is an open product question already (`paper/BlockChanges.java:17-20`). It is one question for blocks and doors, and is not answered here.
@@ -121,19 +127,21 @@ In the core, without a server:
 | Rule | Test of |
 |---|---|
 | On a terrain where the door cell can be stood in, the way goes through it, and by the shorter way if there are two | `WayFinder` |
-| A closed door in From or To is opened, once for each step. An open one is not | `DoorsOnTheWay` |
+| On a route, a closed door in From or To is opened. An open one is not. Walking straight or standing still, none is | `DoorsOnTheWay` |
 | Closed after 10 ticks in which nobody wanted it, not after 9; the count starts over when somebody does | `OpenedDoors` |
 | Wanted by a companion: in From, in To, further on the route within 2 blocks; not when they stand beside it with no way through it | `OpenedDoors` |
 | Wanted by a player on the side the companion came from, not by one on the far side | `OpenedDoors` |
 | In the tick in which it would close, the space is not free, or that is not known: it stays open, and closes once it is free. The same when the plugin stops, where it then stays open | `OpenedDoors` |
-| Shut and opened again by somebody, or replaced by another door: not closed. The same place in two worlds is two doors | `OpenedDoors` |
+| Shut and opened again by somebody, replaced by another door, or its redstone power changed: not closed. The same place in two worlds is two doors | `OpenedDoors` |
 | Two companions in a row, more than 3 blocks apart: closed after the second. The second turns back before the door: closed all the same | `OpenedDoors` |
 | A companion comes through the other way, a second one or the same one coming back: a player behind them holds the door, one on the first side does not | `OpenedDoors` |
 | A player holds it open and walks away later, with no companion near: closed 10 ticks after | `OpenedDoors` |
 | The body that opened it is gone, and no other companion is there: closed by the same rule | `OpenedDoors` |
 | A door found open, opened by no companion, stays open | `DoorsOnTheWay`, `OpenedDoors` |
 | A door that is gone or shut meanwhile is forgotten. One in a chunk not loaded is kept, nothing is loaded, and it is closed once the chunk is there | `OpenedDoors` |
-| A refused door, or one that is shut again, is not opened a second time on that step | `DoorsOnTheWay` |
+| A refused door, or one that is shut again on the same step, is not tried again within 200 ticks: not on another step, not from another side, not on a new route. At 200 ticks it is. Another body may try it meanwhile, and the same place in another world is another door | `DoorsOnTheWay` |
+| After a refusal it searches at once, and the search reads that door as closed | `WayRound` |
+| A door that a companion opened and that was closed behind them is opened again when they come back at once: that is no refusal | `DoorsOnTheWay` |
 
 On a server, by the same names on both platforms once both have a walker:
 
@@ -144,7 +152,7 @@ On a server, by the same names on both platforms once both have a walker:
 | `follow_opens_and_closes_a_fence_gate` | The same with a pen |
 | `follow_leaves_copper_and_iron_doors_shut` | The body says that it finds no way |
 | `follow_opens_one_leaf_of_a_double_door` | The other leaf never moved |
-| `follow_leaves_a_cancelled_door_shut` | A listener cancels; the door never opened, and the listener was asked no more than once in 200 ticks (Paper) |
+| `follow_leaves_a_cancelled_door_shut` | A listener cancels, for a gate standing free and for a door. Neither opened, and for each the listener was asked no more than once in 200 ticks, though the leader moved so that the body came at it from another side (Paper) |
 | `door_closed_when_the_body_goes` | Shut after a death in the doorway, after a removal and after being brought to its owner, each time 10 ticks later; and at once when the plugin stops. Removing the last companion is not a stop |
 | `door_does_not_close_on_a_body` | A player's or an animal's body reaches into the doorway, its middle outside the cell: the door stays open, and shuts once they are gone |
 | `door_opening_is_told_to_the_game` | A listener for the game event hears one opening and one closing, and a gate opens away from the body |
@@ -161,21 +169,21 @@ First, issue [#125](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/125
 |---|---|---|
 | 1 | Core: `DoorsOnTheWay`, `OpenedDoors` and the port `Doors`. Nothing uses them yet | The unit tests |
 | 2 | Paper: the terrain as if opened. Only its check uses it | The new terrain check; the two of today unchanged |
-| 3 | Paper: the port `Doors`, the search as if opened, the event, the sound, and every closing of D3 and D4, in one change, so that no version opens doors that it does not close. Heuristics M7 and N1, the architecture description and the manual test plan change with it | The `follow_…` and `door_…` checks; a walk through a house and a pen, seen in a client |
+| 3 | The behaviour, in the core and on Paper, in one change, so that no version opens doors that it does not close. In the core, `WayRound` is given both terrains: the one as it is for the straight walk, the one as if opened for the search. It tells the step it is on and the cells that are still ahead, and searches again after a refusal. On Paper: the port `Doors`, the event, the sound, and every closing of D3 and D4. Heuristics M7 and N1, the architecture description and the manual test plan change with it | The unit tests of `WayRound`; the `follow_…` and `door_…` checks; a walk through a house and a pen, seen in a client |
 | 4 | NeoForge: the same, when it has a walker | The same checks by the same names |
 
 ## 7. Question for the owner
 
-1. The owner walks through a door and leaves it open, and the companion follows. Does it close the door behind them both? Until this is answered it closes only what a companion opened. A villager closes any door it walks through.
+1. The owner walks through a door and leaves it open, and the companion follows. Does it close the door behind them both? Until this is answered it closes only what a companion opened. A villager can close a door that it found open.
 
 ## 8. Standards alignment
 
 | Element | Standard | Disposition | Reason |
 |---|---|---|---|
-| Opening and closing on the way | The game's `InteractWithDoor` | Adapt | The four differences in D3; gates are added by the ruling |
+| Opening and closing on the way | The game's `InteractWithDoor` | Adapt | The five differences in D3; gates are added by the ruling |
 | Which doors | The game's block tags | Adapt | The tags for wooden doors and gates, not the villagers' own, which has copper doors and no gates. No list of our own to keep |
 | Asking other plugins | Paper's `EntityInteractEvent` for a mob at a door | Adopt | The event the server itself raises |
 | Core and adapters | Ports and Adapters | Adopt | As in the shared core design |
 | How close to the game | [Decision record 4](decisions/0004-mechanics-fidelity-by-what-a-player-sees.md) | Adopt | A door is Visible: sound and swing as a player's |
 
-**Measure:** the number of doors and gates that a companion opened and that still stand open, with nobody wanting them for 10 ticks and their chunk loaded, at the end of each `follow_…` and `door_…` check. The target is 0.
+**Measure:** the number of doors and gates that a companion opened and that still stand open, with nobody wanting them for 10 ticks and their chunk loaded, and nothing else having changed them since, at the end of each `follow_…` and `door_…` check. The target is 0.
