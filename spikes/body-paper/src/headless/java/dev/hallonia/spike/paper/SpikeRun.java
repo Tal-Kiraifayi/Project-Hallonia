@@ -29,12 +29,14 @@ final class SpikeRun {
     private static final Path RESULTS = Path.of("spike-results.tsv");
 
     private final Logger logger;
+    private final World world;
     private final List<Slot> slots = new ArrayList<>();
     private int serverTick;
     private boolean finished;
 
     SpikeRun(Logger logger, World world, List<Check> checks, HeldBodies held, BedMarks beds) {
         this.logger = logger;
+        this.world = world;
         world.setDifficulty(Difficulty.NORMAL);
         keepTheWeatherClear(world);
         for (int i = 0; i < checks.size(); i++) {
@@ -73,9 +75,25 @@ final class SpikeRun {
         }
         int checkTick = serverTick - SETTLE_TICKS;
         slots.forEach(slot -> slot.tick(checkTick));
+        slots.forEach(this::letGoOfWhenDone);
         if (slots.stream().allMatch(Slot::isDone)) {
             finish();
         }
+    }
+
+    /**
+     * Takes a finished check's entities and its forced chunks away at once, not at the end of the run: the arenas are
+     * forced for the whole run otherwise, and every one of them stays loaded until the last check ends (issue #411).
+     * Then the one line of what is loaded and the heap in use, after that check.
+     */
+    private void letGoOfWhenDone(Slot slot) {
+        if (!slot.isDone() || slot.letGo) {
+            return;
+        }
+        slot.letGo = true;
+        slot.arena.cleanup();
+        slot.arena.forceChunks(false);
+        logger.info("SPIKE|chunks|" + slot.check.id() + "|" + ChunkCount.line(world));
     }
 
     private void finish() {
@@ -102,6 +120,7 @@ final class SpikeRun {
             logger.log(Level.SEVERE, "could not write " + RESULTS, e);
         }
         UntaughtCalls.report().forEach(logger::info);
+        logger.info("SPIKE|chunks|end|" + ChunkCount.line(world));
         long passed = slots.stream().filter(slot -> slot.outcome.pass()).count();
         logger.info("SPIKE|done|" + passed + " of " + slots.size() + " passed");
         Bukkit.shutdown();
@@ -113,6 +132,8 @@ final class SpikeRun {
         Check.Outcome outcome;
         /** True if the check threw or its stand-in made up an answer: broken, which must not pass for a known gap. */
         boolean crashed;
+        /** True once its entities and forced chunks were let go, which is when its outcome was set. */
+        boolean letGo;
 
         Slot(Check check, Arena arena) {
             this.check = check;
