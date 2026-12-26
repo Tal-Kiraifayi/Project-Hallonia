@@ -2,6 +2,8 @@ package dev.hallonia.spike.paper.transport;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpContext;
@@ -14,10 +16,12 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.math.BigInteger;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -76,6 +80,69 @@ class McpHttpHandlerTest {
 
         assertEquals(405, exchange.status);
         assertEquals("POST", exchange.responseHeaders.getFirst("Allow"));
+    }
+
+    /**
+     * McpHttpHandler.java:16: "every rule and every answer is the core's"; McpProtocol.java:12-13 (JSON-RPC 2.0,
+     * ping) and McpProtocolTest.java:127: a ping is answered with an empty result and the same id. The handler's
+     * part: the body is read as UTF-8, and the length sent is the byte count of the answer
+     * (McpHttpHandler.java:69-71), not its character count. It catches a character count used as the length, and a
+     * lost body.
+     */
+    @Test
+    void aPingWithANonAsciiIdIsAnsweredWith200AndTheSameIdAndALengthOfTheBytesWritten() throws IOException {
+        String ping = "{\"jsonrpc\":\"2.0\",\"id\":\"\u96ea\",\"method\":\"ping\"}";
+        FakeExchange exchange = FakeExchange.post(
+                String.valueOf(ping.getBytes(StandardCharsets.UTF_8).length), ping);
+
+        handler.handle(exchange);
+
+        assertEquals(200, exchange.status);
+        assertEquals(Map.of("jsonrpc", "2.0", "id", "\u96ea", "result", Map.of()), writtenMessage(exchange));
+        assertTrue(exchange.written.size() > 0, "no body byte was written");
+        assertEquals((long) exchange.written.size(), exchange.length);
+    }
+
+    /**
+     * GsonJson.java:19: "a JSON-RPC id comes back as it was sent, however large" (JSON-RPC 2.0, section 4). An id two
+     * beyond Long.MAX_VALUE is read as a BigInteger and written back whole. It catches precision lost across the
+     * adapter.
+     */
+    @Test
+    void aPingWithAnIdBeyondALongIsAnsweredWithTheSameId() throws IOException {
+        String ping = "{\"jsonrpc\":\"2.0\",\"id\":9223372036854775809,\"method\":\"ping\"}";
+        FakeExchange exchange = FakeExchange.post(
+                String.valueOf(ping.getBytes(StandardCharsets.UTF_8).length), ping);
+
+        handler.handle(exchange);
+
+        assertEquals(200, exchange.status);
+        assertEquals(new BigInteger("9223372036854775809"), writtenMessage(exchange).get("id"));
+    }
+
+    /**
+     * GsonJson.java:18: unquoted names are refused; McpProtocol.java:105-107: a body that is not JSON is the parse
+     * error, answered 400 with code -32700 (JSON-RPC 2.0, section 5.1) and an id of null, because the id could not be
+     * read. The codec reads a whole number as a Long, so the code is compared exactly.
+     */
+    @Test
+    void aBodyWithAnUnquotedNameIsAParseErrorWith400AndANullId() throws IOException {
+        String body = "{toy:1}";
+        FakeExchange exchange = FakeExchange.post(String.valueOf(body.length()), body);
+
+        handler.handle(exchange);
+
+        Map<String, Object> message = writtenMessage(exchange);
+        assertEquals(400, exchange.status);
+        assertEquals(Long.valueOf(-32700L), ((Map<?, ?>) message.get("error")).get("code"));
+        assertTrue(message.containsKey("id"), "the answer has no id member");
+        assertNull(message.get("id"));
+    }
+
+    /** The answer the handler wrote, decoded as UTF-8 and parsed as the client would read it. */
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> writtenMessage(FakeExchange exchange) {
+        return (Map<String, Object>) json.parse(exchange.written.toString(StandardCharsets.UTF_8));
     }
 
     /** An in-memory exchange: it records what the handler sends, and notes whether the body was asked for. */
