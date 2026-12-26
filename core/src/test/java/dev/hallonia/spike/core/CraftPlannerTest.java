@@ -218,4 +218,21 @@ class CraftPlannerTest {
     void aBlockIsRefusedWhenOnlyEightIngotsAreHeldNoMatterHowTheRecipesLoop() {
         assertTrue(blockAndIngot().plan("iron_block", 1, Recipes.stock("iron_ingot", 8)).isRefused());
     }
+
+    /**
+     * CraftPlanner.java:12-13: "It prefers a recipe the pack satisfies as it is. Failing that it makes what is missing
+     * first". Two recipes make x, the first needing b (which the pack could craft from c), the second needing d,
+     * which the pack holds: the second is the plan, in one step, though the first comes first in the book. It catches
+     * a planner that takes the first recipe it can satisfy with intermediate crafting before it tries the others as
+     * they are.
+     */
+    @Test
+    void aLaterRecipeTheStockSatisfiesAsItIsBeatsAnEarlierOneThatNeedsIntermediateCrafting() {
+        Formula b = new Formula("b", 1, 1, 1, List.of(java.util.Set.of("c")));
+        Formula viaB = new Formula("x", 1, 1, 1, List.of(java.util.Set.of("b")));
+        Formula fromD = new Formula("x", 1, 1, 1, List.of(java.util.Set.of("d")));
+        CraftPlanner both = new CraftPlanner(Recipes.book(viaB, fromD, b));
+        CraftPlan plan = both.plan("x", 1, Recipes.stock("c", 1, "d", 1));
+        assertEquals(List.of(fromD), plan.steps().stream().map(CraftPlan.Step::formula).toList());
+    }
 }
