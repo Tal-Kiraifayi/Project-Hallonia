@@ -1,6 +1,6 @@
 # Doors and gates: design
 
-Status: **Proposed, not built.** The ruling in section 1 is the owner's. Every decision in section 4 is Proposed. Issue 45, backlog for Epic 4 (Bots); Epic 0 adds no body behaviour.
+Status: **Proposed, not built.** The ruling in section 1 is the owner's. Every decision in section 4 is Proposed. Issue 45, backlog for Epic 4 (Bots); Epic 0 adds no body behaviour. Pull request 1 of section 6 is written: `DoorsOnTheWay`, `OpenedDoors` and the port `Doors` in the core, with their unit tests; nothing uses them yet.
 
 This note changes no code. Repository lines are read on `main` at `6edfaf8a`. The game's rules are read in its decompiled source, 26.1.2 and 26.3 (the version the Paper plugin builds against), named by class and method. Anything not read or not tried is marked "not verified".
 
@@ -79,7 +79,7 @@ So it may stay in the doorway, or press against the leaf, for as long as nobody 
 
 - Not chosen: to leave it to the steps that a body was stuck on (`core/StuckSteps.java`). They are kept by the two cells of the step, so the same door would be tried again from another side.
 
-**Closing.** A door that a companion opened goes into `OpenedDoors`, with the side the companion came from. Each time a companion goes through while it is in the list, the same one or another, the side is set anew, to theirs. It is closed once nobody has wanted it for 10 ticks in a row. It is wanted by:
+**Closing.** A door that a companion opened goes into `OpenedDoors`, with the side the companion came from. Each time a companion goes through while it is in the list, the same one or another, the side is set anew, to theirs. Through means that the body goes into its cell on one side and out on another, seen from where it is on each tick, as From and To can lag behind it: who comes near, turns back, or is put elsewhere from the doorway sets no side, and what was seen before its chunk was unloaded does not count. It is closed once nobody has wanted it for 10 ticks in a row. It is wanted by:
 
 - a companion who has it in From or To, or who is on a route, within 2 blocks of the door, with the door further on;
 - a player within 2 blocks of it on the side the last companion came from. That player may be about to follow. One who is through already does not hold it open;
@@ -87,7 +87,7 @@ So it may stay in the doorway, or press against the leaf, for as long as nobody 
 
 **Whose door it is.** The list knows a door by its world and its place, a door by its lower half, and keeps the block's data as it was just after the companion opened it. On every tick it compares. If anything in it differs, the door shut, gone, replaced, turned, or its redstone power changed, it leaves the list: somebody else has had a hand in it, and what stands there now is theirs. So a door that a player shut and opened again is not closed for them.
 
-It leaves the list when it is closed, too. While its chunk is not loaded it stays in the list and nothing is done: no chunk is loaded to close a door. It is looked at again in the first tick in which the chunk is there, and in between nobody can have used it by playing.
+It leaves the list when it is closed, too. While its chunk is not loaded it stays in the list and nothing is done: no chunk is loaded to close a door. It is looked at again in the first tick in which the chunk is there, and in between nobody can have used it by playing. So those ticks count as ticks in which nobody wanted it, and it may be closed in that first tick; but its data, who wants it and its space are asked first, as on any tick.
 
 What cannot be told apart, and is accepted: a door shut and opened again within one tick, and an equal open door put in the same place within one tick or, by a tool, in a chunk that is not loaded. Such a door may be closed though no companion opened it.
 
