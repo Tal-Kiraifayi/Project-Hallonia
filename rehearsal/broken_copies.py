@@ -10,12 +10,14 @@ RESULTS = Path("core/build/test-results/test")
 
 # row, what is broken, old text, new text, and which of its places (0 is the first)
 COPIES = [
-    ("S2a", "walks at the leader while it falls", "if (isFallingInto(here.get(), at.y())) {", "if (false) {", 0),
-    ("S2a", "walks at the middle until it stands", ".filter(from -> !new Step(from, landing).isDownAt(feet))",
-     ".filter(from -> landing.y() < from.y())", 0),
-    ("S2a", "asks only how high it is", "lastStanding.cell().filter(from -> !new Step(from, landing).isDownAt(feet)).isPresent()",
-     "feet - landing.y() > 1.0", 0),
-    ("S2a", "asks it on the ground too", "return isInTheAir() && lastStanding.cell()", "return lastStanding.cell()", 0),
+    ("S2a", "walks at the leader while it falls", "if (isFallingInto(terrain, here.get(), at.y())) {", "if (false) {", 0),
+    ("S2a", "walks at the middle until it stands", "!new Step(from, landing).isDownAt(feet)", "landing.y() < from.y()", 0),
+    ("S2a", "asks only how high it is",
+     "return floor.isPresent() && feet < floor.getAsDouble() && !new Step(from, landing).isDownAt(feet);",
+     "return feet - landing.y() > 1.0;", 0),
+    ("S2a", "does not ask for its feet below the floor", "feet < floor.getAsDouble() && ", "", 0),
+    ("S2a", "measures from the cell, not its floor", "feet < floor.getAsDouble()", "feet < from.y()", 0),
+    ("S2a", "asks it on the ground too", "if (!isInTheAir() || lastStanding", "if (lastStanding", 0),
     ("S2a", "jumps while it falls", "return Stride.straight(middleOf(here.get()), false);",
      "return Stride.straight(middleOf(here.get()), blocked);", 0),
 ]
