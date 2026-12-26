@@ -1,0 +1,101 @@
+package dev.hallonia.spike.paper;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import dev.hallonia.spike.core.CompanionSettings;
+import dev.hallonia.spike.core.loop.LoopSettings;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.logging.Handler;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
+import org.bukkit.configuration.MemoryConfiguration;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The two readers of the plugin's settings file, on a settings file held in memory: which section each reads, what a
+ * missing section gives, and how the platform's nested sections reach the core. What the core makes of a section's
+ * values is the core's own tests' ({@code CompanionSettingsTest}, {@code LoopSettingsTest}).
+ */
+class SettingsFilesTest {
+    /**
+     * CompanionSettingsFile.java:8, "Reads the {@code companion} section", and the Paper README's Settings: the two
+     * keys are read under {@code companion}. Catches a reader that takes a key of the same name from the file's top
+     * level or from another section, and one that hands the core the platform's section, which the core refuses with a
+     * line.
+     */
+    @Test
+    void theCompanionsSettingsAreReadFromTheirOwnSectionAndNowhereElse() {
+        MemoryConfiguration file = new MemoryConfiguration();
+        file.set("kept-place-minutes", 99);
+        file.set("ai-loop.second-login-wait-seconds", 99);
+        file.set("companion.kept-place-minutes", 7);
+        file.set("companion.second-login-wait-seconds", 41);
+        List<String> lines = new ArrayList<>();
+
+        assertEquals(new CompanionSettings(7, 41), CompanionSettingsFile.read(file, lines::add));
+        assertEquals(List.of(), lines);
+    }
+
+    /**
+     * The Paper README's Settings: "A missing value gives the default and says nothing". Catches a reader that writes
+     * a line, or reads another section, when the file has no {@code companion} section.
+     */
+    @Test
+    void aFileWithNoCompanionSectionGivesTheDefaultsAndNoLine() {
+        MemoryConfiguration file = new MemoryConfiguration();
+        file.set("ai-loop.port", 25581);
+        List<String> lines = new ArrayList<>();
+
+        assertEquals(CompanionSettings.DEFAULTS, CompanionSettingsFile.read(file, lines::add));
+        assertEquals(List.of(), lines);
+    }
+
+    /**
+     * LoopSettingsFile.java:12, "a missing file or key gives the defaults, and no line". Catches a reader that warns,
+     * or reads another section, when the file has no {@code ai-loop} section.
+     */
+    @Test
+    void aFileWithNoLoopSectionGivesTheDefaultsAndNoWarning() {
+        MemoryConfiguration file = new MemoryConfiguration();
+        file.set("companion.kept-place-minutes", 7);
+        List<String> warnings = new ArrayList<>();
+
+        assertEquals(LoopSettings.DEFAULTS, LoopSettingsFile.read(file, logTo(warnings)));
+        assertEquals(List.of(), warnings);
+    }
+
+    /**
+     * LoopSettingsFile.java:28, "The platform's nested sections as plain maps, at every depth, so the core sees only
+     * plain Java values". Catches a section left as the platform's own at any depth, and keys joined with dots.
+     */
+    @Test
+    void nestedSectionsBecomePlainMapsAtEveryDepth() {
+        MemoryConfiguration file = new MemoryConfiguration();
+        file.createSection("a").createSection("b").set("c", 7);
+
+        assertEquals(Map.of("a", Map.of("b", Map.of("c", 7))), LoopSettingsFile.plain(file));
+    }
+
+    /** A logger that keeps each message it is given in {@code messages} and passes nothing on. */
+    private static Logger logTo(List<String> messages) {
+        Logger log = Logger.getAnonymousLogger();
+        log.setUseParentHandlers(false);
+        log.addHandler(new Handler() {
+            @Override
+            public void publish(LogRecord line) {
+                messages.add(line.getMessage());
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        });
+        return log;
+    }
+}
