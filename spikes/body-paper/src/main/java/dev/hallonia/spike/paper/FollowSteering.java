@@ -33,7 +33,7 @@ import org.bukkit.entity.Mannequin;
  *     apply as it is. Not built.
  * @platform.paper push-once-per-age: Walking adds to the velocity ({@link Walker}), so it is done once per
  *     Entity#getTicksLived of the body ({@link OnePushPerAge}); the age stands still while the server does not tick the
- *     body. Tested headless (walk_pushes_a_body_once_however_often_called); in play Hypothesis.
+ *     body. Hypothesis: the check walk_pushes_a_body_once_however_often_called has not run on a server; in play Hypothesis too.
  * @platform.neoforge push-once-per-age: The mod walks by the movement input, which the game applies only in a tick of
  *     the body, so it has no push to pile up. Not built.
  * @platform.paper turn: setRotation turns the yaw and the head together; the body is turned with setBodyYaw.
@@ -206,8 +206,8 @@ final class FollowSteering {
         }
         double distance = horizontalDistance(here, leader);
         walking = walking ? distance > stopDistance : distance > resumeDistance;
-        if (walking && !pushes.due(mannequin.getTicksLived())) {
-            // Not ticked since the last push (the server holds the body, or a second call in one tick): no push, no
+        if (walking && pushes.pushedAt(mannequin.getTicksLived())) {
+            // Not ticked since the last push (the server holds the body, or a second call in one tick; the first direction wins, another goal is asked again next tick): no push, no
             // count towards "blocked", no new search; reach and stop were checked above.
             lastPosition = here;
             return true;
@@ -241,6 +241,7 @@ final class FollowSteering {
         sprinting = distance > SPRINT_DISTANCE && maySprint.getAsBoolean();
         mannequin.setJumping(stride.jump() || mannequin.isInWater());
         Walker.step(mannequin, yaw, sprinting ? Walker.SPRINT_SPEED : Walker.WALK_SPEED);
+        pushes.record(mannequin.getTicksLived());
     }
 
     boolean isWalking() {

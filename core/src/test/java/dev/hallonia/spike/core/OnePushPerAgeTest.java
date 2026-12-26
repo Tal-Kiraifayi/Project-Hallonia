@@ -7,34 +7,35 @@ import org.junit.jupiter.api.Test;
 
 class OnePushPerAgeTest {
     @Test
-    void theFirstPushIsDueEvenAtAgeZero() {
-        assertTrue(new OnePushPerAge().due(0));
+    void noPushIsMadeBeforeTheFirstOneIsRecordedEvenAtAgeZero() {
+        assertFalse(new OnePushPerAge().pushedAt(0));
     }
 
     @Test
-    void aBodyThatIsNotTickedIsPushedOnceHoweverOftenAsked() {
+    void aBodyNotTickedIsPushedOnceHoweverOftenAsked() {
         OnePushPerAge rule = new OnePushPerAge();
-        assertTrue(rule.due(0));
+        rule.record(0);
         for (int call = 0; call < 23; call++) {
-            assertFalse(rule.due(0), "age 0 again, call " + call);
+            assertTrue(rule.pushedAt(0), "age 0 again, call " + call);
         }
     }
 
     @Test
-    void aBodyTickedAgainIsPushedAgain() {
+    void aBodyTickedAgainMayBePushedAgain() {
         OnePushPerAge rule = new OnePushPerAge();
-        assertTrue(rule.due(0));
-        assertFalse(rule.due(0));
-        assertTrue(rule.due(1));
-        assertFalse(rule.due(1), "two steering calls in one tick");
-        assertTrue(rule.due(2));
+        rule.record(0);
+        assertFalse(rule.pushedAt(1));
+        rule.record(1);
+        assertTrue(rule.pushedAt(1), "two steering calls in one tick");
+        assertFalse(rule.pushedAt(2));
     }
 
     @Test
-    void aReplacedBodyStartingAtAgeZeroIsPushedAtOnce() {
+    void anUnreachableFirstGoalUsesUpNoAgeSoAReachableSecondOneInTheSameTickIsPushed() {
         OnePushPerAge rule = new OnePushPerAge();
-        assertTrue(rule.due(57));
-        assertTrue(rule.due(0), "the new body's age is not the old one's");
-        assertFalse(rule.due(0));
+        assertFalse(rule.pushedAt(5), "first goal: asked, stride stands, nothing recorded");
+        assertFalse(rule.pushedAt(5), "second goal in the same tick: still allowed to push");
+        rule.record(5);
+        assertTrue(rule.pushedAt(5));
     }
 }
