@@ -23,7 +23,8 @@ jobs:
     if: github.repository == 'Tal-Kiraifayi/Project-Hallonia' && github.actor == 'Tal-Kiraifayi'
     name: ${{ matrix.platform }} run ${{ matrix.run }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # 30 for the counted pass, as before, and room for the second start (12) and its files after it.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -252,10 +253,9 @@ jobs:
             [ -s "${slot}planted/deeper/old.txt" ]
             echo "$slot" >> "$out/planted.txt"
           done
-          sleep 1; touch "$out/begun"; sleep 1
 
           status=0
-          ./gradlew headlessChecks || status=$?
+          ./gradlew --console=plain headlessChecks 2>&1 | tee "$out/gradle.txt" || status=$?
           report "second start: exit status $status (a failure is expected)"
           if [ ! -s server/spike-results.tsv ]; then report "INCONCLUSIVE: the second start wrote no results"; exit 1; fi
 
@@ -273,7 +273,8 @@ jobs:
           only_it=no
           if diff <(LC_ALL=C comm -23 "$out/counted.txt" "$out/second.txt") "$out/before.txt" > /dev/null \
             && diff <(LC_ALL=C comm -13 "$out/counted.txt" "$out/second.txt") "$out/after.txt" > /dev/null; then only_it=yes; fi
-          if [ "$status" -ne 0 ] && [ "$only_it" = yes ] \
+          # The judge's own line, so that another failure of the build is not taken for its verdict.
+          if [ "$status" -ne 0 ] && [ "$only_it" = yes ] && grep -Fxq "  $check: failed" "$out/gradle.txt" \
             && [[ "$detail" =~ ^timed\ out\ with\ no\ timer:\ [1-9][0-9]*\ wait\ calls ]]; then
             report "#324: SHOWN, the check fails without the question, and it is the only verdict that changed"
           else
@@ -281,17 +282,16 @@ jobs:
             report "$(cat "$out/verdicts.diff")"
           fi
 
-          emptied=0; kept=0; unused=0; missing=0
+          # A folder still holding its planted file may not have been handed out again, or not have been emptied: not known.
+          emptied=0; left=0; missing=0
           while read -r slot; do
             if [ ! -d "$slot" ]; then missing=$((missing + 1)); report "  gone altogether: $slot"
-            elif [ ! -e "${slot}planted" ]; then emptied=$((emptied + 1))
-            elif [ -n "$(find "$slot" -newer "$out/begun" -print -quit)" ]; then
-              kept=$((kept + 1)); report "  used again, planted file still there: $slot"
-            else unused=$((unused + 1)); report "  not used again: $slot"; fi
+            elif [ -e "${slot}planted" ]; then left=$((left + 1)); report "  planted file still there, reuse unknown: $slot"
+            else emptied=$((emptied + 1)); fi
           done < "$out/planted.txt"
-          said="${#slots[@]} planted, $emptied emptied, $kept used and not emptied, $unused not used again, $missing gone"
-          if [ "$emptied" -gt 0 ] && [ "$kept" -eq 0 ] && [ "$missing" -eq 0 ]; then report "#328: SHOWN; $said"
-          else report "#328: NOT SHOWN; $said"; fi
+          said="${#slots[@]} planted, $emptied emptied, $left still holding it, $missing gone"
+          if [ "$emptied" -eq "${#slots[@]}" ]; then report "#328: SHOWN; $said"
+          else report "#328: NOT SHOWN in full; $said"; fi
 
       - name: Paper, keep the second start's files (not counted)
         if: always() && matrix.platform == 'paper' && steps.fault.outcome != 'skipped'
