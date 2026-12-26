@@ -13,7 +13,8 @@ import java.util.function.LongSupplier;
  * nothing to say. Walking straight, before each stride it asks whether the step its middle takes next, into the
  * column the line to its leader enters, is one {@link Steps} allows ({@link StraightAhead}), the same question a
  * route's legs answer; if not, it searches at once. When it makes no headway it looks at the step ahead: one it can
- * jump, it jumps, as the plain steering always did. Anything else, it finds a way ({@link WayFinder}) to a cell
+ * jump, it jumps, as the plain steering always did. With no such step, on the ground, swimming or in a jump, it
+ * finds a way ({@link WayFinder}) to a cell
  * within the stop distance of its leader and no more than a block above or below them, and walks it cell to cell,
  * jumping only where the floor ahead rises more than a step; a cell is reached when its middle is near across and,
  * after a drop, once it is down there ({@link Step#isDownAt}). A leader beyond the search's reach is gone towards leg
@@ -199,7 +200,10 @@ public final class WayRound {
     /**
      * Straight at its leader while the step its middle takes next is one {@link Steps} allows; a search at once when
      * it is not. In the air with nowhere to land within a safe drop, it keeps on as it is. Falling into a lower cell,
-     * it aims at that cell's middle until it is down there, as on a route ({@link #isFallingInto}).
+     * it aims at that cell's middle until it is down there, as on a route ({@link #isFallingInto}). Where it aims
+     * is apart from whether it searches: falling with no headway for a tick (it aimed back at a step it was over) it
+     * does not search, and walks on at the leader until it is down ({@link #isFalling}); swimming, in a jump or on the
+     * ground it does, a jump against a wall being judged when it lands.
      */
     private Stride straight(Terrain terrain, Position leader, double stopDistance, boolean blocked) {
         Optional<Cell> here = standingCell(terrain);
@@ -221,7 +225,28 @@ public final class WayRound {
         if (ahead.isPresent() && Steps.isClimb(here.get(), ahead.get())) {
             return Stride.straight(leader, true);
         }
+        if (isFalling(terrain)) {
+            return Stride.straight(leader, false);
+        }
         return search(terrain, leader, stopDistance);
+    }
+
+    /**
+     * True while it falls: off the ground, not in water (a swimmer is off the ground too), and its feet below the floor
+     * it last stood on. In a jump its feet are above that floor.
+     */
+    private boolean isFalling(Terrain terrain) {
+        if (!isInTheAir() || lastStanding.cell().isEmpty()) {
+            return false;
+        }
+        Cell middle = middleCell();
+        boolean inWater = terrain.isWater(middle.x(), middle.y(), middle.z())
+                || terrain.isWater(middle.x(), middle.y() - 1, middle.z());
+        if (inWater) {
+            return false;
+        }
+        OptionalDouble floor = terrain.standingHeight(lastStanding.cell().get());
+        return floor.isPresent() && at().y() < floor.getAsDouble();
     }
 
     /**

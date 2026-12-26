@@ -267,6 +267,58 @@ class WayRoundTest {
     }
 
     /**
+     * S6 is for the ground only. Less than a block above the step, still falling, a tick that carried it nowhere across
+     * is no obstacle: it walks at the leader and does not search. Catches a copy that searches on no headway in the
+     * air (HAL-DEF-7, seen on a server as one search on a straight walk down two drops).
+     */
+    @Test
+    void fallingWithNoHeadwayLessThanABlockAboveTheStepItDoesNotSearch() {
+        walksOffThePlatformOverTheStep();
+        body.moveTo(0.3, 1.9, 0.5);
+
+        Stride stride = walkWithNoHeadway(LEADER);
+
+        assertEquals(LEADER, stride.aim());
+        assertFalse(stride.jump());
+        assertEquals(Mode.STRAIGHT, round.mode());
+        assertEquals(0, round.searches());
+    }
+
+    /**
+     * S6 is for a fall only. Swimming is off the ground too, with its feet a little under the surface it last floated
+     * at: with no headway it searches. Catches a copy that takes any body off the ground for falling.
+     */
+    @Test
+    void swimmingWithNoHeadwayItSearches() {
+        corridor();
+        blocks.water(0, 1, 0).water(1, 1, 0).water(2, 1, 0);
+        body.moveTo(0.5, 1.5, 0.5);
+        round.noteWhereItStands();
+        body.onTheGround = false;
+        body.moveTo(0.5, 1.4, 0.5);
+
+        walkWithNoHeadway(LEADER);
+
+        assertEquals(1, round.searches());
+    }
+
+    /**
+     * S6 is for a fall only. Down on the step it fell onto and still with no headway, it is on the ground: it searches.
+     * Catches a copy that stops searching for good once it has fallen.
+     */
+    @Test
+    void landedOnTheStepAndStillWithNoHeadwayItSearches() {
+        walksOffThePlatformOverTheStep();
+        body.onTheGround = true;
+        body.moveTo(0.5, 1.0, 0.5);
+        round.noteWhereItStands();
+
+        walkWithNoHeadway(LEADER);
+
+        assertEquals(1, round.searches());
+    }
+
+    /**
      * S2a is for the air only. Off the platform, its feet have come to rest on the rim of a block beside, its middle
      * still over the step two blocks lower: it stands, so it walks at the leader. Catches a copy that does not ask
      * whether it is in the air: it would press on at the middle of a cell it is not falling into.
