@@ -59,6 +59,17 @@ record PlayerOwner(Player player) implements Owner {
         return Optional.of(new RespawnPoint(at, called));
     }
 
+    /**
+     * @platform.paper respawn-point-place: Player#getPotentialRespawnLocation, the bed or anchor block as the player's
+     *     respawn config holds it, unchecked. Not read through the block, so the distance question loads no chunk.
+     *     Hypothesis: Paper's source was not read for this; the server checks do not show it with a real player.
+     * @platform.neoforge respawn-point-place: ServerPlayer.getRespawnConfig() position. Not built.
+     */
+    @Override
+    public Optional<Location> respawnPointPlace() {
+        return Optional.ofNullable(player.getPotentialRespawnLocation());
+    }
+
     @Override
     public boolean hasId(UUID entityId) {
         return player.getUniqueId().equals(entityId);

@@ -37,6 +37,12 @@ final class StandInOwner implements Owner {
         return Optional.ofNullable(respawnPoint);
     }
 
+    /** Where the respawn point is, which is no read of it: the question of how far home is loads nothing. */
+    @Override
+    public Optional<Location> respawnPointPlace() {
+        return Optional.ofNullable(respawnPoint).map(RespawnPoint::at);
+    }
+
     /** How often the respawn point has been read: each read is a question about the home. */
     int respawnPointReads() {
         return respawnPointReads;

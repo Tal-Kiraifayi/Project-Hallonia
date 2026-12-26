@@ -200,6 +200,15 @@ public final class Arrival {
     }
 
     private Attempt besideOwner() {
+        return besideOwnerTry(name, ground, owner);
+    }
+
+    /**
+     * A try at the place beside the owner as it is now, with its two lines for no ground there: the one told
+     * ({@link #waitingLine}) and the one logged. Asked afresh at each try by a return that is aimed beside its owner
+     * only when the owner is away from home ({@link ReturnRule}).
+     */
+    public static Attempt besideOwnerTry(String name, Ground ground, Owner owner) {
         return Attempt.waiting(StandingPlace.besideOwner(ground, owner), waitingLine(name),
                 "waiting: no ground beside its owner to stand on");
     }

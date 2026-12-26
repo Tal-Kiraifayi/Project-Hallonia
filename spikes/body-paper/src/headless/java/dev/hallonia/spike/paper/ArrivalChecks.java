@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.inventory.ItemStack;
@@ -426,8 +427,16 @@ final class ArrivalChecks {
             return VERDICT_AT + 10;
         }
 
+        private World world;
+        private Location spawnBefore;
+
         @Override
         public void start(Arena arena) {
+            // Its owner is within 128 blocks of the world's spawn (#419: farther, it comes back beside them): the
+            // spawn is put 10 blocks from them for this check and put back at its end.
+            world = arena.world;
+            spawnBefore = world.getSpawnLocation();
+            world.setSpawnLocation(arena.at(OWNER_DX + 10, 0, 0.0F));
             startCompanion(arena, OWNER_DX, 0);
         }
 
@@ -446,7 +455,25 @@ final class ArrivalChecks {
                     "Ranger was killed. They come back at the world's spawn in 5 seconds, once no monster is within 10 blocks there.",
                     WAITING_AT_BED, "Ranger cannot manifest here");
             String detail = Checks.fmt("owner told: %s; log: %s", owner.told(), log());
+            putSpawnBack();
             return verdict(owner.told().equals(expected) && timesSaid("body spawned") == 1, detail);
+        }
+
+        private void putSpawnBack() {
+            if (spawnBefore != null) {
+                world.setSpawnLocation(spawnBefore);
+            }
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            putSpawnBack();
+            return Outcome.fail("timed out");
+        }
+
+        @Override
+        public void onThrow(Arena arena) {
+            putSpawnBack();
         }
     }
 
