@@ -239,8 +239,9 @@ class RespawnTest {
 
     /**
      * Known issue #413: a companion that cannot come back yet asked for its home, which can load the chunk of a far
-     * bed, on every tick. Over 1000 ticks of waiting for ground it is asked once in
-     * {@link Resurrection#TRY_EVERY_TICKS} ticks; the respawn point is read once more for the hold line.
+     * bed, on every tick. Over 1000 ticks of waiting for ground there are 50 tries, each reading the respawn point once
+     * for the monster question (this test's newBody is a stub, which leaves out the read of the ground try); one more
+     * read is for the line told when the hold begins, and one for the line told when it is killed.
      */
     @Test
     void aReturnHeldForGroundAsksForItsHomeOnceInTheWait() {
