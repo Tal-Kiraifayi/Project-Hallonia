@@ -329,8 +329,8 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      * the owner has been told why, as {@link #take} tells it. It is asked and {@link #take} follows in the same call,
      * on the main thread, so nothing can end a job or open a second screen between the two.
      */
-    boolean roomForAnErrand() {
-        return work.roomForANewErrand();
+    boolean roomForAnErrand(Errand errand) {
+        return work.roomBeforeMovingFor(errand.orderWord());
     }
 
     /** {@link #take} without the taken-on line: the work given as work, not as the owner's order. */

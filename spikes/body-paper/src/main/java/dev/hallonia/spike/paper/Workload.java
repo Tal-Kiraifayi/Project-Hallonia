@@ -235,13 +235,27 @@ final class Workload implements WorkView {
      * the request screen ({@link DemoCompanion#roomForAnErrand}). With no room the owner is told so, once, and the
      * errand is refused. Changes nothing else.
      */
-    boolean roomForANewErrand() {
+    private boolean roomForANewErrand() {
         int toSetAside = (hasErrand() ? 1 : 0) + (next == null ? 0 : 1);
         if (!backlog.hasRoomFor(toSetAside)) {
             tellOwner(lines.backlogFull());
             return false;
         }
         return true;
+    }
+
+    /**
+     * {@link #roomForANewErrand} asked by the request screen before it moves anything for an errand. A refusal is
+     * logged as {@link #schedule} logs it, by the same {@link #triage} that writes the triage line, once, and told
+     * once; the errand is then not given to {@link #schedule}.
+     */
+    boolean roomBeforeMovingFor(String orderWord) {
+        int toSetAside = (hasErrand() ? 1 : 0) + (next == null ? 0 : 1);
+        if (backlog.hasRoomFor(toSetAside)) {
+            return true;
+        }
+        triage(orderWord);
+        return roomForANewErrand();
     }
 
     /** Carries out the triage table's answer for a new errand, one of the three that take it on, if there is room. */

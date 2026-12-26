@@ -31,6 +31,7 @@ class WorkloadTest {
     private final List<CompanionEvents.Event> eventsAsked = new ArrayList<>();
     private String order = "none yet";
     private boolean askingThrows;
+    private final NotLogged logged = new NotLogged();
     private final Workload work = workload();
 
     @Test
@@ -78,27 +79,31 @@ class WorkloadTest {
 
     /** The request screen asks this before it moves the owner's items: the same rule as the refusal, told once. */
     @Test
-    void roomForANewErrandIsAskedWithTheRuleThatRefusesItAndTellsOnceWhenThereIsNone() {
+    void roomBeforeMovingForIsAskedWithTheRuleThatRefusesItAndTellsOnceWhenThereIsNone() {
         for (int job = 1; job <= Backlog.MOST_WAITING + 1; job++) {
             work.schedule(new Job("job " + job));
         }
         assertEquals(Backlog.MOST_WAITING, work.waitingJobs());
         assertEquals(1, inHand().size());
         owner.told.clear();
+        logged.triaged.clear();
 
-        assertFalse(work.roomForANewErrand());
+        assertFalse(work.roomBeforeMovingFor("gather"));
         assertEquals(1, owner.told.size());
+        assertEquals(1, logged.triaged.size());
         assertTrue(owner.told.getFirst().contains("already has 8 jobs"), owner.told.getFirst());
         assertEquals(Backlog.MOST_WAITING, work.waitingJobs());
 
         owner.told.clear();
         assertEquals(Outcome.REFUSED_BACKLOG_FULL, work.schedule(new Job("one too many")).orElseThrow().outcome());
         assertEquals(1, owner.told.size());
+        assertEquals(2, logged.triaged.size());
+        assertEquals(logged.triaged.get(0), logged.triaged.get(1));
     }
 
     @Test
     void roomForANewErrandIsThereWithNothingInHandAndTellsNothing() {
-        assertTrue(work.roomForANewErrand());
+        assertTrue(work.roomBeforeMovingFor("gather"));
         assertEquals(List.of(), owner.told);
     }
 
@@ -307,7 +312,7 @@ class WorkloadTest {
             return CompanionEvents.TABLE.decide(event, state);
         };
         return new Workload(new TriageLines("Ranger"), owner, said::add, (decision, raised) -> {
-        }, new NotLogged(), table, () -> worker);
+        }, logged, table, () -> worker);
     }
 
     private static Location here() {
@@ -413,8 +418,11 @@ class WorkloadTest {
         public void answered(CompanionEvents.Decision answer) {
         }
 
+        private final List<Triage.Decision> triaged = new ArrayList<>();
+
         @Override
         public void triaged(Triage.Decision answer) {
+            triaged.add(answer);
         }
     }
 }
