@@ -275,7 +275,7 @@ Issues [#38](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/38) and [#
 | 2 | When an attached AI goes away, the owner gets one chat line, once. In play where no AI was ever attached, there is no such line (open point f) | Server check: both cases |
 | 3 | What the owner has to do to get the loop back after opening the app again is recorded, with whether the server had to be restarted. A restart being needed is a finding for the gate; it does not fail this story | Review |
 
-This story is written as "keeps its last order", the proposal's recommendation (section 10, decision 5), which the owner Confirmed on 2026-12-06 (decision 4; the fourth ruling of [#40](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/40)). Superseded for the product by the owner's ruling of 2026-12-25 (spike E-06, section 4.4); this line stands for the proof.
+This story is written as "keeps its last order", the proposal's recommendation (section 10, decision 5), which the owner Confirmed on 2026-12-06 (decision 4; the fourth ruling of [#40](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/40)). For the AI app closed mid-play only: superseded for the product by the owner's ruling of 2026-12-25 (spike E-06, section 4.4); this line stands for the proof.
 
 **S0.2.5 The decision log and the measures.** As the owner, I can see what the loop costs and how fast it is.
 
