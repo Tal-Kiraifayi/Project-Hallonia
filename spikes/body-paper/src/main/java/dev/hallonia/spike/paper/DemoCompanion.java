@@ -316,12 +316,18 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     Optional<TypedOrder> take(Errand newErrand) {
         Optional<WorkOutcome> weighed = work.schedule(newErrand);
         if (weighed.isEmpty()) {
-            // The fallback for an order the tables cannot weigh: this entry point hands it on as E-06 row 14, since the
-            // triage table's answer is not an events-table decision. The route says who is asked, the owner or an AI.
-            escalated(CompanionEvents.Decision.NO_ROW, new Escalation.Raised.TypedOrder(newErrand.orderWord()));
+            escalateUnweighed(newErrand.orderWord(), this::escalated);
         }
         return weighed.filter(WorkOutcome::carriedOut)
                 .map(taken -> new TypedOrder(newErrand.orderWord(), newErrand.arguments(), taken.outcome()));
+    }
+
+    /**
+     * The fallback for an order the tables cannot weigh, the one rule for every way in: it is handed on as E-06 row 14,
+     * since the triage table's answer is not an events-table decision. The route says who is asked, the owner or an AI.
+     */
+    static void escalateUnweighed(String orderWord, Escalate escalate) {
+        escalate.escalated(CompanionEvents.Decision.NO_ROW, new Escalation.Raised.TypedOrder(orderWord));
     }
 
     /**

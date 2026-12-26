@@ -32,7 +32,7 @@ Number 2 touches check files that #320, #324, #326, #328 and #329 change too, so
 
 **Missing tests, to be written before number 1.** Nothing covers these today:
 
-- `ItemWords.read`: its three lines, and the count from 1 to 64. The lines for no words and for a wrong count need only a stand-in player. The two that look an item up ask the game's list of items (`Items.java:17-19`); if that does not answer without a server, those cases are server checks.
+- `ItemWords.read`: its three lines, and the count from 1 to 64. The line for no words needs only a stand-in player. The others look an item up first, the wrong count too, and ask the game's list of items (`Items.java:17-19`); if that does not answer without a server, those cases are server checks.
 - Typed `craft` and `smelt` while the companion is away, has not arrived, or has a full backlog. Server checks.
 - The request screen with a full backlog. A server check; it goes with section 3.
 
