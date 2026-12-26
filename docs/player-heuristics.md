@@ -59,7 +59,7 @@ Each has an ID so that a case, a finding or a rule can cite it. "Test" says how 
 |---|---|---|---|
 | D1 | A day is about 20 minutes: chores in the morning, a trip at midday, home at dusk | Give an order at each time of day | Know the time, and what the owner usually does at it |
 | D2 | Players sleep as soon as they can: it skips the night, sets where they come back after dying, and keeps phantoms away | Go to bed in the middle of a job, in a real bedroom | Be ready for bed when the owner is. Never be the reason the night is not skipped |
-| D3 | A job that cannot finish before dark is cut short, or lit | Start a long job late in the day | Say how long a job will take when that is longer than the daylight left |
+| D3 | A job that cannot finish before dark is cut short, or lit | Start a long job late in the day | Say how long a job will take when that is longer than the daylight left. Whether it also goes home at dusk follows the night ruling of 2026-12-25 (section 9): it mirrors the player |
 | D4 | Players run two things at once: start a smelt, go mining, come back | Give an order and leave for five minutes | Carry on alone, and have the result ready and easy to find |
 | D5 | Safe places are made, and a player knows where theirs are: inside walls, lit, roofed, with iron golems about and beds to hand. Outside is the wild. Status: Owner, 2026-12-05 | Run the same case inside the walls and outside them, by day and at dusk | Know the nearest safe place, and treat inside and outside the walls as different ground |
 
@@ -121,10 +121,10 @@ Each has an ID so that a case, a finding or a rule can cite it. "Test" says how 
 |---|---|---|---|
 | C1 | Each mob is fought its own way: kill a creeper fast or back away from it, close on a skeleton behind a shield, do not look at an enderman | One of each, then a mixed group at night | A way to fight each kind, and a rule for when to run |
 | C2 | Fight away from the house, the farm and the villagers. Never lead mobs home | Start a fight beside a build, with a creeper in it | Draw the fight away from what can be broken |
-| C3 | A friend defends what cannot defend itself: villagers, pets, livestock, and an owner who is in a screen or away from the keyboard | A zombie going for a villager beside it | Decide whom it defends. Today: itself and its owner only |
+| C3 | A friend defends what cannot defend itself: villagers, pets, livestock, and an owner who is in a screen or away from the keyboard | A zombie going for a villager beside it | Defend itself, its owner and the owner's tamed animals. Villagers are left out (owner, 2026-12-25, section 9). Not built: today itself and its owner only |
 | C4 | Weapon out before the first blow | Attack it while its hands are busy | Change to the weapon first, then strike |
 | C5 | Some mobs are left alone: wolves, bees, iron golems, piglins, llamas, endermen. Hitting one is a mistake that spreads | Fight with neutral mobs standing by | Never strike a neutral mob, a pet, a villager, a golem or a player |
-| C6 | The night outside the wall is a choice | Send it outside at dusk | Say what the risk is, and come back before dark unless told |
+| C6 | The night outside the wall is a choice | Send it outside at dusk | Mirror the player: stay out while the player is out, go home when the player does (owner, 2026-12-25, section 9). Not built; "player activity" is not yet defined |
 
 ### 3.9 Home and other people (N)
 
@@ -305,7 +305,7 @@ The findings of run 1 of gathering, judged as a player would. The verdicts are C
 | A plot left bare when stopped in the middle of a harvest | F2, X4 | "It left a gap." | 3 |
 | 24 leaves broken by hand to find a sapling | T5 | "Why is it punching leaves?" | 4 |
 | First blow at 2.0, then 7.0 | C4 | Not noticed on easy. On hard it could matter | 4 |
-| A zombie going for a villager is ignored | C3 | "It just stood there." A product decision | open |
+| A zombie going for a villager is ignored | C3 | "It just stood there." Ruled 2026-12-25: villagers are left out; the owner's tamed animals are defended (section 9). So for a villager it is the rule, not a finding | ruled |
 | It cuts a low oak from the edge of the leaves (issue 4) | none | Nothing. Players cut any log they can reach from where they stand. Reword the case | 5 |
 | It makes no attempt at a stick in a hole, and the log has no line about it (GTH-29, issue 3) | none | Nothing about a climb: nobody would. Keep the case's two checks, an attempt to reach the stick and a log line `left 1 stick it could not get to` if it cannot, and do not ask for a climb. Run 1 saw neither, so both stay open | 5 |
 
@@ -357,7 +357,7 @@ Whenever an errand ends, it takes up the oldest waiting job that is within 16 bl
 
 ## 9. House rules
 
-The owner's own way of playing. It overrides anything above. Twenty-five rows are known, all from 2026-12-05. The rest are questions.
+The owner's own way of playing. It overrides anything above. Rows are the owner's rulings; a row that says Open is a question. Rulings of 2026-12-25 are in the rows Whom it defends, Night, Return after death and AI app closed.
 
 | Subject | The owner's rule | Source |
 |---|---|---|
@@ -381,7 +381,7 @@ The owner's own way of playing. It overrides anything above. Twenty-five rows ar
 | How a test sitting is run | One login and a battery of tests, without repeating the set-up "when you're already back at that sort of starting point to just go" (rules B1 to B9) | Owner, 2026-12-05 |
 | Planted trees | "if there are planted trees that you're taking down, the rule of thumb is that you will harvest the entire tree, not leave any hanging, and then when you gather the saplings from it, you would replant the sapling for the tree in the spot where the tree sapling originally grew from. And then you would move on." Enough trees taken that way give what is needed | Owner, 2026-12-05 |
 | Supplies in a test | "it is always okay to switch into creative mode, open your inventory, and you can generate directly into your inventory, or you can use the commands to add those items and quantities into your inventory directly as an op without moving modes. But if you're testing harvesting, definitely interact with the real world with the intention to maintain and replant". For materials and transactions: "use op commands to pre-supply yourself and then attempt the transaction" | Owner, 2026-12-05 |
-| Whom it defends | Open (and not tested while Claude's runs are on peaceful): villagers, pets, livestock, other players? | |
+| Whom it defends | Owner, 2026-12-25: "Owner's pets too (Recommended)". Reading: it also protects the owner's tamed animals; villagers are left out. Livestock and other players were not asked and stay open. Not built; not tested while Claude's runs are on peaceful | Owner, 2026-12-25 |
 | Chests | Open: which may it open, and may it put things away? | |
 | Fuel | Open: what may it burn, and what never? | |
 | Floating crowns | Answered by the rule on planted trees: none is left hanging. A companion does not need to reach a high top: the tall trees are kept (next row) | Owner, 2026-12-05 |
@@ -396,7 +396,9 @@ The owner's own way of playing. It overrides anything above. Twenty-five rows ar
 | A drop on the way | Owner, 2026-12-06: "Yes to all.", to this ruling as it was put: "Drops over 3 blocks: keep, go round, else wait." As built: it does not walk off a drop of more than 3 blocks | Owner, 2026-12-06 |
 | The stuck line | Owner, 2026-12-06: "Yes to all.", to this ruling as it was put: "'Cannot find a way' line: add the place it waits; the wording stays the owner's." The wording, confirmed the same day: "Ranger cannot find a way to you. It waits at x y z." Not built yet: today the line ends "It waits here." | Owner, 2026-12-06 |
 | Follow against a step in hand | Owner, 2026-12-06: "Yes to all.", to this ruling as it was put: "Follow against a step in hand: finish the plant-back, then follow." A follow given in the middle of a harvest waits for the seed to go back (F2), then is obeyed. Not built: today follow sets the job aside at once | Owner, 2026-12-06 |
-| Night | Open: home by dusk, or stay out when told? | |
+| Night | Owner, 2026-12-25: "It should mirror the player activity i would think". Reading: the companion does what the player does; it stays out while the player is out and goes home when the player does. Not built. Open: what "player activity" means | Owner, 2026-12-25 |
+| Return after death | Owner, 2026-12-25: "3, when adventuring for now, mechanics can evolve later". Reading: option 3 was "Beside you, once safe"; beside the player while adventuring, otherwise the demo's rule (the owner's home, once safe). Not built. Open: what "adventuring" means | Owner, 2026-12-25 |
+| AI app closed | Owner, 2026-12-25: "1, for up to 200sec then 2". Reading: option 1 was "Keep the last order", option 2 "Leave"; keep the last order for up to 200 seconds, then leave. Not built | Owner, 2026-12-25 |
 | Chat | Open: how much may it say? | |
 
 **First harvest by play, 2026-12-05.** At a farm beside the spawn house, on foot: an oak in a row of trees between a wheat field and a paddock, and the field itself. The wheat went as a player would do it: eight ripe plants taken and each plot planted again. The oak did not: 12 of its 21 logs cut, 9 left in the air, no sapling found and so none planted, and a torch from the tree carried off (T1, T2, L5). Claude finished the tree and set the sapling by command. What the session taught about looking: the row of trees stood on managed ground, lit and fenced, with bees about; a player would check a tree for a bees' nest and for torches before felling it.
