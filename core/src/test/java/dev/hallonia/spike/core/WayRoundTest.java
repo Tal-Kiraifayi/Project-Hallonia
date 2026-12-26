@@ -119,13 +119,18 @@ class WayRoundTest {
      * (0, 1, 0); the floor after it at -2. The body stood on the platform, and is now off it, over the step.
      */
     private void walksOffThePlatformOverTheStep() {
-        blocks.fill(-1, 3, 0, -1, 3, 0);
+        blocks.solid(-1, 3, 0);
+        walksOffOverTheStepFrom(4.0);
+    }
+
+    /** The same from a floor at this height, which stands already. */
+    private void walksOffOverTheStepFrom(double floor) {
         blocks.fill(0, 0, 0, 0, 0, 0);
         blocks.fill(1, -3, 0, 8, -3, 0);
-        body.moveTo(-0.5, 4.0, 0.5);
+        body.moveTo(-0.5, floor, 0.5);
         round.noteWhereItStands();
         body.onTheGround = false;
-        body.moveTo(0.3, 4.0, 0.5);
+        body.moveTo(0.3, floor, 0.5);
         round.noteWhereItStands();
     }
 
@@ -323,13 +328,14 @@ class WayRoundTest {
     }
 
     /**
-     * S2a from a floor half a block up in its cell: it falls from that floor on, not only once it is below the cell.
-     * Catches a copy that measures from the cell's own height: it is carried on for the first half block.
+     * S2a from a floor half a block up in its cell, the top of a fence: it falls from that floor on, not only once it
+     * is below the cell. Catches a copy that measures from the cell's own height: it is carried on for the first half
+     * block.
      */
     @Test
     void offAFloorHalfABlockUpItFallsFromThatFloorOn() {
-        walksOffThePlatformOverTheStep();
         blocks.block(-1, 3, 0, BlockWorld.FENCE);
+        walksOffOverTheStepFrom(4.5);
         body.moveTo(0.3, 4.3, 0.5);
 
         assertEquals(at(0.5, 1.0, 0.5), walk(LEADER).aim());
