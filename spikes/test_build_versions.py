@@ -5,6 +5,7 @@ cannot be read stops the script. Each test writes a small repository of its own 
 """
 
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -74,6 +75,20 @@ class BuildVersionsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn('Java differs:', result.stdout)
 
+    def test_every_different_java_of_the_workflow_is_compared_once_in_order(self):
+        """build_versions.py:10 and 86: every java-version of the workflow is compared, each different one once, in the
+        order they come. Here the workflow's three are 25, 24, 25 against builds on 25: one Java line, on which the
+        workflow is named with 25 and then with 24, and no more, wherever on the line it stands."""
+        first_job, second_job = WORKFLOW.format(java=25).rsplit("'25'", 1)
+        text = first_job + "'24'" + second_job
+        text += "      - uses: actions/setup-java@abc # v6\n        with:\n          java-version: '25'\n"
+        self.write(CI, text)
+        result = self.run_script()
+        self.assertEqual(result.returncode, 1)
+        java_lines = [line for line in result.stdout.splitlines() if line.startswith('Java differs')]
+        self.assertEqual(len(java_lines), 1)
+        self.assertEqual(re.findall(re.escape(CI) + r'\s+(\d+)', java_lines[0]), ['25', '24'])
+
     def test_both_kinds_of_difference_are_listed(self):
         self.write(PAPER_WRAPPER, WRAPPER.format(version='9.9'))
         self.write(NEOFORGE_BUILD, BUILD.format(java=26))
@@ -95,6 +110,25 @@ class BuildVersionsTest(unittest.TestCase):
         result = self.run_script()
         self.assertEqual(result.returncode, 2)
         self.assertIn(PAPER_BUILD, result.stderr)
+
+    def test_a_workflow_with_no_java_version_stops_with_2_and_names_it(self):
+        """build_versions.py:10 and 19-21: a value that is not found means nothing was compared. A java-version only in
+        a comment is not read (line 17), so this is "missing", not a difference."""
+        self.write(CI, 'jobs:\n  build:\n    steps:\n      # java-version: 25\n      - run: echo hello\n')
+        result = self.run_script()
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stdout, '')
+        self.assertIn(CI, result.stderr)
+
+    def test_an_ambiguous_value_stops_before_any_difference_is_printed(self):
+        """build_versions.py:19-21: a value found more than once on live lines means nothing was compared, even when
+        another kind of value (the core's Java) differs."""
+        self.write(PAPER_WRAPPER, WRAPPER.format(version='9.8.2') + WRAPPER.format(version='9.8.2'))
+        self.write(CORE_BUILD, BUILD.format(java=24))
+        result = self.run_script()
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stdout, '')
+        self.assertIn(PAPER_WRAPPER, result.stderr)
 
     def test_a_missing_file_stops_with_2(self):
         (self.root / NEOFORGE_WRAPPER).unlink()
