@@ -1064,7 +1064,7 @@ final class GatherChecks {
             boolean leafBroken = timesSaid("broke oak_leaves by hand") == 1 && leaf.getType() == Material.AIR;
             String detail = Checks.fmt("body put at z %.2f, %.2f from the edge of its column; the leaf its side meets"
                             + " is now %s (%s); the leaf out of its width is now %s; leaves broken by the companion:"
-                            + " %d; oak logs picked up: %d, in the pack: %d, lying in the arena: %d; said it left a drop:"
+                            + " %d; oak logs picked up: %d, in the pack: %d, lying in the arena: %d; it left a drop:"
                             + " %d time(s); walks round: %d; log: %s",
                     bodyZ, Math.min(bodyZ - Math.floor(bodyZ), Math.ceil(bodyZ) - bodyZ), leaf.getType(),
                     leafBroken ? "broken by the companion" : "stalled with the leaf intact or gone by itself",
