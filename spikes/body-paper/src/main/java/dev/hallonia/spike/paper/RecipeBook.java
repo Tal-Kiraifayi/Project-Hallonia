@@ -3,6 +3,7 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.CraftPlanner;
 import dev.hallonia.spike.core.Formula;
 import dev.hallonia.spike.core.Smelting;
+import io.papermc.paper.event.server.ServerResourcesReloadedEvent;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -14,6 +15,8 @@ import java.util.Set;
 import java.util.TreeMap;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
 import org.bukkit.inventory.FurnaceRecipe;
 import org.bukkit.inventory.Recipe;
 import org.bukkit.inventory.RecipeChoice;
@@ -21,7 +24,7 @@ import org.bukkit.inventory.ShapedRecipe;
 import org.bukkit.inventory.ShapelessRecipe;
 
 /**
- * The server's own recipes, read once and turned into plain data for the planning rules: shaped and
+ * The server's own recipes, read once between two reloads and turned into plain data for the planning rules: shaped and
  * shapeless crafting recipes as {@link Formula}s, furnace recipes as {@link Smelting}s. Nothing is added:
  * a companion can make what a player can.
  *
@@ -33,6 +36,10 @@ import org.bukkit.inventory.ShapelessRecipe;
  *     MaterialChoice listing the items it accepts. Tested.
  * @platform.neoforge recipe-lookup: The server's RecipeManager lists the recipe holders; a ShapedRecipe has
  *     its pattern and a ShapelessRecipe its ingredients, each an Ingredient listing its items. Not built.
+ * @platform.paper recipe-reload: ServerResourcesReloadedEvent, called on the main thread as the last step of
+ *     MinecraftServer#reloadResources, when the new recipes are in place (read in the 26.3 server's code). It covers
+ *     /minecraft:reload and Bukkit#reloadData. Not run.
+ * @platform.neoforge recipe-reload: No recipe book is built yet, so nothing can go stale. Not built.
  */
 final class RecipeBook {
     private static RecipeBook ofServer;
@@ -57,12 +64,23 @@ final class RecipeBook {
                 crafts.computeIfAbsent(formula.makes(), made -> new ArrayList<>()).add(formula));
     }
 
-    /** The recipes of the running server. They are read on first use and kept. */
+    /** The recipes of the running server. They are read on first use and kept until its data is reloaded. */
     static RecipeBook ofServer() {
         if (ofServer == null) {
             ofServer = new RecipeBook(Bukkit.recipeIterator());
         }
         return ofServer;
+    }
+
+    /**
+     * Lets go of the recipes when the server's data is reloaded (known issue HAL-DEF-17); the next use reads them anew.
+     * An errand in hand and an open request screen keep the recipes they began with. Registered in both modes.
+     */
+    static final class Reloads implements Listener {
+        @EventHandler
+        public void onReloaded(ServerResourcesReloadedEvent event) {
+            ofServer = null;
+        }
     }
 
     CraftPlanner planner() {
