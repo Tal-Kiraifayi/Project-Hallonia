@@ -68,6 +68,32 @@ final class Arena {
         }
     }
 
+    /**
+     * True when all nine forced chunks are full, entity-ticking and have their entities loaded: only then does a body
+     * made here move and tick at once. Asked only of chunks found loaded, so it loads none.
+     *
+     * @platform.paper arena-ready: World#isChunkLoaded (full), Chunk#getLoadLevel at ENTITY_TICKING and
+     *     Chunk#isEntitiesLoaded. Hypothesis: the load level of a forced chunk is ENTITY_TICKING once its
+     *     neighbours are loaded; the run's own "waited" figure shows how long that takes.
+     * @platform.neoforge arena-ready: Not built; the mod's arenas start after a fixed settle.
+     */
+    boolean chunksReady() {
+        int chunkX = centerX >> 4;
+        int chunkZ = CENTER_Z >> 4;
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if (!world.isChunkLoaded(chunkX + dx, chunkZ + dz)) {
+                    return false;
+                }
+                org.bukkit.Chunk chunk = world.getChunkAt(chunkX + dx, chunkZ + dz);
+                if (chunk.getLoadLevel() != org.bukkit.Chunk.LoadLevel.ENTITY_TICKING || !chunk.isEntitiesLoaded()) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
     void build() {
         for (int dx = -HALF_LENGTH; dx <= HALF_LENGTH; dx++) {
             for (int dz = -HALF_WIDTH; dz <= HALF_WIDTH; dz++) {
