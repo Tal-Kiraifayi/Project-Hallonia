@@ -154,8 +154,9 @@ class CodeLineTest(unittest.TestCase):
         """platform_notes.py:6-7: "In Java a tag is a // or * comment line; in Python a # comment line" and "A tag
         outside a comment line of the file's kind is not read: such a line is neither a note nor malformed"."""
         for name, mark in (("A.java", "#"), ("tool.py", "//"), ("tool.py", "*")):
-            notes, malformed = parsed(f"{mark} @platform.paper t: a", f"{mark} @platform.papre t: b", name=name)
-            self.assertEqual((len(notes), malformed), (0, []), name + mark)
+            with self.subTest(name=name, mark=mark):
+                notes, malformed = parsed(f"{mark} @platform.paper t: a", f"{mark} @platform.papre t: b", name=name)
+                self.assertEqual((len(notes), malformed), (0, []))
 
     def test_a_continuation_is_not_glued_across_a_code_line(self):
         for name, mark, code in self.KINDS:

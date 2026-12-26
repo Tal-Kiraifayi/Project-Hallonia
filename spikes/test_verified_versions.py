@@ -250,7 +250,7 @@ class CommentLineTest(RepositoryTest):
         does": an indented key is read, so the file passes (an unread key would stop the script with status 2)."""
         for indent in (' ', '    ', '\t', ' \t '):
             with self.subTest(indent=repr(indent)):
-                self.write('spikes/body-neoforge/gradle.properties', indent + NEOFORGE_PROPERTIES.split('\n')[1] + '\n')
+                self.write('spikes/body-neoforge/gradle.properties', indent + NEOFORGE_LINE)
                 self.assert_passes()
 
     def test_a_colon_or_a_bare_space_as_the_separator_is_not_read_and_stops_the_script(self):
