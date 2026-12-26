@@ -1834,8 +1834,8 @@ final class AiOrderChecks {
      * the full-backlog line once for each. Before the mend the items went into the pack first and the refusal came
      * after, and a refused smelt opened the furnace. The pack holds 2 oak logs and the stand-in carries 1 coal and
      * 1 stick, put there directly, so that the torch line, which needs the owner's items, and a smelt from the
-     * pack alone are on the screen; a furnace stands in reach of the companion's body. The companion is not ticked, so the
-     * nine stand-in jobs stay as they are.
+     * pack alone are on the screen; a furnace stands in reach of the companion's body. The companion is not ticked,
+     * so the nine stand-in jobs stay as they are.
      */
     private static final class RequestScreenWithAFullBacklog extends AiPlayCheck {
         private static final int RESULT_SLOT = 2;
