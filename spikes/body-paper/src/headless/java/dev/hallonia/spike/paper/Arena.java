@@ -111,6 +111,11 @@ final class Arena {
         }
     }
 
+    /** Whether a block is the arena's own: its floor, its roof, or in the room between them. */
+    static boolean isItsOwn(int dx, int dy, int dz) {
+        return Math.abs(dx) <= HALF_LENGTH && dy >= 0 && dy <= ROOF_DY && Math.abs(dz) <= HALF_WIDTH;
+    }
+
     /** dy 0 is the floor, dy 1 is the block an entity stands in. */
     void block(int dx, int dy, int dz, Material material) {
         world.getBlockAt(centerX + dx, FLOOR_Y + dy, CENTER_Z + dz).setType(material);
