@@ -2,6 +2,7 @@ package dev.hallonia.spike.core;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -14,8 +15,7 @@ import java.util.stream.Collectors;
  * remembers for itself, since a plugin may answer differently for it.
  *
  * <p>Not in the design: a closed door that is still remembered as refused gives up the route again, with no new
- * try. Leaving the route forgets the step a door was opened for. A door whose data is not known after opening
- * is not handed to {@link OpenedDoors}, so it is never closed.
+ * try. Leaving the route forgets the step a door was opened for.
  */
 public final class DoorsOnTheWay {
     private final Doors doors;
@@ -29,8 +29,8 @@ public final class DoorsOnTheWay {
     }
 
     /**
-     * The body is on this step of a route at tick {@code now}: opens a closed door in its From or To cell. True if
-     * the route is to be given up and searched again, because a door on the step was refused.
+     * The body is on this step of a route at tick {@code now}, one count for all worlds: opens a closed door in its
+     * From or To cell. True if the route is to be given up and searched again, because a door on the step was refused.
      */
     public boolean onRoute(String world, Step step, long now) {
         refusedUntil.values().removeIf(until -> until <= now);
@@ -63,13 +63,14 @@ public final class DoorsOnTheWay {
         if (refusedUntil.containsKey(place)) {
             return true;
         }
-        if (openedOnStep.containsKey(place) || !doors.open(place, cameFrom)) {
+        Optional<String> asOpened = openedOnStep.containsKey(place) ? Optional.empty() : doors.open(place, cameFrom);
+        if (asOpened.isEmpty()) {
             refusedUntil.put(place, now + StuckSteps.FORGET_AFTER_TICKS);
             openedOnStep.remove(place);
             return true;
         }
         openedOnStep.put(place, step);
-        doors.dataAt(place).ifPresent(data -> opened.opened(place, cameFrom, data));
+        opened.opened(place, cameFrom, asOpened.get());
         return false;
     }
 }

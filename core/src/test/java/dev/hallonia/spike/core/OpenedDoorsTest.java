@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -17,6 +18,9 @@ class OpenedDoorsTest {
     private static final Cell DOOR_CELL = new Cell(10, 64, 10);
     private static final Cell EAST = new Cell(11, 64, 10);
     private static final Doors.Place DOOR = new Doors.Place(WORLD, DOOR_CELL);
+
+    private static final UUID FIRST = new UUID(0, 1);
+    private static final UUID SECOND = new UUID(0, 2);
 
     private FakeDoors doors;
     private OpenedDoors opened;
@@ -36,7 +40,18 @@ class OpenedDoorsTest {
     }
 
     private static OpenedDoors.Companion companion(Position at, Cell from, Cell to, Cell... ahead) {
-        return new OpenedDoors.Companion(at, from, Optional.ofNullable(to), List.of(ahead));
+        return companion(FIRST, at, from, to, ahead);
+    }
+
+    private static OpenedDoors.Companion companion(UUID id, Position at, Cell from, Cell to, Cell... ahead) {
+        return new OpenedDoors.Companion(id, at, from, Optional.ofNullable(to), List.of(ahead));
+    }
+
+    /** The second companion walks through from the east to the west, one cell a tick. */
+    private void theSecondGoesThroughFromTheEast() {
+        tick(1, companion(SECOND, at(11.5, 10.5), EAST, DOOR_CELL));
+        tick(1, companion(SECOND, at(10.5, 10.5), DOOR_CELL, WEST));
+        tick(1, companion(SECOND, at(9.5, 10.5), WEST, null));
     }
 
     private static Position at(double x, double z) {
@@ -156,35 +171,100 @@ class OpenedDoorsTest {
         assertEquals(List.of(DOOR), doors.closes);
     }
 
-    // Rule: the side is set anew by each companion that goes through: a player behind the one that came back holds it,
-    // one on the first side does not.
+    // Rule: each time a companion goes through, the side is set anew: a player on the first side holds it no more.
     // Catches: a copy that keeps the side of the first companion.
     @Test
-    void theSideIsSetAnewByTheNextCompanion() {
-        tick(1, companion(at(10.5, 10.5), EAST, DOOR_CELL));
+    void aCompanionWhoGoesThroughSetsTheSideAnew() {
+        theSecondGoesThroughFromTheEast();
         doors.players.add(at(9.0, 10.5));
         tick(10);
         assertEquals(List.of(DOOR), doors.closes);
     }
 
-    // Rule: ... and a player on the new side holds it.
-    // Catches: a copy that sets the side wrong, or not at all.
+    // Rule: ... and a player behind the second companion holds it.
+    // Catches: a copy that sets the side to where the companion went.
     @Test
     void aPlayerBehindTheSecondCompanionHoldsIt() {
-        tick(1, companion(at(10.5, 10.5), EAST, DOOR_CELL));
+        theSecondGoesThroughFromTheEast();
         doors.players.add(at(12.0, 10.5));
         tick(30);
         assertEquals(List.of(), doors.closes);
     }
 
-    // Rule: the side is the one opposite To when the companion has the door in From.
-    // Catches: a copy that sets the side to To.
+    // Rule: one who has the door in To and turns back did not go through: the player behind the first still holds it.
+    // Catches: a copy that sets the side when a companion only wants the door.
     @Test
-    void theSideCountsFromTheDoorToo() {
-        tick(1, companion(at(10.5, 10.5), DOOR_CELL, WEST));
+    void aCompanionWhoTurnsBackBeforeTheDoorSetsNoSide() {
+        doors.players.add(at(9.0, 10.5));
+        tick(1, companion(SECOND, at(11.5, 10.5), EAST, DOOR_CELL));
+        tick(1, companion(SECOND, at(11.5, 10.5), EAST, new Cell(12, 64, 10)));
+        tick(30);
+        assertEquals(List.of(), doors.closes);
+    }
+
+    // Rule: nor did one who turns back in the doorway.
+    // Catches: a copy that sets the side on the way in.
+    @Test
+    void aCompanionWhoTurnsBackInTheDoorwaySetsNoSide() {
+        doors.players.add(at(9.0, 10.5));
+        tick(1, companion(SECOND, at(11.5, 10.5), EAST, DOOR_CELL));
+        tick(2, companion(SECOND, at(10.5, 10.5), DOOR_CELL, WEST));
+        tick(1, companion(SECOND, at(10.5, 10.5), DOOR_CELL, EAST));
+        tick(1, companion(SECOND, at(11.5, 10.5), EAST, null));
+        tick(30);
+        assertEquals(List.of(), doors.closes);
+    }
+
+    // Rule: the side is where they came from, also when they turn as they come out, as from a gate standing free.
+    // Catches: a copy that takes the side opposite the way out.
+    @Test
+    void aTurnOnTheWayOutKeepsTheSideTheyCameFrom() {
+        Cell north = new Cell(10, 64, 9);
+        tick(1, companion(SECOND, at(11.5, 10.5), EAST, DOOR_CELL));
+        tick(1, companion(SECOND, at(10.5, 10.5), DOOR_CELL, north));
+        tick(1, companion(SECOND, at(10.5, 9.5), north, null));
         doors.players.add(at(12.0, 10.5));
         tick(30);
         assertEquals(List.of(), doors.closes);
+    }
+
+    // Rule: one who is put somewhere else from the doorway did not go through.
+    // Catches: a copy that sets the side whenever a companion is no longer in the doorway.
+    @Test
+    void aCompanionPutElsewhereFromTheDoorwaySetsNoSide() {
+        doors.players.add(at(9.0, 10.5));
+        tick(1, companion(SECOND, at(11.5, 10.5), EAST, DOOR_CELL));
+        tick(1, companion(SECOND, at(10.5, 10.5), DOOR_CELL, WEST));
+        tick(1, companion(SECOND, at(40.5, 40.5), new Cell(40, 64, 40), null));
+        tick(30);
+        assertEquals(List.of(), doors.closes);
+    }
+
+    // Rule: two companions at once, more than 3 blocks apart: held for the second, and closed 10 ticks after them.
+    // Catches: a copy that looks at one companion only, or closes behind the first.
+    @Test
+    void theFirstIsFarOnAndTheSecondStillComes() {
+        OpenedDoors.Companion farOn = companion(at(13.5, 10.5), new Cell(13, 64, 10), new Cell(14, 64, 10));
+        tick(20, farOn, companion(SECOND, at(9.0, 10.5), new Cell(8, 64, 10), WEST, DOOR_CELL));
+        tick(3, farOn, companion(SECOND, at(9.5, 10.5), WEST, DOOR_CELL));
+        tick(3, farOn, companion(SECOND, at(10.5, 10.5), DOOR_CELL, EAST));
+        tick(9, farOn, companion(SECOND, at(11.5, 10.5), EAST, null));
+        assertEquals(List.of(), doors.closes);
+        tick(1, farOn, companion(SECOND, at(11.5, 10.5), EAST, null));
+        assertEquals(List.of(DOOR), doors.closes);
+    }
+
+    // Rule: within 2 blocks: exactly 2 is near, a little more is not. Measured to the middle of the door's floor.
+    // Catches: a copy that leaves out exactly 2, or measures to the middle of the door's height.
+    @Test
+    void exactlyTwoBlocksIsNear() {
+        doors.players.add(at(8.5, 10.5));
+        tick(30);
+        assertEquals(List.of(), doors.closes);
+        doors.players.clear();
+        doors.players.add(at(8.49, 10.5));
+        tick(10);
+        assertEquals(List.of(DOOR), doors.closes);
     }
 
     // Rule: two companions in a row, more than 3 blocks apart: closed after the second; the second turns back before
@@ -204,7 +284,7 @@ class OpenedDoorsTest {
     }
 
     // Rule: not closed while something alive is in the space: it stays, and closes 10 ticks after it is free.
-    // Catches: a copy that closes on a body, one that closes the tick it is free, or one that looks only every 10 ticks.
+    // Catches: a copy that closes on a body, closes the tick it is free, or looks only every 10 ticks.
     @Test
     void notClosedWhileTheSpaceIsTaken() {
         doors.space.put(DOOR, Doors.Space.TAKEN);
@@ -217,13 +297,36 @@ class OpenedDoorsTest {
         assertEquals(List.of(DOOR), doors.closes);
     }
 
-    // Rule: a space that is not known counts as wanted.
-    // Catches: a copy that reads unknown as free.
+    // Rule: a space that is not known counts as wanted, also in the tick in which the door would close.
+    // Catches: a copy that reads unknown as free, or that asks once and then only counts on.
     @Test
     void notClosedWhileTheSpaceIsNotKnown() {
+        tick(9);
         doors.space.put(DOOR, Doors.Space.UNKNOWN);
-        tick(40);
+        tick(1);
         assertEquals(List.of(), doors.closes);
+        doors.space.put(DOOR, Doors.Space.FREE);
+        tick(9);
+        assertEquals(List.of(), doors.closes);
+        tick(1);
+        assertEquals(List.of(DOOR), doors.closes);
+    }
+
+    // Rule: when its chunk is back its space is asked before it is closed.
+    // Catches: a copy that closes it on its return because the ten ticks are over.
+    @Test
+    void onItsReturnItIsNotClosedOnABody() {
+        doors.data.remove(DOOR);
+        tick(15);
+        doors.openDoor(DOOR);
+        doors.space.put(DOOR, Doors.Space.TAKEN);
+        tick(1);
+        assertEquals(List.of(), doors.closes);
+        doors.space.put(DOOR, Doors.Space.FREE);
+        tick(9);
+        assertEquals(List.of(), doors.closes);
+        tick(1);
+        assertEquals(List.of(DOOR), doors.closes);
     }
 
     // Rule: the plugin stops: an unchanged free door is closed at once, without the 10 ticks.

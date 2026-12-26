@@ -19,8 +19,11 @@ public interface Doors {
     /** True if a closed door or gate that a hand may open stands here. */
     boolean isClosedAndOpenable(Place place);
 
-    /** Opens it, for a body that comes from {@code cameFrom}. False if it was refused: it stays shut. */
-    boolean open(Place place, Cell cameFrom);
+    /**
+     * Opens it, for a body that comes from {@code cameFrom}. What stands there right after, as {@link #dataAt} says it,
+     * read as part of the opening; empty only if it was refused, and then it stays shut.
+     */
+    Optional<String> open(Place place, Cell cameFrom);
 
     /** Closes it. */
     void close(Place place);

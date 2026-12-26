@@ -17,6 +17,8 @@ final class FakeDoors implements Doors {
     final List<Place> openTries = new ArrayList<>();
     final List<Place> closes = new ArrayList<>();
     Cell lastCameFrom;
+    /** Its chunk is unloaded right after an opening. */
+    boolean unloadsAfterOpening;
 
     void closedDoor(Place place) {
         data.put(place, "closed");
@@ -32,14 +34,17 @@ final class FakeDoors implements Doors {
     }
 
     @Override
-    public boolean open(Place place, Cell cameFrom) {
+    public Optional<String> open(Place place, Cell cameFrom) {
         openTries.add(place);
         lastCameFrom = cameFrom;
         if (forbidden.contains(place)) {
-            return false;
+            return Optional.empty();
         }
         data.put(place, "open");
-        return true;
+        if (unloadsAfterOpening) {
+            data.remove(place);
+        }
+        return Optional.of("open");
     }
 
     @Override

@@ -104,6 +104,20 @@ class DoorsOnTheWayTest {
         assertEquals(List.of(DOOR), doors.closes);
     }
 
+    // Rule: every door that a companion opened is kept, with its data as it was just after the opening.
+    // Catches: a copy that asks for the data afterwards, and loses the door if its chunk is unloaded by then.
+    @Test
+    void aDoorUnloadedRightAfterItWasOpenedIsClosedOnItsReturn() {
+        doors.unloadsAfterOpening = true;
+        assertFalse(way.onRoute(WORLD, INTO_DOOR, 0));
+        opened.tick(List.of());
+        doors.openDoor(DOOR);
+        for (int tick = 0; tick < 9; tick++) {
+            opened.tick(List.of());
+        }
+        assertEquals(List.of(DOOR), doors.closes);
+    }
+
     // Rule: a refusal gives up the route, and the door is read as it stands.
     // Catches: a copy that goes on with the route, or does not name the door.
     @Test
