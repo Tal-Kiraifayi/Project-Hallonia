@@ -1227,7 +1227,7 @@ final class WayRoundChecks {
         private static final double PLATFORM_ABOVE = 6.0;
         /** The step is one block wide: walking off the platform, a body carried on towards the next leg passes it. */
         private static final int STEP_DX = -5;
-        /** Where the two falls end, above the arena's floor block: on the step (stone at dy 1 to 3), then on the floor. */
+        /** Where the two falls end, above the arena's floor block: on the step (stone at dy 1 to 3), then the floor. */
         private static final List<Long> STEP_THEN_FLOOR = List.of(4L, 1L);
         private static final int ARRIVE_WITHIN = 300;
         private static final int WATCH_FROM_TICK = 5;
@@ -1255,9 +1255,9 @@ final class WayRoundChecks {
         @Override
         public String claim() {
             if (!fenced) {
-                return "Walking straight at its owner, with no fence to put it on a way round and without one search, the"
-                        + " demo companion falls twice, off a platform onto a step and off the step onto the floor, no"
-                        + " more than a safe drop each time, and takes no damage";
+                return "Walking straight at its owner, with no fence to put it on a way round and without one search,"
+                        + " the demo companion falls twice, off a platform onto a step and off the step onto the floor,"
+                        + " no more than a safe drop each time, and takes no damage";
             }
             return "Going round to its owner by two drops of three in a row, off a platform onto a step and off the step, the"
                     + " demo companion lands on the step before it takes the second, takes no damage and stands within the stop"
@@ -1313,9 +1313,10 @@ final class WayRoundChecks {
             }
             int searches = companion.steering().searches() - searchesBefore;
             boolean straight = !wentRound && searches == 0 && landings.equals(STEP_THEN_FLOOR);
-            String detail = Checks.fmt("falls over half a block: %s; %d searches since its owner moved; health %.1f before,"
-                            + " %.1f after; arrived %d ticks after its owner moved, %.2f blocks from them; %s; trail: %s;"
-                            + " log: %s", fallen, searches, startHealth, body().getHealth(), arrivedAt - OWNER_MOVES_AT, distanceToOwner(), watched(), trail(), log());
+            String detail = Checks.fmt("falls over half a block: %s; %d searches since its owner moved; health %.1f"
+                            + " before, %.1f after; arrived %d ticks after its owner moved, %.2f blocks from them; %s;"
+                            + " trail: %s; log: %s", fallen, searches, startHealth,
+                    body().getHealth(), arrivedAt - OWNER_MOVES_AT, distanceToOwner(), watched(), trail(), log());
             return verdict(longestFall <= Steps.SAFE_DROP + 0.01 && body().getHealth() == startHealth && timesSaid("took") == 0
                     && (fenced ? wentRound : straight) && owner.told().isEmpty(), detail);
         }

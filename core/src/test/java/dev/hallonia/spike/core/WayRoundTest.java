@@ -37,14 +37,46 @@ class WayRoundTest {
     private static final Position RAISED_LEADER = at(9.5, 1.0, 0.5);
     private static final Position LONG_LEADER = at(40.5, 1.0, 0.5);
 
+    /** FollowSteering's own: under this across in a tick, after more than so many ticks of walking, is no headway. */
+    private static final double NO_PROGRESS = 0.003;
+    private static final int TICKS_BEFORE_BLOCKED = 5;
+    /**
+     * A sprint off a platform at 4 onto a step at 1, cell (0, 1, 0), and off it onto a floor at -2, tick by tick.
+     * Worked out from the game's movement rules (a push each tick, then friction; a fall gains 0.08 a tick, less 2
+     * percent; a speed under 0.003 is none) with the aims of S1 and S2a. It leaves the ground and lands where the
+     * server check follow_down_two_drops_walking_straight recorded it on 2026-12-26: x here is the check's plus 5.5.
+     */
+    private static final List<Moment> DOWN_TWO_DROPS = List.of(
+            // On the platform. Its middle is past the edge before its feet are.
+            new Moment(-1.628, 4.000, true), new Moment(-1.347, 4.000, true), new Moment(-1.067, 4.000, true),
+            new Moment(-0.786, 4.000, true), new Moment(-0.506, 4.000, true), new Moment(-0.225, 4.000, true),
+            new Moment(0.055, 4.000, true), new Moment(0.336, 4.000, true),
+            // In the air over the step: it aims back at the step's middle, which stops it for a tick.
+            new Moment(0.617, 3.922, false), new Moment(0.750, 3.766, false), new Moment(0.852, 3.536, false),
+            new Moment(0.926, 3.232, false), new Moment(0.973, 2.855, false), new Moment(0.996, 2.407, false),
+            new Moment(0.996, 1.890, false), new Moment(1.015, 1.305, false),
+            // On the step, its middle past the edge again.
+            new Moment(1.053, 1.000, true), new Moment(1.214, 1.000, true), new Moment(1.430, 1.000, true),
+            // In the air over the floor, and down.
+            new Moment(1.675, 0.922, false), new Moment(1.789, 0.766, false), new Moment(1.873, 0.536, false),
+            new Moment(1.931, 0.232, false), new Moment(1.963, -0.145, false), new Moment(1.973, -0.593, false),
+            new Moment(1.962, -1.110, false), new Moment(1.972, -1.695, false), new Moment(2.001, -2.000, true),
+            new Moment(2.154, -2.000, true));
+
     private final BlockWorld blocks = new BlockWorld();
     private final FakeGround ground = new FakeGround().with(WORLD, blocks);
     private final Walker body = new Walker();
     private long now;
     private final WayRound round = new WayRound(body, ground, () -> now);
+    private int walkingTicks;
+    private int ticksWithNoHeadway;
 
     private static Position at(double x, double y, double z) {
         return new Position(WORLD, x, y, z);
+    }
+
+    /** The body at the start of a tick: where along the row, how high its feet, and whether it is on the ground. */
+    private record Moment(double x, double feet, boolean onTheGround) {
     }
 
     /** A body the test moves by hand. */
@@ -149,6 +181,30 @@ class WayRoundTest {
         double across = HorizontalDistance.between(body.place.x(), body.place.z(), leader.x(), leader.z());
         assertTrue(across > STOP, () -> "steering asks for no stride at " + across + " from the leader");
         return round.stride(leader, STOP, blocked);
+    }
+
+    /**
+     * One tick of following, in the order steering takes it ({@code FollowSteering.tick}): the body is where the game
+     * moved it, the way round looks at where it stands, steering says whether it made headway since the tick before,
+     * and the way round answers with a stride.
+     */
+    private Stride tickOfSteering(Moment moment, Position leader) {
+        double before = body.place.x();
+        body.moveTo(moment.x(), moment.feet(), 0.5);
+        body.onTheGround = moment.onTheGround();
+        round.noteWhereItStands();
+        walkingTicks++;
+        boolean blocked = walkingTicks > TICKS_BEFORE_BLOCKED && Math.abs(moment.x() - before) < NO_PROGRESS;
+        ticksWithNoHeadway += blocked ? 1 : 0;
+        return stride(leader, blocked);
+    }
+
+    /** It has walked long enough to be blocked, and the last tick left it here. */
+    private void walkUpTo(double x, double feet, boolean onTheGround) {
+        body.moveTo(x, feet, 0.5);
+        body.onTheGround = onTheGround;
+        round.noteWhereItStands();
+        walkingTicks = TICKS_BEFORE_BLOCKED;
     }
 
     /** Starts the route along the corridor: no headway on a flat row is a search. Its first cell is cell 1. */
@@ -267,53 +323,103 @@ class WayRoundTest {
     }
 
     /**
-     * S6 is for the ground only. Less than a block above the step, still falling, a tick that carried it nowhere across
-     * is no obstacle: it walks at the leader and does not search. Catches a copy that searches on no headway in the
-     * air (HAL-DEF-7, seen on a server as one search on a straight walk down two drops).
+     * S2a and S6 on the whole passage: a straight walk off a platform onto a step one block wide, and off the step onto
+     * the floor, tick by tick as steering takes it. On the way down to the step, aiming back at its middle stops it for
+     * one tick in the air (HAL-DEF-7): that is no obstacle, and nothing else on the way is one. Catches a copy that
+     * searches on no headway in the air, and one that tells a fall by the floor it last stood on: less than a block
+     * above the step its middle is in the step's cell already, and that floor is the step's.
      */
     @Test
-    void fallingWithNoHeadwayLessThanABlockAboveTheStepItDoesNotSearch() {
-        walksOffThePlatformOverTheStep();
-        body.moveTo(0.3, 1.9, 0.5);
+    void walkingStraightDownTwoDropsItNeverSearches() {
+        blocks.fill(-6, 3, 0, -1, 3, 0);
+        blocks.solid(0, 0, 0);
+        blocks.fill(1, -3, 0, 12, -3, 0);
+        Position leader = at(10.5, -2.0, 0.5);
 
-        Stride stride = walkWithNoHeadway(LEADER);
+        for (Moment moment : DOWN_TWO_DROPS) {
+            Stride stride = tickOfSteering(moment, leader);
 
-        assertEquals(LEADER, stride.aim());
-        assertFalse(stride.jump());
-        assertEquals(Mode.STRAIGHT, round.mode());
-        assertEquals(0, round.searches());
+            assertEquals(0, round.searches(), () -> "searched at " + moment);
+            assertEquals(Mode.STRAIGHT, round.mode(), () -> "went round at " + moment);
+            assertFalse(stride.jump(), () -> "jumped at " + moment);
+        }
+        assertEquals(1, ticksWithNoHeadway, "the passage has its tick of no headway");
     }
 
     /**
-     * S6 is for a fall only. Swimming is off the ground too, with its feet a little under the surface it last floated
-     * at: with no headway it searches. Catches a copy that takes any body off the ground for falling.
+     * S6, a fall only: a swimmer is off the ground too. Sinking a little against no headway, it searches. Catches a
+     * copy that takes any body off the ground, or any that comes down, for falling.
      */
     @Test
     void swimmingWithNoHeadwayItSearches() {
         corridor();
         blocks.water(0, 1, 0).water(1, 1, 0).water(2, 1, 0);
-        body.moveTo(0.5, 1.5, 0.5);
-        round.noteWhereItStands();
-        body.onTheGround = false;
-        body.moveTo(0.5, 1.4, 0.5);
+        walkUpTo(0.5, 1.5, false);
 
-        walkWithNoHeadway(LEADER);
+        tickOfSteering(new Moment(0.5, 1.4, false), LEADER);
 
         assertEquals(1, round.searches());
     }
 
     /**
-     * S6 is for a fall only. Down on the step it fell onto and still with no headway, it is on the ground: it searches.
-     * Catches a copy that stops searching for good once it has fallen.
+     * S6, a fall only: down on the step it fell onto, and there with no headway, it searches on the tick it landed.
+     * Catches a copy that stops searching for good once it has fallen, or that asks only whether it came down.
      */
     @Test
-    void landedOnTheStepAndStillWithNoHeadwayItSearches() {
+    void landedOnTheStepWithNoHeadwayItSearches() {
         walksOffThePlatformOverTheStep();
-        body.onTheGround = true;
-        body.moveTo(0.5, 1.0, 0.5);
-        round.noteWhereItStands();
+        walkUpTo(0.5, 1.9, false);
 
-        walkWithNoHeadway(LEADER);
+        tickOfSteering(new Moment(0.5, 1.3, false), LEADER);
+        assertEquals(0, round.searches());
+        tickOfSteering(new Moment(0.5, 1.0, true), LEADER);
+
+        assertEquals(1, round.searches());
+    }
+
+    /**
+     * S6, a fall only: going up in a jump over a flat floor with no headway, it searches. Catches a copy that takes any
+     * body off the ground for falling.
+     */
+    @Test
+    void goingUpInAJumpWithNoHeadwayItSearches() {
+        corridor();
+        walkUpTo(0.5, 1.0, true);
+
+        tickOfSteering(new Moment(0.5, 2.1, false), LEADER);
+
+        assertEquals(1, round.searches());
+    }
+
+    /**
+     * S6: coming down from a jump is a fall like any other, so no headway is judged on the tick it lands. Catches a
+     * copy that tells a fall by the floor it last stood on (it is above that floor until it lands), and one that never
+     * searches after a jump.
+     */
+    @Test
+    void comingDownFromAJumpWithNoHeadwayItSearchesOnceItLands() {
+        corridor();
+        walkUpTo(0.5, 2.2, false);
+
+        tickOfSteering(new Moment(0.5, 2.1, false), LEADER);
+        tickOfSteering(new Moment(0.5, 1.5, false), LEADER);
+        assertEquals(0, round.searches());
+        tickOfSteering(new Moment(0.5, 1.0, true), LEADER);
+
+        assertEquals(1, round.searches());
+    }
+
+    /**
+     * S6: put somewhere lower, it did not fall there. Off the ground with no headway on its first tick there, it
+     * searches. Catches a copy that measures from the height it had before it was put.
+     */
+    @Test
+    void putLowerDownItIsNotTakenToHaveFallenThere() {
+        corridor();
+        walkUpTo(0.5, 9.0, true);
+        round.put();
+
+        tickOfSteering(new Moment(0.5, 1.5, false), LEADER);
 
         assertEquals(1, round.searches());
     }
