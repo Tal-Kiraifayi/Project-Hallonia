@@ -59,8 +59,7 @@ import org.bukkit.util.BoundingBox;
  * pads as their own kinds, and big mobs. A shape the API gives as several boxes, each thinner than half the body,
  * is not taken as a floor even where together they would hold it. The mod's terrain, {@code LevelTerrain} in the
  * NeoForge spike, is this class's twin over the game's own shapes: the same rules in the same order, held to the same
- * checks by the same ids; its half of the tags below is in that class. It has no {@link #hasRoomFrom}, which only
- * steering asks.
+ * checks by the same ids; its half of the tags below is in that class.
  *
  * @platform.paper way-terrain: Block#getCollisionShape with VoxelShape#getBoundingBoxes for the floor and
  *     VoxelShape#overlaps for the body's room, and the boxes for its sweep across an edge or from where it stands,
@@ -198,9 +197,11 @@ final class BlockTerrain implements Terrain {
      * True if a body standing where it is, its middle at (x, z) and its feet at {@code feet}, can move straight across
      * to the middle of the cell's column touching nothing it would collide with: the sweep of {@link #hasRoomAcross},
      * from the body's own place rather than a cell's middle. Its sides are taken in by {@link #TOUCHING}, so that a
-     * rail the body is pressed against, and moves away from, does not count. For {@link ReachablePlace}.
+     * rail the body is pressed against, and moves away from, does not count. For
+     * {@link dev.hallonia.spike.core.ReachablePlace}.
      */
-    boolean hasRoomFrom(double x, double z, Cell to, double feet) {
+    @Override
+    public boolean hasRoomFrom(double x, double z, Cell to, double feet) {
         return isClearBetween(x, z, to.middleX(), to.middleZ(), feet, HALF_WIDTH - TOUCHING);
     }
 

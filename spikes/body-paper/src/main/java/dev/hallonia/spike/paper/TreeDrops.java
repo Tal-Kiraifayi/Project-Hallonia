@@ -2,6 +2,7 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Cell;
 import dev.hallonia.spike.core.StraightWay;
+import dev.hallonia.spike.core.Terrain;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -262,12 +263,12 @@ final class TreeDrops {
      * A column whose chunk is not loaded is closed, and nothing in it is read. Package-private for its check,
      * gather_straight_way_reads_no_unloaded_chunk_and_loads_none.
      *
-     * @platform.paper way-terrain-chunk: the terrain's own loaded test (BlockTerrain#isLoaded, World#isChunkLoaded) once
+     * @platform.paper way-terrain-chunk: the world's own loaded test (World#isChunkLoaded, which loads nothing) once
      *     for the column, before either height's block is read, so the straight way loads no chunk. Tested headless
      *     (gather_straight_way_reads_no_unloaded_chunk_and_loads_none).
      */
-    static boolean isSolidButForLeaves(BlockTerrain terrain, World world, Cell cell) {
-        if (!terrain.isLoaded(cell.x(), cell.z())) {
+    static boolean isSolidButForLeaves(Terrain terrain, World world, Cell cell) {
+        if (!world.isChunkLoaded(cell.x() >> 4, cell.z() >> 4)) {
             return true;
         }
         for (int up = 0; up <= 1; up++) {
