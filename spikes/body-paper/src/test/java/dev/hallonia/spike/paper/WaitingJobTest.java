@@ -31,9 +31,10 @@ class WaitingJobTest {
     }
 
     /**
-     * WaitingJob.java:6-8 as above, with README.md:933, "within 16 blocks of you", and WorkArea.java:13, SEARCH_RANGE
-     * 16.0. Exactly 16 is read as within, as the word is used in the README. Catches a job that follows the Location it
-     * was given, and a range that is wider than 16.
+     * WaitingJob.java:6-8 as above, with spikes/body-paper/README.md:933, "within 16 blocks of you; of one further off
+     * it tells you where it is", and WorkArea.java:13, SEARCH_RANGE 16.0. Exactly 16 is read as within, since the
+     * README sets "within 16" against "further off". Catches a job that follows the Location it was given, and a range
+     * that is wider than 16.
      */
     @Test
     void aJobWithNoPartDoneKeepsItsOwnCopyOfWhereItWasSetAsideAndIsNearWithin16Blocks() {
