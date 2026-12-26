@@ -65,6 +65,7 @@ final class DemoChecks {
     static List<Check> all() {
         return List.of(
                 new Fight(),
+                new WalksToAMobThatWalksIn(),
                 new SleepsWithOwner(),
                 new HoldStaysAwake(),
                 new MobWakesIt(),
@@ -1790,6 +1791,107 @@ final class DemoChecks {
         public Outcome onTimeout(Arena arena) {
             HandlerList.unregisterAll(this);
             return Outcome.fail("the zombie was still alive after " + timeoutTicks() + " ticks; log: " + log());
+        }
+    }
+
+    /**
+     * Known issue HAL-CHK-21, CMB-03's "Ranger walks to the mob" for a mob that walks in. The zombie is put 13 blocks
+     * off, beyond the 10 at which the companion notices a mob, and takes the companion's body as its target through
+     * the hunt goal the check gives it. It stands for about 20 ticks first, as a zombie just put down does (known issue
+     * HAL-CHK-20), so the measure begins on the tick the companion notices it: it has walked in to there by then.
+     *
+     * <p>The rule: the body strikes once its box grown by the reach 3.0 meets the zombie's, 3.6 between their middles.
+     * The companion walks 0.216 blocks a tick (speed 0.1, input damping 0.98, over the ground's drag of 1 less 0.546)
+     * and the zombie 0.117 (speed 0.23 as a mob is moved: its square, over the same drag). So of what the two close
+     * from the notice to the first strike, about 7 blocks in about 21 ticks, the companion's share is 0.216 over 0.333;
+     * one that stands leaves all of it to the zombie, about 60 ticks. Asserted: each has at least 0.7 of its share, and
+     * the strike comes within 35 ticks of the notice.
+     */
+    private static final class WalksToAMobThatWalksIn extends ScriptedCompanionCheck {
+        private static final int MOB_ARRIVES_AT = 10;
+        /** From the owner; the companion stands 2 blocks beside the owner, so 13 from the companion. */
+        private static final int ZOMBIE_FROM_OWNER = 15;
+        /** Between their middles at the notice: 10 to its box ({@code Fight.NOTICE_RANGE}) and both halves. */
+        private static final double NOTICED_WITHIN = 10.7;
+        /** The reach the fight rule strikes from ({@code Fight.STRIKE_REACH}), and half of each body's width. */
+        private static final double STRIKES_FROM = 3.0 + 0.6;
+        /** A walking body's blocks a tick: 0.1 times 0.98, over 1 less 0.546, the drag of stone (0.6) times 0.91. */
+        private static final double COMPANION_PER_TICK = 0.216;
+        /** A zombie's blocks a tick: its speed 0.23 squared, over the same drag. */
+        private static final double ZOMBIE_PER_TICK = 0.117;
+        private static final double COMPANION_SHARE = COMPANION_PER_TICK / (COMPANION_PER_TICK + ZOMBIE_PER_TICK);
+        /** Slack under each share, for the start-up ticks and the strike's tick. Written here. */
+        private static final double LEAST_OF_THE_RULE = 0.7;
+        /** Between the rule's 21 ticks and the 60 of a companion that stands. Written here. */
+        private static final int STRIKE_BY = 35;
+        private Zombie zombie;
+        private int noticedAt = -1;
+        private Location bodyAtNotice;
+        private Location zombieAtNotice;
+        private boolean targetedAtNotice;
+
+        @Override
+        public String id() {
+            return "demo_fight_walks_to_a_mob_that_walks_in";
+        }
+
+        @Override
+        public String claim() {
+            return "The demo companion walks toward a zombie that walks toward it: from the tick it notices it to"
+                    + " its first strike, within 35 ticks, it covers at least 0.7 of the part of the way that the two"
+                    + " walking speeds give it, and the zombie at least 0.7 of its own";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 200;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            startCompanion(arena, OWNER_DX, 0);
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (tick == MOB_ARRIVES_AT) {
+                zombie = arena.mob(Zombie.class, OWNER_DX + ZOMBIE_FROM_OWNER, 0);
+                HuntCompanionGoal.attachTo(zombie);
+            }
+            if (noticedAt < 0 && fresh.stream().anyMatch(line -> line.startsWith("opponent "))) {
+                noticedAt = tick;
+                bodyAtNotice = body().getLocation();
+                zombieAtNotice = zombie.getLocation();
+                targetedAtNotice = body().equals(zombie.getTarget());
+            }
+            return fresh.stream().anyMatch(line -> line.startsWith("struck")) ? verdictAtFirstStrike(tick) : null;
+        }
+
+        private Outcome verdictAtFirstStrike(int tick) {
+            double gap = FollowSteering.horizontalDistance(bodyAtNotice, zombieAtNotice);
+            double companionNearer = gap - FollowSteering.horizontalDistance(body().getLocation(), zombieAtNotice);
+            double zombieNearer = gap - FollowSteering.horizontalDistance(zombie.getLocation(), bodyAtNotice);
+            double toClose = gap - STRIKES_FROM;
+            double companionAsked = LEAST_OF_THE_RULE * toClose * COMPANION_SHARE;
+            double zombieAsked = LEAST_OF_THE_RULE * toClose * (1.0 - COMPANION_SHARE);
+            int ticks = tick - noticedAt;
+            boolean staged = targetedAtNotice && gap <= NOTICED_WITHIN && gap > STRIKES_FROM * 2;
+            boolean companionWalked = companionNearer >= companionAsked;
+            boolean zombieWalked = zombieNearer >= zombieAsked;
+            boolean soon = ticks <= STRIKE_BY;
+            String detail = Checks.fmt("noticed %d ticks after it was put, with the body as its target: %b, %.2f blocks"
+                            + " off (over %.2f, at most %.2f asked): %b; the companion %.2f blocks nearer by its first"
+                            + " strike, at least %.2f asked: %b; the zombie %.2f blocks nearer, at least %.2f asked:"
+                            + " %b; %d ticks from the notice to the strike, at most %d asked: %b",
+                    noticedAt - MOB_ARRIVES_AT, targetedAtNotice, gap, STRIKES_FROM * 2, NOTICED_WITHIN, staged,
+                    companionNearer, companionAsked, companionWalked, zombieNearer, zombieAsked, zombieWalked,
+                    ticks, STRIKE_BY, soon);
+            return verdict(staged && companionWalked && zombieWalked && soon, detail);
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return Outcome.fail("no strike within " + timeoutTicks() + " ticks; log: " + log());
         }
     }
 
