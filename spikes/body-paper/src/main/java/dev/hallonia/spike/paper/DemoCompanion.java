@@ -437,7 +437,10 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     @Override
     public void remove() {
         work.forgetAll();
-        presence.remove(gone -> sleep.wake(gone.mannequin()));
+        presence.remove(gone -> {
+            sleep.ownerInBed(false);
+            sleep.wake(gone.mannequin());
+        });
     }
 
     /**
@@ -519,6 +522,8 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             // A slime's touch can be the last hit. A dead body does no work; the next tick starts its return.
             return;
         }
+        // Before any fight: once its owner is up the places it found no way to are forgotten, in a fight too.
+        parts.run(() -> sleep.ownerInBed(stance.isFollowing() && owner.isSleeping()));
         // Looking that throws counts as no attacker; one that was found is fought even if noting it throws.
         Mob attacker = parts.ask(() -> stance.ownerWithinLeash(body) ? fight.nearestAttacker(body) : null, null);
         parts.run(() -> fight.noteOpponent(attacker, body));
@@ -567,6 +572,8 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             if (stance.isFollowing() && owner.isSleeping() && stance.ownerWithinLeash(body)
                     && Tag.BEDS.isTagged(ownerBed.getType())) {
                 work.pause();
+                // As it sets off for bed, as for a fight: a meal in hand is not carried to bed.
+                meal.interrupt(body);
                 sleep.tick(body, steering, ownerBed);
                 return true;
             }
@@ -575,7 +582,10 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         if (asleep) {
             return;
         }
-        parts.run(() -> sleep.wake(body));
+        // Beyond the leash is asked for itself: that the sleep was not asked for is no proof, the same line is reached
+        // when the block the owner lies in is not a bed, and when the question throws. A throw counts as within.
+        boolean beyondLeash = parts.ask(() -> !stance.ownerWithinLeash(body), false);
+        parts.run(() -> sleep.leave(body, steering, beyondLeash));
         boolean follows = parts.ask(() -> {
             if (!work.hasErrand()) {
                 work.idle();
@@ -642,6 +652,8 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             // Each on its own, and none of them stops the new body: something is failing, that is why it is made.
             Mannequin body = gone.mannequin();
             TickParts parts = new TickParts();
+            // First, so that a wake that throws does not keep the places it found no way to into the next body's night.
+            parts.run(() -> sleep.ownerInBed(false));
             parts.run(() -> sleep.wake(body));
             parts.run(() -> meal.interrupt(body));
             parts.run(work::pause);
@@ -660,6 +672,10 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             }
             meal.interrupt(body.mannequin());
             work.pause();
+            // The bed is given back now: with no body no tick would, and a new body would find it still marked. First
+            // the memory, so that a wake that throws does not keep last night's closed places for the next.
+            sleep.ownerInBed(false);
+            sleep.wake(body.mannequin());
         }
 
         @Override
@@ -667,6 +683,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             // First: a death ends the trouble also if something below throws.
             bodyReset.startOver();
             Mannequin body = gone.mannequin();
+            sleep.ownerInBed(false);
             sleep.wake(body);
             meal.interrupt(body);
             work.forgetAll();

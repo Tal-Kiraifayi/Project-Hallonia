@@ -1,6 +1,6 @@
 # Lying down: walk to the bed, lie down from beside it
 
-- **Status:** Proposed. Nothing is built.
+- **Status:** Proposed. Built for the Paper plugin on issue 44, in `Sleep`, `DemoCompanion` and the core's `BedSide`, with 7 of the 18 checks of section 5 written; Hypothesis, no server has run it. The other 11 checks, the manual cases and the mod are not done.
 - **Answers:** issue [#44](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/44). Not issue #47 (a low ceiling over the bed), which needs its own failing check first.
 - **Read at:** `a463a084`. Facts about our code are Verified by reading; nothing was run. Paper classes are in `spikes/body-paper/src/main/java/dev/hallonia/spike/paper/`.
 
