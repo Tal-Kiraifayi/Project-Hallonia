@@ -1736,17 +1736,20 @@ final class AiOrderChecks {
             call("wait_for_event", Map.of());
             onMain(() -> owner.type("ask", "fetch", "wood"));
             expectEqual(1, queued(), "requests queued before the screen's order");
+            expectEqual(0, onMain(owner.player::screensClosed), "screens closed before the screen's order");
             boolean chosen = onMain(this::chooseACraftOnTheScreen);
             expect(chosen, "the screen took no line: no craft from the pack alone was on it");
             expect(onMain(() -> owner.companion().workload().hasErrand()), "the screen's craft was not taken on");
             expectEqual(0, queued(), "requests queued after the screen's order");
             Map<String, Object> afterScreen = askedWhileWaiting(owner, "fetch", "wood");
             expectEqual(1L, afterScreen.get("version"), "the version after the screen's order");
+            expectEqual(1, onMain(owner.player::screensClosed), "screens closed after the screen's order");
             onMain(() -> owner.type("ask", "fetch", "wood"));
             onMain(() -> owner.type("craft", "oak_planks"));
             expectEqual(0, queued(), "requests queued after the same craft typed");
             Map<String, Object> afterTyped = askedWhileWaiting(owner, "fetch", "wood");
             expectEqual(2L, afterTyped.get("version"), "the version after the same craft typed");
+            expectEqual(1, onMain(owner.player::screensClosed), "screens closed: by the screen's order only");
             seen.add("the screen's craft: request dropped, version " + afterScreen.get("version") + "; the same craft typed: "
                     + "request dropped, version " + afterTyped.get("version"));
         }
