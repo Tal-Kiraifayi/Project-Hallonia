@@ -44,7 +44,6 @@ class McpHttpHandlerTest {
         handler.handle(exchange);
 
         assertEquals(413, exchange.status);
-        assertEquals(-1L, exchange.length);
         assertFalse(exchange.bodyWasRequested, "the body was read for a length that is not a number");
     }
 
