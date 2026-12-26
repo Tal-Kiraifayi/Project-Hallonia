@@ -542,7 +542,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         // Before any fight: once its owner is up the places it found no way to are forgotten, in a fight too.
         parts.run(() -> sleep.ownerInBed(stance.isFollowing() && owner.isSleeping()));
         // Looking that throws counts as no attacker; one that was found is fought even if noting it throws.
-        Mob attacker = parts.ask(() -> stance.ownerWithinLeash(body) ? fight.nearestAttacker(body) : null, null);
+        Mob attacker = parts.ask(() -> withinLeashOrOutForTheNight(body) ? fight.nearestAttacker(body) : null, null);
         parts.run(() -> fight.noteOpponent(attacker, body));
         if (attacker != null) {
             boolean fought = parts.ask(() -> {
@@ -565,6 +565,14 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     }
 
     /**
+     * Within the leash of its owner, or on its way to a bed at night, or in one: the leash yields to the walk to bed
+     * only (owner, 2026-12-26, a free bed within 30 blocks of the owner's bed), so a fight on that walk is fought too.
+     */
+    private boolean withinLeashOrOutForTheNight(Mannequin body) {
+        return stance.ownerWithinLeash(body) || (sleep.isOutForTheNight() && stance.ownerInTheWorld(body));
+    }
+
+    /**
      * Hunger runs before anything moves this tick, so that what the body did since the last tick is charged
      * at the pace it was done. Starvation can kill on hard, which is why the caller looks at the body again.
      */
@@ -575,7 +583,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     }
 
     /**
-     * With nothing to fight: while its owner is in bed and it is following, it goes to sleep too.
+     * With nothing to fight: while its owner is in bed and it is following, it goes to bed too, or stands guard.
      * Otherwise it works on its errand if it has one, or takes up a waiting one, or follows or holds, and eats
      * if it is hungry. On hold it stays at its post, awake. Sleep that throws is as if there were nothing to sleep
      * for; an errand that throws leaves the companion to follow or hold that tick, and the meal still runs, and the
@@ -587,7 +595,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             // The block is read last, and only of an owner asleep within the leash: the block they lie in, and a
             // real player's own chunk is kept loaded by the game's ticket for that player (general knowledge, not
             // tested here).
-            if (stance.isFollowing() && owner.isSleeping() && stance.ownerWithinLeash(body)
+            if (stance.isFollowing() && owner.isSleeping() && withinLeashOrOutForTheNight(body)
                     && Tag.BEDS.isTagged(ownerBed.getType())) {
                 work.carryOutWhatWaits();
                 if (!stance.isFollowing()) {

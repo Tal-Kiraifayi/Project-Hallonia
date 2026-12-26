@@ -180,9 +180,18 @@ final class FollowSteering {
      *     walk round to a spot there. Not built.
      */
     boolean walkRoundTo(Location spot, double stopDistance, double startDistance) {
+        return walkRoundTo(spot, stopDistance, startDistance, OUT_OF_REACH_DISTANCE);
+    }
+
+    /**
+     * As {@link #walkRoundTo(Location, double, double)}, with the straight-line reach beyond which it answers false
+     * given by the caller: the walk to a bed up to 30 blocks from the owner's may start further than 24 from it. What
+     * bounds the walk then is the way-finding's own budget ({@code WayFinder.MOST_EXPANDED}).
+     */
+    boolean walkRoundTo(Location spot, double stopDistance, double startDistance, double reach) {
         afterItsLeader = false;
         wayRound.noteWhereItStands();
-        return steer(spot, stopDistance, startDistance, OUT_OF_REACH_DISTANCE, wayRound::stride);
+        return steer(spot, stopDistance, startDistance, reach, wayRound::stride);
     }
 
     /** Any way round it has is from an earlier walk: the next {@link #walkRoundTo} looks afresh from where it is. */

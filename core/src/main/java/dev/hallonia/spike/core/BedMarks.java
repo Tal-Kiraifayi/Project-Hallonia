@@ -30,9 +30,16 @@ import java.util.Set;
 public final class BedMarks {
     private final MarkedBeds beds;
     private final Set<BedMark> held = Collections.newSetFromMap(new IdentityHashMap<>());
+    /** Where companions stand guard by a bed, kept with the beds: the same server-wide lifetime, the same night. */
+    private final GuardPosts posts = new GuardPosts();
 
     public BedMarks(MarkedBeds beds) {
         this.beds = beds;
+    }
+
+    /** The posts where companions stand guard by their owners' beds. */
+    public GuardPosts posts() {
+        return posts;
     }
 
     /**

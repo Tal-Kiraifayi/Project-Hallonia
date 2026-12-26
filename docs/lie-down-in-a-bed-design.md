@@ -8,11 +8,11 @@
 
 - Owner, 2026-12-06: "Yes to all.", to this as it was put: "Bed placement: walk to the bed and lie down from beside it." ([player heuristics](player-heuristics.md), "Lying down in a bed").
 - Owner, 2026-12-05, asked which arrivals may still place a companion beside them: "Only on /companion come" (the same list, "Teleporting").
-- **Proposed, not ruled:** the floor beside the owner's bed is walked to in the same way. Neither ruling names it; it follows from both.
+- **Superseded (owner, 2026-12-26):** the floor beside the owner's bed as the fall-back, which was Proposed and never ruled. The owner ruled on a card: "If there is a bed that is empty and untaken within 30 blocks, they can go seek out that bed if they don't come to harm and there's no monsters nearby. Otherwise, if there's no bed, they can stand guard by the player's bed until dawn." So a free bed within 30 blocks of the owner's bed if the way is safe, otherwise standing guard by the owner's bed until dawn. See [player heuristics](player-heuristics.md), section 9 (Night), and issue 417. Places 1 and 2 below and D4 are read with that change; the floor (place 2) is gone.
 
 ## 2. Today
 
-- With its owner asleep in a bed, a companion that follows, within 16 blocks and with nothing to fight, picks a place to lie once: the nearest empty bed no more than 8 blocks along either axis and 2 up or down from the owner's, else the floor beside the owner's bed, else where it stands (`Sleep.chooseSpot`, `Sleep.onFloorBeside`).
+- Before issue 417 (superseded by the ruling above, see section 9 of the player heuristics): with its owner asleep in a bed, a companion that follows, within 16 blocks and with nothing to fight, picks a place to lie once: the nearest empty bed no more than 8 blocks along either axis and 2 up or down from the owner's, else the floor beside the owner's bed, else where it stands (`Sleep.chooseSpot`, `Sleep.onFloorBeside`).
 - It walks straight at that place, with no way round, and lies down within 1.2 blocks of it **or after 40 ticks, wherever it is** (`Sleep.java:67`). `lieDown` then puts the body there. That is the put from a distance.
 - The bed is marked occupied when it is chosen, before the walk (`Sleep.java:117`), and unmarked by `wake`, whoever is in it by then.
 - `lieDown` does not look at whether the body was moved: `putAt` answers false when the game or a plugin refuses, and the body is then "asleep", weightless, where it stood (`Sleep.java:91-98`). A bed that is broken under it is never noticed, either.
@@ -42,7 +42,7 @@ Read in the game's 26.3 source. A player may use a bed from up to 3 blocks acros
 | Place | Taken when | Next place when |
 |---|---|---|
 | 1. The nearest empty bed that has a cell beside it, in the reach of today's search | there is one | there is no way to it |
-| 2. The floor beside the owner's bed, by today's rule | a side has two clear floor blocks | there is no way to it |
+| 2. ~~The floor beside the owner's bed, by today's rule~~ Superseded 2026-12-26: standing guard by the owner's bed until dawn | a side has two clear floor blocks | there is no way to it |
 | 3. Where it stands, turned as the owner's bed | it is on the ground and not in water (`isInWater()`) | |
 
 - "No way" is any of: `walkRoundTo` answers false (more than 24 blocks), `hasNoWay()`, `isLeftBehind()`, or it stands on the ground and has not arrived. The last one covers a body straight under or over the cell: the walk measures across only, so it sees no distance to go and looks for no way up or down. It takes the next place, as with a shut door.

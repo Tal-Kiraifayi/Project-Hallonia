@@ -1,14 +1,15 @@
 package dev.hallonia.spike.paper;
 
 import static dev.hallonia.spike.paper.SleepScene.SET_OFF_FOR_A_BED;
-import static dev.hallonia.spike.paper.SleepScene.TO_THE_FLOOR;
+import static dev.hallonia.spike.paper.SleepScene.ON_GUARD;
+import static dev.hallonia.spike.paper.SleepScene.TO_THE_POST;
 import static dev.hallonia.spike.paper.SleepScene.bed;
 import static dev.hallonia.spike.paper.SleepScene.feetCell;
 import static dev.hallonia.spike.paper.SleepScene.isMarked;
 import static dev.hallonia.spike.paper.SleepScene.isSamePlace;
-import static dev.hallonia.spike.paper.SleepScene.liesBesideTheOwnersBed;
 import static dev.hallonia.spike.paper.SleepScene.liesOnBed;
 import static dev.hallonia.spike.paper.SleepScene.markAsAPlayer;
+import static dev.hallonia.spike.paper.SleepScene.standsAtAPostOf;
 import static dev.hallonia.spike.paper.SleepScene.verdict;
 import static dev.hallonia.spike.paper.SleepScene.wallRound;
 
@@ -59,7 +60,7 @@ final class SleepPlaceChecks {
                 new NewBodyStartsAfresh(),
                 new NotABedClosesNothing(),
                 new FightReopensNothing(),
-                new BedTakenAndNoFloor(),
+                new BedTakenGoesOnGuard(),
                 new EndsItsMeal());
     }
 
@@ -193,14 +194,18 @@ final class SleepPlaceChecks {
 
     /**
      * A wall across the arena with no gap, the body on one side and both the empty bed and the owner's bed on the
-     * other: it tries the bed and the floor, finds no way to either, and lies where it stood. The floor and where it
-     * stands say the same line when it sets off, so it is said twice.
+     * other: it tries the bed and the post, finds no way to either, and stands guard where it stood: awake, and no bed
+     * is marked. The guard line is said once, as it goes on guard.
      */
     private static final class NoWayAtAll extends Scene {
         private static final int WALL_DX = -6;
+        private static final int STANDS_FOR = 40;
         private Block emptyBed;
         private boolean everMarked;
+        private boolean everAsleep;
         private double farthest = Double.NEGATIVE_INFINITY;
+        private int settledAt = -1;
+        private Location settledWhere;
 
         @Override
         public String id() {
@@ -209,8 +214,8 @@ final class SleepPlaceChecks {
 
         @Override
         public String claim() {
-            return "With the empty bed and the floor beside its owner's bed both behind a wall across the arena, "
-                    + "the companion lies where it stood, behind the wall, and no bed is marked";
+            return "With the empty bed and the post beside its owner's bed both behind a wall across the arena, "
+                    + "the companion stands guard where it stood, behind the wall, awake, and no bed is marked";
         }
 
         @Override
@@ -228,22 +233,29 @@ final class SleepPlaceChecks {
 
         @Override
         public Outcome tick(Arena arena, int tick) {
-            Location stood = body.getLocation();
             tickSleep();
             everMarked |= isMarked(emptyBed);
+            everAsleep |= sleep.isAsleep();
             farthest = Math.max(farthest, body.getLocation().getX() - arena.x(0));
-            if (!sleep.isAsleep()) {
+            if (settledAt < 0) {
+                if (said.contains(ON_GUARD)) {
+                    settledAt = tick;
+                    settledWhere = body.getLocation();
+                }
                 return null;
             }
-            boolean whereItStood = isSamePlace(body.getLocation(), stood);
-            sleep.wake(body);
-            int goings = Collections.frequency(said, TO_THE_FLOOR);
-            boolean triedBoth = setOffForABed() && goings == 2;
-            String detail = Checks.fmt("it set off for the bed: %b, and said %d times that it was going to lie down "
-                + "by its owner's bed, 2 asked, the floor and where it stands; the farthest it got was %.2f along, "
-                + "the wall at %d; lay down at tick %d where it stood: %b; a bed was marked: %b; log: %s",
-                setOffForABed(), goings, farthest, WALL_DX, tick, whereItStood, everMarked, log());
-            return verdict(triedBoth && farthest < WALL_DX && whereItStood && !everMarked, detail);
+            if (tick < settledAt + STANDS_FOR) {
+                return null;
+            }
+            boolean stayed = isSamePlace(body.getLocation(), settledWhere);
+            int goings = Collections.frequency(said, TO_THE_POST);
+            String detail = Checks.fmt("it set off for the bed: %b, and said %d time(s) that it was going to stand "
+                + "guard, 1 asked; the farthest it got was %.2f along, the wall at %d; on guard at tick %d and "
+                + "%d ticks on still there: %b; sleeping on the way: %b; a bed was marked: %b; log: %s",
+                setOffForABed(), goings, farthest, WALL_DX, settledAt, STANDS_FOR, stayed, everAsleep, everMarked,
+                log());
+            return verdict(setOffForABed() && goings == 1 && farthest < WALL_DX && stayed && !everAsleep
+                    && !everMarked, detail);
         }
     }
 
@@ -315,7 +327,7 @@ final class SleepPlaceChecks {
     }
 
     /**
-     * Walled in, in water, with the empty bed and the floor beside its owner's bed out of reach: it finds no way to
+     * Walled in, in water, with the empty bed and the post by its owner's bed out of reach: it finds no way to
      * either and stays awake. The steering has a body in water jump, to swim up. Deep, in water two blocks deep, it so
      * floats: at the surface it jumps, so it is in the water on most of the ticks and out of it for the top of each
      * jump, never down on the floor (the first run on a server, 5 of 5: in the water on 31 of 41 ticks, 2.73 blocks
@@ -354,7 +366,7 @@ final class SleepPlaceChecks {
         @Override
         public String claim() {
             return "With " + (deep ? "water two blocks deep" : "shallow water over a slab") + " round it and no way "
-                    + "to the empty bed or the floor beside its owner's bed, the companion stays awake in the water";
+                    + "to the empty bed or the post by its owner's bed, the companion stays awake in the water";
         }
 
         @Override
@@ -406,7 +418,7 @@ final class SleepPlaceChecks {
                 sleep.wake(body);
                 return Outcome.fail(detail);
             }
-            if (settledAt < 0 && Collections.frequency(said, TO_THE_FLOOR) == 1 && !steering.isWalking()) {
+            if (settledAt < 0 && Collections.frequency(said, TO_THE_POST) == 1 && !steering.isWalking()) {
                 settledAt = tick;
             }
             if (settledAt < 0) {
@@ -422,11 +434,11 @@ final class SleepPlaceChecks {
             }
             double height = body.getLocation().getY() - Arena.FLOOR_Y;
             boolean asStaged = deep ? lowest > AFLOAT_ABOVE && inTheWater * 2 > counted : onTheGroundInIt > 0;
-            boolean triedBoth = setOffForABed() && Collections.frequency(said, TO_THE_FLOOR) == 1;
+            boolean triedBoth = setOffForABed() && Collections.frequency(said, TO_THE_POST) == 1;
             String staged = deep ? Checks.fmt("%.2f blocks over the arena's floor, the lowest of %d ticks %.2f, "
                     + "afloat above %.1f asked, and in the water on more than half", height, counted, lowest,
                     AFLOAT_ABOVE) : "on the ground in the water on " + onTheGroundInIt + " of them, 1 or more asked";
-            String detail = Checks.fmt("it set off for the bed: %b and for the floor once: %b, and stopped walking at "
+            String detail = Checks.fmt("it set off for the bed: %b and for the post once: %b, and stopped walking at "
                 + "tick %d; it stayed awake on that tick and the %d after, in the water on %d of them; %s; "
                 + "staged as asked: %b; log: %s",
                 setOffForABed(), triedBoth, settledAt, STAYS_AWAKE_FOR, inTheWater, staged, asStaged, log());
@@ -435,15 +447,16 @@ final class SleepPlaceChecks {
 
         @Override
         public Outcome onTimeout(Arena arena) {
-            return Outcome.fail("it never gave up walking to the floor, settled at tick " + settledAt
+            return Outcome.fail("it never gave up walking to the post, settled at tick " + settledAt
                     + ", walking: " + steering.isWalking() + "; log: " + log());
         }
     }
 
     /**
      * The empty bed lies in a corridor that is open only at the far end, so that the only way to it leads more than 16
-     * blocks from the owner. It sets off for it once, is called back at the leash, and lies on the floor beside the
-     * owner's bed without trying the bed again. The owner gets up and goes to bed anew, and it sets off again.
+     * blocks from the owner. The leash yields to the walk to bed (owner, 2026-12-26: a free bed within 30 blocks of the
+     * owner's bed; the way round is not limited): it sets off for it once, goes the whole way and lies in it. The owner
+     * gets up and goes to bed anew, and it sets off again.
      */
     private static final class WayRoundLeavesTheLeash extends ScriptedCompanionCheck {
         private static final int OWNER_STANDS_DX = -12;
@@ -465,7 +478,7 @@ final class SleepPlaceChecks {
         @Override
         public String claim() {
             return "When the only way to the empty bed leads more than 16 blocks from its owner, the demo companion "
-                    + "sets off for it once, is called back at the leash and lies on the floor beside its owner's bed; "
+                    + "sets off for it once, walks the whole way out past the leash and lies in the bed, marked; "
                     + "when its owner has got up and gone to bed again it sets off for the same bed again";
         }
 
@@ -492,17 +505,17 @@ final class SleepPlaceChecks {
             if (upAt < 0) {
                 farthest = Math.max(farthest,
                         FollowSteering.horizontalDistance(body().getLocation(), owner.location()));
-                everMarked |= isMarked(emptyBed);
                 if (!has(Pose.SLEEPING)) {
                     return null;
                 }
-                boolean onTheFloor = liesBesideTheOwnersBed(body().getLocation(), ownerBed);
-                firstNightHeld = onTheFloor && timesSaid(SET_OFF_FOR_A_BED) == 1 && farthest > WorkArea.LEASH
-                        && !everMarked;
+                boolean inTheBed = liesOnBed(body().getLocation(), emptyBed);
+                everMarked = isMarked(emptyBed);
+                firstNightHeld = inTheBed && timesSaid(SET_OFF_FOR_A_BED) == 1 && farthest > WorkArea.LEASH
+                        && everMarked;
                 firstNight = Checks.fmt("it set off for the bed %d time(s), 1 asked, and got %.2f blocks from its "
-                        + "owner, the leash %.0f; it lay down at tick %d on the floor beside its owner's bed: %b; "
+                        + "owner, the leash %.0f; it lay down at tick %d in the bed: %b; "
                         + "the bed was marked: %b", timesSaid(SET_OFF_FOR_A_BED), farthest, WorkArea.LEASH, tick,
-                        onTheFloor, everMarked);
+                        inTheBed, everMarked);
                 upAt = tick;
                 owner.moveTo(arena.at(OWNER_STANDS_DX, OWNER_STANDS_DZ, Arena.FACING_PLUS_X));
                 return null;
@@ -529,8 +542,8 @@ final class SleepPlaceChecks {
     }
 
     /**
-     * A wall across the arena with no gap: both the bed and the floor beside its owner's bed are closed to it, and it
-     * lies where it stood. It dies there, its owner gets up and goes to bed again while it is away, and the wall is
+     * A wall across the arena with no gap: both the bed and the post by its owner's bed are closed to it, and it
+     * stands guard where it stood. It dies there, its owner gets up and goes to bed again while it is away, and the wall is
      * opened. Its new body goes to the bed: the places closed last night were forgotten when the body went, and no tick
      * of a body saw the owner up to forget them.
      */
@@ -553,7 +566,7 @@ final class SleepPlaceChecks {
 
         @Override
         public String claim() {
-            return "With the bed and the floor beside its owner's bed closed to it, and it killed in its sleep, its "
+            return "With the bed and the post by its owner's bed closed to it, and it killed on guard, its "
                     + "owner up and in bed again and the wall opened while it is away, the demo companion's new body "
                     + "goes to the bed and lies in it";
         }
@@ -578,12 +591,12 @@ final class SleepPlaceChecks {
                 owner.lieIn(ownerBed);
             }
             if (killedAt < 0) {
-                if (!has(Pose.SLEEPING)) {
+                if (timesSaid(ON_GUARD) == 0) {
                     return null;
                 }
                 killedAt = tick;
-                closedBoth = timesSaid(SET_OFF_FOR_A_BED) == 1 && timesSaid(TO_THE_FLOOR) == 2
-                        && timesSaid("asleep on the floor") == 1 && body().getLocation().getX() < arena.x(WALL_DX);
+                closedBoth = timesSaid(SET_OFF_FOR_A_BED) == 1 && timesSaid(TO_THE_POST) == 1
+                        && timesSaid(ON_GUARD) == 1 && body().getLocation().getX() < arena.x(WALL_DX);
                 firstBody = body();
                 firstBody.setHealth(0.0);
                 return null;
@@ -602,8 +615,8 @@ final class SleepPlaceChecks {
                 return null;
             }
             boolean inTheBed = liesOnBed(body().getLocation(), emptyBed) && isMarked(emptyBed);
-            String detail = Checks.fmt("the first night it set off for the bed and for the floor and lay down where it "
-                + "stood, behind the wall: %b; killed asleep at tick %d; its owner up at tick %d and in bed again at "
+            String detail = Checks.fmt("the first night it set off for the bed and for the post and stood guard where it "
+                + "stood, behind the wall: %b; killed on guard at tick %d; its owner up at tick %d and in bed again at "
                 + "tick %d with its body still the dead one: %b, and the wall opened then; the new body set off for a "
                 + "bed %d time(s) in all, 2 asked, and lay in the bed, marked: %b; log: %s",
                 closedBoth, killedAt, killedAt + OWNER_UP_AFTER, killedAt + OWNER_BACK_AFTER, stillAway,
@@ -690,15 +703,15 @@ final class SleepPlaceChecks {
     }
 
     /**
-     * The empty bed walled in, so that it is closed to it; asleep on the floor beside its owner's bed, a mob comes and
-     * is killed. A fight wakes it and goes: it lies on the floor again, with no new search for the bed.
+     * The empty bed walled in, so that it is closed to it; on guard at a post by its owner's bed, a mob comes and is
+     * killed. The fight ends the guard and goes: it is on guard again, with no new search for the bed.
      */
     private static final class FightReopensNothing extends ScriptedCompanionCheck {
         private static final int MOB_AFTER = 10;
         private Block ownerBed;
         private Block emptyBed;
         private Zombie zombie;
-        private int firstAsleepAt = -1;
+        private int firstGuardAt = -1;
         private boolean closedFirst;
         private boolean everMarked;
 
@@ -709,9 +722,8 @@ final class SleepPlaceChecks {
 
         @Override
         public String claim() {
-            return "With the empty bed walled in, asleep on the floor beside its owner's bed, the demo companion "
-                    + "gets up for a zombie that comes, kills it, and lies on the floor again with no new search for "
-                    + "the bed";
+            return "With the empty bed walled in, on guard at a post by its owner's bed, the demo companion "
+                    + "fights a zombie that comes, kills it, and is on guard again with no new search for the bed";
         }
 
         @Override
@@ -733,62 +745,61 @@ final class SleepPlaceChecks {
             if (tick == OWNER_TO_BED_AT) {
                 owner.lieIn(ownerBed);
             }
-            if (firstAsleepAt < 0) {
-                if (has(Pose.SLEEPING)) {
-                    firstAsleepAt = tick;
-                    closedFirst = timesSaid(SET_OFF_FOR_A_BED) == 1 && timesSaid("asleep on the floor") == 1;
+            if (firstGuardAt < 0) {
+                if (timesSaid(ON_GUARD) == 1) {
+                    firstGuardAt = tick;
+                    closedFirst = timesSaid(SET_OFF_FOR_A_BED) == 1 && timesSaid(TO_THE_POST) == 1
+                            && standsAtAPostOf(body().getLocation(), ownerBed);
                 }
                 return null;
             }
-            if (tick == firstAsleepAt + MOB_AFTER) {
+            if (tick == firstGuardAt + MOB_AFTER) {
                 zombie = arena.mob(Zombie.class, 9, 0);
                 HuntCompanionGoal.attachTo(zombie);
             }
-            if (zombie == null || !zombie.isDead() || timesSaid("asleep") < 2) {
+            if (zombie == null || !zombie.isDead() || timesSaid(ON_GUARD) < 2) {
                 return null;
             }
-            boolean fought = timesSaid("woke up") == 1 && timesSaid("struck") > 0;
-            boolean onTheFloor = timesSaid("asleep on the floor") == 2 && has(Pose.SLEEPING)
-                    && liesBesideTheOwnersBed(body().getLocation(), ownerBed);
-            String detail = Checks.fmt("asleep first at tick %d on the floor after one set-off for the bed: %b; the "
-                + "zombie came at tick %d and was killed after %d strike(s), it woke up %d time(s): %b; "
-                + "lying down again at tick %d on the floor beside its owner's bed: %b; it set off for a bed %d "
+            boolean fought = timesSaid("struck") > 0;
+            boolean atAPost = standsAtAPostOf(body().getLocation(), ownerBed);
+            String detail = Checks.fmt("on guard first at tick %d at a post after one set-off for the bed: %b; the "
+                + "zombie came at tick %d and was killed after %d strike(s): %b; "
+                + "on guard again at tick %d at a post by its owner's bed: %b; it set off for a bed %d "
                 + "time(s) in all, 1 asked, and the bed was marked: %b; log: %s",
-                firstAsleepAt, closedFirst, firstAsleepAt + MOB_AFTER, timesSaid("struck"), timesSaid("woke up"),
-                fought, tick, onTheFloor, timesSaid(SET_OFF_FOR_A_BED), everMarked, log());
-            return verdict(closedFirst && fought && onTheFloor && timesSaid(SET_OFF_FOR_A_BED) == 1 && !everMarked,
+                firstGuardAt, closedFirst, firstGuardAt + MOB_AFTER, timesSaid("struck"),
+                fought, tick, atAPost, timesSaid(SET_OFF_FOR_A_BED), everMarked, log());
+            return verdict(closedFirst && fought && atAPost && timesSaid(SET_OFF_FOR_A_BED) == 1 && !everMarked,
                     detail);
         }
 
         @Override
         public Outcome onTimeout(Arena arena) {
-            return Outcome.fail(Checks.fmt("first asleep at tick %d; zombie dead: %b; times asleep: %d; log: %s",
-                    firstAsleepAt, zombie != null && zombie.isDead(), timesSaid("asleep"), log()));
+            return Outcome.fail(Checks.fmt("first on guard at tick %d; zombie dead: %b; times on guard: %d; log: %s",
+                    firstGuardAt, zombie != null && zombie.isDead(), timesSaid(ON_GUARD), log()));
         }
     }
 
     /**
-     * A player's mark is put on the only empty bed while it walks to it, and neither side of the owner's bed is clear
-     * floor: it lies down where it stands, and the bed is still marked after it wakes.
+     * A player's mark is put on the only empty bed while it walks to it: no bed is left, so it goes on guard at a post
+     * by its owner's bed, awake, and the bed stays marked as the player left it.
      */
-    private static final class BedTakenAndNoFloor extends Scene {
+    private static final class BedTakenGoesOnGuard extends Scene {
         private static final int TAKEN_AT = 10;
-        /** The most a body that was stopped slides on. */
-        private static final double SLIDES_NOT_MORE_THAN = 0.5;
+        private static final int STANDS_FOR = 30;
         private Block firstBed;
         private boolean onItsWay;
-        private Location stoodWhenTaken;
+        private int onGuardAt = -1;
+        private boolean everAsleep;
 
         @Override
         public String id() {
-            return "sleep_bed_taken_and_no_floor";
+            return "sleep_bed_taken_goes_on_guard";
         }
 
         @Override
         public String claim() {
-            return "When a player takes the only empty bed while the companion walks to it, and neither side of its "
-                    + "owner's bed is clear floor, the companion lies down where it stands, and the bed is still "
-                    + "marked after it wakes";
+            return "When a player takes the only empty bed while the companion walks to it, the companion goes on "
+                    + "guard at a post by its owner's bed, awake, and the bed is still marked";
         }
 
         @Override
@@ -799,8 +810,6 @@ final class SleepPlaceChecks {
         @Override
         public void start(Arena arena) {
             Block owners = bed(arena, 0, 1, 0, true);
-            arena.block(1, 1, -1, Material.STONE);
-            arena.block(1, 1, 1, Material.STONE);
             firstBed = bed(arena, 0, 1, 3, false);
             begin(arena, owners, -6, 1);
         }
@@ -809,30 +818,29 @@ final class SleepPlaceChecks {
         public Outcome tick(Arena arena, int tick) {
             if (tick == TAKEN_AT) {
                 onItsWay = !sleep.isAsleep() && setOffForABed() && steering.isWalking() && !isMarked(firstBed);
-                stoodWhenTaken = body.getLocation();
                 markAsAPlayer(firstBed);
             }
-            Location stood = body.getLocation();
             tickSleep();
-            if (!sleep.isAsleep()) {
+            everAsleep |= sleep.isAsleep();
+            if (onGuardAt < 0) {
+                onGuardAt = said.contains(ON_GUARD) ? tick : -1;
                 return null;
             }
-            Location at = body.getLocation();
-            boolean whereItStood = isSamePlace(at, stood);
-            double slid = FollowSteering.horizontalDistance(stoodWhenTaken, at);
-            sleep.wake(body);
+            if (tick < onGuardAt + STANDS_FOR) {
+                return null;
+            }
+            boolean atAPost = standsAtAPostOf(body.getLocation(), ownerBed);
             boolean stillMarked = isMarked(firstBed);
             String detail = Checks.fmt("the bed taken at tick %d, unmarked until then and the companion walking to it: "
-                + "%b; lay down at tick %d where it stood: %b, %.2f blocks from where the bed was taken, "
-                + "at most %.1f asked; "
-                + "after waking the bed is still marked: %b; log: %s",
-                TAKEN_AT, onItsWay, tick, whereItStood, slid, SLIDES_NOT_MORE_THAN, stillMarked, log());
-            return verdict(onItsWay && whereItStood && slid <= SLIDES_NOT_MORE_THAN && stillMarked, detail);
+                + "%b; on guard at tick %d, %d ticks on at a post two blocks from its owner's bed: %b, awake all "
+                + "along: %b; the bed is still marked: %b; log: %s",
+                TAKEN_AT, onItsWay, onGuardAt, STANDS_FOR, atAPost, !everAsleep, stillMarked, log());
+            return verdict(onItsWay && atAPost && !everAsleep && stillMarked, detail);
         }
     }
 
     /**
-     * It eats as its owner lies down, in a room with no empty bed: the meal is over as it sets off for the floor, and
+     * It eats as its owner lies down, in a room with no empty bed: the meal is over as it sets off for bed or to guard, and
      * what was in its hand is back in the pack.
      */
     private static final class EndsItsMeal extends ScriptedCompanionCheck {
@@ -886,9 +894,9 @@ final class SleepPlaceChecks {
             String detail = Checks.fmt("it was eating when its owner lay down at tick %d, with the bread in its hand "
                 + "and %d of %d in the pack: %b; on the next tick it had set off: %b, the meal was over: %b, "
                 + "with %d bread in the pack and none eaten: %b; log: %s",
-                lyingDownAt, breadAtStart - 1, breadAtStart, wasEating, said.contains(TO_THE_FLOOR), ended, bread(),
+                lyingDownAt, breadAtStart - 1, breadAtStart, wasEating, said.contains(TO_THE_POST), ended, bread(),
                 nothingLost, log());
-            return verdict(wasEating && said.contains(TO_THE_FLOOR) && ended && nothingLost, detail);
+            return verdict(wasEating && said.contains(TO_THE_POST) && ended && nothingLost, detail);
         }
 
         @Override

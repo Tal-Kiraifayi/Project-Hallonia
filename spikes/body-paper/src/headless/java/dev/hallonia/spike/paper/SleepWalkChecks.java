@@ -1,13 +1,14 @@
 package dev.hallonia.spike.paper;
 
-import static dev.hallonia.spike.paper.SleepScene.TO_THE_FLOOR;
+import static dev.hallonia.spike.paper.SleepScene.ON_GUARD;
+import static dev.hallonia.spike.paper.SleepScene.TO_THE_POST;
 import static dev.hallonia.spike.paper.SleepScene.bed;
 import static dev.hallonia.spike.paper.SleepScene.feetCell;
 import static dev.hallonia.spike.paper.SleepScene.isMarked;
 import static dev.hallonia.spike.paper.SleepScene.isSamePlace;
-import static dev.hallonia.spike.paper.SleepScene.liesBesideTheOwnersBed;
 import static dev.hallonia.spike.paper.SleepScene.liesOnBed;
 import static dev.hallonia.spike.paper.SleepScene.markAsAPlayer;
+import static dev.hallonia.spike.paper.SleepScene.standsAtAPostOf;
 import static dev.hallonia.spike.paper.SleepScene.verdict;
 import static dev.hallonia.spike.paper.SleepScene.wallRound;
 
@@ -64,8 +65,6 @@ final class SleepWalkChecks {
                         "a listener turns the bed as the companion is moved onto it",
                         event -> turnRound(event.getTo().getBlock())),
                 new MoveBackRefused(),
-                new FloorFilledInTheMove(),
-                new FloorFilledOnTheWay(),
                 new GravityThatThrows(),
                 new BedBrokenUnderIt(),
                 new GivesTheBedBackWhenItsAreaUnloads("sleep_gives_the_bed_back_when_its_area_unloads", HeldArea.NEAR,
@@ -146,8 +145,8 @@ final class SleepWalkChecks {
     }
 
     /**
-     * A bed up on a platform, the body on the ground straight under the cell beside it, with a floor beside the owner's
-     * bed: it is never put on the bed above, which it could not reach, and lies on the owner's floor. The owner's bed
+     * A bed up on a platform, the body on the ground straight under the cell beside it: it is never put on the bed
+     * above, which it could not reach, and stands guard at a post by the owner's bed. The owner's bed
      * is on a raised floor too, 2 up from the ground, so that the bed on the platform, 2 higher still, is in reach of
      * the search for a bed, which takes beds at most 2 up or down from the owner's.
      */
@@ -165,7 +164,7 @@ final class SleepWalkChecks {
         public String claim() {
             return "With an empty bed on a platform and the companion on the ground straight under the cell beside it, "
                     + "it is never put on that bed and the bed is never marked; "
-                    + "it lies on the floor beside its owner's bed";
+                    + "it stands guard at a post by its owner's bed";
         }
 
         @Override
@@ -188,24 +187,24 @@ final class SleepWalkChecks {
             tickSleep();
             highest = Math.max(highest, body.getLocation().getY());
             everMarked |= isMarked(emptyBed);
-            if (!sleep.isAsleep()) {
+            if (!said.contains(ON_GUARD)) {
                 return null;
             }
             Location at = body.getLocation();
-            boolean onTheFloor = liesBesideTheOwnersBed(at, ownerBed);
+            boolean atAPost = standsAtAPostOf(at, ownerBed);
             boolean neverUp = highest < emptyBed.getY();
-            String detail = Checks.fmt("lay down at tick %d at %.2f, %.2f, %.2f; "
-                + "beside its owner's bed on the floor: %b; the highest it was %.2f, the bed above at %d: "
-                + "never up there: %b; the bed was marked: %b; it set off for that bed first: %b; log: %s",
-                tick, at.getX(), at.getY(), at.getZ(), onTheFloor, highest, emptyBed.getY(), neverUp, everMarked,
-                setOffForABed(), log());
-            sleep.wake(body);
-            return verdict(setOffForABed() && onTheFloor && neverUp && !everMarked, detail);
+            String detail = Checks.fmt("on guard at tick %d at %.2f, %.2f, %.2f; "
+                + "at a post two blocks from its owner's bed: %b; the highest it was %.2f, the bed above at %d: "
+                + "never up there: %b; the bed was marked: %b; it set off for that bed first: %b; asleep: %b; "
+                + "log: %s",
+                tick, at.getX(), at.getY(), at.getZ(), atAPost, highest, emptyBed.getY(), neverUp, everMarked,
+                setOffForABed(), sleep.isAsleep(), log());
+            return verdict(setOffForABed() && atAPost && neverUp && !everMarked && !sleep.isAsleep(), detail);
         }
     }
 
     /**
-     * The only empty bed walled in, a floor beside the owner's bed: it finds no way to the bed and lies on the floor,
+     * The only empty bed walled in: it finds no way to the bed and stands guard at a post by the owner's bed, awake,
      * and the bed is never marked. Written to fail on the code before, which put it on the walled bed.
      */
     private static final class NoWayToTheBed extends Scene {
@@ -219,8 +218,8 @@ final class SleepWalkChecks {
 
         @Override
         public String claim() {
-            return "With the only empty bed walled in and clear floor beside its owner's bed, "
-                    + "the companion lies on that floor and the walled bed is never marked";
+            return "With the only empty bed walled in, the companion stands guard at a post by its owner's bed, "
+                    + "awake, and the walled bed is never marked";
         }
 
         @Override
@@ -240,14 +239,13 @@ final class SleepWalkChecks {
         public Outcome tick(Arena arena, int tick) {
             tickSleep();
             everMarked |= isMarked(emptyBed);
-            if (!sleep.isAsleep()) {
+            if (!said.contains(ON_GUARD)) {
                 return null;
             }
-            boolean onTheFloor = liesBesideTheOwnersBed(body.getLocation(), ownerBed);
-            sleep.wake(body);
-            String detail = Checks.fmt("lay down at tick %d; on the floor beside its owner's bed: %b; "
-                + "the walled bed was marked: %b; log: %s", tick, onTheFloor, everMarked, log());
-            return verdict(setOffForABed() && onTheFloor && !everMarked, detail);
+            boolean atAPost = standsAtAPostOf(body.getLocation(), ownerBed);
+            String detail = Checks.fmt("on guard at tick %d; at a post by its owner's bed: %b; asleep: %b; "
+                + "the walled bed was marked: %b; log: %s", tick, atAPost, sleep.isAsleep(), everMarked, log());
+            return verdict(setOffForABed() && atAPost && !sleep.isAsleep() && !everMarked, detail);
         }
     }
 
@@ -348,7 +346,7 @@ final class SleepWalkChecks {
 
     /**
      * A plugin asked about the move onto a bed cancels it, or changes the bed. The bed is not marked, the body keeps
-     * its gravity and is where it stood, and it takes the next place: the floor beside its owner's bed. That
+     * its gravity and is where it stood, and it takes the next place: standing guard at a post by its owner's bed. That
      * Entity.teleport calls EntityTeleportEvent for a mannequin, and that a cancelled event makes it answer false and
      * move nothing, is read in the server's code, and seen in five full runs on 2026-12-26: Tested.
      */
@@ -379,7 +377,7 @@ final class SleepWalkChecks {
         @Override
         public String claim() {
             return "When " + what + ", the bed is not marked, the companion is where it stood, keeps its gravity "
-                    + "and takes the next place, the floor beside its owner's bed";
+                    + "and takes the next place, a post by its owner's bed";
         }
 
         @Override
@@ -416,26 +414,25 @@ final class SleepWalkChecks {
                 bedFree = !isMarked(emptyBed);
                 awakeAfterwards = !sleep.isAsleep();
             }
-            if (!sleep.isAsleep()) {
+            if (!said.contains(ON_GUARD)) {
                 return null;
             }
-            boolean onTheFloor = liesBesideTheOwnersBed(body.getLocation(), ownerBed);
+            boolean atAPost = standsAtAPostOf(body.getLocation(), ownerBed);
             HandlerList.unregisterAll(this);
-            sleep.wake(body);
             String detail = Checks.fmt("moves onto the bed asked for: %d, 1 asked, the first at tick %d; "
                 + "after that tick it was where it stood: %b, kept its gravity: %b, the bed was free: %b, "
                 + "it was still up: %b; the bed was ever marked: %b; "
-                + "it lay down at tick %d on the floor beside its owner's bed: %b; log: %s",
-                moves, meddledAt, whereItStood, gravityKept, bedFree, awakeAfterwards, everMarked, tick, onTheFloor,
+                + "it was on guard at tick %d at a post by its owner's bed: %b; log: %s",
+                moves, meddledAt, whereItStood, gravityKept, bedFree, awakeAfterwards, everMarked, tick, atAPost,
                 log());
             return verdict(moves == 1 && whereItStood && gravityKept && bedFree && awakeAfterwards && !everMarked
-                    && onTheFloor, detail);
+                    && atAPost && !sleep.isAsleep(), detail);
         }
 
         @Override
         public Outcome onTimeout(Arena arena) {
             HandlerList.unregisterAll(this);
-            return Outcome.fail("never lay down; moves onto the bed asked for: " + moves + "; log: " + log());
+            return Outcome.fail("never went on guard; moves onto the bed asked for: " + moves + "; log: " + log());
         }
 
         @Override
@@ -504,7 +501,7 @@ final class SleepWalkChecks {
                 return Outcome.fail("lay down with no move seen; log: " + log());
             }
             boolean awake = !sleep.isAsleep();
-            boolean noOtherPlace = !said.contains(TO_THE_FLOOR) && !steering.isWalking();
+            boolean noOtherPlace = !said.contains(TO_THE_POST) && !steering.isWalking();
             boolean gravity = body.hasGravity();
             boolean free = !isMarked(emptyBed);
             boolean leftOnTheBed = liesOnBed(body.getLocation(), emptyBed);
@@ -521,146 +518,6 @@ final class SleepWalkChecks {
         public Outcome onTimeout(Arena arena) {
             HandlerList.unregisterAll(this);
             return super.onTimeout(arena);
-        }
-
-        @Override
-        public void onThrow(Arena arena) {
-            HandlerList.unregisterAll(this);
-        }
-    }
-
-    /**
-     * The only clear floor beside its owner's bed is filled while it walks there, at the foot end, not in the cell it
-     * walks to: it does not lie there with its feet in a block, but where it stands.
-     */
-    private static final class FloorFilledOnTheWay extends Scene {
-        private static final int FILLED_AT = 10;
-        private boolean onItsWay;
-
-        @Override
-        public String id() {
-            return "sleep_floor_filled_on_the_way";
-        }
-
-        @Override
-        public String claim() {
-            return "When the block at the foot end of the floor it walks to is filled on its way, "
-                    + "the companion does not lie down there but where it stands";
-        }
-
-        @Override
-        public int timeoutTicks() {
-            return 300;
-        }
-
-        @Override
-        public void start(Arena arena) {
-            Block owners = bed(arena, 0, 1, 0, true);
-            arena.block(1, 1, -1, Material.STONE);
-            begin(arena, owners, -6, 1);
-        }
-
-        @Override
-        public Outcome tick(Arena arena, int tick) {
-            if (tick == FILLED_AT) {
-                onItsWay = !sleep.isAsleep() && said.contains(TO_THE_FLOOR);
-                arena.block(0, 1, 1, Material.STONE);
-            }
-            Location stood = body.getLocation();
-            tickSleep();
-            if (!sleep.isAsleep()) {
-                return null;
-            }
-            boolean whereItStood = isSamePlace(body.getLocation(), stood);
-            boolean onTheFloor = liesBesideTheOwnersBed(body.getLocation(), ownerBed);
-            sleep.wake(body);
-            String detail = Checks.fmt("the floor filled at tick %d, the companion on its way there: %b; "
-                + "it lay down at tick %d where it stood: %b, beside its owner's bed: %b; log: %s",
-                FILLED_AT, onItsWay, tick, whereItStood, onTheFloor, log());
-            return verdict(onItsWay && whereItStood && !onTheFloor, detail);
-        }
-    }
-
-    /**
-     * Both sides of its owner's bed are clear; a plugin fills the foot end of the one it chose as it is moved onto it:
-     * it is put back where it stood, and then lies on the other side.
-     */
-    private static final class FloorFilledInTheMove extends Scene implements Listener {
-        private int moves;
-        private boolean chosenSideFirst;
-        private boolean awakeAfterIt;
-        private boolean whereItStood;
-        private int filledAt = -1;
-
-        @Override
-        public String id() {
-            return "sleep_floor_filled_in_the_move";
-        }
-
-        @Override
-        public String claim() {
-            return "When a listener fills the foot end of the floor beside its owner's bed as the companion is moved "
-                    + "onto it, the companion is put back where it stood and then lies on the other side of the bed";
-        }
-
-        @Override
-        public int timeoutTicks() {
-            return 500;
-        }
-
-        @Override
-        public void start(Arena arena) {
-            Block owners = bed(arena, 0, 1, 0, true);
-            begin(arena, owners, -5, 1);
-            Checks.listen(this);
-        }
-
-        @EventHandler
-        public void onTeleport(EntityTeleportEvent event) {
-            if (!event.getEntity().equals(body)) {
-                return;
-            }
-            moves++;
-            if (moves == 1) {
-                chosenSideFirst = isOnTheSideItCameFrom(event.getTo());
-                BlockFace towardsHead = ((Bed) ownerBed.getBlockData()).getFacing();
-                ownerBed.getRelative(BlockFace.SOUTH).getRelative(towardsHead.getOppositeFace())
-                        .setType(Material.STONE, false);
-            }
-        }
-
-        /** The body starts south of the bed, so that side is the nearer. */
-        private boolean isOnTheSideItCameFrom(Location at) {
-            return at.getZ() > ownerBed.getZ() + 1.0;
-        }
-
-        @Override
-        public Outcome tick(Arena arena, int tick) {
-            Location stood = body.getLocation();
-            tickSleep();
-            if (moves > 0 && filledAt < 0) {
-                filledAt = tick;
-                awakeAfterIt = !sleep.isAsleep();
-                whereItStood = isSamePlace(body.getLocation(), stood);
-            }
-            if (!sleep.isAsleep()) {
-                return null;
-            }
-            HandlerList.unregisterAll(this);
-            Location at = body.getLocation();
-            boolean onTheOtherSide = liesBesideTheOwnersBed(at, ownerBed) && !isOnTheSideItCameFrom(at);
-            sleep.wake(body);
-            String detail = Checks.fmt("moved first to the side it came from: %b, its foot end filled in that move at "
-                + "tick %d; after that tick it was awake: %b, where it stood: %b; it lay down at tick %d on the other "
-                + "side: %b; moves asked for: %d, 3 asked; log: %s",
-                chosenSideFirst, filledAt, awakeAfterIt, whereItStood, tick, onTheOtherSide, moves, log());
-            return verdict(chosenSideFirst && awakeAfterIt && whereItStood && onTheOtherSide && moves == 3, detail);
-        }
-
-        @Override
-        public Outcome onTimeout(Arena arena) {
-            HandlerList.unregisterAll(this);
-            return Outcome.fail("never lay down; moves asked for: " + moves + "; log: " + log());
         }
 
         @Override
