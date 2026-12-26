@@ -121,14 +121,17 @@ def folders_without_gitleaks():
 
 
 STAND_IN_SCANNER = """#!/bin/sh
-# A stand-in for gitleaks: records the report path it was given and whether that file existed while it ran,
-# writes the prepared report into it, and exits with the prepared status.
+# A stand-in for gitleaks: records the report path it was given, whether that file existed while it ran and
+# whether it lay in the folder TMPDIR names, writes the prepared report into it, and exits with the prepared
+# status.
 while [ $# -gt 0 ]; do
     if [ "$1" = "--report-path" ]; then report="$2"; fi
     shift
 done
 printf '%s\\n' "$report" > "$STAND_IN_RECORD"
 if [ -f "$report" ]; then echo existed >> "$STAND_IN_RECORD"; else echo missing >> "$STAND_IN_RECORD"; fi
+if [ "$(dirname "$report")" -ef "$TMPDIR" ]; then where=in-temp; else where=elsewhere; fi
+echo "$where" >> "$STAND_IN_RECORD"
 cat "$STAND_IN_REPORT" > "$report"
 exit "$STAND_IN_STATUS"
 """
@@ -137,7 +140,7 @@ FINDING_LINE = re.compile(r"^(\S+)  (\S+):(\d+)\r?$")
 
 class StandInRun(NamedTuple):
     commit: Commit
-    recorded: list  # the report path the stand-in was given, then "existed" or "missing" while it ran
+    recorded: list  # the report path the stand-in was given, "existed" or "missing", "in-temp" or "elsewhere"
     left_in_temp_folder: list  # names left in the hook's own TMPDIR after the hook returned
 
 
@@ -240,7 +243,10 @@ class StandInScannerHookTest(HookTestCase):
         return [line for line in commit.stderr.splitlines() if FINDING_LINE.match(line)]
 
     def assert_report_removed(self, run):
-        self.assertEqual(run.recorded[1:], ["existed"], "the report did not exist while the scanner ran")
+        # Two things the removal check stands on: the report was there while the scanner ran, and it lay in the
+        # hook's own temp folder, so the listing of that folder afterwards is the place to look for it.
+        self.assertEqual(run.recorded[1:], ["existed", "in-temp"],
+                         "the report did not exist while the scanner ran, or was not in the hook's temp folder")
         report_name = re.split(r"[\\/]", run.recorded[0])[-1]
         self.assertTrue(report_name, "the scanner was given no report path")
         self.assertNotIn(report_name, run.left_in_temp_folder, "the report is still there after the hook returned")

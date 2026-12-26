@@ -165,6 +165,7 @@ class RunsAndNeverBlocks(unittest.TestCase):
                     texts.append(f.read())
             lines = texts[1].splitlines()
             self.assertEqual(len(lines), 2, "the log does not hold one line per flagged call")
+            self.assertEqual(len(texts[0].splitlines()), 1, "the first call did not write one line")
             self.assertTrue(texts[1].startswith(texts[0]), "the first line is gone or changed")
             for line, (session, folder) in zip(lines, folders.items()):
                 fields = line.split("\t")
