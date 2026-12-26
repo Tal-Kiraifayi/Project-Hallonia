@@ -126,7 +126,7 @@ final class TriageChecks {
             return verdict(taken && inOrder && firstStandingWhenCropsStarted == 0
                     && firstFootWhenCropsStarted == Material.OAK_SAPLING && logsStanding(secondFoot, LOGS) == 0
                     && ages.stream().allMatch(age -> age >= 0 && age < 7)
-                    && timesSaid("harvest stopped: count reached") == 1 && timesSaid("gather stopped: count reached") == 1
+                    && timesSaid(GatherStop.stoppedPrefix(GatherStop.HARVEST_WORD) + ": count reached") == 1 && timesSaid(GatherStop.stoppedPrefix(GatherStop.GATHER_WORD) + ": count reached") == 1
                     && owner.told().contains(finishFirst) && toldSetAside && owner.told().contains(BACK_TO_WOOD), detail);
         }
 
@@ -284,8 +284,8 @@ final class TriageChecks {
                     owner.told(), log());
             return verdict(taken && shelved >= 0 && cropsStarted == shelved + 1 && firstLog > takenUp
                     && takenUp > said.indexOf("errand finished: gather crops") && logsStanding(foot, LOGS) == 0
-                    && foot.getType() == Material.OAK_SAPLING && timesSaid("harvest stopped: count reached") == 1
-                    && timesSaid("gather stopped: count reached") == 1 && owner.told().contains(setAside)
+                    && foot.getType() == Material.OAK_SAPLING && timesSaid(GatherStop.stoppedPrefix(GatherStop.HARVEST_WORD) + ": count reached") == 1
+                    && timesSaid(GatherStop.stoppedPrefix(GatherStop.GATHER_WORD) + ": count reached") == 1 && owner.told().contains(setAside)
                     && owner.told().contains(BACK_TO_WOOD), detail);
         }
 
@@ -582,7 +582,7 @@ final class TriageChecks {
                     handBeforeBack, takenUpBeforeResume, logsStanding(foot, LOGS), foot.getType(), owner.told(), log());
             return verdict(setAsideAt == leftAt + 1 && fromOwnerWhenSetAside > WorkArea.LEASH
                     && standingWhenSetAside == LOGS - 1 && fromOwnerBeforeBack <= 4.0 && handBeforeBack == Material.IRON_SWORD
-                    && takenUpBeforeResume == 0 && timesSaid("gather stopped: owner too far") == 0
+                    && takenUpBeforeResume == 0 && timesSaid(GatherStop.stoppedPrefix(GatherStop.GATHER_WORD) + ": owner too far") == 0
                     && !owner.told().isEmpty() && owner.told().getFirst().equals(setAside)
                     && owner.told().contains(BACK_TO_WOOD) && logsStanding(foot, LOGS) == 0
                     && foot.getType() == Material.OAK_SAPLING, detail);
@@ -722,13 +722,13 @@ final class TriageChecks {
 
         @Override
         String stopWord() {
-            return "gather stopped";
+            return GatherStop.stoppedPrefix(GatherStop.GATHER_WORD);
         }
 
         /** The log it cut lies where it fell: a dropped item waits 10 ticks before it can be picked up ({@link Pickup}). */
         @Override
         String stopLog() {
-            return "gather stopped: owner too far; 0 logs gathered, 1 left lying";
+            return GatherStop.stoppedPrefix(GatherStop.GATHER_WORD) + ": owner too far; 0 logs gathered, 1 left lying";
         }
 
         @Override
@@ -802,12 +802,12 @@ final class TriageChecks {
 
         @Override
         String stopWord() {
-            return "harvest stopped";
+            return GatherStop.stoppedPrefix(GatherStop.HARVEST_WORD);
         }
 
         @Override
         String stopLog() {
-            return "harvest stopped: owner too far; 1 plant harvested";
+            return GatherStop.stoppedPrefix(GatherStop.HARVEST_WORD) + ": owner too far; 1 plant harvested";
         }
 
         @Override

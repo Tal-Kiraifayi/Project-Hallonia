@@ -38,7 +38,7 @@ final class GatherStop {
                         String tallyForOwner) {
         putAway.accept(worker);
         worker.steering().stop();
-        worker.say().accept(logWord + " stopped: " + why.forLog() + "; " + tallyForLog);
+        worker.say().accept(stoppedPrefix(logWord) + ": " + why.forLog() + "; " + tallyForLog);
         worker.owner().tell(ownerLine(worker.name(), why, tallyForOwner));
         return ending(code, why, tallyForOwner);
     }

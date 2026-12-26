@@ -234,8 +234,8 @@ final class GatherChecks {
 
         /** The same, and after the line that it stopped, exactly these lines: after a full pack, the owner's line. */
         boolean stoppedFor(GatherWood.Stop why, int logs, int leftLying, List<String> toldFirst, List<String> toldAfter) {
-            List<String> stops = said.stream().filter(line -> line.startsWith("gather stopped")).toList();
-            String expected = "gather stopped: " + why.forLog() + "; " + Plural.of(logs, "log") + " gathered"
+            List<String> stops = said.stream().filter(line -> line.startsWith(GatherStop.stoppedPrefix(GatherStop.GATHER_WORD))).toList();
+            String expected = GatherStop.stoppedPrefix(GatherStop.GATHER_WORD) + ": " + why.forLog() + "; " + Plural.of(logs, "log") + " gathered"
                     + (leftLying > 0 ? ", " + leftLying + " left lying" : "");
             List<String> told = owner.told();
             int stopLine = toldFirst.size();
@@ -1386,7 +1386,7 @@ final class GatherChecks {
             if (atReplant == null && fresh.stream().anyMatch(line -> line.startsWith("replanted oak_sapling"))) {
                 atReplant = body().getLocation();
             }
-            if (atStop == null && fresh.stream().anyMatch(line -> line.startsWith("gather stopped"))) {
+            if (atStop == null && fresh.stream().anyMatch(line -> line.startsWith(GatherStop.stoppedPrefix(GatherStop.GATHER_WORD)))) {
                 atStop = body().getLocation();
             }
         }
@@ -1586,7 +1586,7 @@ final class GatherChecks {
                 left = true;
                 owner.moveTo(arena.at(OWNER_LEAVES_TO_DX, 0, Arena.FACING_PLUS_X));
             }
-            if (fresh.stream().anyMatch(line -> line.startsWith("gather stopped"))) {
+            if (fresh.stream().anyMatch(line -> line.startsWith(GatherStop.stoppedPrefix(GatherStop.GATHER_WORD)))) {
                 fromOwnerAtStop = FollowSteering.horizontalDistance(body().getLocation(), owner.location());
                 stoppedLogs = logsStanding(foot, LOGS);
             }
@@ -2263,7 +2263,7 @@ final class GatherChecks {
                             + " and %d lying; log: %s", builtStanding, built.size(), trunkStanding, TRUNK,
                     inPack(Material.OAK_LOG), lyingInArena(arena, Material.OAK_LOG), log());
             return verdict(builtStanding == built.size() && trunkStanding == 0 && logsAsItems == TRUNK
-                    && timesSaid("gather stopped: " + GatherWood.Stop.NO_TREE.forLog()) == 1, detail);
+                    && timesSaid(GatherStop.stoppedPrefix(GatherStop.GATHER_WORD) + ": " + GatherWood.Stop.NO_TREE.forLog()) == 1, detail);
         }
 
         @Override
@@ -2712,7 +2712,7 @@ final class GatherChecks {
                     && footWhenSetAside == Material.AIR && waitingWhenSetAside == 1
                     && !owner.told().isEmpty() && owner.told().getFirst().equals(setAside)
                     && timesSaid("errand taken up again: gather wood") == 1 && foot.getType() == Material.OAK_SAPLING
-                    && timesSaid("gather stopped: " + GatherWood.Stop.OWNER_FAR.forLog()) == 0, detail);
+                    && timesSaid(GatherStop.stoppedPrefix(GatherStop.GATHER_WORD) + ": " + GatherWood.Stop.OWNER_FAR.forLog()) == 0, detail);
         }
     }
 
@@ -3024,9 +3024,9 @@ final class GatherChecks {
 
         /** The same, and after the line that it stopped, exactly these lines: after a full pack, the owner's line. */
         boolean harvestStoppedFor(HarvestCrops.Stop why, int plants, String stopLine, List<String> toldAfter) {
-            List<String> stops = said.stream().filter(line -> line.startsWith("harvest stopped")).toList();
+            List<String> stops = said.stream().filter(line -> line.startsWith(GatherStop.stoppedPrefix(GatherStop.HARVEST_WORD))).toList();
             List<String> told = owner.told();
-            return stops.equals(List.of("harvest stopped: " + why.forLog() + "; " + Plural.of(plants, "plant") + " harvested"))
+            return stops.equals(List.of(GatherStop.stoppedPrefix(GatherStop.HARVEST_WORD) + ": " + why.forLog() + "; " + Plural.of(plants, "plant") + " harvested"))
                     && told.size() == 1 + toldAfter.size() && told.getFirst().equals(stopLine)
                     && told.subList(1, told.size()).equals(toldAfter);
         }
