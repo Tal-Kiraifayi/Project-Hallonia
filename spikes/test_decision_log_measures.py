@@ -618,9 +618,36 @@ class StrictLinesTest(LogTest):
         self.assertEqual(result.returncode, 2)
         self.assertIn(':1: tier', result.stderr)
 
+    def test_server_busy_lines_are_counted_by_tool_and_are_tier_0(self):
+        # Contract section 6: each server_busy answer writes one line. Three lines here: give_order twice, wait_for_event
+        # once, get_status none. Section 5: tier 0 lines are companion_made, companion_ended, client_connected,
+        # wait_replaced, event_dropped and server_busy; here 3 server_busy + 1 companion_ended + 1 wait_replaced = 5.
+        # attached and gone are ai, not counted by tier (ai is order_received only).
+        days = [attached('10:00:00.000'),
+                line('server_busy', '10:00:10.000', 0, tool='give_order', event_id='1-1', word='follow'),
+                line('server_busy', '10:00:11.000', 0, tool='give_order', event_id='1-1', word='follow'),
+                line('server_busy', '10:00:12.000', 0, tool='wait_for_event', event_id='1-2'),
+                line('wait_replaced', '10:00:13.000', 0),
+                gone('10:30:00.000'), ended('10:31:00.000')]
+        path = self.day('2026-12-08.jsonl', days)
+        found = self.measures(path)
+        self.assertEqual(found['server_busy'], {'count': 3, 'give_order': 2, 'wait_for_event': 1, 'get_status': 0})
+        self.assertEqual(found['tiers'][0], 5)
+        result = self.run_script(path)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('Server busy answers: 3 (give_order: 2, wait_for_event: 1, get_status: 0)', result.stdout)
+
+    def test_a_log_with_no_server_busy_line_prints_none(self):
+        path = self.day('2026-12-08.jsonl', [attached('10:00:00.000'), gone('10:30:00.000')])
+        self.assertEqual(self.measures(path)['server_busy']['count'], 0)
+        self.assertIn('Server busy answers: 0 (give_order: 0, wait_for_event: 0, get_status: 0)',
+                      self.run_script(path).stdout)
+
     def test_the_report_says_what_the_tier_shares_are(self):
         result = self.run_script(self.day('2026-12-08.jsonl', [attached('10:00:00.000'), gone('10:30:00.000')]))
-        self.assertIn('Tier 0 cannot be counted from these lines: no line has it.', result.stdout)
+        self.assertNotIn('Tier 0 cannot be counted', result.stdout)
+        self.assertIn('Tier 0 is counted from the companion_made, companion_ended, client_connected, wait_replaced, '
+                      'event_dropped and server_busy lines (loop contract, section 5).', result.stdout)
         self.assertIn('The shares are of lines, so one decision can appear at two tiers', result.stdout)
 
 
@@ -642,7 +669,8 @@ class FixtureTest(LogTest):
         self.assertEqual(found['decisions'], 1)
         self.assertEqual(found['breaks'], [])
         self.assertEqual(found['longest_session'][0], timedelta(milliseconds=173))
-        self.assertEqual(found['tiers'], {0: 0, 1: 1, 'ai': 1, 'owner': 1})
+        # Tier 0: the fixture's companion_made, client_connected and companion_ended lines: 3.
+        self.assertEqual(found['tiers'], {0: 3, 1: 1, 'ai': 1, 'owner': 1})
         self.assertEqual((found['escalations'], found['completed_goals'], found['restarts']), (0, 0, 0))
 
 
