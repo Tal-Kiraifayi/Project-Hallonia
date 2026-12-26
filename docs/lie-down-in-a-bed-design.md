@@ -1,6 +1,6 @@
 # Lying down: walk to the bed, lie down from beside it
 
-- **Status:** Proposed. Built for the Paper plugin on issue 44, in `Sleep`, `DemoCompanion` and the core's `BedSide`, with all 18 checks of section 5 written (the row for water as two checks, so 19 in all), and five more of what may change or throw on the way; Hypothesis, no server has run it. The manual cases and the mod are not done.
+- **Status:** Proposed. Built for the Paper plugin on issue 44, in `Sleep`, `DemoCompanion`, `BedMarkUpkeep`, `WorldBeds` and the core's `BedSide` and `BedMarks`, with all 18 checks of the design written (the row for water as two checks, so 19 in all), and ten more of what may change, throw or go away on the way. On 2026-12-26, on `b0a4165`, 22 of the 24 written then passed in five full runs of five. `sleep_gives_the_bed_back_when_its_area_unloads` failed in all five; D8 is the mend. `sleep_not_in_deep_water` failed in all five; its mend is in the check. No server has run either mend: Hypothesis. The manual cases and the mod are not done.
 - **Answers:** issue [#44](https://github.com/Tal-Kiraifayi/Project-Hallonia/issues/44). Not issue #47 (a low ceiling over the bed), which needs its own failing check first.
 - **Read at:** `a463a084`. Facts about our code are Verified by reading; nothing was run. Paper classes are in `spikes/body-paper/src/main/java/dev/hallonia/spike/paper/`.
 
@@ -59,7 +59,7 @@ Read in the game's 26.3 source. A player may use a bed from up to 3 blocks acros
 - **On the walk,** if the block is no longer the head of an empty bed (taken, broken, turned, not loaded), it chooses again, and the next nearest empty bed may be taken: there was no "no way", so place 1 is still open. With no other bed it goes on to place 2, and from there to place 3. Whether it has arrived is asked of the bed as it is on that tick.
 - **Lying down,** the body is moved first. Only if `putAt` answers true are the bed marked, the gravity taken away and the sleep begun. If it answers false, nothing else has changed, and it counts as no way to that place. A plugin asked about the move can let it through and still change the bed or send the body elsewhere, so the bed and the body's place are read again after it. With a bed no longer empty the body is moved back to where it stood, and that counts as no way too: place 1 is given up, since a plugin that changes one bed so would change it again. With floor filled in the move the body is moved back as well, and it chooses again as on the way there (D4): the filled side is no longer clear, so it is not chosen twice. If a plugin sent either move elsewhere, or refused the one back, the body is left where it is, awake, with its gravity and no bed marked; that place is given up, and no other is tried until the next tick, which asks first whether its owner is near. Place 3 needs no move.
 - **Asleep,** if the block is no longer a bed marked occupied, its own mark is gone with the bed: it gets up, unmarks nothing, and chooses again.
-- **`wake` unmarks only a bed that this companion marked,** and only if the block is still a bed head that faces the same way: it can be called on a tick on which the sleep did not look. One case cannot be told apart: the bed is broken, and the same bed is put back and taken by a player, all between two looks. Its mark would then be cleared. That is left so, as the looks are one tick apart. If something throws half way, `wake` gives back the mark and the gravity, each on its own, and what could not be given back is tried again on the next call.
+- **`wake` unmarks only a bed that this companion marked,** and only if the block is still a bed head, marked, that faces the same way: it can be called on a tick on which the sleep did not look. When no `wake` can do it, D8 does. One case cannot be told apart: the bed is broken, and the same bed is put back and taken by a player, all between two looks. Its mark would then be cleared. That is left so, as the looks are one tick apart. If something throws half way, `wake` gives back the mark and the gravity, each on its own, and what could not be given back is tried again on the next call.
 - Reason for marking late: the walk can now take longer, and a player's bed must not read as taken by a companion still on its way.
 
 **D6. A meal in hand ends as it sets off,** with `meal.interrupt(body)`, as for a fight.
@@ -74,7 +74,37 @@ Read in the game's 26.3 source. A player may use a bed from up to 3 blocks acros
 | The sleep is not asked for on this tick (`DemoCompanion.java:569`) | `leave(body, steering, beyondLeash)`, new | Gets up as `wake` does. A walk that was going on ends with `forgetTheWayRound()`. The place it walked to is closed only if `beyondLeash` is true and the owner is still in bed |
 
 - **`beyondLeash` is asked for itself** (`!stance.ownerWithinLeash(body)`; a throw counts as false). That the sleep was not asked for is no proof: the same line is reached when the block the owner lies in is not a bed, and when the question throws. Neither closes a place.
-- **The area unloaded, today:** `leavingWithItsArea` does not call `wake`. The bed stays marked as taken until there is a new body and the owner is up (or a fight, or the leash, wakes it). A new body that comes while the owner still sleeps counts as asleep where it stands. Read in the code, not tested. Giving the mark back may load the bed's chunk once; it is asked for on a tick, not in the unload itself.
+- **The area unloaded, before issue 44:** `leavingWithItsArea` does not call `wake`. The bed stays marked as taken until there is a new body and the owner is up (or a fight, or the leash, wakes it). A new body that comes while the owner still sleeps counts as asleep where it stands. Read in the code, not tested. Now `wake` ends the sleep there, and D8 has given the bed back already.
+
+**D8. A bed that a companion marked is given back while its chunk is still loaded, whoever is left to do it.** The marks are held in one set for the whole server (`BedMarks` in the core), apart from the companion and its body. The first two mends failed because they left it to the sleeper: one wrote the bed on the companion's next tick, when the chunk was gone, which loaded the area again and made a body there (five runs of five on 2026-12-26); the other kept the mark in `Sleep` for later, where a removal lost it and a second bed took its place (found in review, not run).
+
+Two ways were compared:
+
+| | (a) Remember the mark apart from the body, and give the bed back as its area loads | (b) Give the bed back in the unload itself |
+|---|---|---|
+| Remembered after the unload | The mark, until the area loads | Nothing |
+| The plugin stopped or taken out while the area is away | The bed stays marked on disk until the plugin is there again | The bed is free on disk |
+| Bed A, then bed B while A is away | Needs a list | Nothing to do |
+| A hard stop with the area loaded | Covered, if the record is on disk | Not covered |
+
+**Chosen: (b), with the least of (a) for the hard stop alone.** (b) leaves nothing to lose. It can be done, because Paper calls `ChunkUnloadEvent` while the chunk is still loaded (all read in Paper's 26.3 source, branch `ver/26.3`; Hypothesis until a server has run it):
+- `NewChunkHolder.handleFullStatusChange` calls it through `PaperHooks.onChunkNotBorder` before it sets the chunk inaccessible, and `onChunkPostNotBorder` takes the chunk out of the loaded ones only after it. So `World.isChunkLoaded` is true in the event, and reading or writing a block there loads nothing. A comment in Paper's `ChunkHolder` says it too: "isChunkLoaded is still true and chunk can still be modified by plugins".
+- The write is saved: `unloadStage2` saves a chunk that has changes after the event, unless a plugin asked for no save.
+- It is called each time a chunk drops below full, also when the chunk stays in memory, which is when the body goes. The body's own event, `EntitiesUnloadEvent`, comes just before it and would do no better: it names entities, and the bed's chunk is what matters.
+
+| When | Who gives the bed back |
+|---|---|
+| It gets up, dies, is made anew where it stands, is replaced, or is removed (its owner left, `/companion fresh`, the plugin's or the server's stop) with its body in the world | `wake`, as before |
+| Its area unloads | `BedMarkUpkeep`, in the unload. Whatever comes later, a removal, a stop, `/companion come` and a second bed, finds nothing left to do |
+| A step threw, and nobody asks again | The unload of the chunk, or the plugin's stop, which gives back all that is still held |
+| A hard stop or a crash | The next load of the chunk, or the plugin's next start for a chunk loaded before it |
+
+**The hard stop** follows the pattern this repository has for operator rights ([HAL-DEF-5](known-issues.md): written down before it is given, undone at the next start) and for bodies read back from a save (`SavedBodies`: looked at as each chunk loads, and once at the start). The record is kept in the bed's own chunk (Paper's persistent data of a chunk), not in a file: one save holds the mark and the record, so neither is on disk without the other, and nothing is forced to disk as it lies down. The record goes with the mark, so it is there after a load only if nothing ran to clear it.
+
+- **Only its own mark.** The bed at the place must be a head block, marked, that points as it did. A mark is held as an object, not as a place: a companion whose bed was given back cannot free the same bed once another has marked it.
+- **Nothing is loaded for a bed.** Every step asks first whether the chunk is loaded, and no body is made for it. A sleeper whose bed no longer stands gets up and chooses again.
+- **Not chosen:** to read the bed as a new body is made. The body may come in another place, or never.
+- **Limits.** With the plugin taken out after a hard stop, the bed stays marked until it is broken. The same holds if another plugin asks that the chunk is not saved as it unloads and the plugin is gone afterwards; with the plugin there, the next load frees it.
 
 **Unchanged:** when it goes to bed and when it gets up, the fight before the sleep, the pose, how far it looks for a bed, and the night: a companion is not counted for skipping it.
 
@@ -96,7 +126,11 @@ Read in the game's 26.3 source. A player may use a bed from up to 3 blocks acros
 | `sleep_not_in_shallow_water` and `sleep_not_in_deep_water` (one run each) | It stands in shallow water, and in a second run floats in deep water, with no way to either place | It stays awake. Fails today |
 | `sleep_way_round_leaves_the_leash` | An empty bed near the owner's, whose only way leads more than 16 blocks from the owner; clear floor beside the owner's bed | It sets off for the bed once, is called back at the leash, and lies on the floor without trying the bed again. The owner gets up and goes to bed anew, and it sets off for the same bed again. Fails today: it is put on the bed |
 | `sleep_new_body_starts_afresh` | Places 1 and 2 are closed; the companion dies; while it is away the owner gets up and lies down again, and the way to the bed is opened. With the owner still up as it came back, its first tick would forget the places, and the check would not see the clearing with the body | It goes to the bed. Guards the clearing with the body. Fails today, at its first step: nothing is closed, and it is put on the bed the first night |
-| `sleep_gives_the_bed_back_when_its_area_unloads` | Asleep in an empty bed when its area is unloaded | The bed is given back without loading the area: no body is made there while it is let go, and once it is loaded the bed is given back before the new body chooses one. Fails today |
+| `sleep_gives_the_bed_back_when_its_area_unloads` | Asleep in an empty bed when its area is unloaded | The bed is free by the end of the unload, before any new body; the area is not loaded and no body is made there while it is let go; the bed is free as the area loads, before the plugin hears of it, and the new body goes to it. Failed 5 of 5 on 2026-12-26 on the first mend |
+| `sleep_bed_given_back_is_saved_with_its_area` | The same, the area far off, saved and unloaded outright | The same, the bed read back from the save. Guards the write in the unload |
+| `sleep_removed_while_its_area_is_away_leaves_the_bed_free` | As the first, and the companion removed while the area is away | Nothing loads the area, and the bed is free as it loads. Fails with the mark kept in `Sleep` |
+| `sleep_second_bed_while_the_first_is_away` | Asleep in bed A as its area goes; called elsewhere, asleep in bed B; bed A's area loads; back to bed A | Bed A is free as its area loads, bed B once it is up, and it sleeps in bed A again. Fails with one mark kept in `Sleep` |
+| `bed_mark_left_by_a_stop_is_undone_as_its_area_loads`, `bed_mark_left_by_a_stop_is_undone_at_the_start` | A marked bed with its record and no sleeper; beside it a bed marked by someone else, and (the first) one that points another way than its record | The first bed is free and the record gone; the others stay marked. Fails without the record |
 | `sleep_not_a_bed_closes_nothing` | On its way to an empty bed, the block the owner lies in is no bed for one tick | It goes on to the same bed. Guards the rule: passes today |
 | `sleep_fight_reopens_nothing` | The empty bed walled in, so that place 1 is closed; then a mob comes and is killed while the owner sleeps | It goes back to the floor beside the owner's bed, with no new search for the bed. Fails today |
 | `sleep_bed_taken_on_the_way` | A player's mark is put on the bed during the walk; a second empty bed is near | It lies in the second bed, and the first is still marked after `wake`. Fails today |

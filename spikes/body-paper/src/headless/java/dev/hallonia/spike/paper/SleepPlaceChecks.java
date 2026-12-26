@@ -33,7 +33,9 @@ import org.bukkit.inventory.ItemStack;
  * the sleep tick a body and its steering and a {@link Sleep}, as {@link SleepWalkChecks} does; the ones that need a
  * fight, a death, the leash or a meal use the demo companion.
  *
- * <p>None has run on a server yet: Hypothesis.
+ * <p>On 2026-12-26, on b0a4165, eleven of the twelve passed in five full runs of five and
+ * {@code sleep_not_in_deep_water} failed in all five. Its demand has been mended since, and so has the way a bed is
+ * given back; no server has run either: Hypothesis.
  */
 final class SleepPlaceChecks {
     /** The half width of an arena: a wall across it, from one edge to the other, leaves no way round. */

@@ -77,6 +77,7 @@ final class Checks {
         // Last, so that no other check's arena moves.
         checks.addAll(SleepWalkChecks.all());
         checks.addAll(SleepPlaceChecks.all());
+        checks.addAll(BedMarkChecks.all());
         return checks;
     }
 

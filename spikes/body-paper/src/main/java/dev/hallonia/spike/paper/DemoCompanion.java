@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Arrival;
+import dev.hallonia.spike.core.BedMarks;
 import dev.hallonia.spike.core.BodyPresence;
 import dev.hallonia.spike.core.BodyReset;
 import dev.hallonia.spike.core.BodyTrouble;
@@ -77,7 +78,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     private final Hunger hunger = new Hunger();
     private final HungerUpkeep hungerUpkeep;
     private final Meal meal;
-    private final Sleep sleep = new Sleep(this::say);
+    private final Sleep sleep;
     /** How their body looks: the skin, the pose, the swing and the dressing. */
     private final Appearance appearance;
     private final Fight fight;
@@ -109,18 +110,19 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     /**
      * A companion with the name they are given, and no body until they arrive ({@link #arrive},
      * {@link #arriveBesideOwner}). Their bodies' ids go in {@code held}, the plugin's one set, which its entry rule
-     * asks ({@link BodyEntry}).
+     * asks ({@link BodyEntry}); the beds they lie in go in {@code beds}, the plugin's one set too ({@link BedMarks}).
      */
-    DemoCompanion(HeldBodies held, String name, Owner owner, Consumer<String> events) {
-        this(held, name, owner, events, CompanionEvents.TABLE);
+    DemoCompanion(HeldBodies held, BedMarks beds, String name, Owner owner, Consumer<String> events) {
+        this(held, beds, name, owner, events, CompanionEvents.TABLE);
     }
 
     /**
      * For the checks only: a companion whose events table is the one given, so that a check can show the workload acts
      * on whatever its table answers. In play every companion has the core's own table.
      */
-    DemoCompanion(HeldBodies held, String name, Owner owner, Consumer<String> events, CompanionEvents.Table table) {
-        this(held, name, owner, events, table, new BodyTrouble(), true);
+    DemoCompanion(HeldBodies held, BedMarks beds, String name, Owner owner, Consumer<String> events,
+                  CompanionEvents.Table table) {
+        this(held, beds, name, owner, events, table, new BodyTrouble(), true);
     }
 
     /**
@@ -128,15 +130,16 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
      * trouble, has its skin, and gets no starting kit and no rations; what it has is handed over
      * ({@link #takeThePlaceOf}).
      */
-    static DemoCompanion replacing(HeldBodies held, String name, Owner owner, Consumer<String> events,
+    static DemoCompanion replacing(HeldBodies held, BedMarks beds, String name, Owner owner, Consumer<String> events,
                                    DemoCompanion old) {
-        DemoCompanion next = new DemoCompanion(held, name, owner, events, CompanionEvents.TABLE, old.trouble, false);
+        DemoCompanion next = new DemoCompanion(held, beds, name, owner, events, CompanionEvents.TABLE, old.trouble,
+                false);
         // Before its first body is made, which wears it.
         next.appearance.skinOf(old.appearance);
         return next;
     }
 
-    private DemoCompanion(HeldBodies held, String name, Owner owner, Consumer<String> events,
+    private DemoCompanion(HeldBodies held, BedMarks beds, String name, Owner owner, Consumer<String> events,
                           CompanionEvents.Table table, BodyTrouble trouble, boolean startingKit) {
         this.name = name;
         this.trouble = trouble;
@@ -147,6 +150,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         this.hungerUpkeep = new HungerUpkeep(name, hunger, this::say, this.owner::tell);
         this.fight = new Fight(this.owner, hunger, this::say);
         this.healthWatch = new HealthWatch(this::say, hungerUpkeep);
+        this.sleep = new Sleep(beds, this::say);
         this.appearance = new Appearance(this.owner, sleep, pack, this::say);
         this.presence = new BodyPresence<>(name, this.owner, GROUND, new MannequinMaker(held, name, appearance), this::say,
                 new BodyChangesHere(), made -> new Respawn(name, this.owner, hunger, this::say,
@@ -683,7 +687,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             });
             parts.run(() -> meal.interrupt(body.mannequin()));
             parts.run(work::pause);
-            // The bed is given back now: with no body no tick would, and a new body would find it still marked.
+            // Up from its sleep. The bed was given back as the chunk unloaded (BedMarkUpkeep): nothing is written now.
             parts.run(() -> sleep.ownerInBed(false));
             parts.run(() -> sleep.wake(body.mannequin()));
             logWhatWouldNotStop("as its area unloaded", parts);
