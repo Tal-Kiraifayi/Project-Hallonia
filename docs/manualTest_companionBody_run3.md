@@ -74,7 +74,7 @@ Stay on peaceful, in creative, by day.
 
 **7. Death and return fixes**
 
-- [ ] **CMB-10** (fix) Go well away from your bed (from the world's spawn, if you have no bed): it comes back at that place, not beside you. Note its coordinates, then `/summon minecraft:zombie <x> <y> <z> {NoAI:1b}` there, then `/kill @e[type=minecraft:mannequin]`. Chat says Ranger was killed. Wait 10 seconds: it does **not** come back while the zombie stands within 10 blocks of that place. Then `/kill @e[type=minecraft:zombie]`: Ranger appears at your bed (or the world's spawn) within a second or two, and walks to you. Fallback: take its armour and sword off and let three zombies kill it.
+- [ ] **CMB-10** (fix) Go well away from your bed (from the world's spawn, if you have no bed): it comes back at that place, not beside you. Note the coordinates of your bed (or of the world's spawn), then `/summon minecraft:zombie <x> <y> <z> {NoAI:1b}` there, then `/kill @e[type=minecraft:mannequin]`. Chat says Ranger was killed. Wait 10 seconds: it does **not** come back while the zombie stands within 10 blocks of that place. Then `/kill @e[type=minecraft:zombie]`: Ranger appears at your bed (or the world's spawn) within a second or two, and walks to you. Fallback: take its armour and sword off and let three zombies kill it.
 - [ ] **PCK-13** It returned wearing what it wore.
 - [ ] **CMB-09** With no monster within 10 blocks of your bed (or the world's spawn), and you away from there, `/kill @e[type=minecraft:mannequin]` again. A new Ranger appears at your bed (or the world's spawn) after about 5 seconds, and walks to you.
 - [ ] **CMB-08** Either time: it falls over and fades like a player.
