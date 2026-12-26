@@ -1,0 +1,110 @@
+# TRIAL: the checks that need a Minecraft server, on GitHub's machines. See docs/decisions/0003-server-checks-stay-out-of-ci.md.
+# The owner accepted the Minecraft EULA for this trial only: 10 counted runs, 2026-12-25.
+# It starts only on a push to the trial branch of this repository by the owner's account. No pull request, fork or
+# schedule starts it, and a copy of this file accepts nothing on anyone else's behalf.
+name: Server checks (trial)
+
+on:
+  push:
+    branches: [trial/github-server-checks]
+
+permissions:
+  contents: read
+
+env:
+  # Paper and NeoForge each passed 5 of 5 on a workstation with this code, 2026-12-25.
+  BASELINE: a2162856f58a5e205f671addb698cf2d8d441a9c
+  PAPER_JAR: paper-26.3-273.jar
+  PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
+
+jobs:
+  server-checks:
+    if: github.repository == 'Tal-Kiraifayi/Project-Hallonia' && github.actor == 'Tal-Kiraifayi'
+    name: ${{ matrix.platform }} run ${{ matrix.run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [paper, neoforge]
+        run: [1]
+    steps:
+      # The tested code is the baseline commit, not this branch: this branch only adds the workflow.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.BASELINE }}
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-read-only: true
+
+      - name: Record the machine, and its memory use from here on
+        run: |
+          nproc; free -m; df -h / | tail -1
+          nohup sh -c 'while :; do free -m | awk "NR==2 {print \$3}"; sleep 2; done' > "$RUNNER_TEMP/memory-used-mb.txt" 2>/dev/null &
+          # The NeoForge build starts its judge as "python".
+          mkdir -p "$RUNNER_TEMP/bin"
+          ln -s "$(command -v python3)" "$RUNNER_TEMP/bin/python"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Paper, set up the check server as its README describes
+        if: matrix.platform == 'paper'
+        working-directory: spikes/body-paper
+        run: |
+          mkdir -p server/plugins/bStats
+          cd server
+          curl -fsSL -o "$PAPER_JAR" "https://fill-data.papermc.io/v1/objects/$PAPER_SHA256/$PAPER_JAR"
+          echo "$PAPER_SHA256  $PAPER_JAR" | sha256sum --check
+          java -Dpaperclip.patchonly=true -jar "$PAPER_JAR"
+          echo 'eula=true' > eula.txt
+          printf '%s\n' 'level-type=minecraft\:flat' 'server-port=25641' 'server-ip=127.0.0.1' 'online-mode=true' \
+            'pause-when-empty-seconds=0' 'level-name=world' > server.properties
+          {
+            echo 'world-settings:'
+            echo '  default:'
+            echo '    entity-activation-range:'
+            for kind in animals monsters raiders misc water villagers flying-monsters; do echo "      $kind: 0"; done
+          } > spigot.yml
+          echo 'enabled: false' > plugins/bStats/config.yml
+          touch .hallonia-check-server
+
+      - name: Paper, run the checks
+        if: matrix.platform == 'paper'
+        working-directory: spikes/body-paper
+        run: ./gradlew check headlessChecks
+
+      - name: NeoForge, set up the check server as its README describes
+        if: matrix.platform == 'neoforge'
+        working-directory: spikes/body-neoforge
+        run: |
+          mkdir -p run build/moddev "$RUNNER_TEMP/no-assets"
+          echo 'eula=true' > run/eula.txt
+          printf '%s\n' 'level-type=minecraft\:flat' 'server-port=25642' 'server-ip=127.0.0.1' 'online-mode=true' \
+            'pause-when-empty-seconds=0' > run/server.properties
+          printf '%s\n' "assets_root=$RUNNER_TEMP/no-assets" 'asset_index=34' > build/moddev/minecraft_assets.properties
+
+      - name: NeoForge, run the checks
+        if: matrix.platform == 'neoforge'
+        working-directory: spikes/body-neoforge
+        run: ./gradlew headlessChecks -x downloadAssets
+
+      - name: Peak memory of the whole machine
+        if: always()
+        run: echo "peak memory used, MB $(sort -n "$RUNNER_TEMP/memory-used-mb.txt" | tail -1)" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.platform }}-${{ matrix.run }}
+          retention-days: 14
+          if-no-files-found: warn
+          path: |
+            spikes/body-paper/server/spike-results.tsv
+            spikes/body-paper/build/headless-server.log
+            spikes/body-paper/build/demo_start_*.log
+            spikes/body-neoforge/run/spike-results.tsv
