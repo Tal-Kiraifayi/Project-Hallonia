@@ -41,8 +41,8 @@ abstract class PassingOwner implements Owner {
     }
 
     @Override
-    public Optional<org.bukkit.Location> respawnPointPlace() {
-        return owner().respawnPointPlace();
+    public org.bukkit.Location fallBackSpawn() {
+        return owner().fallBackSpawn();
     }
 
     @Override

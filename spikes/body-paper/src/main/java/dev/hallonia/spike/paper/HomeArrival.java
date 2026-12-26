@@ -2,7 +2,6 @@ package dev.hallonia.spike.paper;
 
 import dev.hallonia.spike.core.Arrival;
 import dev.hallonia.spike.core.Ground;
-import dev.hallonia.spike.core.ReturnRule;
 import dev.hallonia.spike.core.Standing;
 import dev.hallonia.spike.core.StandingPlace;
 import java.util.Optional;
@@ -20,15 +19,16 @@ final class HomeArrival {
     }
 
     /**
-     * Each try: beside the owner as they are now, if they are away from home ({@link ReturnPlace}), else the nearest
-     * standing place to their home as it is now ({@link StandingPlace#nearest}).
+     * Each try: beside the owner as they are now, if they are away from home, else the nearest standing place to their
+     * home, as the try's one answer ({@link ReturnPlace#last}, set by the enemy question that opens every try) has it.
      */
-    static Supplier<Arrival.Attempt> tries(String name, Owner owner, Ground ground) {
+    static Supplier<Arrival.Attempt> tries(String name, Owner owner, ReturnPlace place, Ground ground) {
         return () -> {
-            if (ReturnPlace.where(owner) == ReturnRule.Where.BESIDE_THE_OWNER) {
+            ReturnPlace.Place now = place.last();
+            if (now.isBesideTheOwner()) {
                 return Arrival.besideOwnerTry(name, ground, owner);
             }
-            Home home = Home.of(owner);
+            Home home = now.home();
             return Arrival.waitingAt(name, home.called(), nearest(ground, home));
         };
     }

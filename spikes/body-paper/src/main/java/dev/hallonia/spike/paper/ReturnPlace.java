@@ -3,48 +3,76 @@ package dev.hallonia.spike.paper;
 import dev.hallonia.spike.core.Position;
 import dev.hallonia.spike.core.ReturnRule;
 import java.util.Optional;
-import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
 
 /**
- * Where a dead companion comes back in this try, from where its owner is at this moment ({@link ReturnRule}): at their
- * home ({@link Home}) or beside them. Reads the game for the rule and loads nothing to do it: how far home is comes
- * from where the respawn point is held ({@link Owner#respawnPointPlace}) or the world's spawn, never from
- * {@link Home#of}, which may load the home's chunk and is asked only where the return is at home.
+ * Where a dead companion comes back in a try, from where its owner is at that moment ({@link ReturnRule}): at their home
+ * ({@link Home}, the place it would come back today) or beside them. A try resolves one home with one lookup
+ * ({@link #decide}, which may load the home's chunk, as in #414) and measures from that same home; the enemy question,
+ * the ground and the arrival of the same try, and the lines told after it, read that one answer ({@link #last}) and look
+ * nothing up. The owner in the Nether or the End needs no home question at all.
  */
 final class ReturnPlace {
     /** What the owner hears for a place beside them, where a home's name stands: "your side". */
     static final String BESIDE_THE_OWNER = "your side";
 
-    private ReturnPlace() {
+    /** The answer of one try: beside the owner, or at this home. */
+    record Place(Home home) {
+        static Place beside() {
+            return new Place(null);
+        }
+
+        boolean isBesideTheOwner() {
+            return home == null;
+        }
+
+        String called() {
+            return isBesideTheOwner() ? BESIDE_THE_OWNER : home.called();
+        }
+    }
+
+    private final Owner owner;
+    private Place last;
+
+    ReturnPlace(Owner owner) {
+        this.owner = owner;
     }
 
     /**
+     * The answer for a new try, looked up now and kept as {@link #last}.
+     *
      * @platform.paper owner-dimension: World#getEnvironment, NETHER or THE_END for the Nether and the End; a custom
      *     dimension is not "away" by itself. Tested headless in the normal world only.
      * @platform.neoforge owner-dimension: ServerLevel#dimension() compared with Level.NETHER and Level.END. Not built.
      */
-    static ReturnRule.Where where(Owner owner) {
+    Place decide() {
+        last = resolve();
+        return last;
+    }
+
+    /** The answer of the latest try, with no lookup; a new one if there has been none. */
+    Place last() {
+        return last != null ? last : decide();
+    }
+
+    private Place resolve() {
         Location at = owner.location();
         World world = at.getWorld();
         if (world == null) {
             // An owner's place with no world has nothing to measure from: home, as it was.
-            return ReturnRule.Where.HOME;
+            return new Place(Home.of(owner));
         }
+        boolean dead = owner.isDead();
         boolean inNetherOrEnd = world.getEnvironment() == World.Environment.NETHER
                 || world.getEnvironment() == World.Environment.THE_END;
-        return ReturnRule.of(owner.isDead(), inNetherOrEnd, Locations.position(at), homeToMeasure(owner));
-    }
-
-    /** The respawn point's place or the world's spawn, read without loading; empty if its world is not loaded. */
-    private static Optional<Position> homeToMeasure(Owner owner) {
-        Location home = owner.respawnPointPlace().orElseGet(() -> Bukkit.getWorlds().getFirst().getSpawnLocation());
-        return home.isWorldLoaded() ? Optional.of(Locations.position(home)) : Optional.empty();
-    }
-
-    /** The place the owner is told of: their side, or what their home is called. */
-    static String called(Owner owner) {
-        return where(owner) == ReturnRule.Where.BESIDE_THE_OWNER ? BESIDE_THE_OWNER : Home.of(owner).called();
+        if (!dead && inNetherOrEnd) {
+            return Place.beside();
+        }
+        Home home = Home.of(owner);
+        Optional<Position> measured = home.at().isWorldLoaded()
+                ? Optional.of(Locations.position(home.at())) : Optional.empty();
+        return ReturnRule.of(dead, inNetherOrEnd, Locations.position(at), measured) == ReturnRule.Where.BESIDE_THE_OWNER
+                ? Place.beside() : new Place(home);
     }
 }

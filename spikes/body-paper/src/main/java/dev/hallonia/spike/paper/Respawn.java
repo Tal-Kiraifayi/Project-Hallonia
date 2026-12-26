@@ -6,7 +6,6 @@ import dev.hallonia.spike.core.Hunger;
 import dev.hallonia.spike.core.HungerRules;
 import dev.hallonia.spike.core.Plural;
 import dev.hallonia.spike.core.Resurrection;
-import dev.hallonia.spike.core.ReturnRule;
 import dev.hallonia.spike.core.StandingPlace;
 import java.util.List;
 import java.util.Locale;
@@ -34,6 +33,7 @@ final class Respawn implements BodyPresence.DeathReturn {
     private final Consumer<String> say;
     private final Runnable letGo;
     private final BooleanSupplier newBody;
+    private final ReturnPlace place;
     private final Resurrection resurrection = new Resurrection();
 
     /**
@@ -42,6 +42,13 @@ final class Respawn implements BodyPresence.DeathReturn {
      *     to put it on, and it is run again on a later tick
      */
     Respawn(String name, Owner owner, Hunger hunger, Consumer<String> say, Runnable letGo, BooleanSupplier newBody) {
+        this(name, owner, new ReturnPlace(owner), hunger, say, letGo, newBody);
+    }
+
+    /** As above, with the place the return resolves in each try, which the arrival of the same try reads too. */
+    Respawn(String name, Owner owner, ReturnPlace place, Hunger hunger, Consumer<String> say, Runnable letGo,
+            BooleanSupplier newBody) {
+        this.place = place;
         this.name = name;
         this.owner = owner;
         this.hunger = hunger;
@@ -66,7 +73,7 @@ final class Respawn implements BodyPresence.DeathReturn {
             resurrection.begin();
             letGo.run();
             say.accept("killed");
-            owner.tell(killedLine(name, ReturnPlace.called(owner)));
+            owner.tell(killedLine(name, place.decide().called()));
             return;
         }
         resurrection.tick(this::monsterNearHome, newBody).ifPresent(this::told);
@@ -95,12 +102,16 @@ final class Respawn implements BodyPresence.DeathReturn {
 
     /**
      * What its owner hears on {@code /companion come} while it is dead: that it is dead, then the time left to its return
-     * or what holds it, for example "Ranger is dead. Resurrection at your bed in 00:04" (loop contract, W3; Proposed). In
+     * or what holds it, for example "Ranger is dead. Resurrection at your bed in 00:04", or "at your side" (loop contract, W3; Proposed). In
      * the tick it is killed, before its countdown has begun, the time left is the whole countdown it begins with, "00:05".
      */
     @Override
     public String comeLine() {
-        DeathLines.Values values = DeathLines.Values.of(name).at(ReturnPlace.called(owner)).in(resurrection.ticksLeft());
+        DeathLines.Values values = DeathLines.Values.of(name).in(resurrection.ticksLeft());
+        if (resurrection.hold().isEmpty()) {
+            // Only the timer names a place; a hold's lines do not, and look nothing up.
+            values = values.at(place.decide().called());
+        }
         List<DeathLines> parts = resurrection.heardOnCome();
         return DeathLines.join(parts.get(0).fill(values), parts.get(1).fill(values));
     }
@@ -114,7 +125,7 @@ final class Respawn implements BodyPresence.DeathReturn {
                 // No ground there: the arrival has logged where it waits.
             }
         }
-        owner.tell(part.fill(DeathLines.Values.of(name).at(ReturnPlace.called(owner))));
+        owner.tell(part.fill(DeathLines.Values.of(name).at(place.last().called())));
     }
 
     /**
@@ -126,8 +137,8 @@ final class Respawn implements BodyPresence.DeathReturn {
      *     Tested headless with a place with no world.
      */
     private boolean monsterNearHome() {
-        Location at = ReturnPlace.where(owner) == ReturnRule.Where.BESIDE_THE_OWNER
-                ? owner.location() : Home.of(owner).at();
+        ReturnPlace.Place now = place.decide();
+        Location at = now.isBesideTheOwner() ? owner.location() : now.home().at();
         return at.isWorldLoaded() && at.getWorld().getNearbyEntities(at, RETURN_CLEARANCE, RETURN_CLEARANCE, RETURN_CLEARANCE).stream()
                 .anyMatch(near -> near instanceof Enemy && !near.isDead());
     }

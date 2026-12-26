@@ -240,8 +240,10 @@ class RespawnTest {
     /**
      * Known issue #413: a companion that cannot come back yet asked for its home, which can load the chunk of a far
      * bed, on every tick. Over 1000 ticks of waiting for ground there are 50 tries, each reading the respawn point once
-     * for the monster question (this test's newBody is a stub, which leaves out the read of the ground try); one more
-     * read is for the line told when the hold begins, and one for the line told when it is killed.
+     * for the home of that try (this test's newBody is a stub, which leaves out the arrival, which reads the same
+     * answer); the line told when the hold begins reads that answer too, and one read is for the line told when it is
+     * killed. A {@code /companion come} during the hold names no place and reads nothing; during the countdown it
+     * names one and reads once.
      */
     @Test
     void aReturnHeldForGroundAsksForItsHomeOnceInTheWait() {
@@ -256,9 +258,25 @@ class RespawnTest {
             respawn.tick();
         }
         int readForTheKilledLine = 1;
-        int readForTheHoldLine = 1;
         int readInTheWait = ticks / Resurrection.TRY_EVERY_TICKS;
-        assertEquals(readForTheKilledLine + readInTheWait + readForTheHoldLine, asked[0]);
+        assertEquals(readForTheKilledLine + readInTheWait, asked[0]);
+        int before = asked[0];
+        respawn.comeLine();
+        respawn.comeLine();
+        assertEquals(before, asked[0], "a hold's lines name no place: nothing is looked up");
+    }
+
+    @Test
+    void aComeInTheCountdownNamesTheHomeAndReadsItOnce() {
+        int[] asked = {0};
+        Respawn respawn = new Respawn("Wren", countingRespawnPoint(ownerWithABed(new ArrayList<>()), asked), new Hunger(),
+                logged -> {
+                }, () -> {
+                }, () -> false);
+        respawn.tick();
+        int before = asked[0];
+        assertEquals("Wren is dead. Resurrection at your bed in 00:05", respawn.comeLine());
+        assertEquals(before + 1, asked[0]);
     }
 
     /** The same owner, counting each time its respawn point is read. */

@@ -152,8 +152,11 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         this.sleep = new Sleep(beds, this::say);
         this.appearance = new Appearance(this.owner, sleep, pack, this::say);
         this.presence = new BodyPresence<>(name, this.owner, GROUND, new MannequinMaker(held, name, appearance), this::say,
-                new BodyChangesHere(), made -> new Respawn(name, this.owner, hunger, this::say,
-                        () -> made.letGo(HomeArrival.tries(name, this.owner, GROUND)), made::spawnBodyAsAsked));
+                new BodyChangesHere(), made -> {
+                    ReturnPlace place = new ReturnPlace(this.owner);
+                    return new Respawn(name, this.owner, place, hunger, this::say,
+                            () -> made.letGo(HomeArrival.tries(name, this.owner, place, GROUND)), made::spawnBodyAsAsked);
+                });
         this.bodyReset = new BodyReset<>(name, presence, this.owner, this::say, trouble, () -> asksToBeReplaced = true);
         this.noWay = new NoWayNotice(name, this.owner, this::say);
         this.stance = new Stance(this.owner);

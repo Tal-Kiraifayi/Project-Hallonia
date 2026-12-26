@@ -35,12 +35,11 @@ interface Owner extends dev.hallonia.spike.core.Owner {
     Optional<RespawnPoint> respawnPoint();
 
     /**
-     * Where their respawn point is, read so that nothing is loaded to say; empty if they have none. The question of how
-     * far home is asks this, not {@link #respawnPoint}, which may load the chunk it names. By default the place
-     * of {@link #respawnPoint}, for an owner that loads nothing to answer it.
+     * Where a companion comes back when its owner has no respawn point: the world's spawn. An owner of a scene may give
+     * its own, so that no check moves the world's.
      */
-    default Optional<Location> respawnPointPlace() {
-        return respawnPoint().map(RespawnPoint::at);
+    default Location fallBackSpawn() {
+        return org.bukkit.Bukkit.getWorlds().getFirst().getSpawnLocation();
     }
 
     /**

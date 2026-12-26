@@ -59,4 +59,17 @@ class ReturnRuleTest {
     void aHomeThatCannotBeMeasuredStaysHome() {
         assertEquals(HOME, ReturnRule.of(false, false, new Position("world", 900.0, 64.0, 0.0), Optional.empty()));
     }
+
+    /** The rule measures from the home it is given: a saved bed that is gone is not a home, the world's spawn is. */
+    @Test
+    void theSameOwnerIsAtHomeOrNotByTheHomeItIsGiven() {
+        Position owner = new Position("world", 10.0, 64.0, 0.0);
+        Position bedGone = new Position("world", 500.0, 64.0, 0.0);
+        Position spawnNear = new Position("world", 0.0, 64.0, 0.0);
+        assertEquals(HOME, ReturnRule.of(false, false, owner, Optional.of(spawnNear)));
+        assertEquals(BESIDE_THE_OWNER, ReturnRule.of(false, false, owner, Optional.of(bedGone)));
+        Position ownerFar = new Position("world", 500.0, 64.0, 0.0);
+        assertEquals(HOME, ReturnRule.of(false, false, ownerFar, Optional.of(bedGone)));
+        assertEquals(BESIDE_THE_OWNER, ReturnRule.of(false, false, ownerFar, Optional.of(spawnNear)));
+    }
 }
