@@ -58,10 +58,11 @@ These rows are read from today's code, before the move. The tests take their exp
 |---|---|---|---|---|
 | S1 | Straight | It has a standing cell, the next step is open, it makes headway | Walks at the leader, no jump | 204-216 |
 | S2 | Straight | In the air, no standing cell | Walks at the leader, where they are now, no jump | 207-208 |
+| S2a | Straight | In the air, its feet below the floor it last stood on, over a lower cell, a block or more above it | Walks at the middle of that lower cell, no jump, no search, as on a route. In a jump its feet are above that floor. The cell it last stood in is remembered, its floor is read anew on each tick. Not in the move: it came with #42, which mends HAL-DEF-7 | `isFallingInto` |
 | S3 | Straight | On the ground, no standing cell | Search | 208 |
 | S4 | Straight | The next step is not one it can take | Search | 211-213 |
 | S5 | Straight | No headway, and the step ahead is a climb | Walks at the leader and jumps | 217-220 |
-| S6 | Straight | No headway, and no climb ahead | Search | 222 |
+| S6 | Straight | No headway, and no climb ahead | Search, unless it is falling: off the ground, the cell its feet are in not water by `Terrain.isWater`, and lower than a tick ago. Then it walks at the leader, no jump, no search, and is judged again when it is down. Going up in a jump it searches; the way down of a jump is a fall. Sinking in kelp or a bubble column, which it does not name water, is a fall on every tick of the way down. S2a, S4 and S5 come first, in a fall too. The exception was not in the move: it came with #42 | 222 |
 | R1 | On a route | The leader has moved: by the rule of D7, against where they were at the last search | Search | 226-228, 401-403 |
 | R2 | On a route | Cells are reached: each less than 0.5 across from its middle, and down after a drop | Every cell reached is passed in the same tick. The 40 ticks start over, and this tick is the first of them for the cell that is next | 230-237, 248-250 |
 | R3 | On a route | The last cell is reached, and the route led to the leader | As E3, then as in Straight, in the same tick and as if it made headway, even if it makes none: with a climb ahead that is S1, not S5 | 253-259 |

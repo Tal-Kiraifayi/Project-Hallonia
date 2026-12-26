@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.function.Function;
 import java.util.function.LongSupplier;
 
@@ -12,7 +13,8 @@ import java.util.function.LongSupplier;
  * nothing to say. Walking straight, before each stride it asks whether the step its middle takes next, into the
  * column the line to its leader enters, is one {@link Steps} allows ({@link StraightAhead}), the same question a
  * route's legs answer; if not, it searches at once. When it makes no headway it looks at the step ahead: one it can
- * jump, it jumps, as the plain steering always did. Anything else, it finds a way ({@link WayFinder}) to a cell
+ * jump, it jumps, as the plain steering always did. With no such step, unless it is falling, it
+ * finds a way ({@link WayFinder}) to a cell
  * within the stop distance of its leader and no more than a block above or below them, and walks it cell to cell,
  * jumping only where the floor ahead rises more than a step; a cell is reached when its middle is near across and,
  * after a drop, once it is down there ({@link Step#isDownAt}). A leader beyond the search's reach is gone towards leg
@@ -115,6 +117,10 @@ public final class WayRound {
     private Step lastStuck;
     private Position searchedFor;
     private String reason = "";
+    /** How high its feet were at its last look ({@link #noteWhereItStands}); no number before the first. */
+    private double feetAtLastLook = Double.NaN;
+    /** True if its feet were lower at its last look than at the look before. */
+    private boolean cameDown;
     /** True while the route it walks is a leg towards a leader beyond its reach, not the way to them. */
     private boolean towards;
     /** True while it is behind because its leader is out of every reach, not because a search found no way nearer. */
@@ -143,11 +149,13 @@ public final class WayRound {
 
     /**
      * Looked at every tick it follows, before it strides: where its middle is, and the cell it is in if a body can
-     * stand there ({@link LastStanding}).
+     * stand there ({@link LastStanding}); and whether it came down since the last look.
      */
     public void noteWhereItStands() {
         Position at = at();
         lastStanding.at(at.x(), at.z());
+        cameDown = at.y() < feetAtLastLook;
+        feetAtLastLook = at.y();
         Cell middle = at.cell();
         if (terrain().filter(terrain -> terrain.standingHeight(middle).isPresent()).isPresent()) {
             lastStanding.standsIn(middle);
@@ -157,6 +165,7 @@ public final class WayRound {
     /** Its body was put somewhere, not walked there: where it last stood, and any route it had, are from before. */
     public void put() {
         lastStanding.put();
+        feetAtLastLook = Double.NaN;
         forget();
     }
 
@@ -197,7 +206,11 @@ public final class WayRound {
 
     /**
      * Straight at its leader while the step its middle takes next is one {@link Steps} allows; a search at once when
-     * it is not. In the air with nowhere to land within a safe drop, it keeps on as it is.
+     * it is not. In the air with nowhere to land within a safe drop, it keeps on as it is. Falling into a lower cell,
+     * it aims at that cell's middle until it is down there, as on a route ({@link #isFallingInto}). Where it aims
+     * is apart from whether it searches: with no headway and no climb ahead it searches, unless it is falling
+     * ({@link #isFalling}): aiming back at a step it is over stops it for a tick, and nothing is in its way. It then
+     * walks on at the leader, and is judged again when it is down.
      */
     private Stride straight(Terrain terrain, Position leader, double stopDistance, boolean blocked) {
         Optional<Cell> here = standingCell(terrain);
@@ -205,6 +218,9 @@ public final class WayRound {
             return isInTheAir() ? Stride.straight(leader, false) : search(terrain, leader, stopDistance);
         }
         Position at = at();
+        if (isFallingInto(terrain, here.get(), at.y())) {
+            return Stride.straight(middleOf(here.get()), false);
+        }
         if (!StraightAhead.towards(at.x(), at.z(), leader.x(), leader.z()).isOpenFrom(terrain, here.get())) {
             return search(terrain, leader, stopDistance);
         }
@@ -216,7 +232,35 @@ public final class WayRound {
         if (ahead.isPresent() && Steps.isClimb(here.get(), ahead.get())) {
             return Stride.straight(leader, true);
         }
+        if (isFalling(terrain)) {
+            return Stride.straight(leader, false);
+        }
         return search(terrain, leader, stopDistance);
+    }
+
+    /**
+     * True while it falls: off the ground, the cell its feet are in not water ({@link Terrain#isWater}), and lower than
+     * a tick ago; the way down of a jump too. Not told by the cell it last stood in: less than a block above the floor
+     * it falls to, that is already the cell it lands in. A height from before a gap between looks misleads it for one
+     * tick; sinking where the terrain names no water, in kelp or a bubble column, is a fall on every tick down.
+     */
+    private boolean isFalling(Terrain terrain) {
+        Cell middle = middleCell();
+        return isInTheAir() && cameDown && !terrain.isWater(middle.x(), middle.y(), middle.z());
+    }
+
+    /**
+     * True while it falls from the cell it last stood in into this lower one, and is not down there yet
+     * ({@link Step#isDownAt}). It falls once its feet are below the floor it last stood on: in a jump they are above
+     * it, also when it drifts sideways over a lower cell.
+     */
+    private boolean isFallingInto(Terrain terrain, Cell landing, double feet) {
+        if (!isInTheAir() || lastStanding.cell().isEmpty()) {
+            return false;
+        }
+        Cell from = lastStanding.cell().get();
+        OptionalDouble floor = terrain.standingHeight(from);
+        return floor.isPresent() && feet < floor.getAsDouble() && !new Step(from, landing).isDownAt(feet);
     }
 
     private Stride alongRoute(Position leader, double stopDistance, boolean blocked) {
