@@ -46,6 +46,8 @@ final class RecipeReloadCheck implements Check {
 
     /** What this check made, in the order it made it: the only files and folders it deletes. */
     private final List<Path> made = new ArrayList<>();
+    /** The server's book as an errand in hand holds it: got before the reload. */
+    private RecipeBook held;
     private int before;
 
     static List<Check> all() {
@@ -59,7 +61,8 @@ final class RecipeReloadCheck implements Check {
 
     @Override
     public String claim() {
-        return "After the server's data is reloaded in place with a new recipe, the recipe book gives that recipe too";
+        return "After the server's data is reloaded in place with a new recipe, the recipe book gives that recipe too,"
+                + " also to who held the book since before";
     }
 
     @Override
@@ -77,9 +80,10 @@ final class RecipeReloadCheck implements Check {
         Path pack = packs.resolve(NAMESPACE);
         if (Files.exists(pack) || isLive()) {
             throw new IllegalStateException("inconclusive: the pack " + pack + " is there already, perhaps from a"
-                    + " run that was killed; nothing was changed (README, \"A reload check\")");
+                    + " run that was killed; the check did not change it (README, \"A reload check\")");
         }
-        before = RecipeBook.ofServer().formulasFor(MADE_UP_OUTPUT).size();
+        held = RecipeBook.ofServer();
+        before = held.formulasFor(MADE_UP_OUTPUT).size();
         try {
             Files.createDirectories(packs);
             makeFolder(pack);
@@ -99,13 +103,14 @@ final class RecipeReloadCheck implements Check {
             return null;
         }
         int cached = RecipeBook.ofServer().formulasFor(MADE_UP_OUTPUT).size();
-        String detail = Checks.fmt("live=true cached=%s; formulas for %s: %d before, %d from the book after",
-                cached == before + 1, MADE_UP_OUTPUT, before, cached);
+        int inHand = held.formulasFor(MADE_UP_OUTPUT).size();
+        String detail = Checks.fmt("live=true cached=%s; formulas for %s: %d before, %d from the book after,"
+                + " %d from the book held since before", cached == before + 1, MADE_UP_OUTPUT, before, cached, inHand);
         deleteWhatItMade();
         if (cached != before && cached != before + 1) {
             throw new IllegalStateException("inconclusive: " + detail);
         }
-        return cached == before + 1 ? Outcome.pass(detail) : Outcome.fail(detail);
+        return cached == before + 1 && inHand == before + 1 ? Outcome.pass(detail) : Outcome.fail(detail);
     }
 
     @Override

@@ -4,11 +4,13 @@ import dev.hallonia.spike.core.DeathLines;
 import dev.hallonia.spike.core.Presence;
 import dev.hallonia.spike.core.Stock;
 import dev.hallonia.spike.core.TickParts;
+import io.papermc.paper.event.server.ServerResourcesReloadedEvent;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
@@ -81,12 +83,25 @@ final class RequestScreens implements Listener {
      * Before a companion is replaced: every request screen that was opened for it is forgotten and closed for its
      * player, each on its own, so that a hand-over clicked there afterwards cannot put the owner's items in a pack
      * nobody has.
-     * The first throw goes on, after the rest were closed.
      */
     void closeScreensOf(DemoCompanion old) {
+        closeScreens(screen -> screen.companion == old);
+    }
+
+    /**
+     * After the server's data has been reloaded: every request screen lists what the recipes from before could make, so
+     * each is closed, as above. The game gives back what lies in a closed screen's slots (known issue HAL-DEF-17).
+     */
+    @EventHandler
+    public void onServerReloaded(ServerResourcesReloadedEvent event) {
+        closeScreens(screen -> true);
+    }
+
+    /** The first throw goes on, after the rest were closed. */
+    private void closeScreens(Predicate<Screen> which) {
         TickParts parts = new TickParts();
         for (Map.Entry<UUID, Screen> entry : List.copyOf(open.entrySet())) {
-            if (entry.getValue().companion == old) {
+            if (which.test(entry.getValue())) {
                 open.remove(entry.getKey());
                 parts.run(() -> {
                     Player player = Bukkit.getPlayer(entry.getKey());
