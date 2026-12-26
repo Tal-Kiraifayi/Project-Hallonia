@@ -263,7 +263,7 @@ class DecisionLogFileTest {
      * first file.
      */
     @Test
-    void zeroDaysKeepsEveryDayFile_andThirtyDaysRemovesBothOldOnes() throws IOException {
+    void zeroDaysKeepsEveryDayFileAndThirtyDaysRemovesBothOldOnes() throws IOException {
         Files.createDirectories(folder());
         Files.writeString(folder().resolve("2026-01-05.jsonl"), "first toy line\n", StandardCharsets.UTF_8);
         Files.writeString(folder().resolve("2026-02-10.jsonl"), "second toy line\n", StandardCharsets.UTF_8);
