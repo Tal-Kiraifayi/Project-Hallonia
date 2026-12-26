@@ -30,8 +30,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [paper, neoforge, reload]
-        run: [1, 2, 3, 4]
+        platform: [paper]
+        run: [1]
     steps:
       # The tested code is that commit, not this branch: this branch only adds the workflow.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

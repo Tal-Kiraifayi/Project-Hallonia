@@ -1,6 +1,6 @@
-# Not counted: two Paper starts that show what the checks of #320 do under a stall and with attempts nobody answers.
-# Start a: the disturbances alone; the four checks of #189 must pass, and the endpoint check of #190 must say it could not be shown.
-# Start b: the same disturbances with the mends of #320 taken out; now the four fail, and the endpoint check wrongly passes.
+# Not counted: four Paper starts for the two checks of #189 that the run before did not show. There the stalls of several checks
+# fell on each other, and the call was open again before its own stall had ended. Here each check is disturbed alone:
+# start a and c with the mend of #320 (the check must pass), b and d without it (the check must fail).
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit fits)
 import re, shutil, subprocess, sys
 from pathlib import Path
@@ -59,7 +59,7 @@ DISTURBED = [
     (CHECKS + "AiOrderChecks.java",
      'waiting = LoopHttp.inTheBackground(() -> callTool(waitPort, "wait_for_event", Map.of(), busy));',
      """waiting = LoopHttp.inTheBackground(() -> {
-                        LoopHttp.pause(1_000);
+                        LoopHttp.pause(3_000);
                         return callTool(waitPort, "wait_for_event", Map.of(), busy);
                     });"""),
     (CHECKS + "AiOrderChecks.java",
@@ -90,22 +90,16 @@ QUIT, DEAD, COME, AWAY = ("loop_wait_ends_when_owner_quits", "loop_order_while_d
 ENDPOINT = "loop_endpoint_on_loopback_only"
 
 # Each start: edits (file, exact old text found once, new text) and proofs (name, check, wanted verdict, pattern in its detail).
+PAUSE = DISTURBED[0]
+QUIT_ALONE = [PAUSE] + [edit for edit in DISTURBED if edit[0].endswith("LoopChecks.java")]
+DEAD_ALONE = [PAUSE] + [edit for edit in DISTURBED if edit[0].endswith("AiOrderChecks.java") and ("waitPort" in edit[1] or "deadBody = " in edit[1])]
+assert len(QUIT_ALONE) == 3 and len(DEAD_ALONE) == 3
 STARTS = {
-    "a": {
-        "edits": DISTURBED,
-        "proofs": [("#189 stalled", check, "PASS", r".") for check in (QUIT, DEAD, COME, AWAY)]
-        + [("#190 not answered", ENDPOINT, "FAIL", r"could not be shown .*no answer within 5000 ms")],
-    },
-    "b": {
-        "edits": DISTURBED + MENDS_OUT,
-        "proofs": [
-            ("#189 stalled, mend out", QUIT, "FAIL", r"no answer 40 ticks"),
-            ("#189 stalled, mend out", DEAD, "FAIL", r"wait call was no longer open once the body was dead"),
-            ("#189 stalled, mend out", COME, "FAIL", r"not still dead when come was typed"),
-            ("#189 stalled, mend out", AWAY, "FAIL", r"not before the line told once after 10 seconds away"),
-            ("#190 not answered, mend out", ENDPOINT, "PASS", r"took no connection"),
-        ],
-    },
+    "a": {"edits": QUIT_ALONE, "proofs": [("#189 quit, stalled", QUIT, "PASS", r".")]},
+    "b": {"edits": QUIT_ALONE + MENDS_OUT[:1], "proofs": [("#189 quit, stalled, mend out", QUIT, "FAIL", r"no answer 40 ticks")]},
+    "c": {"edits": DEAD_ALONE, "proofs": [("#189 dead, stalled", DEAD, "PASS", r".")]},
+    "d": {"edits": DEAD_ALONE + MENDS_OUT[2:3],
+          "proofs": [("#189 dead, stalled, mend out", DEAD, "FAIL", r"wait call was no longer open once the body was dead")]},
 }
 # The judge's own line for a check, whole (spikes/check_results.py).
 JUDGED = {"FAIL": "  {}: failed", "ERROR": "  {}: the check itself threw; see its detail in the results"}
