@@ -24,10 +24,10 @@ final class SavedBodyChecks {
     }
 
     /**
-     * The look at the start goes through the whole world, and the checks all start on one tick in the list's order. So
-     * this one is listed before every check that puts a tagged mannequin the plugin did not make ({@link BodyEntryChecks}
-     * and {@link #all}): after them, it would remove theirs before they judge, and they would pass with the entry rule
-     * broken.
+     * The look at the start goes through the whole world, and the checks start in the list's order, none before the one
+     * before it. So this one is listed before every check that puts a tagged mannequin the plugin did not make
+     * ({@link BodyEntryChecks} and {@link #all}): after them, it would remove theirs before they judge, and they would
+     * pass with the entry rule broken.
      */
     static Check atTheStart() {
         return new RemovedAtTheStart();

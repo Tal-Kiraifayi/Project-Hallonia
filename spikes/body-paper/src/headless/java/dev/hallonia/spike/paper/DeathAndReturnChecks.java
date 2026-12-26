@@ -3,9 +3,12 @@ package dev.hallonia.spike.paper;
 import static dev.hallonia.spike.paper.HeldArea.UNLOAD_WITHIN;
 
 import dev.hallonia.spike.core.Presence;
+import dev.hallonia.spike.core.Resurrection;
 import dev.hallonia.spike.core.TimeAway;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import org.bukkit.Location;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Zombie;
@@ -32,6 +35,7 @@ final class DeathAndReturnChecks {
                 new ComeWhileDeadTellsTheTimeLeft(),
                 new ReturnHeldByAMonster(),
                 new ReturnHeldForGround(),
+                new ReturnHeldAsksForHomeOnlyInItsTries(),
                 new ReturnTellsItsOwner(),
                 new AreaUnloadedTellsTooFarAway(1),
                 new OwnerLeavesInItsReturn(),
@@ -266,13 +270,13 @@ final class DeathAndReturnChecks {
     /**
      * A zombie, placed by the check with no AI, 3 blocks from its owner's bed: when its countdown ends on tick 106 the
      * return is held, and its owner is told once, then; {@code /companion come} on tick 120 hears that it is dead and what
-     * holds it. The zombie is taken away on tick 130, and it comes back on the next tick, its owner told so. The log
+     * holds it. The zombie is taken away on tick 130, and it comes back on its next try, tick 146, its owner told so. The log
      * keeps its line for the hold.
      */
     private static final class ReturnHeldByAMonster extends KilledBesideItsOwner {
         private static final int COME_AT = 120;
         private static final int MONSTER_LEAVES_AT = 130;
-        private static final int VERDICT_AT = 140;
+        private static final int VERDICT_AT = 150;
         private Zombie monster;
 
         @Override
@@ -319,6 +323,120 @@ final class DeathAndReturnChecks {
                     "Ranger cannot resurrect until monsters are gone",
                     "Ranger is dead. Ranger cannot resurrect until monsters are gone",
                     "Ranger is resurrected now at your bed."));
+        }
+    }
+
+    /**
+     * Known issue HAL-DEF-18 (#413): a waiting return asks for its home only in its tries. A companion killed beside its
+     * owner, whose respawn point is a bed with no ground at it (40 blocks up in the air) in the chunk of a
+     * {@link HeldArea} 400 blocks off, which the check lets go of at once; the companion is killed once that chunk has
+     * unloaded. The stand-in owner counts each read of its respawn point, which is what asks for the home, and the check
+     * reads that count on every tick. In the 100 ticks from the end of the countdown there are 3 reads in the first
+     * try (is a monster near, is there ground, the line told when the hold begins), 2 in each of the tries 20, 40, 60
+     * and 80 ticks on (the monster, the ground), and none in the ticks between. The return stays held for lack of
+     * ground, told once. The loads and unloads of the home chunk are in the detail and judge nothing: what the real
+     * lookup of a player's bed does with a far bed is not shown here, the stand-in only returns the point.
+     */
+    private static final class ReturnHeldAsksForHomeOnlyInItsTries extends ScriptedCompanionCheck {
+        private static final int WINDOW = 100;
+        /** The ticks from the end of the countdown, and the reads in each, written out. */
+        private static final Map<Integer, Integer> EXPECTED_READS = Map.of(0, 3, 20, 2, 40, 2, 60, 2, 80, 2);
+        private static final String NO_GROUND_LINE = "Ranger cannot manifest here";
+        private HeldArea area;
+        private ChunkTraffic traffic;
+        private int killedAt = -1;
+        private int readsBefore;
+        private int loadsAtStart;
+        private int unloadsAtStart;
+        private final Map<Integer, Integer> reads = new TreeMap<>();
+
+        @Override
+        public String id() {
+            return "demo_return_held_asks_for_home_only_in_its_tries";
+        }
+
+        @Override
+        public String claim() {
+            return "Killed with its owner's respawn point, with no ground at it, in a chunk 400 blocks from its owner that"
+                    + " nothing holds, the demo companion's return is held for lack of ground, told once, and over the 100"
+                    + " ticks after its countdown its owner's respawn point is read 3 times in the first try and 2 times in"
+                    + " each of the tries 20, 40, 60 and 80 ticks on, and in no other tick";
+        }
+
+        @Override
+        public int timeoutTicks() {
+            return 1 + UNLOAD_WITHIN + 1 + Resurrection.COUNTDOWN_TICKS + WINDOW + 20;
+        }
+
+        @Override
+        public void start(Arena arena) {
+            area = HeldArea.at(arena, HeldArea.FAR);
+            Location home = area.place().add(0.0, 40.0, 0.0);
+            traffic = ChunkTraffic.watch(home.getWorld(), home.getBlockX(), home.getBlockZ());
+            startCompanion(arena, OWNER_DX, 0);
+            owner.sleptIn(home);
+            area.letGo();
+        }
+
+        @Override
+        void beforeCompanionTick(int tick) {
+            readsBefore = owner.respawnPointReads();
+        }
+
+        @Override
+        Outcome observe(Arena arena, int tick, List<String> fresh) {
+            if (killedAt < 0) {
+                if (traffic.unloads() > 0) {
+                    killedAt = tick;
+                    body().setHealth(0.0);
+                }
+                return null;
+            }
+            int windowStart = killedAt + 1 + Resurrection.COUNTDOWN_TICKS;
+            if (tick == windowStart - 1) {
+                loadsAtStart = traffic.loads();
+                unloadsAtStart = traffic.unloads();
+            }
+            int read = owner.respawnPointReads() - readsBefore;
+            if (tick >= windowStart && read > 0) {
+                reads.put(tick - windowStart, read);
+            }
+            if (tick < windowStart + WINDOW - 1) {
+                return null;
+            }
+            boolean held = companion.presence() == Presence.DEAD;
+            long holdLines = owner.told().stream().filter(NO_GROUND_LINE::equals).count();
+            String detail = Checks.fmt("killed at tick %d once its chunk had unloaded; from tick %d, the ticks (counted from"
+                    + " it) with reads of the respawn point and how many: %s; expected %s; hold line told %d times; still"
+                    + " held at the end: %b; in the window the home chunk had %d loads and %d unloads (not judged); log: %s",
+                    killedAt, windowStart, reads, new TreeMap<>(EXPECTED_READS), holdLines, held,
+                    traffic.loads() - loadsAtStart, traffic.unloads() - unloadsAtStart, log());
+            finish();
+            return verdict(held && holdLines == 1 && reads.equals(new TreeMap<>(EXPECTED_READS)), detail);
+        }
+
+        private void finish() {
+            traffic.stop();
+            companion.remove();
+            area.putBack();
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            String detail = "its chunk had not unloaded, or the window did not end, by the limit; killed at tick " + killedAt
+                    + "; ticks with reads: " + reads;
+            finish();
+            return Outcome.fail(detail);
+        }
+
+        @Override
+        public void onThrow(Arena arena) {
+            if (traffic != null) {
+                traffic.stop();
+            }
+            if (area != null) {
+                area.putBack();
+            }
         }
     }
 

@@ -20,6 +20,7 @@ final class StandInOwner implements Owner {
     private boolean sneaking;
     private boolean dead;
     private RespawnPoint respawnPoint;
+    private int respawnPointReads;
 
     StandInOwner(Location at) {
         this.at = at;
@@ -32,7 +33,13 @@ final class StandInOwner implements Owner {
 
     @Override
     public Optional<RespawnPoint> respawnPoint() {
+        respawnPointReads++;
         return Optional.ofNullable(respawnPoint);
+    }
+
+    /** How often the respawn point has been read: each read is a question about the home. */
+    int respawnPointReads() {
+        return respawnPointReads;
     }
 
     void sneak(boolean nowSneaking) {
