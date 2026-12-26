@@ -317,7 +317,8 @@ final class SleepPlaceChecks {
      * either and stays awake. The steering has a body in water jump, to swim up. Deep, in water two blocks deep, it so
      * floats: at the surface it jumps, so it is in the water on most of the ticks and out of it for the top of each
      * jump, never down on the floor (the first run on a server, 5 of 5: in the water on 31 of 41 ticks, 2.73 blocks
-     * up; Hypothesis: the jump, read in the steering, not tried). Shallow, in the 0.39 blocks of water over a waterlogged slab, the game takes
+     * up; Hypothesis: the jump, read in the steering, not tried). Shallow, in the 0.39 blocks of water over a
+     * waterlogged slab, the game takes
      * that for a jump from the ground (read in its code: up to 0.4), so it hops, and is on the ground and in water at
      * once each time it lands.
      */
