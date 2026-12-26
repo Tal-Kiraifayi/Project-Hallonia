@@ -15,7 +15,8 @@ import org.bukkit.GameRules;
 import org.bukkit.World;
 
 /**
- * Runs the checks, each in its own arena and up to {@link #ARENAS_IN_HAND} at a time, then writes the results and stops the server.
+ * Runs the checks, each in its own arena and up to {@link #ARENAS_IN_HAND} at a time, then writes the results and
+ * stops the server.
  *
  * @platform.paper headless-freeze: With nobody online Paper treats every entity as inactive, so headless runs
  *     set the entity activation ranges in spigot.yml to 0. Not needed in play: a companion is near its owner.
@@ -29,7 +30,8 @@ final class SpikeRun {
     /**
      * How many arenas are forced in and running at once; the next is taken in when one is let go. 130 is a third of
      * the 395 arenas, and an arena holds about 44 loaded chunks, shared edges included (17413 loaded with all 395 in
-     * hand, 26.3, 2026-12-26): a projection of about 5700, not a maximum, as a chunk let go is not unloaded at once. The checks' own wall time summed to about 2240 s with all in hand and
+     * hand, 26.3, 2026-12-26): a projection of about 5700, not a maximum, as a chunk let go is not unloaded at once.
+     * The checks' own wall time summed to about 2240 s with all in hand and
      * the longest took 90 s, so a run lasts about the longest plus the rest over 130: 110 s, not 90 s, of checks.
      */
     static final int ARENAS_IN_HAND = 130;
