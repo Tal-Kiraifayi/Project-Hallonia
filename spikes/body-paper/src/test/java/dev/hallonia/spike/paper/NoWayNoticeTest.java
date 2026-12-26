@@ -1,6 +1,7 @@
 package dev.hallonia.spike.paper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -38,6 +39,22 @@ class NoWayNoticeTest {
 
         assertEquals(List.of("Wren cannot keep up with you. They wait at 3 101 8."), told);
         assertEquals(1, logged.size());
+    }
+
+    /**
+     * NoWayNotice.java:11 to 12, "The log gets where it stands and why". Only containment is asserted: the body's
+     * block coordinates (the owner stands at 0 100 0, so they cannot come from the owner) and the reason.
+     */
+    @Test
+    void leftBehindLogsWhereTheBodyStandsAndWhy() {
+        List<String> logged = new ArrayList<>();
+        NoWayNotice notice = new NoWayNotice("Wren", new FixedOwner(new ArrayList<>()), logged::add);
+
+        notice.leftBehind(new Location(null, 3.5, 101.0, 8.5), "range Q7");
+
+        assertEquals(1, logged.size());
+        assertTrue(logged.get(0).contains("3 101 8"), logged.get(0));
+        assertTrue(logged.get(0).contains("range Q7"), logged.get(0));
     }
 
     /** An owner standing at one place, with no world, whose lines are kept. */
