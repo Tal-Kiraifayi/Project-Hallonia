@@ -1567,7 +1567,7 @@ final class AiOrderChecks {
             from = heardCount(owner);
             expectEqual(answer("refused_second_order", List.of(), List.of(), version), order(id, "NO_CHANGE"), "a second NO_CHANGE");
             onMain(() -> own.loop().loop().raise(owner.key(),
-                    new EventDetail.NoRowMatches("check_made", new Escalation.Asked.Nobody())));
+                    new EventDetail.NoRowMatches("check_made")));
             Map<String, Object> notARequest = nextEvent();
             expectEqual(answer("no_change", List.of(), List.of(), version),
                     order((String) notARequest.get("event_id"), "no_change"), "NO_CHANGE to " + notARequest.get("kind"));

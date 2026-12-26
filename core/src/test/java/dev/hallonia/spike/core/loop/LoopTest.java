@@ -169,7 +169,7 @@ class LoopTest {
     void whenTheCompanionEndsItsQueuedEventsAreDropped() {
         companionHere(KEY);
         request(KEY, "one");
-        loop.raise(KEY, new EventDetail.NoRowMatches("unknown_word", new Escalation.Asked.Nobody()));
+        loop.raise(KEY, new EventDetail.NoRowMatches("unknown_word"));
         assertEquals(2, loop.companionEnded(KEY, DecisionLines.Ended.LEFT).size());
         loop.companionMade(KEY, DecisionLines.Made.JOINED);
         assertEquals(List.of(), loop.queued(KEY));
@@ -224,7 +224,7 @@ class LoopTest {
     void anOrderTheOwnerTypedRaisesTheVersionDropsARequestAndRefreshesANoRowMatches() {
         companionHere(KEY);
         request(KEY, "superseded by a typed order");
-        loop.raise(KEY, new EventDetail.NoRowMatches("unknown_word", new Escalation.Asked.Nobody()));
+        loop.raise(KEY, new EventDetail.NoRowMatches("unknown_word"));
         List<QueuedEvent> dropped = loop.typedOrderRaisedVersion(KEY, TypedOrder.of("hold", Outcome.DONE));
         assertEquals(List.of(EventKind.REQUEST), dropped.stream().map(QueuedEvent::kind).toList());
         Map<String, Object> event = eventIn(loop.waitForEvent());
@@ -303,7 +303,7 @@ class LoopTest {
         game.unansweredTries.set(1);
         game.whileTheNextHandOffWaits.set(() -> {
             longWait.typedOrderRaisedVersion(KEY, TypedOrder.of("hold", Outcome.DONE));
-            longWait.raise(KEY, new EventDetail.NoRowMatches("unknown_word", new Escalation.Asked.Nobody()));
+            longWait.raise(KEY, new EventDetail.NoRowMatches("unknown_word"));
         });
         Map<String, Object> event = eventIn(longWait.waitForEvent());
         assertEquals("no_row_matches", event.get("kind"));
@@ -316,7 +316,7 @@ class LoopTest {
         game.candidates.add(KEY);
         longWait.companionMade(KEY, DecisionLines.Made.JOINED);
         longWait.raise(KEY, new EventDetail.Request(PersonText.byOwner("dropped while it is refreshed")));
-        longWait.raise(KEY, new EventDetail.NoRowMatches("unknown_word", new Escalation.Asked.Nobody()));
+        longWait.raise(KEY, new EventDetail.NoRowMatches("unknown_word"));
         longWait.aiOrderRaisedVersion(KEY);
         game.unansweredTries.set(1);
         game.whileTheNextHandOffWaits.set(
