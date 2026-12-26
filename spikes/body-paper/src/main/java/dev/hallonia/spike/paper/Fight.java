@@ -88,7 +88,7 @@ final class Fight {
         return isOwnersPet(entity) && entity.isValid() && entity.getWorld().equals(body.getWorld());
     }
 
-    /** A tamed animal of anyone, a golem a village or a player made, a villager or a trader: not hit for a pet's sake. */
+    /** Any tamed animal, a golem a village or a player made, a villager or a trader: not hit for a pet's sake. */
     private static boolean isSparedForAPet(Mob mob) {
         return mob instanceof Tameable pet && pet.isTamed()
                 || mob instanceof IronGolem || mob instanceof Snowman || mob instanceof AbstractVillager
