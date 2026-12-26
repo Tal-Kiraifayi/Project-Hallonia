@@ -577,9 +577,8 @@ final class DemoChecks {
         private static final int GONE_AT = 20;
         private static final int REJOIN_AFTER_QUIT = 5;
         private HeldArea area;
+        private GoneWithItsArea watch;
         private Location stood;
-        private int quitAt = -1;
-        private boolean fullWhenGone;
         private double keptFromWhereItStood = -1.0;
 
         @Override
@@ -601,20 +600,19 @@ final class DemoChecks {
         @Override
         public void start(Arena arena) {
             area = HeldArea.besideArena(arena);
+            watch = new GoneWithItsArea(area);
             join(arena);
         }
 
         @Override
         public Outcome tick(Arena arena, int tick) {
-            if (quitAt < 0 && tick > GONE_AT && companion.body() != null && !companion.body().isValid()) {
+            watch.look(tick, companion.body(), () -> {
                 stood = companion.body().getLocation();
-                fullWhenGone = area.isFull();
                 quit();
-                quitAt = tick;
                 keptFromWhereItStood = demo.keptPlaceOf(player.id())
                         .map(kept -> FollowSteering.horizontalDistance(kept, stood)).orElse(-1.0);
-            }
-            if (quitAt < 0) {
+            });
+            if (!watch.seen()) {
                 demo.tick();
             }
             if (tick == COME_AT) {
@@ -624,14 +622,14 @@ final class DemoChecks {
             }
             if (tick == GONE_AT) {
                 player.moveTo(arena.at(ScriptedCompanionCheck.OWNER_DX, 0, Arena.FACING_PLUS_X));
-                area.letGo();
+                watch.letGo(tick);
             }
-            if (quitAt < 0) {
+            if (!watch.seen()) {
                 return tick > GONE_AT + UNLOAD_WITHIN ? finish(Outcome.fail(Checks.fmt("their body never"
                         + " went with their area, let go at tick %d, %d ticks before; the area still full: %b", GONE_AT,
                         tick - GONE_AT, area.isFull()))) : null;
             }
-            if (tick < quitAt + REJOIN_AFTER_QUIT) {
+            if (tick < watch.seenAt() + REJOIN_AFTER_QUIT) {
                 return null;
             }
             rejoin();
@@ -640,8 +638,8 @@ final class DemoChecks {
             double stoodFromOwner = FollowSteering.horizontalDistance(stood, owner);
             double fromBeside = FollowSteering.horizontalDistance(at, besideAnOwnerFacingPlusX(owner));
             double fromWhereItStood = FollowSteering.horizontalDistance(at, stood);
-            expect(!fullWhenGone, "the area was still full on the tick their body was first seen gone, so it did not go"
-                    + " because the area unloaded");
+            expect(!watch.fullWhenGone(), "the area was still full on the tick their body was first seen gone, so it"
+                    + " did not go because the area unloaded");
             expect(keptFromWhereItStood >= 0.0 && keptFromWhereItStood < 0.01, Checks.fmt("the place kept when their"
                     + " owner left was %.2f blocks from where they stood (-1: none kept)", keptFromWhereItStood));
             expect(stoodFromOwner > 16.0, Checks.fmt("the scene: they stood %.1f blocks from where their owner joined"
@@ -652,7 +650,7 @@ final class DemoChecks {
                     + " area not full then, and their owner left in that tick; the place kept was %.2f blocks from"
                     + " where they stood, %.1f from where their owner joined again; they appeared %.2f blocks from the"
                     + " place beside them",
-                    quitAt - GONE_AT, keptFromWhereItStood, stoodFromOwner, fromBeside)));
+                    watch.seenAt() - GONE_AT, keptFromWhereItStood, stoodFromOwner, fromBeside)));
         }
 
         private Outcome finish(Outcome outcome) {
