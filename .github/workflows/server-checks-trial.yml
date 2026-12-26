@@ -12,8 +12,9 @@ permissions:
   contents: read
 
 env:
-  # Paper and NeoForge each passed 5 of 5 on a workstation with this code, 2026-12-25.
-  BASELINE: a2162856f58a5e205f671addb698cf2d8d441a9c
+  # Trial run 7: the 15 waiting pull requests together (the rehearsal, #378). Runs 1 to 6 tested a2162856, which had
+  # passed 5 of 5 on a workstation.
+  BASELINE: debb3a6e9d42206cb9a5cbebdfba6f2f655e8817
   PAPER_JAR: paper-26.3-273.jar
   PAPER_SHA256: 2279e4e07120679c8847eee24565b37494b8189b7fd9f33767a3757f2f041364
 
@@ -29,7 +30,7 @@ jobs:
         platform: [paper, neoforge]
         run: [1]
     steps:
-      # The tested code is the baseline commit, not this branch: this branch only adds the workflow.
+      # The tested code is that commit, not this branch: this branch only adds the workflow.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.BASELINE }}
@@ -163,6 +164,40 @@ jobs:
         with:
           path: spikes/body-paper/server/world
           key: paper-world-v2-${{ env.PAPER_SHA256 }}-${{ steps.shape.outputs.hash }}
+
+      # Not counted: a second start of the same server folder, for two proofs that an ordinary pass does not give.
+      # 1. #324: with the loop's question about the time taken out, its check must fail with "timed out with no timer".
+      # 2. #328: a file in a folder, left in each check's record folder by the first start, must be gone after this one.
+      - name: Paper, a second start with one fault made on purpose (not counted)
+        if: matrix.platform == 'paper' && steps.counted.outcome == 'success'
+        working-directory: spikes/body-paper
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/paper-gc"
+          mkdir -p "$out/counted-results" "$out/fault-results"
+          cp server/spike-results.tsv build/headless-server.log "$out/counted-results/"
+          cp build/demo_start_*.log "$out/counted-results/" 2>/dev/null || true
+          loop=src/main/java/dev/hallonia/spike/paper/AiLoop.java
+          [ "$(grep -c 'game.askWhetherTimeHasPassed();' "$loop")" -eq 1 ]
+          sed -i '/game.askWhetherTimeHasPassed();/d' "$loop"
+          records=server/plugins/HalloniaBodySpike/check-records
+          slots=0
+          for slot in "$records"/demo-*/; do
+            mkdir -p "${slot}planted/deeper"; echo old > "${slot}planted/deeper/old.txt"; slots=$((slots + 1))
+          done
+          status=0
+          ./gradlew headlessChecks || status=$?
+          cp server/spike-results.tsv build/headless-server.log "$out/fault-results/"
+          {
+            echo "second start, exit status (a failure is expected): $status"
+            echo "record folders planted: $slots; planted files left: $(find "$records" -name old.txt | wc -l)"
+            grep '^loop_clock_task_runs_to_a_timer_event' server/spike-results.tsv || echo 'no row for the clock task check'
+            echo 'checks whose verdict differs from the counted pass:'
+            diff <(cut -f1,2 "$out/counted-results/spike-results.tsv" | sort) <(cut -f1,2 server/spike-results.tsv | sort) || true
+          } | tee "$out/second-start.txt" | tee -a "$GITHUB_STEP_SUMMARY"
+          # What the last step keeps by name is the counted pass.
+          cp "$out/counted-results/spike-results.tsv" server/spike-results.tsv
+          cp "$out/counted-results/headless-server.log" build/headless-server.log
 
       - name: Paper, keep the GC and load logs
         if: always() && matrix.platform == 'paper'
