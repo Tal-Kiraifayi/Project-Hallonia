@@ -262,6 +262,22 @@ class WayRoundTest {
     }
 
     /**
+     * S2a is for the air only. Its middle over the step and its feet still on the platform's edge, it walks at the
+     * leader. Catches a copy that does not ask whether it is in the air.
+     */
+    @Test
+    void stillOnTheEdgeOverTheStepItWalksAtTheLeader() {
+        walksOffThePlatformOverTheStep();
+        body.onTheGround = true;
+        body.moveTo(0.2, 4.0, 0.5);
+
+        Stride stride = walk(LEADER);
+
+        assertEquals(LEADER, stride.aim());
+        assertEquals(0, round.searches());
+    }
+
+    /**
      * S2a is for a fall only. At the top of a jump, 1.25 up, before a block it climbs, it still walks at the leader.
      * Catches a copy that asks only how high it is: it would turn back to the middle of the cell it jumped from.
      */
