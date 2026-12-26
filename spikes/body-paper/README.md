@@ -40,7 +40,7 @@ It changes the plugin's settings file, the operator list and the record, and put
 
 `./gradlew headlessChecks -Plong` adds the one check that takes seven and a half minutes (45 spruce logs to charcoal).
 
-**A reload check.** `./gradlew headlessChecks -Preload` runs `recipe_reload_refresh` (`RecipeReloadCheck`) alone, with no other check and no demo start, because a data reload changes the whole server. It is judged on `expected-reload-results.tsv` (a total of 1, no known gap) and is not put in the run record. A run without `-Preload` never includes it and does not count it.
+**A reload check.** `./gradlew headlessChecks -Preload` runs `recipe_reload_refresh` (`RecipeReloadCheck`) alone, with no other check and no demo start, because a data reload changes the whole server. It has a world of its own, `reload-check` in the server folder, so its made-up recipe never reaches another run. If a run was killed half way, the next one stops and says so: with the server stopped, delete that folder. It is judged on `expected-reload-results.tsv` (a total of 1, no known gap) and is not put in the run record. A run without `-Preload` never includes it and does not count it.
 
 **A second checkout.** In a git worktree, `bash copy-server.sh <an existing server folder> <port>` copies a working `server/` folder into it, gives it a port of its own and marks it as a check server. Builds and runs there then leave the first folder alone, so a demo server can stay up while the checks run elsewhere. A copy carries the demo's record of operator rights given, if the source has one; the copy's operator list is not copied, so the copy's first start as the demo finds no right to take back and clears the record.
 

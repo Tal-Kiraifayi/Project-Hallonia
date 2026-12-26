@@ -142,6 +142,9 @@ val python = providers.gradleProperty("python").getOrElse("python")
 val withLongCheck = providers.gradleProperty("long").isPresent
 // -Preload runs the one check that reloads the server's data, alone: a reload changes the whole server (issue #333).
 val reloadCheckAlone = providers.gradleProperty("reload").isPresent
+if (reloadCheckAlone && withLongCheck) {
+    throw GradleException("-Preload runs one check alone, so it cannot be given together with -Plong.")
+}
 // The run's own limit (TD-31): Gradle's task timeout ends a run that passes it, the server's process with it (Gradle
 // user manual, "Task timeouts"). Whole minutes; -PcheckRunLimitMinutes=<minutes> gives another.
 val runLimitMinutes = 10L
@@ -230,7 +233,9 @@ val headlessRun = tasks.register<Exec>("headlessRun") {
         if (reloadCheckAlone) {
             asked += "-Dhallonia.spike.reload=true"
         }
-        commandLine(asked + listOf("-jar", paper.name, "--nogui", "--world", "world"))
+        // The reload check's pack never comes near the world the other runs start with, also if its run is killed.
+        val world = if (reloadCheckAlone) "reload-check" else "world"
+        commandLine(asked + listOf("-jar", paper.name, "--nogui", "--world", world))
     }
 }
 
@@ -272,7 +277,9 @@ tasks.register<Exec>("headlessChecks") {
     // The reload check's run is judged on its own list and is never put in the run record the deploy gate reads.
     val judge = mutableListOf<Any>(python, file("../check_results.py"), results,
         file(if (reloadCheckAlone) "expected-reload-results.tsv" else "expected-results.tsv"))
-    if (!reloadCheckAlone) {
+    if (reloadCheckAlone) {
+        judge += "recipe_reload_refresh"
+    } else {
         judge += "--stamp=$buildStamp"
     }
     if (withLongCheck) {

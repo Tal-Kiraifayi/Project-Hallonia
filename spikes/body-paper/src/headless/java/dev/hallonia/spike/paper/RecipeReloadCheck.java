@@ -4,10 +4,9 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Comparator;
+import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
-import java.util.stream.Stream;
 import org.bukkit.Bukkit;
 import org.bukkit.inventory.Recipe;
 import org.bukkit.inventory.ShapelessRecipe;
@@ -17,19 +16,25 @@ import org.bukkit.inventory.ShapelessRecipe;
  * from before. It asks for the formulas of an item the game has no recipe for (bedrock) and counts them, n. It puts a
  * data pack with one shapeless recipe, dirt to bedrock under a key of its own, in the world's datapacks folder and
  * reloads the data. It waits until the live recipe iterator shows that key; if that never happens the check throws
- * "inconclusive", which is not a FAIL. Then it asks the book again: n + 1 passes, n fails, and the detail gives the
- * live and the cached side separately. At the end it removes the pack and reloads again.
+ * "inconclusive", which is not a FAIL. Then it asks the book again: n + 1 passes, n fails, any other count is
+ * inconclusive too, and the detail gives the live and the cached side separately.
  *
- * <p>A reload changes the whole server, so this check never runs among the others: only with
- * {@code -Dhallonia.spike.reload=true}, which {@link Checks#all()} answers with this check alone (README, "A reload
- * check"). It is expected to fail on the code as it is, if the hypothesis holds.
+ * <p>A reload changes the whole server, so this check runs alone, with {@code -Dhallonia.spike.reload=true}, which
+ * {@link Checks#all()} answers with this check only, and in a world of its own, {@link #WORLD}, which no other run
+ * starts (README, "A reload check"). It takes away the files it made, and only those. A run killed half way leaves
+ * them in that world, and the next one then stops at once and says what to delete. It is expected to fail on the code
+ * as it is, if the hypothesis holds.
  *
  * @platform.paper data-reload: Bukkit#reloadData reloads the server's data, taken to do what /minecraft:reload does, a
  *     new pack in the folder included; the check waits, as it may return before it is done. Bukkit#recipeIterator shows
  *     the recipes the server has now. Not run (Hypothesis).
+ * @platform.neoforge data-reload: MinecraftServer#reloadResources, which puts a new RecipeManager in place. The mod has
+ *     no recipe book to go stale yet. Not built.
  */
 final class RecipeReloadCheck implements Check {
     static final String PROPERTY = "hallonia.spike.reload";
+    /** The world the build starts for this check alone (build.gradle.kts). */
+    private static final String WORLD = "reload-check";
     private static final String NAMESPACE = "hallonia_reload_check";
     private static final String KEY = NAMESPACE + ":bedrock_from_dirt";
     private static final String MADE_UP_OUTPUT = "bedrock";
@@ -39,10 +44,9 @@ final class RecipeReloadCheck implements Check {
     private static final String RECIPE = "{\"type\": \"minecraft:crafting_shapeless\", \"category\": \"misc\","
             + " \"ingredients\": [\"minecraft:dirt\"], \"result\": {\"id\": \"minecraft:bedrock\", \"count\": 1}}";
 
+    /** What this check made, in the order it made it: the only files and folders it deletes. */
+    private final List<Path> made = new ArrayList<>();
     private int before;
-    private Path pack;
-    /** The verdict, once the new recipe is live and the book has been asked; null before. */
-    private Outcome verdict;
 
     static List<Check> all() {
         return List.of(new RecipeReloadCheck());
@@ -65,66 +69,77 @@ final class RecipeReloadCheck implements Check {
 
     @Override
     public void start(Arena arena) {
-        if (isLive()) {
-            throw new IllegalStateException("inconclusive: the made-up recipe " + KEY + " was live before the pack");
+        String world = Bukkit.getWorlds().get(0).getName();
+        if (!world.equals(WORLD)) {
+            throw new IllegalStateException("inconclusive: started in the world " + world + ", not in " + WORLD);
+        }
+        Path packs = Bukkit.getWorldContainer().toPath().resolve(WORLD).resolve("datapacks");
+        Path pack = packs.resolve(NAMESPACE);
+        if (Files.exists(pack) || isLive()) {
+            throw new IllegalStateException("inconclusive: an earlier run left its pack; with the server stopped,"
+                    + " delete the folder " + WORLD + " in the server folder");
         }
         before = RecipeBook.ofServer().formulasFor(MADE_UP_OUTPUT).size();
-        Path container = Bukkit.getWorldContainer().toPath();
-        pack = container.resolve(Bukkit.getWorlds().get(0).getName()).resolve("datapacks").resolve(NAMESPACE);
-        write(pack.resolve("pack.mcmeta"), PACK_META);
-        write(pack.resolve("data").resolve(NAMESPACE).resolve("recipe").resolve("bedrock_from_dirt.json"), RECIPE);
+        try {
+            Files.createDirectories(packs);
+            makeFolder(pack);
+            makeFile(pack.resolve("pack.mcmeta"), PACK_META);
+            Path data = makeFolder(pack.resolve("data"));
+            Path recipes = makeFolder(makeFolder(data.resolve(NAMESPACE)).resolve("recipe"));
+            makeFile(recipes.resolve("bedrock_from_dirt.json"), RECIPE);
+        } catch (IOException e) {
+            throw new UncheckedIOException("inconclusive: could not make the pack " + pack, e);
+        }
         Bukkit.reloadData();
     }
 
     @Override
     public Outcome tick(Arena arena, int tick) {
-        if (verdict == null) {
-            if (!isLive()) {
-                return null;
-            }
-            int cached = RecipeBook.ofServer().formulasFor(MADE_UP_OUTPUT).size();
-            String detail = Checks.fmt("live=true cached=%s; formulas for %s: %d before, %d from the book after",
-                    cached == before + 1, MADE_UP_OUTPUT, before, cached);
-            verdict = cached == before + 1 ? Outcome.pass(detail) : Outcome.fail(detail);
-            putBack();
+        if (!isLive()) {
             return null;
         }
-        return isLive() ? null : verdict;
+        int cached = RecipeBook.ofServer().formulasFor(MADE_UP_OUTPUT).size();
+        String detail = Checks.fmt("live=true cached=%s; formulas for %s: %d before, %d from the book after",
+                cached == before + 1, MADE_UP_OUTPUT, before, cached);
+        deleteWhatItMade();
+        if (cached != before && cached != before + 1) {
+            throw new IllegalStateException("inconclusive: " + detail);
+        }
+        return cached == before + 1 ? Outcome.pass(detail) : Outcome.fail(detail);
     }
 
     @Override
     public Outcome onTimeout(Arena arena) {
-        throw new IllegalStateException(verdict == null
-                ? "inconclusive: the live recipe iterator never showed " + KEY + " after the reload"
-                : "the recipe was still live after the pack was removed and the data reloaded");
+        throw new IllegalStateException("inconclusive: the reload never brought the live recipe " + KEY);
     }
 
-    /** Removes the pack and reloads again, if the pack is there. Deleting what is gone is safe. */
     @Override
     public void onThrow(Arena arena) {
-        if (pack != null && Files.exists(pack)) {
-            putBack();
-        }
+        deleteWhatItMade();
     }
 
-    private void putBack() {
-        try (Stream<Path> files = Files.walk(pack)) {
-            for (Path file : files.sorted(Comparator.reverseOrder()).toList()) {
-                Files.delete(file);
+    /** The last made first. No second reload: nothing else runs in this server, and it stops after the verdict. */
+    private void deleteWhatItMade() {
+        try {
+            while (!made.isEmpty()) {
+                Files.deleteIfExists(made.get(made.size() - 1));
+                made.remove(made.size() - 1);
             }
         } catch (IOException e) {
-            throw new UncheckedIOException("could not remove the pack " + pack, e);
+            throw new UncheckedIOException("could not take the pack away again", e);
         }
-        Bukkit.reloadData();
     }
 
-    private static void write(Path file, String text) {
-        try {
-            Files.createDirectories(file.getParent());
-            Files.writeString(file, text);
-        } catch (IOException e) {
-            throw new UncheckedIOException("could not write " + file, e);
-        }
+    /** Fails, and changes nothing, if the folder is there already. */
+    private Path makeFolder(Path folder) throws IOException {
+        made.add(Files.createDirectory(folder));
+        return folder;
+    }
+
+    /** Fails, and changes nothing, if the file is there already. */
+    private void makeFile(Path file, String text) throws IOException {
+        made.add(Files.createFile(file));
+        Files.writeString(file, text);
     }
 
     /** True if the server's own recipe iterator has the made-up recipe now. */
