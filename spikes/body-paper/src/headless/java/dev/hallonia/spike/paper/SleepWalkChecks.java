@@ -1,22 +1,11 @@
 package dev.hallonia.spike.paper;
 
-import static dev.hallonia.spike.paper.SleepScene.TO_THE_FLOOR;
-import static dev.hallonia.spike.paper.SleepScene.bed;
-import static dev.hallonia.spike.paper.SleepScene.feetCell;
-import static dev.hallonia.spike.paper.SleepScene.isMarked;
-import static dev.hallonia.spike.paper.SleepScene.isSamePlace;
-import static dev.hallonia.spike.paper.SleepScene.liesBesideTheOwnersBed;
-import static dev.hallonia.spike.paper.SleepScene.liesOnBed;
-import static dev.hallonia.spike.paper.SleepScene.markAsAPlayer;
-import static dev.hallonia.spike.paper.SleepScene.verdict;
-import static dev.hallonia.spike.paper.SleepScene.wallRound;
-
 import dev.hallonia.spike.core.BedSide;
 import dev.hallonia.spike.core.Cell;
 import dev.hallonia.spike.core.loop.EventDetail;
-import dev.hallonia.spike.paper.SleepScene.Scene;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import org.bukkit.Location;
@@ -24,6 +13,8 @@ import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.data.type.Bed;
+import org.bukkit.entity.ArmorStand;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Pose;
 import org.bukkit.event.EventHandler;
@@ -33,16 +24,21 @@ import org.bukkit.event.entity.EntityTeleportEvent;
 
 /**
  * Lying down in a bed by walking to it and lying down from beside it (issue #44, docs/lie-down-in-a-bed-design.md,
- * section 5: seven of the design's checks, the others are in {@link SleepPlaceChecks}; and five for what may change
+ * section 5: the first seven of the design's checks, the others come in a second round; and six for what may change
  * or throw on the way). Each ticks the sleep as {@code sleep_in_empty_bed} does ({@link PluginRuleChecks}), a body and
- * its steering and a {@link Sleep}, except the last, which needs the companion's own tick for an area that unloads.
+ * its steering and a {@link Sleep}, except the last two, which need the companion's own tick for an area that unloads.
  *
  * <p>The design's seven are built to fail on the code before the walk, where the body was put on the bed from wherever
- * it stood after 40 ticks. None has run on a server yet: Hypothesis.
+ * it stood after 40 ticks. On 2026-12-26, on b0a4165, the check of an area that unloads failed in five full runs of
+ * five and the eleven before it passed in all five. How a bed is given back has changed since (D8 of the design), and
+ * no server has run that: Hypothesis.
  */
 final class SleepWalkChecks {
     /** The most a body walking or sprinting moves across in a tick (the long-walk checks measured 0.281). */
     private static final double MOST_A_SPRINT_MOVES = 0.3;
+    private static final double SAME_PLACE = 0.05;
+    private static final String SET_OFF_FOR_A_BED = "going to an empty bed";
+    private static final String TO_THE_FLOOR = "going to lie down by its owner's bed";
     private static final String STAGED = "staged by the check";
 
     private SleepWalkChecks() {
@@ -64,7 +60,24 @@ final class SleepWalkChecks {
                 new FloorFilledOnTheWay(),
                 new GravityThatThrows(),
                 new BedBrokenUnderIt(),
-                new GivesTheBedBackWhenItsAreaUnloads());
+                new GivesTheBedBackWhenItsAreaUnloads("sleep_gives_the_bed_back_when_its_area_unloads", HeldArea.NEAR,
+                        false),
+                new GivesTheBedBackWhenItsAreaUnloads("sleep_bed_given_back_is_saved_with_its_area", HeldArea.FAR,
+                        true));
+    }
+
+    /** A bed with its foot at (dx, dz) and its head one block on along +X, at height dy (1 is where a body stands). */
+    static Block bed(Arena arena, int dx, int dy, int dz, boolean occupied) {
+        Block head = null;
+        for (Bed.Part part : Bed.Part.values()) {
+            Bed data = (Bed) Material.RED_BED.createBlockData();
+            data.setFacing(BlockFace.EAST);
+            data.setPart(part);
+            data.setOccupied(occupied);
+            Block block = arena.blockWithoutUpdates(part == Bed.Part.HEAD ? dx + 1 : dx, dy, dz, data);
+            head = part == Bed.Part.HEAD ? block : head;
+        }
+        return head;
     }
 
     private static void fill(Arena arena, int dx1, int dz1, int dx2, int dz2, int dy, Material material) {
@@ -75,10 +88,93 @@ final class SleepWalkChecks {
         }
     }
 
+    /** A wall two blocks tall round the rectangle's edge, not to be walked through or jumped. */
+    private static void wallRound(Arena arena, int dx1, int dz1, int dx2, int dz2) {
+        for (int dx = dx1; dx <= dx2; dx++) {
+            for (int dz = dz1; dz <= dz2; dz++) {
+                if (dx == dx1 || dx == dx2 || dz == dz1 || dz == dz2) {
+                    arena.block(dx, 1, dz, Material.STONE);
+                    arena.block(dx, 2, dz, Material.STONE);
+                }
+            }
+        }
+    }
+
+    private static Check.Outcome verdict(boolean pass, String detail) {
+        return ScriptedCompanionCheck.verdict(pass, detail);
+    }
+
+    static boolean isMarked(Block head) {
+        return ((Bed) head.getBlockData()).isOccupied();
+    }
+
+    /** What a player's lying down does to the bed, as far as the sleep reads it: the head block is marked. */
+    private static void markAsAPlayer(Block head) {
+        Bed data = (Bed) head.getBlockData();
+        data.setOccupied(true);
+        head.setBlockData(data, false);
+    }
+
     private static void turnRound(Block head) {
         Bed data = (Bed) head.getBlockData();
         data.setFacing(data.getFacing().getOppositeFace());
         head.setBlockData(data, false);
+    }
+
+    private static boolean isSamePlace(Location a, Location b) {
+        return a.distanceSquared(b) < SAME_PLACE * SAME_PLACE;
+    }
+
+    /** True if the point is within 0.05 of where a body lies in the bed whose head this is. */
+    static boolean liesOnBed(Location at, Block head) {
+        return Math.abs(at.getX() - (head.getX() + 0.5)) < SAME_PLACE
+                && Math.abs(at.getZ() - (head.getZ() + 0.5)) < SAME_PLACE
+                && Math.abs(at.getY() - (head.getY() + 0.6875)) < SAME_PLACE;
+    }
+
+    /** True if the point is on the floor one block to the side of the owner's head block, as {@code sleep_on_floor}. */
+    private static boolean liesBesideTheOwnersBed(Location at, Block ownerBed) {
+        return Math.abs(at.getX() - (ownerBed.getX() + 0.5)) < SAME_PLACE
+                && Math.abs(Math.abs(at.getZ() - (ownerBed.getZ() + 0.5)) - 1.0) < SAME_PLACE
+                && Math.abs(at.getY() - ownerBed.getY()) < SAME_PLACE;
+    }
+
+    private static Cell feetCell(Location at) {
+        return new Cell(at.getBlockX(), at.getBlockY(), at.getBlockZ());
+    }
+
+    /** A body, its steering and a sleep, ticked with its owner's bed as the owner's block. */
+    private abstract static class Scene implements Check {
+        final List<String> said = new ArrayList<>();
+        Mannequin body;
+        FollowSteering steering;
+        Sleep sleep;
+        Block ownerBed;
+
+        void begin(Arena arena, Block owners, double bodyDx, double bodyDz) {
+            ownerBed = owners;
+            body = arena.mannequin(bodyDx, bodyDz);
+            steering = new FollowSteering(body);
+            sleep = new Sleep(arena.beds, said::add);
+        }
+
+        void tickSleep() {
+            sleep.ownerInBed(true);
+            sleep.tick(body, steering, ownerBed);
+        }
+
+        boolean setOffForABed() {
+            return said.contains(SET_OFF_FOR_A_BED);
+        }
+
+        String log() {
+            return String.join(" / ", said);
+        }
+
+        @Override
+        public Outcome onTimeout(Arena arena) {
+            return Outcome.fail("never lay down; log: " + log());
+        }
     }
 
     /**
@@ -814,62 +910,72 @@ final class SleepWalkChecks {
     }
 
     /**
-     * Asleep in an empty bed in an area that is let go: once its body has gone with the area, and before any new body,
-     * the bed is no longer marked. Written to fail on the code before, which kept the bed marked until a new body came
-     * and its owner was up. The area is let go as the checks of a body gone with its area do ({@link HeldArea}). Its
-     * errand throws as it is put down for that, once: the bed is given back all the same.
+     * Asleep in an empty bed in an area that is let go: the bed is free by the end of the chunk's unload, nothing loads
+     * the area again and no body is made there while it is let go, the bed is still free as the chunk loads, before the
+     * plugin hears of that, and the new body goes to it as an empty one. The bed is read only as its chunk unloads and
+     * loads ({@link BedAsItsChunkGoesAndComes}): a read in between would load it. Written to fail on the code that kept
+     * the mark for the next body, and on the code that wrote the bed after the unload, which loaded the area and made a
+     * body there at once. The area is let go as the checks of a body gone with its area do ({@link HeldArea}): near, so
+     * that the chunk stays in memory, and far, so that it is saved, unloaded outright and read back from the save,
+     * which an armour stand put beside the bed shows. Its errand throws as it is put down for that, once.
      */
     private static final class GivesTheBedBackWhenItsAreaUnloads extends ScriptedCompanionCheck {
         private static final int OWNER_TO_BED_AT = 5;
         private static final int ASLEEP_FOR = 5;
+        /** Ticks the area is left let go, after the body went, to show that nothing loads it again. */
+        private static final int STAYS_GONE_FOR = 40;
+        private static final double STAND_REACH = 8.0;
         private static final String UNLOADED = "unloaded with its chunk";
+        private final String id;
+        private final double floorDz;
+        private final boolean outright;
+        private final ErrandNotPutDown errand = new ErrandNotPutDown();
         private HeldArea area;
         private GoneWithItsArea watch;
+        private BedAsItsChunkGoesAndComes bedWatch;
+        private ArmorStand stand;
         private Block ownerBed;
         private Block emptyBed;
         private int asleepAt = -1;
         private boolean markedWhileAsleep;
-        private boolean letGo;
-        private final ErrandNotPutDown errand = new ErrandNotPutDown();
+        private int goneAt = -1;
+        private int heldAt = -1;
+        private boolean goneWithItsArea;
+        private boolean threwAtTheLoss;
+
+        GivesTheBedBackWhenItsAreaUnloads(String id, double floorDz, boolean outright) {
+            this.id = id;
+            this.floorDz = floorDz;
+            this.outright = outright;
+        }
 
         @Override
         public String id() {
-            return "sleep_gives_the_bed_back_when_its_area_unloads";
+            return id;
         }
 
         @Override
         public String claim() {
-            return "Asleep in an empty bed when its area is unloaded, the demo companion gives the bed back "
-                    + "as its body goes, with no new body yet, also when putting its errand down throws";
+            return "Asleep in an empty bed when its area is unloaded" + (outright ? ", saved and read back" : "")
+                    + ", the demo companion leaves the bed free as the chunk goes and as it comes back, the area is "
+                    + "not loaded for it and no body is made meanwhile, also when putting its errand down throws";
         }
 
         @Override
         public int timeoutTicks() {
-            return OWNER_TO_BED_AT + 120 + ASLEEP_FOR + HeldArea.UNLOAD_WITHIN + 40;
+            return OWNER_TO_BED_AT + 120 + ASLEEP_FOR + 2 * HeldArea.UNLOAD_WITHIN + STAYS_GONE_FOR + 300;
         }
 
         @Override
         public void start(Arena arena) {
-            area = HeldArea.besideArena(arena);
+            area = HeldArea.at(arena, floorDz);
             watch = new GoneWithItsArea(area);
             Location place = area.place();
-            ownerBed = bedAt(place, 0, -2);
-            emptyBed = bedAt(place, 0, 2);
+            ownerBed = area.bed(0, -2, false);
+            emptyBed = area.bed(0, 2, false);
+            stand = arena.track(place.getWorld().spawn(place.clone().add(-3.0, 0.0, 3.0), ArmorStand.class));
+            bedWatch = BedAsItsChunkGoesAndComes.watch(emptyBed);
             startCompanion(place);
-        }
-
-        /** A bed whose foot is this far from the place across and along, head along +X, in the area's air. */
-        private static Block bedAt(Location place, int dx, int dz) {
-            Block head = null;
-            for (Bed.Part part : Bed.Part.values()) {
-                Bed data = (Bed) Material.RED_BED.createBlockData();
-                data.setFacing(BlockFace.EAST);
-                data.setPart(part);
-                Block block = place.getBlock().getRelative(part == Bed.Part.HEAD ? dx + 1 : dx, 0, dz);
-                block.setBlockData(data, false);
-                head = part == Bed.Part.HEAD ? block : head;
-            }
-            return head;
         }
 
         @Override
@@ -879,19 +985,23 @@ final class SleepWalkChecks {
 
         @Override
         Outcome observe(Arena arena, int tick, List<String> fresh) {
-            if (fresh.stream().anyMatch(line -> line.startsWith(UNLOADED))) {
-                boolean given = !isMarked(emptyBed);
-                boolean noNewBody = timesSaid("body spawned") == 1 && body() == null;
-                boolean goneWithItsArea = watch.seen() && !watch.fullWhenGone();
-                String detail = Checks.fmt("asleep at tick %d with the bed marked: %b; "
-                        + "its body went with the area at tick %d, the bed then given back: %b, "
-                        + "bodies made so far: %d (1 asked), no body now: %b, the area no longer full: %b, "
-                        + "putting its errand down threw: %b; log: %s",
-                        asleepAt, markedWhileAsleep, tick, given, timesSaid("body spawned"), body() == null,
-                        goneWithItsArea, errand.threw, log());
-                return finish(verdict(markedWhileAsleep && given && noNewBody && goneWithItsArea && errand.threw,
-                        detail));
+            if (goneAt < 0) {
+                if (fresh.stream().anyMatch(line -> line.startsWith(UNLOADED))) {
+                    goneAt = tick;
+                    goneWithItsArea = watch.seen() && !watch.fullWhenGone();
+                    threwAtTheLoss = errand.threw;
+                } else {
+                    untilItGoes(tick);
+                    return null;
+                }
             }
+            if (heldAt < 0) {
+                return whileGone(tick);
+            }
+            return bedChosenByTheNewBody() ? finish(judge()) : null;
+        }
+
+        private void untilItGoes(int tick) {
             if (tick == OWNER_TO_BED_AT) {
                 companion.start(errand);
                 owner.lieIn(ownerBed);
@@ -900,30 +1010,71 @@ final class SleepWalkChecks {
                 asleepAt = tick;
                 markedWhileAsleep = isMarked(emptyBed);
             }
-            if (asleepAt >= 0 && !letGo && tick == asleepAt + ASLEEP_FOR) {
+            if (asleepAt >= 0 && tick == asleepAt + ASLEEP_FOR) {
                 watch.letGo(tick);
-                letGo = true;
+            }
+        }
+
+        /** Nothing is read in the area here. It must stay let go, with no body, from the tick its body went. */
+        private Outcome whileGone(int tick) {
+            if (area.isFull() || bedWatch.loads() != 0 || timesSaid("body spawned") != 1 || body() != null) {
+                return finish(Outcome.fail(Checks.fmt("the area was loaded again, or a body made, without a word from "
+                        + "this check: its body went at tick %d, at tick %d the area is full: %b, its chunk's loads: "
+                        + "%d (0 asked), bodies made: %d (1 asked), body now: %b; %s; log: %s", goneAt, tick,
+                        area.isFull(), bedWatch.loads(), timesSaid("body spawned"), body() != null, bedWatch,
+                        log())));
+            }
+            if (tick >= goneAt + STAYS_GONE_FOR && (!outright || stand.isDead())) {
+                heldAt = tick;
+                area.hold();
             }
             return null;
         }
 
+        /** True once the new body, made after the area was held again, has gone to the bed as an empty one. */
+        private boolean bedChosenByTheNewBody() {
+            int newBodyAt = said.lastIndexOf("body spawned");
+            return timesSaid("body spawned") == 2 && body() != null
+                    && said.subList(newBodyAt, said.size()).contains("going to an empty bed");
+        }
+
+        private Outcome judge() {
+            String detail = Checks.fmt("asleep at tick %d with the bed marked: %b; its body went with the area at tick "
+                    + "%d, the area no longer full: %b, putting its errand down threw: %b; %s; the area stayed let go "
+                    + "with no body until tick %d, unloaded outright: %b; then the new body went to the bed as an "
+                    + "empty one; log: %s", asleepAt, markedWhileAsleep, goneAt, goneWithItsArea, threwAtTheLoss,
+                    bedWatch, heldAt, stand.isDead(), log());
+            return verdict(markedWhileAsleep && goneWithItsArea && threwAtTheLoss && bedWatch.wentAndCameFreeOnce(),
+                    detail);
+        }
+
         private Outcome finish(Outcome outcome) {
             companion.remove();
-            area.putBack();
+            putBack();
             return outcome;
+        }
+
+        private void putBack() {
+            if (bedWatch != null) {
+                bedWatch.stop();
+            }
+            if (area != null) {
+                area.hold();
+                area.place().getNearbyEntitiesByType(ArmorStand.class, STAND_REACH).forEach(Entity::remove);
+                area.putBack();
+            }
         }
 
         @Override
         public Outcome onTimeout(Arena arena) {
-            return finish(Outcome.fail("its body did not go with the area, or never slept; asleep at tick " + asleepAt
-                    + "; log: " + log()));
+            return finish(Outcome.fail(Checks.fmt("timed out; asleep at tick %d, its body went at tick %d, held again "
+                    + "at tick %d; the armour stand gone: %b; %s; log: %s", asleepAt, goneAt, heldAt, stand.isDead(),
+                    bedWatch, log())));
         }
 
         @Override
         public void onThrow(Arena arena) {
-            if (area != null) {
-                area.putBack();
-            }
+            putBack();
         }
     }
 
