@@ -181,7 +181,10 @@ class ResurrectionTest {
     void theFirstTryAfterTheCountdownComesWithNoDelay() {
         countDown();
         List<String> asked = new ArrayList<>();
-        resurrection.tick(() -> asked.add("monster"), () -> asked.add("ground"));
+        resurrection.tick(() -> {
+            asked.add("monster");
+            return false;
+        }, () -> asked.add("ground"));
         assertEquals(List.of("monster", "ground"), asked);
     }
 
