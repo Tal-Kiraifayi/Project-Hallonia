@@ -57,10 +57,10 @@ final class Fight {
     }
 
     /**
-     * The nearest mob in sight range that is after the companion, its owner or an animal its owner has tamed. The
-     * owner's own tamed animals are never the one it turns on. For a pet's sake alone it also spares what a pet may
-     * fight with and the owner would not want hit: any tamed animal (anyone's), a golem a village or a player made, a
-     * villager or a wandering trader. What such a mob does to the companion or its owner is dealt with as before.
+     * The nearest mob in sight range that is after the companion, its owner or an animal its owner has tamed. What is
+     * after the companion or its owner is fought as it always was, a pet of the owner's too. For a pet's sake alone it
+     * spares what a pet may fight with and the owner would not want hit: any tamed animal (anyone's, the owner's own
+     * pets too), a golem a village or a player made, a villager or a wandering trader.
      *
      * @platform.paper defend-pets: Mob#getTarget, and Tameable#isTamed and getOwnerUniqueId for "tamed by its owner",
      *     a sitting pet too (the game's own tamed state and owner, not the sitting pose); IronGolem, Snowman, a golem
@@ -72,7 +72,7 @@ final class Fight {
         return body.getNearbyEntities(NOTICE_RANGE, NOTICE_RANGE, NOTICE_RANGE).stream()
                 .filter(Mob.class::isInstance)
                 .map(Mob.class::cast)
-                .filter(mob -> !mob.isDead() && !isOwnersPet(mob) && isAfterOneItDefends(mob, body))
+                .filter(mob -> !mob.isDead() && isAfterOneItDefends(mob, body))
                 .min(Comparator.comparingDouble(mob -> mob.getLocation().distanceSquared(here)))
                 .orElse(null);
     }

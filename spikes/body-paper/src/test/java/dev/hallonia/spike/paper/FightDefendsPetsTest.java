@@ -100,6 +100,14 @@ class FightDefendsPetsTest {
     }
 
     @Test
+    void anOwnersWolfThatIsAfterTheCompanionOrItsOwnerIsFoughtAsOnMain() {
+        Scene scene = new Scene();
+        Wolf angry = scene.wolf(true, OWNER, 3);
+        angry.setTarget(scene.body);
+        assertSame(angry, scene.attacker());
+    }
+
+    @Test
     void whatIsAfterTheCompanionOrItsOwnerIsFoughtWhateverItIs() {
         Scene scene = new Scene();
         IronGolem golem = scene.mob(IronGolem.class, 3, scene.body);
