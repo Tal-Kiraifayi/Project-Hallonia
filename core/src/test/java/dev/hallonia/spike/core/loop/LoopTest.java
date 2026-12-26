@@ -369,9 +369,11 @@ class LoopTest {
         onFakeClock.companionMade(KEY, DecisionLines.Made.JOINED);
         onFakeClock.raise(KEY, new EventDetail.Request(PersonText.byOwner("made stale before the wait")));
         onFakeClock.aiOrderRaisedVersion(KEY);
+        String headBefore = onFakeClock.queued(KEY).getFirst().id();
         assertEquals(Map.of("refused", "server_busy"), onFakeClock.waitForEvent());
         assertEquals(0, game.handOffs.get(), "a hand-off was started after the timer had run out");
         assertEquals(1, onFakeClock.queued(KEY).size(), "the event did not stay first in the queue");
+        assertEquals(headBefore, onFakeClock.queued(KEY).getFirst().id(), "another event is first in the queue");
         assertTrue(reads.get() >= 2L, "the loop did not read the clock it was given");
     }
 
