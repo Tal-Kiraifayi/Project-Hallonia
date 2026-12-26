@@ -77,13 +77,23 @@ class RespawnTest {
     }
 
     /**
-     * Respawn.java:38, "letGo runs once, on the first tick dead". Catches a letGo that runs again on later ticks, or
-     * never.
+     * Respawn.java:38, "letGo runs once, on the first tick dead, before the death is reported". Catches a letGo that
+     * runs after the death is logged, on a later tick, again on later ticks, or never.
      */
     @Test
-    void letGoRunsOnceOverAllTheTicksDead() {
+    void letGoRunsOnceOnTheFirstTickDeadBeforeTheDeathIsReported() {
         int[] letGoCalls = {0};
-        comeBack(ownerWithABed(new ArrayList<>()), new Hunger(), () -> letGoCalls[0]++);
+        List<Integer> letGoCallsWhenLogged = new ArrayList<>();
+        boolean[] ground = {false};
+        Respawn respawn = new Respawn("Wren", ownerWithABed(new ArrayList<>()), new Hunger(),
+                logged -> letGoCallsWhenLogged.add(letGoCalls[0]), () -> letGoCalls[0]++, () -> ground[0]);
+        respawn.tick();
+        assertEquals(List.of(1), letGoCallsWhenLogged, "letGo calls so far, at each line logged on the first tick");
+        for (int tick = 0; tick < Resurrection.COUNTDOWN_TICKS; tick++) {
+            respawn.tick();
+        }
+        ground[0] = true;
+        respawn.tick();
         assertEquals(1, letGoCalls[0]);
     }
 

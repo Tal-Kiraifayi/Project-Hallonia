@@ -11,6 +11,7 @@ import dev.hallonia.spike.core.loop.EventDetail;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -66,10 +67,11 @@ class CurrentErrandTest {
 
     /**
      * CurrentErrand.java:110 to 114: the errand is "taken out of hand first"; each throw of the errand while stopping
-     * "is added to original as suppressed and the stop goes on. Its ending is never asked". What it is asked is, in the
-     * comment's order: its name, what it is doing, what it left unfinished, and to put down what it holds. Catches a
-     * stop that quits at the first throw, leaves the errand in hand, loses a throw, or asks for the ending. The errand
-     * begins to throw only once it is in hand: starting it asks its name too.
+     * "is added to original as suppressed and the stop goes on. Its ending is never asked". What it is asked is its
+     * name, what it is doing, what it left unfinished, and to put down what it holds; the rule gives them no order, so
+     * none is expected. Catches a stop that asks anything of the errand while it is still in hand, quits at the first
+     * throw, loses a throw, or asks for the ending. The errand begins to throw only once it is in hand: starting it
+     * asks its name too.
      */
     @Test
     void aStopForGoodTakesTheErrandOutOfHandAndKeepsEveryThrowAsSuppressed() {
@@ -78,19 +80,20 @@ class CurrentErrandTest {
         FakeErrand broken = new FakeErrand("gather wood");
         current.start(broken, WORKER);
         broken.throwsWhenAsked = true;
+        broken.outOfHand = current::isEmpty;
         RuntimeException original = new IllegalStateException("original");
 
         current.stopForGood(WORKER, original);
 
         assertTrue(current.isEmpty());
-        assertEquals(List.of("name", "doing", "partDone", "pause"),
-                Arrays.stream(original.getSuppressed()).map(Throwable::getMessage).toList());
+        assertEquals(List.of("doing", "name", "partDone", "pause"),
+                Arrays.stream(original.getSuppressed()).map(Throwable::getMessage).sorted().toList());
         assertEquals(1, broken.pauses);
     }
 
     /**
      * CurrentErrand.java:45, "Any errand still in hand ends early": starting another pauses the one in hand once, and
-     * new one is then in hand. Catches a start that leaves the old errand running, or pauses the new one.
+     * the new one is then in hand. Catches a start that leaves the old errand running, or pauses the new one.
      */
     @Test
     void startingAnErrandPausesTheOneStillInHand() {
@@ -152,11 +155,13 @@ class CurrentErrandTest {
     /**
      * A stand-in errand. It works, ends with a count-reached ending and counts its pauses. Once
      * {@code throwsWhenAsked} is set it throws from everything a stop asks of it, each throw's message being what was
-     * asked, and fails the test if its ending is asked.
+     * asked, and fails the test if it is asked while {@code outOfHand} says it is still in hand, or if its ending is
+     * asked.
      */
     private static final class FakeErrand implements Errand {
         private final String name;
         private boolean throwsWhenAsked;
+        private BooleanSupplier outOfHand = () -> true;
         private boolean working = true;
         private ErrandEnding ending = new ErrandEnding(EventDetail.ReasonCode.COUNT_REACHED, "", "");
         private int pauses;
@@ -165,10 +170,16 @@ class CurrentErrandTest {
             this.name = name;
         }
 
+        /** What a broken errand throws when asked this; the test fails if it is asked while still in hand. */
+        private RuntimeException thrownWhenAsked(String what) {
+            assertTrue(outOfHand.getAsBoolean(), "the errand was asked \"" + what + "\" while still in hand");
+            return new IllegalStateException(what);
+        }
+
         @Override
         public String name() {
             if (throwsWhenAsked) {
-                throw new IllegalStateException("name");
+                throw thrownWhenAsked("name");
             }
             return name;
         }
@@ -181,7 +192,7 @@ class CurrentErrandTest {
         @Override
         public String doing() {
             if (throwsWhenAsked) {
-                throw new IllegalStateException("doing");
+                throw thrownWhenAsked("doing");
             }
             return name;
         }
@@ -189,7 +200,7 @@ class CurrentErrandTest {
         @Override
         public Optional<Errand.PartDone> partDone() {
             if (throwsWhenAsked) {
-                throw new IllegalStateException("partDone");
+                throw thrownWhenAsked("partDone");
             }
             return Optional.empty();
         }
@@ -211,7 +222,7 @@ class CurrentErrandTest {
         public void pause(Worker worker) {
             pauses++;
             if (throwsWhenAsked) {
-                throw new IllegalStateException("pause");
+                throw thrownWhenAsked("pause");
             }
         }
     }
