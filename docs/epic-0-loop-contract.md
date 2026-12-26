@@ -130,11 +130,12 @@ Then the word's own outcomes, which are the typed command's. The lines are today
 | Word | Outcome | When | Owner told today |
 |---|---|---|---|
 | `follow`, `hold` | `done` | Once the checks pass, but for the case below: the order is set | Nothing, unless an effect below says something |
-| | `starts_after_unit` | A crop is harvested and its seed not yet planted back (#60): the order is set once it is, or earlier if that work ends. Proposed, added after the contract was confirmed | "Ranger will finish <what> first, then follow.", or "hold" |
+| | `starts_after_unit` | A crop is harvested and its seed not yet planted back (#60): the order is set once it is, or earlier if that work ends. Proposed, added after the contract was confirmed | "Ranger will finish <what> first, then follow.", or "hold". What the order does to the jobs is told when it is set; the outcome carries no effects |
 | `gather` | `started` | Started at once | "Ranger will gather <N> logs from trees within 16 blocks of you. ..." or "Ranger will harvest <N> ripe plants within 16 blocks of you. ..."; for a count of one, "1 log" and "1 ripe plant" |
-| | `starts_after_unit` | Starts when the unit in hand is done | "Ranger will finish <what> first, then <name>.", then the started line |
+| | `starts_after_unit` | Starts when the unit in hand is done; given after a `follow` or `hold` that waits for a seed, it is weighed again in its turn once the seed is back. Were the backlog then full, the owner alone is told | "Ranger will finish <what> first, then <name>.", then the started line |
 | | `refused_backlog_full` | No room on the backlog for the job in hand and the errand waiting, whichever there are | "Ranger already has 8 jobs waiting, so it will not take on another. ..." |
 | `resume` | `resumed` | The oldest waiting job within 16 blocks of the owner is taken up | "Ranger is back to <doing>." |
+| | `starts_after_unit` | Given after a `follow` or `hold` that waits for a seed (#60): it takes its turn once the seed is back. Proposed, added after the contract was confirmed | "Ranger will finish <what> first, then go back to their waiting jobs." |
 | | `nothing_waiting` | No job is set aside | "Nothing waits: Ranger has no jobs set aside." |
 | | `busy` | An errand is in hand; waiting jobs come after it | "Ranger is busy <doing>. It goes back to its waiting jobs when that is done." |
 | | `waiting_out_of_range` | Every waiting job is more than 16 blocks from the owner; it takes them up as the owner comes near | One line per such job: "Ranger has <doing> waiting <N> blocks to the <way> of you, at <what>. ..." |
@@ -150,7 +151,7 @@ The effects, each with its line:
 | `waiting_errand_dropped` | The same, the backlog being full (a `follow` or `hold`) | "Ranger already has 8 jobs waiting, so it will not take on another. /companion backlog lists them, /companion drop forgets them." |
 | `told_out_of_range` | A `resume` names a waiting job too far away, beside the one it took up | The out-of-range line, once per job |
 
-Every case of today's code is one outcome with its effects: a `follow` with both a job in hand and an errand waiting is `done` with two effects (the job first, then the errand: `Workload.obey`); a `gather` that pushes a waiting errand to the backlog is `started` or `starts_after_unit` with `waiting_errand_set_aside`; with the backlog full it is `refused_backlog_full` and nothing moves (`Workload.schedule` checks the room first).
+Every case of today's code is one outcome with its effects: a `follow` with both a job in hand and an errand waiting is `done` with two effects (the job first, then the errand: `Workload.obey`), unless it waits for a seed (`starts_after_unit`, no effects); a `gather` that pushes a waiting errand to the backlog is `started` or `starts_after_unit` with `waiting_errand_set_aside`; with the backlog full it is `refused_backlog_full` and nothing moves (`Workload.schedule` checks the room first).
 
 Proposed, added after the contract was confirmed, as S0.2.2 built it: the lines the tables above cut short read in full, as the game said them before the loop was built. The typed command's usage line for `gather`: "/companion gather <wood|crops> [count]: a count from 1 to 256, 8 if you give none." Started, for wood: "Ranger will gather <N> logs from trees within 16 blocks of you. It takes only a tree it can take whole, and replants it. /companion follow brings it back to you and sets the job aside until /companion resume." Started, for crops: "Ranger will harvest <N> ripe plants within 16 blocks of you. It plants each one again. /companion follow brings it back to you and sets the job aside until /companion resume." The usage line for a request with no words (N9): "/companion ask <words>".
 

@@ -520,7 +520,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         parts.run(() -> fight.noteOpponent(attacker, body));
         if (attacker != null) {
             boolean fought = parts.ask(() -> {
-                work.obeyWaitingOrder();
+                work.carryOutWhatWaits();
                 work.pause();
                 meal.interrupt(body);
                 sleep.wake(body);
@@ -563,7 +563,7 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             // tested here).
             if (stance.isFollowing() && owner.isSleeping() && stance.ownerWithinLeash(body)
                     && Tag.BEDS.isTagged(ownerBed.getType())) {
-                work.obeyWaitingOrder();
+                work.carryOutWhatWaits();
                 if (!stance.isFollowing()) {
                     return false; // The order that waited was to hold: it stays at its post, awake.
                 }

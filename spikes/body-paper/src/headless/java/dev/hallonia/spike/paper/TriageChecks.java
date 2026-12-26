@@ -4,6 +4,7 @@ import dev.hallonia.spike.core.Backlog;
 import dev.hallonia.spike.core.loop.EventDetail;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
@@ -504,10 +505,12 @@ final class TriageChecks {
         private static final int WANTED = 2;
         private static final int RIPE = 7;
         private static final int START_AT = 5;
-        private static final int WAIT = 40;
+        /** Counted from the job's setting aside, so that the time the drops take to collect is not in it. */
+        private static final int TIME_TO_FOLLOW = 40;
         private final boolean workAfterwards;
         private List<Block> plots;
         private int followAt = -1;
+        private int setAsideAt = -1;
         private boolean weighed;
         private boolean busyAfterWait;
         private int waitingAfterWait = -1;
@@ -543,19 +546,25 @@ final class TriageChecks {
             GatherChecks.GatherCheck.removeItems(arena);
             plots = GatherChecks.HarvestCheck.plantWheat(arena, RIPE, RIPE);
             startCompanion(arena, OWNER_DX, 0);
+            CraftChecks.give(companion, Map.of(Material.WHEAT_SEEDS, 3)); // Wheat can drop none.
         }
 
         @Override
         Outcome observe(Arena arena, int tick, List<String> fresh) {
             if (tick == START_AT) {
+                companion.order(Stance.Order.HOLD); // Not the order they begin with, so that a lost follow shows.
                 companion.start(new HarvestCrops(WANTED));
             }
             if (followAt < 0 && fresh.stream().anyMatch(line -> line.startsWith("broke wheat"))) {
                 followAt = tick;
-                weighed = companion.order(Stance.Order.FOLLOW).isPresent()
-                        && (!workAfterwards || companion.start(new Chore(1)));
+                weighed = companion.order(Stance.Order.FOLLOW).map(WorkOutcome::outcome)
+                        .filter(outcome -> outcome == dev.hallonia.spike.core.loop.Outcome.STARTS_AFTER_UNIT)
+                        .isPresent() && (!workAfterwards || companion.start(new Chore(1)));
             }
-            if (followAt < 0 || tick < followAt + WAIT) {
+            if (setAsideAt < 0 && firstSaid("errand shelved: gather crops") >= 0) {
+                setAsideAt = tick;
+            }
+            if (followAt < 0 || setAsideAt < 0 || tick < setAsideAt + TIME_TO_FOLLOW) {
                 return null;
             }
             busyAfterWait = companion.workload().hasErrand();
@@ -576,7 +585,7 @@ final class TriageChecks {
                     && (!workAfterwards || told.get(1).endsWith(" first, then chore 1."))
                     && told.getLast().startsWith("Ranger has put gathering crops aside");
             boolean plantedBeforeFollowing = replanted >= 0 && replanted < shelved && timesSaid("replanted") == 1
-                    && ages.stream().filter(age -> age == 0).count() == 1 && ages.contains(RIPE);
+                    && ages.stream().filter(age -> age >= 0 && age < RIPE).count() == 1 && ages.contains(RIPE);
             tidyUp(arena);
             boolean last = workAfterwards
                     ? busyAfterWait && shelved < firstSaid("errand started: chore 1")
@@ -604,7 +613,8 @@ final class TriageChecks {
         @Override
         public Outcome onTimeout(Arena arena) {
             tidyUp(arena);
-            return Outcome.fail("no follow was given within " + timeoutTicks() + " ticks; log: " + log());
+            String missing = followAt < 0 ? "no follow was given" : "gathering crops was not set aside";
+            return Outcome.fail(missing + " within " + timeoutTicks() + " ticks; log: " + log());
         }
     }
 

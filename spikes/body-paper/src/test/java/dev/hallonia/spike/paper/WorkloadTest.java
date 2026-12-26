@@ -1,0 +1,268 @@
+package dev.hallonia.spike.paper;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.hallonia.spike.core.Backlog;
+import dev.hallonia.spike.core.CompanionEvents;
+import dev.hallonia.spike.core.Triage;
+import dev.hallonia.spike.core.loop.EventDetail;
+import dev.hallonia.spike.core.loop.Outcome;
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.bukkit.Location;
+import org.bukkit.entity.Mannequin;
+import org.bukkit.entity.Mob;
+import org.junit.jupiter.api.Test;
+
+/**
+ * A follow or hold that waits for the seed of a harvested plot, and what is asked after it (heuristic F2): carried out
+ * once the seed is back, in the order given, each as if nothing had waited. Places have no world.
+ */
+class WorkloadTest {
+    private final Listener owner = new Listener();
+    private final Job crops = new Job("gather crops");
+    private String order = "none yet";
+    private final Workload work = workload();
+
+    @Test
+    void theOrderWaitsForTheSeedAndThenSetsTheJobAside() {
+        harvestAPlot();
+        assertEquals(Outcome.STARTS_AFTER_UNIT, obey("follow"));
+        work.work();
+        assertEquals("none yet", order);
+        assertEquals(List.of("gather crops"), inHand());
+
+        plantItBack();
+        assertEquals("follow", order);
+        assertEquals(List.of(), inHand());
+        assertEquals(List.of("gather crops"), waiting());
+    }
+
+    @Test
+    void resumeAfterTheOrderTakesTheOldestJobAndNotTheOneInHand() {
+        work.schedule(new Job("older job"));
+        harvestAPlot();
+        obey("follow");
+        assertEquals(Outcome.STARTS_AFTER_UNIT, work.resume().outcome());
+
+        plantItBack();
+        assertEquals("follow", order);
+        assertEquals(List.of("older job"), inHand());
+        assertEquals(List.of("gather crops"), waiting());
+    }
+
+    @Test
+    void workAfterTheOrderIsTakenOnWithAFullBacklogSinceTheOrderEndsTheJobInHand() {
+        for (int job = 1; job <= Backlog.MOST_WAITING; job++) {
+            work.schedule(new Job("job " + job));
+        }
+        harvestAPlot();
+        assertEquals(Backlog.MOST_WAITING, work.waitingJobs());
+        obey("follow");
+        assertEquals(Outcome.STARTS_AFTER_UNIT, work.schedule(new Job("new job")).orElseThrow().outcome());
+
+        plantItBack();
+        assertEquals(List.of("new job"), inHand());
+        assertEquals(Backlog.MOST_WAITING, work.waitingJobs());
+        assertTrue(!waiting().contains("gather crops"));
+    }
+
+    @Test
+    void theJobInHandIsSetAsideBeforeTheOneThatWaitedForIt() {
+        harvestAPlot();
+        work.schedule(new Job("next job"));
+        obey("follow");
+        work.schedule(new Job("new job"));
+
+        plantItBack();
+        assertEquals(List.of("new job"), inHand());
+        assertEquals(List.of("gather crops", "next job"), waiting());
+    }
+
+    @Test
+    void theLastOfTwoOrdersHolds() {
+        harvestAPlot();
+        obey("follow");
+        work.schedule(new Job("new job"));
+        obey("hold");
+
+        plantItBack();
+        assertEquals("hold", order);
+        assertEquals(List.of(), inHand());
+        assertEquals(List.of("gather crops", "new job"), waiting());
+    }
+
+    @Test
+    void dropAfterTheOrderForgetsTheJobInHandToo() {
+        work.schedule(new Job("older job"));
+        harvestAPlot();
+        obey("follow");
+        assertTrue(work.drop());
+        assertEquals(List.of("older job"), waiting());
+
+        plantItBack();
+        assertEquals("follow", order);
+        assertEquals(List.of(), inHand());
+        assertEquals(List.of(), waiting());
+    }
+
+    @Test
+    void theOrderStandsAndTheRestFollowsWhenTellingTheOwnerThrows() {
+        harvestAPlot();
+        obey("hold");
+        work.schedule(new Job("new job"));
+        owner.throwsAt = "Ranger has put gather crops aside";
+
+        crops.seedToPlant = false;
+        assertThrows(IllegalStateException.class, work::work);
+        assertEquals("hold", order);
+        assertEquals(List.of("gather crops"), waiting());
+
+        work.idle();
+        assertEquals(List.of("new job"), inHand());
+    }
+
+    @Test
+    void aCompanionWhoseWorkIsForgottenForgetsTheOrderThatWaited() {
+        harvestAPlot();
+        obey("hold");
+        work.forgetAll();
+        work.idle();
+        assertEquals("none yet", order);
+        assertEquals(List.of(), inHand());
+    }
+
+    private void harvestAPlot() {
+        work.schedule(crops);
+        crops.seedToPlant = true;
+    }
+
+    private void plantItBack() {
+        crops.seedToPlant = false;
+        work.work();
+    }
+
+    private Outcome obey(String word) {
+        return work.obey(word, () -> order = word).orElseThrow().outcome();
+    }
+
+    private List<String> inHand() {
+        return work.inHand().map(Errand::name).stream().toList();
+    }
+
+    private List<String> waiting() {
+        return work.waiting().stream().map(job -> job.errand().name()).toList();
+    }
+
+    private Workload workload() {
+        Mannequin body = (Mannequin) Proxy.newProxyInstance(Mannequin.class.getClassLoader(),
+                new Class<?>[] {Mannequin.class},
+                (proxy, method, args) -> method.getName().equals("getLocation") ? here() : null);
+        Worker worker = new Worker("Ranger", body, null, null, null, owner, line -> {
+        }, null);
+        return new Workload(new TriageLines("Ranger"), owner, line -> {
+        }, (decision, raised) -> {
+        }, new NotLogged(), CompanionEvents.TABLE, () -> worker);
+    }
+
+    private static Location here() {
+        return new Location(null, 0.0, 64.0, 0.0);
+    }
+
+    /** A job that never ends, with a harvested plot in it or not, as the test says. */
+    private static final class Job implements Errand {
+        private final String name;
+        private boolean seedToPlant;
+
+        Job(String name) {
+            this.name = name;
+        }
+
+        @Override
+        public String name() {
+            return name;
+        }
+
+        @Override
+        public String orderWord() {
+            return "gather";
+        }
+
+        @Override
+        public Optional<PartDone> partDone() {
+            return Optional.of(new PartDone("the plot", "is not planted", here(), true)).filter(plot -> seedToPlant);
+        }
+
+        @Override
+        public boolean tick(Worker worker) {
+            return true;
+        }
+
+        @Override
+        public ErrandEnding ending() {
+            return new ErrandEnding(EventDetail.ReasonCode.OTHER, "", "");
+        }
+    }
+
+    /** An owner beside the companion, awake, whom one line can fail to reach. */
+    private static final class Listener implements Owner {
+        private String throwsAt;
+
+        @Override
+        public Location location() {
+            return here();
+        }
+
+        @Override
+        public void tell(String line) {
+            if (throwsAt != null && line.startsWith(throwsAt)) {
+                throw new IllegalStateException("the owner cannot be told");
+            }
+        }
+
+        @Override
+        public boolean isSneaking() {
+            return false;
+        }
+
+        @Override
+        public boolean isSleeping() {
+            return false;
+        }
+
+        @Override
+        public boolean isDead() {
+            return false;
+        }
+
+        @Override
+        public Optional<RespawnPoint> respawnPoint() {
+            return Optional.empty();
+        }
+
+        @Override
+        public boolean hasId(UUID entityId) {
+            return false;
+        }
+
+        @Override
+        public boolean isTargetOf(Mob mob) {
+            return false;
+        }
+    }
+
+    private static final class NotLogged implements TableAnswers {
+        @Override
+        public void answered(CompanionEvents.Decision answer) {
+        }
+
+        @Override
+        public void triaged(Triage.Decision answer) {
+        }
+    }
+}
