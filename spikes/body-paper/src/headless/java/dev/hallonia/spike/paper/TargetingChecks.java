@@ -169,6 +169,8 @@ final class TargetingChecks {
         private int firstAttackAt = -1;
         private String firstAttack;
         private boolean listening;
+        /** From before the first block round the room is laid until the last is air again. */
+        private boolean roomClosed;
 
         HuntGoal(String id, Class<? extends Mob> type, int distance, Material weapon) {
             this.id = id;
@@ -211,6 +213,7 @@ final class TargetingChecks {
                 mob.getEquipment().setItemInMainHand(new ItemStack(weapon));
             }
             if (mob instanceof Vex vex) {
+                roomClosed = true;
                 fillRoundTheRoom(arena, Material.STONE);
                 vex.setBound(mannequin.getLocation());
             }
@@ -274,16 +277,17 @@ final class TargetingChecks {
         @Override
         public Outcome tick(Arena arena, int tick) {
             this.tick = tick;
-            try {
-                Outcome outcome = watch();
-                if (outcome != null) {
-                    putBack(arena);
-                }
-                return outcome;
-            } catch (RuntimeException | Error e) {
+            Outcome outcome = watch();
+            if (outcome != null) {
                 putBack(arena);
-                throw e;
             }
+            return outcome;
+        }
+
+        /** Also when the scene threw as it was built, with the stone half laid. */
+        @Override
+        public void onThrow(Arena arena) {
+            putBack(arena);
         }
 
         private Outcome watch() {
@@ -322,12 +326,13 @@ final class TargetingChecks {
         }
 
         private void putBack(Arena arena) {
-            if (mob instanceof Vex) {
-                fillRoundTheRoom(arena, Material.AIR);
-            }
             if (listening) {
                 HandlerList.unregisterAll(this);
                 listening = false;
+            }
+            if (roomClosed) {
+                fillRoundTheRoom(arena, Material.AIR);
+                roomClosed = false;
             }
         }
     }
