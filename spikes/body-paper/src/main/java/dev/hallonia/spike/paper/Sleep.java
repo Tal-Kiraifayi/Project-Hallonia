@@ -456,6 +456,11 @@ final class Sleep {
         if (markedBed == null) {
             return;
         }
+        if (!LoadedColumn.isLoaded(markedBed)) {
+            // Writing the bed would load its chunk, and a body would be made in an area let go. The mark is kept and
+            // given back at the next call once the chunk is loaded: the new body's first tick, before it chooses a bed.
+            return;
+        }
         if (markedBed.getBlockData() instanceof Bed now && now.getPart() == Bed.Part.HEAD
                 && now.getFacing() == markedFacing) {
             setOccupied(markedBed, false);
@@ -499,9 +504,8 @@ final class Sleep {
     }
 
     private static void setOccupied(Block head, boolean occupied) {
-        // The bed is marked in the tick it was last seen to be empty, in a column seen loaded. Giving it back writes
-        // the bed, and so loads its chunk if that chunk was let go meanwhile (a bed within the search's reach of the
-        // owner's bed): on purpose, because a bed left marked would be refused to a player. Not staged.
+        // The bed is marked in the tick it was last seen to be empty, in a column seen loaded. Giving it back is asked
+        // only of a loaded column (giveTheBedBack): a write to a chunk let go loads it (Hypothesis, not tried).
         if (head.getBlockData() instanceof Bed bed) {
             bed.setOccupied(occupied);
             head.setBlockData(bed, false);
