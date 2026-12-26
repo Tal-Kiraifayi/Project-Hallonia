@@ -1120,15 +1120,28 @@ class RedeployScriptTest(unittest.TestCase):
         stand_ins.mkdir()
         # Fails only for a copy onto the installed jar from anything but the installer's own jar: the restore.
         self.write_executable(stand_ins / "cp", FAILING_RESTORE_CP.replace("REAL_CP", shutil.which("cp")))
-        env = dict(os.environ, PATH=str(stand_ins) + os.pathsep + os.environ.get("PATH", ""))
+        # The kept copy is made inside the test's own tree, in a folder whose name has a space in it.
+        scratch = self.tmp / "kept copies here"
+        scratch.mkdir()
+        env = dict(os.environ, PATH=str(stand_ins) + os.pathsep + os.environ.get("PATH", ""), TMPDIR=str(scratch))
         done = self.run_script((DEPLOY_C, 0), (DEPLOY_C, 0), env=env)
         self.assertNotEqual(done.returncode, 0)
         self.assertNotIn("installed into", done.stdout + done.stderr)
-        named = re.search(r"restore failed \(status \d+\); the jar installed before is kept at (\S+)", done.stderr)
+        # The path is the rest of the message's line, so a space in it does not cut it short.
+        named = re.search(r"^restore failed \(status \d+\); the jar installed before is kept at (.+)$", done.stderr,
+                          re.MULTILINE)
         self.assertIsNotNone(named, done.stderr)
-        kept = subprocess.run([shutil.which("bash"), "-c", 'cat "$1" && rm -f "$1"', "_", named.group(1)],
-                              capture_output=True)
+        bash = shutil.which("bash")
+        path = named.group(1).rstrip("\r")
+        # Exactly one file, directly inside the scratch folder (the folder as a Windows path under Git Bash).
+        folder = subprocess.run([bash, "-c", 'cd "$(dirname "$1")" && { pwd -W 2>/dev/null || pwd; }', "_", path],
+                                capture_output=True, text=True).stdout.strip()
+        name = path.rsplit("/", 1)[-1]
+        self.assertTrue(os.path.samefile(folder, scratch), (folder, path))
+        self.assertEqual([p.name for p in scratch.iterdir()], [name])
+        kept = subprocess.run([bash, "-c", 'cat "$1" && rm -f "$1"', "_", path], capture_output=True)
         self.assertEqual((kept.returncode, kept.stdout), (0, b"prior good jar\n"))
+        self.assertEqual(list(scratch.iterdir()), [])
 
     def test_an_installer_that_fails_before_copying_leaves_the_prior_jar(self):
         self.setup_install("fail", b"prior good jar\n")
