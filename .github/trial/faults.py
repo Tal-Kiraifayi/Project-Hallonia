@@ -1,23 +1,25 @@
-# Not counted: one Paper start for the check way_terrain_closed_door_beside_the_way (#237, pull request #400), with its mend taken out.
-# The mend is in BlockTerrain.isClearBetween: a closed door refuses room only in a column the sweep enters (isEntered). Without it,
-# a closed door in a column of the hull that the body never enters refuses room again, as before the mend, and the check must fail.
+# Not counted: one Paper start for the check demo_return_held_far_from_home_loads_its_chunk_only_in_its_tries (#414, #413), with its mend out.
+# The mend is in core Resurrection.tick: a waiting return asks its home once in TRY_EVERY_TICKS (20) ticks. The fault puts back the old
+# rhythm, a try on every tick. The check's own limit is WINDOW / TRY_EVERY_TICKS = 5 loads of the chunk in 100 ticks, so the
+# constant is left alone (the check reads it); the line that sets the wait between tries is changed.
 # Usage: python3 faults.py <spikes/body-paper> <output folder> <counted spike-results.tsv>   (--check: only that every edit fits)
 import re, shutil, subprocess, sys
 from pathlib import Path
 
-MAIN = "src/main/java/dev/hallonia/spike/paper/"
-
 # A row that is there only when a stand-in player was asked something untaught outside any check (#391).
 OUTSIDE_ROW = "stand_in_untaught_calls_outside_a_check"
 
-DOOR = "way_terrain_closed_door_beside_the_way"
-MEND_OUT = (MAIN + "BlockTerrain.java", "if (isEntered && isClosedDoor(block)) {", "if (isClosedDoor(block)) {")
+HOME = "demo_return_held_far_from_home_loads_its_chunk_only_in_its_tries"
+EVERY_TICK = ("../../core/src/main/java/dev/hallonia/spike/core/Resurrection.java",
+              "ticksToTryAgain = TRY_EVERY_TICKS - 1;", "ticksToTryAgain = 0;")
 
 # Each start: edits (file, exact old text found once, new text) and proofs (name, check, wanted verdict, pattern in its detail).
-# "only": no other verdict may differ from the counted pass; the known gaps fail in both, so they do not differ.
+# The check's detail when it fails: "... %d loads and %d unloads of the chunk, 5 tries; still held at the end: true"; it must
+# say more than 5 loads. "only": no other verdict may differ from the counted pass (the known gaps fail in both).
 STARTS = {
-    "a": {"edits": [MEND_OUT], "only": True,
-          "proofs": [("#237 closed door beside the way, mend out", DOOR, "FAIL", r"closed door in the corner column")]},
+    "a": {"edits": [EVERY_TICK], "only": True,
+          "proofs": [("#414 home asked on every tick, mend out", HOME, "FAIL",
+                      r"\b(?:[6-9]|\d{2,}) loads and \d+ unloads of the chunk, 5 tries; still held at the end: true")]},
 }
 # The judge's own line for a check, whole (spikes/check_results.py).
 JUDGED = {"FAIL": "  {}: failed", "ERROR": "  {}: the check itself threw; see its detail in the results"}
