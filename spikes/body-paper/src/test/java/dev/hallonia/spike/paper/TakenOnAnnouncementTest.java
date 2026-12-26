@@ -17,6 +17,7 @@ class TakenOnAnnouncementTest {
     @Test
     void saidOnceWhenTheChecksPass() {
         announcement.expect(() -> told.add("will craft"));
+        assertEquals(List.of(), told);
         announcement.checksPassed();
         assertEquals(List.of("will craft"), told);
     }
