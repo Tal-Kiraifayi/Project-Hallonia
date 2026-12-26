@@ -105,7 +105,10 @@ public final class OpenedDoors {
         companions.forEach(companion -> before.put(companion.id(), companion.at()));
     }
 
-    /** The plugin stops: closes at once every door that is unchanged and free, and forgets all. */
+    /**
+     * The plugin stops: closes at once every door that is unchanged and free, and forgets all. A door that an owner
+     * left open and that no companion has been seen to go through is left as it is.
+     */
     public void stop() {
         entries.forEach((place, entry) -> {
             if (!entry.waitingForACompanion && doors.dataAt(place).filter(entry.data::equals).isPresent()
@@ -118,8 +121,9 @@ public final class OpenedDoors {
 
     /** True if the door leaves the list: closed, or changed by somebody else. */
     private boolean settle(Doors.Place place, Entry door, List<Companion> companions) {
-        if (door.waitingForACompanion && ++door.waited >= WAIT_FOR_A_COMPANION_TICKS) {
-            return true;
+        if (door.waitingForACompanion && (++door.waited >= WAIT_FOR_A_COMPANION_TICKS
+                || companions.stream().noneMatch(companion -> follows(companion, door)))) {
+            return true; // The wait is over, or nobody follows that owner now: forgotten, left open.
         }
         Optional<String> data = doors.dataAt(place);
         if (data.isEmpty()) {
@@ -131,11 +135,12 @@ public final class OpenedDoors {
         if (!data.get().equals(door.data)) {
             return true;
         }
-        noteWhoWentThrough(place, door, companions);
-        if (door.waitingForACompanion && hasItsCompanionOnIt(place, door, companions)) {
-            door.waitingForACompanion = false;
-        }
+        boolean itsCompanionWentThrough = noteWhoWentThrough(place, door, companions);
         if (door.waitingForACompanion) {
+            if (itsCompanionWentThrough) {
+                door.waitingForACompanion = false; // From this tick on, as a door a companion opened.
+                door.unwanted = 0;
+            }
             return false;
         }
         if (isWanted(place, door, companions)) {
@@ -150,15 +155,17 @@ public final class OpenedDoors {
         return true;
     }
 
-    private static boolean hasItsCompanionOnIt(Doors.Place place, Entry door, List<Companion> companions) {
-        return companions.stream().anyMatch(companion -> companion.at().world().equals(place.world())
-                && companion.following().filter(door.waitsForTheCompanionOf::equals).isPresent()
-                && (companion.from().equals(place.cell()) || companion.to().filter(place.cell()::equals).isPresent()));
+    private static boolean follows(Companion companion, Entry door) {
+        return companion.following().filter(door.waitsForTheCompanionOf::equals).isPresent();
     }
 
-    /** Whoever comes out of the doorway on another side than they went in went through: their side counts now. */
-    private void noteWhoWentThrough(Doors.Place place, Entry door, List<Companion> companions) {
+    /**
+     * Whoever comes out of the doorway on another side than they went in went through: their side counts now. True if
+     * one of them follows the owner who left this door open.
+     */
+    private boolean noteWhoWentThrough(Doors.Place place, Entry door, List<Companion> companions) {
         Map<UUID, Cell> stillIn = new HashMap<>();
+        boolean followerWentThrough = false;
         for (Companion companion : companions) {
             Position last = before.get(companion.id());
             if (last == null || !isOneMove(last, companion.at())) {
@@ -175,10 +182,12 @@ public final class OpenedDoors {
                 stillIn.put(companion.id(), cameInFrom);
             } else if (isInDoorway(was, place) && !isSameColumn(is, cameInFrom) && !isSameColumn(is, place.cell())) {
                 door.cameFrom = cameInFrom;
+                followerWentThrough |= door.waitsForTheCompanionOf != null && follows(companion, door);
             }
         }
         door.cameInFrom.clear();
         door.cameInFrom.putAll(stillIn);
+        return followerWentThrough;
     }
 
     /** In the door's cell or the one above it: the door's upper half, or the height of a jump in a gate. */
