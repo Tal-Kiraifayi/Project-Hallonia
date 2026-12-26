@@ -67,10 +67,10 @@ The game's mobs open no fence gate. For gates the ruling goes further than the g
 
 **Opening.** Two cells matter on each tick. **From** is the cell the body stands in. **To** is the cell it walks to next: on a route the next cell of the route; walking straight, the next cell on the line to its leader; standing still, none. A closed door in either is opened, once for each step of its way. If it is shut again while the body is still on that step, by redstone, a plugin or a player, it is not opened again: the step ends as any other that does not work out, and after 40 ticks it is left out of the searches for 200.
 
-**Closing.** A door that a companion opened goes into `OpenedDoors`, with the side the companion came from. It is closed once nobody has wanted it for 10 ticks in a row. It is wanted by:
+**Closing.** A door that a companion opened goes into `OpenedDoors`, with the side the companion came from. When another companion goes through while it is in the list, the side is set anew, to theirs. It is closed once nobody has wanted it for 10 ticks in a row. It is wanted by:
 
 - a companion who has it in From or To, or who is on a route, within 2 blocks of the door, with the door further on;
-- a player within 2 blocks of it on the side the companion came from. That player may be about to follow. One who is through already does not hold it open;
+- a player within 2 blocks of it on the side the last companion came from. That player may be about to follow. One who is through already does not hold it open;
 - anything alive in the doorway, so that it closes on nobody.
 
 It leaves the list when it is closed, or when it is found shut or gone. While its chunk is not loaded it stays in the list and nothing is done: no chunk is loaded to close a door. It is looked at again once the chunk is there.
@@ -122,6 +122,7 @@ In the core, without a server:
 | Wanted by a companion: in From, in To, further on the route within 2 blocks; not when they stand beside it with no way through it | `OpenedDoors` |
 | Wanted by a player on the side the companion came from, not by one on the far side; wanted by anything alive in the doorway | `OpenedDoors` |
 | Two companions in a row, more than 3 blocks apart: closed after the second. The second turns back before the door: closed all the same | `OpenedDoors` |
+| A second companion comes through the other way: a player behind them holds the door, one on the first side does not | `OpenedDoors` |
 | A player holds it open and walks away later, with no companion near: closed 10 ticks after | `OpenedDoors` |
 | The body that opened it is gone, and no other companion is there: closed by the same rule | `OpenedDoors` |
 | A door found open, opened by no companion, stays open | `DoorsOnTheWay`, `OpenedDoors` |
