@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
  */
 class EscalationRouteTest {
     private final List<String> told = new ArrayList<>();
-    private final List<EventDetail> toTheAi = new ArrayList<>();
+    private final List<Asked.TheAi> toTheAi = new ArrayList<>();
 
     /** The companion as the route sees them: their name, and every line told to their owner, in the order told. */
     private record Voice(String name, List<String> told) implements CompanionVoice {
@@ -31,7 +31,7 @@ class EscalationRouteTest {
     @Test
     void theAiGetsItsEventAndNobodyElseHearsOfIt() {
         carryOut(new Asked.TheAi(new EventDetail.Timer()));
-        assertEquals(List.of(new EventDetail.Timer()), toTheAi);
+        assertEquals(List.of(new Asked.TheAi(new EventDetail.Timer())), toTheAi);
         assertEquals(List.of(), told);
     }
 

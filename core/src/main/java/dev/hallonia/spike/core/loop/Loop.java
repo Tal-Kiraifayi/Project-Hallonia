@@ -29,6 +29,9 @@ import java.util.function.Supplier;
  * the order things happened, and each is made once.
  */
 public final class Loop {
+    /** Who is asked with no AI, for every event but a {@code no_row_matches}. */
+    private static final Escalation.Asked NOBODY = new Escalation.Asked.Nobody();
+
     private final LoopGame game;
     private final int queueLength;
     private final Duration waitLimit;
@@ -152,10 +155,21 @@ public final class Loop {
      * Call on the main server thread. Empty if the loop knows no such companion, or no snapshot could be taken.
      */
     public Optional<QueueChange> raise(String key, EventDetail detail) {
+        return raise(key, detail, NOBODY);
+    }
+
+    /**
+     * As {@link #raise(String, EventDetail)}, with who is asked should an AI go before the event is delivered
+     * ({@code withNoAi}, kept with the queued event and never sent; contract N7): only a {@code no_row_matches} has one.
+     *
+     * @throws IllegalArgumentException if {@code withNoAi} asks the AI
+     */
+    public Optional<QueueChange> raise(String key, EventDetail detail, Escalation.Asked withNoAi) {
+        checkWithNoAi(withNoAi);
         Optional<Taken> taken = taken(key);
         lock.lock();
         try {
-            return taken.flatMap(made -> queue(made, detail));
+            return taken.flatMap(made -> queue(made, detail, withNoAi));
         } finally {
             lock.unlock();
         }
@@ -170,21 +184,44 @@ public final class Loop {
      * thread.
      */
     public Optional<QueueChange> raiseIfDriven(String key, EventDetail detail) {
+        return raiseIfDriven(key, detail, NOBODY);
+    }
+
+    /** As {@link #raiseIfDriven(String, EventDetail)}, for what {@link Escalation#whoIsAsked} said the AI is asked. */
+    public Optional<QueueChange> raiseIfDriven(String key, Escalation.Asked.TheAi asked) {
+        return raiseIfDriven(key, asked.event(), asked.withNoAi());
+    }
+
+    /**
+     * As {@link #raiseIfDriven(String, EventDetail)}, with who is asked when no AI drives the companion ({@code
+     * withNoAi}, as for {@link #raise(String, EventDetail, Escalation.Asked)}).
+     *
+     * @throws IllegalArgumentException if {@code withNoAi} asks the AI
+     */
+    public Optional<QueueChange> raiseIfDriven(String key, EventDetail detail, Escalation.Asked withNoAi) {
+        checkWithNoAi(withNoAi);
         Optional<Taken> taken = taken(key);
         boolean driven;
         Optional<QueueChange> queued;
         lock.lock();
         try {
             driven = drives(key);
-            queued = driven ? taken.flatMap(made -> queue(made, detail)) : Optional.empty();
+            queued = driven ? taken.flatMap(made -> queue(made, detail, withNoAi)) : Optional.empty();
         } finally {
             lock.unlock();
         }
-        if (!driven && tracked(key) != null && detail instanceof EventDetail.NoRowMatches noRow
-                && noRow.withNoAi() instanceof Escalation.Asked.TheOwner owner) {
+        if (!driven && tracked(key) != null && detail instanceof EventDetail.NoRowMatches
+                && withNoAi instanceof Escalation.Asked.TheOwner owner) {
             askOwner(key, owner);
         }
         return queued;
+    }
+
+    private static void checkWithNoAi(Escalation.Asked withNoAi) {
+        Objects.requireNonNull(withNoAi, "withNoAi");
+        if (withNoAi instanceof Escalation.Asked.TheAi) {
+            throw new IllegalArgumentException("with no AI, row 14 cannot ask the AI");
+        }
     }
 
     /** A companion the loop knows and a snapshot of them taken now, outside the lock; empty if either is missing. */
@@ -200,14 +237,14 @@ public final class Loop {
      * With the lock held: the event made with the companion's version and the snapshot, and offered to their queue;
      * empty if the companion ended or was made fresh since the snapshot was taken.
      */
-    private Optional<QueueChange> queue(Taken taken, EventDetail detail) {
+    private Optional<QueueChange> queue(Taken taken, EventDetail detail, Escalation.Asked withNoAi) {
         TrackedCompanion companion = taken.companion();
         if (companions.get(companion.key()) != companion) {
             return Optional.empty();
         }
         Instant now = game.now();
         QueuedEvent event =
-                new QueuedEvent(companion.nextEventId(), detail, now, companion.version(), taken.snapshot());
+                new QueuedEvent(companion.nextEventId(), detail, now, companion.version(), taken.snapshot(), withNoAi);
         QueueChange change = companion.queue().offer(event);
         if (change.queued() || change.droppedAsItArrived()) {
             // Made, whether queued or dropped as it arrived: its event_made line first (S0.2.5, criterion 8).
@@ -351,8 +388,8 @@ public final class Loop {
         List<Kept> kept = new ArrayList<>();
         for (TrackedCompanion companion : companions.values()) {
             for (QueuedEvent event : companion.queue().clear()) {
-                if (event.detail() instanceof EventDetail.NoRowMatches noRow) {
-                    kept.add(new Kept(companion, noRow));
+                if (event.detail() instanceof EventDetail.NoRowMatches) {
+                    kept.add(new Kept(companion, event.withNoAi()));
                 } else {
                     dropped.add(event);
                     droppedFor.add(companion.key());
@@ -379,7 +416,7 @@ public final class Loop {
                 .ifPresent(key -> game.tellOwner(key, OwnerLine.AI_GONE));
         for (Kept kept : going.kept()) {
             if (tracked(kept.companion().key()) == kept.companion()
-                    && kept.event().withNoAi() instanceof Escalation.Asked.TheOwner owner) {
+                    && kept.withNoAi() instanceof Escalation.Asked.TheOwner owner) {
                 askOwner(kept.companion().key(), owner);
             }
         }
@@ -389,8 +426,11 @@ public final class Loop {
     private record Going(WentAway wentAway, List<Kept> kept) {
     }
 
-    /** A {@code no_row_matches} that was queued for this companion when the AI went. */
-    private record Kept(TrackedCompanion companion, EventDetail.NoRowMatches event) {
+    /**
+     * A {@code no_row_matches} that was queued for this companion when the AI went: who row 14 asks with no AI attached,
+     * as kept with the queued event.
+     */
+    private record Kept(TrackedCompanion companion, Escalation.Asked withNoAi) {
     }
 
     /** {@code get_status}: the one candidate's snapshot now. Takes nothing off the queue. */
