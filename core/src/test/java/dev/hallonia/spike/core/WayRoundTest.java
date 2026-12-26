@@ -903,8 +903,10 @@ class WayRoundTest {
         blocks.floor(0, 0, 0, 0);
         blocks.floor(8, 0, 9, 0);
         // 2.475 across from the middle of cell 8, within the 2.5 that a search looks for, and 3.04 from the body there.
+        // From the middle of cell 0, half a block along that slant is still in cell 0: only no headway makes it search.
         Position leader = at(10.25, 1.0, 2.25);
-        walk(leader);
+        walkWithNoHeadway(leader);
+        assertEquals(Mode.NO_WAY, round.mode());
         assertEquals(40, callsUntilItSearchesAgain(leader));
         body.moveTo(8.1, 1.0, 0.1);
         for (int tick = 1; tick <= 79; tick++) {
@@ -918,7 +920,7 @@ class WayRoundTest {
         assertFalse(stride.jump());
         assertEquals(3, round.searches());
         body.moveTo(0.5, 1.0, 0.5);
-        walk(leader);
+        walkWithNoHeadway(leader);
         assertEquals(Mode.NO_WAY, round.mode());
         assertEquals(40, callsUntilItSearchesAgain(leader));
     }
