@@ -197,7 +197,8 @@ public final class WayRound {
 
     /**
      * Straight at its leader while the step its middle takes next is one {@link Steps} allows; a search at once when
-     * it is not. In the air with nowhere to land within a safe drop, it keeps on as it is.
+     * it is not. In the air with nowhere to land within a safe drop, it keeps on as it is. Falling into a lower cell,
+     * it aims at that cell's middle until it is down there, as on a route ({@link #isFallingInto}).
      */
     private Stride straight(Terrain terrain, Position leader, double stopDistance, boolean blocked) {
         Optional<Cell> here = standingCell(terrain);
@@ -205,6 +206,9 @@ public final class WayRound {
             return isInTheAir() ? Stride.straight(leader, false) : search(terrain, leader, stopDistance);
         }
         Position at = at();
+        if (isFallingInto(here.get(), at.y())) {
+            return Stride.straight(middleOf(here.get()), false);
+        }
         if (!StraightAhead.towards(at.x(), at.z(), leader.x(), leader.z()).isOpenFrom(terrain, here.get())) {
             return search(terrain, leader, stopDistance);
         }
@@ -217,6 +221,14 @@ public final class WayRound {
             return Stride.straight(leader, true);
         }
         return search(terrain, leader, stopDistance);
+    }
+
+    /**
+     * True while it falls from the cell it last stood in into this lower one, and is not down there yet
+     * ({@link Step#isDownAt}). A jump is no such fall: below it is the cell it jumped from, or a higher one.
+     */
+    private boolean isFallingInto(Cell landing, double feet) {
+        return isInTheAir() && lastStanding.cell().filter(from -> !new Step(from, landing).isDownAt(feet)).isPresent();
     }
 
     private Stride alongRoute(Position leader, double stopDistance, boolean blocked) {
