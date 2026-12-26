@@ -468,7 +468,9 @@ final class WayRoundChecks {
                     toldBeforeFenceOut, movedWhileWaiting, arrivedAt - FENCE_TAKEN_OUT_AT, toldBeforeArrival, pennedAgainAt,
                     toldAgainAt, timesSaid("no way to its owner"), watched(), log());
             return verdict(toldBeforeFenceOut == 1 && movedWhileWaiting < 0.3 && arrivedAt - FENCE_TAKEN_OUT_AT <= ARRIVE_WITHIN
-                    && toldBeforeArrival == 1 && owner.told().equals(List.of(noWayAt(standingAt), noWayAt(toldAgainFrom))) && timesSaid("no way to its owner") == 2
+                    && toldBeforeArrival == 1
+                    && owner.told().equals(List.of(noWayAt(standingAt), noWayAt(toldAgainFrom)))
+                    && timesSaid("no way to its owner") == 2
                     && jumps == 0 && jumpsWhilePenned == 0, detail);
         }
 
