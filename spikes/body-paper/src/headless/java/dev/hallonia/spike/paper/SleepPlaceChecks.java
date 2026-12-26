@@ -35,7 +35,7 @@ import org.bukkit.inventory.ItemStack;
  *
  * <p>On 2026-12-26, on b0a4165, eleven of the twelve passed in five full runs of five and
  * {@code sleep_not_in_deep_water} failed in all five. With its demand mended all twelve passed in five of five the same
- * day, on 0faacaaa (run 51996715669): Tested.
+ * day, on 73aae51b (run 51996715669, includes 0faacaaa): Tested.
  */
 final class SleepPlaceChecks {
     /** The half width of an arena: a wall across it, from one edge to the other, leaves no way round. */
