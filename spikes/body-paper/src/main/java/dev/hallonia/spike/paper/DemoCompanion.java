@@ -438,8 +438,14 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
     /** The companion is gone: its owner left, it was made fresh, or the plugin stopped. Its work goes with it. */
     @Override
     public void remove() {
-        work.forgetAll();
-        presence.remove(gone -> sleep.wake(gone.mannequin()));
+        // Each on its own: whatever throws, the bed is given back and the body is taken out of the world.
+        TickParts parts = new TickParts();
+        parts.run(work::forgetAll);
+        parts.run(() -> presence.remove(gone -> {
+            parts.run(() -> sleep.ownerInBed(false));
+            parts.run(() -> sleep.wake(gone.mannequin()));
+        }));
+        parts.finish();
     }
 
     /**
@@ -521,6 +527,8 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             // A slime's touch can be the last hit. A dead body does no work; the next tick starts its return.
             return;
         }
+        // Before any fight: once its owner is up the places it found no way to are forgotten, in a fight too.
+        parts.run(() -> sleep.ownerInBed(stance.isFollowing() && owner.isSleeping()));
         // Looking that throws counts as no attacker; one that was found is fought even if noting it throws.
         Mob attacker = parts.ask(() -> stance.ownerWithinLeash(body) ? fight.nearestAttacker(body) : null, null);
         parts.run(() -> fight.noteOpponent(attacker, body));
@@ -574,6 +582,8 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
                     return false; // The order that waited was to hold: it stays at its post, awake.
                 }
                 work.pause();
+                // As it sets off for bed, as for a fight: a meal in hand is not carried to bed.
+                meal.interrupt(body);
                 sleep.tick(body, steering, ownerBed);
                 return true;
             }
@@ -582,7 +592,10 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
         if (asleep) {
             return;
         }
-        parts.run(() -> sleep.wake(body));
+        // Beyond the leash is asked for itself: that the sleep was not asked for is no proof, the same line is reached
+        // when the block the owner lies in is not a bed, and when the question throws. A throw counts as within.
+        boolean beyondLeash = parts.ask(() -> !stance.ownerWithinLeash(body), false);
+        parts.run(() -> sleep.leave(body, steering, beyondLeash));
         boolean follows = parts.ask(() -> {
             if (!work.hasErrand()) {
                 work.idle();
@@ -649,24 +662,38 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             // Each on its own, and none of them stops the new body: something is failing, that is why it is made.
             Mannequin body = gone.mannequin();
             TickParts parts = new TickParts();
+            // First, so that a wake that throws does not keep the places it found no way to into the next body's night.
+            parts.run(() -> sleep.ownerInBed(false));
             parts.run(() -> sleep.wake(body));
             parts.run(() -> meal.interrupt(body));
             parts.run(work::pause);
+            logWhatWouldNotStop("for its new body", parts);
+        }
+
+        private void logWhatWouldNotStop(String when, TickParts parts) {
             try {
                 parts.finish();
             } catch (RuntimeException wouldNotStop) {
-                new TickParts().run(() -> say("for its new body, something would not stop: " + wouldNotStop));
+                new TickParts().run(() -> say(when + ", something would not stop: " + wouldNotStop));
             }
         }
 
         @Override
         public void leavingWithItsArea(Standing stood, MannequinBody body) {
-            if (stance.isFollowing() && !work.hasErrand()) {
-                steering.whyOutOfReach(owner.location())
-                        .ifPresent(why -> noWay.leftBehind(Locations.location(stood), why));
-            }
-            meal.interrupt(body.mannequin());
-            work.pause();
+            // Each on its own, and none of them keeps the body from being let go: it has left the world already.
+            TickParts parts = new TickParts();
+            parts.run(() -> {
+                if (stance.isFollowing() && !work.hasErrand()) {
+                    steering.whyOutOfReach(owner.location())
+                            .ifPresent(why -> noWay.leftBehind(Locations.location(stood), why));
+                }
+            });
+            parts.run(() -> meal.interrupt(body.mannequin()));
+            parts.run(work::pause);
+            // The bed is given back now: with no body no tick would, and a new body would find it still marked.
+            parts.run(() -> sleep.ownerInBed(false));
+            parts.run(() -> sleep.wake(body.mannequin()));
+            logWhatWouldNotStop("as its area unloaded", parts);
         }
 
         @Override
@@ -674,9 +701,12 @@ final class DemoCompanion implements CompanionVoice, SessionMember {
             // First: a death ends the trouble also if something below throws.
             bodyReset.startOver();
             Mannequin body = gone.mannequin();
-            sleep.wake(body);
-            meal.interrupt(body);
-            work.forgetAll();
+            TickParts parts = new TickParts();
+            parts.run(() -> sleep.ownerInBed(false));
+            parts.run(() -> sleep.wake(body));
+            parts.run(() -> meal.interrupt(body));
+            parts.run(work::forgetAll);
+            parts.finish();
         }
     }
 }

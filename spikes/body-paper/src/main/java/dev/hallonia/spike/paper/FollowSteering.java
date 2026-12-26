@@ -19,8 +19,9 @@ import org.bukkit.entity.Mannequin;
  * tick, so a hungry companion walks; and it says whether it is sprinting or jumping, because both cost hunger.
  *
  * <p>Following finds a way round. Closing in on a spot or an attacker ({@link #closeIn}) walks straight and
- * jumps whenever it is blocked, as before, and gives up beyond 24 blocks. One walk to a spot goes round:
- * to a drop whose straight way is closed by something solid ({@link #walkRoundTo}).
+ * jumps whenever it is blocked, as before, and gives up beyond 24 blocks. Two walks to a spot go round
+ * ({@link #walkRoundTo}): to a drop whose straight way is closed by something solid, and to the cell beside a bed or
+ * on the floor by the owner's bed, from which it lies down.
  *
  * @platform.paper jump-when-blocked: The API has no collision flag, so one tick of no forward progress (under
  *     0.003 blocks across), once it has walked more than 5 ticks since it last stood still, stands in for
@@ -150,7 +151,7 @@ final class FollowSteering {
 
     /**
      * Walks up to a target and faces it, stopping at the given distance: to work at a block or a spot, to
-     * close with an attacker, to lie down. It walks straight, as before way-finding: going round on these walks
+     * close with an attacker. It walks straight, as before way-finding: going round on these walks
      * changed what a gathering check found (an oak sapling left that it used to reach), so it is not used here. A way
      * round it had while following is from where it was before this walk, so it is forgotten: following again, it
      * looks afresh from where it is.
@@ -164,16 +165,19 @@ final class FollowSteering {
     /**
      * Walks round to a spot that does not move, with the way round that following uses ({@link WayRound}), and stops at
      * {@code stopDistance}, facing it; standing, it starts again only beyond {@code startDistance}, which the caller
-     * works out, as it knows what reaches the spot from where. The way is kept from tick to tick and looked for again only as following looks
-     * again; {@link #forgetTheWayRound} starts it afresh. The walks to a spot go straight ({@link #closeIn} says why);
-     * this one caller may go round: fetching a drop whose straight way is closed by something solid
-     * ({@link dev.hallonia.spike.core.StraightWay}), which walking straight at would never reach (known issue HAL-DEF-10). With no way it
-     * stands, as following does; the caller's own time on the drop decides when it gives up.
+     * works out, as it knows what reaches the spot from where. The way is kept from tick to tick and looked for again
+     * only as following looks again; {@link #forgetTheWayRound} starts it afresh. The walks to a spot go straight
+     * ({@link #closeIn} says why); two callers go round: fetching a drop whose straight way is closed by something
+     * solid ({@link dev.hallonia.spike.core.StraightWay}), which walking straight at would never reach (known issue
+     * HAL-DEF-10), and the walk to the cell beside a bed or on the floor by the owner's bed ({@link Sleep}). With no
+     * way it stands, as following does; the caller decides when it gives up: the drop's own time, or the sleep's
+     * closing of the place.
      *
-     * @platform.paper walk-round-to-a-drop: The way is Hallonia's own search over the blocks, as for following
-     *     (way-round above), called for a drop's place. Tested headless (gather_walks_round_to_a_drop_behind_the_trunk).
-     * @platform.neoforge walk-round-to-a-drop: Gathering is not built on NeoForge, so nothing calls a walk round to a
-     *     drop there. Not built.
+     * @platform.paper walk-round-to-a-spot: The way is Hallonia's own search over the blocks, as for following
+     *     (way-round above), called for a drop's place or the cell beside a bed. Tested headless for the drop
+     *     (gather_walks_round_to_a_drop_behind_the_trunk); the bed's walk is Hypothesis, not yet run.
+     * @platform.neoforge walk-round-to-a-spot: Neither gathering nor sleep is built on NeoForge, so nothing calls a
+     *     walk round to a spot there. Not built.
      */
     boolean walkRoundTo(Location spot, double stopDistance, double startDistance) {
         afterItsLeader = false;
