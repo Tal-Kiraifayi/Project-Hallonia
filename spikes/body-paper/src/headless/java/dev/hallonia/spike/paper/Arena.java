@@ -4,6 +4,8 @@ import dev.hallonia.spike.core.BedMarks;
 import dev.hallonia.spike.core.HeldBodies;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import org.bukkit.Chunk;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
@@ -66,6 +68,59 @@ final class Arena {
                 world.setChunkForceLoaded(chunkX + dx, chunkZ + dz, forced);
             }
         }
+    }
+
+    /**
+     * True when the server ticks what stands in any of the nine forced chunks. A body made in a chunk before that is in
+     * the world but on no tick list: it stands still until the chunk gets there.
+     *
+     * @platform.paper arena-ready: Chunk#getLoadLevel, which answers with the chunk holder's own status, the one that
+     *     decides whether an entity in it is on the tick list (NewChunkHolder.handleFullStatusChange and
+     *     ChunkEntitySlices, read in Paper 26.3's classes). It is ENTITY_TICKING only once the chunks up to 2 away are
+     *     loaded in full too. Forcing one, and World#getBlockAt, wait for that chunk alone, not for those round it.
+     * @platform.neoforge arena-ready: Not built; the mod's arenas are all forced at once and start after a fixed wait.
+     */
+    boolean isTicking() {
+        int chunkX = centerX >> 4;
+        int chunkZ = CENTER_Z >> 4;
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if (loadLevel(chunkX + dx, chunkZ + dz) != Chunk.LoadLevel.ENTITY_TICKING) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /** How far a chunk is loaded; asking loads nothing. */
+    private Chunk.LoadLevel loadLevel(int chunkX, int chunkZ) {
+        return world.isChunkLoaded(chunkX, chunkZ)
+                ? world.getChunkAt(chunkX, chunkZ).getLoadLevel()
+                : Chunk.LoadLevel.UNLOADED;
+    }
+
+    /**
+     * The first entity the arena tracks, if there is one, it is in the world and in the nine forced chunks: one in an
+     * area a check holds for itself ({@link HeldArea}) may stand still until that area ticks, which says nothing here.
+     */
+    Optional<Entity> firstBody() {
+        return spawned.stream().limit(1).filter(Entity::isValid).filter(this::isInItsChunks).findFirst();
+    }
+
+    private boolean isInItsChunks(Entity entity) {
+        Location at = entity.getLocation();
+        return Math.abs((at.getBlockX() >> 4) - (centerX >> 4)) <= 1
+                && Math.abs((at.getBlockZ() >> 4) - (CENTER_Z >> 4)) <= 1;
+    }
+
+    /** What may keep the server from ticking a body, for the run's trace: its chunk, and what it rides. */
+    String whyStill(Entity body) {
+        int chunkX = body.getLocation().getBlockX() >> 4;
+        int chunkZ = body.getLocation().getBlockZ() >> 4;
+        return body.getType() + " in chunk " + chunkX + " " + chunkZ + " at " + loadLevel(chunkX, chunkZ)
+                + ", isTicking " + body.isTicking() + ", riding " + (body.getVehicle() != null)
+                + ", all nine chunks ticking " + isTicking();
     }
 
     void build() {

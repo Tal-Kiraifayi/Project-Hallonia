@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.bukkit.Bukkit;
@@ -27,6 +28,8 @@ import org.bukkit.World;
  */
 final class SpikeRun {
     private static final int SETTLE_TICKS = 60;
+    /** An arena whose chunks are not ticking by then is an error, so that the run cannot hang. */
+    private static final int GIVE_UP_TICKS = 600;
     /**
      * How many arenas are forced in and running at once; the next is taken in when one is let go. 130 is a third of
      * the 395 arenas, and an arena holds about 44 loaded chunks, shared edges included (17413 loaded with all 395 in
@@ -76,7 +79,7 @@ final class SpikeRun {
         serverTick++;
         intake.takeIn(index -> slots.get(index).admit(serverTick))
                 .forEach((index, thrown) -> slots.get(index).failBecause("forcing its chunks", thrown));
-        slots.forEach(slot -> slot.advance(serverTick));
+        advanceInOrder();
         slots.forEach(this::letGoOfWhenDone);
         if (slots.stream().allMatch(Slot::isDone)) {
             finish();
@@ -84,9 +87,40 @@ final class SpikeRun {
     }
 
     /**
+     * One server tick of every slot, in the list's order. A check starts only when all before it have started or are
+     * done: some look through the whole world as they start, and must come before those that put things there for
+     * themselves ({@link SavedBodyChecks#atTheStart}, {@link BedMarkChecks#all}).
+     */
+    private void advanceInOrder() {
+        boolean allBeforeStarted = true;
+        for (Slot slot : slots) {
+            slot.advance(serverTick, allBeforeStarted);
+            allBeforeStarted &= slot.settling.hasStarted() || slot.isDone();
+            if (slot.isBodyFoundStill()) {
+                tellOfTheStillBody(slot);
+            }
+            slot.takeTraceThrown().ifPresent(thrown ->
+                    logger.log(Level.WARNING, "no trace of the first body of " + slot.check.id() + " any more", thrown));
+        }
+    }
+
+    /** One line, once for a check; how many other checks' first bodies are ageing tells it from a stop of them all. */
+    private void tellOfTheStillBody(Slot slot) {
+        try {
+            long ageing = slots.stream().filter(Slot::isFirstBodyAgeing).count();
+            logger.info("SPIKE|still|" + slot.check.id() + "|its first body was not ticked: "
+                    + slot.arena.firstBody().map(slot.arena::whyStill).orElse("gone since")
+                    + "; other checks' first bodies ageing: " + ageing);
+        } catch (RuntimeException telling) {
+            logger.log(Level.WARNING, "no trace of the still body of " + slot.check.id(), telling);
+        }
+    }
+
+    /**
      * Takes a finished check's entities and its forced chunks away at once, not at the end of the run: the arenas are
      * forced for the whole run otherwise, and every one of them stays loaded until the last check ends (issue #411).
-     * Then the one line of what is loaded and the heap in use, after that check.
+     * Then the one line of what is loaded and the heap in use, after that check; how many ticks its arena waited for
+     * its start; and at which tick its first body had been ticked, 1 as it should be ({@link FirstAge}).
      */
     private void letGoOfWhenDone(Slot slot) {
         if (!slot.isDone() || slot.release.isDone()) {
@@ -96,7 +130,8 @@ final class SpikeRun {
                 .ifPresent(thrown -> slot.failBecauseLettingGoThrew(thrown));
         intake.released();
         try {
-            logger.info("SPIKE|chunks|" + slot.check.id() + "|" + ChunkCount.line(world));
+            logger.info("SPIKE|chunks|" + slot.check.id() + "|" + ChunkCount.line(world)
+                    + " waited=" + slot.settling.waited() + " firstAged=" + slot.firstAge.line());
         } catch (RuntimeException counting) {
             logger.log(Level.WARNING, "no chunk count after " + slot.check.id(), counting);
         }
@@ -145,24 +180,75 @@ final class SpikeRun {
             this.arena = arena;
         }
 
-        /** The server tick it was forced in at, 0 while it waits for room; its settle and ticks count from there. */
-        int admittedAt;
+        /** When its check may start; its ticks count from there. */
+        final Settling settling = new Settling(SETTLE_TICKS, GIVE_UP_TICKS);
+        final FirstAge firstAge = new FirstAge();
+        private boolean bodyFoundStill;
+        private RuntimeException traceThrown;
+        private boolean traceTold;
 
         boolean isDone() {
             return outcome != null;
         }
 
         /** One server tick of this slot: nothing while it waits or settles, its start, then its own ticks. */
-        void advance(int serverTick) {
-            if (admittedAt == 0 || isDone()) {
+        void advance(int serverTick, boolean allBeforeStarted) {
+            bodyFoundStill = false;
+            if (isDone()) {
                 return;
             }
-            int startTick = admittedAt + SETTLE_TICKS - 1;
-            if (serverTick == startTick) {
-                start();
-            } else if (serverTick > startTick) {
-                tick(serverTick - startTick);
+            if (settling.hasStarted()) {
+                lookAtTheFirstBody();
+                tick(settling.checkTick(serverTick));
+            } else {
+                startWhenSettled(serverTick, allBeforeStarted);
             }
+        }
+
+        private void startWhenSettled(int serverTick, boolean allBeforeStarted) {
+            try {
+                switch (settling.at(serverTick, allBeforeStarted, arena::isTicking)) {
+                    case START -> start();
+                    case GIVE_UP -> {
+                        outcome = Check.Outcome.fail("its chunks were not ticking " + GIVE_UP_TICKS
+                                + " ticks after they were forced in");
+                        crashed = true;
+                    }
+                    case WAIT -> { }
+                }
+            } catch (RuntimeException | Error thrown) {
+                failBecause("asking whether its chunks are ticking", thrown);
+            }
+        }
+
+        /** Before the check's own tick, so that a body made in the last tick has had the server's tick since. */
+        private void lookAtTheFirstBody() {
+            try {
+                arena.firstBody().ifPresent(body -> bodyFoundStill = firstAge.look(body.getTicksLived()));
+            } catch (RuntimeException thrown) {
+                // A trace never fails a check: it is told once, as tellOfTheStillBody does, and the check goes on.
+                traceThrown = thrown;
+            }
+        }
+
+        /** The throw of the trace probe, once per slot; the caller logs it. */
+        Optional<RuntimeException> takeTraceThrown() {
+            RuntimeException thrown = traceThrown;
+            traceThrown = null;
+            if (thrown == null || traceTold) {
+                return Optional.empty();
+            }
+            traceTold = true;
+            return Optional.of(thrown);
+        }
+
+        boolean isFirstBodyAgeing() {
+            return !isDone() && arena.firstBody().isPresent() && firstAge.isAgeing();
+        }
+
+        /** True on the one tick at which its first body was found not ticked. */
+        boolean isBodyFoundStill() {
+            return bodyFoundStill;
         }
 
         void start() {
@@ -213,7 +299,7 @@ final class SpikeRun {
 
         /** Forced in at this server tick; if forcing throws, the slot is done and let go by the one release path. */
         void admit(int serverTick) {
-            admittedAt = serverTick;
+            settling.forcedAt(serverTick);
             arena.forceChunks(true);
         }
 
