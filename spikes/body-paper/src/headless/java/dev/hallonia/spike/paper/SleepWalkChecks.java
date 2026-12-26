@@ -257,7 +257,11 @@ final class SleepWalkChecks {
      * it, took it, and gave it back to the player on waking.
      */
     private static final class BedTakenOnTheWay extends Scene {
-        private static final int TAKEN_AT = 10;
+        /**
+         * The player takes the bed at the first tick the companion is on its way and nearer it, not at a fixed tick:
+         * how soon a body's first steps show is not the claim. If that has not happened by this tick the check fails.
+         */
+        private static final int TAKE_BY = 60;
         /** How much nearer the first bed it must be by then, to have been walking to it. */
         private static final double NEARER_BY = 0.5;
         private Block firstBed;
@@ -265,6 +269,7 @@ final class SleepWalkChecks {
         private double farAtFirst;
         private double nearer;
         private boolean onItsWayToTheFirst;
+        private int takenAt = -1;
 
         @Override
         public String id() {
@@ -293,10 +298,16 @@ final class SleepWalkChecks {
 
         @Override
         public Outcome tick(Arena arena, int tick) {
-            if (tick == TAKEN_AT) {
+            if (takenAt < 0) {
                 nearer = farAtFirst - body.getLocation().distance(firstBed.getLocation());
                 onItsWayToTheFirst = !sleep.isAsleep() && setOffForABed() && nearer >= NEARER_BY && !isMarked(firstBed);
-                markAsAPlayer(firstBed);
+                if (onItsWayToTheFirst) {
+                    takenAt = tick;
+                    markAsAPlayer(firstBed);
+                } else if (tick >= TAKE_BY) {
+                    return Outcome.fail(Checks.fmt("the companion was not on its way to the first bed and at least %.1f"
+                        + " blocks nearer it by tick %d (%.2f nearer); log: %s", NEARER_BY, TAKE_BY, nearer, log()));
+                }
             }
             tickSleep();
             if (!sleep.isAsleep()) {
@@ -310,7 +321,7 @@ final class SleepWalkChecks {
                 + "way there: %b, %.2f blocks nearer it than at first, at least %.1f asked; "
                 + "lay down at tick %d in the second bed, marked: %b; "
                 + "after waking the first bed is still marked: %b and the second is given back: %b; log: %s",
-                TAKEN_AT, onItsWayToTheFirst, nearer, NEARER_BY, tick, inTheSecond, firstStillMarked, secondFreed,
+                takenAt, onItsWayToTheFirst, nearer, NEARER_BY, tick, inTheSecond, firstStillMarked, secondFreed,
                 log());
             return verdict(onItsWayToTheFirst && inTheSecond && firstStillMarked && secondFreed, detail);
         }
