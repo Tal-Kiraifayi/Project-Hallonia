@@ -385,9 +385,11 @@ final class BackWhenAiTalksChecks {
                 loop().heardFrom();
                 if (comeFirst) {
                     owner.type("come");
+                    expect(!own.demo.isPutAway(owner.player.id()), "come did not return it");
                     loop().askWhetherToReturn();
                 } else {
                     loop().askWhetherToReturn();
+                    expect(!own.demo.isPutAway(owner.player.id()), "the contact's request did not return it");
                     owner.type("come");
                 }
             });

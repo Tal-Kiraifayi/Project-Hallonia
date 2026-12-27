@@ -1,6 +1,7 @@
 package dev.hallonia.spike.core.loop;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import dev.hallonia.spike.core.Presence;
 import java.time.Duration;
@@ -119,6 +120,23 @@ class LoopReturnTest {
         assertEquals(List.of(KEY + "#1"), game.broughtBack, "put away: the next one asks");
     }
 
+    /** The loop's own guard: a game that always brings back is asked for nothing by a contact while they leave. */
+    @Test
+    void aContactWhileLeavingMakesNoRequestEvenForAGameThatAlwaysBringsBack() {
+        companionHere(KEY);
+        at(T0);
+        loop.waitForEvent();
+        at(T0.plus(GONE_AFTER));
+        loop.askWhetherGone(game.now);
+        at(T0.plus(LEAVE_AFTER));
+        assertEquals(Optional.of(KEY), loop.askWhetherToLeave());
+        game.bringsBack = true;
+        loop.heardFrom();
+        loop.waitForEvent();
+        loop.askWhetherToReturn();
+        assertEquals(List.of(), game.broughtBack);
+    }
+
     @Test
     void withSeveralPutAwayAContactBringsBackNone() {
         companionHere(KEY);
@@ -195,6 +213,22 @@ class LoopReturnTest {
         Map<String, Object> companion = (Map<String, Object>) ((Map<String, Object>) event.get("snapshot"))
                 .get("companion");
         assertEquals("arriving", companion.get("state"));
+    }
+
+    /** The log does not contradict what was sent: made leaves beside_owner out, sent has it as the AI was told. */
+    @Test
+    void theLogShowsBesideOwnerOnlyAsSent() {
+        companionHere(KEY);
+        putAway(KEY, 1);
+        game.snapshotPresence = Presence.NOT_ARRIVED;
+        loop.companionCameBack(KEY);
+        game.snapshotPresence = Presence.HERE;
+        Map<String, Object> told = eventOf(loop.waitForEvent());
+        LogLine made = game.logged.stream().filter(l -> l.kind() == LogLine.Kind.EVENT_MADE).findFirst().orElseThrow();
+        LogLine sent = game.logged.stream().filter(l -> l.kind() == LogLine.Kind.EVENT_SENT).findFirst().orElseThrow();
+        assertFalse(made.fields().containsKey("beside_owner"));
+        assertEquals(told.get("beside_owner"), sent.fields().get("beside_owner"));
+        assertEquals(true, sent.fields().get("beside_owner"));
     }
 
     /** The body is made by the companion's own tick after the return: the event takes its snapshot when it is sent. */
