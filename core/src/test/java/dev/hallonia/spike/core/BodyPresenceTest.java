@@ -402,6 +402,7 @@ class BodyPresenceTest {
 
     /** The next death of the body that returned: its return begins whole and ends as before. */
     private void assertNextDeathReturnsWhole(BodyPresence<FakeBody> presence) {
+        int before = made.size();
         made.getLast().killed();
         presence.letGo(() -> Arrival.Attempt.unspoken(Optional.of(BESIDE_THE_OWNER)));
         Resurrection resurrection = new Resurrection();
@@ -411,7 +412,7 @@ class BodyPresenceTest {
         }
         assertEquals(Optional.of(DeathLines.resurrectedStatus),
                 resurrection.tick(() -> false, presence::spawnBodyAsAsked));
-        assertEquals(3, made.size());
+        assertEquals(before + 1, made.size());
         assertFalse(presence.body().orElseThrow().isDead());
     }
 
@@ -425,14 +426,21 @@ class BodyPresenceTest {
         assertNextDeathReturnsWhole(presence);
     }
 
+    /** A new body the companion cannot be bound to is no return: out again, dead body kept, tried again, one line. */
     @Test
-    void aReturnWhoseCompanionCannotTakeTheNewBodyIsOverAndTheNextDeathIsWhole() {
+    void aReturnWhoseNewBodyCannotBeBoundIsRolledBackAndTriedAgainWithOneLine() {
         BodyPresence<FakeBody> presence = deadAndLetGo();
         tellingThrows = true;
-        assertTrue(presence.spawnBodyAsAsked());
-        assertFalse(presence.body().orElseThrow().isDead());
-        assertTrue(done.stream().anyMatch(line -> line.contains("telling the companion of its new body threw")));
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            assertThrows(IllegalStateException.class, presence::spawnBodyAsAsked);
+            assertTrue(presence.body().orElseThrow().isDead(), "the companion keeps the dead body it had");
+            assertTrue(!made.getLast().isInTheWorld(), "no body left over at try " + attempt);
+        }
+        assertEquals(4, made.size());
+        assertEquals(1, done.stream().filter(line -> line.contains("binding it threw")).count(), "one line: " + done);
         tellingThrows = false;
+        assertTrue(presence.spawnBodyAsAsked());
+        assertTrue(done.contains("told: body 5 made"));
         assertNextDeathReturnsWhole(presence);
     }
 

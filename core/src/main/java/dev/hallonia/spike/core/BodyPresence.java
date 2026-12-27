@@ -485,10 +485,11 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
     /**
      * {@link #spawnBody} for a caller that paces its own tries ({@link Arrival#placeAsAsked}): the return after
      * a death, asked once in {@link Resurrection#TRY_EVERY_TICKS} ticks. A throw while making the body goes on to the
-     * caller, the body still dead, and is tried again. Once the new body stands, its health, the companion's binding
-     * to it ({@link BodyChanges#bodyMade}) and the log line each run on their own and a throw in one is logged, never
-     * raised: the return is over when a living body stands, and the companion must hold that body, not the dead one
-     * (issue 432).
+     * caller, the body still dead, and is tried again. Once the new body stands, its health and the log line run on
+     * their own and a throw in one is logged, never raised. The companion's binding to it
+     * ({@link BodyChanges#bodyMade}) must not fail: if it throws, the new body is taken out again, the companion keeps
+     * the dead body it had, and the throw goes on to the caller, so the return is tried again and a living body the
+     * companion does not hold never stands (issue 432).
      */
     public boolean spawnBodyAsAsked() {
         Optional<Standing> place = arrival.placeAsAsked();
@@ -525,6 +526,7 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
      * and is not its health, absorption and potion effects, is not kept: the next body starts without them.
      */
     private void makeBody(Standing place, boolean eachStepOnItsOwn) {
+        B before = body;
         if (body != null) {
             body.takeOutOfTheWorld();
         }
@@ -537,7 +539,22 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
         }
         B made = body;
         contained("setting its health", () -> made.setHealth(keptHealth.startingHealth(made.greatestHealth())));
-        contained("telling the companion of its new body", () -> changes.bodyMade(made));
+        try {
+            changes.bodyMade(made);
+        } catch (RuntimeException unbound) {
+            // A body the companion cannot be bound to is no return: it goes out again, the companion keeps the dead
+            // body it had, and the return tries again at its next try (issue 432). Said once for each run of failures.
+            contained("taking out a body it could not bind", made::takeOutOfTheWorld);
+            body = before;
+            if (!unboundSaid) {
+                unboundSaid = true;
+                contained("binding it", () -> {
+                    throw unbound;
+                });
+            }
+            throw unbound;
+        }
+        unboundSaid = false;
         contained("logging it", () -> say.accept("body spawned"));
     }
 
@@ -553,4 +570,7 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
             }
         }
     }
+
+    /** True while the log has said that a new body could not be bound, until one is. */
+    private boolean unboundSaid;
 }
