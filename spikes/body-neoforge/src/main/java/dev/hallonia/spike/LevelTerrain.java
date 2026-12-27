@@ -36,11 +36,12 @@ import net.minecraft.world.phys.AABB;
  *     read from it comes back at once, so nothing loads and nothing waits; only code called from inside that chunk's
  *     own load can meet it, and no check stages it. A block outside the build height is read as void air before any
  *     chunk is asked (Level.getBlockState, isInValidBounds), so it loads nothing either. A cell in a chunk that is not
- *     loaded is neither stood in nor passed, and a sweep across an edge or a corner asks it of every column it covers,
- *     the two beside a corner step too. Tested headless
+ *     loaded is neither stood in nor passed, and a sweep across an edge or a corner asks it of every column the
+ *     sweep enters, the two beside a corner step too, and passes over a column it never enters. Tested headless
  *     (terrain_refuses_an_unloaded_chunk: every question of the port of one cell in a chunk not loaded, and a step
- *     across a corner beside one; terrain_refuses_a_chunk_still_loading, a mod-only id: every question of one cell in a
- *     chunk ticketed for full load and not yet full, and none waits for it).
+ *     across a corner beside one; terrain_room_beside_an_unloaded_chunk: room past a column the sweep never enters,
+ *     refusal for one it does, no chunk loaded; terrain_refuses_a_chunk_still_loading, a mod-only id: every question of
+ *     one cell in a chunk ticketed for full load and not yet full, and none waits for it).
  */
 final class LevelTerrain implements Terrain {
     /** Blocks that hurt a body standing on them or in them. Hallonia's own list, held on each platform's side. */
@@ -176,10 +177,11 @@ final class LevelTerrain implements Terrain {
     /**
      * The body's box, {@code halfWidth} each side of its middle and 1.8 tall from its feet, swept from one point to another.
      * Each column of the box that holds the sweep (the hull) is asked whether it is loaded before any block of that
-     * column is read, and one that is not means no room: the start's and the end's columns, and across a corner the
-     * two beside them too, which can lie in a chunk that is neither the start's nor the end's where four chunks meet.
-     * So a column the body never enters can still refuse room at the rim of the loaded land (issue #237). A closed door
-     * refuses room only in a column the sweep enters. Every other block is judged by its shape and not by its column:
+     * column is read, and one that is not means no room only where the sweep enters it: the start's and the end's
+     * columns, and across a one-cell corner the two beside them too, which can lie in a chunk that is neither the
+     * start's nor the end's where four chunks meet. A column the sweep never enters and that is not loaded is passed
+     * over, nothing in it read (issue #237); one that is loaded is read as any other. A closed door refuses room only
+     * in a column the sweep enters. Every other block is judged by its shape and not by its column:
      * one that a piston is moving reaches into the next.
      */
     private boolean isClearBetween(double fromX, double fromZ, double toX, double toZ, double feet, double halfWidth) {
@@ -189,11 +191,14 @@ final class LevelTerrain implements Terrain {
                 toX + halfWidth, feet + BODY_HEIGHT, toZ + halfWidth));
         for (int bx = (int) Math.floor(hull.minX); bx < hull.maxX; bx++) {
             for (int bz = (int) Math.floor(hull.minZ); bz < hull.maxZ; bz++) {
-                if (!isLoaded(bx, bz)) {
-                    return false;
-                }
                 AABB column = new AABB(bx, hull.minY, bz, bx + 1, hull.maxY, bz + 1);
                 boolean isEntered = isInSweep(column, hull, footprint, toX - fromX, toZ - fromZ);
+                if (!isLoaded(bx, bz)) {
+                    if (isEntered) {
+                        return false;
+                    }
+                    continue;
+                }
                 for (int by = (int) Math.floor(hull.minY); by < hull.maxY; by++) {
                     BlockPos pos = new BlockPos(bx, by, bz);
                     BlockState block = level.getBlockState(pos);
