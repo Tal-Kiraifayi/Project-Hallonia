@@ -85,7 +85,8 @@ import org.bukkit.util.Vector;
  * @platform.both sleep-night-skip: A companion, asleep or on guard, does not count towards skipping the night; the game
  *     counts players only. Read from code.
  * @platform.paper night-guard: The guard is awake and stands at its post, with no pose or bed change;
- *     World#getNearbyEntities for the monsters, which loads no chunk. Hypothesis: not yet run on a server.
+ *     World#getNearbyEntities for the monsters, which loads no chunk. Tested headless,
+ *     except the looks for a bed while on guard: Hypothesis, not yet run on a server.
  * @platform.neoforge night-guard: Not built.
  */
 final class Sleep {
