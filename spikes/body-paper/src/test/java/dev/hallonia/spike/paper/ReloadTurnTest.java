@@ -1,13 +1,22 @@
 package dev.hallonia.spike.paper;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.logging.Logger;
+import org.bukkit.Bukkit;
+import org.bukkit.Server;
+import org.bukkit.World;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -39,5 +48,42 @@ class ReloadTurnTest {
     @Test
     void anotherWorldRefuses(@TempDir Path packs) {
         assertTrue(ReloadTurn.refusal("world", packs).startsWith("inconclusive: started in the world world"));
+    }
+
+    /**
+     * Through {@link ReloadTurn#preflight()} itself, which reads the server's world and world folder: a stand-in server
+     * gives them. The roster's look is static and made once, so this is the only test that calls preflight. A preflight
+     * that asked {@code refusal()} directly at each start would refuse the second start here, as the first check's pack
+     * is by then in its folder.
+     */
+    @Test
+    void preflightLooksOnceAndASecondStartAfterTheFirstChecksPackIsNotRefused(@TempDir Path container)
+            throws IOException {
+        Bukkit.setServer(standInServer(container));
+        assertDoesNotThrow(ReloadTurn::preflight, "the first start finds no pack and the reload world");
+        // The first check made its pack in its first tick; the second check starts after that.
+        Path packs = container.resolve(ReloadTurn.WORLD).resolve("datapacks");
+        Files.createDirectories(packs.resolve(ReloadTurn.NAMESPACES.get(0)));
+        assertNotNull(ReloadTurn.refusal(ReloadTurn.WORLD, packs), "a look made now would refuse");
+        assertDoesNotThrow(ReloadTurn::preflight, "the second start gets the outcome of the first look");
+    }
+
+    /** A server that knows only its first world's name and its world folder, as {@code preflight()} asks. */
+    private static Server standInServer(Path container) {
+        World world = (World) Proxy.newProxyInstance(World.class.getClassLoader(), new Class<?>[] {World.class},
+                answers(Map.of("getName", ReloadTurn.WORLD)));
+        return (Server) Proxy.newProxyInstance(Server.class.getClassLoader(), new Class<?>[] {Server.class},
+                answers(Map.of("getWorlds", List.of(world), "getWorldContainer", container.toFile(),
+                        "getLogger", Logger.getLogger("ReloadTurnTest"), "getName", "stand-in", "getVersion", "0",
+                        "getBukkitVersion", "0")));
+    }
+
+    private static InvocationHandler answers(Map<String, Object> byMethod) {
+        return (proxy, method, args) -> {
+            if (!byMethod.containsKey(method.getName())) {
+                throw new UnsupportedOperationException(method.getName());
+            }
+            return byMethod.get(method.getName());
+        };
     }
 }
