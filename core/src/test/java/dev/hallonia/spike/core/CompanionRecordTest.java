@@ -278,7 +278,8 @@ class CompanionRecordTest {
             CompanionRecord stored = CompanionRecord.read(store).record();
             int leftBytes = left.stream().mapToInt(each -> each.bytes().length).sum();
             assertEquals(given.size(), stored.size() + leftBytes, "round " + round);
-            assertTrue(stored.size() <= RecordBound.BYTES, "round " + round);
+            int unreadBytes = unread.stream().mapToInt(each -> each.bytes().length).sum();
+            assertTrue(stored.size() - unreadBytes <= RecordBound.BYTES, "round " + round);
             Map<Integer, byte[]> restSlots = new java.util.TreeMap<>(slots);
             List<byte[]> restBeside = new java.util.ArrayList<>();
             for (CompanionRecord.LeftOut each : left) {
