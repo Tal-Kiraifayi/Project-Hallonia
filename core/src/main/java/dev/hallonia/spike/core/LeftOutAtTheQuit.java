@@ -80,23 +80,21 @@ public final class LeftOutAtTheQuit {
 
     /** The first Error goes on once every piece was tried, with the later ones added to it. */
     private static <I> void handOut(List<I> goes, Function<I, List<I>> gives, List<I> notTaken) {
-        Error first = null;
+        EachTried pieces = new EachTried();
         for (I piece : goes) {
-            try {
-                notTaken.addAll(gives.apply(piece));
-            } catch (RuntimeException threw) {
-                notTaken.add(piece);
-            } catch (Error threw) {
-                notTaken.add(piece);
-                if (first == null) {
-                    first = threw;
-                } else if (threw != first) {
-                    first.addSuppressed(threw);
-                }
-            }
+            pieces.run(() -> handOut(piece, gives, notTaken));
         }
-        if (first != null) {
-            throw first;
+        pieces.passOn();
+    }
+
+    private static <I> void handOut(I piece, Function<I, List<I>> gives, List<I> notTaken) {
+        try {
+            notTaken.addAll(gives.apply(piece));
+        } catch (RuntimeException threw) {
+            notTaken.add(piece);
+        } catch (Error threw) {
+            notTaken.add(piece);
+            throw threw;
         }
     }
 

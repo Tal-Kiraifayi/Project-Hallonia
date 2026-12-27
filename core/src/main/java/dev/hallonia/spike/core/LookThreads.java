@@ -12,7 +12,7 @@ import java.util.concurrent.TimeUnit;
  * refused is a try without its mark, and the next one comes after its wait.
  */
 public final class LookThreads implements Executor {
-    /** Estimate: one file that hangs leaves a thread for the others. */
+    /** Estimate: one login's file that hangs leaves a thread for the others. */
     static final int THREADS = 2;
     /** Estimate: more players than freeze at once. */
     static final int WAITING = 64;
