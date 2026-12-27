@@ -117,8 +117,23 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
      * forgotten with them (issue 447): tried again every {@link Resurrection#TRY_EVERY_TICKS} ticks, at the server's
      * stop, and before a new companion is made for that owner. Memory only: a body is never saved.
      */
-    private final Map<UUID, List<M>> notRemoved = new HashMap<>();
+    private final Map<UUID, List<Debt<M>>> notRemoved = new HashMap<>();
+    /** Ticks until the next round of retries; starts at 0 with each new debt. */
     private int ticksToDrain;
+    /** The login of an owner who is waiting for a body to go, the latest one: joined from the retry once it has. */
+    private final Map<UUID, O> pendingLogin = new HashMap<>();
+    /** A body that still stands after this many rounds, a minute, is logged once more. */
+    private static final int STILL_THERE_AFTER_ROUNDS = 60;
+
+    /** A body whose removal threw: the exact member, so another body of the same owner is never taken for it. */
+    private static final class Debt<M> {
+        private final M member;
+        private int rounds;
+
+        Debt(M member) {
+            this.member = member;
+        }
+    }
 
     public CompanionSession(SessionWords words, MemberMaker<O, M> maker, JoinRule joinRule,
                             SessionListener<O, M> listener, SessionLog log, Duration secondLoginWait,
@@ -144,11 +159,16 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
      */
     public void joined(UUID id, O owner) {
         Seated<O, M> stillHere = companions.get(id);
-        if (stillHere == null && !drained(id)) {
-            say("joining waits: a body of this owner's earlier companion is not out of the world yet");
-            tell(owner, JoinLines.couldNotJoin(words.name()));
+        if (stillHere == null && !drained(id, false)) {
+            boolean toldAlready = pendingLogin.containsKey(id);
+            pendingLogin.put(id, owner);
+            if (!toldAlready) {
+                say("joining waits: a body of this owner's earlier companion is not out of the world yet");
+                tell(owner, JoinLines.onItsWay(words.name()));
+            }
             return;
         }
+        pendingLogin.remove(id);
         if (stillHere != null) {
             keep(id, stillHere, owner);
         } else if (!contain(id, "joining", () -> join(id, owner))) {
@@ -265,6 +285,7 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
      * for an owner with no companion: what was kept for them stays.
      */
     public void left(UUID id) {
+        pendingLogin.remove(id);
         contain(id, "leaving", () -> leave(id));
     }
 
@@ -439,7 +460,7 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
     public void tick() {
         if (!notRemoved.isEmpty() && ticksToDrain-- <= 0) {
             ticksToDrain = Resurrection.TRY_EVERY_TICKS - 1;
-            List.copyOf(notRemoved.keySet()).forEach(this::drained);
+            List.copyOf(notRemoved.keySet()).forEach(this::drainRound);
         }
         Instant now = clock.instant();
         for (UUID id : List.copyOf(companions.keySet())) {
@@ -508,8 +529,8 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
         try {
             old.member().remove();
         } catch (RuntimeException trouble) {
-            report("taking the old companion out after replacing it threw; nothing more is tried", trouble);
-            notRemoved.computeIfAbsent(id, owner -> new ArrayList<>()).add(old.member());
+            report("taking the old companion out after replacing it threw; it is kept and taken out again", trouble);
+            keepDebt(id, old.member());
         }
         say(REPLACED_LINE);
         tell(next.seat(), replacement.get().ownerLine());
@@ -525,7 +546,8 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
         for (UUID id : List.copyOf(companions.keySet())) {
             takeOut(id, SessionListener.Ended.SERVER_STOP);
         }
-        List.copyOf(notRemoved.keySet()).forEach(this::drained);
+        pendingLogin.clear();
+        List.copyOf(notRemoved.keySet()).forEach(id -> drained(id, false));
     }
 
     /** The owner's companion, if they have one. */
@@ -605,29 +627,53 @@ public final class CompanionSession<O extends Owner, M extends SessionMember> {
             return true;
         } catch (RuntimeException trouble) {
             // The line is as it was, for the checks that read it; the body is kept and tried again (issue 447).
-            report("taking the body out threw; nothing more is tried", trouble);
-            notRemoved.computeIfAbsent(id, owner -> new ArrayList<>()).add(companion.member());
+            report("taking the body out threw; it is kept and taken out again", trouble);
+            keepDebt(id, companion.member());
             return false;
         }
     }
 
+    private void keepDebt(UUID id, M member) {
+        notRemoved.computeIfAbsent(id, owner -> new ArrayList<>()).add(new Debt<>(member));
+        ticksToDrain = 0;
+    }
+
+    /** One round of retries for this owner; their waiting login, if any, is joined once the last body is out. */
+    private void drainRound(UUID id) {
+        if (drained(id, true)) {
+            O login = pendingLogin.remove(id);
+            if (login != null) {
+                joined(id, login);
+            }
+        }
+    }
+
     /**
-     * Tries once more to take out the bodies of this owner's companions whose removal threw. True if none stands now.
-     * Said once when one is out; a body that still does not go is not logged again, as the first throw was.
+     * Tries once more to take out the bodies of this owner's companions whose removal threw, with the proof of a
+     * putting away ({@link SessionMember#removeBodyAgain}). True if none stands now. Logged: once when one is out, and
+     * once when one still stands after a minute of rounds; no line for each try. A round is counted only when
+     * {@code isARound}, not for a login's or the stop's try.
      */
-    private boolean drained(UUID id) {
-        List<M> waiting = notRemoved.get(id);
+    private boolean drained(UUID id, boolean isARound) {
+        List<Debt<M>> waiting = notRemoved.get(id);
         if (waiting == null) {
             return true;
         }
-        waiting.removeIf(member -> {
+        waiting.removeIf(debt -> {
+            boolean gone;
             try {
-                member.removeBodyAgain();
+                gone = debt.member.removeBodyAgain();
+            } catch (RuntimeException stillThere) {
+                gone = false;
+            }
+            if (gone) {
                 say("a body that could not be taken out is out of the world now");
                 return true;
-            } catch (RuntimeException stillThere) {
-                return false;
             }
+            if (isARound && ++debt.rounds == STILL_THERE_AFTER_ROUNDS) {
+                say("a body that could not be taken out still stands after a minute of tries");
+            }
+            return false;
         });
         if (waiting.isEmpty()) {
             notRemoved.remove(id);

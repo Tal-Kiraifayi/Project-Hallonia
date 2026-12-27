@@ -49,7 +49,7 @@ class CompanionSessionTest {
     private static final String IN_TROUBLE = "Ranger has run into a problem and may not respond.";
     private static final String COULD_NOT_JOIN = "Ranger could not join you because of a problem on the server."
             + " Leave and join again to try once more.";
-    private static final String TAKE_OUT_THREW = LINE + "taking the body out threw; nothing more is tried: ";
+    private static final String TAKE_OUT_THREW = LINE + "taking the body out threw; it is kept and taken out again: ";
     /** The no-ground check's: the waiting line is judged over 45 ticks, and a body is made within 25 of the ground. */
     private static final int WAIT = 45;
     private static final int BODY_WITHIN = 25;

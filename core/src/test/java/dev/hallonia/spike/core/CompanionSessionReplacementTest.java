@@ -591,8 +591,8 @@ class CompanionSessionReplacementTest {
         // The old one's body is tried again on the next tick (issue 447), before the new one is ticked.
         assertEquals(List.of("old ticked", "ended REPLACED", "made REPLACED", "old removed", "old removed",
                 "new ticked"), plainCalls(true));
-        assertEquals(1, logged(LINE + "taking the old companion out after replacing it threw; nothing more is tried: "
-                + "java.lang.IllegalStateException: staged: remove throws"), "the throw logged");
+        assertEquals(1, logged(LINE + "taking the old companion out after replacing it threw; it is kept and taken out"
+                + " again: java.lang.IllegalStateException: staged: remove throws"), "the throw logged");
         assertEquals(1, owner.told("the line"), "the owner told the maker's line");
     }
 

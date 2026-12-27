@@ -497,6 +497,16 @@ public final class BodyPresence<B extends BodyLife & BodyState> {
     }
 
     /**
+     * After {@link #remove} threw (issue 447): the body a return left over and the body it has are taken out again,
+     * with the proof {@link #putAway} asks: true only if the world no longer has them. A body that does not stand
+     * proves nothing if its removal threw; no chunk is loaded to look. A throw means it may still be there.
+     */
+    public boolean takeOutAgain() {
+        takeOutTheLeftOver();
+        return body == null || takenOut(body);
+    }
+
+    /**
      * True if the body has gone with its chunk without being killed: no player is near enough to keep that chunk full.
      * What the game then does with the body is each platform's own. On Paper a chunk that drops below full keeps the
      * body, not valid and not ticking, and makes it valid again when it is full again; only a chunk unloaded outright
